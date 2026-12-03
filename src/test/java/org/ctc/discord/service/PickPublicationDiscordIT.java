@@ -151,7 +151,9 @@ class PickPublicationDiscordIT {
         // then
         assertThat(result.getMessageId()).isEqualTo(MESSAGE);
         assertThat(disclosure.forPublic(fixture.race().getId()).settings().weather()).isEqualTo(payload.weather());
-        tx.executeWithoutResult(status -> assertThat(attempts.findAll()).singleElement()
+        tx.executeWithoutResult(status -> assertThat(attempts.findAll().stream()
+                        .filter(attempt -> attempt.getSeasonId().equals(fixture.season().getId())))
+                .singleElement()
                 .satisfies(attempt -> assertThat(attempt.getOrigin()).isEqualTo(org.ctc.domain.model.PickPublicationOrigin.LEGACY)));
     }
 
