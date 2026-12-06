@@ -1,0 +1,18 @@
+# Matchday simulation, used as docker,sim. Discord is the local stand-in; SimulationProfileGuard refuses anything else.
+app:
+  discord:
+    base-url: http://discord-standin:8790/api/v10
+    allowed-hosts: discord-standin
+    attachment-hosts: discord-standin
+    picks:
+      enabled: true
+    stats:
+      enabled: true
+    incidents:
+      delivery-enabled: true
+  sim:
+    standin-host: discord-standin
+
+ctc:
+  site:
+    include-test-seasons: true
