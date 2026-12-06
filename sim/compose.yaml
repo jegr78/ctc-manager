@@ -18,7 +18,7 @@ services:
       start_period: 20s
 
   discord-standin:
-    image: python:3.14-slim
+    image: python:3.15-slim
     working_dir: /sim
     command: ["python3", "-B", "-m", "discord_standin.server", "--host", "0.0.0.0", "--port", "8790",
               "--ctc-url", "http://app:8080", "--public-url", "http://discord-standin:8790"]
