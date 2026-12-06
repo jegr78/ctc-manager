@@ -1,5 +1,6 @@
 package org.ctc.racecast;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.annotation.PreDestroy;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -59,6 +60,7 @@ public class RacecastResultGraphics {
     private final Map<UUID, Integer> pending = new ConcurrentHashMap<>();
     private final ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
 
+    @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The collaborators are shared Spring singletons by design.")
     public RacecastResultGraphics(RacecastResultDraftRepository drafts, RacecastResultService results, RaceRepository races,
                                   RaceLineupRepository lineups, DriverRepository drivers,
                                   ProvisionalScoresGraphicService graphics, PlaywrightScreenshotter screenshotter,

@@ -44,7 +44,9 @@ public class RacecastGraphicFiles {
         var prefix = draftId + "-r";
         try (Stream<Path> files = Files.list(directory)) {
             for (var file : files.toList()) {
-                var name = file.getFileName().toString();
+                var fileName = file.getFileName();
+                if (fileName == null) continue;
+                var name = fileName.toString();
                 if (!name.startsWith(prefix) || !name.endsWith(".png")) continue;
                 var revision = name.substring(prefix.length(), name.length() - ".png".length());
                 if (!revision.isEmpty() && revision.length() <= 9 && revision.chars().allMatch(Character::isDigit)
