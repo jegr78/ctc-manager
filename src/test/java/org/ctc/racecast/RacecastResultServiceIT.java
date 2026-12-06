@@ -125,6 +125,21 @@ class RacecastResultServiceIT {
     }
 
     @Test
+    void givenDraftWithoutQualifyingOrder_whenReviewing_thenKeepTheEditorQualifyingAndSaySo() {
+        // given
+        results.receive(body(row(1, "h1", "Test_RcResult_H1"), row(2, "a1", "Test_RcResult_A1")));
+        var rows = formRows("Test_RcResult_H1", "Test_RcResult_A1");
+
+        // when
+        var notes = results.review(leg.getId()).orElseThrow().applyTo(rows);
+
+        // then
+        assertThat(rows).extracting(RaceResultForm::getQualiPosition)
+                .as("a draft without a qualifying order leaves the editor's qualifying positions alone").containsExactly(9, 9);
+        assertThat(notes).containsExactly("racecast sent no qualifying order for this leg. Enter the qualifying positions.");
+    }
+
+    @Test
     void givenReviewedDraft_whenConfirming_thenSaveTheLegAndMarkTheDraftConfirmed() {
         // given
         results.receive(body(row(1, "h1", "Test_RcResult_H1"), row(2, "a1", "Test_RcResult_A1")));

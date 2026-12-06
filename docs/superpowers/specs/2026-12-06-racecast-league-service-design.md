@@ -58,7 +58,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 - Drafts live in `racecast_result_drafts` (V52): one row per race, the race id without a foreign key, a revision raised by every send, the stored classification and the qualifying order as JSON. A draft whose race a restore removed stays listed until it is discarded.
 - At most 64 rows per send; a longer body is rejected as invalid.
 - Confirm locks the draft row, rejects a draft that changed or was decided since the review opened, and saves in the same transaction.
-- Review opens the leg's results editor prefilled from the draft: positions and fastest lap of exactly matched lineup drivers, qualifying from the remembered order. Unmatched names, fuzzy suggestions and drivers outside the lineup are listed above the form. Saving goes through `RaceService.saveResults` and marks the draft confirmed in the same transaction. Discard marks it discarded.
+- Review opens the leg's results editor prefilled from the draft: positions and fastest lap of exactly matched lineup drivers, qualifying from the remembered order; without one the qualifying positions stay as the editor shows them and a note asks for them. Unmatched names, fuzzy suggestions and drivers outside the lineup are listed above the form. Saving goes through `RaceService.saveResults` and marks the draft confirmed in the same transaction. Discard marks it discarded.
 
 ## Testing
 

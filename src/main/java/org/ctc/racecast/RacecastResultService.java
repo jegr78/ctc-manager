@@ -95,9 +95,10 @@ public class RacecastResultService {
                 row.setFastestLap(fastest != null && fastest.equals(line.entry()));
                 placed.add(row.getDriverId());
             }
+            if (grid.isEmpty()) notes.add("racecast sent no qualifying order for this leg. Enter the qualifying positions.");
             for (var row : rows) {
                 if (row.getDriverId() == null) continue;
-                row.setQualiPosition(grid.getOrDefault(row.getDriverId(), 0));
+                if (!grid.isEmpty()) row.setQualiPosition(grid.getOrDefault(row.getDriverId(), 0));
                 if (!placed.contains(row.getDriverId())) {
                     row.setPosition(0);
                     row.setFastestLap(false);
