@@ -76,7 +76,7 @@ class CtcSimScriptTest(unittest.TestCase):
         for call in compose:
             self.assertIn("-p ctc-sim", call)
             self.assertTrue(call.endswith("password=set"), "Compose needs the admin password to read the file: " + call)
-            self.assertNotIn("ctc-manager", call.replace("ctc-manager/sim", ""))
+            self.assertNotIn("ctc-manager", call.replace(str(SCRIPT.parent / "compose.yaml"), "compose.yaml"))
         self.assertTrue(any(" up -d --build" in call for call in compose))
         self.assertTrue(any(" down -v" in call for call in compose), "reset drops the volumes of ctc-sim only")
         password = self.work / "home" / "secrets" / "admin-password"
