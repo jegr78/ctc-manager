@@ -148,6 +148,49 @@ class RacecastResultServiceIT {
     }
 
     @Test
+    void givenDiscardedDraft_whenConfirmingIt_thenRejectWithoutSaving() {
+        // given
+        results.receive(body(row(1, "h1", "Test_RcResult_H1")));
+        var draft = drafts.findByRaceId(leg.getId()).orElseThrow();
+        int revision = draft.getRevision();
+        results.discard(draft.getId());
+        var data = List.of(saved("Test_RcResult_H1", 1, 1));
+
+        // when / then
+        assertThatThrownBy(() -> results.confirm(leg.getId(), draft.getId(), revision, data))
+                .as("a discarded draft is no longer open").isInstanceOf(BusinessRuleException.class).hasMessageContaining("changed");
+        assertThat(races.findById(leg.getId()).orElseThrow().getResults()).isEmpty();
+    }
+
+    @Test
+    void givenConfirmedDraft_whenConfirmingItAgain_thenRejectTheSecondSave() {
+        // given
+        results.receive(body(row(1, "h1", "Test_RcResult_H1")));
+        var draft = drafts.findByRaceId(leg.getId()).orElseThrow();
+        var data = List.of(saved("Test_RcResult_H1", 1, 1));
+        results.confirm(leg.getId(), draft.getId(), draft.getRevision(), data);
+
+        // when / then
+        assertThatThrownBy(() -> results.confirm(leg.getId(), draft.getId(), draft.getRevision(), data))
+                .as("a confirmed draft confirms once").isInstanceOf(BusinessRuleException.class).hasMessageContaining("changed");
+    }
+
+    @Test
+    void givenDraftOfAnotherRace_whenConfirmingItForThisRace_thenRejectWithoutSaving() {
+        // given
+        results.receive(body(row(1, "h1", "Test_RcResult_H1")));
+        var draft = drafts.findByRaceId(leg.getId()).orElseThrow();
+        var otherRace = helper.createFullSeasonFixture("Test_RcResultOther").race();
+        var data = List.<RaceService.RaceResultData>of();
+
+        // when / then
+        assertThatThrownBy(() -> results.confirm(otherRace.getId(), draft.getId(), draft.getRevision(), data))
+                .as("a draft saves only into its own race").isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("no longer exists");
+        assertThat(drafts.findById(draft.getId()).orElseThrow().getStatus()).isEqualTo(RacecastDraftStatus.OPEN);
+    }
+
+    @Test
     void givenOversizedBody_whenReceiving_thenRejectWithoutADraft() {
         // given
         var tooMany = java.util.stream.IntStream.rangeClosed(1, 65).mapToObj(pos -> row(pos, "e" + pos, "D" + pos))
