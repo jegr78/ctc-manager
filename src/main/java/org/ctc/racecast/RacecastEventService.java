@@ -1,0 +1,87 @@
+package org.ctc.racecast;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import lombok.RequiredArgsConstructor;
+import org.ctc.domain.model.Match;
+import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.model.TieBreakRule;
+import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.repository.PlayoffMatchupRepository;
+import org.ctc.racecast.api.EventInfo;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Resolves a racecast reference to its pairing and describes the pairing's legs as racecast races. */
+@Service
+@RequiredArgsConstructor
+public class RacecastEventService {
+
+    static final int EVENT_TITLE_MAX = 80;
+    static final int RACE_TITLE_MAX = 60;
+
+    private final MatchRepository matches;
+    private final PlayoffMatchupRepository matchups;
+
+    /** A broadcastable pairing: its legs in tie-break leg order, never empty. */
+    public record Pairing(RacecastReference reference, String title, List<Race> legs) {
+        public Pairing {
+            legs = List.copyOf(legs);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<EventInfo> event(String ref) {
+        return pairing(ref).map(pairing -> new EventInfo(1, pairing.title(),
+                IntStream.range(0, pairing.legs().size())
+                        .mapToObj(index -> new EventInfo.EventRace(pairing.legs().get(index).getId().toString(),
+                                legTitle(index, pairing.legs().get(index))))
+                        .toList(),
+                List.of()));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Pairing> pairing(String ref) {
+        return RacecastReference.parse(ref).flatMap(reference -> switch (reference.kind()) {
+            case MATCH -> matches.findById(reference.id()).flatMap(match -> pairing(reference, match));
+            case PLAYOFF -> matchups.findById(reference.id()).flatMap(matchup -> pairing(reference, matchup));
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<String> referenceForMatch(UUID matchId) {
+        var reference = RacecastReference.match(matchId);
+        return matches.findById(matchId).flatMap(match -> pairing(reference, match)).map(pairing -> reference.value());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<String> referenceForPlayoffMatchup(UUID matchupId) {
+        var reference = RacecastReference.playoff(matchupId);
+        return matchups.findById(matchupId).flatMap(matchup -> pairing(reference, matchup)).map(pairing -> reference.value());
+    }
+
+    private static Optional<Pairing> pairing(RacecastReference reference, Match match) {
+        if (match.isBye() || match.getWalkoverTeam() != null || match.getAwayTeam() == null) return Optional.empty();
+        return pairing(reference, match.getMatchday().getLabel(), match.getHomeTeam(), match.getAwayTeam(), match.getRaces());
+    }
+
+    private static Optional<Pairing> pairing(RacecastReference reference, PlayoffMatchup matchup) {
+        if (!matchup.isReady() || matchup.getWalkoverTeam() != null) return Optional.empty();
+        return pairing(reference, matchup.getRound().getLabel(), matchup.getTeam1(), matchup.getTeam2(), matchup.getRaces());
+    }
+
+    private static Optional<Pairing> pairing(RacecastReference reference, String stage, Team first, Team second, List<Race> legs) {
+        if (legs.isEmpty()) return Optional.empty();
+        var title = RacecastText.limit(stage + " · " + first.getShortName() + " vs " + second.getShortName(), EVENT_TITLE_MAX);
+        return Optional.of(new Pairing(reference, title, legs.stream().sorted(TieBreakRule.LEG_ORDER).toList()));
+    }
+
+    private static String legTitle(int index, Race leg) {
+        return RacecastText.limit("Leg " + (index + 1) + ": " + leg.getHomeTeam().getShortName() + " vs "
+                + leg.getAwayTeam().getShortName(), RACE_TITLE_MAX);
+    }
+}

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('racecast', ~{::section})}">
+<body>
+<section class="admin-list">
+    <div class="toolbar">
+        <h1>racecast</h1>
+    </div>
+    <p class="admin-list-intro text-dim">racecast sends the live race state of a broadcast to this service and receives the leg score and the final classification.
+        Each racecast profile needs its own key. Enter it as <code>LEAGUE_SERVICE_KEY</code> and this site's address followed by
+        <code>/racecast</code> as <code>LEAGUE_SERVICE_URL</code>. Every match page shows the reference to load in racecast.</p>
+    <div class="card" th:if="${issuedKey != null}" role="status" data-issued-key>
+        <h2 th:text="|Key for ${issuedKey.label()}|">New key</h2>
+        <p>Copy this key now. It is shown only once; the site stores only a hash of it.</p>
+        <div class="form-group">
+            <label for="racecast-issued-key">Key</label>
+            <input type="text" id="racecast-issued-key" readonly th:value="${issuedKey.key()}">
+        </div>
+    </div>
+    <div class="card">
+        <h2>Issue a key</h2>
+        <form th:action="@{/admin/racecast/keys}" th:object="${racecastKeyForm}" method="post" class="entity-editor-form">
+            <fieldset>
+                <legend>racecast profile</legend>
+                <div class="form-group">
+                    <label for="racecast-label">Label</label>
+                    <input type="text" id="racecast-label" th:field="*{label}" maxlength="60" required
+                           th:attr="aria-invalid=${#fields.hasErrors('label')},aria-describedby=${#fields.hasErrors('label') ? 'racecast-label-hint racecast-label-error' : 'racecast-label-hint'}">
+                    <small class="form-hint" id="racecast-label-hint">The racecast profile or broadcaster that uses the key, at most 60 characters.</small>
+                    <p id="racecast-label-error" class="field-error" th:if="${#fields.hasErrors('label')}" th:errors="*{label}"></p>
+                </div>
+            </fieldset>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Issue key</button>
+            </div>
+        </form>
+    </div>
+    <div class="card admin-list-card">
+        <h2>Keys</h2>
+        <p th:if="${racecastKeys.isEmpty()}" class="empty-state">No keys yet. racecast is rejected until you issue one.</p>
+        <table th:unless="${racecastKeys.isEmpty()}" id="racecastKeyTable">
+            <thead>
+                <tr>
+                    <th scope="col">Label</th>
+                    <th scope="col">Issued</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="key : ${racecastKeys}" data-racecast-key>
+                    <td th:text="${key.label}"></td>
+                    <td class="numeric" th:text="${key.created}"></td>
+                    <td th:text="${key.active() ? 'Active' : 'Revoked ' + key.revoked}"></td>
+                    <td class="actions">
+                        <form th:if="${key.active()}" th:action="@{/admin/racecast/keys/{id}/revoke(id=${key.id})}" method="post">
+                            <button type="submit" class="btn btn-danger btn-sm" th:attr="aria-label=|Revoke the key for ${key.label}|">Revoke</button>
+                        </form>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+</body>
+</html>

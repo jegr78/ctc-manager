@@ -36,6 +36,10 @@
 
     <div class="card">
         <h2>Legs</h2>
+        <p th:if="${racecastReference != null}" class="text-dim">
+            <span id="racecast-reference-label">racecast reference</span>
+            <code data-testid="racecast-reference" aria-labelledby="racecast-reference-label" th:text="${racecastReference}"></code>
+        </p>
         <div class="table-scroll" th:if="${!legs.isEmpty()}" tabindex="0" role="region" aria-label="Playoff matchup legs">
         <table th:if="${!legs.isEmpty()}">
             <thead>

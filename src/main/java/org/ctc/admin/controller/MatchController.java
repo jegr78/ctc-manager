@@ -18,6 +18,7 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.MatchService;
+import org.ctc.racecast.RacecastEventService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -44,6 +45,7 @@ public class MatchController {
 	private final DiscordPostService discordPostService;
 	private final TeamCardService teamCardService;
 	private final SeasonTeamRepository seasonTeamRepository;
+	private final RacecastEventService racecastEvents;
 
 	@GetMapping("/new")
 	public String create(@RequestParam UUID matchdayId, Model model) {
@@ -93,6 +95,7 @@ public class MatchController {
 	@GetMapping("/{id}")
 	public String detail(@PathVariable UUID id, Model model) {
 		model.addAllAttributes(matchService.buildMatchDetailModel(id));
+		racecastEvents.referenceForMatch(id).ifPresent(reference -> model.addAttribute("racecastReference", reference));
 		return "admin/match-detail";
 	}
 

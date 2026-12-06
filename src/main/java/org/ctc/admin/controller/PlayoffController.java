@@ -33,6 +33,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class PlayoffController {
 
     private final PlayoffService playoffService;
+    private final org.ctc.racecast.RacecastEventService racecastEvents;
     private final org.ctc.trailer.TrailerViewService trailerViews;
     private final PlayoffSeedingService playoffSeedingService;
     private final PlayoffRoundOverviewGraphicService roundOverviewGraphicService;
@@ -181,6 +182,7 @@ public class PlayoffController {
         model.addAttribute("playoff", data.playoff());
         model.addAttribute("byeAllowed", data.byeAllowed());
         model.addAttribute("walkoverAllowed", data.walkoverAllowed());
+        racecastEvents.referenceForPlayoffMatchup(matchupId).ifPresent(reference -> model.addAttribute("racecastReference", reference));
         return "admin/playoff-matchup";
     }
 

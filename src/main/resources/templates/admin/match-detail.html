@@ -53,6 +53,10 @@
             <span th:text="${match.streamer ?: '-'}"></span>
             <span class="label">Stream Link</span>
             <span th:text="${match.streamLink ?: '-'}"></span>
+            <th:block th:if="${racecastReference != null}">
+                <span class="label" id="racecast-reference-label">racecast reference</span>
+                <code data-testid="racecast-reference" aria-labelledby="racecast-reference-label" th:text="${racecastReference}"></code>
+            </th:block>
             <span class="label">Discord Teaser</span>
             <span>
                 <pre class="markdown-source"

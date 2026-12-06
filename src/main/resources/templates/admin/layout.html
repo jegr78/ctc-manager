@@ -89,6 +89,7 @@
                     <span class="sidebar-group-label">Integrations</span>
                     <a th:href="@{/admin/discord-config}" th:classappend="${activeRoute == 'discord-config' ? 'active' : ''}" th:attr="aria-current=${activeRoute == 'discord-config' ? 'page' : null}">Discord Config</a>
                     <a th:href="@{/admin/discord/posts}" th:classappend="${activeRoute == 'discord-posts' ? 'active' : ''}" th:attr="aria-current=${activeRoute == 'discord-posts' ? 'page' : null}">Discord Posts</a>
+                    <a th:href="@{/admin/racecast}" th:classappend="${activeRoute == 'racecast' ? 'active' : ''}" th:attr="aria-current=${activeRoute == 'racecast' ? 'page' : null}">racecast</a>
                 </div>
             </nav>
         </aside>
