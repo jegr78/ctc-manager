@@ -48,7 +48,9 @@ class GlobalModelAdviceActiveRouteTest {
 			"/admin/discord-config,discord-config",
 			"/admin/discord-config/save,discord-config",
 			"/admin/discord/posts,discord-posts",
-			"/admin/discord/posts/filter,discord-posts"
+			"/admin/discord/posts/filter,discord-posts",
+			"/admin/racecast,racecast",
+			"/admin/racecast/keys/abc/revoke,racecast"
 	})
 	void givenAdminUri_whenActiveRoute_thenReturnsExpectedKey(String uri, String expected) {
 		assertThat(advice.activeRoute(requestWith(uri))).isEqualTo(expected);

@@ -26,6 +26,7 @@ public class GlobalModelAdvice {
 		if (uri.startsWith("/admin/tools/team-cards")) return "team-cards";
 		if (uri.startsWith("/admin/tools/template-editors")) return "template-editors";
 		if (uri.startsWith("/admin/discord-config")) return "discord-config";
+		if (uri.startsWith("/admin/racecast")) return "racecast";
 		if (uri.startsWith("/admin/discord")) return "discord-posts";
 		if (uri.startsWith("/admin/race-scorings")) return "race-scorings";
 		if (uri.startsWith("/admin/match-scorings")) return "match-scorings";
