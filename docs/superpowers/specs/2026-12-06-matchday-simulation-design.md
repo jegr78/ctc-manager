@@ -26,6 +26,9 @@ by-product, not the goal.
   the confirmed lineups equal the drivers racecast scores, the live widget's final score equals the
   provisional score, and the final published result equals the provisional score after the
   stewards' ruling.
+- Graphics are rendered from the draft after its commit, never inside racecast's request, because
+  rendering can exceed racecast's 5 s timeout. racecast picks the graphic up when its result status
+  is refreshed; in the scenario the producer presses the refresh in the Control Center.
 - A record run produces a film with chapters and captions, using racecast's existing recorder and
   renderer.
 - The run is repeatable: it starts from an empty database and an empty Discord stand-in every time.
@@ -121,11 +124,13 @@ The league-service fake it uses today is replaced by the CTC instance for this s
   racecast runs the race at once. The admin confirms the incident deadline a few minutes after the
   race and the run waits for it in real time; the film compresses the wait. Incident delivery and
   its due worker are enabled under `sim`.
-- Catalog: a local GT7 stand-in serves a once-recorded catalog (cars with official metadata, tracks,
-  images), and Playwright runs the real GT7 sync pages against it.
+- Catalog: once, with GT7 access, the real GT7 Sync pages fill a fresh simulation instance and its
+  backup is exported to a local catalog archive. Every run restores that archive through the admin
+  backup import page and works offline from there. This needs no GT7 stand-in and no change to the
+  hard-coded GT7 sources.
 - Profile: `docker,sim` reuses the existing authenticated chain. The simulation code ships in the
-  image; `sim` refuses to start unless the Discord REST base, every webhook host and the GT7 source
-  are loopback.
+  image; `sim` refuses to start unless the Discord REST base and every allowed Discord host are
+  loopback or the stand-in inside the simulation's own Compose network.
 - Discord links and webhooks: under `sim` the Discord configuration form accepts loopback webhook
   URLs. The hard-coded `discord.com` links stay unchanged, because they are part of immutable
   content and fingerprints; the browsers block every request leaving the machine.
@@ -190,7 +195,8 @@ names the penalty; the admin's edit carries the consequence.
 - CTC rules apply: Spring-native clients, `@Tag` routing, given/when/then names, 82% coverage,
   no comment pollution, CLAUDE.md, README and Wiki updated with every feature.
 - The `sim` profile must fail startup unless the Discord base URL and every webhook host are
-  loopback, and must never be combinable with `prod`.
+  loopback or the stand-in in the simulation's own Compose network, and must never be combinable
+  with `prod`.
 - racecast rules apply in its repository (its CLAUDE.md, tools/CLAUDE.md, the event-sim
   conventions).
 - The simulation runs on the Mac and must not touch the bot lab (`~/.ctc-manager-test`), the box
