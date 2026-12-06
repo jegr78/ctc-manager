@@ -62,6 +62,9 @@ public class RacecastResultService {
     /** Published when a draft revision is stored; its graphic is rendered after the commit. */
     public record DraftReceived(UUID draftId, int revision) { }
 
+    /** Published when a draft is discarded; its graphics are deleted after the commit. */
+    public record DraftDiscarded(UUID draftId) { }
+
     private record StoredRow(int pos, String entry, String driver) { }
 
     private record Stored(List<StoredRow> entries, String fastest) { }
@@ -184,6 +187,7 @@ public class RacecastResultService {
         drafts.findByIdForUpdate(draftId).filter(draft -> draft.getStatus() == RacecastDraftStatus.OPEN)
                 .ifPresent(draft -> {
                     draft.decide(RacecastDraftStatus.DISCARDED, clock.instant());
+                    eventPublisher.publishEvent(new DraftDiscarded(draftId));
                     log.info("racecast result draft {} discarded", draftId);
                 });
     }
