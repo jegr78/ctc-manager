@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.racecast.InvalidRacecastRequestException;
 import org.ctc.racecast.UnknownReferenceException;
@@ -23,15 +24,12 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  * ones no controller handles (unknown path, wrong method, wrong content type). Other paths pass on.
  */
 @Slf4j
+@RequiredArgsConstructor
 public class RacecastErrorResolver implements HandlerExceptionResolver {
 
     static final String PREFIX = "/racecast/";
 
     private final ObjectMapper json;
-
-    public RacecastErrorResolver(ObjectMapper json) {
-        this.json = json;
-    }
 
     @Override
     public ModelAndView resolveException(HttpServletRequest request, HttpServletResponse response, Object handler,
