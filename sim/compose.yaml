@@ -1,0 +1,55 @@
+name: ctc-sim
+
+services:
+  db:
+    image: mariadb:13
+    environment:
+      MARIADB_DATABASE: ctcdb
+      MARIADB_USER: ctc
+      MARIADB_PASSWORD: ctc
+      MARIADB_ROOT_PASSWORD: root
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  discord-standin:
+    image: python:3.14-slim
+    working_dir: /sim
+    command: ["python3", "-B", "-m", "discord_standin.server", "--host", "0.0.0.0", "--port", "8790",
+              "--ctc-url", "http://app:8080", "--public-url", "http://discord-standin:8790"]
+    volumes:
+      - ./discord_standin:/sim/discord_standin:ro
+    ports:
+      - "127.0.0.1:8790:8790"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8790/sim/log')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: ..
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,sim
+      SPRING_SECURITY_USER_NAME: admin
+      SPRING_SECURITY_USER_PASSWORD: ${CTC_SIM_ADMIN_PASSWORD:?run sim/ctc-sim.sh up}
+      DISCORD_BOT_TOKEN: simulation
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ADD_ADDITIONAL_PATHS: "true"
+    ports:
+      - "127.0.0.1:9096:8080"
+    volumes:
+      - app-data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+      discord-standin:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  app-data:

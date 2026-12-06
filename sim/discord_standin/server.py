@@ -20,6 +20,7 @@ STATE = State()
 VIEW = pathlib.Path(__file__).with_name("view")
 STATIC = {"view.js": "text/javascript", "view.css": "text/css"}
 CTC_URL = {"value": "http://ctc:8080"}
+PUBLIC_URL = {"value": "http://discord-standin:8790"}
 
 
 class Problem(Exception):
@@ -155,8 +156,9 @@ class Handler(BaseHTTPRequestHandler):
                 return route, match
         raise Problem(404, "404: Not Found")
 
-    def host_url(self):
-        return "http://" + (self.headers.get("Host") or "discord-standin:8790")
+    @staticmethod
+    def host_url():
+        return PUBLIC_URL["value"]
 
     def store_attachments(self):
         stored = []
@@ -529,8 +531,10 @@ def main():
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--ctc-url", default="http://ctc:8080")
+    parser.add_argument("--public-url", default="http://discord-standin:8790")
     arguments = parser.parse_args()
     CTC_URL["value"] = arguments.ctc_url.rstrip("/")
+    PUBLIC_URL["value"] = arguments.public_url.rstrip("/")
     ThreadingHTTPServer((arguments.host, arguments.port), Handler).serve_forever()
 
 
