@@ -106,13 +106,30 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		return png;
 	}
 
+	/** Renders the graphic of unsaved rows, scored like the live score; the race's stored results stay untouched. */
+	public byte[] generateDraft(Race race, List<RaceResult> results) throws IOException {
+		Team homeTeam = race.getHomeTeam();
+		Team awayTeam = race.getAwayTeam();
+		if (homeTeam == null || awayTeam == null || results.isEmpty()) {
+			throw new IllegalStateException("A draft graphic needs both teams and classified drivers");
+		}
+		int[] totals = scoringService.provisionalLegTotals(race, homeTeam.getId(), awayTeam.getId(), results);
+		Context ctx = buildContext(race, resolveRaceIndex(race), homeTeam, awayTeam, results, totals);
+		return screenshotter.apply(renderTemplate(ctx));
+	}
+
 	Context buildContext(Race race, int raceIndex, Team homeTeam, Team awayTeam) {
+		return buildContext(race, raceIndex, homeTeam, awayTeam, race.getResults(), null);
+	}
+
+	private Context buildContext(Race race, int raceIndex, Team homeTeam, Team awayTeam, List<RaceResult> results,
+	                             int[] draftTotals) {
 		UUID homeTeamId = homeTeam.getId();
 		UUID raceId = race.getId();
 
 		List<ProvisionalRow> homeRows = new ArrayList<>();
 		List<ProvisionalRow> awayRows = new ArrayList<>();
-		for (RaceResult result : race.getResults()) {
+		for (RaceResult result : results) {
 			boolean isGuest = raceLineupRepository.findByRaceIdAndDriverId(raceId, result.getDriver().getId())
 					.map(RaceLineup::isGuest).orElse(false);
 			ProvisionalRow row = toRow(result, isGuest);
@@ -147,9 +164,9 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		int awayOverallPtsRace = awayRows.stream().mapToInt(ProvisionalRow::ptsRace).sum();
 		int awayOverallPtsQuali = awayRows.stream().mapToInt(ProvisionalRow::ptsQuali).sum();
 		int awayOverallPtsFl = awayRows.stream().mapToInt(ProvisionalRow::ptsFl).sum();
-        var penaltyTotals = scoringService.calculateRaceTotals(race, homeTeam.getId());
-        int homeOverallTotal = penaltyTotals.home().official();
-        int awayOverallTotal = penaltyTotals.away().official();
+        var penaltyTotals = draftTotals == null ? scoringService.calculateRaceTotals(race, homeTeam.getId()) : null;
+        int homeOverallTotal = draftTotals == null ? penaltyTotals.home().official() : draftTotals[0];
+        int awayOverallTotal = draftTotals == null ? penaltyTotals.away().official() : draftTotals[1];
 
 		Context ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));

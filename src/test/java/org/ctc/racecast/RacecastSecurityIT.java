@@ -50,6 +50,14 @@ class RacecastSecurityIT {
     }
 
     @Test
+    void givenNoBearer_whenFetchingAGraphic_thenUnauthorizedJsonInsteadOfThePng() throws Exception {
+        // when / then
+        mvc.perform(get("/racecast/v1/graphic/{draft}/1.png", java.util.UUID.randomUUID()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"));
+    }
+
+    @Test
     void givenIssuedKey_whenCallingEvent_thenAnswerFromTheService() throws Exception {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcSecure");
