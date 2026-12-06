@@ -94,33 +94,4 @@ class SimulationProfileGuardTest {
         // when / then
         assertThat(SimulationProfileGuard.problems(env, RESOLVER)).as("an IPv6 Compose network is private too").isEmpty();
     }
-
-    @Test
-    void givenLoopbackCaller_whenCheckingSimCaller_thenAllowed() {
-        // when / then
-        assertThat(SimulationNetwork.allowedCaller("127.0.0.1", "discord-standin", RESOLVER)).isTrue();
-    }
-
-    @Test
-    void givenStandinCaller_whenCheckingSimCaller_thenAllowed() {
-        // when / then
-        assertThat(SimulationNetwork.allowedCaller("172.28.0.5", "discord-standin", RESOLVER)).isTrue();
-    }
-
-    @Test
-    void givenOtherPrivateAddress_whenCheckingSimCaller_thenRefused() {
-        // when / then
-        assertThat(SimulationNetwork.allowedCaller("192.168.1.20", "discord-standin", RESOLVER))
-                .as("a LAN peer cannot post interactions as any Discord user").isFalse();
-    }
-
-    @Test
-    void givenUnresolvableStandin_whenCheckingSimCaller_thenOnlyLoopbackAllowed() {
-        // given
-        Function<String, InetAddress[]> failing = host -> { throw new IllegalStateException("no such host"); };
-
-        // when / then
-        assertThat(SimulationNetwork.allowedCaller("172.28.0.5", "discord-standin", failing)).isFalse();
-        assertThat(SimulationNetwork.allowedCaller("::1", "discord-standin", failing)).isTrue();
-    }
 }

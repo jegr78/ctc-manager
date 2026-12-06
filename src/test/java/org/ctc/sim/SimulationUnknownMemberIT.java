@@ -63,6 +63,7 @@ class SimulationUnknownMemberIT {
         registry.add("app.sim.standin-host", () -> "localhost");
         registry.add("app.sim.standin-url", standin::baseUrl);
         registry.add("app.discord.bot-token", () -> "sim-token");
+        registry.add("app.sim.first-reply-wait", () -> "10s");
     }
 
     @Autowired MockMvc mvc;
@@ -75,6 +76,8 @@ class SimulationUnknownMemberIT {
     @Autowired ObjectMapper json;
 
     Season season;
+    boolean createdConfig;
+    String previousGuildId;
     final List<Team> createdTeams = new ArrayList<>();
 
     @BeforeEach
@@ -97,7 +100,9 @@ class SimulationUnknownMemberIT {
                 {"message": "Unknown Member", "code": 10007}""")));
         tx.executeWithoutResult(status -> {
             var config = configs.findFirstByOrderByIdAsc();
-            if (config == null) config = new DiscordGlobalConfig();
+            createdConfig = config == null;
+            if (createdConfig) config = new DiscordGlobalConfig();
+            previousGuildId = config.getGuildId();
             config.setGuildId("900");
             configs.save(config);
             var fixture = helper.createFullSeasonFixture("Test_SimMember" + UUID.randomUUID().toString().substring(0, 6));
@@ -109,7 +114,16 @@ class SimulationUnknownMemberIT {
 
     @AfterEach
     void cleanUp() {
-        tx.executeWithoutResult(status -> bindings.deleteAll(bindings.findByGuildIdAndChannelId("900", "10")));
+        tx.executeWithoutResult(status -> {
+            bindings.deleteAll(bindings.findByGuildIdAndChannelId("900", "10"));
+            var config = configs.findFirstByOrderByIdAsc();
+            if (createdConfig) {
+                configs.delete(config);
+            } else {
+                config.setGuildId(previousGuildId);
+                configs.save(config);
+            }
+        });
         helper.deleteSeasonCascade(seasons.findById(season.getId()).orElseThrow());
         teams.deleteAll(createdTeams);
     }

@@ -16,6 +16,7 @@ import java.time.Duration;
 import org.awaitility.Awaitility;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -46,19 +47,36 @@ class SimulationInteractionControllerIT {
         registry.add("app.sim.standin-host", () -> "localhost");
         registry.add("app.sim.standin-url", standin::baseUrl);
         registry.add("app.discord.bot-token", () -> "sim-token");
+        registry.add("app.sim.first-reply-wait", () -> "10s");
     }
 
     @Autowired MockMvc mvc;
     @Autowired DiscordGlobalConfigRepository configs;
+
+    boolean createdConfig;
+    String previousGuildId;
 
     @BeforeEach
     void guild() {
         standin.resetAll();
         standin.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(204)));
         var config = configs.findFirstByOrderByIdAsc();
-        if (config == null) config = new DiscordGlobalConfig();
+        createdConfig = config == null;
+        if (createdConfig) config = new DiscordGlobalConfig();
+        previousGuildId = config.getGuildId();
         config.setGuildId("900");
         configs.save(config);
+    }
+
+    @AfterEach
+    void restoreGuild() {
+        var config = configs.findFirstByOrderByIdAsc();
+        if (createdConfig) {
+            configs.delete(config);
+        } else {
+            config.setGuildId(previousGuildId);
+            configs.save(config);
+        }
     }
 
     @Test
