@@ -31,4 +31,14 @@ class SimulationToolsTest {
             }
         }
     }
+
+    @Test
+    void whenReadingTheCiPathFilter_thenSimulationToolsCountAsCode() throws Exception {
+        // when
+        String workflow = Files.readString(Path.of(".github/workflows/ci.yml"));
+        String code = workflow.substring(workflow.indexOf("            code:"), workflow.indexOf("            docs:"));
+
+        // then
+        assertThat(code).as("a change under sim/ runs SimulationToolsTest").contains("- 'sim/**'");
+    }
 }

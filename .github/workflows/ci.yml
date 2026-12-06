@@ -39,6 +39,7 @@ jobs:
               - 'config/**'
               - 'scripts/**'
               - 'deploy/**'
+              - 'sim/**'
               - 'rewrite.yml'
               - '.dockerignore'
               - 'Dockerfile'
