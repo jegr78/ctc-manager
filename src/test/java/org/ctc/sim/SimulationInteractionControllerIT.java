@@ -114,4 +114,15 @@ class SimulationInteractionControllerIT {
                         .withRequestBody(matchingJsonPath("$.visibility", com.github.tomakehurst.wiremock.client.WireMock.equalTo("private")))
                         .withRequestBody(matchingJsonPath("$.message.content"))));
     }
+
+    @Test
+    void givenCallerFromAnotherPrivateAddress_whenPosting_thenForbidden() throws Exception {
+        // when / then
+        mvc.perform(post("/sim/discord/interactions").contentType(MediaType.APPLICATION_JSON)
+                        .with(request -> { request.setRemoteAddr("192.168.1.20"); return request; })
+                        .content("""
+                        {"id": "s5", "guildId": "900", "channelId": "10", "userId": "20", "userName": "Test Driver",
+                         "kind": "COMMAND", "action": "stats", "values": {}}"""))
+                .andExpect(status().isForbidden());
+    }
 }

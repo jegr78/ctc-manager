@@ -1,7 +1,6 @@
 package org.ctc.sim;
 
-import java.net.InetAddress;
-import java.net.UnknownHostException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -13,14 +12,16 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
-/** The stand-in's interaction calls carry no login; only loopback and the simulation's own network may make them. */
+/** The stand-in's interaction calls carry no login; only loopback and the stand-in's own address may make them. */
 @Configuration
 @Profile("sim")
 public class SimulationSecurityConfig {
 
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 1)
-    public SecurityFilterChain simulationSecurityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain simulationSecurityFilterChain(HttpSecurity http,
+                                                             @Value("${app.sim.standin-host:}") String standinHost)
+            throws Exception {
         return http.securityMatcher("/sim/**")
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/sim/**"))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -29,16 +30,8 @@ public class SimulationSecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().access((authentication, context) ->
-                        new AuthorizationDecision(local(context.getRequest().getRemoteAddr()))))
+                        new AuthorizationDecision(SimulationNetwork.allowedCaller(context.getRequest().getRemoteAddr(),
+                                standinHost, SimulationNetwork::resolve))))
                 .build();
-    }
-
-    static boolean local(String address) {
-        try {
-            var parsed = InetAddress.getByName(address);
-            return parsed.isLoopbackAddress() || parsed.isSiteLocalAddress();
-        } catch (UnknownHostException e) {
-            return false;
-        }
     }
 }

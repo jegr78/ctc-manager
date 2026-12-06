@@ -3,7 +3,6 @@ package org.ctc.sim;
 import jakarta.annotation.PostConstruct;
 import java.net.InetAddress;
 import java.net.URI;
-import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -27,7 +26,7 @@ public class SimulationProfileGuard {
 
     @PostConstruct
     void check() {
-        var problems = problems(environment, SimulationProfileGuard::resolve);
+        var problems = problems(environment, SimulationNetwork::resolve);
         if (!problems.isEmpty()) {
             throw new IllegalStateException("The sim profile refuses to start: " + String.join("; ", problems));
         }
@@ -64,7 +63,7 @@ public class SimulationProfileGuard {
         }
         boolean loopback = addresses.length > 0 && Arrays.stream(addresses).allMatch(InetAddress::isLoopbackAddress);
         boolean standinNetwork = host.equalsIgnoreCase(standin) && addresses.length > 0
-                && Arrays.stream(addresses).allMatch(InetAddress::isSiteLocalAddress);
+                && Arrays.stream(addresses).allMatch(SimulationNetwork::privateAddress);
         if (!loopback && !standinNetwork) {
             problems.add(property + ": " + host + " is neither loopback nor the stand-in in the simulation network");
         }
@@ -75,14 +74,6 @@ public class SimulationProfileGuard {
             return URI.create(url).getHost();
         } catch (IllegalArgumentException e) {
             return null;
-        }
-    }
-
-    private static InetAddress[] resolve(String host) {
-        try {
-            return InetAddress.getAllByName(host);
-        } catch (UnknownHostException e) {
-            throw new IllegalStateException(e);
         }
     }
 }
