@@ -2,6 +2,7 @@ package org.ctc.sim;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
@@ -23,11 +24,11 @@ public class SimulationGatewayTransport implements PickGatewayTransport {
     private final AtomicReference<Consumer<PickGatewayInteraction>> receiver = new AtomicReference<>();
     private final RestClient standin;
     private final OutboundPolicy outbound;
-    private final ObjectMapper json;
+    private final ObjectWriter json;
 
     public SimulationGatewayTransport(@Value("${app.sim.standin-url}") String standinUrl,
                                       OutboundPolicy outbound, ObjectMapper json) {
-        this.json = json;
+        this.json = json.writer();
         this.standin = RestClient.builder().baseUrl(standinUrl).build();
         this.outbound = outbound;
     }

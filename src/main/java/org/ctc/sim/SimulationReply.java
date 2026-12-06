@@ -21,17 +21,29 @@ public sealed interface SimulationReply {
     record Private(PickGatewayMessage message) implements SimulationReply { }
 
     record Modal(String id, String title, List<ModalField> fields) implements SimulationReply {
+        public Modal {
+            fields = List.copyOf(fields);
+        }
+
         static Modal of(PickGatewayModal modal) {
             return new Modal(modal.id(), modal.title(), modal.fields().stream().map(ModalField::of).toList());
         }
     }
 
-    record Choices(List<PickGatewayModal.Option> choices) implements SimulationReply { }
+    record Choices(List<PickGatewayModal.Option> choices) implements SimulationReply {
+        public Choices {
+            choices = List.copyOf(choices);
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record ModalField(String type, String id, String label, Boolean paragraph, String value, Integer minLength,
                       Integer maxLength, Boolean required, List<PickGatewayModal.Option> options, Integer minValues,
                       Integer maxValues) {
+        public ModalField {
+            options = options == null ? null : List.copyOf(options);
+        }
+
         static ModalField of(PickGatewayModal.Field field) {
             return switch (field) {
                 case PickGatewayModal.Text text -> new ModalField("text", text.id(), text.label(), text.paragraph(),
