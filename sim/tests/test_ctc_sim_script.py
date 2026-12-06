@@ -83,7 +83,6 @@ class CtcSimScriptTest(unittest.TestCase):
         self.assertEqual("700", oct((self.work / "home" / "secrets").stat().st_mode)[-3:])
         self.assertGreaterEqual(len(password.read_text().strip()), 24)
 
-
     def test_given_seed_catalog_when_exporting_then_the_password_never_appears_on_a_command_line(self):
         # given
         self.fake("curl", """
@@ -105,6 +104,7 @@ class CtcSimScriptTest(unittest.TestCase):
         self.assertFalse([call for call in self.logged() if "s3cret-value" in call],
                          "other local users can read process arguments")
         self.assertIn("s3cret-value", (self.work / "curl-config").read_text(), "the credentials reach curl on stdin")
+
 
 if __name__ == "__main__":
     unittest.main()

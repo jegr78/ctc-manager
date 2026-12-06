@@ -196,7 +196,6 @@ class StandinTest(unittest.TestCase):
         self.assertEqual([["Bravo Two"]], [[e["title"] for e in m["embeds"]] for m in mine],
                          "the follow-up replaces the thinking message")
 
-
     def test_given_unacknowledged_interaction_when_viewing_then_it_shows_that_the_interaction_failed(self):
         # given
         channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "team-alpha")
@@ -291,6 +290,44 @@ class StandinTest(unittest.TestCase):
 
         # when / then
         self.assertTrue(server.STATE.can_view(owner, stewards), "the guild owner sees every channel")
+
+    def test_given_whole_second_cursor_when_paging_archived_threads_then_the_cursor_thread_is_excluded(self):
+        # given
+        parent = "900000000000000205"
+        thread = self.call("POST", "/api/v10/channels/%s/threads" % parent, {"name": "edge", "type": 11})
+        self.call("PATCH", "/api/v10/channels/%s" % thread["id"], {"archived": True})
+        server.STATE.channel(thread["id"])["thread_metadata"]["archive_timestamp"] = "2026-01-01T00:00:01.000Z"
+
+        # when
+        page = self.call("GET", "/api/v10/channels/%s/threads/archived/public?before=2026-01-01T00:00:01Z" % parent)
+
+        # then
+        self.assertEqual([], page["threads"], "the cursor compares as an instant, as Java's Instant.toString() writes it")
+
+    def test_given_unarchived_thread_when_archived_again_then_its_archive_timestamp_moves(self):
+        # given
+        thread = self.call("POST", "/api/v10/channels/900000000000000205/threads", {"name": "again", "type": 11})
+        self.call("PATCH", "/api/v10/channels/%s" % thread["id"], {"archived": True})
+        first = server.STATE.channel(thread["id"])["thread_metadata"]["archive_timestamp"]
+
+        # when
+        unarchived = self.call("PATCH", "/api/v10/channels/%s" % thread["id"], {"archived": False})
+
+        # then
+        self.assertGreater(unarchived["thread_metadata"]["archive_timestamp"], first,
+                           "Discord sets the timestamp on every archive status change")
+
+    def test_given_channel_answer_when_the_guild_changes_afterwards_then_the_answer_is_a_copy(self):
+        # given
+        channel_id = "900000000000000201"
+
+        # when
+        snapshot = server.STATE.channel_copy(channel_id)
+        server.STATE.channel(channel_id)["topic"] = "changed"
+
+        # then
+        self.assertNotEqual("changed", snapshot.get("topic"), "answers are serialized from a copy taken under the lock")
+
 
 if __name__ == "__main__":
     unittest.main()

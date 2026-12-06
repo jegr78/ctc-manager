@@ -58,6 +58,10 @@ class State:
     def channel(self, channel_id):
         return next((c for c in self.guild["channels"] if c["id"] == channel_id), None)
 
+    def channel_copy(self, channel_id):
+        with self.lock:
+            return copy.deepcopy(self.channel(channel_id))
+
     def member(self, user_id):
         return next((m for m in self.guild["members"] if m["id"] == user_id), None)
 

@@ -1,6 +1,8 @@
 """Discord stand-in of the matchday simulation: the REST routes CTC calls, the interaction bridge and the view."""
 
 import argparse
+import copy
+import datetime
 import email.parser
 import email.policy
 import json
@@ -52,6 +54,13 @@ def discord_message(reply):
                                   for f in embed.get("fields", [])],
                        "footer": {"text": embed["footer"]} if embed.get("footer") else None})
     return message.get("content", ""), embeds, components
+
+
+def instant(text):
+    try:
+        return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        raise Problem(400, "Invalid Form Body", 50035)
 
 
 def parse_command(text):
@@ -211,7 +220,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def channels(self, guild_id):
         self.require_guild(guild_id)
-        return 200, [c for c in STATE.guild["channels"] if c["type"] not in (10, 11, 12)]
+        with STATE.lock:
+            return 200, copy.deepcopy([c for c in STATE.guild["channels"] if c["type"] not in (10, 11, 12)])
 
     def create_channel(self, guild_id):
         self.require_guild(guild_id)
@@ -225,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
             channel["permission_overwrites"] = STATE.category_overwrites(channel["parent_id"])
         with STATE.lock:
             STATE.guild["channels"].append(channel)
-        return 201, channel
+            return 201, copy.deepcopy(channel)
 
     def member(self, guild_id, user_id):
         self.require_guild(guild_id)
@@ -237,11 +247,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def active_threads(self, guild_id):
         self.require_guild(guild_id)
-        return 200, {"threads": [c for c in STATE.guild["channels"] if c["type"] in (10, 11, 12)
-                                 and not c["thread_metadata"]["archived"]], "members": []}
+        with STATE.lock:
+            return 200, {"threads": copy.deepcopy([c for c in STATE.guild["channels"] if c["type"] in (10, 11, 12)
+                                                   and not c["thread_metadata"]["archived"]]), "members": []}
 
     def get_channel(self, channel_id):
-        return 200, self.require_channel(channel_id)
+        self.require_channel(channel_id)
+        return 200, STATE.channel_copy(channel_id)
 
     def patch_channel(self, channel_id):
         channel = self.require_channel(channel_id)
@@ -250,12 +262,12 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(self.body, dict) and key in self.body:
                     channel[key] = self.body[key]
             if "thread_metadata" in channel:
-                if self.body.get("archived") and not channel["thread_metadata"]["archived"]:
+                if "archived" in self.body and bool(self.body["archived"]) != channel["thread_metadata"]["archived"]:
                     channel["thread_metadata"]["archive_timestamp"] = STATE.timestamp()
                 for key in ("archived", "locked"):
                     if isinstance(self.body, dict) and key in self.body:
                         channel["thread_metadata"][key] = self.body[key]
-        return 200, channel
+            return 200, copy.deepcopy(channel)
 
     def put_permission(self, channel_id, target_id):
         channel = self.require_channel(channel_id)
@@ -336,12 +348,13 @@ class Handler(BaseHTTPRequestHandler):
         self.require_channel(channel_id)
         limit = self.query_int("limit", 50, 2, 100)
         before = self.query.get("before", [None])[0]
+        cursor = None if before is None else instant(before)
         with STATE.lock:
             threads = sorted((c for c in STATE.guild["channels"] if c.get("parent_id") == channel_id
                               and c["type"] in (10, 11, 12) and c["thread_metadata"]["archived"]
-                              and (before is None or c["thread_metadata"]["archive_timestamp"] < before)),
-                             key=lambda c: c["thread_metadata"]["archive_timestamp"], reverse=True)
-        return 200, {"threads": threads[:limit], "members": [], "has_more": len(threads) > limit}
+                              and (cursor is None or instant(c["thread_metadata"]["archive_timestamp"]) < cursor)),
+                             key=lambda c: instant(c["thread_metadata"]["archive_timestamp"]), reverse=True)
+            return 200, {"threads": copy.deepcopy(threads[:limit]), "members": [], "has_more": len(threads) > limit}
 
     def create_webhook(self, channel_id):
         self.require_channel(channel_id)
