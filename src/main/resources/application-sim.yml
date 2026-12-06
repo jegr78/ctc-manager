@@ -12,6 +12,7 @@ app:
       delivery-enabled: true
   sim:
     standin-host: discord-standin
+    standin-url: http://discord-standin:8790
 
 ctc:
   site:

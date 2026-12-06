@@ -79,7 +79,7 @@ docker compose -f docker-compose.prod.yml up -d
 * `local` — Local MariaDB, Port 9091
 * `docker` — MariaDB within the Docker network (Host `db`), Port 8080
 * `prod` — Cloud DB (Environment Variables)
-* `sim` — Only as `docker,sim` for the matchday simulation (`sim/`). Discord goes to the local stand-in; `SimulationProfileGuard` refuses `prod` and any Discord host that is not loopback or the stand-in in the simulation's Compose network. `@DiscordWebhookUrl` accepts webhooks on `app.discord.allowed-hosts`, so production keeps the discord.com-only rule.
+* `sim` — Only as `docker,sim` for the matchday simulation (`sim/`). Discord goes to the local stand-in; `SimulationProfileGuard` refuses `prod` and any Discord host that is not loopback or the stand-in in the simulation's Compose network. `@DiscordWebhookUrl` accepts webhooks on `app.discord.allowed-hosts`, so production keeps the discord.com-only rule. Under `sim` the JDA transport is absent: `SimulationGatewayTransport` takes interactions from the stand-in at `POST /sim/discord/interactions` (loopback or private addresses only, no login, CSRF ignored for `/sim/**` only), answers with the first reply within 3 s and posts later replies to `{app.sim.standin-url}/sim/interactions/{id}/followups`; the handlers stay unchanged.
 
 ## Architectural Principles
 
