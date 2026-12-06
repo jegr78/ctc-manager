@@ -10,6 +10,7 @@ import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.domain.service.RaceService;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
 import org.ctc.racecast.web.UnknownReferenceException;
@@ -32,6 +33,7 @@ class RacecastLiveServiceIT {
     @Autowired RaceLineupRepository lineups;
     @Autowired RaceResultRepository results;
     @Autowired DriverRepository drivers;
+    @Autowired RaceService raceService;
     @Autowired org.ctc.domain.repository.RaceRepository races;
     @jakarta.persistence.PersistenceContext jakarta.persistence.EntityManager entityManager;
 
@@ -69,10 +71,46 @@ class RacecastLiveServiceIT {
 
         // then
         assertThat(answer.v()).isEqualTo(1);
-        assertThat(score(answer.widgets().get("leg-score")))
+        assertThat(score(answer.widgets().get("live-score")))
                 .as("home 20+2 and 14+1, away 17+3+2 (fastest lap) and 12; the away team counts through its season drivers")
                 .containsExactly("Test_RcLive_HOM=37", "Test_RcLive_AWY=34");
-        assertThat(answer.widgets().get("leg-score").provisional()).as("a live score may still change").isTrue();
+        assertThat(answer.widgets().get("live-score").provisional()).as("the widget shows no provisional marker").isNull();
+    }
+
+    @Test
+    void givenSecondLegWithSwappedHomeAndStoredFirstLeg_whenScoringLive_thenAlternateLegAndTotalInMatchOrder() {
+        // given
+        var home = leg.getMatch().getHomeTeam();
+        var away = leg.getMatch().getAwayTeam();
+        leg.setDateTime(java.time.LocalDateTime.of(2026, 12, 1, 20, 0));
+        var second = helper.createRace(leg.getMatchday(), leg.getMatch());
+        second.setHomeTeamOverride(away);
+        second.setAwayTeamOverride(home);
+        second.setDateTime(java.time.LocalDateTime.of(2026, 12, 8, 20, 0));
+        races.save(second);
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        lineups.save(new RaceLineup(second, h1, home));
+        lineups.save(new RaceLineup(second, a1, away));
+        raceService.saveResults(leg.getId(), List.of(
+                new RaceService.RaceResultData(h1.getId(), h1.getPsnId(), null, 1, 1, true),
+                new RaceService.RaceResultData(a1.getId(), a1.getPsnId(), null, 2, 2, false)));
+        entityManager.flush();
+        entityManager.clear();
+        var body = new LiveState(1, ref, second.getId().toString(), "race",
+                List.of(row(1, "a1", "Test_RcLive_A1"), row(2, "h1", "Test_RcLive_H1")), null);
+
+        // when
+        var legView = live.live(body, java.time.Instant.ofEpochSecond(0));
+        var totalView = live.live(body, java.time.Instant.ofEpochSecond(8));
+
+        // then
+        assertThat(score(legView.widgets().get("live-score")))
+                .as("leg 2 live: A1 wins 20, H1 second 17, still in the match's home/away order")
+                .containsExactly("Test_RcLive_HOM · Leg 2=17", "Test_RcLive_AWY · Leg 2=20");
+        assertThat(score(totalView.widgets().get("live-score")))
+                .as("leg 1 stored 25 (20+3+2) to 19 (17+2), plus leg 2 live")
+                .containsExactly("Test_RcLive_HOM · Total=42", "Test_RcLive_AWY · Total=39");
     }
 
     @Test
@@ -82,7 +120,7 @@ class RacecastLiveServiceIT {
                 row(3, "h2", "Test_RcLive_H2"), row(4, "a2", "Test_RcLive_A2")));
 
         // then
-        assertThat(score(answer.widgets().get("leg-score"))).as("qualifying points 3, 2 and 1 only")
+        assertThat(score(answer.widgets().get("live-score"))).as("qualifying points 3, 2 and 1 only")
                 .containsExactly("Test_RcLive_HOM=3", "Test_RcLive_AWY=3");
     }
 
@@ -97,7 +135,7 @@ class RacecastLiveServiceIT {
                 row(4, "h2", "Test_RcLive_H2")));
 
         // then
-        assertThat(score(answer.widgets().get("leg-score")))
+        assertThat(score(answer.widgets().get("live-score")))
                 .as("a fuzzy name, a driver of neither team and an unknown name are never guessed; H2 keeps P4 without qualifying")
                 .containsExactly("Test_RcLive_HOM=12", "Test_RcLive_AWY=0");
         assertThat(results.findAll()).as("a live call writes no result").noneMatch(r -> r.getRace().getId().equals(leg.getId()));

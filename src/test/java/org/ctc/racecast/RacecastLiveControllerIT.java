@@ -51,14 +51,14 @@ class RacecastLiveControllerIT {
         mvc.perform(post("/racecast/v1/live").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.v").value(1))
-                .andExpect(jsonPath("$.widgets.leg-score.provisional").value(true))
-                .andExpect(jsonPath("$.widgets.leg-score.values[0].label").value("Test_RcLiveWeb_HOM"))
-                .andExpect(jsonPath("$.widgets.leg-score.values[0].value").value("22"))
-                .andExpect(jsonPath("$.widgets.leg-score.values[1].value").value("0"));
+                .andExpect(jsonPath("$.widgets.live-score.provisional").doesNotExist())
+                .andExpect(jsonPath("$.widgets.live-score.values[0].label").value("Test_RcLiveWeb_HOM"))
+                .andExpect(jsonPath("$.widgets.live-score.values[0].value").value("22"))
+                .andExpect(jsonPath("$.widgets.live-score.values[1].value").value("0"));
     }
 
     @Test
-    void givenEventOfAPairing_whenLoading_thenOfferTheLegScoreWidgetWithSampleValues() throws Exception {
+    void givenEventOfAPairing_whenLoading_thenOfferTheLiveScoreWidgetWithSampleValues() throws Exception {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcLiveEvent");
         fixture.match().getRaces().add(fixture.race());
@@ -66,9 +66,9 @@ class RacecastLiveControllerIT {
         // when / then
         mvc.perform(get("/racecast/v1/event").param("ref", RacecastReference.match(fixture.match().getId()).value()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.widgets[0].id").value("leg-score"))
+                .andExpect(jsonPath("$.widgets[0].id").value("live-score"))
                 .andExpect(jsonPath("$.widgets[0].form").value("score"))
-                .andExpect(jsonPath("$.widgets[0].title").value("Leg score"))
+                .andExpect(jsonPath("$.widgets[0].title").value("Live score"))
                 .andExpect(jsonPath("$.widgets[0].sample.values[0].label").value("Test_RcLiveEvent_HOM"))
                 .andExpect(jsonPath("$.widgets[0].sample.values[1].value").value("0"));
     }

@@ -267,14 +267,12 @@ public class ScoringService {
 
     /**
      * Scores results of {@code leg} that are never saved, such as a live classification, and returns the
-     * [home, away] totals. Results of drivers who belong to neither team of the leg are left out.
+     * [first, second] totals in the pairing's team order. Results of drivers of neither team are left out.
      */
     @Transactional(readOnly = true)
-    public int[] provisionalLegTotals(Race leg, List<RaceResult> provisional) {
+    public int[] provisionalLegTotals(Race leg, UUID home, UUID away, List<RaceResult> provisional) {
         var scoring = leg.getMatchday().getPhase().getRaceScoring();
         if (scoring == null) return new int[]{0, 0};
-        var home = leg.getHomeTeam().getId();
-        var away = leg.getAwayTeam().getId();
         var lineups = lineupsOf(leg.getId());
         var homeResults = new ArrayList<RaceResult>();
         var awayResults = new ArrayList<RaceResult>();
