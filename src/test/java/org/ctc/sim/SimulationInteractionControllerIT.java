@@ -87,4 +87,31 @@ class SimulationInteractionControllerIT {
                 .andExpect(jsonPath("$.type").value("private"))
                 .andExpect(jsonPath("$.message.content").value("Picks are unavailable in this channel."));
     }
+
+    @Test
+    void givenExpiredDialogButton_whenPosting_thenPrivateRefusalReturned() throws Exception {
+        // when / then
+        mvc.perform(post("/sim/discord/interactions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"id": "s3", "guildId": "900", "channelId": "10", "userId": "20", "userName": "Test Driver",
+                         "kind": "BUTTON", "action": "ctc-picks:expired-nonce", "values": {}}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("private"))
+                .andExpect(jsonPath("$.message.content").value("This dialog expired or was reset. Use /picks to start again."));
+    }
+
+    @Test
+    void givenModalSubmitForExpiredDialog_whenPosting_thenDeferredAndAPrivateRefusalFollows() throws Exception {
+        // when
+        mvc.perform(post("/sim/discord/interactions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"id": "s4", "guildId": "900", "channelId": "10", "userId": "20", "userName": "Test Driver",
+                         "kind": "MODAL", "action": "ctc-picks:expired-nonce", "values": {"notes": ["late"]}}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("deferred"));
+
+        // then
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> standin.verify(
+                postRequestedFor(urlPathEqualTo("/sim/interactions/s4/followups"))
+                        .withRequestBody(matchingJsonPath("$.visibility", com.github.tomakehurst.wiremock.client.WireMock.equalTo("private")))
+                        .withRequestBody(matchingJsonPath("$.message.content"))));
+    }
 }

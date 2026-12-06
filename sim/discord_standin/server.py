@@ -430,18 +430,26 @@ class Handler(BaseHTTPRequestHandler):
             if not any(c["name"] == action for c in STATE.commands):
                 raise Problem(400, "Unknown command /" + action)
         interaction_id = STATE.snowflake()
-        reply = forward({"id": interaction_id, "guildId": STATE.guild["id"], "channelId": channel["id"],
-                         "userId": member["id"], "userName": member["username"], "kind": kind, "action": action,
-                         "values": values, "subcommand": subcommand, "focused": self.body_value("focused")})
-        record = {"user": member["id"], "channel": channel["id"], "source": self.body_value("sourceMessageId"),
-                  "placeholder": None}
-        STATE.interactions[interaction_id] = record
-        if reply["type"] == "deferred":
-            record["placeholder"] = STATE.add_message(channel["id"], "CTC Manager is thinking...",
-                                                      ephemeral_for=member["id"])["id"]
-        elif reply["type"] == "private":
-            content, embeds, components = discord_message(reply["message"])
-            STATE.add_message(channel["id"], content, embeds, None, components, ephemeral_for=member["id"])
+        with STATE.lock:
+            record = {"user": member["id"], "channel": channel["id"], "source": self.body_value("sourceMessageId"),
+                      "placeholder": STATE.add_message(channel["id"], "CTC Manager is thinking...",
+                                                       ephemeral_for=member["id"])["id"]}
+            STATE.interactions[interaction_id] = record
+        try:
+            reply = forward({"id": interaction_id, "guildId": STATE.guild["id"], "channelId": channel["id"],
+                             "userId": member["id"], "userName": member["username"], "kind": kind, "action": action,
+                             "values": values, "subcommand": subcommand, "focused": self.body_value("focused")})
+        except Problem:
+            with STATE.lock:
+                self.drop_placeholder(record)
+                STATE.interactions.pop(interaction_id, None)
+            raise
+        with STATE.lock:
+            if reply["type"] != "deferred":
+                self.drop_placeholder(record)
+            if reply["type"] == "private":
+                content, embeds, components = discord_message(reply["message"])
+                STATE.add_message(channel["id"], content, embeds, None, components, ephemeral_for=member["id"])
         return 200, reply
 
     def followup(self, interaction_id):
@@ -467,6 +475,11 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 target.update({"content": content, "embeds": embeds, "components": components})
         return 204, None
+
+    def drop_placeholder(self, record):
+        if record["placeholder"]:
+            self.drop(record["placeholder"])
+            record["placeholder"] = None
 
     @staticmethod
     def drop(message_id):

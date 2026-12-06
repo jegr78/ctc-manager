@@ -2,6 +2,7 @@ package org.ctc.racecast;
 
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
@@ -104,7 +105,7 @@ public class RacecastResultGraphics {
         try {
             return graphics.generateDraft(leg, rows);
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 }

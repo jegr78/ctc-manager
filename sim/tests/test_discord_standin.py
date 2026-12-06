@@ -20,7 +20,14 @@ class FakeCtc(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeCtc.received.append(body)
-        if body["action"] == "stats":
+        if body["action"] == "fast":
+            followup = json.dumps({"visibility": "private", "replaces": False, "message": {
+                "content": "You cannot use this here.", "buttons": [], "selection": None, "embed": None}}).encode()
+            urllib.request.urlopen(urllib.request.Request(
+                FakeCtc.standin + "/sim/interactions/%s/followups" % body["id"], data=followup, method="POST",
+                headers={"Content-Type": "application/json"})).close()
+            answer = json.dumps({"type": "deferred"}).encode()
+        elif body["action"] == "stats":
             answer = json.dumps({"type": "deferred"}).encode()
         else:
             answer = json.dumps({"type": "private", "message": {"content": "only for you", "buttons": [],
@@ -43,6 +50,7 @@ class StandinTest(unittest.TestCase):
         threading.Thread(target=cls.ctc.serve_forever, daemon=True).start()
         cls.standin = server.start("127.0.0.1", 0, "http://127.0.0.1:%d" % cls.ctc.server_port)
         cls.base = "http://127.0.0.1:%d" % cls.standin.server_port
+        FakeCtc.standin = cls.base
         cls.guild = server.STATE.guild["id"]
 
     @classmethod
@@ -122,6 +130,20 @@ class StandinTest(unittest.TestCase):
         other = self.call("GET", "/sim/view/state?as=" + self.member("alpha-driver-1"))["messages"][channel]
         self.assertEqual(["only for you"], [m["content"] for m in mine])
         self.assertEqual([], other, "an ephemeral reply stays with its actor")
+
+    def test_given_follow_up_before_the_first_reply_when_viewing_then_the_refusal_is_shown_once(self):
+        # given
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "team-alpha")
+        actor = self.member("alpha-driver-3")
+
+        # when
+        self.call("POST", "/sim/view/interact", {"as": actor, "channelId": channel, "kind": "BUTTON",
+                                                 "action": "fast", "values": {}})
+
+        # then
+        mine = self.call("GET", "/sim/view/state?as=" + actor)["messages"][channel]
+        self.assertEqual(["You cannot use this here."], [m["content"] for m in mine],
+                         "an early follow-up is kept and no thinking message stays behind")
 
     def test_given_calls_when_reading_log_then_every_call_is_listed_in_order(self):
         # given
