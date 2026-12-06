@@ -19,7 +19,6 @@ import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.ResultBody;
 import org.ctc.racecast.model.RacecastDraftStatus;
 import org.ctc.racecast.repository.RacecastResultDraftRepository;
-import org.ctc.racecast.web.UnknownReferenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

@@ -13,7 +13,6 @@ import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.service.RaceService;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
-import org.ctc.racecast.web.UnknownReferenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

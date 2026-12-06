@@ -2,6 +2,7 @@ package org.ctc.racecast;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -71,6 +72,32 @@ class RacecastLiveControllerIT {
                 .andExpect(jsonPath("$.widgets[0].title").value("Live score"))
                 .andExpect(jsonPath("$.widgets[0].sample.values[0].label").value("Test_RcLiveEvent_HOM"))
                 .andExpect(jsonPath("$.widgets[0].sample.values[1].value").value("0"));
+    }
+
+    @Test
+    void givenRequestNoEndpointAnswers_whenCalling_thenTheStatusAsVersionedJson() throws Exception {
+        // when / then
+        mvc.perform(get("/racecast/v1/live"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.v").value(1))
+                .andExpect(jsonPath("$.error").value("method not allowed"));
+        mvc.perform(post("/racecast/v1/live").contentType(MediaType.TEXT_PLAIN).content("x"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.v").value(1))
+                .andExpect(jsonPath("$.error").value("unsupported content type"));
+        mvc.perform(get("/racecast/v1/nothing-here"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.v").value(1))
+                .andExpect(jsonPath("$.error").value("unknown path"));
+    }
+
+    @Test
+    void givenAdminPathWithoutEndpoint_whenCalling_thenTheAdminErrorPageStays() throws Exception {
+        // when / then
+        mvc.perform(get("/admin/nothing-here"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
     }
 
     @Test

@@ -25,7 +25,6 @@ import org.ctc.domain.service.ScoringService;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
 import org.ctc.racecast.api.WidgetValues;
-import org.ctc.racecast.web.UnknownReferenceException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

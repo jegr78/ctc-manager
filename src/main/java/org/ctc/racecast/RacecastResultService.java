@@ -30,7 +30,6 @@ import org.ctc.racecast.api.ResultStatus;
 import org.ctc.racecast.model.RacecastDraftStatus;
 import org.ctc.racecast.model.RacecastResultDraft;
 import org.ctc.racecast.repository.RacecastResultDraftRepository;
-import org.ctc.racecast.web.UnknownReferenceException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

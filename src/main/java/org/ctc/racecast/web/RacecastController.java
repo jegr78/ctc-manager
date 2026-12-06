@@ -6,6 +6,7 @@ import org.ctc.racecast.RacecastEventService;
 import org.ctc.racecast.RacecastGraphicFiles;
 import org.ctc.racecast.RacecastLiveService;
 import org.ctc.racecast.RacecastResultService;
+import org.ctc.racecast.UnknownReferenceException;
 import org.ctc.racecast.api.EventInfo;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.ResultBody;
