@@ -1,0 +1,96 @@
+package org.ctc.racecast;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.ctc.TestHelper;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.racecast.model.RacecastDraftStatus;
+import org.ctc.racecast.repository.RacecastResultDraftRepository;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("dev")
+@Tag("integration")
+@Transactional
+class RacecastResultControllerIT {
+
+    @Autowired MockMvc mvc;
+    @Autowired TestHelper helper;
+    @Autowired RaceLineupRepository lineups;
+    @Autowired RaceRepository races;
+    @Autowired RacecastResultDraftRepository drafts;
+
+    @Test
+    void givenRacecastResultBody_whenPostingReviewingAndSaving_thenTheLegIsStoredOnlyAfterTheAdminSaves() throws Exception {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcResultWeb");
+        fixture.match().getRaces().add(fixture.race());
+        var ann = helper.createDriver("Test_RcResultWeb_Ann", "Ann");
+        lineups.save(new RaceLineup(fixture.race(), ann, fixture.homeTeam()));
+        var ref = RacecastReference.match(fixture.match().getId()).value();
+        var raceId = fixture.race().getId();
+        // The shape racecast's league_result.body sends, including fields this service does not keep.
+        var body = """
+                {"v": 1, "ref": "%s", "race": "%s", "track_name": "Spa", "finished_at": "2026-12-06T20:41:00Z",
+                 "fastest": {"entry": "e1", "driver": "Test_RcResultWeb_Ann", "team": "A", "ms": 138000},
+                 "events": [{"kind": "red_flag", "at": "2026-12-06T20:20:00Z"}],
+                 "entries": [{"pos": 1, "entry": "e1", "number": "7", "driver": "Test_RcResultWeb_Ann", "team": "A",
+                              "laps": 20, "gap_s": 0, "lapped": 0, "status": "finished", "pit_stops": 1,
+                              "best_ms": 138000, "finished": true, "driver_ref": ""}]}
+                """.formatted(ref, raceId);
+
+        // when
+        mvc.perform(post("/racecast/v1/result").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.v").value(1))
+                .andExpect(jsonPath("$.status").value("pending"))
+                .andExpect(jsonPath("$.message").value("Waiting for review"))
+                .andExpect(jsonPath("$.link").value(Matchers.startsWith("http://localhost/admin/races/" + raceId + "/results?draft=")));
+        var draft = drafts.findByRaceId(raceId).orElseThrow();
+
+        // then
+        mvc.perform(get("/admin/races/{id}/results", raceId).param("draft", draft.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(Matchers.containsString("data-testid=\"racecast-review\"")))
+                .andExpect(content().string(Matchers.containsString("name=\"racecastRevision\" value=\"1\"")));
+        assertThat(races.findById(raceId).orElseThrow().getResults()).as("nothing is stored before saving").isEmpty();
+
+        mvc.perform(post("/admin/races/{id}/results", raceId)
+                        .param("results[0].driverId", ann.getId().toString())
+                        .param("results[0].driverPsnId", ann.getPsnId())
+                        .param("results[0].position", "1").param("results[0].qualiPosition", "1")
+                        .param("racecastDraft", draft.getId().toString()).param("racecastRevision", "1"))
+                .andExpect(redirectedUrl("/admin/races/" + raceId + "/results"));
+        assertThat(drafts.findById(draft.getId()).orElseThrow().getStatus()).isEqualTo(RacecastDraftStatus.CONFIRMED);
+        mvc.perform(get("/racecast/v1/result").param("ref", ref).param("race", raceId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("stored"))
+                .andExpect(jsonPath("$.link").doesNotExist());
+    }
+
+    @Test
+    void givenNoDraft_whenAskingForTheStatus_thenNotFoundAsVersionedJson() throws Exception {
+        // when / then
+        mvc.perform(get("/racecast/v1/result").param("ref", "match-00000000-0000-0000-0000-000000000001").param("race", "r1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("unknown reference"));
+    }
+}

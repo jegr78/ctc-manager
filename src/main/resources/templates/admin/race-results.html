@@ -19,8 +19,22 @@
 
 
 
+    <div th:if="${racecastReview != null}" class="alert alert-warning mb-md" role="status" data-testid="racecast-review">
+        <p>Prefilled from the racecast classification. Nothing is stored until you save. Check every row first.</p>
+        <ul th:unless="${#lists.isEmpty(racecastNotes)}">
+            <li th:each="note : ${racecastNotes}" th:text="${note}"></li>
+        </ul>
+        <form th:action="@{/admin/racecast/drafts/{id}/discard(id=${racecastReview.draftId})}" method="post">
+            <button type="submit" class="btn btn-sm">Discard racecast draft</button>
+        </form>
+    </div>
+
     <div class="card">
         <form th:action="@{/admin/races/{id}/results(id=${race.id})}" th:object="${raceForm}" method="post" id="resultsForm">
+            <th:block th:if="${racecastReview != null}">
+                <input type="hidden" name="racecastDraft" th:value="${racecastReview.draftId}">
+                <input type="hidden" name="racecastRevision" th:value="${racecastReview.revision}">
+            </th:block>
             <div class="table-scroll">
             <table>
                 <thead>

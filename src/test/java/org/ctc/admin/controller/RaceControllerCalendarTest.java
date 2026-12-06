@@ -1,5 +1,6 @@
 package org.ctc.admin.controller;
 
+import org.ctc.racecast.RacecastResultService;
 import java.util.Map;
 import java.util.UUID;
 import org.ctc.admin.dto.MatchPreviewPreFlightResult;
@@ -82,7 +83,8 @@ class RaceControllerCalendarTest {
 		var controller = new RaceController(
 				raceService, raceFormDataService, raceCalendarService,
 				raceAttachmentService, raceGraphicService,
-				discordPostService, discordGlobalConfigService, discordPostRepository);
+				discordPostService, discordGlobalConfigService, discordPostRepository,
+				org.mockito.Mockito.mock(RacecastResultService.class));
 		modelOnlyMockMvc = MockMvcBuilders.standaloneSetup(controller)
 				.setViewResolvers(NOOP_VIEW_RESOLVER)
 				.build();
