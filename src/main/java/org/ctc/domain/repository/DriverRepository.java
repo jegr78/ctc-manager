@@ -15,6 +15,11 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
 
 	Optional<Driver> findByPsnIdIgnoreCase(String psnId);
 
+	List<Driver> findByPsnIdIn(java.util.Collection<String> psnIds);
+
+	@Query("SELECT d FROM Driver d WHERE LOWER(d.psnId) IN :names")
+	List<Driver> findByLowerPsnIdIn(@Param("names") java.util.Collection<String> lowerCaseNames);
+
 	List<Driver> findByActiveTrue();
 
 	@EntityGraph(attributePaths = "aliases")

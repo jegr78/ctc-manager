@@ -117,8 +117,9 @@ public class RacecastResultService {
         return drafts.findByRaceId(raceId).filter(draft -> draft.getStatus() == RacecastDraftStatus.OPEN).map(draft -> {
             var stored = read(draft.getClassification(), new TypeReference<Stored>() { });
             Map<String, Integer> grid = read(draft.getQualifying(), GRID);
+            var known = driverMatching.findExactDrivers(stored.entries().stream().map(StoredRow::driver).toList());
             var lines = stored.entries().stream().map(row -> {
-                var exact = driverMatching.findExactDriver(row.driver()).map(Driver::getId).orElse(null);
+                var exact = Optional.ofNullable(known.get(row.driver())).map(Driver::getId).orElse(null);
                 var similar = exact != null ? null : driverMatching.findDriver(row.driver()).driver();
                 return new Line(row.pos(), row.entry(), row.driver(), exact, similar == null ? null : similar.getPsnId());
             }).toList();
@@ -179,8 +180,9 @@ public class RacecastResultService {
 
     private String openMessage(RacecastResultDraft draft) {
         var stored = read(draft.getClassification(), new TypeReference<Stored>() { });
-        var unmatched = stored.entries().stream().map(StoredRow::driver)
-                .filter(name -> driverMatching.findExactDriver(name).isEmpty()).toList();
+        var names = stored.entries().stream().map(StoredRow::driver).toList();
+        var known = driverMatching.findExactDrivers(names);
+        var unmatched = names.stream().filter(name -> !known.containsKey(name)).toList();
         if (unmatched.isEmpty()) return "Waiting for review";
         var noun = unmatched.size() == 1 ? "driver" : "drivers";
         return RacecastText.limit(unmatched.size() + " " + noun + " not matched: " + String.join(", ", unmatched), MESSAGE_MAX);

@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.PsnAliasRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,9 @@ class DriverMatchingServiceTest {
 
 	@Mock
 	private DriverRepository driverRepository;
+
+	@Mock
+	private PsnAliasRepository aliasRepository;
 
 	@InjectMocks
 	private DriverMatchingService matchingService;
@@ -264,6 +268,54 @@ class DriverMatchingServiceTest {
 
 			// then
 			assertTrue(sim < 0.5);
+		}
+	}
+
+	@Nested
+	class ExactBatchTest {
+
+		@Test
+		void givenManyNames_whenFindExactDrivers_thenThreeQueriesAnswerAllOfThem() {
+			// given
+			var names = new java.util.ArrayList<String>();
+			for (int i = 0; i < 64; i++) names.add("Name_" + i);
+			names.add("AHR_Hills_93");
+
+			// when
+			matchingService.findExactDrivers(names);
+
+			// then
+			org.mockito.Mockito.verify(driverRepository, org.mockito.Mockito.times(1)).findByPsnIdIn(org.mockito.ArgumentMatchers.anyCollection());
+			org.mockito.Mockito.verify(driverRepository, org.mockito.Mockito.times(1)).findByLowerPsnIdIn(org.mockito.ArgumentMatchers.anyCollection());
+			org.mockito.Mockito.verify(aliasRepository, org.mockito.Mockito.times(1)).findByLowerAliasIn(org.mockito.ArgumentMatchers.anyCollection());
+			org.mockito.Mockito.verifyNoMoreInteractions(driverRepository, aliasRepository);
+		}
+
+		@Test
+		void givenExactCaseInsensitiveAliasAndAmbiguousNames_whenFindExactDrivers_thenTheSameOrderAsOneByOne() {
+			// given
+			var twin = new Driver("MIGGLDEEHIGGINS", "Twin");
+			twin.setId(UUID.randomUUID());
+			var other = new Driver("Other_Driver", "Other");
+			other.setId(UUID.randomUUID());
+			when(driverRepository.findByPsnIdIn(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(hills));
+			when(driverRepository.findByLowerPsnIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+					.thenReturn(List.of(hills, micky, twin, other));
+			when(aliasRepository.findByLowerAliasIn(org.mockito.ArgumentMatchers.anyCollection()))
+					.thenReturn(List.of(new org.ctc.domain.model.PsnAlias(micky, "Micky_Old"), new org.ctc.domain.model.PsnAlias(hills, "other_driver")));
+
+			// when
+			var found = matchingService.findExactDrivers(List.of("AHR_Hills_93", "ahr_hills_93", "micky_old",
+					"Miggldeehiggins", "other_driver", "Nobody", " "));
+
+			// then
+			assertEquals(hills, found.get("AHR_Hills_93"), "an exact PSN ID");
+			assertEquals(hills, found.get("ahr_hills_93"), "a PSN ID in another case");
+			assertEquals(micky, found.get("micky_old"), "an alias in another case");
+			assertEquals(other, found.get("other_driver"), "a PSN ID wins over another driver's alias");
+			assertFalse(found.containsKey("Miggldeehiggins"), "two PSN IDs that differ only in case are no match");
+			assertFalse(found.containsKey("Nobody"), "an unknown name has no driver");
+			assertFalse(found.containsKey(" "), "a blank name has no driver");
 		}
 	}
 }
