@@ -27,8 +27,8 @@ by-product, not the goal.
   provisional score, and the final published result equals the provisional score after the
   stewards' ruling.
 - Graphics are rendered from the draft after its commit, never inside racecast's request, because
-  rendering can exceed racecast's 5 s timeout. racecast picks the graphic up when its result status
-  is refreshed; in the scenario the producer presses the refresh in the Control Center.
+  rendering can exceed racecast's 5 s timeout. racecast asks for the result status by itself (see
+  "Provisional scores graphic on air"), so the graphic arrives without anyone pressing a button.
 - A record run produces a film with chapters and captions, using racecast's existing recorder and
   renderer.
 - The run is repeatable: it starts from an empty database and an empty Discord stand-in every time.
@@ -183,6 +183,16 @@ with its URL, served from the key-authenticated racecast path. Race Control has 
 driver by the start of qualifying, so every classified name matches a lineup driver exactly. A draft
 with any unmatched or out-of-lineup name gets no graphic (no `graphic_url`), so nothing incomplete
 goes on air. This is a product change in CTC and also benefits real broadcasts.
+
+CTC renders the graphic after the draft's commit, outside racecast's request, and delivers its URL
+through the result status. racecast follows up by itself: while its last answer for a race is
+`pending` or carries no `graphic_url`, it repeats `GET /v1/result` every 5 seconds, and stops once
+the status is `stored` with a graphic, or after 15 minutes. The graphic is therefore ready about
+5 to 10 seconds after the finish, and the Director takes it on air like any other league graphic;
+racecast still never puts a league graphic on air by itself. The same follow-up shows "Stored in
+CTC Manager" without a click once the admin saves the result. The contract gains the statement that
+a later status answer may add `graphic_url` and that racecast asks again for it. The follow-up is
+part of the racecast plan.
 
 ### Time penalties
 

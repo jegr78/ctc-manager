@@ -45,6 +45,7 @@
 - Produces: `ProvisionalScoresGraphicService.generateProvisional(Race race, int raceIndex, List<RaceResult> results): byte[]`; the existing `generateProvisional(Race, int)` delegates with `race.getResults()`.
 - Produces: `RacecastResultGraphics.render(UUID draftId, int revision)` (called after the draft commit, renders on a bounded single-thread executor, writes `uploads/racecast/<draftId>-r<revision>.png` only when every classified row matched a lineup driver exactly) and `Optional<Path> graphic(UUID draftId, int revision)`.
 - Produces: `GET /racecast/v1/graphic/{draftId}/{revision}.png` (Bearer key, `image/png`), linked as an absolute URL in `ResultStatus.graphicUrl` once the file exists and the draft is still at that revision.
+- Contract: add to `league-service.openapi.yaml` (racecast repository, part of the racecast plan) that a later `GET /v1/result` answer may add `graphic_url`; CTC's spec copy states the same.
 
 - [ ] **Step 1: Write the failing tests** in `RacecastResultGraphicsIT` (`@Tag("integration")`, dev profile, `TestHelper.createFullSeasonFixture("Test_RcGraphic")`, screenshotter replaced by a bean returning fixed PNG bytes):
   - `givenFullyMatchedDraft_whenRendering_thenStatusCarriesTheGraphicOfThatRevision`: receive, render, `results.status(ref, race).orElseThrow().graphicUrl()` ends with `/racecast/v1/graphic/<draftId>/1.png`.
@@ -57,7 +58,7 @@
   Run: `./scripts/test-feedback.py integration 'RacecastResultGraphicsIT,RacecastResultControllerIT' --unit RacecastTextTest`
   Expected: compilation failure on `graphicUrl()`, then assertion failures.
 
-- [ ] **Step 3: Implement** the interfaces above. Rendering runs after commit (`TransactionSynchronization.afterCommit` from `receive`), never inside the request, because Playwright can exceed racecast's 5 s timeout. The graphic is built from transient `RaceResult`s like `RacecastLiveService` builds them (positions, remembered qualifying, fastest lap). The PNG route lives in `RacecastController` behind the existing key filter; `RacecastSecurityConfig` needs no change because it covers `/racecast/**`.
+- [ ] **Step 3: Implement** the interfaces above. Rendering runs after commit (`TransactionSynchronization.afterCommit` from `receive`), never inside the request, because Playwright can exceed racecast's 5 s timeout. The graphic is built from transient `RaceResult`s like `RacecastLiveService` builds them (positions, remembered qualifying, fastest lap). The PNG route lives in `RacecastController` behind the existing key filter; `RacecastSecurityConfig` needs no change because it covers `/racecast/**`. The POST answer usually carries no graphic yet; racecast's automatic status follow-up (racecast plan) fetches it from `GET /racecast/v1/result` once rendered, so the GET must report `graphicUrl` as soon as the file exists.
 
 - [ ] **Step 4: Run them and see them pass**; falsify the unmatched-name guard (render anyway) and see `givenDraftWithUnmatchedName…` fail on its assertion; restore from `git stash create`.
 
@@ -154,4 +155,4 @@
 
 ## After this plan
 
-The racecast plan (written in gt-racing-broadcast, following its CLAUDE.md) adds: the CTC page roles and Discord-view roles, the sprint lobby (twelve individual senders, qualifying laps from telemetry, pit stops with tyre changes), the matchday scenario with the consistency checks of the spec, and the film chapters. It consumes Task 3's interaction route only through the stand-in view, Task 4's view test ids and `/sim/log`, and Task 5's `ctc-sim.sh`.
+The racecast plan (written in gt-racing-broadcast, following its CLAUDE.md) adds: the CTC page roles and Discord-view roles, the sprint lobby (twelve individual senders, qualifying laps from telemetry, pit stops with tyre changes), the matchday scenario with the consistency checks of the spec, and the film chapters. It also adds racecast's automatic result-status follow-up (every 5 s while the last answer is `pending` or has no `graphic_url`, until `stored` with a graphic or 15 minutes) and the matching contract sentence. It consumes Task 1's graphic through that follow-up, Task 3's interaction route only through the stand-in view, Task 4's view test ids and `/sim/log`, and Task 5's `ctc-sim.sh`.
