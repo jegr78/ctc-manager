@@ -4,7 +4,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,6 +62,18 @@ class RacecastSecurityIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.v").value(1))
                 .andExpect(jsonPath("$.races[0].race").value(fixture.race().getId().toString()));
+    }
+
+    @Test
+    void givenIssuedKeyWithLowerCaseScheme_whenCallingEvent_thenAccepted() throws Exception {
+        // given
+        var key = keys.issue("Test-Profile Scheme").key();
+
+        // when / then
+        mvc.perform(get("/racecast/v1/event").param("ref", "match-00000000-0000-0000-0000-000000000001")
+                        .header(HttpHeaders.AUTHORIZATION, "bearer " + key))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("unknown reference"));
     }
 
     @Test
@@ -136,10 +151,44 @@ class RacecastSecurityIT {
 
     @Test
     @WithMockUser("test-manager")
-    void givenAuthenticatedAdmin_whenIssuingKey_thenRedirectBackToTheKeyList() throws Exception {
+    void givenAuthenticatedAdmin_whenIssuingKey_thenRedirectWithTheKeyShownOnce() throws Exception {
         // when / then
         mvc.perform(post("/admin/racecast/keys").param("label", "Test-Profile Issued").with(csrf()))
                 .andExpect(status().is3xxRedirection())
+                .andExpect(header().string(HttpHeaders.LOCATION, "/admin/racecast"))
+                .andExpect(result -> assertThat(result.getFlashMap().get("issuedKey"))
+                        .as("the new key is handed to the next page exactly once")
+                        .isInstanceOfSatisfying(RacecastKeyService.IssuedKey.class, issued -> {
+                            assertThat(issued.label()).isEqualTo("Test-Profile Issued");
+                            assertThat(keys.isAccepted(issued.key())).isTrue();
+                        }));
+    }
+
+    @Test
+    @WithMockUser("test-manager")
+    void givenAuthenticatedAdmin_whenRevokingKey_thenRacecastIsRejected() throws Exception {
+        // given
+        var issued = keys.issue("Test-Profile Revoke Page");
+
+        // when
+        mvc.perform(post("/admin/racecast/keys/{id}/revoke", issued.id()).with(csrf()))
+                .andExpect(status().is3xxRedirection())
                 .andExpect(header().string(HttpHeaders.LOCATION, "/admin/racecast"));
+
+        // then
+        mvc.perform(get("/racecast/v1/event").param("ref", "match-x")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + issued.key()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser("test-manager")
+    void givenAuthenticatedAdmin_whenIssuingBlankLabel_thenShowFieldErrorWithoutKey() throws Exception {
+        // when / then
+        mvc.perform(post("/admin/racecast/keys").param("label", " ").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(view().name("admin/racecast"))
+                .andExpect(model().attributeHasFieldErrors("racecastKeyForm", "label"))
+                .andExpect(model().attributeDoesNotExist("issuedKey"));
     }
 }

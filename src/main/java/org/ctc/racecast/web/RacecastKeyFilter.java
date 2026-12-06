@@ -26,7 +26,8 @@ public class RacecastKeyFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         var authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (authorization != null && authorization.startsWith(BEARER) && keys.isAccepted(authorization.substring(BEARER.length()))) {
+        if (authorization != null && authorization.regionMatches(true, 0, BEARER, 0, BEARER.length())
+                && keys.isAccepted(authorization.substring(BEARER.length()).strip())) {
             chain.doFilter(request, response);
             return;
         }
