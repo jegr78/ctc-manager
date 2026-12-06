@@ -3,8 +3,6 @@ package org.ctc.racecast;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.atMost;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -16,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.awaitility.Awaitility;
 import org.ctc.TestHelper;
@@ -29,6 +28,7 @@ import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.service.PickSessionEpoch;
 import org.ctc.racecast.api.ResultBody;
 import org.ctc.racecast.repository.RacecastResultDraftRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -61,6 +61,7 @@ class RacecastGraphicRenderingIT {
     @Autowired DriverRepository drivers;
     @Autowired TransactionTemplate tx;
     @Autowired ImportLockService imports;
+    @Autowired PickSessionEpoch epoch;
     @Value("${app.upload-dir:uploads}") String uploadDir;
 
     String prefix;
@@ -70,10 +71,18 @@ class RacecastGraphicRenderingIT {
     final List<Team> createdTeams = new ArrayList<>();
     final List<Driver> createdDrivers = new ArrayList<>();
     final List<Path> created = new ArrayList<>();
+    final AtomicInteger screenshots = new AtomicInteger();
+    final AtomicReference<Boolean> inTransaction = new AtomicReference<>();
+    volatile CountDownLatch gate = new CountDownLatch(0);
 
     @BeforeEach
     void pairing() throws IOException {
-        when(screenshotter.apply(anyString())).thenReturn(PNG);
+        when(screenshotter.apply(anyString())).thenAnswer(call -> {
+            screenshots.incrementAndGet();
+            inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+            gate.await(10, TimeUnit.SECONDS);
+            return PNG;
+        });
         prefix = "Test_RcRender" + UUID.randomUUID().toString().substring(0, 6);
         tx.executeWithoutResult(status -> {
             var fixture = helper.createFullSeasonFixture(prefix);
@@ -99,6 +108,8 @@ class RacecastGraphicRenderingIT {
 
     @AfterEach
     void cleanUp() throws IOException {
+        gate.countDown();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(graphics::idle);
         drafts.findByRaceId(raceId).ifPresent(draft -> {
             for (int revision = 1; revision <= draft.getRevision(); revision++) {
                 graphics.graphic(draft.getId(), revision).ifPresent(created::add);
@@ -113,79 +124,92 @@ class RacecastGraphicRenderingIT {
 
     @Test
     void givenCommittedDraft_whenRendering_thenTheScreenshotRunsOutsideAnyTransaction() {
-        // given
-        var inTransaction = new AtomicReference<Boolean>();
-        when(screenshotter.apply(anyString())).thenAnswer(call -> {
-            inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
-            return PNG;
-        });
-        results.receive(body(row(1, "h1", prefix + "_H1"), row(2, "a1", prefix + "_A1")));
-        var draft = drafts.findByRaceId(raceId).orElseThrow();
-
         // when
-        graphics.render(draft.getId(), draft.getRevision());
+        var draft = receiveComplete();
 
         // then
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft, 1).isPresent());
         assertThat(inTransaction.get()).as("Playwright never holds a database connection").isFalse();
-        assertThat(graphics.graphic(draft.getId(), 1)).as("the graphic is built from committed data alone").isPresent();
     }
 
     @Test
-    void givenRenderInProgress_whenManyRevisionsArrive_thenNoneIsRejectedAndOnlyTheLatestIsRendered() throws Exception {
+    void givenRenderInProgress_whenManyRevisionsArrive_thenNoneIsRejectedAndOnlyTheLatestIsRendered() {
         // given
-        var started = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        when(screenshotter.apply(anyString())).thenAnswer(call -> {
-            started.countDown();
-            release.await(10, TimeUnit.SECONDS);
-            return PNG;
-        });
-        results.receive(body(row(1, "h1", prefix + "_H1"), row(2, "a1", prefix + "_A1")));
-        var draft = drafts.findByRaceId(raceId).orElseThrow();
-        assertThat(started.await(10, TimeUnit.SECONDS)).as("the first render started").isTrue();
+        gate = new CountDownLatch(1);
+        var draft = receiveComplete();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> screenshots.get() == 1);
 
         // when
+        for (int revision = 2; revision <= 10; revision++) receiveComplete();
         assertThatNoException().as("a full render queue never fails the result post").isThrownBy(() -> {
-            for (int i = 0; i < 40; i++) graphics.onDraftReceived(new RacecastResultService.DraftReceived(draft.getId(), 1));
+            for (int i = 0; i < 40; i++) graphics.onDraftReceived(new RacecastResultService.DraftReceived(draft, 10));
         });
-        release.countDown();
+        gate.countDown();
 
         // then
-        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft.getId(), 1).isPresent());
-        verify(screenshotter, atMost(2)).apply(anyString());
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(graphics::idle);
+        assertThat(screenshots.get()).as("the queued revisions collapse into the latest one").isEqualTo(2);
+        assertThat(graphics.graphic(draft, 10)).isPresent();
+        assertThat(graphics.graphic(draft, 1)).as("a revision that was outdated when stored is removed").isEmpty();
     }
 
     @Test
     void givenRenderedDraft_whenDiscarded_thenItsGraphicsAreDeleted() {
         // given
-        results.receive(body(row(1, "h1", prefix + "_H1"), row(2, "a1", prefix + "_A1")));
-        var draft = drafts.findByRaceId(raceId).orElseThrow();
-        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft.getId(), 1).isPresent());
+        var draft = receiveComplete();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft, 1).isPresent());
 
         // when
-        results.discard(draft.getId());
+        results.discard(draft);
 
         // then
         Awaitility.await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(graphics.graphic(draft.getId(), 1))
-                        .as("a discarded draft leaves no file behind").isEmpty());
+                .untilAsserted(() -> assertThat(graphics.graphic(draft, 1)).as("a discarded draft leaves no file behind").isEmpty());
+    }
+
+    @Test
+    void givenRenderInProgress_whenTheDraftIsDiscarded_thenNoFileRemains() {
+        // given
+        gate = new CountDownLatch(1);
+        var draft = receiveComplete();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> screenshots.get() == 1);
+
+        // when
+        results.discard(draft);
+        gate.countDown();
+
+        // then
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(graphics::idle);
+        assertThat(graphics.graphic(draft, 1)).as("a render finishing after the discard keeps nothing").isEmpty();
+    }
+
+    @Test
+    void givenRenderedRevision_whenANewerRevisionCannotBeDrawn_thenTheOlderGraphicIsRemoved() {
+        // given
+        var draft = receiveComplete();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft, 1).isPresent());
+
+        // when
+        results.receive(body(row(1, "h1", prefix + "_H1"), row(2, "x", "Nobody Known")));
+
+        // then
+        Awaitility.await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(graphics.graphic(draft, 1)).as("an outdated graphic is not served").isEmpty());
     }
 
     @Test
     void givenOpenDraftWhoseGraphicIsMissing_whenRenderingMissing_thenItIsDrawnAgain() throws IOException {
         // given
-        results.receive(body(row(1, "h1", prefix + "_H1"), row(2, "a1", prefix + "_A1")));
-        var draft = drafts.findByRaceId(raceId).orElseThrow();
-        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft.getId(), 1).isPresent());
-        Files.delete(graphics.graphic(draft.getId(), 1).orElseThrow());
+        var draft = receiveComplete();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft, 1).isPresent());
+        Files.delete(graphics.graphic(draft, 1).orElseThrow());
 
         // when
         graphics.renderMissing();
 
         // then
         Awaitility.await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(graphics.graphic(draft.getId(), 1))
-                        .as("a restart or restore redraws the current revision").isPresent());
+                .untilAsserted(() -> assertThat(graphics.graphic(draft, 1)).as("a restart redraws the current revision").isPresent());
     }
 
     @Test
@@ -194,17 +218,59 @@ class RacecastGraphicRenderingIT {
         assertThat(imports.tryLock()).isTrue();
         try {
             // when
-            results.receive(body(row(1, "h1", prefix + "_H1"), row(2, "a1", prefix + "_A1")));
-            var draft = drafts.findByRaceId(raceId).orElseThrow();
+            var draft = receiveComplete();
 
             // then
             Awaitility.await().during(Duration.ofMillis(750)).atMost(Duration.ofSeconds(3))
-                    .until(() -> graphics.graphic(draft.getId(), 1).isEmpty());
+                    .until(() -> graphics.graphic(draft, 1).isEmpty());
             imports.unlock();
-            Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft.getId(), 1).isPresent());
+            Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft, 1).isPresent());
         } finally {
             imports.unlock();
         }
+    }
+
+    @Test
+    void givenRestoreThatReplacesTheUploadTree_whenItCompletes_thenTheGraphicIsRedrawnInTheNewTree() throws IOException {
+        // given
+        var draft = receiveComplete();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft, 1).isPresent());
+        assertThat(imports.tryLock()).isTrue();
+        try {
+            // when
+            graphics.afterRestore(null);
+            Files.delete(graphics.graphic(draft, 1).orElseThrow());
+            imports.unlock();
+
+            // then
+            Awaitility.await().atMost(Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(graphics.graphic(draft, 1))
+                            .as("the scan sees the restored tree, whatever order the restore listeners ran in").isPresent());
+        } finally {
+            imports.unlock();
+        }
+    }
+
+    @Test
+    void givenRestoreDuringRender_whenTheRenderFinishes_thenItIsDrawnAgainFromRestoredData() {
+        // given
+        gate = new CountDownLatch(1);
+        var draft = receiveComplete();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> screenshots.get() == 1);
+
+        // when
+        epoch.afterRestore(null);
+        gate.countDown();
+
+        // then
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(graphics::idle);
+        assertThat(screenshots.get()).as("data read before a restore is never stored").isEqualTo(2);
+        assertThat(graphics.graphic(draft, 1)).isPresent();
+    }
+
+    private UUID receiveComplete() {
+        results.receive(body(row(1, "h1", prefix + "_H1"), row(2, "a1", prefix + "_A1")));
+        return drafts.findByRaceId(raceId).orElseThrow().getId();
     }
 
     private ResultBody body(ResultBody.Row... rows) {

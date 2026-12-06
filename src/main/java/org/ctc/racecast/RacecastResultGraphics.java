@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.PlaywrightScreenshotter;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
@@ -21,6 +22,7 @@ import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.service.PickSessionEpoch;
 import org.ctc.racecast.model.RacecastDraftStatus;
 import org.ctc.racecast.repository.RacecastResultDraftRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -49,18 +51,21 @@ public class RacecastResultGraphics {
     private final PlaywrightScreenshotter screenshotter;
     private final RacecastGraphicFiles files;
     private final TransactionTemplate readOnly;
-    private static final Duration RESTORE_PAUSE = Duration.ofMillis(250);
+    private static final Duration RETRY_PAUSE = Duration.ofMillis(250);
 
     private final ImportLockService imports;
+    private final PickSessionEpoch epoch;
+    private final AtomicBoolean rescan = new AtomicBoolean();
     private final Map<UUID, Integer> pending = new ConcurrentHashMap<>();
     private final ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
 
     public RacecastResultGraphics(RacecastResultDraftRepository drafts, RacecastResultService results, RaceRepository races,
                                   RaceLineupRepository lineups, DriverRepository drivers,
                                   ProvisionalScoresGraphicService graphics, PlaywrightScreenshotter screenshotter,
-                                  RacecastGraphicFiles files, ImportLockService imports,
+                                  RacecastGraphicFiles files, ImportLockService imports, PickSessionEpoch epoch,
                                   PlatformTransactionManager transactions) {
         this.imports = imports;
+        this.epoch = epoch;
         this.drafts = drafts;
         this.results = results;
         this.races = races;
@@ -103,12 +108,18 @@ public class RacecastResultGraphics {
 
     @EventListener(ApplicationReadyEvent.class)
     public void afterStart() {
-        renderMissing();
+        try {
+            renderMissing();
+        } catch (RuntimeException e) {
+            log.warn("racecast graphics could not be checked at startup: {}", e.getClass().getSimpleName());
+        }
     }
 
+    /** The restore still holds its lock and swaps the upload tree after this; the worker scans once it is released. */
     @TransactionalEventListener
     public void afterRestore(BackupImportSucceededEvent event) {
-        renderMissing();
+        rescan.set(true);
+        executor.execute(this::drain);
     }
 
     /** Queues every open draft whose current revision has no graphic file, e.g. after a restart or a restore. */
@@ -120,19 +131,25 @@ public class RacecastResultGraphics {
     }
 
     /**
-     * Renders and stores the graphic of one draft revision; does nothing when the draft moved on or is incomplete.
+     * Renders and stores the graphic of one draft revision and removes older ones; stores nothing when the draft moved
+     * on, was discarded or is incomplete.
      *
-     * @return {@code false} when a restore refused the write and the revision must be rendered again later
+     * @return {@code false} when a restore refused the write or happened meanwhile, so the revision must be rendered again
      */
     public boolean render(UUID draftId, int revision) {
+        long generation = epoch.getAsLong();
         try {
             var html = readOnly.execute(status -> draftHtml(draftId, revision));
-            if (html == null) return true;
-            var png = screenshotter.apply(html);
+            var png = html == null ? null : screenshotter.apply(html);
             if (!imports.tryEnterWriter()) return false;
             try {
-                files.store(draftId, revision, png);
+                if (generation != epoch.getAsLong()) return false;
                 files.deleteOlder(draftId, revision);
+                if (png == null) return true;
+                files.store(draftId, revision, png);
+                if (!Boolean.TRUE.equals(readOnly.execute(status -> current(draftId, revision)))) {
+                    files.deleteOlder(draftId, revision + 1);
+                }
             } finally {
                 imports.exitWriter();
             }
@@ -140,6 +157,11 @@ public class RacecastResultGraphics {
             log.warn("racecast graphic for draft {} revision {} failed: {}", draftId, revision, e.getClass().getSimpleName());
         }
         return true;
+    }
+
+    /** True when no render is queued or running. */
+    public boolean idle() {
+        return pending.isEmpty() && !rescan.get() && executor.getActiveCount() == 0 && executor.getQueueSize() == 0;
     }
 
     public Optional<Path> graphic(UUID draftId, int revision) {
@@ -152,28 +174,36 @@ public class RacecastResultGraphics {
     }
 
     private void drain() {
-        while (!pending.isEmpty()) {
+        while (!pending.isEmpty() || rescan.get()) {
             if (imports.isLocked()) {
-                if (!pauseWhileRestoring()) return;
+                if (!pause()) return;
                 continue;
             }
+            if (rescan.getAndSet(false)) renderMissing();
+            boolean refused = false;
             for (var entry : List.copyOf(pending.entrySet())) {
                 if (pending.remove(entry.getKey(), entry.getValue()) && !render(entry.getKey(), entry.getValue())) {
                     pending.merge(entry.getKey(), entry.getValue(), Math::max);
+                    refused = true;
                 }
             }
-            if (!pending.isEmpty() && !pauseWhileRestoring()) return;
+            if (refused && !pause()) return;
         }
     }
 
-    private boolean pauseWhileRestoring() {
+    private boolean pause() {
         try {
-            Thread.sleep(RESTORE_PAUSE);
+            Thread.sleep(RETRY_PAUSE);
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
         }
+    }
+
+    private boolean current(UUID draftId, int revision) {
+        return drafts.findById(draftId)
+                .filter(draft -> draft.getStatus() == RacecastDraftStatus.OPEN && draft.getRevision() == revision).isPresent();
     }
 
     private String draftHtml(UUID draftId, int revision) {
