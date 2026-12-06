@@ -87,6 +87,21 @@ class RacecastResultControllerIT {
     }
 
     @Test
+    void givenProxyHeaders_whenPostingAResult_thenTheLinkUsesTheAddressRacecastCalled() throws Exception {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcResultProxy");
+        fixture.match().getRaces().add(fixture.race());
+        var body = "{\"v\": 1, \"ref\": \"%s\", \"race\": \"%s\", \"entries\": []}"
+                .formatted(RacecastReference.match(fixture.match().getId()).value(), fixture.race().getId());
+
+        // when / then
+        mvc.perform(post("/racecast/v1/result").contentType(MediaType.APPLICATION_JSON).content(body)
+                        .header("X-Forwarded-Proto", "https").header("X-Forwarded-Host", "ctc.example"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.link").value(Matchers.startsWith("https://ctc.example/admin/races/")));
+    }
+
+    @Test
     void givenNoDraft_whenAskingForTheStatus_thenNotFoundAsVersionedJson() throws Exception {
         // when / then
         mvc.perform(get("/racecast/v1/result").param("ref", "match-00000000-0000-0000-0000-000000000001").param("race", "r1"))

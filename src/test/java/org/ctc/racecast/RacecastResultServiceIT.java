@@ -157,6 +157,22 @@ class RacecastResultServiceIT {
     }
 
     @Test
+    void givenOversizedBody_whenReceiving_thenRejectWithoutADraft() {
+        // given
+        var tooMany = java.util.stream.IntStream.rangeClosed(1, 65).mapToObj(pos -> row(pos, "e" + pos, "D" + pos))
+                .toArray(ResultBody.Row[]::new);
+        var longEntry = new ResultBody(1, ref, leg.getId().toString(), null, null, new ResultBody.Lap("e".repeat(129)),
+                List.of(row(1, "h1", "Test_RcResult_H1")));
+
+        // when / then
+        assertThatThrownBy(() -> results.receive(body(tooMany))).isInstanceOf(InvalidRacecastRequestException.class)
+                .hasMessage("entries must hold at most 64 rows");
+        assertThatThrownBy(() -> results.receive(longEntry)).isInstanceOf(InvalidRacecastRequestException.class)
+                .hasMessage("driver and entry must hold at most 128 characters");
+        assertThat(drafts.findByRaceId(leg.getId())).as("a rejected body stores nothing").isEmpty();
+    }
+
+    @Test
     void givenOpenDraft_whenDiscarding_thenStatusSaysDiscarded() {
         // given
         results.receive(body(row(1, "h1", "Test_RcResult_H1")));

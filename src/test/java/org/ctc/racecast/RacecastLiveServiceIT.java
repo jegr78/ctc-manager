@@ -124,6 +124,13 @@ class RacecastLiveServiceIT {
                 .isInstanceOf(InvalidRacecastRequestException.class).hasMessage("mode must be race or qualifying");
         assertThatThrownBy(() -> live.live(new LiveState(1, ref, leg.getId().toString(), "race", null, null)))
                 .isInstanceOf(InvalidRacecastRequestException.class).hasMessage("entries is required");
+        var tooMany = java.util.stream.IntStream.rangeClosed(1, 65).mapToObj(pos -> row(pos, "e" + pos, "D" + pos)).toList();
+        assertThatThrownBy(() -> live.live(new LiveState(1, ref, leg.getId().toString(), "race", tooMany, null)))
+                .isInstanceOf(InvalidRacecastRequestException.class).hasMessage("entries must hold at most 64 rows");
+        var longName = List.of(row(1, "e1", "x".repeat(129)));
+        assertThatThrownBy(() -> live.live(new LiveState(1, ref, leg.getId().toString(), "race", longName, null)))
+                .isInstanceOf(InvalidRacecastRequestException.class)
+                .hasMessage("driver and entry must hold at most 128 characters");
     }
 
     private LiveState state(String mode, LiveState.Lap fastest, LiveState.Row... rows) {

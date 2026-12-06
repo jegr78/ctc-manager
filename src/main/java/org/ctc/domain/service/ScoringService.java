@@ -272,6 +272,7 @@ public class ScoringService {
     @Transactional(readOnly = true)
     public int[] provisionalLegTotals(Race leg, List<RaceResult> provisional) {
         var scoring = leg.getMatchday().getPhase().getRaceScoring();
+        if (scoring == null) return new int[]{0, 0};
         var home = leg.getHomeTeam().getId();
         var away = leg.getAwayTeam().getId();
         var lineups = lineupsOf(leg.getId());
@@ -282,7 +283,6 @@ public class ScoringService {
             if (isDriverInTeam(result, leg, home, lineup)) homeResults.add(result);
             else if (isDriverInTeam(result, leg, away, lineup)) awayResults.add(result);
         }
-        if (scoring == null) return new int[]{0, 0};
         var counted = new ArrayList<>(homeResults);
         counted.addAll(awayResults);
         calculatePoints(counted, scoring);

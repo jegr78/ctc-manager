@@ -46,6 +46,7 @@ public class RacecastResultService {
     static final int MAX_ENTRIES = 64;
     static final int MESSAGE_MAX = 200;
     static final int NAME_MAX = 60;
+    static final int FIELD_MAX = 128;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final RacecastEventService events;
@@ -55,7 +56,9 @@ public class RacecastResultService {
     private final RaceService raceService;
     private final Clock clock;
 
-    private record Stored(List<ResultBody.Row> entries, String fastest) { }
+    private record StoredRow(int pos, String entry, String driver) { }
+
+    private record Stored(List<StoredRow> entries, String fastest) { }
 
     /** One classified row as the review sees it: an exact match, else a similar driver, else nothing. */
     public record Line(int pos, String entry, String name, Driver exact, Driver similar) { }
@@ -111,7 +114,8 @@ public class RacecastResultService {
         var reference = pairing.reference().value();
         var rows = body.entries().stream().filter(Objects::nonNull)
                 .filter(row -> row.pos() != null && row.pos() >= 1 && row.driver() != null)
-                .sorted(Comparator.comparing(ResultBody.Row::pos)).toList();
+                .sorted(Comparator.comparing(ResultBody.Row::pos))
+                .map(row -> new StoredRow(row.pos(), row.entry(), row.driver())).toList();
         var grid = new HashMap<String, Integer>();
         qualifying.positions(reference, leg.getId()).forEach((driver, pos) -> grid.put(driver.toString(), pos));
         var draft = drafts.findByRaceIdForUpdate(leg.getId()).orElseGet(() -> new RacecastResultDraft(leg.getId(), reference));
@@ -190,7 +194,7 @@ public class RacecastResultService {
 
     private String openMessage(RacecastResultDraft draft) {
         var stored = read(draft.getClassification(), new TypeReference<Stored>() { });
-        var unmatched = stored.entries().stream().map(ResultBody.Row::driver)
+        var unmatched = stored.entries().stream().map(StoredRow::driver)
                 .filter(name -> driverMatching.findExactDriver(name).isEmpty()).toList();
         if (unmatched.isEmpty()) return "Waiting for review";
         var noun = unmatched.size() == 1 ? "driver" : "drivers";
@@ -203,6 +207,13 @@ public class RacecastResultService {
         if (body.entries() == null) throw new InvalidRacecastRequestException("entries is required");
         if (body.entries().size() > MAX_ENTRIES)
             throw new InvalidRacecastRequestException("entries must hold at most " + MAX_ENTRIES + " rows");
+        var fastest = body.fastest() == null ? null : body.fastest().entry();
+        if (!fits(fastest) || body.entries().stream().anyMatch(row -> row != null && !(fits(row.driver()) && fits(row.entry()))))
+            throw new InvalidRacecastRequestException("driver and entry must hold at most " + FIELD_MAX + " characters");
+    }
+
+    static boolean fits(String text) {
+        return text == null || text.length() <= FIELD_MAX;
     }
 
     private static Optional<UUID> parseUuid(String text) {
