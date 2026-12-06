@@ -23,6 +23,8 @@ sim/ctc-sim.sh reset         # stop and drop the database, uploads and stand-in 
 
 - Real Discord. `SimulationProfileGuard` stops CTC unless every Discord host is loopback or the stand-in in this
   Compose network, and refuses `prod`.
+- Other machines. CTC takes interaction calls only from loopback and the stand-in's own address, and `seed-catalog`
+  hands the admin password to curl on stdin, never on a command line.
 - The bot lab (`ctc-manager-test`), the root `docker-compose.yml` project and the box. Every Compose call uses
   project `ctc-sim`; `up` refuses when port 9096 or 8790 belongs to anything else.
 
