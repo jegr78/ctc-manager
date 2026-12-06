@@ -13,10 +13,14 @@ import org.ctc.discord.picks.PickGatewayModal;
         @JsonSubTypes.Type(value = SimulationReply.Deferred.class, name = "deferred"),
         @JsonSubTypes.Type(value = SimulationReply.Private.class, name = "private"),
         @JsonSubTypes.Type(value = SimulationReply.Modal.class, name = "modal"),
-        @JsonSubTypes.Type(value = SimulationReply.Choices.class, name = "choices")})
+        @JsonSubTypes.Type(value = SimulationReply.Choices.class, name = "choices"),
+        @JsonSubTypes.Type(value = SimulationReply.Failed.class, name = "failed")})
 public sealed interface SimulationReply {
 
     record Deferred() implements SimulationReply { }
+
+    /** Nobody acknowledged the interaction within Discord's three seconds. */
+    record Failed() implements SimulationReply { }
 
     record Private(PickGatewayMessage message) implements SimulationReply { }
 

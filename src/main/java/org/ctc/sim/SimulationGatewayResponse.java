@@ -30,10 +30,10 @@ public class SimulationGatewayResponse implements PickGatewayResponse {
         this.interactionId = interactionId;
         this.reusesPrivateMessage = reusesPrivateMessage;
         this.followups = followups;
-        first.completeOnTimeout(new SimulationReply.Deferred(), firstReplyWait.toMillis(), TimeUnit.MILLISECONDS);
+        first.completeOnTimeout(new SimulationReply.Failed(), firstReplyWait.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    /** The first reply, or {@code Deferred} when none came within the wait. */
+    /** The first reply, or {@code Failed} when none came within the wait. */
     public SimulationReply awaitFirst() {
         return first.join();
     }
@@ -48,11 +48,11 @@ public class SimulationGatewayResponse implements PickGatewayResponse {
             }
 
             @Override public void replyPrivate(PickGatewayMessage message) {
-                followups.accept(new Followup(interactionId, "private", reusesPrivateMessage && unused.getAndSet(false), message));
+                follow(new Followup(interactionId, "private", reusesPrivateMessage && unused.getAndSet(false), message));
             }
 
             @Override public void postVisible(PickGatewayMessage message) {
-                followups.accept(new Followup(interactionId, "channel", false, message));
+                follow(new Followup(interactionId, "channel", false, message));
             }
         });
     }
@@ -61,7 +61,7 @@ public class SimulationGatewayResponse implements PickGatewayResponse {
     public void replyPrivate(String message) {
         var reply = text(message);
         if (!first.complete(new SimulationReply.Private(reply))) {
-            followups.accept(new Followup(interactionId, "private", false, reply));
+            follow(new Followup(interactionId, "private", false, reply));
         }
     }
 
@@ -73,6 +73,10 @@ public class SimulationGatewayResponse implements PickGatewayResponse {
     @Override
     public void replyChoices(List<PickGatewayModal.Option> choices) {
         first.complete(new SimulationReply.Choices(choices));
+    }
+
+    private void follow(Followup followup) {
+        if (!(first.join() instanceof SimulationReply.Failed)) followups.accept(followup);
     }
 
     private static PickGatewayMessage text(String message) {

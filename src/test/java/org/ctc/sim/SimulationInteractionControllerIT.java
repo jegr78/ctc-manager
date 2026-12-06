@@ -125,4 +125,14 @@ class SimulationInteractionControllerIT {
                          "kind": "COMMAND", "action": "stats", "values": {}}"""))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void givenActionNoHandlerKnows_whenPosting_thenTheInteractionFails() throws Exception {
+        // when / then
+        mvc.perform(post("/sim/discord/interactions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"id": "s6", "guildId": "900", "channelId": "10", "userId": "20", "userName": "Test Driver",
+                         "kind": "BUTTON", "action": "ctc-unknown:x", "values": {}}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("failed"));
+    }
 }

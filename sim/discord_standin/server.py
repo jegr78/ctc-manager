@@ -8,6 +8,7 @@ import pathlib
 import re
 import secrets
 import shlex
+import sys
 import threading
 import urllib.error
 import urllib.parse
@@ -114,6 +115,9 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(status, payload)
         except Problem as problem:
             self.answer(problem.status, problem.body)
+        except Exception as error:
+            sys.stderr.write("stand-in error on %s %s: %r\n" % (method, url.path, error))
+            self.answer(500, {"message": "500: Internal Server Error", "code": 0})
 
     def parse_body(self, raw):
         kind = self.headers.get("Content-Type", "")
@@ -127,13 +131,26 @@ class Handler(BaseHTTPRequestHandler):
                 name = part.get_param("name", header="content-disposition")
                 data = part.get_payload(decode=True)
                 if name == "payload_json":
-                    body = json.loads(data)
+                    body = self.json_body(data)
                 else:
                     files.append((part.get_filename() or name, part.get_content_type(), data))
             return body, files
         if "json" in kind:
-            return json.loads(raw), []
+            return self.json_body(raw), []
         return raw.decode(errors="replace"), []
+
+    @staticmethod
+    def json_body(raw):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            raise Problem(400, "The request body contains invalid JSON.", 50109)
+
+    def query_int(self, key, default, low, high):
+        text = self.query.get(key, [str(default)])[0]
+        if not text.isdigit() or not low <= int(text) <= high:
+            raise Problem(400, "Invalid Form Body", 50035)
+        return int(text)
 
     def answer(self, status, payload):
         if isinstance(payload, (bytes, bytearray)):
@@ -204,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
                    "permission_overwrites": [
                        {"id": o["id"], "type": int(o.get("type", 0)), "allow": str(o.get("allow", "0")),
                         "deny": str(o.get("deny", "0"))} for o in self.body_value("permission_overwrites", [])]}
+        if self.body_value("permission_overwrites") is None:
+            channel["permission_overwrites"] = STATE.category_overwrites(channel["parent_id"])
         with STATE.lock:
             STATE.guild["channels"].append(channel)
         return 201, channel
@@ -231,6 +250,8 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(self.body, dict) and key in self.body:
                     channel[key] = self.body[key]
             if "thread_metadata" in channel:
+                if self.body.get("archived") and not channel["thread_metadata"]["archived"]:
+                    channel["thread_metadata"]["archive_timestamp"] = STATE.timestamp()
                 for key in ("archived", "locked"):
                     if isinstance(self.body, dict) and key in self.body:
                         channel["thread_metadata"][key] = self.body[key]
@@ -247,8 +268,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def list_messages(self, channel_id):
         self.require_channel(channel_id)
-        messages = [m for m in STATE.messages.get(channel_id, []) if not m.get("ephemeral_for")]
-        limit = int(self.query.get("limit", ["50"])[0])
+        limit = self.query_int("limit", 50, 1, 100)
+        before = self.query.get("before", [None])[0]
+        if before is not None and not before.isdigit():
+            raise Problem(400, "Invalid Form Body", 50035)
+        with STATE.lock:
+            messages = [m for m in STATE.messages.get(channel_id, []) if not m.get("ephemeral_for")
+                        and (before is None or int(m["id"]) < int(before))]
         return 200, list(reversed(messages))[:limit]
 
     def post_message(self, channel_id):
@@ -301,16 +327,21 @@ class Handler(BaseHTTPRequestHandler):
     def new_thread(self, parent, name, thread_id=None):
         thread = {"id": thread_id or STATE.snowflake(), "guild_id": STATE.guild["id"], "type": 11, "name": name,
                   "parent_id": parent["id"], "permission_overwrites": [],
-                  "thread_metadata": {"archived": False, "locked": False}}
+                  "thread_metadata": {"archived": False, "locked": False, "archive_timestamp": STATE.timestamp()}}
         with STATE.lock:
             STATE.guild["channels"].append(thread)
         return thread
 
     def archived_threads(self, channel_id):
         self.require_channel(channel_id)
-        return 200, {"threads": [c for c in STATE.guild["channels"] if c.get("parent_id") == channel_id
-                                 and c["type"] in (10, 11, 12) and c["thread_metadata"]["archived"]],
-                     "members": [], "has_more": False}
+        limit = self.query_int("limit", 50, 2, 100)
+        before = self.query.get("before", [None])[0]
+        with STATE.lock:
+            threads = sorted((c for c in STATE.guild["channels"] if c.get("parent_id") == channel_id
+                              and c["type"] in (10, 11, 12) and c["thread_metadata"]["archived"]
+                              and (before is None or c["thread_metadata"]["archive_timestamp"] < before)),
+                             key=lambda c: c["thread_metadata"]["archive_timestamp"], reverse=True)
+        return 200, {"threads": threads[:limit], "members": [], "has_more": len(threads) > limit}
 
     def create_webhook(self, channel_id):
         self.require_channel(channel_id)
@@ -439,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
             reply = forward({"id": interaction_id, "guildId": STATE.guild["id"], "channelId": channel["id"],
                              "userId": member["id"], "userName": member["username"], "kind": kind, "action": action,
                              "values": values, "subcommand": subcommand, "focused": self.body_value("focused")})
-        except Problem:
+        except Exception:
             with STATE.lock:
                 self.drop_placeholder(record)
                 STATE.interactions.pop(interaction_id, None)
@@ -447,6 +478,9 @@ class Handler(BaseHTTPRequestHandler):
         with STATE.lock:
             if reply["type"] != "deferred":
                 self.drop_placeholder(record)
+            if reply["type"] == "failed":
+                STATE.interactions.pop(interaction_id, None)
+                STATE.add_message(channel["id"], "This interaction failed", ephemeral_for=member["id"])
             if reply["type"] == "private":
                 content, embeds, components = discord_message(reply["message"])
                 STATE.add_message(channel["id"], content, embeds, None, components, ephemeral_for=member["id"])

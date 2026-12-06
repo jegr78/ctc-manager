@@ -3,6 +3,7 @@ import pathlib
 import sys
 import threading
 import unittest
+import urllib.error
 import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,8 @@ class FakeCtc(BaseHTTPRequestHandler):
                 FakeCtc.standin + "/sim/interactions/%s/followups" % body["id"], data=followup, method="POST",
                 headers={"Content-Type": "application/json"})).close()
             answer = json.dumps({"type": "deferred"}).encode()
+        elif body["action"] == "silent":
+            answer = json.dumps({"type": "failed"}).encode()
         elif body["action"] == "stats":
             answer = json.dumps({"type": "deferred"}).encode()
         else:
@@ -72,6 +75,12 @@ class StandinTest(unittest.TestCase):
             payload = response.read()
             kind = response.headers.get("Content-Type", "")
             return json.loads(payload) if payload and "json" in kind else payload
+
+    def failure(self, method, path, raw=None, content_type="application/json"):
+        request = urllib.request.Request(self.base + path, data=raw, method=method, headers={"Content-Type": content_type})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request)
+        return caught.exception.code, json.loads(caught.exception.read())
 
     def member(self, name):
         return next(m["id"] for m in server.STATE.guild["members"] if m["username"] == name)
@@ -187,6 +196,101 @@ class StandinTest(unittest.TestCase):
         self.assertEqual([["Bravo Two"]], [[e["title"] for e in m["embeds"]] for m in mine],
                          "the follow-up replaces the thinking message")
 
+
+    def test_given_unacknowledged_interaction_when_viewing_then_it_shows_that_the_interaction_failed(self):
+        # given
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "team-alpha")
+        actor = self.member("alpha-driver-3")
+
+        # when
+        self.call("POST", "/sim/view/interact", {"as": actor, "channelId": channel, "kind": "BUTTON",
+                                                 "action": "silent", "values": {}})
+
+        # then
+        mine = self.call("GET", "/sim/view/state?as=" + actor)["messages"][channel]
+        self.assertEqual(["This interaction failed"], [m["content"] for m in mine],
+                         "no thinking message stays behind an interaction CTC never acknowledged")
+
+    def test_given_text_limit_when_listing_messages_then_discord_shaped_400(self):
+        # when
+        status, body = self.failure("GET", "/api/v10/channels/900000000000000201/messages?limit=abc")
+
+        # then
+        self.assertEqual((400, 50035), (status, body["code"]), "a bad query answers like Discord, not with a reset")
+
+    def test_given_invalid_json_when_posting_then_discord_shaped_400(self):
+        # when
+        status, body = self.failure("POST", "/api/v10/channels/900000000000000201/messages", raw=b"{nope")
+
+        # then
+        self.assertEqual((400, 50109), (status, body["code"]))
+
+    def test_given_body_of_unexpected_shape_when_posting_then_json_500(self):
+        # when
+        status, body = self.failure("POST", "/api/v10/guilds/%s/channels" % self.guild,
+                                    raw=json.dumps({"name": "x", "permission_overwrites": [1]}).encode())
+
+        # then
+        self.assertEqual(500, status, "an unexpected error still answers the request")
+        self.assertIn("message", body)
+
+    def test_given_more_than_one_page_when_paging_with_before_then_every_message_once(self):
+        # given
+        channel = "900000000000000201"
+        for number in range(120):
+            self.call("POST", "/api/v10/channels/%s/messages" % channel, {"content": "m%d" % number})
+
+        # when
+        first = self.call("GET", "/api/v10/channels/%s/messages?limit=100" % channel)
+        second = self.call("GET", "/api/v10/channels/%s/messages?limit=100&before=%s" % (channel, first[-1]["id"]))
+
+        # then
+        ids = [m["id"] for m in first + second]
+        self.assertEqual(120, len(set(ids)), "paging returns every message exactly once")
+        self.assertEqual("m119", first[0]["content"], "newest first, like Discord")
+
+    def test_given_archived_threads_when_paging_then_unique_timestamps_and_has_more(self):
+        # given
+        parent = "900000000000000205"
+        for number in range(3):
+            thread = self.call("POST", "/api/v10/channels/%s/threads" % parent, {"name": "t%d" % number, "type": 11})
+            self.call("PATCH", "/api/v10/channels/%s" % thread["id"], {"archived": True})
+
+        # when
+        page = self.call("GET", "/api/v10/channels/%s/threads/archived/public?limit=2" % parent)
+        cursor = page["threads"][-1]["thread_metadata"]["archive_timestamp"]
+        rest = self.call("GET", "/api/v10/channels/%s/threads/archived/public?limit=2&before=%s" % (parent, cursor))
+
+        # then
+        self.assertTrue(page["has_more"])
+        self.assertFalse(rest["has_more"])
+        self.assertEqual(["t2", "t1", "t0"], [t["name"] for t in page["threads"] + rest["threads"]],
+                         "newest archive first, continued by the before cursor")
+
+    def test_given_category_with_overwrites_when_creating_a_channel_without_any_then_it_copies_them(self):
+        # given
+        deny_everyone = [{"id": self.guild, "type": 0, "allow": "0", "deny": str(VIEW_CHANNEL)}]
+        category = self.call("POST", "/api/v10/guilds/%s/channels" % self.guild,
+                             {"name": "Hidden", "type": 4, "permission_overwrites": deny_everyone})
+
+        # when
+        child = self.call("POST", "/api/v10/guilds/%s/channels" % self.guild,
+                          {"name": "inside", "type": 0, "parent_id": category["id"]})
+        server.STATE.channel(category["id"])["permission_overwrites"] = []
+
+        # then
+        driver = server.STATE.member(self.member("alpha-driver-1"))
+        self.assertFalse(server.STATE.can_view(driver, server.STATE.channel(child["id"])),
+                         "the copy made at creation decides, not the category's later overwrites")
+
+    def test_given_guild_owner_without_roles_when_viewing_private_channel_then_visible(self):
+        # given
+        owner = server.STATE.member(server.STATE.guild["owner_id"])
+        owner["roles"] = []
+        stewards = next(c for c in server.STATE.guild["channels"] if c["name"] == "stewards")
+
+        # when / then
+        self.assertTrue(server.STATE.can_view(owner, stewards), "the guild owner sees every channel")
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,17 +48,18 @@ class SimulationGatewayResponseTest {
     }
 
     @Test
-    void whenNoAnswerWithin3s_thenDeferredIsReturned() {
+    void whenNoAnswerWithin3s_thenTheInteractionFailsAndLaterAnswersAreDropped() {
         // given
         var response = new SimulationGatewayResponse("i3", false, Duration.ofMillis(50), sent::add);
 
         // when
         var first = response.awaitFirst();
         response.replyPrivate("late answer");
+        response.deferPrivate().toCompletableFuture().join().replyPrivate("later still");
 
         // then
-        assertThat(first).isInstanceOf(SimulationReply.Deferred.class);
-        assertThat(sent).as("an answer after the wait arrives as a follow-up")
-                .extracting(followup -> followup.message().content()).containsExactly("late answer");
+        assertThat(first).as("Discord fails an interaction nobody acknowledged in time")
+                .isInstanceOf(SimulationReply.Failed.class);
+        assertThat(sent).as("a failed interaction takes no follow-ups").isEmpty();
     }
 }

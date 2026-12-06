@@ -1,6 +1,7 @@
 """In-memory Discord guild of the matchday simulation."""
 
 import copy
+import datetime
 import json
 import pathlib
 import threading
@@ -21,8 +22,12 @@ class State:
             self.guild = json.loads(GUILD_FILE.read_text())
             for channel in self.guild["channels"]:
                 channel.setdefault("guild_id", self.guild["id"])
-                channel.setdefault("permission_overwrites", [])
+                channel.setdefault("permission_overwrites", None)
+            for channel in self.guild["channels"]:
+                if channel["permission_overwrites"] is None:
+                    channel["permission_overwrites"] = self.category_overwrites(channel.get("parent_id"))
             self.counter = 0
+            self.clock = 0
             self.log = []
             self.messages = {}
             self.webhooks = {}
@@ -34,6 +39,17 @@ class State:
         with self.lock:
             self.counter += 1
             return str(1_100_000_000_000_000_000 + self.counter)
+
+    def timestamp(self):
+        """A strictly increasing ISO-8601 instant, so archive cursors never tie."""
+        with self.lock:
+            self.clock += 1
+            return (datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+                    + datetime.timedelta(milliseconds=self.clock)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+    def category_overwrites(self, parent_id):
+        parent = self.channel(parent_id) if parent_id else None
+        return copy.deepcopy(parent.get("permission_overwrites") or []) if parent else []
 
     def record(self, method, path, query, body):
         with self.lock:
@@ -52,6 +68,8 @@ class State:
         if channel["type"] in THREAD_TYPES and channel.get("parent_id"):
             parent = self.channel(channel["parent_id"])
             return parent is not None and self.can_view(member, parent)
+        if member["id"] == self.guild.get("owner_id"):
+            return True
         roles = {r["id"]: int(r["permissions"]) for r in self.guild["roles"]}
         permissions = roles.get(self.guild["id"], 0)
         for role in member["roles"]:
@@ -59,9 +77,6 @@ class State:
         if permissions & ADMINISTRATOR:
             return True
         overwrites = channel.get("permission_overwrites") or []
-        if not overwrites and channel.get("parent_id"):
-            parent = self.channel(channel["parent_id"])
-            overwrites = parent.get("permission_overwrites") or [] if parent else []
         everyone = next((o for o in overwrites if o["id"] == self.guild["id"]), None)
         if everyone:
             permissions = (permissions & ~int(everyone["deny"])) | int(everyone["allow"])
@@ -77,6 +92,8 @@ class State:
         return bool(permissions & VIEW_CHANNEL)
 
     def is_admin(self, member):
+        if member["id"] == self.guild.get("owner_id"):
+            return True
         roles = {r["id"]: int(r["permissions"]) for r in self.guild["roles"]}
         return any(roles.get(role, 0) & ADMINISTRATOR for role in member["roles"])
 
@@ -94,11 +111,12 @@ class State:
             return message
 
     def find_message(self, message_id):
-        for messages in self.messages.values():
-            for message in messages:
-                if message["id"] == message_id:
-                    return message
-        return None
+        with self.lock:
+            for messages in self.messages.values():
+                for message in messages:
+                    if message["id"] == message_id:
+                        return message
+            return None
 
     def visible_state(self, member_id):
         with self.lock:
