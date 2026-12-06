@@ -71,7 +71,8 @@ class RacecastResultControllerIT {
         mvc.perform(get("/admin/races/{id}/results", raceId).param("draft", draft.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(Matchers.containsString("data-testid=\"racecast-review\"")))
-                .andExpect(content().string(Matchers.containsString("name=\"racecastRevision\" value=\"1\"")));
+                .andExpect(content().string(Matchers.containsString("name=\"racecastRevision\" value=\"1\"")))
+                .andExpect(content().string(Matchers.matchesRegex("(?s).*name=\"results\\[0]\\.qualiPosition\"\\s+value=\"\".*")));
         assertThat(races.findById(raceId).orElseThrow().getResults()).as("nothing is stored before saving").isEmpty();
 
         mvc.perform(post("/admin/races/{id}/results", raceId)

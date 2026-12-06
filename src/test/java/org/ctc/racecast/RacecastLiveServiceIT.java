@@ -13,7 +13,6 @@ import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.service.RaceService;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
-import org.ctc.racecast.web.UnknownReferenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,6 +34,7 @@ class RacecastLiveServiceIT {
     @Autowired DriverRepository drivers;
     @Autowired RaceService raceService;
     @Autowired org.ctc.domain.repository.RaceRepository races;
+    @Autowired org.ctc.domain.repository.PlayoffMatchupRepository matchups;
     @jakarta.persistence.PersistenceContext jakarta.persistence.EntityManager entityManager;
 
     String ref;
@@ -169,6 +169,50 @@ class RacecastLiveServiceIT {
         assertThatThrownBy(() -> live.live(new LiveState(1, ref, leg.getId().toString(), "race", longName, null)))
                 .isInstanceOf(InvalidRacecastRequestException.class)
                 .hasMessage("driver and entry must hold at most 128 characters");
+    }
+
+    @Test
+    void givenPlayoffPairingWhoseTeam1IsTheLegsAwayTeam_whenScoringLive_thenTeam1ComesFirst() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcLivePo");
+        var playoff = helper.createPlayoffInPhase(fixture.season(), "Test_RcLivePo Cup", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        matchup.setTeam1(fixture.awayTeam());
+        matchup.setTeam2(fixture.homeTeam());
+        var playoffLeg = new Race();
+        playoffLeg.setMatchday(fixture.matchday());
+        playoffLeg.setPlayoffMatchup(matchup);
+        playoffLeg.setHomeTeamOverride(fixture.homeTeam());
+        playoffLeg.setAwayTeamOverride(fixture.awayTeam());
+        playoffLeg = races.save(playoffLeg);
+        matchup.getRaces().add(playoffLeg);
+        matchups.save(matchup);
+        lineups.save(new RaceLineup(playoffLeg, helper.createDriver("Test_RcLivePo_H1", "H1"), fixture.homeTeam()));
+        lineups.save(new RaceLineup(playoffLeg, helper.createDriver("Test_RcLivePo_A1", "A1"), fixture.awayTeam()));
+        ref = RacecastReference.playoff(matchup.getId()).value();
+        leg = playoffLeg;
+
+        // when
+        var answer = live.live(state("race", null, row(1, "h1", "Test_RcLivePo_H1"), row(2, "a1", "Test_RcLivePo_A1")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("team1 first although it drives away in this leg: away 17 for P2, home 20 for P1")
+                .containsExactly("Test_RcLivePo_AWY=17", "Test_RcLivePo_HOM=20");
+    }
+
+    @Test
+    void givenPhaseWithoutRaceScoring_whenScoringLive_thenBothTeamsHaveZero() {
+        // given
+        leg.getMatchday().getPhase().setRaceScoring(null);
+        entityManager.flush();
+
+        // when
+        var answer = live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score"))).as("without a race scoring nothing scores")
+                .containsExactly("Test_RcLive_HOM=0", "Test_RcLive_AWY=0");
     }
 
     private LiveState state(String mode, LiveState.Lap fastest, LiveState.Row... rows) {

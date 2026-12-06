@@ -7,20 +7,16 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.admin.dto.RaceResultForm;
 import org.ctc.dataimport.DriverMatchingService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
@@ -30,7 +26,6 @@ import org.ctc.racecast.api.ResultStatus;
 import org.ctc.racecast.model.RacecastDraftStatus;
 import org.ctc.racecast.model.RacecastResultDraft;
 import org.ctc.racecast.repository.RacecastResultDraftRepository;
-import org.ctc.racecast.web.UnknownReferenceException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,10 +41,7 @@ public class RacecastResultService {
 
     static final int MAX_ENTRIES = 64;
     static final int MESSAGE_MAX = 200;
-    static final int NAME_MAX = 60;
     static final int FIELD_MAX = 128;
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     private final RacecastEventService events;
     private final RacecastResultDraftRepository drafts;
     private final DriverMatchingService driverMatching;
@@ -58,12 +50,15 @@ public class RacecastResultService {
     private final RacecastGraphicFiles graphicFiles;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final ObjectMapper json;
 
     /** Published when a draft revision is stored; its graphic is rendered after the commit. */
     public record DraftReceived(UUID draftId, int revision) { }
 
     /** Published when a draft is discarded; its graphics are deleted after the commit. */
     public record DraftDiscarded(UUID draftId) { }
+
+    private static final TypeReference<Map<String, Integer>> GRID = new TypeReference<>() { };
 
     private record StoredRow(int pos, String entry, String driver) { }
 
@@ -72,49 +67,12 @@ public class RacecastResultService {
     /** One classified row as the review sees it: an exact match, else a similar driver, else nothing. */
     public record Line(int pos, String entry, String name, UUID exactDriverId, String similarPsnId) { }
 
-    /** The open draft of a leg, matched against today's drivers and aliases. */
+    /** The open draft of a leg, matched against today's drivers and aliases; {@code grid} is qualifying by driver id. */
     public record DraftReview(UUID draftId, int revision, List<Line> lines, String fastest, Map<UUID, Integer> grid) {
 
         public DraftReview {
             lines = List.copyOf(lines);
             grid = Map.copyOf(grid);
-        }
-
-        /** Fills the editor rows from the classification and returns what the admin must look at. */
-        public List<String> applyTo(List<RaceResultForm> rows) {
-            var notes = new ArrayList<String>();
-            var byDriver = rows.stream().filter(row -> row.getDriverId() != null)
-                    .collect(Collectors.toMap(RaceResultForm::getDriverId, Function.identity(), (first, second) -> first));
-            var placed = new HashSet<UUID>();
-            for (var line : lines) {
-                var name = RacecastText.limit(line.name(), NAME_MAX);
-                if (line.exactDriverId() == null) {
-                    notes.add(line.similarPsnId() == null
-                            ? "P%d %s matches no driver. Add the name as an alias and reload.".formatted(line.pos(), name)
-                            : "P%d %s matches no driver. Similar: %s. Add the name as an alias and reload."
-                                    .formatted(line.pos(), name, line.similarPsnId()));
-                    continue;
-                }
-                var row = byDriver.get(line.exactDriverId());
-                if (row == null) {
-                    notes.add("P%d %s is not in this leg's lineup.".formatted(line.pos(), name));
-                    continue;
-                }
-                row.setPosition(line.pos());
-                row.setFastestLap(fastest != null && fastest.equals(line.entry()));
-                placed.add(row.getDriverId());
-            }
-            if (grid.isEmpty()) notes.add("racecast sent no qualifying order for this leg. Enter the qualifying positions.");
-            for (var row : rows) {
-                if (row.getDriverId() == null) continue;
-                if (!grid.isEmpty()) row.setQualiPosition(grid.getOrDefault(row.getDriverId(), 0));
-                if (!placed.contains(row.getDriverId())) {
-                    row.setPosition(0);
-                    row.setFastestLap(false);
-                    notes.add("%s has no position in the classification.".formatted(row.getDriverPsnId()));
-                }
-            }
-            return notes;
         }
     }
 
@@ -131,9 +89,10 @@ public class RacecastResultService {
                 .filter(row -> row.pos() != null && row.pos() >= 1 && row.driver() != null)
                 .sorted(Comparator.comparing(ResultBody.Row::pos))
                 .map(row -> new StoredRow(row.pos(), row.entry(), row.driver())).toList();
+        var draft = drafts.findByRaceIdForUpdate(leg.getId()).orElseGet(() -> new RacecastResultDraft(leg.getId(), reference));
         var grid = new HashMap<String, Integer>();
         qualifying.positions(reference, leg.getId()).forEach((driver, pos) -> grid.put(driver.toString(), pos));
-        var draft = drafts.findByRaceIdForUpdate(leg.getId()).orElseGet(() -> new RacecastResultDraft(leg.getId(), reference));
+        if (grid.isEmpty() && draft.getQualifying() != null) grid.putAll(read(draft.getQualifying(), GRID));
         draft.replace(write(new Stored(rows, body.fastest() == null ? null : body.fastest().entry())), write(grid),
                 clock.instant());
         drafts.save(draft);
@@ -156,9 +115,10 @@ public class RacecastResultService {
     public Optional<DraftReview> review(UUID raceId) {
         return drafts.findByRaceId(raceId).filter(draft -> draft.getStatus() == RacecastDraftStatus.OPEN).map(draft -> {
             var stored = read(draft.getClassification(), new TypeReference<Stored>() { });
-            Map<String, Integer> grid = read(draft.getQualifying(), new TypeReference<Map<String, Integer>>() { });
+            Map<String, Integer> grid = read(draft.getQualifying(), GRID);
+            var known = driverMatching.findExactDrivers(stored.entries().stream().map(StoredRow::driver).toList());
             var lines = stored.entries().stream().map(row -> {
-                var exact = driverMatching.findExactDriver(row.driver()).map(Driver::getId).orElse(null);
+                var exact = Optional.ofNullable(known.get(row.driver())).map(Driver::getId).orElse(null);
                 var similar = exact != null ? null : driverMatching.findDriver(row.driver()).driver();
                 return new Line(row.pos(), row.entry(), row.driver(), exact, similar == null ? null : similar.getPsnId());
             }).toList();
@@ -219,8 +179,9 @@ public class RacecastResultService {
 
     private String openMessage(RacecastResultDraft draft) {
         var stored = read(draft.getClassification(), new TypeReference<Stored>() { });
-        var unmatched = stored.entries().stream().map(StoredRow::driver)
-                .filter(name -> driverMatching.findExactDriver(name).isEmpty()).toList();
+        var names = stored.entries().stream().map(StoredRow::driver).toList();
+        var known = driverMatching.findExactDrivers(names);
+        var unmatched = names.stream().filter(name -> !known.containsKey(name)).toList();
         if (unmatched.isEmpty()) return "Waiting for review";
         var noun = unmatched.size() == 1 ? "driver" : "drivers";
         return RacecastText.limit(unmatched.size() + " " + noun + " not matched: " + String.join(", ", unmatched), MESSAGE_MAX);
@@ -250,17 +211,17 @@ public class RacecastResultService {
         }
     }
 
-    private static String write(Object value) {
+    private String write(Object value) {
         try {
-            return JSON.writeValueAsString(value);
+            return json.writeValueAsString(value);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("racecast draft could not be written", e);
         }
     }
 
-    private static <T> T read(String json, TypeReference<T> type) {
+    private <T> T read(String text, TypeReference<T> type) {
         try {
-            return JSON.readValue(json, type);
+            return json.readValue(text, type);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("racecast draft could not be read", e);
         }

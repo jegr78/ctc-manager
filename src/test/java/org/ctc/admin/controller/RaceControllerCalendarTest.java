@@ -84,7 +84,8 @@ class RaceControllerCalendarTest {
 				raceService, raceFormDataService, raceCalendarService,
 				raceAttachmentService, raceGraphicService,
 				discordPostService, discordGlobalConfigService, discordPostRepository,
-				org.mockito.Mockito.mock(RacecastResultService.class));
+				org.mockito.Mockito.mock(RacecastResultService.class),
+				org.mockito.Mockito.mock(org.ctc.admin.service.RacecastReviewService.class));
 		modelOnlyMockMvc = MockMvcBuilders.standaloneSetup(controller)
 				.setViewResolvers(NOOP_VIEW_RESOLVER)
 				.build();

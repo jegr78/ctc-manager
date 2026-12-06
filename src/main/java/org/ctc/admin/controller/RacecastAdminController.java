@@ -3,8 +3,8 @@ package org.ctc.admin.controller;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.ctc.admin.dto.RacecastKeyForm;
 import org.ctc.admin.dto.RacecastDraftView;
+import org.ctc.admin.dto.RacecastKeyForm;
 import org.ctc.admin.dto.RacecastKeyView;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.racecast.RacecastKeyService;
@@ -19,10 +19,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+/** The racecast page: league service keys and the open result drafts. */
 @Controller
 @RequestMapping("/admin/racecast")
 @RequiredArgsConstructor
-public class RacecastKeyController {
+public class RacecastAdminController {
 
     private final RacecastKeyService keys;
     private final RacecastResultService results;

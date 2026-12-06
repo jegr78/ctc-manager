@@ -67,7 +67,7 @@
                         </td>
                         <td class="td-center">
                             <input type="number" class="quali-input results-pos-input" th:name="'results[' + ${iter.index} + '].qualiPosition'"
-                                   th:value="${result.qualiPosition}" min="1" max="12" required>
+                                   th:value="${result.qualiPosition > 0 ? result.qualiPosition : ''}" min="1" max="12" required>
                         </td>
                         <td class="td-center">
                             <label class="fl-toggle">

@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 
 import static org.springframework.util.StringUtils.hasText;
 
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,7 @@ import org.ctc.admin.dto.MatchPreviewPreFlightResult;
 import org.ctc.admin.dto.RaceForm;
 import org.ctc.admin.dto.RaceResultForm;
 import org.ctc.admin.service.RaceGraphicService;
+import org.ctc.admin.service.RacecastReviewService;
 import org.ctc.dataimport.exception.AuthGoogleApiException;
 import org.ctc.dataimport.exception.GoogleApiException;
 import org.ctc.dataimport.exception.NotFoundGoogleApiException;
@@ -32,11 +34,11 @@ import org.ctc.domain.service.RaceAttachmentService;
 import org.ctc.domain.service.RaceCalendarService;
 import org.ctc.domain.service.RaceFormDataService;
 import org.ctc.domain.service.RaceService;
+import org.ctc.racecast.RacecastResultService;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.ctc.racecast.RacecastResultService;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -56,6 +58,7 @@ public class RaceController {
 	private final DiscordGlobalConfigService discordGlobalConfigService;
 	private final DiscordPostRepository discordPostRepository;
 	private final RacecastResultService racecastResults;
+	private final RacecastReviewService racecastReviews;
 
 	@GetMapping
 	public String list(@RequestParam(required = false) UUID matchdayId,
@@ -215,12 +218,13 @@ public class RaceController {
 		var data = raceFormDataService.getResultsFormData(id);
 		var form = toRaceForm(data.data());
 		if (draft != null) {
-			var review = racecastResults.review(id).filter(open -> open.draftId().equals(draft));
-			review.ifPresent(open -> {
-				model.addAttribute("racecastReview", open);
-				model.addAttribute("racecastNotes", open.applyTo(form.getResults()));
+			var prefill = racecastReviews.prefill(id, draft, form.getResults());
+			prefill.ifPresent(open -> {
+				form.setResults(new ArrayList<>(open.rows()));
+				model.addAttribute("racecastReview", open.review());
+				model.addAttribute("racecastNotes", open.notes());
 			});
-			if (review.isEmpty()) model.addAttribute("errorMessage", "This racecast draft is no longer open.");
+			if (prefill.isEmpty()) model.addAttribute("errorMessage", "This racecast draft is no longer open.");
 		}
 		model.addAttribute("resultStatuses", data.resultStatuses());
 		model.addAttribute("raceForm", form);

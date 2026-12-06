@@ -25,7 +25,6 @@ import org.ctc.domain.service.ScoringService;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
 import org.ctc.racecast.api.WidgetValues;
-import org.ctc.racecast.web.UnknownReferenceException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -111,9 +110,11 @@ public class RacecastLiveService {
     private Map<LiveState.Row, Driver> matchDrivers(List<LiveState.Row> rows) {
         var matched = new LinkedHashMap<LiveState.Row, Driver>();
         var seen = new HashSet<UUID>();
-        rows.stream().filter(Objects::nonNull).filter(row -> row.pos() != null && row.pos() >= 1)
-                .sorted(Comparator.comparing(LiveState.Row::pos))
-                .forEach(row -> Optional.ofNullable(row.driver()).flatMap(driverMatching::findExactDriver)
+        var classified = rows.stream().filter(Objects::nonNull).filter(row -> row.pos() != null && row.pos() >= 1)
+                .sorted(Comparator.comparing(LiveState.Row::pos)).toList();
+        var drivers = driverMatching.findExactDrivers(classified.stream().map(LiveState.Row::driver)
+                .filter(Objects::nonNull).toList());
+        classified.forEach(row -> Optional.ofNullable(row.driver()).map(drivers::get)
                         .filter(driver -> seen.add(driver.getId()))
                         .ifPresent(driver -> matched.put(row, driver)));
         return matched;

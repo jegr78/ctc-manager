@@ -270,22 +270,22 @@ public class ScoringService {
      * [first, second] totals in the pairing's team order. Results of drivers of neither team are left out.
      */
     @Transactional(readOnly = true)
-    public int[] provisionalLegTotals(Race leg, UUID home, UUID away, List<RaceResult> provisional) {
+    public int[] provisionalLegTotals(Race leg, UUID first, UUID second, List<RaceResult> provisional) {
         var scoring = leg.getMatchday().getPhase().getRaceScoring();
         if (scoring == null) return new int[]{0, 0};
         var lineups = lineupsOf(leg.getId());
-        var homeResults = new ArrayList<RaceResult>();
-        var awayResults = new ArrayList<RaceResult>();
+        var firstResults = new ArrayList<RaceResult>();
+        var secondResults = new ArrayList<RaceResult>();
         for (var result : provisional) {
             var lineup = lineups.get(result.getDriver().getId());
-            if (isDriverInTeam(result, leg, home, lineup)) homeResults.add(result);
-            else if (isDriverInTeam(result, leg, away, lineup)) awayResults.add(result);
+            if (isDriverInTeam(result, leg, first, lineup)) firstResults.add(result);
+            else if (isDriverInTeam(result, leg, second, lineup)) secondResults.add(result);
         }
-        var counted = new ArrayList<>(homeResults);
-        counted.addAll(awayResults);
+        var counted = new ArrayList<>(firstResults);
+        counted.addAll(secondResults);
         calculatePoints(counted, scoring);
-        return new int[]{homeResults.stream().mapToInt(RaceResult::getPointsTotal).reduce(0, ScoringService::addPoints),
-                awayResults.stream().mapToInt(RaceResult::getPointsTotal).reduce(0, ScoringService::addPoints)};
+        return new int[]{firstResults.stream().mapToInt(RaceResult::getPointsTotal).reduce(0, ScoringService::addPoints),
+                secondResults.stream().mapToInt(RaceResult::getPointsTotal).reduce(0, ScoringService::addPoints)};
     }
 
     private static int addPoints(int first, int second) {
