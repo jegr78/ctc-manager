@@ -61,10 +61,15 @@ public class RacecastResultService {
     private record Stored(List<StoredRow> entries, String fastest) { }
 
     /** One classified row as the review sees it: an exact match, else a similar driver, else nothing. */
-    public record Line(int pos, String entry, String name, Driver exact, Driver similar) { }
+    public record Line(int pos, String entry, String name, UUID exactDriverId, String similarPsnId) { }
 
     /** The open draft of a leg, matched against today's drivers and aliases. */
     public record DraftReview(UUID draftId, int revision, List<Line> lines, String fastest, Map<UUID, Integer> grid) {
+
+        public DraftReview {
+            lines = List.copyOf(lines);
+            grid = Map.copyOf(grid);
+        }
 
         /** Fills the editor rows from the classification and returns what the admin must look at. */
         public List<String> applyTo(List<RaceResultForm> rows) {
@@ -74,14 +79,14 @@ public class RacecastResultService {
             var placed = new HashSet<UUID>();
             for (var line : lines) {
                 var name = RacecastText.limit(line.name(), NAME_MAX);
-                if (line.exact() == null) {
-                    notes.add(line.similar() == null
+                if (line.exactDriverId() == null) {
+                    notes.add(line.similarPsnId() == null
                             ? "P%d %s matches no driver. Add the name as an alias and reload.".formatted(line.pos(), name)
                             : "P%d %s matches no driver. Similar: %s. Add the name as an alias and reload."
-                                    .formatted(line.pos(), name, line.similar().getPsnId()));
+                                    .formatted(line.pos(), name, line.similarPsnId()));
                     continue;
                 }
-                var row = byDriver.get(line.exact().getId());
+                var row = byDriver.get(line.exactDriverId());
                 if (row == null) {
                     notes.add("P%d %s is not in this leg's lineup.".formatted(line.pos(), name));
                     continue;
@@ -142,9 +147,9 @@ public class RacecastResultService {
             var stored = read(draft.getClassification(), new TypeReference<Stored>() { });
             Map<String, Integer> grid = read(draft.getQualifying(), new TypeReference<Map<String, Integer>>() { });
             var lines = stored.entries().stream().map(row -> {
-                var exact = driverMatching.findExactDriver(row.driver()).orElse(null);
+                var exact = driverMatching.findExactDriver(row.driver()).map(Driver::getId).orElse(null);
                 var similar = exact != null ? null : driverMatching.findDriver(row.driver()).driver();
-                return new Line(row.pos(), row.entry(), row.driver(), exact, similar);
+                return new Line(row.pos(), row.entry(), row.driver(), exact, similar == null ? null : similar.getPsnId());
             }).toList();
             var positions = grid.entrySet().stream()
                     .collect(Collectors.toMap(entry -> UUID.fromString(entry.getKey()), Map.Entry::getValue));
@@ -217,9 +222,10 @@ public class RacecastResultService {
     }
 
     private static Optional<UUID> parseUuid(String text) {
+        if (text == null) return Optional.empty();
         try {
             return Optional.of(UUID.fromString(text));
-        } catch (IllegalArgumentException | NullPointerException e) {
+        } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
     }

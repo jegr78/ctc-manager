@@ -9,6 +9,10 @@ import java.util.List;
 public record ResultBody(Integer v, String ref, String race, @JsonProperty("track_name") String trackName,
                          @JsonProperty("finished_at") String finishedAt, Lap fastest, List<Row> entries) {
 
+    public ResultBody {
+        entries = entries == null ? null : List.copyOf(entries);
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Row(Integer pos, String entry, String driver, String team, Boolean finished, String status) { }
 

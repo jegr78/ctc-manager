@@ -7,6 +7,10 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record LiveState(Integer v, String ref, String race, String mode, List<Row> entries, Lap fastest) {
 
+    public LiveState {
+        entries = entries == null ? null : List.copyOf(entries);
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Row(Integer pos, String entry, String driver) { }
 
