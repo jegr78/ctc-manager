@@ -3,6 +3,8 @@ package org.ctc.sim;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +14,7 @@ import org.ctc.integration.OutboundPolicy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -27,9 +30,13 @@ public class SimulationGatewayTransport implements PickGatewayTransport {
     private final ObjectWriter json;
 
     public SimulationGatewayTransport(@Value("${app.sim.standin-url}") String standinUrl,
+                                      @Value("${app.sim.connect-timeout:2s}") Duration connectTimeout,
+                                      @Value("${app.sim.read-timeout:5s}") Duration readTimeout,
                                       OutboundPolicy outbound, ObjectMapper json) {
         this.json = json.writer();
-        this.standin = RestClient.builder().baseUrl(standinUrl).build();
+        var requestFactory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        requestFactory.setReadTimeout(readTimeout);
+        this.standin = RestClient.builder().requestFactory(requestFactory).baseUrl(standinUrl).build();
         this.outbound = outbound;
     }
 
