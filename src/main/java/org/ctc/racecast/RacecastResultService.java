@@ -31,6 +31,7 @@ import org.ctc.racecast.model.RacecastDraftStatus;
 import org.ctc.racecast.model.RacecastResultDraft;
 import org.ctc.racecast.repository.RacecastResultDraftRepository;
 import org.ctc.racecast.web.UnknownReferenceException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,7 +55,12 @@ public class RacecastResultService {
     private final DriverMatchingService driverMatching;
     private final RacecastQualifyingMemory qualifying;
     private final RaceService raceService;
+    private final RacecastGraphicFiles graphicFiles;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+
+    /** Published when a draft revision is stored; its graphic is rendered after the commit. */
+    public record DraftReceived(UUID draftId, int revision) { }
 
     private record StoredRow(int pos, String entry, String driver) { }
 
@@ -128,6 +134,7 @@ public class RacecastResultService {
         draft.replace(write(new Stored(rows, body.fastest() == null ? null : body.fastest().entry())), write(grid),
                 clock.instant());
         drafts.save(draft);
+        eventPublisher.publishEvent(new DraftReceived(draft.getId(), draft.getRevision()));
         log.info("racecast result draft {} revision {} received for race {}", draft.getId(), draft.getRevision(),
                 sanitize(leg.getId().toString()));
         return statusOf(draft);
@@ -190,6 +197,14 @@ public class RacecastResultService {
     }
 
     private ResultStatus statusOf(RacecastResultDraft draft) {
+        var status = statusWithoutGraphic(draft);
+        if (draft.getStatus() == RacecastDraftStatus.DISCARDED) return status;
+        return graphicFiles.find(draft.getId(), draft.getRevision())
+                .map(found -> status.withGraphicUrl(RacecastGraphicFiles.url(draft.getId(), draft.getRevision())))
+                .orElse(status);
+    }
+
+    private ResultStatus statusWithoutGraphic(RacecastResultDraft draft) {
         return switch (draft.getStatus()) {
             case CONFIRMED -> new ResultStatus(1, "stored", "Stored in CTC Manager", null);
             case DISCARDED -> new ResultStatus(1, "pending", "Discarded in CTC Manager", null);

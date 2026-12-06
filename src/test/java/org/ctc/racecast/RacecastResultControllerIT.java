@@ -37,6 +37,7 @@ class RacecastResultControllerIT {
     @Autowired RaceLineupRepository lineups;
     @Autowired RaceRepository races;
     @Autowired RacecastResultDraftRepository drafts;
+    @Autowired RacecastGraphicFiles files;
 
     @Test
     void givenRacecastResultBody_whenPostingReviewingAndSaving_thenTheLegIsStoredOnlyAfterTheAdminSaves() throws Exception {
@@ -99,6 +100,39 @@ class RacecastResultControllerIT {
                         .header("X-Forwarded-Proto", "https").header("X-Forwarded-Host", "ctc.example"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.link").value(Matchers.startsWith("https://ctc.example/admin/races/")));
+    }
+
+    @Test
+    void givenRenderedGraphic_whenFetchingIt_thenPngAndAbsoluteUrlInTheStatus() throws Exception {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcResultPng");
+        fixture.match().getRaces().add(fixture.race());
+        var ref = RacecastReference.match(fixture.match().getId()).value();
+        var raceId = fixture.race().getId();
+        mvc.perform(post("/racecast/v1/result").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"v\": 1, \"ref\": \"%s\", \"race\": \"%s\", \"entries\": []}".formatted(ref, raceId)));
+        var draft = drafts.findByRaceId(raceId).orElseThrow();
+        var png = files.store(draft.getId(), draft.getRevision(), new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+
+        try {
+            // when / then
+            mvc.perform(get("/racecast/v1/result").param("ref", ref).param("race", raceId.toString()))
+                    .andExpect(jsonPath("$.graphic_url").value("http://localhost/racecast/v1/graphic/" + draft.getId() + "/1.png"));
+            mvc.perform(get("/racecast/v1/graphic/{draft}/1.png", draft.getId()))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                    .andExpect(content().bytes(new byte[]{(byte) 0x89, 'P', 'N', 'G'}));
+        } finally {
+            java.nio.file.Files.deleteIfExists(png);
+        }
+    }
+
+    @Test
+    void givenUnknownDraftOrRevision_whenFetchingAGraphic_thenNotFoundAsVersionedJson() throws Exception {
+        // when / then
+        mvc.perform(get("/racecast/v1/graphic/{draft}/1.png", java.util.UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("unknown reference"));
     }
 
     @Test

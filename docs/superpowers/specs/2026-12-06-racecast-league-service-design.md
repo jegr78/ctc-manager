@@ -13,7 +13,6 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 ## Non-goals
 
 - A second scoring implementation, penalties or disqualifications from racecast data. Penalties and DSQs stay a step after the confirmed result.
-- The result graphic (`graphic_url`). The relay fetches it with the key from the service's own origin; uploads sit behind the admin login.
 - Any call from the service to racecast.
 
 ## Anti-goals
@@ -31,7 +30,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 
 ### Access
 
-- Paths: `/racecast/v1/event`, `/racecast/v1/live`, `/racecast/v1/result` (GET and POST).
+- Paths: `/racecast/v1/event`, `/racecast/v1/live`, `/racecast/v1/result` (GET and POST), `/racecast/v1/graphic/{draft}/{revision}.png`.
 - Keys: an admin issues a key per racecast profile on `/admin/racecast` and revokes it there. The key is 256 random bits as hex, shown once. Only its SHA-256 is stored, in `racecast_keys` (V51).
 - `racecast_keys` and the later draft table live outside `org.ctc.domain.model` and `org.ctc.discord.model`, so backup archives leave them out and a restore leaves them untouched. The host recovery dump still contains them.
 - In `prod` and `docker` a separate stateless security chain matches `/racecast/**` ahead of the admin chain. It accepts only `Authorization: Bearer <key>` of an unrevoked key, answers 401 with `{"v":1,"error":"unauthorized"}` otherwise, ignores CSRF for these paths and never accepts the admin's Basic credentials. A racecast key does not open `/admin`. `dev` and `local` stay open like the rest of the application.
@@ -55,6 +54,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 
 - `POST /v1/result` stores the body as a draft per reference and race (`OPEN`, `CONFIRMED`, `DISCARDED`), together with the qualifying order remembered at that moment. A resend replaces the draft and reopens it.
 - The answer is `pending` with the unmatched names or "Waiting for review" and a link to the review, or `stored` once confirmed. `GET /v1/result` answers the same status, 404 for an unknown pair.
+- After the draft's commit CTC renders the provisional scores graphic of that revision in the background (one render at a time) and keeps it as `uploads/racecast/<draft>-r<revision>.png`. Both result answers carry `graphic_url` once the file of the draft's current revision exists; racecast fetches it with its key. The first POST answer usually has none yet, because rendering can exceed racecast's 5 s timeout; racecast asks for the status again until the graphic arrives. A draft with an unmatched name or a driver outside the leg's lineup gets no graphic. The graphic's team totals equal the live score of the same rows.
 - Drafts live in `racecast_result_drafts` (V52): one row per race, the race id without a foreign key, a revision raised by every send, the stored classification and the qualifying order as JSON. A draft whose race a restore removed stays listed until it is discarded.
 - At most 64 rows per send; a longer body is rejected as invalid.
 - Confirm locks the draft row, rejects a draft that changed or was decided since the review opened, and saves in the same transaction.

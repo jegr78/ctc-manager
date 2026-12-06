@@ -104,7 +104,7 @@ public class PickGatewayDispatcher {
     }
 
     /** Picks and lineups edit their initial private reply; incident delivery keeps its own response mode. */
-    static boolean reusesPrivateMessage(String action) {
+    public static boolean reusesPrivateMessage(String action) {
         String command = command(action);
         return "picks".equals(command) || "lineup".equals(command);
     }

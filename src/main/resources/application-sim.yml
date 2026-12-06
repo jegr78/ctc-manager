@@ -1,0 +1,18 @@
+app:
+  discord:
+    base-url: http://discord-standin:8790/api/v10
+    allowed-hosts: discord-standin
+    attachment-hosts: discord-standin
+    picks:
+      enabled: true
+    stats:
+      enabled: true
+    incidents:
+      delivery-enabled: true
+  sim:
+    standin-host: discord-standin
+    standin-url: http://discord-standin:8790
+
+ctc:
+  site:
+    include-test-seasons: true

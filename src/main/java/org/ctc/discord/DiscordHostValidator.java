@@ -20,6 +20,10 @@ public class DiscordHostValidator {
 				.collect(Collectors.toUnmodifiableSet());
 	}
 
+	public boolean allows(String host) {
+		return host != null && allowedHosts.contains(host.toLowerCase());
+	}
+
 	public void requireAllowed(String url) {
 		String host = parseHost(url);
 		if (host == null) {

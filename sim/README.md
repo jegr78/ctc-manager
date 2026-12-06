@@ -1,0 +1,31 @@
+# Matchday simulation instance
+
+A local CTC Manager with a Discord stand-in, for the matchday simulation and its walkthrough film
+(`docs/superpowers/specs/2026-12-06-matchday-simulation-design.md`). The racecast event simulation drives it
+with Playwright; this directory only starts and resets the instance.
+
+## Commands
+
+```bash
+sim/ctc-sim.sh up            # build the local checkout, start ctc-sim, wait for /readyz
+sim/ctc-sim.sh status
+sim/ctc-sim.sh password      # admin password, kept in ~/.ctc-sim/secrets/
+sim/ctc-sim.sh seed-catalog  # once, with GT7 access: sync cars and tracks, export ~/.ctc-sim/catalog-seed.zip
+sim/ctc-sim.sh down          # stop, keep data
+sim/ctc-sim.sh reset         # stop and drop the database, uploads and stand-in state
+```
+
+- CTC: http://127.0.0.1:9096 (user `admin`), profiles `docker,sim`.
+- Discord view: http://127.0.0.1:8790/view?as=<member id>, members in `discord_standin/guild.json`.
+- Stand-in log of every Discord call CTC made: `GET http://127.0.0.1:8790/sim/log`.
+
+## What it never touches
+
+- Real Discord. `SimulationProfileGuard` stops CTC unless every Discord host is loopback or the stand-in in this
+  Compose network, and refuses `prod`.
+- The bot lab (`ctc-manager-test`), the root `docker-compose.yml` project and the box. Every Compose call uses
+  project `ctc-sim`; `up` refuses when port 9096 or 8790 belongs to anything else.
+
+## Tests
+
+`python3 -B -m unittest discover -s sim/tests`, also run by `SimulationToolsTest`.

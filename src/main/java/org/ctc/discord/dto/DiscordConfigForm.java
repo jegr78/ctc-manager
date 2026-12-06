@@ -13,15 +13,11 @@ import lombok.Setter;
 @Setter
 public class DiscordConfigForm {
 
-	private static final String WEBHOOK_REGEX =
-			"^$|^https://(?:discord|discordapp)\\.com(?:/api)?(?:/v\\d+)?/webhooks/\\d+/[A-Za-z0-9_-]+(?:\\?.*)?$";
-	private static final String WEBHOOK_MESSAGE = "Must be an empty string or a discord.com webhook URL";
-
 	@Pattern(regexp = DiscordSnowflake.PATTERN, message = DiscordSnowflake.MESSAGE)
 	private String guildId = "";
 
 	@Size(max = 500)
-	@Pattern(regexp = WEBHOOK_REGEX, message = WEBHOOK_MESSAGE)
+	@DiscordWebhookUrl
 	private String announcementWebhookUrl = "";
 
 	@Pattern(regexp = DiscordSnowflake.PATTERN, message = DiscordSnowflake.MESSAGE)
@@ -31,11 +27,11 @@ public class DiscordConfigForm {
 	private String standingsForumChannelId = "";
 
 	@Size(max = 500)
-	@Pattern(regexp = WEBHOOK_REGEX, message = WEBHOOK_MESSAGE)
+	@DiscordWebhookUrl
 	private String raceResultsForumWebhookUrl = "";
 
 	@Size(max = 500)
-	@Pattern(regexp = WEBHOOK_REGEX, message = WEBHOOK_MESSAGE)
+	@DiscordWebhookUrl
 	private String standingsForumWebhookUrl = "";
 
 	@NotBlank

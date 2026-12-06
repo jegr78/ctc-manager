@@ -1,0 +1,192 @@
+import json
+import pathlib
+import sys
+import threading
+import unittest
+import urllib.request
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from discord_standin import server  # noqa: E402
+
+VIEW_CHANNEL = 1 << 10
+
+
+class FakeCtc(BaseHTTPRequestHandler):
+    received = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeCtc.received.append(body)
+        if body["action"] == "fast":
+            followup = json.dumps({"visibility": "private", "replaces": False, "message": {
+                "content": "You cannot use this here.", "buttons": [], "selection": None, "embed": None}}).encode()
+            urllib.request.urlopen(urllib.request.Request(
+                FakeCtc.standin + "/sim/interactions/%s/followups" % body["id"], data=followup, method="POST",
+                headers={"Content-Type": "application/json"})).close()
+            answer = json.dumps({"type": "deferred"}).encode()
+        elif body["action"] == "stats":
+            answer = json.dumps({"type": "deferred"}).encode()
+        else:
+            answer = json.dumps({"type": "private", "message": {"content": "only for you", "buttons": [],
+                                                                "selection": None, "embed": None}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
+    def log_message(self, *args):
+        pass
+
+
+class StandinTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ctc = ThreadingHTTPServer(("127.0.0.1", 0), FakeCtc)
+        threading.Thread(target=cls.ctc.serve_forever, daemon=True).start()
+        cls.standin = server.start("127.0.0.1", 0, "http://127.0.0.1:%d" % cls.ctc.server_port)
+        cls.base = "http://127.0.0.1:%d" % cls.standin.server_port
+        FakeCtc.standin = cls.base
+        cls.guild = server.STATE.guild["id"]
+
+    @classmethod
+    def tearDownClass(cls):
+        for httpd in (cls.standin, cls.ctc):
+            httpd.shutdown()
+            httpd.server_close()
+
+    def setUp(self):
+        self.call("POST", "/sim/reset")
+        FakeCtc.received.clear()
+
+    def call(self, method, path, body=None, headers=None, raw=None):
+        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+        request = urllib.request.Request(self.base + path, data=data, method=method, headers=headers or {})
+        if body is not None:
+            request.add_header("Content-Type", "application/json")
+        with urllib.request.urlopen(request) as response:
+            payload = response.read()
+            kind = response.headers.get("Content-Type", "")
+            return json.loads(payload) if payload and "json" in kind else payload
+
+    def member(self, name):
+        return next(m["id"] for m in server.STATE.guild["members"] if m["username"] == name)
+
+    def test_given_private_channel_when_viewing_as_non_member_then_channel_is_hidden(self):
+        # given
+        alpha_role = next(r["id"] for r in server.STATE.guild["roles"] if r["name"] == "Test-Alpha")
+        created = self.call("POST", "/api/v10/guilds/%s/channels" % self.guild, {
+            "name": "md1-alpha-vs-bravo", "type": 0,
+            "permission_overwrites": [{"id": self.guild, "type": 0, "allow": "0", "deny": str(VIEW_CHANNEL)},
+                                      {"id": alpha_role, "type": 0, "allow": str(VIEW_CHANNEL), "deny": "0"}]})
+
+        # when
+        bravo = self.call("GET", "/sim/view/state?as=" + self.member("bravo-driver-1"))
+        alpha = self.call("GET", "/sim/view/state?as=" + self.member("alpha-driver-1"))
+
+        # then
+        self.assertNotIn(created["id"], [c["id"] for c in bravo["channels"]], "denied @everyone hides the channel")
+        self.assertIn(created["id"], [c["id"] for c in alpha["channels"]], "the team role sees its match channel")
+
+    def test_given_webhook_post_with_attachment_when_reading_then_message_and_file_are_served(self):
+        # given
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "announcements")
+        hook = self.call("POST", "/api/v10/channels/%s/webhooks" % channel, {"name": "CTC"})
+        boundary = uuid.uuid4().hex
+        png = b"\x89PNG\r\n\x1a\nfake"
+        raw = ("--%s\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n"
+               "{\"content\": \"Matchday 1 settings\"}\r\n--%s\r\nContent-Disposition: form-data; name=\"files[0]\";"
+               " filename=\"settings.png\"\r\nContent-Type: image/png\r\n\r\n" % (boundary, boundary)).encode() + png \
+            + ("\r\n--%s--\r\n" % boundary).encode()
+
+        # when
+        message = self.call("POST", "/api/webhooks/%s/%s?wait=true" % (hook["id"], hook["token"]), raw=raw,
+                            headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+
+        # then
+        self.assertEqual("Matchday 1 settings", message["content"])
+        url = message["attachments"][0]["url"]
+        self.assertEqual(png, self.call("GET", url[url.index("/attachments/"):]))
+        state = self.call("GET", "/sim/view/state?as=" + self.member("alpha-driver-1"))
+        self.assertEqual(["Matchday 1 settings"], [m["content"] for m in state["messages"][channel]])
+
+    def test_given_command_from_view_when_ctc_answers_privately_then_only_the_actor_sees_it(self):
+        # given
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "team-alpha")
+        actor = self.member("alpha-manager")
+
+        # when
+        self.call("POST", "/sim/view/interact", {"as": actor, "channelId": channel, "kind": "COMMAND",
+                                                 "action": "picks", "values": {}})
+
+        # then
+        self.assertEqual(actor, FakeCtc.received[0]["userId"])
+        self.assertEqual(self.guild, FakeCtc.received[0]["guildId"])
+        mine = self.call("GET", "/sim/view/state?as=" + actor)["messages"][channel]
+        other = self.call("GET", "/sim/view/state?as=" + self.member("alpha-driver-1"))["messages"][channel]
+        self.assertEqual(["only for you"], [m["content"] for m in mine])
+        self.assertEqual([], other, "an ephemeral reply stays with its actor")
+
+    def test_given_follow_up_before_the_first_reply_when_viewing_then_the_refusal_is_shown_once(self):
+        # given
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "team-alpha")
+        actor = self.member("alpha-driver-3")
+
+        # when
+        self.call("POST", "/sim/view/interact", {"as": actor, "channelId": channel, "kind": "BUTTON",
+                                                 "action": "fast", "values": {}})
+
+        # then
+        mine = self.call("GET", "/sim/view/state?as=" + actor)["messages"][channel]
+        self.assertEqual(["You cannot use this here."], [m["content"] for m in mine],
+                         "an early follow-up is kept and no thinking message stays behind")
+
+    def test_given_calls_when_reading_log_then_every_call_is_listed_in_order(self):
+        # given
+        self.call("GET", "/api/v10/users/@me")
+        self.call("GET", "/api/v10/guilds/%s/roles" % self.guild)
+
+        # when
+        log = self.call("GET", "/sim/log")
+
+        # then
+        self.assertEqual(["GET /api/v10/users/@me", "GET /api/v10/guilds/%s/roles" % self.guild],
+                         ["%s %s" % (entry["method"], entry["path"]) for entry in log])
+
+    def test_given_unknown_member_when_fetching_then_discord_404(self):
+        # when / then
+        with self.assertRaises(urllib.error.HTTPError) as failure:
+            self.call("GET", "/api/v10/guilds/%s/members/1" % self.guild)
+        self.assertEqual(404, failure.exception.code)
+        failure.exception.close()
+
+    def test_given_deferred_command_when_ctc_follows_up_then_the_thinking_message_is_replaced(self):
+        # given
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "announcements")
+        actor = self.member("bravo-driver-2")
+        self.call("POST", "/api/v10/applications/%s/guilds/%s/commands" % (server.STATE.guild["application_id"], self.guild),
+                  {"type": 1, "name": "stats", "description": "Statistics"})
+        self.call("POST", "/sim/view/interact", {"as": actor, "channelId": channel, "kind": "COMMAND",
+                                                 "text": "/stats driver name:\"Bravo Two\""})
+        interaction = FakeCtc.received[0]
+
+        # when
+        self.call("POST", "/sim/interactions/%s/followups" % interaction["id"], {
+            "visibility": "private", "replaces": False,
+            "message": {"content": "", "buttons": [], "selection": None,
+                        "embed": {"title": "Bravo Two", "description": "3 races", "fields": [], "footer": None}}})
+
+        # then
+        self.assertEqual(("stats", "driver", {"name": ["Bravo Two"]}),
+                         (interaction["action"], interaction["subcommand"], interaction["values"]))
+        mine = self.call("GET", "/sim/view/state?as=" + actor)["messages"][channel]
+        self.assertEqual([["Bravo Two"]], [[e["title"] for e in m["embeds"]] for m in mine],
+                         "the follow-up replaces the thinking message")
+
+
+if __name__ == "__main__":
+    unittest.main()
