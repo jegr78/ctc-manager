@@ -1,0 +1,140 @@
+package org.ctc.racecast;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import org.ctc.TestHelper;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.racecast.api.LiveState;
+import org.ctc.racecast.api.WidgetValue;
+import org.ctc.racecast.web.UnknownReferenceException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@ActiveProfiles("dev")
+@Tag("integration")
+@Transactional
+class RacecastLiveServiceIT {
+
+    @Autowired RacecastLiveService live;
+    @Autowired TestHelper helper;
+    @Autowired RaceLineupRepository lineups;
+    @Autowired RaceResultRepository results;
+    @Autowired DriverRepository drivers;
+    @Autowired org.ctc.domain.repository.RaceRepository races;
+    @jakarta.persistence.PersistenceContext jakarta.persistence.EntityManager entityManager;
+
+    String ref;
+    Race leg;
+
+    @BeforeEach
+    void pairing() {
+        var fixture = helper.createFullSeasonFixture("Test_RcLive");
+        leg = fixture.race();
+        fixture.match().getRaces().add(leg);
+        ref = RacecastReference.match(fixture.match().getId()).value();
+        for (var name : List.of("Test_RcLive_H1", "Test_RcLive_H2")) {
+            lineups.save(new RaceLineup(leg, helper.createDriver(name, name), fixture.homeTeam()));
+        }
+        for (var name : List.of("Test_RcLive_A1", "Test_RcLive_A2")) {
+            helper.createSeasonDriver(fixture.season(), helper.createDriver(name, name), fixture.awayTeam());
+        }
+        helper.createDriver("Test_RcLive_Outsider", "Test_RcLive_Outsider");
+        entityManager.flush();
+        entityManager.clear();
+        leg = races.findById(leg.getId()).orElseThrow();
+    }
+
+    @Test
+    void givenRaceAfterQualifying_whenScoringLive_thenTeamsGetRaceQualifyingAndFastestLapPoints() {
+        // given
+        live.live(state("qualifying", null, row(1, "a1", "Test_RcLive_A1"), row(2, "h1", "test_rclive_h1"),
+                row(3, "h2", "Test_RcLive_H2"), row(4, "a2", "Test_RcLive_A2")));
+
+        // when
+        var answer = live.live(state("race", new LiveState.Lap("a1", "Test_RcLive_A1"),
+                row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1"), row(3, "h2", "Test_RcLive_H2"),
+                row(4, "a2", "Test_RcLive_A2")));
+
+        // then
+        assertThat(answer.v()).isEqualTo(1);
+        assertThat(score(answer.widgets().get("leg-score")))
+                .as("home 20+2 and 14+1, away 17+3+2 (fastest lap) and 12; the away team counts through its season drivers")
+                .containsExactly("Test_RcLive_HOM=37", "Test_RcLive_AWY=34");
+        assertThat(answer.widgets().get("leg-score").provisional()).as("a live score may still change").isTrue();
+    }
+
+    @Test
+    void givenQualifying_whenScoringLive_thenOnlyQualifyingPointsCount() {
+        // when
+        var answer = live.live(state("qualifying", null, row(1, "a1", "Test_RcLive_A1"), row(2, "h1", "Test_RcLive_H1"),
+                row(3, "h2", "Test_RcLive_H2"), row(4, "a2", "Test_RcLive_A2")));
+
+        // then
+        assertThat(score(answer.widgets().get("leg-score"))).as("qualifying points 3, 2 and 1 only")
+                .containsExactly("Test_RcLive_HOM=3", "Test_RcLive_AWY=3");
+    }
+
+    @Test
+    void givenUnmatchedFuzzyAndOutsideDrivers_whenScoringLive_thenTheyCountForNobodyAndNothingIsWritten() {
+        // given
+        long driverCount = drivers.count();
+
+        // when
+        var answer = live.live(state("race", new LiveState.Lap("x", "Test_RcLive_H1x"),
+                row(1, "x", "Test_RcLive_H1x"), row(2, "o", "Test_RcLive_Outsider"), row(3, "n", "Nobody Known"),
+                row(4, "h2", "Test_RcLive_H2")));
+
+        // then
+        assertThat(score(answer.widgets().get("leg-score")))
+                .as("a fuzzy name, a driver of neither team and an unknown name are never guessed; H2 keeps P4 without qualifying")
+                .containsExactly("Test_RcLive_HOM=12", "Test_RcLive_AWY=0");
+        assertThat(results.findAll()).as("a live call writes no result").noneMatch(r -> r.getRace().getId().equals(leg.getId()));
+        assertThat(drivers.count()).as("a live call creates no driver").isEqualTo(driverCount);
+    }
+
+    @Test
+    void givenRaceOutsideThePairing_whenScoringLive_thenUnknownReference() {
+        // given
+        var other = helper.createFullSeasonFixture("Test_RcLiveOther").race();
+        var body = new LiveState(1, ref, other.getId().toString(), "race", List.of(row(1, "h1", "Test_RcLive_H1")), null);
+
+        // when / then
+        assertThatThrownBy(() -> live.live(body)).as("racecast must name a leg of the loaded pairing")
+                .isInstanceOf(UnknownReferenceException.class);
+    }
+
+    @Test
+    void givenInvalidVersionOrMode_whenScoringLive_thenRejectAsInvalid() {
+        // when / then
+        assertThatThrownBy(() -> live.live(new LiveState(2, ref, leg.getId().toString(), "race", List.of(), null)))
+                .isInstanceOf(InvalidRacecastRequestException.class).hasMessage("v must be 1");
+        assertThatThrownBy(() -> live.live(new LiveState(1, ref, leg.getId().toString(), "practice", List.of(), null)))
+                .isInstanceOf(InvalidRacecastRequestException.class).hasMessage("mode must be race or qualifying");
+        assertThatThrownBy(() -> live.live(new LiveState(1, ref, leg.getId().toString(), "race", null, null)))
+                .isInstanceOf(InvalidRacecastRequestException.class).hasMessage("entries is required");
+    }
+
+    private LiveState state(String mode, LiveState.Lap fastest, LiveState.Row... rows) {
+        return new LiveState(1, ref, leg.getId().toString(), mode, List.of(rows), fastest);
+    }
+
+    private static LiveState.Row row(int pos, String entry, String driver) {
+        return new LiveState.Row(pos, entry, driver);
+    }
+
+    private static List<String> score(WidgetValue value) {
+        return value.values().stream().map(v -> v.label() + "=" + v.value()).toList();
+    }
+}
