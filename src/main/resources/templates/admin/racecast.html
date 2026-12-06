@@ -9,7 +9,7 @@
     <p class="admin-list-intro text-dim">racecast loads a match from this site by the reference shown on the match page and lists its legs as races.
         Each racecast profile needs its own key. Enter it as <code>LEAGUE_SERVICE_KEY</code> and this site's address followed by
         <code>/racecast</code> as <code>LEAGUE_SERVICE_URL</code>. Every match and playoff matchup page shows its reference.
-        During a leg racecast shows the provisional leg score. After a leg it sends the classification as a draft, which you
+        During a leg racecast shows both teams' live points, switching between the leg and the match total when a pairing has several legs. After a leg it sends the classification as a draft, which you
         review and save in the leg's results editor.</p>
     <div class="card" th:if="${issuedKey != null}" role="status" data-issued-key>
         <h2 th:text="|Key for ${issuedKey.label()}|">New key</h2>

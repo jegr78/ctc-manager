@@ -29,7 +29,9 @@ public class RacecastEventService {
     private final PlayoffMatchupRepository matchups;
 
     /** A broadcastable pairing: its legs in tie-break leg order, never empty. */
-    public record Pairing(RacecastReference reference, String title, List<Race> legs) {
+    public record Side(UUID id, String shortName) { }
+
+    public record Pairing(RacecastReference reference, String title, Side first, Side second, List<Race> legs) {
         public Pairing {
             legs = List.copyOf(legs);
         }
@@ -42,8 +44,8 @@ public class RacecastEventService {
                         .mapToObj(index -> new EventInfo.EventRace(pairing.legs().get(index).getId().toString(),
                                 legTitle(index, pairing.legs().get(index))))
                         .toList(),
-                List.of(new Widget(RacecastLiveService.LEG_SCORE, "Leg score", "score",
-                        RacecastLiveService.legScore(pairing.legs().getFirst(), 0, 0)))));
+                List.of(new Widget(RacecastLiveService.LIVE_SCORE, RacecastLiveService.LIVE_SCORE_TITLE, "score",
+                        RacecastLiveService.sample(pairing)))));
     }
 
     @Transactional(readOnly = true)
@@ -79,7 +81,8 @@ public class RacecastEventService {
     private static Optional<Pairing> pairing(RacecastReference reference, String stage, Team first, Team second, List<Race> legs) {
         if (legs.isEmpty()) return Optional.empty();
         var title = RacecastText.limit(stage + " · " + first.getShortName() + " vs " + second.getShortName(), EVENT_TITLE_MAX);
-        return Optional.of(new Pairing(reference, title, legs.stream().sorted(TieBreakRule.LEG_ORDER).toList()));
+        return Optional.of(new Pairing(reference, title, new Side(first.getId(), first.getShortName()),
+                new Side(second.getId(), second.getShortName()), legs.stream().sorted(TieBreakRule.LEG_ORDER).toList()));
     }
 
     private static String legTitle(int index, Race leg) {

@@ -7,7 +7,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 ## Goals
 
 - racecast loads a CTC pairing by a reference shown on its match page and lists the pairing's legs as its races.
-- During a leg the service answers every live call with the provisional leg score, computed by the existing scoring.
+- During a leg the service answers every live call with both teams' live points, computed by the existing scoring.
 - After a leg the service stores the classification as a draft. An admin reviews it in the leg's results editor and saves it there.
 
 ## Non-goals
@@ -24,7 +24,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 
 ## Premises checked against the code
 
-- **Qualifying.** The issue assumed qualifying data is stored before the race. It is not: `RaceResult.qualiPosition` exists only once results are saved, and the contract carries no grid. The service remembers the order of the last qualifying-mode live call per reference and race in memory and uses it for qualifying points. Without one the score has no qualifying points and stays provisional, and the draft review asks the admin for qualifying positions.
+- **Qualifying.** The issue assumed qualifying data is stored before the race. It is not: `RaceResult.qualiPosition` exists only once results are saved, and the contract carries no grid. The service remembers the order of the last qualifying-mode live call per reference and race in memory and uses it for qualifying points. Without one the score has no qualifying points, and the draft review asks the admin for qualifying positions.
 - **Import preview.** The issue named the existing import preview as the review step. The CSV/Sheets import works on whole pairings: an existing pairing needs `overwrite`, which replaces every leg, and protected legs require one scorecard per leg. racecast sends one leg at a time. The draft is therefore reviewed in the leg's own results editor (`/admin/races/{id}/results`), which saves exactly one existing race through `RaceService.saveResults` with its locks and guards.
 
 ## Design
@@ -45,7 +45,8 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 
 ### Live score
 
-- Widget `leg-score`, form `score`, title "Leg score": the two teams' short names and their provisional points, always `provisional`.
+- Widget `live-score`, form `score`, title "Live score": the two teams' short names and their points, without racecast's provisional marker. Both teams keep the pairing's order (match home and away, playoff team 1 and team 2) in every leg.
+- One leg: the labels are the short names. Several legs: the value switches every eight seconds between the current leg ("T-ALF · Leg 2") and the match total ("T-ALF · Total"). racecast has no rotation of its own, so the service switches by the clock of each live call. The total adds the stored results of the other legs, with their penalties, to the current leg's live points.
 - Each live row's driver name is matched with the exact stages of `DriverMatchingService` (PSN ID, case-insensitive PSN ID, alias). A fuzzy or missing match never counts; the admin adds an alias.
 - Team attribution and points come from `ScoringService`: transient results of the leg's matched drivers are scored with the phase's race scoring, attributed through the leg's lineups with the season-driver fallback. Drivers of neither team are left out. The fastest lap goes to the live `fastest` entry.
 - The call runs read-only and writes nothing. Qualifying orders of the last few hours stay in memory.
