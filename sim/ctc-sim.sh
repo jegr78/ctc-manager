@@ -59,6 +59,10 @@ wait_ready() {
     done
 }
 
+admin_credentials() {
+    printf 'user = "admin:%s"\n' "$CTC_SIM_ADMIN_PASSWORD"
+}
+
 seed_catalog() {
     ensure_password
     curl -fsS "$APP_URL/readyz" >/dev/null || { echo "Start the instance first: $0 up" >&2; exit 1; }
@@ -72,10 +76,10 @@ TEXT
     local jar csrf
     jar=$(mktemp)
     trap 'rm -f "$jar"' RETURN
-    csrf=$(curl -fsS -u "admin:$CTC_SIM_ADMIN_PASSWORD" -c "$jar" -b "$jar" "$APP_URL/admin/backup" \
+    csrf=$(admin_credentials | curl -fsS -K - -c "$jar" -b "$jar" "$APP_URL/admin/backup" \
         | sed -n 's/.*name="_csrf"[^>]*value="\([^"]*\)".*/\1/p' | head -n 1)
     [ -n "$csrf" ] || { echo "No CSRF token on the backup page" >&2; exit 1; }
-    curl -fsS -u "admin:$CTC_SIM_ADMIN_PASSWORD" -c "$jar" -b "$jar" -X POST --data-urlencode "_csrf=$csrf" \
+    admin_credentials | curl -fsS -K - -c "$jar" -b "$jar" -X POST --data-urlencode "_csrf=$csrf" \
         -o "$HOME_DIR/catalog-seed.zip" "$APP_URL/admin/backup/export"
     echo "Catalog seed written to $HOME_DIR/catalog-seed.zip"
 }

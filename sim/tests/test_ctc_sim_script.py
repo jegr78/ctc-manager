@@ -84,5 +84,27 @@ class CtcSimScriptTest(unittest.TestCase):
         self.assertGreaterEqual(len(password.read_text().strip()), 24)
 
 
+    def test_given_seed_catalog_when_exporting_then_the_password_never_appears_on_a_command_line(self):
+        # given
+        self.fake("curl", """
+            echo "curl $*" >> "$CALLS"
+            case " $* " in *" -K - "*|*" --config - "*) cat >> "$FAKE/curl-config" ;; esac
+            case "$*" in *"/admin/backup "*|*"/admin/backup") echo '<input type="hidden" name="_csrf" value="tok"/>' ;; esac
+            exit 0""")
+        (self.work / "home" / "secrets").mkdir(parents=True)
+        (self.work / "home" / "secrets" / "admin-password").write_text("s3cret-value\n")
+
+        # when
+        result = subprocess.run(["bash", str(SCRIPT), "seed-catalog"], input="\n", capture_output=True, text=True,
+                                timeout=30, env=dict(os.environ, PATH="%s:%s" % (self.bin, os.environ["PATH"]),
+                                                     CALLS=str(self.calls), FAKE=str(self.work),
+                                                     CTC_SIM_HOME=str(self.work / "home")))
+
+        # then
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse([call for call in self.logged() if "s3cret-value" in call],
+                         "other local users can read process arguments")
+        self.assertIn("s3cret-value", (self.work / "curl-config").read_text(), "the credentials reach curl on stdin")
+
 if __name__ == "__main__":
     unittest.main()
