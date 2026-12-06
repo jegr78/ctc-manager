@@ -41,7 +41,6 @@ public class RacecastResultService {
 
     static final int MAX_ENTRIES = 64;
     static final int MESSAGE_MAX = 200;
-    static final int NAME_MAX = 60;
     static final int FIELD_MAX = 128;
     private final RacecastEventService events;
     private final RacecastResultDraftRepository drafts;
