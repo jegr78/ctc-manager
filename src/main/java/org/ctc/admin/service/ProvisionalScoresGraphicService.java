@@ -1,6 +1,7 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -106,8 +107,8 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		return png;
 	}
 
-	/** Renders the graphic of unsaved rows, scored like the live score; the race's stored results stay untouched. */
-	public byte[] generateDraft(Race race, List<RaceResult> results) throws IOException {
+	/** The HTML of the graphic of unsaved rows, scored like the live score; the race's stored results stay untouched. */
+	public String draftHtml(Race race, List<RaceResult> results) {
 		Team homeTeam = race.getHomeTeam();
 		Team awayTeam = race.getAwayTeam();
 		if (homeTeam == null || awayTeam == null || results.isEmpty()) {
@@ -115,7 +116,11 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		}
 		int[] totals = scoringService.provisionalLegTotals(race, homeTeam.getId(), awayTeam.getId(), results);
 		Context ctx = buildContext(race, resolveRaceIndex(race), homeTeam, awayTeam, results, totals);
-		return screenshotter.apply(renderTemplate(ctx));
+		try {
+			return renderTemplate(ctx);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	Context buildContext(Race race, int raceIndex, Team homeTeam, Team awayTeam) {

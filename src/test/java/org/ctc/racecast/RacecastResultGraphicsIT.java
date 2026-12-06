@@ -132,6 +132,7 @@ class RacecastResultGraphicsIT {
         graphics.render(draft.getId(), 2);
         graphics.graphic(draft.getId(), 2).ifPresent(created::add);
         assertThat(results.status(ref, leg.getId().toString()).orElseThrow().graphicUrl()).endsWith("/2.png");
+        assertThat(graphics.graphic(draft.getId(), 1)).as("an older revision's file is removed").isEmpty();
     }
 
     @Test

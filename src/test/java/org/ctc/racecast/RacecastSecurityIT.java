@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,6 +57,33 @@ class RacecastSecurityIT {
         mvc.perform(get("/racecast/v1/graphic/{draft}/1.png", java.util.UUID.randomUUID()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("unauthorized"));
+    }
+
+    @Test
+    void givenRevokedKey_whenFetchingAGraphic_thenUnauthorizedJsonInsteadOfThePng() throws Exception {
+        // given
+        var issued = keys.issue("Test-Profile Old Graphic");
+        keys.revoke(issued.id());
+
+        // when / then
+        mvc.perform(get("/racecast/v1/graphic/{draft}/1.png", java.util.UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + issued.key()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.error").value("unauthorized"));
+    }
+
+    @Test
+    void givenIssuedKey_whenFetchingTheGraphicOfAnUnknownDraft_thenNotFoundAsVersionedJson() throws Exception {
+        // given
+        var key = keys.issue("Test-Profile Unknown Graphic").key();
+
+        // when / then
+        mvc.perform(get("/racecast/v1/graphic/{draft}/1.png", java.util.UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + key))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.v").value(1));
     }
 
     @Test

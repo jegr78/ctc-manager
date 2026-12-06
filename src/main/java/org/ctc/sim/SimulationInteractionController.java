@@ -3,10 +3,10 @@ package org.ctc.sim;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
 import org.ctc.discord.picks.DiscordPicksGateway;
 import org.ctc.discord.picks.PickGatewayDispatcher;
 import org.ctc.discord.picks.PickGatewayInteraction;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,19 +19,25 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Profile("sim")
 @RequestMapping("/sim/discord")
-@RequiredArgsConstructor
 public class SimulationInteractionController {
-
-    private static final Duration FIRST_REPLY_WAIT = Duration.ofSeconds(3);
 
     private final SimulationGatewayTransport transport;
     private final DiscordPicksGateway gateway;
     private final Clock clock;
+    private final Duration firstReplyWait;
+
+    public SimulationInteractionController(SimulationGatewayTransport transport, DiscordPicksGateway gateway, Clock clock,
+                                           @Value("${app.sim.first-reply-wait:3s}") Duration firstReplyWait) {
+        this.transport = transport;
+        this.gateway = gateway;
+        this.clock = clock;
+        this.firstReplyWait = firstReplyWait;
+    }
 
     @PostMapping("/interactions")
     public ResponseEntity<?> interact(@RequestBody SimulationInteraction request) {
         var response = new SimulationGatewayResponse(request.id(), PickGatewayDispatcher.reusesPrivateMessage(request.action()),
-                FIRST_REPLY_WAIT, transport::send);
+                firstReplyWait, transport::send);
         var interaction = new PickGatewayInteraction(request.id(), request.guildId(), request.channelId(), request.userId(),
                 request.kind(), request.action(), request.values(), clock.instant(), response, request.subcommand(),
                 request.focused(), request.userName());
