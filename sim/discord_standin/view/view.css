@@ -1,0 +1,44 @@
+:root { color-scheme: dark; font-family: "gg sans", "Helvetica Neue", Arial, sans-serif; }
+body { margin: 0; background: #313338; color: #dbdee1; }
+.app { display: grid; grid-template-columns: 240px 1fr; height: 100vh; }
+.sidebar { background: #2b2d31; padding: 12px; overflow-y: auto; }
+.sidebar h1 { font-size: 15px; margin: 0 0 12px; color: #f2f3f5; }
+.channels { list-style: none; margin: 0; padding: 0; }
+.channels button { width: 100%; text-align: left; background: none; border: 0; color: #949ba4; padding: 6px 8px;
+    border-radius: 4px; font-size: 15px; cursor: pointer; }
+.channels button[aria-current="true"], .channels button:hover { background: #404249; color: #f2f3f5; }
+.channels .category { color: #949ba4; font-size: 12px; text-transform: uppercase; margin: 12px 0 4px; }
+.channels .thread button { padding-left: 24px; font-size: 14px; }
+.me { margin-top: 16px; font-size: 13px; color: #b5bac1; }
+.chat { display: flex; flex-direction: column; min-width: 0; }
+.chat-header { display: flex; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid #1f2023; }
+.chat-header h2 { font-size: 16px; margin: 0; flex: 1; color: #f2f3f5; }
+.messages { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 16px; }
+.message { padding: 6px 0; }
+.message .author { font-weight: 600; color: #f2f3f5; margin-right: 8px; }
+.message .ephemeral { font-size: 12px; color: #949ba4; }
+.message .content { white-space: pre-wrap; }
+.embed { border-left: 4px solid #ffdd00; background: #2b2d31; padding: 8px 12px; margin-top: 4px; max-width: 520px;
+    border-radius: 4px; }
+.embed .title { font-weight: 600; color: #00a8fc; }
+.embed .field { margin-top: 6px; }
+.embed .field-name { font-weight: 600; }
+.embed .footer { font-size: 12px; color: #949ba4; margin-top: 6px; }
+.attachment img { max-width: 520px; margin-top: 4px; border-radius: 4px; display: block; }
+.components { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.components button, .chat-header button, .modal menu button { background: #4e5058; color: #fff; border: 0;
+    border-radius: 3px; padding: 6px 14px; cursor: pointer; }
+.components select { background: #1e1f22; color: #dbdee1; border: 0; padding: 6px; min-width: 260px; }
+.composer { padding: 12px 16px; }
+.composer input { width: 100%; box-sizing: border-box; background: #383a40; color: #dbdee1; border: 0;
+    border-radius: 8px; padding: 12px; font-size: 15px; }
+.command-hints { list-style: none; padding: 0; margin: 4px 0 0; color: #949ba4; font-size: 13px; }
+.error { color: #f23f43; margin: 4px 0 0; min-height: 1em; }
+.modal { background: #313338; color: #dbdee1; border: 0; border-radius: 8px; width: 440px; }
+.modal label { display: block; font-size: 12px; text-transform: uppercase; margin: 12px 0 4px; }
+.modal input, .modal textarea, .modal select { width: 100%; box-sizing: border-box; background: #1e1f22;
+    color: #dbdee1; border: 0; padding: 8px; }
+.modal menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; }
+.webhook-url { width: 420px; background: #1e1f22; color: #dbdee1; border: 0; padding: 6px; }
+.hidden { display: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

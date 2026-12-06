@@ -1,0 +1,115 @@
+"""In-memory Discord guild of the matchday simulation."""
+
+import copy
+import json
+import pathlib
+import threading
+
+GUILD_FILE = pathlib.Path(__file__).with_name("guild.json")
+ADMINISTRATOR = 1 << 3
+VIEW_CHANNEL = 1 << 10
+THREAD_TYPES = {10, 11, 12}
+
+
+class State:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.reset()
+
+    def reset(self):
+        with self.lock:
+            self.guild = json.loads(GUILD_FILE.read_text())
+            for channel in self.guild["channels"]:
+                channel.setdefault("guild_id", self.guild["id"])
+                channel.setdefault("permission_overwrites", [])
+            self.counter = 0
+            self.log = []
+            self.messages = {}
+            self.webhooks = {}
+            self.attachments = {}
+            self.commands = []
+            self.interactions = {}
+
+    def snowflake(self):
+        with self.lock:
+            self.counter += 1
+            return str(1_100_000_000_000_000_000 + self.counter)
+
+    def record(self, method, path, query, body):
+        with self.lock:
+            self.log.append({"method": method, "path": path, "query": query, "body": body})
+
+    def channel(self, channel_id):
+        return next((c for c in self.guild["channels"] if c["id"] == channel_id), None)
+
+    def member(self, user_id):
+        return next((m for m in self.guild["members"] if m["id"] == user_id), None)
+
+    def bot(self):
+        return next(m for m in self.guild["members"] if m.get("bot"))
+
+    def can_view(self, member, channel):
+        if channel["type"] in THREAD_TYPES and channel.get("parent_id"):
+            parent = self.channel(channel["parent_id"])
+            return parent is not None and self.can_view(member, parent)
+        roles = {r["id"]: int(r["permissions"]) for r in self.guild["roles"]}
+        permissions = roles.get(self.guild["id"], 0)
+        for role in member["roles"]:
+            permissions |= roles.get(role, 0)
+        if permissions & ADMINISTRATOR:
+            return True
+        overwrites = channel.get("permission_overwrites") or []
+        if not overwrites and channel.get("parent_id"):
+            parent = self.channel(channel["parent_id"])
+            overwrites = parent.get("permission_overwrites") or [] if parent else []
+        everyone = next((o for o in overwrites if o["id"] == self.guild["id"]), None)
+        if everyone:
+            permissions = (permissions & ~int(everyone["deny"])) | int(everyone["allow"])
+        allow = deny = 0
+        for overwrite in overwrites:
+            if int(overwrite["type"]) == 0 and overwrite["id"] in member["roles"]:
+                allow |= int(overwrite["allow"])
+                deny |= int(overwrite["deny"])
+        permissions = (permissions & ~deny) | allow
+        mine = next((o for o in overwrites if int(o["type"]) == 1 and o["id"] == member["id"]), None)
+        if mine:
+            permissions = (permissions & ~int(mine["deny"])) | int(mine["allow"])
+        return bool(permissions & VIEW_CHANNEL)
+
+    def is_admin(self, member):
+        roles = {r["id"]: int(r["permissions"]) for r in self.guild["roles"]}
+        return any(roles.get(role, 0) & ADMINISTRATOR for role in member["roles"])
+
+    def add_message(self, channel_id, content="", embeds=None, attachments=None, components=None, author=None,
+                    ephemeral_for=None, nonce=None):
+        with self.lock:
+            message = {"id": self.snowflake(), "channel_id": channel_id, "content": content or "",
+                       "embeds": embeds or [], "attachments": attachments or [], "components": components or [],
+                       "author": author or {"id": self.bot()["id"], "username": self.bot()["username"], "bot": True},
+                       "nonce": nonce}
+            if ephemeral_for:
+                message["ephemeral_for"] = ephemeral_for
+                message["flags"] = 64
+            self.messages.setdefault(channel_id, []).append(message)
+            return message
+
+    def find_message(self, message_id):
+        for messages in self.messages.values():
+            for message in messages:
+                if message["id"] == message_id:
+                    return message
+        return None
+
+    def visible_state(self, member_id):
+        with self.lock:
+            member = self.member(member_id)
+            if member is None:
+                return None
+            channels = [copy.deepcopy(c) for c in self.guild["channels"] if self.can_view(member, c)]
+            messages = {}
+            for channel in channels:
+                messages[channel["id"]] = [m for m in self.messages.get(channel["id"], [])
+                                           if m.get("ephemeral_for") in (None, member_id)]
+            return {"guild": {"id": self.guild["id"], "name": self.guild["name"]},
+                    "me": {"id": member["id"], "username": member["username"], "admin": self.is_admin(member)},
+                    "channels": channels, "messages": messages, "commands": copy.deepcopy(self.commands)}

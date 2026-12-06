@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>CTC Simulation Discord</title>
+    <link rel="stylesheet" href="/view/view.css">
+</head>
+<body>
+<div class="app">
+    <nav class="sidebar">
+        <h1 data-testid="guild-name"></h1>
+        <ul class="channels" data-testid="channel-list"></ul>
+        <p class="me" data-testid="me"></p>
+    </nav>
+    <main class="chat">
+        <header class="chat-header">
+            <h2 data-testid="channel-title"></h2>
+            <button type="button" class="webhook hidden" data-testid="webhook-create">Webhook URL</button>
+            <input class="webhook-url hidden" data-testid="webhook-url" readonly aria-label="Webhook URL">
+        </header>
+        <ol class="messages" data-testid="messages"></ol>
+        <form class="composer" data-testid="command-form">
+            <label for="command-input" class="visually-hidden">Command</label>
+            <input id="command-input" data-testid="command-input" autocomplete="off" placeholder="Type /command">
+            <p class="error" data-testid="command-error" role="alert"></p>
+            <ul class="command-hints" data-testid="command-hints"></ul>
+        </form>
+    </main>
+</div>
+<dialog class="modal" data-testid="modal">
+    <form method="dialog" data-testid="modal-form">
+        <h3 data-testid="modal-title"></h3>
+        <div class="modal-fields"></div>
+        <menu>
+            <button value="cancel" data-testid="modal-cancel">Cancel</button>
+            <button value="submit" data-testid="modal-submit">Submit</button>
+        </menu>
+    </form>
+</dialog>
+<script src="/view/view.js"></script>
+</body>
+</html>
