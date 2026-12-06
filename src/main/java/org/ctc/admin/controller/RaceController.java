@@ -36,6 +36,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.ctc.racecast.RacecastResultService;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -54,6 +55,7 @@ public class RaceController {
 	private final DiscordPostService discordPostService;
 	private final DiscordGlobalConfigService discordGlobalConfigService;
 	private final DiscordPostRepository discordPostRepository;
+	private final RacecastResultService racecastResults;
 
 	@GetMapping
 	public String list(@RequestParam(required = false) UUID matchdayId,
@@ -209,10 +211,19 @@ public class RaceController {
     }
 
 	@GetMapping("/{id}/results")
-	public String results(@PathVariable UUID id, Model model) {
+	public String results(@PathVariable UUID id, @RequestParam(required = false) UUID draft, Model model) {
 		var data = raceFormDataService.getResultsFormData(id);
+		var form = toRaceForm(data.data());
+		if (draft != null) {
+			var review = racecastResults.review(id).filter(open -> open.draftId().equals(draft));
+			review.ifPresent(open -> {
+				model.addAttribute("racecastReview", open);
+				model.addAttribute("racecastNotes", open.applyTo(form.getResults()));
+			});
+			if (review.isEmpty()) model.addAttribute("errorMessage", "This racecast draft is no longer open.");
+		}
 		model.addAttribute("resultStatuses", data.resultStatuses());
-		model.addAttribute("raceForm", toRaceForm(data.data()));
+		model.addAttribute("raceForm", form);
 		model.addAttribute("race", data.race());
         model.addAttribute("carPresentation", data.carPresentation());
 		model.addAttribute("raceScoring", data.raceScoring());
@@ -265,6 +276,8 @@ public class RaceController {
 
 	@PostMapping("/{id}/results")
 	public String saveResults(@PathVariable UUID id, @ModelAttribute RaceForm form,
+	                          @RequestParam(required = false) UUID racecastDraft,
+	                          @RequestParam(required = false) Integer racecastRevision,
 	                          RedirectAttributes redirectAttributes) {
 		var resultData = form.getResults().stream()
 				.map(rf -> new RaceService.RaceResultData(
@@ -272,9 +285,12 @@ public class RaceController {
 						rf.getPosition(), rf.getQualiPosition(), rf.isFastestLap()))
 				.toList();
 		try {
-			redirectAttributes.addFlashAttribute("successMessage", raceService.saveResults(id, resultData));
+			redirectAttributes.addFlashAttribute("successMessage", racecastDraft == null
+					? raceService.saveResults(id, resultData)
+					: racecastResults.confirm(id, racecastDraft, racecastRevision == null ? -1 : racecastRevision, resultData));
 		} catch (BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+			if (racecastDraft != null) return "redirect:/admin/races/" + id + "/results?draft=" + racecastDraft;
 		}
 		return "redirect:/admin/races/" + id + "/results";
 	}

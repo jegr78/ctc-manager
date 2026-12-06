@@ -28,25 +28,10 @@ public class DriverMatchingService {
 			return MatchResult.noMatch(searchTerm);
 		}
 
-		// Stage 1: Exact match on PSN ID
-		var exact = driverRepository.findByPsnId(searchTerm);
+		var exact = findExactDriver(searchTerm);
 		if (exact.isPresent()) {
 			log.debug("Exact match for '{}': {}", sanitize(searchTerm), sanitize(exact.get().getPsnId()));
 			return MatchResult.exact(searchTerm, exact.get());
-		}
-
-		// Stage 2: Case-insensitive match on PSN ID
-		var caseInsensitive = driverRepository.findByPsnIdIgnoreCase(searchTerm);
-		if (caseInsensitive.isPresent()) {
-			log.debug("Case-insensitive match for '{}': {}", sanitize(searchTerm), sanitize(caseInsensitive.get().getPsnId()));
-			return MatchResult.exact(searchTerm, caseInsensitive.get());
-		}
-
-		// Stage 3: Alias match (case-insensitive)
-		var aliasMatch = driverRepository.findByAliasIgnoreCase(searchTerm);
-		if (aliasMatch.isPresent()) {
-			log.debug("Alias match for '{}': {}", sanitize(searchTerm), sanitize(aliasMatch.get().getPsnId()));
-			return MatchResult.exact(searchTerm, aliasMatch.get());
 		}
 
 		// Stage 4: Fuzzy match on PSN ID, Nickname and Aliases
@@ -62,6 +47,16 @@ public class DriverMatchingService {
 		// Stage 5: No match
 		log.debug("No match found for '{}'", sanitize(searchTerm));
 		return MatchResult.noMatch(searchTerm);
+	}
+
+	/** The driver whose PSN ID or alias equals {@code searchTerm}, ignoring case; never a fuzzy guess. */
+	public Optional<Driver> findExactDriver(String searchTerm) {
+		if (!hasText(searchTerm)) {
+			return Optional.empty();
+		}
+		return driverRepository.findByPsnId(searchTerm)
+				.or(() -> driverRepository.findByPsnIdIgnoreCase(searchTerm))
+				.or(() -> driverRepository.findByAliasIgnoreCase(searchTerm));
 	}
 
 	private Optional<FuzzyMatch> findBestFuzzyMatch(String searchTerm, List<Driver> drivers) {

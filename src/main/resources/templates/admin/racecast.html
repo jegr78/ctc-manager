@@ -8,7 +8,9 @@
     </div>
     <p class="admin-list-intro text-dim">racecast loads a match from this site by the reference shown on the match page and lists its legs as races.
         Each racecast profile needs its own key. Enter it as <code>LEAGUE_SERVICE_KEY</code> and this site's address followed by
-        <code>/racecast</code> as <code>LEAGUE_SERVICE_URL</code>. Every match and playoff matchup page shows its reference.</p>
+        <code>/racecast</code> as <code>LEAGUE_SERVICE_URL</code>. Every match and playoff matchup page shows its reference.
+        During a leg racecast shows the provisional leg score. After a leg it sends the classification as a draft, which you
+        review and save in the leg's results editor.</p>
     <div class="card" th:if="${issuedKey != null}" role="status" data-issued-key>
         <h2 th:text="|Key for ${issuedKey.label()}|">New key</h2>
         <p>Copy this key now. It is shown only once; the site stores only a hash of it.</p>
@@ -34,6 +36,35 @@
                 <button type="submit" class="btn btn-primary">Issue key</button>
             </div>
         </form>
+    </div>
+    <div class="card admin-list-card">
+        <h2>Result drafts</h2>
+        <p th:if="${racecastDrafts.isEmpty()}" class="empty-state">No open drafts.</p>
+        <table th:unless="${racecastDrafts.isEmpty()}" id="racecastDraftTable">
+            <thead>
+                <tr>
+                    <th scope="col">Reference</th>
+                    <th scope="col">Received</th>
+                    <th scope="col">Revision</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="draft : ${racecastDrafts}" data-racecast-draft>
+                    <td><code th:text="${draft.reference}"></code></td>
+                    <td class="numeric" th:text="${draft.receivedAt}"></td>
+                    <td class="numeric" th:text="${draft.revision}"></td>
+                    <td class="actions">
+                        <a class="btn btn-sm" th:href="@{/admin/races/{id}/results(id=${draft.raceId},draft=${draft.draftId})}"
+                           th:attr="aria-label=|Review the draft for ${draft.reference}|">Review</a>
+                        <form th:action="@{/admin/racecast/drafts/{id}/discard(id=${draft.draftId})}" method="post">
+                            <button type="submit" class="btn btn-danger btn-sm"
+                                    th:attr="aria-label=|Discard the draft for ${draft.reference}|">Discard</button>
+                        </form>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
     </div>
     <div class="card admin-list-card">
         <h2>Keys</h2>

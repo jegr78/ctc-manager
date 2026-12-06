@@ -4,9 +4,11 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.RacecastKeyForm;
+import org.ctc.admin.dto.RacecastDraftView;
 import org.ctc.admin.dto.RacecastKeyView;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.racecast.RacecastKeyService;
+import org.ctc.racecast.RacecastResultService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -23,6 +25,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class RacecastKeyController {
 
     private final RacecastKeyService keys;
+    private final RacecastResultService results;
 
     @GetMapping
     public String list(Model model) {
@@ -55,8 +58,16 @@ public class RacecastKeyController {
         return "redirect:/admin/racecast";
     }
 
+    @PostMapping("/drafts/{id}/discard")
+    public String discard(@PathVariable UUID id, RedirectAttributes redirect) {
+        results.discard(id);
+        redirect.addFlashAttribute("successMessage", "racecast draft discarded. Nothing was stored.");
+        return "redirect:/admin/racecast";
+    }
+
     private String page(Model model) {
         model.addAttribute("racecastKeys", keys.list().stream().map(RacecastKeyView::of).toList());
+        model.addAttribute("racecastDrafts", results.openDrafts().stream().map(RacecastDraftView::of).toList());
         return "admin/racecast";
     }
 }

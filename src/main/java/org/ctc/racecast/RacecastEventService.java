@@ -13,6 +13,7 @@ import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.racecast.api.EventInfo;
+import org.ctc.racecast.api.Widget;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +42,8 @@ public class RacecastEventService {
                         .mapToObj(index -> new EventInfo.EventRace(pairing.legs().get(index).getId().toString(),
                                 legTitle(index, pairing.legs().get(index))))
                         .toList(),
-                List.of()));
+                List.of(new Widget(RacecastLiveService.LEG_SCORE, "Leg score", "score",
+                        RacecastLiveService.legScore(pairing.legs().getFirst(), 0, 0)))));
     }
 
     @Transactional(readOnly = true)

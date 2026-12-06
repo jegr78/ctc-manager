@@ -265,6 +265,31 @@ public class ScoringService {
         return new RaceScoreSnapshot(RacePenaltyHistory.totals(current, firstTeamId, first, second), drivers);
     }
 
+    /**
+     * Scores results of {@code leg} that are never saved, such as a live classification, and returns the
+     * [home, away] totals. Results of drivers who belong to neither team of the leg are left out.
+     */
+    @Transactional(readOnly = true)
+    public int[] provisionalLegTotals(Race leg, List<RaceResult> provisional) {
+        var scoring = leg.getMatchday().getPhase().getRaceScoring();
+        if (scoring == null) return new int[]{0, 0};
+        var home = leg.getHomeTeam().getId();
+        var away = leg.getAwayTeam().getId();
+        var lineups = lineupsOf(leg.getId());
+        var homeResults = new ArrayList<RaceResult>();
+        var awayResults = new ArrayList<RaceResult>();
+        for (var result : provisional) {
+            var lineup = lineups.get(result.getDriver().getId());
+            if (isDriverInTeam(result, leg, home, lineup)) homeResults.add(result);
+            else if (isDriverInTeam(result, leg, away, lineup)) awayResults.add(result);
+        }
+        var counted = new ArrayList<>(homeResults);
+        counted.addAll(awayResults);
+        calculatePoints(counted, scoring);
+        return new int[]{homeResults.stream().mapToInt(RaceResult::getPointsTotal).reduce(0, ScoringService::addPoints),
+                awayResults.stream().mapToInt(RaceResult::getPointsTotal).reduce(0, ScoringService::addPoints)};
+    }
+
     private static int addPoints(int first, int second) {
         try { return Math.addExact(first, second); }
         catch (ArithmeticException failure) {
