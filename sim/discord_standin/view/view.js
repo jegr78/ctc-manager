@@ -103,10 +103,16 @@ function renderComponents(message) {
     return box;
 }
 
+function atEnd(list) {
+    return list.scrollHeight - list.scrollTop - list.clientHeight <= 1;
+}
+
 function renderMessages(state) {
     const list = document.querySelector("[data-testid=messages]");
     const channel = state.channels.find(c => c.id === current);
     document.querySelector("[data-testid=channel-title]").textContent = channel ? channel.name : "";
+    const stick = list.dataset.channel !== current || atEnd(list);
+    list.dataset.channel = current;
     list.replaceChildren();
     for (const message of (state.messages[current] || [])) {
         const item = el("li", {class: "message", "data-testid": "message", "data-message-id": message.id});
@@ -125,6 +131,11 @@ function renderMessages(state) {
         }
         item.append(renderComponents(message));
         list.append(item);
+    }
+    if (!stick) return;
+    list.scrollTop = list.scrollHeight;
+    for (const image of list.querySelectorAll("img")) {
+        if (!image.complete) image.addEventListener("load", () => { list.scrollTop = list.scrollHeight; }, {once: true});
     }
 }
 
