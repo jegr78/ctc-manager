@@ -2,7 +2,8 @@
 
 A local CTC Manager with a Discord stand-in, for the matchday simulation and its walkthrough film
 (`docs/superpowers/specs/2026-12-06-matchday-simulation-design.md`). The racecast event simulation drives it
-with Playwright; this directory only starts and resets the instance.
+with Playwright; this directory only starts and resets the instance. racecast's
+`tools/ctc-matchday.py --ctc-checkout <this checkout> [--record DIR]` plays and films the whole matchday.
 
 ## Commands
 
