@@ -210,4 +210,59 @@ class Gt7SyncServiceTest {
         return car;
     }
 
+
+	@Test
+	void givenWholeCatalogWithBlockingDownloads_whenExecuteSync_thenDownloadsRunOnABoundedPool() throws Exception {
+		// given
+		var cars = java.util.stream.IntStream.range(0, 400)
+				.mapToObj(i -> new ScrapedCar("car" + i, "Maker", "Car " + i, "https://example.com/car" + i + ".png"))
+				.toList();
+		when(scraperService.scrapeCars()).thenReturn(cars);
+		when(carRepository.save(any(Car.class))).thenAnswer(call -> {
+			Car car = call.getArgument(0);
+			if (car.getId() == null) car.setId(UUID.randomUUID());
+			return car;
+		});
+		var running = new java.util.concurrent.atomic.AtomicInteger();
+		var peak = new java.util.concurrent.atomic.AtomicInteger();
+		when(fileStorageService.storeFromUrl(eq("cars"), any(UUID.class), anyString(), anyString())).thenAnswer(call -> {
+			peak.accumulateAndGet(running.incrementAndGet(), Math::max);
+			try {
+				java.util.concurrent.ForkJoinPool.managedBlock(new SleepingBlocker(20));
+			} finally {
+				running.decrementAndGet();
+			}
+			return "/uploads/cars/" + call.getArgument(1) + "/" + call.getArgument(3);
+		});
+
+		// when
+		var result = syncService.executeSync(cars.stream().map(ScrapedCar::gt7Id).toList(), List.of());
+
+		// then
+		assertThat(result.errors()).isEmpty();
+		assertThat(result.carsImported()).isEqualTo(400);
+		assertThat(peak.get()).as("concurrent GT7 image downloads").isLessThanOrEqualTo(Gt7SyncService.IMAGE_DOWNLOADS);
+	}
+
+	private static final class SleepingBlocker implements java.util.concurrent.ForkJoinPool.ManagedBlocker {
+		private final long millis;
+		private boolean done;
+
+		SleepingBlocker(long millis) {
+			this.millis = millis;
+		}
+
+		@Override
+		public boolean block() throws InterruptedException {
+			Thread.sleep(millis);
+			done = true;
+			return true;
+		}
+
+		@Override
+		public boolean isReleasable() {
+			return done;
+		}
+	}
+
 }

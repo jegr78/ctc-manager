@@ -31,6 +31,8 @@ import static org.springframework.util.StringUtils.hasText;
 @RequiredArgsConstructor
 public class Gt7SyncService {
 
+	static final int IMAGE_DOWNLOADS = 6;
+
 	private final Gt7ScraperService scraperService;
 	private final CarRepository carRepository;
 	private final TrackRepository trackRepository;
@@ -211,35 +213,36 @@ public class Gt7SyncService {
 		var trackImageResults = Collections.synchronizedList(new ArrayList<ImageResult<TrackImageTask>>());
 
 		var allFutures = new ArrayList<CompletableFuture<Void>>();
+		try (var downloads = imageDownloadPool()) {
+			for (var task : carsToDownload) {
+				allFutures.add(CompletableFuture.runAsync(() -> {
+					try {
+						String localPath = fileStorageService.storeFromUrl("cars", task.car.getId(), task.imageUrl, task.gt7Id + ".png");
+						carImageResults.add(new ImageResult<>(task, localPath, null));
+					} catch (IOException | IllegalArgumentException e) {
+						carImageResults.add(new ImageResult<>(task, null, e));
+					}
+				}, downloads));
+			}
 
-		for (var task : carsToDownload) {
-			allFutures.add(CompletableFuture.runAsync(() -> {
-				try {
-					String localPath = fileStorageService.storeFromUrl("cars", task.car.getId(), task.imageUrl, task.gt7Id + ".png");
-					carImageResults.add(new ImageResult<>(task, localPath, null));
-				} catch (IOException | IllegalArgumentException e) {
-					carImageResults.add(new ImageResult<>(task, null, e));
-				}
-			}));
+			for (var task : tracksToDownload) {
+				allFutures.add(CompletableFuture.runAsync(() -> {
+					try {
+						String localPath = fileStorageService.storeFromUrl("tracks", task.track.getId(), task.imageUrl, task.trackId + ".png");
+						trackImageResults.add(new ImageResult<>(task, localPath, null));
+					} catch (IOException | IllegalArgumentException e) {
+						trackImageResults.add(new ImageResult<>(task, null, e));
+					}
+				}, downloads));
+			}
+
+			try {
+				CompletableFuture.allOf(allFutures.toArray(new CompletableFuture[0])).join();
+			} finally {
+				trackImageResults.stream().filter(result -> result.error == null)
+						.forEach(result -> cleanupTrackImageOnRollback(result.localPath));
+			}
 		}
-
-		for (var task : tracksToDownload) {
-			allFutures.add(CompletableFuture.runAsync(() -> {
-				try {
-					String localPath = fileStorageService.storeFromUrl("tracks", task.track.getId(), task.imageUrl, task.trackId + ".png");
-					trackImageResults.add(new ImageResult<>(task, localPath, null));
-				} catch (IOException | IllegalArgumentException e) {
-					trackImageResults.add(new ImageResult<>(task, null, e));
-				}
-			}));
-		}
-
-        try {
-		    CompletableFuture.allOf(allFutures.toArray(new CompletableFuture[0])).join();
-        } finally {
-            trackImageResults.stream().filter(result -> result.error == null)
-                    .forEach(result -> cleanupTrackImageOnRollback(result.localPath));
-        }
 
 		// Update entities on main thread (within transaction)
 		for (var result : carImageResults) {
@@ -289,6 +292,12 @@ public class Gt7SyncService {
     @Transactional(rollbackFor = IOException.class)
     public SyncResult executeSync(List<String> selectedCars, List<String> selectedTracks) throws IOException {
         return executeSelection(selectedCars, selectedTracks, List.of(), null, false, List.of());
+    }
+
+    // Each download blocks a thread, so the shared ForkJoinPool runs out of compensation threads on a whole catalog.
+    private static java.util.concurrent.ExecutorService imageDownloadPool() {
+        return java.util.concurrent.Executors.newFixedThreadPool(IMAGE_DOWNLOADS,
+                Thread.ofPlatform().name("gt7-image-", 0).daemon().factory());
     }
 
     private void queueTrackImage(Track track, Gt7ScraperService.ScrapedTrack source, boolean existing,
