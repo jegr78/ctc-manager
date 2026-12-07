@@ -11,6 +11,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.util.List;
 import org.ctc.discord.dto.WebhookMessage;
@@ -122,22 +123,16 @@ class DiscordWebhookClientIT {
     }
 
     @Test
-    void givenUnansweredWebhook_whenExecuting_thenBoundTheWaitAndReportAnUncertainTransportFailure() {
+    void givenWebhookConnectionDroppedAfterTheRequest_whenExecuting_thenReportAnUncertainTransportFailure() {
         // given
         String webhookPath = "/api/v10/webhooks/123456789012345678/Test_production-format-token";
         wm.stubFor(post(urlPathEqualTo(webhookPath)).withQueryParam("wait", equalTo("true"))
-                .willReturn(okJson("{\"id\":\"234567890123456789\",\"channel_id\":\"345678901234567890\"}").withFixedDelay(1200)));
-        var impatient = new DiscordWebhookClient(interceptor, new com.fasterxml.jackson.databind.ObjectMapper(),
-                new DiscordHostValidator("localhost"), "Test impatient client", java.time.Duration.ofSeconds(1),
-                java.time.Duration.ofMillis(300), "cdn.discordapp.com");
-        long started = System.nanoTime();
+                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
         // when / then
-        assertThatThrownBy(() -> impatient.execute(wm.baseUrl() + webhookPath, new WebhookPayload("Test frozen output", List.of())))
+        assertThatThrownBy(() -> client.execute(wm.baseUrl() + webhookPath, new WebhookPayload("Test frozen output", List.of())))
+                .as("a write Discord may have received is uncertain, never a confirmed failure")
                 .isInstanceOf(DiscordTransientException.class);
-        assertThat(java.time.Duration.ofNanos(System.nanoTime() - started)).isLessThan(java.time.Duration.ofSeconds(3));
-        // Server-side matching/journaling may finish after the bounded client timeout.
-        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(3)).untilAsserted(() ->
-                wm.verify(postRequestedFor(urlPathEqualTo(webhookPath)).withQueryParam("wait", equalTo("true"))));
+        wm.verify(postRequestedFor(urlPathEqualTo(webhookPath)).withQueryParam("wait", equalTo("true")));
     }
 
     @Test
