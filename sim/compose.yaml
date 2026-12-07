@@ -35,7 +35,7 @@ services:
   app:
     build: ..
     environment:
-      SPRING_PROFILES_ACTIVE: docker,sim
+      SPRING_PROFILES_ACTIVE: ${CTC_SIM_PROFILES:?run sim/ctc-sim.sh up}
       SPRING_SECURITY_USER_NAME: admin
       SPRING_SECURITY_USER_PASSWORD: ${CTC_SIM_ADMIN_PASSWORD:?run sim/ctc-sim.sh up}
       DISCORD_BOT_TOKEN: simulation

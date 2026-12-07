@@ -4,6 +4,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "ctc-sim.sh"
 
@@ -16,7 +17,7 @@ class CtcSimScriptTest(unittest.TestCase):
         self.bin.mkdir()
         self.calls = self.work / "calls.log"
         self.fake("docker", """
-            echo "docker $* password=${CTC_SIM_ADMIN_PASSWORD:+set}" >> "$CALLS"
+            echo "docker $* password=${CTC_SIM_ADMIN_PASSWORD:+set} profiles=${CTC_SIM_PROFILES:-}" >> "$CALLS"
             if [ "$1" = "ps" ]; then
               case "$*" in *"publish=9096"*) cat "$FAKE/owner-9096" 2>/dev/null ;; *"publish=8790"*) cat "$FAKE/owner-8790" 2>/dev/null ;; esac
             fi
@@ -65,7 +66,7 @@ class CtcSimScriptTest(unittest.TestCase):
 
     def test_given_free_ports_when_starting_then_only_the_ctc_sim_project_is_used(self):
         # when
-        result = self.run_script("up", COMPOSE_PROJECT_NAME="ctc-manager")
+        result = self.run_script("up", COMPOSE_PROJECT_NAME="ctc-manager", CTC_SIM_PROFILES="prod")
         self.run_script("status")
         self.run_script("reset")
 
@@ -75,7 +76,8 @@ class CtcSimScriptTest(unittest.TestCase):
         self.assertTrue(compose)
         for call in compose:
             self.assertIn("-p ctc-sim", call)
-            self.assertTrue(call.endswith("password=set"), "Compose needs the admin password to read the file: " + call)
+            self.assertIn("password=set", call, "Compose needs the admin password to read the file")
+            self.assertTrue(call.endswith("profiles=docker,sim"), "a plain instance runs without demo data: " + call)
             self.assertNotIn("ctc-manager", call.replace(str(SCRIPT.parent / "compose.yaml"), "compose.yaml"))
         self.assertTrue(any(" up -d --build" in call for call in compose))
         self.assertTrue(any(" down -v" in call for call in compose), "reset drops the volumes of ctc-sim only")
@@ -83,21 +85,81 @@ class CtcSimScriptTest(unittest.TestCase):
         self.assertEqual("700", oct((self.work / "home" / "secrets").stat().st_mode)[-3:])
         self.assertGreaterEqual(len(password.read_text().strip()), 24)
 
-    def test_given_seed_catalog_when_exporting_then_the_password_never_appears_on_a_command_line(self):
-        # given
+    def export_fake(self):
         self.fake("curl", """
             echo "curl $*" >> "$CALLS"
             case " $* " in *" -K - "*|*" --config - "*) cat >> "$FAKE/curl-config" ;; esac
             case "$*" in *"/admin/backup "*|*"/admin/backup") echo '<input type="hidden" name="_csrf" value="tok"/>' ;; esac
+            case "$*" in *"/admin/backup/export"*)
+              out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+              cp "$FAKE/export.zip" "$out" ;;
+            esac
             exit 0""")
         (self.work / "home" / "secrets").mkdir(parents=True)
         (self.work / "home" / "secrets" / "admin-password").write_text("s3cret-value\n")
 
+    def archive(self, cars, tracks, files):
+        with zipfile.ZipFile(self.work / "export.zip", "w") as archive:
+            archive.writestr("manifest.json", '{"table_counts": {"cars": %d, "tracks": %d}}' % (cars, tracks))
+            for name in files:
+                archive.writestr(name, b"png")
+
+    def seed(self):
+        return subprocess.run(["bash", str(SCRIPT), "seed-catalog"], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=30,
+                              env=dict(os.environ, PATH="%s:%s" % (self.bin, os.environ["PATH"]), CALLS=str(self.calls),
+                                       FAKE=str(self.work), CTC_SIM_HOME=str(self.work / "home")))
+
+    def test_given_seed_catalog_when_run_without_input_then_an_empty_demo_instance_is_exported(self):
+        # given
+        self.export_fake()
+        self.archive(580, 122, ["uploads/cars/a/car1.png", "uploads/tracks/b/t1.png"])
+
         # when
-        result = subprocess.run(["bash", str(SCRIPT), "seed-catalog"], input="\n", capture_output=True, text=True,
-                                timeout=30, env=dict(os.environ, PATH="%s:%s" % (self.bin, os.environ["PATH"]),
-                                                     CALLS=str(self.calls), FAKE=str(self.work),
-                                                     CTC_SIM_HOME=str(self.work / "home")))
+        result = self.seed()
+
+        # then
+        self.assertEqual(0, result.returncode, result.stderr)
+        compose = [call for call in self.logged() if call.startswith("docker compose")]
+        up = [i for i, call in enumerate(compose) if " up -d --build" in call]
+        self.assertEqual(1, len(up), compose)
+        self.assertIn(" down -v", compose[up[0] - 1], "the import needs an instance without cars and tracks")
+        self.assertTrue(compose[up[0]].endswith("profiles=docker,sim,demo"), "CTC imports the GT7 catalog itself")
+        self.assertIn(" down -v", compose[-1], "no demo instance stays behind")
+        self.assertTrue((self.work / "home" / "catalog-seed.zip").is_file())
+
+    def test_given_export_without_cars_when_seeding_then_it_fails_and_writes_no_seed(self):
+        # given
+        self.export_fake()
+        self.archive(0, 122, ["uploads/tracks/b/t1.png"])
+
+        # when
+        result = self.seed()
+
+        # then
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("cars", result.stderr)
+        self.assertFalse((self.work / "home" / "catalog-seed.zip").exists())
+
+    def test_given_export_without_images_when_seeding_then_it_fails(self):
+        # given
+        self.export_fake()
+        self.archive(580, 122, [])
+
+        # when
+        result = self.seed()
+
+        # then
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("image", result.stderr)
+
+    def test_given_seed_catalog_when_exporting_then_the_password_never_appears_on_a_command_line(self):
+        # given
+        self.export_fake()
+        self.archive(580, 122, ["uploads/cars/a/car1.png", "uploads/tracks/b/t1.png"])
+
+        # when
+        result = self.seed()
 
         # then
         self.assertEqual(0, result.returncode, result.stderr)

@@ -8,6 +8,9 @@ HOME_DIR=${CTC_SIM_HOME:-$HOME/.ctc-sim}
 SECRETS=$HOME_DIR/secrets
 APP_URL=http://127.0.0.1:9096
 READY_TIMEOUT=${CTC_SIM_READY_TIMEOUT:-300}
+SEED_TIMEOUT=${CTC_SIM_SEED_TIMEOUT:-1800}
+CTC_SIM_PROFILES=docker,sim
+export CTC_SIM_PROFILES
 
 unset COMPOSE_PROJECT_NAME COMPOSE_FILE
 
@@ -48,10 +51,10 @@ ensure_password() {
 }
 
 wait_ready() {
-    local waited=0
+    local waited=0 limit=${1:-$READY_TIMEOUT}
     until curl -fsS "$APP_URL/readyz" >/dev/null 2>&1; do
-        if [ "$waited" -ge "$READY_TIMEOUT" ]; then
-            echo "CTC did not become ready within ${READY_TIMEOUT}s; see: docker compose -p $PROJECT logs app" >&2
+        if [ "$waited" -ge "$limit" ]; then
+            echo "CTC did not become ready within ${limit}s; see: docker compose -p $PROJECT logs app" >&2
             exit 1
         fi
         sleep 2
@@ -63,24 +66,40 @@ admin_credentials() {
     printf 'user = "admin:%s"\n' "$CTC_SIM_ADMIN_PASSWORD"
 }
 
+check_seed() {
+    python3 -I - "$1" <<'PY'
+import json, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    counts = json.loads(archive.read("manifest.json")).get("table_counts", {})
+    names = archive.namelist()
+problems = [f"no {table} in the export" for table in ("cars", "tracks") if not counts.get(table)]
+problems += [f"no {kind} image in the export" for kind in ("cars", "tracks")
+             if not any(name.startswith(f"uploads/{kind}/") for name in names)]
+if problems:
+    sys.exit("Catalog seed refused: " + "; ".join(problems) + "; see: docker compose -p ctc-sim logs app")
+print(f"{counts['cars']} cars, {counts['tracks']} tracks")
+PY
+}
+
+# Replaces the instance's data: CTC's demo profile imports the GT7 catalog into an empty instance.
 seed_catalog() {
+    check_ports
     ensure_password
-    curl -fsS "$APP_URL/readyz" >/dev/null || { echo "Start the instance first: $0 up" >&2; exit 1; }
-    cat <<TEXT
-One-time catalog seed (needs GT7 access):
-  1. Sign in at $APP_URL/admin as admin with the password from: $0 password
-  2. Run the GT7 Sync for cars and tracks with images and apply the previews.
-Press Enter when both syncs are applied; the backup is then exported to $HOME_DIR/catalog-seed.zip.
-TEXT
-    read -r _
-    local jar csrf
+    compose down -v --remove-orphans
+    CTC_SIM_PROFILES=docker,sim,demo compose up -d --build
+    wait_ready "$SEED_TIMEOUT"
+    local jar csrf export
     jar=$(mktemp)
-    trap 'rm -f "$jar"' RETURN
+    export="$HOME_DIR/catalog-seed.zip.part"
+    trap "rm -f $(printf '%q ' "$jar" "$export")" EXIT
     csrf=$(admin_credentials | curl -fsS -K - -c "$jar" -b "$jar" "$APP_URL/admin/backup" \
         | sed -n 's/.*name="_csrf"[^>]*value="\([^"]*\)".*/\1/p' | head -n 1)
     [ -n "$csrf" ] || { echo "No CSRF token on the backup page" >&2; exit 1; }
     admin_credentials | curl -fsS -K - -c "$jar" -b "$jar" -X POST --data-urlencode "_csrf=$csrf" \
-        -o "$HOME_DIR/catalog-seed.zip" "$APP_URL/admin/backup/export"
+        -o "$export" "$APP_URL/admin/backup/export"
+    check_seed "$export"
+    mv "$export" "$HOME_DIR/catalog-seed.zip"
+    compose down -v --remove-orphans
     echo "Catalog seed written to $HOME_DIR/catalog-seed.zip"
 }
 
