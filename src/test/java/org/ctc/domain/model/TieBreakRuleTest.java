@@ -1,6 +1,6 @@
 package org.ctc.domain.model;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -19,8 +19,8 @@ class TieBreakRuleTest {
     @Test
     void givenFirstLegWithResults_whenDecide_thenWinnerOfFirstLegDecides() {
         // given
-        var first = leg(LocalDateTime.of(2026, 10, 24, 20, 0), awayDriver, homeDriver);
-        var second = leg(LocalDateTime.of(2026, 10, 24, 21, 0), homeDriver, awayDriver);
+        var first = leg(Instant.parse("2026-10-24T20:00:00Z"), awayDriver, homeDriver);
+        var second = leg(Instant.parse("2026-10-24T21:00:00Z"), homeDriver, awayDriver);
         // when
         var decision = TieBreakRule.decide(List.of(second, first), home);
         // then
@@ -30,8 +30,8 @@ class TieBreakRuleTest {
     @Test
     void givenFirstLegWithoutResults_whenDecide_thenNextLegWithResultsDecides() {
         // given
-        var first = leg(LocalDateTime.of(2026, 10, 24, 20, 0));
-        var second = leg(LocalDateTime.of(2026, 10, 24, 21, 0), homeDriver, awayDriver);
+        var first = leg(Instant.parse("2026-10-24T20:00:00Z"));
+        var second = leg(Instant.parse("2026-10-24T21:00:00Z"), homeDriver, awayDriver);
         // when
         var decision = TieBreakRule.decide(List.of(first, second), home);
         // then
@@ -42,7 +42,7 @@ class TieBreakRuleTest {
     @Test
     void givenDisqualifiedP1_whenDecide_thenNextClassifiedDriverDecides() {
         // given
-        var race = leg(LocalDateTime.of(2026, 10, 24, 20, 0), homeDriver, awayDriver);
+        var race = leg(Instant.parse("2026-10-24T20:00:00Z"), homeDriver, awayDriver);
         race.getResults().getFirst().setDisqualified(true);
         // when
         var decision = TieBreakRule.decide(List.of(race), home);
@@ -54,7 +54,7 @@ class TieBreakRuleTest {
     void givenLegWithoutDateTime_whenDecide_thenSortedLast() {
         // given
         var undated = leg(null, homeDriver, awayDriver);
-        var dated = leg(LocalDateTime.of(2026, 10, 24, 21, 0), awayDriver, homeDriver);
+        var dated = leg(Instant.parse("2026-10-24T21:00:00Z"), awayDriver, homeDriver);
         // when
         var decision = TieBreakRule.decide(List.of(undated, dated), home);
         // then
@@ -64,7 +64,7 @@ class TieBreakRuleTest {
     @Test
     void givenEqualDateTimes_whenDecide_thenRaceIdBreaksOrder() {
         // given
-        var time = LocalDateTime.of(2026, 10, 24, 20, 0);
+        var time = Instant.parse("2026-10-24T20:00:00Z");
         var low = leg(time, awayDriver, homeDriver);
         var high = leg(time, homeDriver, awayDriver);
         low.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
@@ -78,7 +78,7 @@ class TieBreakRuleTest {
     @Test
     void givenNoResults_whenDecide_thenEmpty() {
         // when
-        var decision = TieBreakRule.decide(List.of(leg(LocalDateTime.of(2026, 10, 24, 20, 0))), home);
+        var decision = TieBreakRule.decide(List.of(leg(Instant.parse("2026-10-24T20:00:00Z"))), home);
         // then
         assertThat(decision).isEmpty();
     }
@@ -87,7 +87,7 @@ class TieBreakRuleTest {
     void givenGuestOnHomeSide_whenDecide_thenPredicateAttributionWins() {
         // given
         var guest = driver();
-        var race = leg(LocalDateTime.of(2026, 10, 24, 20, 0), guest, awayDriver);
+        var race = leg(Instant.parse("2026-10-24T20:00:00Z"), guest, awayDriver);
         Predicate<RaceResult> attribution = result -> Set.of(homeDriver, guest).contains(result.getDriver());
         // when
         var decision = TieBreakRule.decide(List.of(race), attribution);
@@ -101,7 +101,7 @@ class TieBreakRuleTest {
         return driver;
     }
 
-    private static Race leg(LocalDateTime start, Driver... finishingOrder) {
+    private static Race leg(Instant start, Driver... finishingOrder) {
         var race = new Race();
         race.setId(UUID.randomUUID());
         race.setDateTime(start);

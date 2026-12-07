@@ -1,6 +1,6 @@
 package org.ctc.domain.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.ctc.dataimport.GoogleCalendarService;
@@ -45,12 +45,12 @@ class RaceCalendarServiceTest {
 		race.setId(UUID.randomUUID());
 		race.setMatchday(matchday);
 		race.setMatch(match);
-		race.setDateTime(LocalDateTime.of(2026, 5, 1, 19, 30));
+		race.setDateTime(Instant.parse("2026-05-01T19:30:00Z"));
 
 		when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
 		when(googleCalendarService.isAvailable()).thenReturn(true);
 		when(googleCalendarService.createEvent(eq("MD 3 - DTR vs. MRL"),
-				eq(LocalDateTime.of(2026, 5, 1, 19, 30)), eq(90)))
+				eq(Instant.parse("2026-05-01T19:30:00Z")), eq(90)))
 				.thenReturn("new-event-id");
 
 		// when
@@ -58,7 +58,7 @@ class RaceCalendarServiceTest {
 
 		// then
 		verify(googleCalendarService).createEvent("MD 3 - DTR vs. MRL",
-				LocalDateTime.of(2026, 5, 1, 19, 30), 90);
+				Instant.parse("2026-05-01T19:30:00Z"), 90);
 		verify(calendarPersistence).saveCreatedEvent(race.getId(), "new-event-id");
 	}
 
@@ -75,7 +75,7 @@ class RaceCalendarServiceTest {
 		race.setId(UUID.randomUUID());
 		race.setMatchday(matchday);
 		race.setMatch(match);
-		race.setDateTime(LocalDateTime.of(2026, 6, 10, 20, 0));
+		race.setDateTime(Instant.parse("2026-06-10T20:00:00Z"));
 		race.setCalendarEventId("existing-event-999");
 
 		when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
@@ -86,7 +86,7 @@ class RaceCalendarServiceTest {
 
 		// then
 		verify(googleCalendarService).updateEvent("existing-event-999", "MD 1 - HOM vs. AWY",
-				LocalDateTime.of(2026, 6, 10, 20, 0), 60);
+				Instant.parse("2026-06-10T20:00:00Z"), 60);
 		verify(googleCalendarService, never()).createEvent(any(), any(), anyInt());
 	}
 
@@ -135,7 +135,7 @@ class RaceCalendarServiceTest {
 		race.setId(UUID.randomUUID());
 		race.setMatchday(matchday);
 		race.setMatch(match);
-		race.setDateTime(LocalDateTime.of(2026, 6, 10, 20, 0));
+		race.setDateTime(Instant.parse("2026-06-10T20:00:00Z"));
 
 		when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
 		when(googleCalendarService.isAvailable()).thenReturn(true);

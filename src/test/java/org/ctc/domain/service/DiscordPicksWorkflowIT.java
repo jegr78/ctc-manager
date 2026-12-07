@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.time.Instant;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -249,7 +250,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
             var track = tracks.save(new Track("Test category second track " + UUID.randomUUID()));
             extraTrack = track.getId(); season.getTracks().add(track);
             var race = helper.createRace(fixture.matchday(), matches.findById(fixture.match().getId()).orElseThrow());
-            race.setDateTime(LocalDateTime.of(2035, 1, 1, 21, 0));
+            race.setDateTime(Instant.parse("2035-01-01T21:00:00Z"));
             return race.getId();
         });
         var duplicate = new PickPayload(extraTrack, saved.carId(), entry, saved.laps(), saved.tyreWear(), saved.fuelConsumption(),

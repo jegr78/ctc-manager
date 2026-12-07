@@ -4,12 +4,12 @@ import static org.ctc.TestHelper.enabledOutboundPolicy;
 
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.services.calendar.Calendar;
+import java.time.Instant;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.SocketTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import org.ctc.dataimport.exception.AuthGoogleApiException;
 import org.ctc.dataimport.exception.GoogleApiException;
 import org.ctc.dataimport.exception.TransientGoogleApiException;
@@ -109,7 +109,7 @@ class GoogleCalendarServiceTest {
 		void givenCreateEventSignature_whenInspectingThrows_thenDeclaresGoogleApiException() throws NoSuchMethodException {
 			// given / when
 			var method = GoogleCalendarService.class.getMethod(
-					"createEvent", String.class, LocalDateTime.class, int.class);
+					"createEvent", String.class, Instant.class, int.class);
 
 			// then
 			assertThat(method.getExceptionTypes()).contains(GoogleApiException.class);
@@ -126,7 +126,7 @@ class GoogleCalendarServiceTest {
 			injectCalendarClient(service, mockCalendar);
 
 			// when / then
-			assertThatThrownBy(() -> service.createEvent("Race", LocalDateTime.of(2026, 6, 1, 19, 0), 90))
+			assertThatThrownBy(() -> service.createEvent("Race", Instant.parse("2026-06-01T19:00:00Z"), 90))
 					.isInstanceOf(AuthGoogleApiException.class);
 		}
 
@@ -141,7 +141,7 @@ class GoogleCalendarServiceTest {
 
 			// when / then
 			assertThatThrownBy(() -> service.updateEvent(
-					"event-id", "Race", LocalDateTime.of(2026, 6, 1, 19, 0), 90))
+					"event-id", "Race", Instant.parse("2026-06-01T19:00:00Z"), 90))
 					.isInstanceOf(TransientGoogleApiException.class);
 		}
 

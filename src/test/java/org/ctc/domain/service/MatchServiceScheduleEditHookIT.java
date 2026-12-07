@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import org.ctc.TestHelper;
 import org.ctc.admin.dto.MatchForm;
@@ -87,7 +88,7 @@ class MatchServiceScheduleEditHookIT {
 		Team away = helper.createTeam("Hook Away " + suffix, "hk-a" + suffix);
 		Match match = helper.createMatch(md, home, away);
 		Race race = helper.createRace(md, match);
-		race.setDateTime(LocalDateTime.of(2026, 7, 1, 20, 0));
+		race.setDateTime(Instant.parse("2026-07-01T20:00:00Z"));
 		raceRepository.save(race);
 		match.getRaces().add(race);
 		match.setDiscordChannelId("chan-hk-" + suffix);

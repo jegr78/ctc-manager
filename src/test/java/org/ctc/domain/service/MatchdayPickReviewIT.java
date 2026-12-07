@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.time.temporal.ChronoUnit;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.List;
@@ -185,7 +186,7 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
             tx.executeWithoutResult(status -> {
                 var returning = entityManager.find(Race.class, fixture.race().getId());
                 var outbound = helper.createRace(returning.getMatchday(), returning.getMatch()); outbound.setDateTime(returning.getDateTime());
-                returning.setDateTime(returning.getDateTime().plusDays(1));
+                returning.setDateTime(returning.getDateTime().plus(1, ChronoUnit.DAYS));
                 returning.setHomeTeamOverride(fixture.awayTeam()); returning.setAwayTeamOverride(fixture.homeTeam());
             });
             actor = new org.ctc.domain.picks.AuthorizedPickActor(fixture.race().getId(), fixture.season().getId(), fixture.awayTeam().getId(), "12345");

@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -45,7 +46,7 @@ class PickConcurrencyIT extends PickPersistenceIT {
             var season = seasons.findById(fixture.season().getId()).orElseThrow();
             var original = races.findById(fixture.race().getId()).orElseThrow();
             var other = helper.createRace(original.getMatchday(), original.getMatch());
-            other.setDateTime(original.getDateTime().plusDays(1));
+            other.setDateTime(original.getDateTime().plus(1, ChronoUnit.DAYS));
             otherRaceId = other.getId();
             var car = cars.save(new Car("Test private concurrency", UUID.randomUUID().toString()));
             var track = new Track();

@@ -14,7 +14,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.MatchdayScheduleGraphicService;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -114,7 +114,7 @@ class DiscordPostServiceMatchdayScheduleIT {
 		Match match = helper.createMatch(md, home, away);
 		Race race = helper.createRace(md, match);
 		if (withRaceTimes) {
-			race.setDateTime(LocalDateTime.of(2026, 5, 30, 19, 0));
+			race.setDateTime(Instant.parse("2026-05-30T19:00:00Z"));
 			raceRepository.save(race);
 		}
 		match.getRaces().add(race);

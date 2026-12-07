@@ -1,7 +1,6 @@
 package org.ctc.domain.service;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.incidents.IncidentMatchRef;
@@ -27,7 +26,7 @@ final class IncidentUnitFixture {
         day = new Matchday(phase, "Test Incident round", 1); day.setId(UUID.randomUUID());
         match = new Match(day, home, away); match.setId(UUID.randomUUID()); match.setDiscordChannelId(CHANNEL);
         race.setId(UUID.randomUUID()); race.setMatchday(day); race.setMatch(match);
-        race.setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0)); match.getRaces().add(race);
+        race.setDateTime(Instant.parse("2035-01-01T20:00:00Z")); match.getRaces().add(race);
         context = id(new IncidentMatchContext(match, null, season, home, away, GUILD, CHANNEL, "test-manager", NOW));
         window = id(new IncidentReportWindow(context));
     }

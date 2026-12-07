@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -461,9 +462,9 @@ class ScoringServiceTest {
 			var awayTeam = createTeam("Away");
 			var match = createMatch(homeTeam, awayTeam);
 			var deciding = tiedRace(match, homeTeam, awayTeam, false);
-			deciding.setDateTime(java.time.LocalDateTime.of(2026, 10, 24, 20, 0));
+			deciding.setDateTime(Instant.parse("2026-10-24T20:00:00Z"));
 			var later = createRace(match);
-			later.setDateTime(java.time.LocalDateTime.of(2026, 10, 24, 21, 0));
+			later.setDateTime(Instant.parse("2026-10-24T21:00:00Z"));
 			later.setResults(new ArrayList<>(List.of(createResult(later, createDriver("late"), 5))));
 			when(raceRepository.findByMatchId(match.getId())).thenReturn(List.of(later, deciding));
 			match.setTieBreakWinner(awayTeam);

@@ -1,6 +1,6 @@
 package org.ctc.domain.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -44,7 +44,7 @@ class PickAccessServiceTest {
         var day = new Matchday(phase, "Test authorization target", 1);
         day.setId(UUID.randomUUID());
         race.setId(UUID.randomUUID()); race.setMatchday(day); race.setMatch(new Match(day, home, away));
-        race.setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0));
+        race.setDateTime(Instant.parse("2035-01-01T20:00:00Z"));
         binding = new TeamPickChannelBinding(season, home, GUILD, CHANNEL);
         var config = new DiscordGlobalConfig(); config.setGuildId(GUILD);
         when(configs.findFirstByOrderByIdAsc()).thenReturn(config);

@@ -1,5 +1,7 @@
 package org.ctc.dataimport;
 
+import java.time.temporal.ChronoUnit;
+import java.time.Instant;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -55,7 +57,7 @@ class PickCsvImportIT {
             String suffix = UUID.randomUUID().toString().substring(0, 7);
             fixture = helper.createFullSeasonFixture("TPCSV" + suffix);
             teamIds.addAll(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId()));
-            fixture.race().setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0));
+            fixture.race().setDateTime(Instant.parse("2035-01-01T20:00:00Z"));
             fixture.matchday().setPickDeadline(LocalDateTime.of(2035, 1, 1, 12, 0));
             fixture.matchday().setPicksOpen(true);
             var car1 = cars.save(new Car("Test pick CSV", UUID.randomUUID().toString()));
@@ -117,7 +119,7 @@ class PickCsvImportIT {
         UUID secondRace = tx.execute(status -> {
             var original = races.findById(fixture.race().getId()).orElseThrow();
             var race = helper.createRace(original.getMatchday(), original.getMatch());
-            race.setDateTime(original.getDateTime().plusHours(1));
+            race.setDateTime(original.getDateTime().plus(1, ChronoUnit.HOURS));
             return race.getId();
         });
         submissions.submit(secondRace, 0, UUID.randomUUID(), actor(secondRace), payload(1));

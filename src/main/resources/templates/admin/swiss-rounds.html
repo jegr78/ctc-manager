@@ -70,8 +70,8 @@
                         </th:block>
                         <p class="text-dim" th:if="${pairing.resultEntryRequired and match.officialHomeScore == null}">Enter each leg's driver results to retain its team penalty points.</p>
                         <div th:if="${pairing.dateTime != null}" class="text-dim swiss-pairing-date">
-                            <span th:data-london-time="${pairing.dateTime.toString().substring(0, 16)}"
-                                  th:text="${#temporals.format(pairing.dateTime, 'dd.MM.yyyy HH:mm')}"></span>
+                            <span th:data-utc-time="${pairing.dateTime}"
+                                  th:text="${#temporals.format(pairing.dateTime, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></span>
                         </div>
                         <div class="swiss-pairing-actions"><a th:href="@{/admin/matches/{id}(id=${match.id})}" class="detail-link" th:attr="aria-label=|Open match ${match.homeTeam.shortName} vs ${match.awayTeam.shortName}|">Open Match</a></div>
                     </div>

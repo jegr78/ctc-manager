@@ -50,22 +50,15 @@ public class IncidentWindowService {
 
     @Transactional(readOnly = true)
     public DeadlinePreview previewUnbound(org.ctc.domain.incidents.IncidentMatchRef reference) {
-        var local = contexts.resolve(reference).races().stream().map(Race::getDateTime)
+        var planned = contexts.resolve(reference).races().stream().map(Race::getDateTime)
                 .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
-        return preview(local, resolvePlanned(local));
+        return preview(planned == null ? null : LocalDateTime.ofInstant(planned, DEADLINE_ZONE), planned);
     }
 
     private DeadlinePreview preview(LocalDateTime local, Instant planned) {
         var deadline = planned == null ? null : planned.plus(Duration.ofHours(24));
-        String problem = local == null ? "No planned race start is available; enter an explicit future deadline"
-                : planned == null ? "The planned Berlin start is ambiguous or nonexistent; review an explicit future deadline" : "";
+        String problem = planned == null ? "No planned race start is available; enter an explicit future deadline" : "";
         return new DeadlinePreview(local, planned, deadline, deadline != null && !clock.instant().isBefore(deadline), problem);
-    }
-
-    private static Instant resolvePlanned(LocalDateTime local) {
-        if (local == null) return null;
-        var offsets = DEADLINE_ZONE.getRules().getValidOffsets(local);
-        return offsets.size() == 1 ? local.toInstant(offsets.getFirst()) : null;
     }
 
     public Instant parseDeadline(LocalDateTime local, String offset) {

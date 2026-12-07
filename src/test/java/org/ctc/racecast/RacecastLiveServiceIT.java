@@ -3,6 +3,7 @@ package org.ctc.racecast;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Race;
@@ -82,11 +83,11 @@ class RacecastLiveServiceIT {
         // given
         var home = leg.getMatch().getHomeTeam();
         var away = leg.getMatch().getAwayTeam();
-        leg.setDateTime(java.time.LocalDateTime.of(2026, 12, 1, 20, 0));
+        leg.setDateTime(Instant.parse("2026-12-01T20:00:00Z"));
         var second = helper.createRace(leg.getMatchday(), leg.getMatch());
         second.setHomeTeamOverride(away);
         second.setAwayTeamOverride(home);
-        second.setDateTime(java.time.LocalDateTime.of(2026, 12, 8, 20, 0));
+        second.setDateTime(Instant.parse("2026-12-08T20:00:00Z"));
         races.save(second);
         var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
         var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
@@ -101,8 +102,8 @@ class RacecastLiveServiceIT {
                 List.of(row(1, "a1", "Test_RcLive_A1"), row(2, "h1", "Test_RcLive_H1")), null);
 
         // when
-        var legView = live.live(body, java.time.Instant.ofEpochSecond(0));
-        var totalView = live.live(body, java.time.Instant.ofEpochSecond(8));
+        var legView = live.live(body, Instant.ofEpochSecond(0));
+        var totalView = live.live(body, Instant.ofEpochSecond(8));
 
         // then
         assertThat(score(legView.widgets().get("live-score")))

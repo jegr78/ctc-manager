@@ -14,9 +14,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.time.Instant;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import org.ctc.TestHelper;
 import org.ctc.admin.dto.MatchPreviewPreFlightResult;
 import org.ctc.admin.service.LineupGraphicService;
@@ -136,7 +136,7 @@ class MatchControllerPostMatchPreviewIT {
 		Driver drv = helper.createDriver("ctrl-psn-" + suffix, "Ctrl Drv " + suffix);
 
 		Race race = helper.createRace(md, match);
-		race.setDateTime(LocalDateTime.of(2026, 6, 1, 20, 30));
+		race.setDateTime(Instant.parse("2026-06-01T20:30:00Z"));
 		race.setSettings(helper.completeRaceSettings(race));
 		raceRepository.save(race);
 		RaceLineup lu = new RaceLineup();

@@ -5,8 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +86,7 @@ class IncidentWorkflowAcceptanceIT extends IncidentIntakeIntegrationFixture {
         }));
     }
 
-    @Override LocalDateTime plannedRaceStart() { return LocalDateTime.ofInstant(NOW.minusSeconds(3600), ZoneId.of("Europe/Berlin")); }
+    @Override Instant plannedRaceStart() { return NOW.minusSeconds(3600); }
     @Override Instant openingDeadline() { return windows.previewDeadline(contextId).defaultDeadline(); }
 
     @ParameterizedTest

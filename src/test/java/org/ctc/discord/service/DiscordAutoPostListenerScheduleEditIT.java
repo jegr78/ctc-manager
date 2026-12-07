@@ -7,7 +7,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.ctc.TestHelper;
@@ -90,9 +90,9 @@ class DiscordAutoPostListenerScheduleEditIT {
 	}
 
 	private record Fixture(Season season, Team home, Team away, Race race, Match match,
-			LocalDateTime initialDateTime) {}
+			Instant initialDateTime) {}
 
-	private Fixture seedRaceWithDateTime(String prefix, LocalDateTime initialDateTime) {
+	private Fixture seedRaceWithDateTime(String prefix, Instant initialDateTime) {
 		Season season = helper.createSeason(prefix + "-Schedule-Season");
 		Matchday md = helper.createMatchdayInRegularPhase(season, prefix + "-MD", 0);
 		Team home = helper.createTeam(prefix + " Home", prefix + "h");
@@ -109,8 +109,8 @@ class DiscordAutoPostListenerScheduleEditIT {
 	@Test
 	void givenDateTimeChanges_whenSaveRace_thenScheduleEventPublishedAfterCommit() {
 		// given
-		LocalDateTime t0 = LocalDateTime.of(2026, 6, 1, 20, 0);
-		LocalDateTime t1 = LocalDateTime.of(2026, 6, 1, 21, 30);
+		Instant t0 = Instant.parse("2026-06-01T20:00:00Z");
+		Instant t1 = Instant.parse("2026-06-01T21:30:00Z");
 		Fixture fx = seedRaceWithDateTime("DT-Change", t0);
 
 		// when
@@ -131,7 +131,7 @@ class DiscordAutoPostListenerScheduleEditIT {
 	@Test
 	void givenDateTimeUnchanged_whenSaveRace_thenNoScheduleEventPublished() {
 		// given
-		LocalDateTime t0 = LocalDateTime.of(2026, 7, 1, 19, 0);
+		Instant t0 = Instant.parse("2026-07-01T19:00:00Z");
 		Fixture fx = seedRaceWithDateTime("DT-Same", t0);
 
 		// when

@@ -87,7 +87,7 @@ class DiscordPicksBackupRoundTripIT {
         Files.createDirectories(ROOT.resolve("uploads"));
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TPB" + UUID.randomUUID().toString().substring(0, 7));
-            fixture.race().setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0));
+            fixture.race().setDateTime(Instant.parse("2035-01-01T20:00:00Z"));
             fixture.matchday().setPickDeadline(LocalDateTime.of(2035, 1, 1, 12, 0));
             fixture.matchday().setPicksOpen(true);
             var car1 = cars.save(new Car("Test pick backup", UUID.randomUUID().toString()));
@@ -116,7 +116,7 @@ class DiscordPicksBackupRoundTripIT {
             day.setPicksOpen(true);
             var match = helper.createMatch(day, teams.findById(fixture.homeTeam().getId()).orElseThrow(), teams.findById(fixture.awayTeam().getId()).orElseThrow());
             var race = helper.createRace(day, match);
-            race.setDateTime(LocalDateTime.of(2035, 1, 2, 20, 0));
+            race.setDateTime(Instant.parse("2035-01-02T20:00:00Z"));
             return race.getId();
         });
         submissions.submit(pendingRace, 0, UUID.randomUUID(), actor(pendingRace), payload(0, "S01"));
@@ -144,7 +144,7 @@ class DiscordPicksBackupRoundTripIT {
             day.setPickDeadline(LocalDateTime.of(2020, 1, 1, 12, 0));
             var match = helper.createMatch(day, teams.findById(fixture.homeTeam().getId()).orElseThrow(), teams.findById(fixture.awayTeam().getId()).orElseThrow());
             var race = helper.createRace(day, match);
-            race.setDateTime(LocalDateTime.of(2035, 1, 3, 20, 0));
+            race.setDateTime(Instant.parse("2035-01-03T20:00:00Z"));
             return race.getId();
         });
         reviews.openMissing(missingRace, 0, manager, "Test missing submission explicitly opened without another deadline");

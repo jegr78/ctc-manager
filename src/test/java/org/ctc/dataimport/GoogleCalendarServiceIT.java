@@ -3,9 +3,9 @@ package org.ctc.dataimport;
 import com.google.api.client.googleapis.json.GoogleJsonError;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.services.calendar.Calendar;
+import java.time.Instant;
 import java.lang.reflect.Field;
 import java.security.GeneralSecurityException;
-import java.time.LocalDateTime;
 import java.util.List;
 import org.ctc.dataimport.exception.AuthGoogleApiException;
 import org.ctc.dataimport.exception.GoogleApiExceptionMapper;
@@ -87,7 +87,7 @@ class GoogleCalendarServiceIT {
 		injectCalendarClient(googleCalendarService, mockCalendar);
 
 		// when / then
-		assertThatThrownBy(() -> googleCalendarService.createEvent("Race", LocalDateTime.now(), 60))
+		assertThatThrownBy(() -> googleCalendarService.createEvent("Race", Instant.now(), 60))
 				.isInstanceOf(AuthGoogleApiException.class);
 	}
 
@@ -101,7 +101,7 @@ class GoogleCalendarServiceIT {
 		injectCalendarClient(googleCalendarService, mockCalendar);
 
 		// when / then
-		assertThatThrownBy(() -> googleCalendarService.createEvent("Race", LocalDateTime.now(), 60))
+		assertThatThrownBy(() -> googleCalendarService.createEvent("Race", Instant.now(), 60))
 				.isInstanceOf(PermissionGoogleApiException.class);
 	}
 

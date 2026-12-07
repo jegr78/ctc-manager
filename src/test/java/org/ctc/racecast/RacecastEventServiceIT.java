@@ -2,7 +2,7 @@ package org.ctc.racecast;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Race;
@@ -34,9 +34,9 @@ class RacecastEventServiceIT {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcEvent");
         var firstLeg = fixture.race();
-        firstLeg.setDateTime(LocalDateTime.of(2026, 12, 3, 21, 0));
+        firstLeg.setDateTime(Instant.parse("2026-12-03T21:00:00Z"));
         var secondLeg = helper.createRace(fixture.matchday(), fixture.match());
-        secondLeg.setDateTime(LocalDateTime.of(2026, 12, 3, 20, 0));
+        secondLeg.setDateTime(Instant.parse("2026-12-03T20:00:00Z"));
         secondLeg.setHomeTeamOverride(fixture.awayTeam());
         secondLeg.setAwayTeamOverride(fixture.homeTeam());
         races.save(firstLeg);

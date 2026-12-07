@@ -1,5 +1,6 @@
 package org.ctc.dataimport;
 
+import java.time.Instant;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.*;
@@ -350,7 +351,7 @@ class CsvImportServiceTest {
         var entry = old.getCarPoolEntry();
         old.setSettings(new RaceSettings(old));
         old.getSettings().setNumberOfLaps(17);
-        old.setDateTime(java.time.LocalDateTime.of(2031, 2, 3, 20, 0));
+        old.setDateTime(Instant.parse("2031-02-03T20:00:00Z"));
         // when
         var result = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
                 csvImportService.executeImport(categoryPreview(true), Map.of(), Set.of(), true));
@@ -362,7 +363,7 @@ class CsvImportServiceTest {
         assertThat(old.getCarPoolEntry()).isSameAs(entry);
         assertThat(old.getHomeTeam()).isSameAs(standaloneTeam1);
         assertThat(old.getSettings().getNumberOfLaps()).isEqualTo(17);
-        assertThat(old.getDateTime()).isEqualTo(java.time.LocalDateTime.of(2031, 2, 3, 20, 0));
+        assertThat(old.getDateTime()).isEqualTo(Instant.parse("2031-02-03T20:00:00Z"));
         assertThat(old.getResults()).hasSize(2);
     }
 

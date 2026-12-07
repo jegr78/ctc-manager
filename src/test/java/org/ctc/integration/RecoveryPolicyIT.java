@@ -18,10 +18,10 @@ import com.google.api.client.http.LowLevelHttpRequest;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.calendar.Calendar;
 import com.google.api.services.sheets.v4.Sheets;
+import java.time.Instant;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -191,7 +191,7 @@ class RecoveryPolicyIT {
 	@Test
 	void givenConfiguredCalendarClient_whenWriting_thenOutboundIsDisabled() {
 		// when / then
-		assertThatThrownBy(() -> calendarService.createEvent("T-Recovery", LocalDateTime.of(2026, 10, 31, 18, 0), 60))
+		assertThatThrownBy(() -> calendarService.createEvent("T-Recovery", Instant.parse("2026-10-31T18:00:00Z"), 60))
 				.isInstanceOfSatisfying(GoogleApiException.class,
 						failure -> assertThat(failure.category().name()).isEqualTo("DISABLED"));
 		assertThat(googleTransport.attempts.get()).isZero();

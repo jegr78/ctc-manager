@@ -6,6 +6,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.ViewportSize;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import org.ctc.TestHelper;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -77,7 +78,7 @@ class MatchDetailPreviewButtonE2ETest extends PlaywrightConfig {
 
 		Race race = helper.createRace(md, match);
 		if (complete) {
-			race.setDateTime(LocalDateTime.of(2026, 6, 1, 20, 30));
+			race.setDateTime(Instant.parse("2026-06-01T20:30:00Z"));
 			race.setSettings(helper.completeRaceSettings(race));
 			raceRepository.save(race);
 			RaceLineup lu = new RaceLineup();

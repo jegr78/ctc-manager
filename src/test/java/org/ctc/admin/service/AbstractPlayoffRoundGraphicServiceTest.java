@@ -1,12 +1,9 @@
 package org.ctc.admin.service;
 
+import java.time.Instant;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.PlayoffSeedRepository;
@@ -181,24 +178,18 @@ class AbstractPlayoffRoundGraphicServiceTest {
 		var matchup = round.getMatchups().getFirst();
 		var race1 = new Race();
 		race1.setId(UUID.randomUUID());
-		race1.setDateTime(LocalDateTime.of(2026, 4, 10, 19, 30));
+		race1.setDateTime(Instant.parse("2026-04-10T19:30:00Z"));
 		var race2 = new Race();
 		race2.setId(UUID.randomUUID());
-		race2.setDateTime(LocalDateTime.of(2026, 4, 11, 20, 0));
+		race2.setDateTime(Instant.parse("2026-04-11T20:00:00Z"));
 		matchup.getRaces().add(race1);
 		matchup.getRaces().add(race2);
 
 		// when
 		var data = service.prepareBaseContext(round);
 
-		// then — earliest race converted to Europe/London
-		var row = data.matches().getFirst();
-		var expectedLondon = LocalDateTime.of(2026, 4, 10, 19, 30)
-				.atZone(ZoneId.systemDefault())
-				.withZoneSameInstant(ZoneId.of("Europe/London"));
-		var expectedFormatted = expectedLondon.format(
-				DateTimeFormatter.ofPattern("EEE, dd MMM. HH:mm z", Locale.ENGLISH));
-		assertThat(row.scheduledDateTime()).isEqualTo(expectedFormatted);
+		// then
+		assertThat(data.matches().getFirst().scheduledDateTime()).as("earliest start in London summer time").isEqualTo("Fri, 10 Apr. 20:30 BST");
 	}
 
 	@Test

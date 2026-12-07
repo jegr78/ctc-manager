@@ -3,8 +3,9 @@ package org.ctc.discord.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import java.time.temporal.ChronoUnit;
+import java.time.Instant;
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -80,7 +81,7 @@ class DiscordPostServiceMatchdaySchedulePreFlightTest {
 			m.setId(UUID.randomUUID());
 			Race r = new Race();
 			r.setId(UUID.randomUUID());
-			r.setDateTime(LocalDateTime.of(2026, 5, 30, 19, 0).plusMinutes(i * 30L));
+			r.setDateTime(Instant.parse("2026-05-30T19:00:00Z").plus(i * 30L, ChronoUnit.MINUTES));
 			m.getRaces().add(r);
 			matches.add(m);
 		}

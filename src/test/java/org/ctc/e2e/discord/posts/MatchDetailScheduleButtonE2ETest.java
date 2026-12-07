@@ -6,6 +6,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.ViewportSize;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import org.ctc.TestHelper;
 import org.ctc.discord.model.DiscordPost;
@@ -60,7 +61,7 @@ class MatchDetailScheduleButtonE2ETest extends PlaywrightConfig {
 		Match match = helper.createMatch(md, home, away);
 		Race race = helper.createRace(md, match);
 		if (withDateTime) {
-			race.setDateTime(LocalDateTime.of(2026, 6, 1, 20, 30));
+			race.setDateTime(Instant.parse("2026-06-01T20:30:00Z"));
 			raceRepository.save(race);
 		}
 		match.getRaces().add(race);

@@ -142,6 +142,28 @@ class RaceCategoryFormIT {
     }
 
     @Test
+    void givenUtcWallTimeFromTheForm_whenSavingAndViewing_thenStoreThatInstantAndRenderItAsUtc() throws Exception {
+        // given
+        mvc.perform(post("/admin/races/save").param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START").param("slipstream", "REAL").param("id", fixture.race().getId().toString())
+                        .param("matchdayId", fixture.matchday().getId().toString())
+                        .param("homeTeamId", fixture.homeTeam().getId().toString())
+                        .param("awayTeamId", fixture.awayTeam().getId().toString())
+                        .param("dateTime", "2026-07-01T19:30"))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("successMessage"));
+        // when
+        var editor = Jsoup.parse(mvc.perform(get("/admin/races/{id}/edit", fixture.race().getId())).andReturn().getResponse().getContentAsString());
+        var detail = Jsoup.parse(mvc.perform(get("/admin/races/{id}", fixture.race().getId())).andReturn().getResponse().getContentAsString());
+        // then
+        tx.executeWithoutResult(status -> assertThat(races.findById(fixture.race().getId()).orElseThrow().getDateTime())
+                .as("the form posts UTC wall-clock time").isEqualTo(java.time.Instant.parse("2026-07-01T19:30:00Z")));
+        assertThat(editor.selectFirst("#dateTime").attr("data-utc-time")).isEqualTo("2026-07-01T19:30:00Z");
+        assertThat(editor.selectFirst("#dateTime").attr("value")).as("the no-JavaScript value is UTC").isEqualTo("2026-07-01T19:30");
+        var shown = detail.selectFirst("[data-utc-time]");
+        assertThat(shown.attr("data-utc-time")).isEqualTo("2026-07-01T19:30:00Z");
+        assertThat(shown.text()).as("the no-JavaScript text names its zone").isEqualTo("01.07.2026 19:30 UTC");
+    }
+
+    @Test
     void givenInvalidDateTime_whenReturningToEditor_thenKeepRawInputWithAnEditableFieldAndHumanError() throws Exception {
         // given
         var posted = mvc.perform(post("/admin/races/save").param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START").param("slipstream", "REAL").param("id", fixture.race().getId().toString())

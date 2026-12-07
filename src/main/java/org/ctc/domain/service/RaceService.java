@@ -1,6 +1,6 @@
 package org.ctc.domain.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -172,7 +172,7 @@ public class RaceService {
 
     @Transactional
     public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
-                               UUID trackId, UUID carId, LocalDateTime dateTime, Integer numberOfLaps,
+                               UUID trackId, UUID carId, Instant dateTime, Integer numberOfLaps,
                                Integer tyreWearMultiplier, Integer fuelConsumptionMultiplier, Integer refuelingSpeed,
                                String initialFuel, Integer numberOfRequiredPitStops, TimeProgressionMode timeProgressionMode,
                                Integer timeProgressionMultiplier, String weather, String timeOfDay, String availableTyres,
@@ -188,7 +188,7 @@ public class RaceService {
 
     @Transactional
     public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
-                               UUID trackId, UUID carId, LocalDateTime dateTime,
+                               UUID trackId, UUID carId, Instant dateTime,
                                Integer numberOfLaps, Integer tyreWearMultiplier,
                                Integer fuelConsumptionMultiplier, Integer refuelingSpeed,
                                String initialFuel, Integer numberOfRequiredPitStops,
@@ -204,7 +204,7 @@ public class RaceService {
 
 	@Transactional
 	public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
-	                           UUID trackId, UUID carId, LocalDateTime dateTime,
+	                           UUID trackId, UUID carId, Instant dateTime,
 	                           Integer numberOfLaps, Integer tyreWearMultiplier,
 	                           Integer fuelConsumptionMultiplier, Integer refuelingSpeed,
 	                           String initialFuel, Integer numberOfRequiredPitStops,
@@ -220,7 +220,7 @@ public class RaceService {
 
 	@Transactional
 	public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
-	                           UUID trackId, UUID carId, LocalDateTime dateTime,
+	                           UUID trackId, UUID carId, Instant dateTime,
 	                           Integer numberOfLaps, Integer tyreWearMultiplier,
 	                           Integer fuelConsumptionMultiplier, Integer refuelingSpeed,
 	                           String initialFuel, Integer numberOfRequiredPitStops,
@@ -237,7 +237,7 @@ public class RaceService {
     }
 
 	private SaveResult saveRaceInternal(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
-	                           UUID trackId, UUID carId, LocalDateTime dateTime,
+	                           UUID trackId, UUID carId, Instant dateTime,
 	                           Integer numberOfLaps, Integer tyreWearMultiplier,
 	                           Integer fuelConsumptionMultiplier, Integer refuelingSpeed,
 	                           String initialFuel, Integer numberOfRequiredPitStops,
@@ -587,7 +587,7 @@ public class RaceService {
     private record PlannedRace(Race race, Team home, Team away, Track track) {}
 
 	public record RaceData(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
-	                       UUID trackId, UUID carId, LocalDateTime dateTime,
+	                       UUID trackId, UUID carId, Instant dateTime,
 	                       List<RaceResultData> results,
 	                       Integer numberOfLaps, Integer tyreWearMultiplier,
 	                       Integer fuelConsumptionMultiplier, Integer refuelingSpeed,
@@ -597,7 +597,7 @@ public class RaceService {
                            TimeProgressionMode timeProgressionMode, UUID carPoolEntryId,
                            LobbyRulesProfile lobbyRulesProfile, RaceStartType startType, RaceSlipstream slipstream) {
         public RaceData(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
-                        UUID trackId, UUID carId, LocalDateTime dateTime, List<RaceResultData> results,
+                        UUID trackId, UUID carId, Instant dateTime, List<RaceResultData> results,
                         Integer numberOfLaps, Integer tyreWearMultiplier, Integer fuelConsumptionMultiplier,
                         Integer refuelingSpeed, String initialFuel, Integer numberOfRequiredPitStops,
                         Integer timeProgressionMultiplier, String weather, String timeOfDay, String availableTyres,
@@ -608,7 +608,7 @@ public class RaceService {
                     LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL);
         }
         public RaceData(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
-                        UUID trackId, UUID carId, LocalDateTime dateTime, List<RaceResultData> results,
+                        UUID trackId, UUID carId, Instant dateTime, List<RaceResultData> results,
                         Integer numberOfLaps, Integer tyreWearMultiplier, Integer fuelConsumptionMultiplier,
                         Integer refuelingSpeed, String initialFuel, Integer numberOfRequiredPitStops,
                         Integer timeProgressionMultiplier, String weather, String timeOfDay,

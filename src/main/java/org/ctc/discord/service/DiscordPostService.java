@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -230,7 +231,7 @@ public class DiscordPostService {
 
 	@Transactional
 	public DiscordPost postSchedule(Match match) throws DiscordApiException {
-		LocalDateTime firstRaceTime = firstRaceTime(match)
+		Instant firstRaceTime = firstRaceTime(match)
 				.orElseThrow(() -> new BusinessRuleException(
 						"Schedule requires at least one race with a scheduled time."));
 		WebhookPayload payload = buildSchedulePayload(match, firstRaceTime);
@@ -251,7 +252,7 @@ public class DiscordPostService {
 		if (existing.isEmpty()) {
 			return;
 		}
-		Optional<LocalDateTime> firstRaceTime = firstRaceTime(match);
+		Optional<Instant> firstRaceTime = firstRaceTime(match);
 		if (firstRaceTime.isEmpty()) {
 			return;
 		}
@@ -265,7 +266,7 @@ public class DiscordPostService {
 				DiscordPostRef.match(match));
 	}
 
-	private static Optional<LocalDateTime> firstRaceTime(Match match) {
+	private static Optional<Instant> firstRaceTime(Match match) {
 		return match.getRaces().stream()
 				.map(Race::getDateTime)
 				.filter(Objects::nonNull)
@@ -310,7 +311,7 @@ public class DiscordPostService {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) return publishPickBundle(match, PickPublicationOutput.MATCH_PREVIEW, principal);
 		String webhookUrl = config.getAnnouncementWebhookUrl();
 		String channelId = parseWebhookUrl(webhookUrl).id();
-		LocalDateTime firstRaceTime = firstRaceTime(match).orElseThrow();
+		Instant firstRaceTime = firstRaceTime(match).orElseThrow();
 		String content = buildMatchPreviewMarkdown(match, config, firstRaceTime);
 		List<NamedAttachment> attachments = buildMatchPreviewAttachments(match);
 		return postOrEdit(
@@ -335,7 +336,7 @@ public class DiscordPostService {
 		if (existing.isEmpty()) {
 			return;
 		}
-		Optional<LocalDateTime> firstRaceTime = firstRaceTime(match);
+		Optional<Instant> firstRaceTime = firstRaceTime(match);
 		if (firstRaceTime.isEmpty()) {
 			return;
 		}
@@ -350,7 +351,7 @@ public class DiscordPostService {
 				DiscordPostRef.match(match));
 	}
 
-	private String buildMatchPreviewMarkdown(Match match, DiscordGlobalConfig config, LocalDateTime firstRaceTime) {
+	private String buildMatchPreviewMarkdown(Match match, DiscordGlobalConfig config, Instant firstRaceTime) {
 		String seasonName = match.getMatchday().getSeason().getName();
 		String matchdayLabel = match.getMatchday().getLabel();
 		String homeShort = match.getHomeTeam().getShortName();
@@ -679,7 +680,7 @@ public class DiscordPostService {
 		return attachments;
 	}
 
-	private WebhookPayload buildSchedulePayload(Match match, LocalDateTime firstRaceTime) {
+	private WebhookPayload buildSchedulePayload(Match match, Instant firstRaceTime) {
 		String dateField = discordTimestamps.longDateTime(firstRaceTime)
 				+ " (" + discordTimestamps.relative(firstRaceTime) + ")";
 		List<EmbedField> fields = List.of(

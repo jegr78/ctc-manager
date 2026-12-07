@@ -91,4 +91,14 @@ class DiscordTimestampsTest {
 		assertThat(utcOut).isEqualTo("<t:" + EPOCH_UTC + ":F>");
 		assertThat(EPOCH_UTC - EPOCH_BERLIN).isEqualTo(7200L);
 	}
+
+	@Test
+	void givenAnInstant_whenLongDateTimeOrRelative_thenUseItsEpochWhateverTheConfiguredZone() {
+		// given
+		DiscordTimestamps ts = new DiscordTimestamps(CLOCK, "Europe/Berlin");
+		Instant start = Instant.parse("2026-05-21T12:30:00Z");
+		// when / then
+		assertThat(ts.longDateTime(start)).isEqualTo("<t:1779366600:F>");
+		assertThat(ts.relative(start)).isEqualTo("<t:1779366600:R>");
+	}
 }

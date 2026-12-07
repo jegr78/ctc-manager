@@ -4,7 +4,7 @@ import static org.ctc.util.LogSanitizer.sanitize;
 
 import java.io.IOException;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +54,7 @@ public class SeasonManagementService {
      * One Swiss pairing in match orientation. {@code quickScoreRaceId} is the leg that takes a quick
      * score while the pairing is still open, otherwise {@code null}.
      */
-    public record SwissPairing(Match match, UUID quickScoreRaceId, LocalDateTime dateTime, boolean resultEntryRequired) {}
+    public record SwissPairing(Match match, UUID quickScoreRaceId, Instant dateTime, boolean resultEntryRequired) {}
 
     public record SeasonGroupOption(int year, int number, String label, int teamCount) {}
 

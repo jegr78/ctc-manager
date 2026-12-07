@@ -4,13 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import org.ctc.domain.model.LineupWindowKind;
 import org.junit.jupiter.api.Test;
 
 class LineupWindowPolicyTest {
-    private static final LocalDateTime START = LocalDateTime.of(2035, 1, 10, 20, 0);
+    private static final Instant START = Instant.parse("2035-01-10T19:00:00Z");
     private static final Instant DEADLINE = Instant.parse("2035-01-10T18:00:00Z");
     private final LineupWindowPolicy policy = new LineupWindowPolicy(Clock.fixed(DEADLINE, ZoneOffset.UTC));
 
@@ -71,24 +70,11 @@ class LineupWindowPolicyTest {
     }
 
     @Test
-    void givenNonexistentOrAmbiguousBerlinStart_whenAssessing_thenRequireReview() {
-        // given
-        var springGap = LocalDateTime.of(2035, 3, 25, 2, 30);
-        var autumnOverlap = LocalDateTime.of(2035, 10, 28, 2, 30);
+    void givenStartAcrossClockChanges_whenComputingDeadline_thenSubtractOneElapsedHour() {
         // when / then
-        for (var start : java.util.List.of(springGap, autumnOverlap)) {
-            var decision = policy.assessAt(new LineupWindowPolicy.Context(true, true, null, start), Instant.parse("2035-01-01T00:00:00Z"));
-            assertThat(decision.editable()).as("start %s", start).isFalse();
-            assertThat(decision.reason()).isEqualTo("The start time requires management review");
-        }
-    }
-
-    @Test
-    void givenStartJustAfterClockChange_whenComputingDeadline_thenSubtractOneElapsedHour() {
-        // when / then
-        assertThat(LineupWindowPolicy.deadline(LocalDateTime.of(2035, 3, 25, 3, 30)))
-                .as("03:30 CEST is 01:30 UTC; one elapsed hour earlier is 00:30 UTC").isEqualTo(Instant.parse("2035-03-25T00:30:00Z"));
-        assertThat(LineupWindowPolicy.deadline(LocalDateTime.of(2035, 10, 28, 3, 30)))
-                .as("03:30 CET is 02:30 UTC").isEqualTo(Instant.parse("2035-10-28T01:30:00Z"));
+        assertThat(LineupWindowPolicy.deadline(Instant.parse("2035-03-25T01:30:00Z")))
+                .as("one elapsed hour before the start, whatever the local clock does").isEqualTo(Instant.parse("2035-03-25T00:30:00Z"));
+        assertThat(LineupWindowPolicy.deadline(Instant.parse("2035-10-28T01:30:00Z"))).isEqualTo(Instant.parse("2035-10-28T00:30:00Z"));
+        assertThat(LineupWindowPolicy.deadline(null)).isNull();
     }
 }

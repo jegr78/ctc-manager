@@ -1,6 +1,6 @@
 package org.ctc.domain.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -354,7 +354,7 @@ class MatchdayServiceTest {
             race.setId(UUID.randomUUID());
             race.setMatchday(matchday);
             race.setMatch(match);
-            race.setDateTime(LocalDateTime.now());
+            race.setDateTime(Instant.now());
             match.getRaces().add(race);
             matchday.getMatches().add(match);
 
@@ -414,7 +414,7 @@ class MatchdayServiceTest {
             race1.setId(UUID.randomUUID());
             race1.setMatchday(matchday);
             race1.setMatch(match1);
-            race1.setDateTime(LocalDateTime.now());
+            race1.setDateTime(Instant.now());
             match1.getRaces().add(race1);
 
             // Match 2: no schedule

@@ -22,6 +22,14 @@ public class DiscordTimestamps {
 		return "<t:" + instant.getEpochSecond() + ":F>";
 	}
 
+	public String longDateTime(Instant instant) {
+		return "<t:" + instant.getEpochSecond() + ":F>";
+	}
+
+	public String relative(Instant instant) {
+		return "<t:" + instant.getEpochSecond() + ":R>";
+	}
+
 	public String longDateTime(LocalDateTime dt) {
 		return format(dt, "F");
 	}
