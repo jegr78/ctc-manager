@@ -207,7 +207,7 @@ class IncidentWorkflowAcceptanceIT extends IncidentIntakeIntegrationFixture {
         tx.executeWithoutResult(status -> {
             var window = windowRows.findById(windowId).orElseThrow();
             assertThat(window.getPlannedStart()).isEqualTo(NOW.minusSeconds(3600));
-            assertThat(window.getPlannedStartLocal()).isEqualTo(plannedRaceStart());
+            assertThat(window.getPlannedStartLocal()).isEqualTo(java.time.LocalDateTime.ofInstant(plannedRaceStart(), java.time.ZoneId.of("Europe/Berlin")));
             assertThat(window.getDeadline()).isEqualTo(deadline); assertThat(window.isDeliveryPaused()).isTrue();
             var report = reportRows.findById(active).orElseThrow();
             assertThat(report.getAuthorId()).isEqualTo(USER); assertThat(report.getFrozenRevisionNumber()).isEqualTo(2);

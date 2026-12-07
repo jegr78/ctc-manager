@@ -69,7 +69,7 @@ class LineupBackupRoundTripIT {
         Files.createDirectories(ROOT.resolve("uploads"));
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TLB" + UUID.randomUUID().toString().substring(0, 6));
-            fixture.race().setDateTime(Instant.parse("2035-03-01T20:00:00Z"));
+            fixture.race().setDateTime(Instant.parse("2035-03-01T19:00:00Z"));
             fixture.season().setLineupSize(4);
             for (int i = 0; i < 4; i++) {
                 var driver = helper.createDriver("TLB_D" + i + fixture.homeTeam().getShortName(), "TLB driver " + i);

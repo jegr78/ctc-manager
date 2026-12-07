@@ -62,7 +62,7 @@ public abstract class IncidentIntegrationFixture {
         clock.set(NOW);
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TIC" + UUID.randomUUID().toString().substring(0, 7));
-            fixture.race().setDateTime(Instant.parse("2035-01-01T20:00:00Z"));
+            fixture.race().setDateTime(Instant.parse("2035-01-01T19:00:00Z"));
             fixture.match().setDiscordChannelId(CHANNEL);
             var config = configs.findFirstByOrderByIdAsc(); createdConfig = config == null;
             if (config == null) config = new DiscordGlobalConfig();

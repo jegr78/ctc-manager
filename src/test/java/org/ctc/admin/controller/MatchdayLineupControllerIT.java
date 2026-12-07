@@ -47,7 +47,7 @@ class MatchdayLineupControllerIT {
         // given
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TLC" + UUID.randomUUID().toString().substring(0, 6));
-            fixture.race().setDateTime(Instant.parse("2035-02-01T20:00:00Z"));
+            fixture.race().setDateTime(Instant.parse("2035-02-01T19:00:00Z"));
             for (int i = 0; i < 6; i++) {
                 var driver = helper.createDriver("TLC_D" + i + fixture.homeTeam().getShortName(), "TLC driver " + i);
                 driverIds.add(driver.getId());

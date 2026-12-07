@@ -26,7 +26,7 @@ final class IncidentUnitFixture {
         day = new Matchday(phase, "Test Incident round", 1); day.setId(UUID.randomUUID());
         match = new Match(day, home, away); match.setId(UUID.randomUUID()); match.setDiscordChannelId(CHANNEL);
         race.setId(UUID.randomUUID()); race.setMatchday(day); race.setMatch(match);
-        race.setDateTime(Instant.parse("2035-01-01T20:00:00Z")); match.getRaces().add(race);
+        race.setDateTime(Instant.parse("2035-01-01T19:00:00Z")); match.getRaces().add(race);
         context = id(new IncidentMatchContext(match, null, season, home, away, GUILD, CHANNEL, "test-manager", NOW));
         window = id(new IncidentReportWindow(context));
     }

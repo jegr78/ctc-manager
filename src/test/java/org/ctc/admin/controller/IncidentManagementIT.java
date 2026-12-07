@@ -129,11 +129,10 @@ class IncidentManagementIT extends IncidentIntegrationFixture {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missing", "fold", "past"})
+    @ValueSource(strings = {"missing", "past"})
     void unavailableOrPastSuggestionNeverCreatesAnInventedDeadline(String start) throws Exception {
         tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().setDateTime(switch (start) {
-            case "fold" -> Instant.parse("2026-10-25T02:30:00Z");
-            case "past" -> Instant.parse("2026-01-01T20:00:00Z");
+            case "past" -> Instant.parse("2026-01-01T19:00:00Z");
             default -> null;
         }));
         var response = mvc.perform(get(path())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -160,7 +159,7 @@ class IncidentManagementIT extends IncidentIntegrationFixture {
         String alias = "/admin/matches/" + fixture.match().getId() + "/incidents/window/";
         mvc.perform(post(alias + "open").param("deadline", "2035-01-02T20:00").param("offset", "+01:00").param("expectedVersion", "0"))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl(path()));
-        tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().setDateTime(Instant.parse("2040-01-01T20:00:00Z")));
+        tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().setDateTime(Instant.parse("2040-01-01T19:00:00Z")));
         mvc.perform(post(alias + "deadline").param("deadline", "2035-01-03T20:00").param("offset", "+01:00").param("expectedVersion", "1").param("reason", "Test management adjustment"))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl(path()));
         tx.executeWithoutResult(status -> {
@@ -223,7 +222,7 @@ class IncidentManagementIT extends IncidentIntegrationFixture {
             var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
             matchup.setTeam1(teams.findById(fixture.homeTeam().getId()).orElseThrow()); matchup.setTeam2(teams.findById(fixture.awayTeam().getId()).orElseThrow());
             var day = new Matchday(playoff.getPhase(), "Test incident native round", 1); em.persist(day);
-            var race = new Race(); race.setMatchday(day); race.setPlayoffMatchup(matchup); race.setDateTime(Instant.parse("2035-01-01T20:00:00Z")); em.persist(race); em.flush();
+            var race = new Race(); race.setMatchday(day); race.setPlayoffMatchup(matchup); race.setDateTime(Instant.parse("2035-01-01T19:00:00Z")); em.persist(race); em.flush();
             return List.of(matchup.getId(), day.getId());
         });
     }

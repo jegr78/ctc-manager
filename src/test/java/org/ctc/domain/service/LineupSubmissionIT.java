@@ -74,9 +74,9 @@ class LineupSubmissionIT {
             season = seasons.save(season);
             var day = helper.createMatchday(season, "Test lineup MD " + suffix, 1);
             var race1 = helper.createRace(day, helper.createMatch(day, sub1, x));
-            race1.setDateTime(Instant.parse("2035-01-10T20:00:00Z"));
+            race1.setDateTime(Instant.parse("2035-01-10T19:00:00Z"));
             var race2 = helper.createRace(day, helper.createMatch(day, y, sub2));
-            race2.setDateTime(Instant.parse("2035-01-10T21:00:00Z"));
+            race2.setDateTime(Instant.parse("2035-01-10T20:00:00Z"));
             for (int i = 1; i <= 7; i++) {
                 var driver = helper.createDriver("TLD" + i + suffix, "TLD" + i + suffix);
                 driverIds.add(driver.getId());
@@ -262,7 +262,7 @@ class LineupSubmissionIT {
         UUID derby = tx.execute(status -> {
             var day = races.findById(firstRace).orElseThrow().getMatchday();
             var race = helper.createRace(day, helper.createMatch(day, teams.findById(first).orElseThrow(), teams.findById(second).orElseThrow()));
-            race.setDateTime(Instant.parse("2035-01-10T22:00:00Z"));
+            race.setDateTime(Instant.parse("2035-01-10T21:00:00Z"));
             return race.getId();
         });
         open(derby);

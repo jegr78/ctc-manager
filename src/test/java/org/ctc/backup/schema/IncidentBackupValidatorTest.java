@@ -48,6 +48,20 @@ class IncidentBackupValidatorTest {
         assertThat(data.get("incident_reports").getFirst().path("party").path("roleId").asText()).isEqualTo("300");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z"})
+    void givenPlannedStartInTheBerlinAutumnOverlap_whenValidating_thenAcceptTheLocalTimeOfItsInstant(String instant) {
+        var window = first("incident_report_windows");
+        window.put("plannedStartLocal", "2026-10-25T02:30:00"); window.put("plannedStart", instant);
+        assertThatCode(() -> validate(8)).as("02:30 Berlin is %s", instant).doesNotThrowAnyException();
+    }
+
+    @Test
+    void givenPlannedStartLocalNotMatchingItsInstant_whenValidating_thenReject() {
+        first("incident_report_windows").put("plannedStartLocal", "2026-11-02T21:00:00");
+        assertThatThrownBy(() -> validate(8)).hasMessageContaining("planned-start snapshot");
+    }
+
     @Test
     void givenWithdrawnCase_whenValidating_thenRetainItsLastRevisionAndWithdrawalWithoutExpiry() {
         var report = first("incident_reports"); report.put("state", "WITHDRAWN"); report.put("version", 3);

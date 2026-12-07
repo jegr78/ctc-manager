@@ -231,7 +231,7 @@ class CategoryRaceSelectionE2ETest extends PlaywrightConfig {
     }
 
     @Test
-    void givenRejectedDateTime_whenRefreshingAndCorrectingInLocalTimezone_thenKeepRawValueWithoutScriptErrorsAndSaveLondonTime() {
+    void givenRejectedDateTime_whenRefreshingAndCorrectingInLocalTimezone_thenKeepRawValueWithoutScriptErrorsAndSaveUtcTime() {
         // given
         try (var localContext = browser.newContext(new Browser.NewContextOptions().setTimezoneId("Europe/Berlin"))) {
             var editor = localContext.newPage();
@@ -260,7 +260,7 @@ class CategoryRaceSelectionE2ETest extends PlaywrightConfig {
             assertThat(editor).hasURL(url("/admin/races?matchdayId=" + fixture.matchday().getId()));
             tx.executeWithoutResult(status -> org.assertj.core.api.Assertions.assertThat(
                     races.findById(fixture.race().getId()).orElseThrow().getDateTime())
-                    .isEqualTo(java.time.LocalDateTime.of(2026, 1, 1, 20, 30)));
+                    .isEqualTo(java.time.Instant.parse("2026-01-01T20:30:00Z")));
             org.assertj.core.api.Assertions.assertThat(errors).isEmpty();
         }
     }

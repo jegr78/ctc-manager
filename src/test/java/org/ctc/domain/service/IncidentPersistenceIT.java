@@ -61,11 +61,11 @@ class IncidentPersistenceIT extends IncidentIntegrationFixture {
 
     @Test
     void givenFutureDatesBeyondTimestampRange_whenOpeningAndChanging_thenPersistDeadlineAndOriginalPlannedStart() {
-        tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().setDateTime(Instant.parse("2060-11-03T20:00:00Z")));
+        tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().setDateTime(Instant.parse("2060-11-03T19:00:00Z")));
         var preview = windows.previewDeadline(contextId); Instant chosen = Instant.parse("2060-11-04T19:00:00Z");
         assertThat(preview.defaultDeadline()).isEqualTo(chosen);
         windows.open(contextId, chosen, 0, manager); windows.changeDeadline(contextId, chosen.plusSeconds(7200), 1, "Test explicit adjustment", manager);
-        tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().setDateTime(Instant.parse("2061-11-03T20:00:00Z")));
+        tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().setDateTime(Instant.parse("2061-11-03T19:00:00Z")));
         assertThat(windows.previewDeadline(contextId).plannedStart()).isEqualTo(preview.plannedStart());
         tx.executeWithoutResult(status -> {
             var saved = windowRows.findById(windowId).orElseThrow();
@@ -78,7 +78,7 @@ class IncidentPersistenceIT extends IncidentIntegrationFixture {
     void givenUnrelatedLegacyMatchSharingChannel_whenBinding_thenRefuseBeforeCreatingAnotherContext() {
         var other = tx.execute(status -> {
             var data = helper.createFullSeasonFixture("TICother" + UUID.randomUUID().toString().substring(0, 5));
-            data.match().setDiscordChannelId(CHANNEL); data.race().setDateTime(Instant.parse("2035-01-01T20:00:00Z"));
+            data.match().setDiscordChannelId(CHANNEL); data.race().setDateTime(Instant.parse("2035-01-01T19:00:00Z"));
             extras.add(data); return data;
         });
         long count = contextRows.count();

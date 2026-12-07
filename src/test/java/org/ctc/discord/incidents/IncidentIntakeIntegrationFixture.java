@@ -88,7 +88,7 @@ abstract class IncidentIntakeIntegrationFixture {
         dispatcher.start();
     }
 
-    Instant plannedRaceStart() { return Instant.parse("2035-01-01T20:00:00Z"); }
+    Instant plannedRaceStart() { return Instant.parse("2035-01-01T19:00:00Z"); }
     Instant openingDeadline() { return NOW.plusSeconds(60); }
 
     @AfterEach
