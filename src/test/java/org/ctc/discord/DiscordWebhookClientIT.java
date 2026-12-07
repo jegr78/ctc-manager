@@ -44,7 +44,6 @@ class DiscordWebhookClientIT {
 		registry.add("app.discord.bot-token", () -> "test-bot-token");
 		registry.add("app.discord.allowed-hosts", () -> "discord.com,localhost,127.0.0.1");
 		registry.add("app.discord.rate-limit.jitter-ms", () -> "0");
-        registry.add("app.discord.read-timeout", () -> "300ms");
         registry.add("app.discord.attachment-hosts", () -> "cdn.discordapp.com,localhost,127.0.0.1");
 		registry.add("app.discord.rate-limit.fivexx-backoff-ms", () -> "10,10,10");
 	}
@@ -128,9 +127,12 @@ class DiscordWebhookClientIT {
         String webhookPath = "/api/v10/webhooks/123456789012345678/Test_production-format-token";
         wm.stubFor(post(urlPathEqualTo(webhookPath)).withQueryParam("wait", equalTo("true"))
                 .willReturn(okJson("{\"id\":\"234567890123456789\",\"channel_id\":\"345678901234567890\"}").withFixedDelay(1200)));
+        var impatient = new DiscordWebhookClient(interceptor, new com.fasterxml.jackson.databind.ObjectMapper(),
+                new DiscordHostValidator("localhost"), "Test impatient client", java.time.Duration.ofSeconds(1),
+                java.time.Duration.ofMillis(300), "cdn.discordapp.com");
         long started = System.nanoTime();
         // when / then
-        assertThatThrownBy(() -> client.execute(wm.baseUrl() + webhookPath, new WebhookPayload("Test frozen output", List.of())))
+        assertThatThrownBy(() -> impatient.execute(wm.baseUrl() + webhookPath, new WebhookPayload("Test frozen output", List.of())))
                 .isInstanceOf(DiscordTransientException.class);
         assertThat(java.time.Duration.ofNanos(System.nanoTime() - started)).isLessThan(java.time.Duration.ofSeconds(3));
         // Server-side matching/journaling may finish after the bounded client timeout.
