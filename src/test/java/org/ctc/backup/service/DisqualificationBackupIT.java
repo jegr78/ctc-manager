@@ -73,7 +73,7 @@ class DisqualificationBackupIT extends RacePenaltyFixture {
         jdbc.update("update race_disqualification_revisions set created_at=?,updated_at=? where race_id=?", time, time, raceId);
         var bytes = archive(); var files = unzip(bytes);
         var before = disqualifications.view(raceId, id);
-        assertThat(JSON.readTree(files.get("manifest.json")).path("schema_version").intValue()).isEqualTo(28);
+        assertThat(JSON.readTree(files.get("manifest.json")).path("schema_version").intValue()).isEqualTo(29);
         assertThat(JSON.readTree(files.get("manifest.json")).path("table_counts").size()).isEqualTo(54);
         assertThat(new String(files.get(RESULTS), java.nio.charset.StandardCharsets.UTF_8))
                 .doesNotContain("classificationPosition", "classificationLabel", "disqualificationRevisions");
@@ -99,7 +99,7 @@ class DisqualificationBackupIT extends RacePenaltyFixture {
         // given
         var files = unzip(archive());
         assertThat(JSON.readTree(files.get(HISTORY)).size()).isZero();
-        var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json")); manifest.put("schema_version", version);
+        var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json")); manifest.put("schema_version", version); LegacyRaceStarts.asLondonWallTime(files);
         ((ObjectNode) manifest.get("table_counts")).put("race_disqualification_revisions", 0); files.remove(HISTORY);
         var rows = (ArrayNode) JSON.readTree(files.get(RESULTS)); for (var row : rows) ((ObjectNode) row).remove("disqualified");
         files.put(RESULTS, JSON.writeValueAsBytes(rows)); files.put("manifest.json", JSON.writeValueAsBytes(manifest));
@@ -143,7 +143,7 @@ class DisqualificationBackupIT extends RacePenaltyFixture {
             case "gap" -> row.put("revisionNumber", 2); case "driver" -> row.put("driver", awayDriver.toString());
             case "result" -> row.put("result", UUID.randomUUID().toString()); case "team" -> row.put("homeTeam", awayId.toString());
             case "actor" -> row.put("actorId", " "); case "fingerprint" -> row.put("resultFingerprint", "z".repeat(64));
-            case "legacy" -> manifest.put("schema_version", 15);
+            case "legacy" -> { manifest.put("schema_version", 15); LegacyRaceStarts.asLondonWallTime(files); }
             case "nanoseconds" -> row.put("createdAt", "2200-11-05T12:34:56.123456789");
             case "duplicate-driver" -> results.add(result.deepCopy().put("id", UUID.randomUUID().toString()).put("position", 3)
                     .put("disqualified", false).put("pointsRace", 70).put("pointsTotal", 70));

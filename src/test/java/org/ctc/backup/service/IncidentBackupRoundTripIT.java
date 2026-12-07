@@ -180,7 +180,7 @@ class IncidentBackupRoundTripIT extends IncidentIntegrationFixture {
     @Test
     void givenSupportedSchemaSevenWithoutIncidentFiles_whenRestoring_thenKeepAllIncidentStateAbsentWithoutOpeningWindows() throws Exception {
         var files = unzip(export()); var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 7); var counts = (ObjectNode) manifest.get("table_counts");
+        manifest.put("schema_version", 7); LegacyRaceStarts.asLondonWallTime(files); var counts = (ObjectNode) manifest.get("table_counts");
         for (String table : java.util.List.of("incident_match_contexts", "incident_report_windows", "incident_reports", "incident_report_revisions", "incident_report_events", "incident_deliveries")) {
             files.remove("data/" + table.replace('_', '-') + ".json"); counts.remove(table);
         }
@@ -231,7 +231,7 @@ class IncidentBackupRoundTripIT extends IncidentIntegrationFixture {
         assertThatThrownBy(() -> imports.execute(preview.stagingId())).isInstanceOf(BackupImportException.class).cause().isInstanceOfSatisfying(BackupArchiveException.class,error -> assertThat(error.reason()).isEqualTo(BackupArchiveException.Reason.DATA_MISMATCH));verify(imports,never()).wipeAllTables(anyMap());assertThat(threadRows.findById(id)).isPresent();verifyNoInteractions(discord);imports.deleteStagingFile(preview.stagingId());
     }
     @Test void givenLinkedThreadCapableRuntimeAndARealSchemaNineArchive_whenRestoring_thenInventNoPublicationAndKeepOldOutboxPaused() throws Exception {
-        var files=unzip(export());var manifest=(ObjectNode)JSON.readTree(files.get("manifest.json"));manifest.put("schema_version",9);((ObjectNode)manifest.get("table_counts")).remove("incident_thread_publications");files.remove("data/incident-thread-publications.json");
+        var files=unzip(export());var manifest=(ObjectNode)JSON.readTree(files.get("manifest.json"));manifest.put("schema_version",9); LegacyRaceStarts.asLondonWallTime(files);((ObjectNode)manifest.get("table_counts")).remove("incident_thread_publications");files.remove("data/incident-thread-publications.json");
         var configs=(ArrayNode)JSON.readTree(files.get("data/discord-global-config.json"));for(var config:configs)((ObjectNode)config).remove(java.util.List.of("stewardsChannelId","incidentStaffRoleIds","stewardsForumTagIds"));files.put("data/discord-global-config.json",JSON.writeValueAsBytes(configs));files.put("manifest.json",JSON.writeValueAsBytes(manifest));
         var preview=imports.stage(upload(zip(files)));imports.execute(preview.stagingId());assertThat(threadRows.count()).isZero();
         tx.executeWithoutResult(status -> {assertThat(windowRows.findById(windowId).orElseThrow().isDeliveryPaused()).isTrue();assertThat(this.configs.findById(configId).orElseThrow().getStewardsChannelId()).isEmpty();});verifyNoInteractions(discord);
@@ -322,7 +322,7 @@ class IncidentBackupRoundTripIT extends IncidentIntegrationFixture {
     }
     @Test void realSchemaTenArchivePreservesLegacyKnownThreadsAndInventsNoRulingsOrNewCaptionProof() throws Exception {
         UUID mappingId = linkedPublication(); var files = unzip(export()); var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 10); var counts = (ObjectNode) manifest.get("table_counts");
+        manifest.put("schema_version", 10); LegacyRaceStarts.asLondonWallTime(files); var counts = (ObjectNode) manifest.get("table_counts");
         for (String table : java.util.List.of("incident_rulings", "incident_ruling_revisions", "incident_ruling_publications")) {
             counts.remove(table); files.remove("data/" + table.replace('_', '-') + ".json");
         }
@@ -349,7 +349,7 @@ class IncidentBackupRoundTripIT extends IncidentIntegrationFixture {
         if (corruption.equals("missing-revisions")) files.remove("data/incident-report-revisions.json");
         else if (corruption.equals("count")) {
             var counts = (ObjectNode) manifest.get("table_counts"); counts.put("incident_reports", counts.path("incident_reports").asLong() + 1);
-        } else if (corruption.equals("disguised-v7")) manifest.put("schema_version", 7);
+        } else if (corruption.equals("disguised-v7")) { manifest.put("schema_version", 7); LegacyRaceStarts.asLondonWallTime(files); }
         else if (corruption.startsWith("window-")) {
             var rows=(ArrayNode) JSON.readTree(files.get("data/incident-report-windows.json"));
             ((ObjectNode)rows.get(0)).put(corruption.equals("window-pause")?"deliveryPaused":"deliveryResumedBy",corruption.equals("window-pause")?"false":"forged-reviewer");

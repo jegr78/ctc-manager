@@ -228,7 +228,7 @@ class DiscordPicksBackupRoundTripIT {
         // given
         var files = unzip(legacy);
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", version);
+        manifest.put("schema_version", version); LegacyRaceStarts.asLondonWallTime(files);
         removeWindowFields(files);
         var absent = new ArrayList<>(List.of("pick_publication_attempts", "pick_publication_snapshots"));
         if (version < 6) absent.add("team_pick_channel_bindings");
@@ -261,7 +261,7 @@ class DiscordPicksBackupRoundTripIT {
         // given
         var files = unzip(export());
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 5);
+        manifest.put("schema_version", 5); LegacyRaceStarts.asLondonWallTime(files);
         removeWindowFields(files);
         for (String table : List.of("pick_publication_attempts", "pick_publication_snapshots")) {
             ((ObjectNode) manifest.get("table_counts")).remove(table);
@@ -343,7 +343,7 @@ class DiscordPicksBackupRoundTripIT {
         var before = disclosure.forPublic(fixture.race().getId());
         var files = unzip(export());
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 13);
+        manifest.put("schema_version", 13); LegacyRaceStarts.asLondonWallTime(files);
         removeWindowFields(files);
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         for (String table : List.of("seasons", "race-settings", "matchday-pick-revisions", "matchday-pick-decisions", "pick-publication-attempts")) {
@@ -482,7 +482,7 @@ class DiscordPicksBackupRoundTripIT {
         var files = unzip(valid);
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
         if (kind.equals("window-legacy")) {
-            manifest.put("schema_version", 16);
+            manifest.put("schema_version", 16); LegacyRaceStarts.asLondonWallTime(files);
         } else if (kind.startsWith("window-")) {
             String file = kind.equals("window-deadline") ? "data/matches.json" : "data/matchdays.json";
             var rows = (ArrayNode) JSON.readTree(files.get(file));
@@ -497,7 +497,7 @@ class DiscordPicksBackupRoundTripIT {
         } else if (kind.startsWith("missing-")) {
             files.remove("data/matchday-pick-" + (kind.equals("missing-revisions") ? "revisions" : "decisions") + ".json");
         } else if (kind.equals("disguised-v4")) {
-            manifest.put("schema_version", 4);
+            manifest.put("schema_version", 4); LegacyRaceStarts.asLondonWallTime(files);
         } else {
             String table = switch (kind) {
                 case "cross-team", "forged-version" -> "matchday-picks";

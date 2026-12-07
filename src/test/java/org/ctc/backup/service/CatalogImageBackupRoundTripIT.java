@@ -106,7 +106,7 @@ class CatalogImageBackupRoundTripIT {
         // given
         var files = unzip(export());
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 23);
+        manifest.put("schema_version", 23); LegacyRaceStarts.asLondonWallTime(files);
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         // when / then
         assertThatThrownBy(() -> imports.stage(upload(zip(files)))).isInstanceOfSatisfying(BackupArchiveException.class, failure -> {
@@ -126,7 +126,7 @@ class CatalogImageBackupRoundTripIT {
                 assertThat(row.has("slot")).as("the derived slot is not part of the archive").isFalse());
         var older = unzip(archive);
         var manifest = (ObjectNode) JSON.readTree(older.get("manifest.json"));
-        manifest.put("schema_version", 24);
+        manifest.put("schema_version", 24); LegacyRaceStarts.asLondonWallTime(older);
         older.put("manifest.json", JSON.writeValueAsBytes(manifest));
         // when / then
         assertThatThrownBy(() -> imports.stage(upload(zip(older)))).isInstanceOfSatisfying(BackupArchiveException.class, failure ->
@@ -164,7 +164,7 @@ class CatalogImageBackupRoundTripIT {
         music.upload(new MockMultipartFile("file", "test-sine.mp3", "audio/mpeg", sineMp3()), "Test_Old", "Test Artist", null);
         var files = unzip(export());
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 25);
+        manifest.put("schema_version", 25); LegacyRaceStarts.asLondonWallTime(files);
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         // when / then
         assertThatThrownBy(() -> imports.stage(upload(zip(files)))).isInstanceOfSatisfying(BackupArchiveException.class, failure ->
@@ -181,7 +181,7 @@ class CatalogImageBackupRoundTripIT {
         byte[] archive = export();
         var older = unzip(archive);
         var manifest = (ObjectNode) JSON.readTree(older.get("manifest.json"));
-        manifest.put("schema_version", 25);
+        manifest.put("schema_version", 25); LegacyRaceStarts.asLondonWallTime(older);
         older.put("manifest.json", JSON.writeValueAsBytes(manifest));
         // when / then
         assertThatThrownBy(() -> imports.stage(upload(zip(older)))).isInstanceOfSatisfying(BackupArchiveException.class, failure ->
@@ -200,7 +200,7 @@ class CatalogImageBackupRoundTripIT {
         files.remove("data/car-images.json");
         files.remove("data/track-images.json");
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 23);
+        manifest.put("schema_version", 23); LegacyRaceStarts.asLondonWallTime(files);
         ((ObjectNode) manifest.get("table_counts")).remove(List.of("car_images", "track_images"));
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         // when

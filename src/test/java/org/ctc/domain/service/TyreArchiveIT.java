@@ -110,7 +110,7 @@ class TyreArchiveIT extends TyrePersistenceIT {
     void givenOldArchiveVersionClaimingNewTypedTyres_whenStaging_thenRejectWithoutWipe(int version) throws Exception {
         // given
         approve(choice(true)); var files = unzip(export());
-        var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json")); manifest.put("schema_version", version);
+        var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json")); manifest.put("schema_version", version); org.ctc.backup.service.LegacyRaceStarts.asLondonWallTime(files);
         files.put("manifest.json", JSON.writeValueAsBytes(manifest)); long generation = epoch.getAsLong();
         // when / then
         assertThatThrownBy(() -> imports.stage(upload(zip(files)))).isInstanceOf(BackupArchiveException.class);
