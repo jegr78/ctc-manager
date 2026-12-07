@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.temporal.ChronoUnit;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -15,7 +16,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -50,20 +50,18 @@ class IncidentWindowServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"2026-03-28T20:00:00,2026-03-29T19:00:00Z", "2026-10-24T20:00:00,2026-10-25T18:00:00Z"})
-    void givenPlannedStartAcrossDst_whenPreviewing_thenAddTwentyFourElapsedHours(String local, String expected) {
-        f.race.setDateTime(LocalDateTime.parse(local));
+    @CsvSource({"2026-03-28T19:00:00Z,2026-03-28T20:00:00,2026-03-29T19:00:00Z", "2026-10-24T18:00:00Z,2026-10-24T20:00:00,2026-10-25T18:00:00Z"})
+    void givenPlannedStartAcrossDst_whenPreviewing_thenAddTwentyFourElapsedHours(String start, String berlin, String expected) {
+        f.race.setDateTime(Instant.parse(start));
         var preview = assertDoesNotThrow(() -> service.previewDeadline(f.context.getId()));
         assertThat(preview.defaultDeadline()).isEqualTo(Instant.parse(expected));
-        assertThat(preview.plannedStartLocal()).isEqualTo(f.race.getDateTime());
+        assertThat(preview.plannedStartLocal()).as("the planned start in Berlin wall time").isEqualTo(LocalDateTime.parse(berlin));
         assertThat(f.window.getState()).isEqualTo(IncidentWindowState.DRAFT);
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"2026-03-29T02:30:00", "2026-10-25T02:30:00"})
-    void givenMissingOrAmbiguousStart_whenPreviewing_thenRequireExplicitDeadlineWithoutNowPlusFallback(String local) {
-        f.race.setDateTime(local == null ? null : LocalDateTime.parse(local));
+    @Test
+    void givenMissingStart_whenPreviewing_thenRequireExplicitDeadlineWithoutNowPlusFallback() {
+        f.race.setDateTime(null);
         var preview = assertDoesNotThrow(() -> service.previewDeadline(f.context.getId()));
         assertThat(preview.defaultDeadline()).isNull(); assertThat(preview.problem()).isNotBlank();
         assertThat(f.window.getDeadline()).isNull();
@@ -71,7 +69,7 @@ class IncidentWindowServiceTest {
 
     @Test
     void givenPastDefault_whenPreviewing_thenShowItsActualOriginWithoutOpening() {
-        f.race.setDateTime(LocalDateTime.of(2020, 1, 1, 20, 0));
+        f.race.setDateTime(Instant.parse("2020-01-01T19:00:00Z"));
         var preview = assertDoesNotThrow(() -> service.previewDeadline(f.context.getId()));
         assertThat(preview.defaultDeadline()).isEqualTo(Instant.parse("2020-01-02T19:00:00Z"));
         assertThat(preview.expired()).isTrue(); assertThat(f.window.getState()).isEqualTo(IncidentWindowState.DRAFT);
@@ -86,7 +84,7 @@ class IncidentWindowServiceTest {
         assertThat(f.window.getOpenedBy()).isEqualTo(manager.id());
         var event = ArgumentCaptor.forClass(IncidentReportEvent.class); verify(events).save(event.capture());
         assertThat(event.getValue().getDeadline()).isEqualTo(chosen);
-        var original = f.window.getPlannedStart(); f.race.setDateTime(f.race.getDateTime().plusDays(4));
+        var original = f.window.getPlannedStart(); f.race.setDateTime(f.race.getDateTime().plus(4, ChronoUnit.DAYS));
         assertThat(assertDoesNotThrow(() -> service.previewDeadline(f.context.getId())).plannedStart()).isEqualTo(original);
         assertThat(f.window.getDeadline()).isEqualTo(chosen);
     }

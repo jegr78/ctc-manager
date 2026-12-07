@@ -75,7 +75,7 @@ class IncidentManagementE2ETest extends PlaywrightConfig {
         context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false)); page = context.newPage(); clock.set(NOW);
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TIE" + UUID.randomUUID().toString().substring(0, 7));
-            fixture.race().setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0)); fixture.match().setDiscordChannelId(CHANNEL);
+            fixture.race().setDateTime(Instant.parse("2035-01-01T19:00:00Z")); fixture.match().setDiscordChannelId(CHANNEL);
             var config = configs.findFirstByOrderByIdAsc(); createdConfig = config == null;
             if (config == null) config = new DiscordGlobalConfig();
             oldGuild = config.getGuildId(); config.setGuildId(GUILD); configId = configs.saveAndFlush(config).getId();

@@ -3,6 +3,8 @@ package org.ctc.discord.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import java.time.temporal.ChronoUnit;
+import java.time.Instant;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -97,7 +99,7 @@ class DiscordPostServiceByeMatchdayGuardTest {
 		Race r = new Race();
 		r.setMatch(m);
 		r.setMatchday(md);
-		r.setDateTime(LocalDateTime.now().plusDays(7));
+		r.setDateTime(Instant.now().plus(7, ChronoUnit.DAYS));
 		m.getRaces().add(r);
 		return m;
 	}

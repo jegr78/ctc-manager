@@ -7,7 +7,9 @@ import org.ctc.domain.model.RaceSlipstream;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -50,4 +52,13 @@ public class RaceForm {
 	private String timeOfDay;
     @Size(max = 255) private String availableTyres;
     @Size(max = 255) private String mandatoryTyres;
+
+	/** The start as an instant; the form field holds UTC wall-clock time. */
+	public Instant startInstant() {
+		return dateTime == null ? null : dateTime.toInstant(ZoneOffset.UTC);
+	}
+
+	public void startInstant(Instant start) {
+		dateTime = start == null ? null : LocalDateTime.ofInstant(start, ZoneOffset.UTC);
+	}
 }

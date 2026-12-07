@@ -1140,7 +1140,7 @@ public class TestDataService {
 		race.setMatch(match);
 		race.setCar(car);
 		race.setTrack(track);
-		race.setDateTime(java.time.LocalDateTime.now().plusDays(7));
+		race.setDateTime(java.time.Instant.now().plus(java.time.Duration.ofDays(7)));
 		race.setSettings(createTestSettings(race));
 		race = raceRepository.save(race);
 		raceLineupRepository.save(new RaceLineup(race, driverHome1, home));

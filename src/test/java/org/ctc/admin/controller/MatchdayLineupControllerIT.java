@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -47,7 +47,7 @@ class MatchdayLineupControllerIT {
         // given
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TLC" + UUID.randomUUID().toString().substring(0, 6));
-            fixture.race().setDateTime(LocalDateTime.of(2035, 2, 1, 20, 0));
+            fixture.race().setDateTime(Instant.parse("2035-02-01T19:00:00Z"));
             for (int i = 0; i < 6; i++) {
                 var driver = helper.createDriver("TLC_D" + i + fixture.homeTeam().getShortName(), "TLC driver " + i);
                 driverIds.add(driver.getId());

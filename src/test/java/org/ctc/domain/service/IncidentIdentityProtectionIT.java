@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.time.Instant;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -172,7 +173,7 @@ class IncidentIdentityProtectionIT extends IncidentIntegrationFixture {
             var day = new org.ctc.domain.model.Matchday(phase, "Test incident playoff day", 1);
             em.persist(day);
             var race = new Race(); race.setMatchday(day); race.setPlayoffMatchup(matchup);
-            race.setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0)); em.persist(race); em.flush();
+            race.setDateTime(Instant.parse("2035-01-01T19:00:00Z")); em.persist(race); em.flush();
             return List.of(matchup.getId(), day.getId(), race.getId());
         });
         String channel = "200000000000000099";
@@ -231,7 +232,7 @@ class IncidentIdentityProtectionIT extends IncidentIntegrationFixture {
             var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
             matchup.setTeam1(teams.findById(fixture.homeTeam().getId()).orElseThrow()); matchup.setTeam2(teams.findById(fixture.awayTeam().getId()).orElseThrow());
             var day = new org.ctc.domain.model.Matchday(playoff.getPhase(), "Test retained playoff day", 1); em.persist(day);
-            var race = new Race(); race.setMatchday(day); race.setPlayoffMatchup(matchup); race.setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0)); em.persist(race); em.flush();
+            var race = new Race(); race.setMatchday(day); race.setPlayoffMatchup(matchup); race.setDateTime(Instant.parse("2035-01-01T19:00:00Z")); em.persist(race); em.flush();
             return List.of(matchup.getId(), day.getId(), race.getId());
         });
         var id = contexts.bind(org.ctc.domain.incidents.IncidentMatchRef.playoff(target.get(0)), GUILD, "200000000000000099", manager);
@@ -248,7 +249,7 @@ class IncidentIdentityProtectionIT extends IncidentIntegrationFixture {
     }
 
     private RaceService.SaveResult save(UUID day, UUID home, UUID away) {
-        return raceService.saveRace(fixture.race().getId(), day, home, away, null, null, LocalDateTime.of(2036, 1, 1, 20, 0),
+        return raceService.saveRace(fixture.race().getId(), day, home, away, null, null, Instant.parse("2036-01-01T19:00:00Z"),
                 12, null, null, null, null, null, TimeProgressionMode.MULTIPLIER, 0, null, null, null, null);
     }
 

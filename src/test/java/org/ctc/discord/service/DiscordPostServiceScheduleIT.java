@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import org.ctc.TestHelper;
 import org.ctc.discord.model.DiscordPost;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -72,7 +72,7 @@ class DiscordPostServiceScheduleIT {
 	}
 
 	private Match seedMatchWithRace(
-			String suffix, String webhookUrl, LocalDateTime raceTime,
+			String suffix, String webhookUrl, Instant raceTime,
 			String lobbyHost, String raceDirector, String streamer) {
 		Season season = helper.createSeason("Sched Season " + suffix);
 		Matchday md = helper.createMatchdayInRegularPhase(season, "MD-Sched-" + suffix, 0);
@@ -95,7 +95,7 @@ class DiscordPostServiceScheduleIT {
 	void givenRaceWithDateTime_whenPostSchedule_thenJsonPostWithEmbedContaining4Fields() throws Exception {
 		String webhookPath = "/webhooks/910/tok-sc1";
 		Match match = seedMatchWithRace("S1", wm.baseUrl() + webhookPath,
-				LocalDateTime.of(2026, 6, 1, 20, 30), "Alice", "Bob", "Charlie");
+				Instant.parse("2026-06-01T20:30:00Z"), "Alice", "Bob", "Charlie");
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
 				.withHeader("Content-Type", containing("application/json"))
 				.withRequestBody(matchingJsonPath("$.embeds[0].title", containing("Match Schedule")))
@@ -119,7 +119,7 @@ class DiscordPostServiceScheduleIT {
 	void givenNullLobbyHost_whenPostSchedule_thenRendersTbdPlaceholder() throws Exception {
 		String webhookPath = "/webhooks/911/tok-sc2";
 		Match match = seedMatchWithRace("S2", wm.baseUrl() + webhookPath,
-				LocalDateTime.of(2026, 6, 1, 20, 30), null, "Bob", "Charlie");
+				Instant.parse("2026-06-01T20:30:00Z"), null, "Bob", "Charlie");
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
 				.withRequestBody(matchingJsonPath("$.embeds[0].fields[1].value", containing("_TBD_")))
 				.willReturn(okJson("{\"id\":\"msg-sc2\",\"channel_id\":\"chan-sc-S2\"}")));
@@ -133,7 +133,7 @@ class DiscordPostServiceScheduleIT {
 	void givenStreamerAndStreamLink_whenPostSchedule_thenStreamerFieldIsMarkdownLink() throws Exception {
 		String webhookPath = "/webhooks/915/tok-sc-link";
 		Match match = seedMatchWithRace("SL1", wm.baseUrl() + webhookPath,
-				LocalDateTime.of(2026, 6, 1, 20, 30), "Alice", "Bob", "JeGr");
+				Instant.parse("2026-06-01T20:30:00Z"), "Alice", "Bob", "JeGr");
 		match.setStreamLink("https://youtu.be/Zc4BTe274Ig");
 		matchRepository.save(match);
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
@@ -150,7 +150,7 @@ class DiscordPostServiceScheduleIT {
 	void givenStreamLinkOnly_whenPostSchedule_thenStreamerFieldIsWatchStreamLink() throws Exception {
 		String webhookPath = "/webhooks/916/tok-sc-link2";
 		Match match = seedMatchWithRace("SL2", wm.baseUrl() + webhookPath,
-				LocalDateTime.of(2026, 6, 1, 20, 30), "Alice", "Bob", null);
+				Instant.parse("2026-06-01T20:30:00Z"), "Alice", "Bob", null);
 		match.setStreamLink("https://twitch.tv/foo");
 		matchRepository.save(match);
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
@@ -167,7 +167,7 @@ class DiscordPostServiceScheduleIT {
 	void givenBlankStreamer_whenPostSchedule_thenRendersTbdPlaceholder() throws Exception {
 		String webhookPath = "/webhooks/912/tok-sc3";
 		Match match = seedMatchWithRace("S3", wm.baseUrl() + webhookPath,
-				LocalDateTime.of(2026, 6, 1, 20, 30), "Alice", "Bob", "  ");
+				Instant.parse("2026-06-01T20:30:00Z"), "Alice", "Bob", "  ");
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
 				.withRequestBody(matchingJsonPath("$.embeds[0].fields[3].value", containing("_TBD_")))
 				.willReturn(okJson("{\"id\":\"msg-sc3\",\"channel_id\":\"chan-sc-S3\"}")));
@@ -181,7 +181,7 @@ class DiscordPostServiceScheduleIT {
 	void givenRaceTime_whenPostSchedule_thenDateFieldUsesDiscordTimestampFormat() throws Exception {
 		String webhookPath = "/webhooks/913/tok-sc4";
 		Match match = seedMatchWithRace("S4", wm.baseUrl() + webhookPath,
-				LocalDateTime.of(2026, 6, 1, 20, 30), "Alice", "Bob", "Charlie");
+				Instant.parse("2026-06-01T20:30:00Z"), "Alice", "Bob", "Charlie");
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
 				.withRequestBody(matchingJsonPath("$.embeds[0].fields[0].value", containing("<t:")))
 				.willReturn(okJson("{\"id\":\"msg-sc4\",\"channel_id\":\"chan-sc-S4\"}")));

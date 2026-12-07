@@ -4,7 +4,6 @@ import static org.ctc.util.LogSanitizer.sanitize;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -547,7 +546,7 @@ public class PlayoffService {
 	}
 
 	@Transactional
-	public Race addRaceToMatchup(UUID matchupId, String track, String car, LocalDateTime dateTime) {
+	public Race addRaceToMatchup(UUID matchupId, String track, String car, Instant dateTime) {
 		var matchup = findMatchup(matchupId);
 		requireUndecided(matchup);
 

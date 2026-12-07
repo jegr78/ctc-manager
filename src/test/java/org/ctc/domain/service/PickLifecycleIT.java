@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -56,7 +57,7 @@ class PickLifecycleIT {
         // given
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TPL" + UUID.randomUUID().toString().substring(0, 7));
-            fixture.race().setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0));
+            fixture.race().setDateTime(Instant.parse("2035-01-01T20:00:00Z"));
             fixture.matchday().setPickDeadline(LocalDateTime.of(2035, 1, 1, 12, 0));
             fixture.matchday().setPicksOpen(true);
             var car1 = cars.save(new Car("Test lifecycle", UUID.randomUUID().toString()));
@@ -72,7 +73,7 @@ class PickLifecycleIT {
             emptyDay = helper.createMatchday(fixture.season(), "Test empty lifecycle target", 4).getId();
             var match = helper.createMatch(day, fixture.homeTeam(), fixture.awayTeam());
             var second = helper.createRace(day, match);
-            second.setDateTime(LocalDateTime.of(2035, 1, 2, 20, 0));
+            second.setDateTime(Instant.parse("2035-01-02T20:00:00Z"));
             otherRace = second.getId();
             var day3 = helper.createMatchday(fixture.season(), "Test unscheduled lifecycle round", 3);
             unscheduled = helper.createRace(day3, helper.createMatch(day3, fixture.homeTeam(), fixture.awayTeam())).getId();
@@ -123,7 +124,7 @@ class PickLifecycleIT {
         var result = save(fixture.race().getId(), change.equals("round") ? emptyDay : fixture.matchday().getId(),
                 change.equals("home") ? thirdTeam : fixture.homeTeam().getId(),
                 change.equals("away") ? thirdTeam : fixture.awayTeam().getId(), null, null, null,
-                LocalDateTime.of(2035, 1, 1, 20, 0));
+                Instant.parse("2035-01-01T20:00:00Z"));
         // then
         assertThat(result.success()).isFalse();
         assertThat(result.message()).contains("pick history");
@@ -158,7 +159,7 @@ class PickLifecycleIT {
     void givenPendingPick_whenChangingSetupThroughNativeEditor_thenSaveSetupAndKeepSubmission() {
         // when
         var result = save(fixture.race().getId(), fixture.matchday().getId(), fixture.homeTeam().getId(), fixture.awayTeam().getId(),
-                payload.trackId(), payload.carId(), payload, LocalDateTime.of(2035, 1, 1, 20, 0));
+                payload.trackId(), payload.carId(), payload, Instant.parse("2035-01-01T20:00:00Z"));
         // then
         assertThat(result.success()).as(result.message()).isTrue();
         tx.executeWithoutResult(status -> assertThat(races.findById(fixture.race().getId()).orElseThrow().getSettings().getWeather())
@@ -170,7 +171,7 @@ class PickLifecycleIT {
     void givenTrackReservedByPendingPick_whenNativeEditorChoosesAnotherCar_thenRejectTrackReuseAndDisableFormChoice() {
         // when
         var result = save(otherRace, nextDay, fixture.homeTeam().getId(), fixture.awayTeam().getId(),
-                trackIds.getFirst(), carIds.get(1), null, LocalDateTime.of(2035, 1, 2, 20, 0));
+                trackIds.getFirst(), carIds.get(1), null, Instant.parse("2035-01-02T20:00:00Z"));
         // then
         assertThat(result.success()).isFalse();
         assertThat(result.message().toLowerCase(Locale.ROOT)).contains("track");
@@ -202,7 +203,7 @@ class PickLifecycleIT {
     void givenScheduledRaceWithoutPick_whenEditingMetadata_thenSaveWithoutPickReview() {
         // when
         var result = save(otherRace, nextDay, fixture.homeTeam().getId(), fixture.awayTeam().getId(), null, null, null,
-                LocalDateTime.of(2035, 1, 2, 21, 0));
+                Instant.parse("2035-01-02T21:00:00Z"));
         // then
         assertThat(result.success()).isTrue();
     }
@@ -213,7 +214,7 @@ class PickLifecycleIT {
         UUID day = tx.execute(status -> races.findById(unscheduled).orElseThrow().getMatchday().getId());
         // when
         var result = save(unscheduled, day, fixture.homeTeam().getId(), fixture.awayTeam().getId(), null, null, null,
-                LocalDateTime.of(2035, 1, 3, 20, 0));
+                Instant.parse("2035-01-03T20:00:00Z"));
         // then
         assertThat(result.success()).isTrue();
         tx.executeWithoutResult(status -> {
@@ -244,7 +245,7 @@ class PickLifecycleIT {
         });
     }
     private AuthorizedPickActor actor(UUID race, UUID team) { return new AuthorizedPickActor(race, fixture.season().getId(), team, "12345"); }
-    private RaceService.SaveResult save(UUID id, UUID day, UUID home, UUID away, UUID track, UUID car, PickPayload pick, LocalDateTime date) {
+    private RaceService.SaveResult save(UUID id, UUID day, UUID home, UUID away, UUID track, UUID car, PickPayload pick, Instant date) {
         var values = pick == null ? RaceSettingsValues.from((RaceSettings) null) : RaceSettingsValues.from(pick);
         return raceService.saveRace(id, day, home, away, track, car, date, values.laps(), values.tyreWear(), values.fuelConsumption(),
                 values.refuelingSpeed(), values.initialFuel(), values.requiredPitStops(), values.timeProgressionMode(), values.timeProgressionMultiplier(),

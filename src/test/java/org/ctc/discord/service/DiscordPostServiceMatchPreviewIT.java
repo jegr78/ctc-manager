@@ -12,9 +12,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.time.Instant;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.LineupGraphicService;
 import org.ctc.admin.service.SettingsGraphicService;
@@ -124,13 +124,13 @@ class DiscordPostServiceMatchPreviewIT {
 		org.ctc.domain.model.Driver driver = helper.createDriver("psn-" + suffix, "Drv " + suffix);
 
 		Race race1 = helper.createRace(md, match);
-		race1.setDateTime(LocalDateTime.of(2026, 6, 1, 20, 30));
+		race1.setDateTime(Instant.parse("2026-06-01T20:30:00Z"));
 		race1.setSettings(helper.completeRaceSettings(race1));
 		raceRepository.save(race1);
 		seedLineup(race1, home, driver);
 
 		Race race2 = helper.createRace(md, match);
-		race2.setDateTime(LocalDateTime.of(2026, 6, 1, 21, 30));
+		race2.setDateTime(Instant.parse("2026-06-01T21:30:00Z"));
 		race2.setSettings(helper.completeRaceSettings(race2));
 		raceRepository.save(race2);
 		seedLineup(race2, home, driver);
@@ -311,7 +311,7 @@ class DiscordPostServiceMatchPreviewIT {
 
 		org.ctc.domain.model.Driver driver = helper.createDriver("psn-" + suffix, "Drv " + suffix);
 		Race race1 = helper.createRace(md, match);
-		race1.setDateTime(LocalDateTime.of(2026, 6, 1, 20, 30));
+		race1.setDateTime(Instant.parse("2026-06-01T20:30:00Z"));
 		race1.setSettings(helper.completeRaceSettings(race1));
 		raceRepository.save(race1);
 		seedLineup(race1, home, driver);

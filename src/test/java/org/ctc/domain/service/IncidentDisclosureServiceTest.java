@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.time.Instant;
 import java.util.*;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
@@ -49,7 +50,7 @@ class IncidentDisclosureServiceTest {
         assertThat(queued.getPresentationVersion()).isEqualTo(1);
         f.home.setShortName("T-CHANGED"); f.away.setShortName("T-OTHER"); f.day.setSortIndex(99); f.season.setName("Test changed season"); f.season.setYear(2028); f.season.setNumber(3);
         var earlier = new Race(); earlier.setId(UUID.randomUUID()); earlier.setMatch(f.match); earlier.setMatchday(f.day);
-        earlier.setDateTime(java.time.LocalDateTime.of(2030, 1, 1, 0, 0)); f.match.getRaces().addFirst(earlier);
+        earlier.setDateTime(Instant.parse("2030-01-01T00:00:00Z")); f.match.getRaces().addFirst(earlier);
         assertThat(String.join("", IncidentThreadProjection.capture(queued).messages())).isEqualTo(body).doesNotContain("T-CHANGED", "T-OTHER");
     }
 

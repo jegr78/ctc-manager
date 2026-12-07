@@ -3,9 +3,9 @@ package org.ctc.e2e;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import java.time.Instant;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -115,7 +115,7 @@ class MatchdayPicksE2ETest extends PlaywrightConfig {
         context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false)); page = context.newPage();
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TPM" + UUID.randomUUID().toString().substring(0, 7));
-            fixture.race().setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0)); fixture.matchday().setPickDeadline(LocalDateTime.of(2035, 1, 1, 12, 0)); fixture.matchday().setPicksOpen(true);
+            fixture.race().setDateTime(Instant.parse("2035-01-01T20:00:00Z")); fixture.matchday().setPickDeadline(java.time.LocalDateTime.of(2035, 1, 1, 12, 0)); fixture.matchday().setPicksOpen(true);
             var car = cars.save(new Car("Test review", "Choice " + UUID.randomUUID())); carIds.add(car.getId());
             var track = tracks.save(new Track("Test review track " + UUID.randomUUID()));
             fixture.season().getCars().add(car); fixture.season().getTracks().add(track);

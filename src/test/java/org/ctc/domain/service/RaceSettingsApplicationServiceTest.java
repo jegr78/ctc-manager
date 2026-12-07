@@ -1,6 +1,6 @@
 package org.ctc.domain.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.CarRepository;
@@ -58,7 +58,7 @@ class RaceSettingsApplicationServiceTest {
         var day = new Matchday();
         var phase = new SeasonPhase(); phase.setSeason(new Season("Test settings application")); day.setPhase(phase);
         var result = new RaceResult();
-        var when = LocalDateTime.of(2026, 12, 1, 20, 0);
+        var when = Instant.parse("2026-12-01T20:00:00Z");
         race.setDateTime(when);
         race.setMatchday(day);
         race.setMatch(match);

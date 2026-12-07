@@ -1,6 +1,6 @@
 package org.ctc.domain.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
@@ -62,7 +62,7 @@ class RaceCarSelectionIT {
         fixture = tx.execute(status -> {
             String suffix = UUID.randomUUID().toString().substring(0, 8);
             var graph = helper.createFullSeasonFixture("TCS" + suffix);
-            graph.race().setDateTime(LocalDateTime.of(2031, 1, 1, 20, 0));
+            graph.race().setDateTime(Instant.parse("2031-01-01T20:00:00Z"));
             graph.matchday().getPhase().setEventDurationMinutes(30);
             var mr = car(suffix, "MR", Drivetrain.MR);
             var rr = car(suffix, "RR", Drivetrain.RR);
@@ -158,7 +158,7 @@ class RaceCarSelectionIT {
         doAnswer(invocation -> {
             writer.executeWithoutResult(status -> configureSelection());
             return "test-concurrent-calendar";
-        }).when(googleCalendar).createEvent(anyString(), any(LocalDateTime.class), eq(30));
+        }).when(googleCalendar).createEvent(anyString(), any(Instant.class), eq(30));
         // when
         org.assertj.core.api.Assertions.assertThatCode(() -> calendar.createOrUpdateCalendarEvent(fixture.race()))
                 .as("calendar persistence succeeds after a concurrent selection").doesNotThrowAnyException();

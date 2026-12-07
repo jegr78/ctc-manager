@@ -3,7 +3,7 @@ package org.ctc.domain.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -109,7 +109,7 @@ class DriverStatsServiceIT {
                 .min(Comparator.comparingInt(PlayoffMatchup::getBracketPosition)).orElseThrow().getId());
         seeding.seedTeam(opening, fixture.homeTeam().getId(), 1);
         seeding.seedTeam(opening, fixture.awayTeam().getId(), 2);
-        UUID playoffRace = playoffService.addRaceToMatchup(opening, null, null, LocalDateTime.of(2035, 1, 1, 20, 0)).getId();
+        UUID playoffRace = playoffService.addRaceToMatchup(opening, null, null, Instant.parse("2035-01-01T20:00:00Z")).getId();
         tx.executeWithoutResult(status -> result(races.findById(playoffRace).orElseThrow(), drivers.findById(driverIds.getFirst()).orElseThrow(), 1, 2, false, 20, false));
         service.clearCaches();
         seasonService.clearCaches();

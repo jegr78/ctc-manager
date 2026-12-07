@@ -119,7 +119,7 @@ class RaceEditPairingIT {
 		assertPairing(alpha, bravo);
 		assertLegs(alpha, bravo, bravo, alpha);
 		transactionTemplate.executeWithoutResult(status ->
-				assertThat(raceRepository.findById(leg2.getId()).orElseThrow().getDateTime()).isEqualTo(NEW_TIME));
+				assertThat(raceRepository.findById(leg2.getId()).orElseThrow().getDateTime()).isEqualTo(NEW_TIME.toInstant(java.time.ZoneOffset.UTC)));
 	}
 
 	@Test

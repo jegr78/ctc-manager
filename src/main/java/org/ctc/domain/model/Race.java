@@ -4,7 +4,7 @@ import static org.springframework.util.StringUtils.hasText;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -32,7 +32,8 @@ public class Race extends BaseEntity {
 	@JoinColumn(name = "match_id")
 	private Match match;
 
-	private LocalDateTime dateTime;
+	@Convert(converter = UtcInstantConverter.class)
+	private Instant dateTime;
 
 	@Column(name = "calendar_event_id")
 	private String calendarEventId;

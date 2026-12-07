@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.*;
 import org.ctc.TestHelper;
@@ -71,7 +72,7 @@ class PickPlayoffLifecycleIT {
         });
         seeding.seedTeam(first, teamIds.get(0), 1);
         seeding.seedTeam(first, teamIds.get(1), 2);
-        race = playoffService.addRaceToMatchup(first, null, null, LocalDateTime.of(2035, 1, 1, 20, 0)).getId();
+        race = playoffService.addRaceToMatchup(first, null, null, Instant.parse("2035-01-01T20:00:00Z")).getId();
         tx.executeWithoutResult(status -> {
             var day = races.findById(race).orElseThrow().getMatchday(); day.setPickDeadline(LocalDateTime.of(2035, 1, 1, 12, 0)); day.setPicksOpen(true);
         });
@@ -141,7 +142,7 @@ class PickPlayoffLifecycleIT {
             var target = new Race();
             target.setMatchday(day);
             target.setPlayoffMatchup(matchup);
-            target.setDateTime(LocalDateTime.of(2035, 1, 2, 20, 0));
+            target.setDateTime(Instant.parse("2035-01-02T20:00:00Z"));
             return races.save(target).getId();
         });
         // when

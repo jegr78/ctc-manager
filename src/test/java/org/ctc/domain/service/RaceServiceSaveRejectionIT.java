@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
@@ -34,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 @Tag("integration")
 class RaceServiceSaveRejectionIT {
 
-	private static final LocalDateTime ORIGINAL_TIME = LocalDateTime.of(2026, 5, 1, 20, 0);
+	private static final Instant ORIGINAL_TIME = Instant.parse("2026-05-01T19:00:00Z");
 
 	@Autowired
 	RaceService raceService;
@@ -178,7 +179,7 @@ class RaceServiceSaveRejectionIT {
 
 		// when
 		var result = assertDoesNotThrow(() -> raceService.saveRace(fixture.race().getId(), fixture.matchday().getId(), otherTeam.getId(),
-				fixture.awayTeam().getId(), null, null, ORIGINAL_TIME.plusDays(3),
+				fixture.awayTeam().getId(), null, null, ORIGINAL_TIME.plus(3, ChronoUnit.DAYS),
 				99, 9, 9, 9, "50%", 3, 9, "rain", "night", "RS", "RH"));
 
 		// then
@@ -190,7 +191,7 @@ class RaceServiceSaveRejectionIT {
 
 	private RaceService.SaveResult saveEdit(UUID raceId, Team home, Car car) {
 		return assertDoesNotThrow(() -> raceService.saveRace(raceId, fixture.matchday().getId(), home.getId(), fixture.awayTeam().getId(),
-				null, car.getId(), ORIGINAL_TIME.plusDays(3),
+				null, car.getId(), ORIGINAL_TIME.plus(3, ChronoUnit.DAYS),
 				99, 9, 9, 9, "50%", 3, 9, "rain", "night", "RS", "RH"));
 	}
 

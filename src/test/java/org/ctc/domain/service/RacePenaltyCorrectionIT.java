@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -195,7 +196,7 @@ class RacePenaltyCorrectionIT extends RacePenaltyFixture {
     }
 
     private RaceService.SaveResult saveRace(UUID day, UUID home, UUID away) {
-        return races.saveRace(raceId, day, home, away, null, null, java.time.LocalDateTime.of(2036, 1, 1, 20, 0),
+        return races.saveRace(raceId, day, home, away, null, null, Instant.parse("2036-01-01T20:00:00Z"),
                 12, null, null, null, null, null, org.ctc.domain.model.TimeProgressionMode.MULTIPLIER, 0, null, null, null, null);
     }
 

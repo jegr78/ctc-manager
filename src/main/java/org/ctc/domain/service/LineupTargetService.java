@@ -1,6 +1,5 @@
 package org.ctc.domain.service;
 
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -127,12 +126,7 @@ public class LineupTargetService {
     public LineupTarget target(Race race, Team team, LineupSubmission submission) {
         var decision = assess(race, team);
         var status = submission == null ? LineupStatus.MISSING : submission.status();
-        java.time.Instant start;
-        try {
-            start = race.getDateTime() == null ? null : race.getDateTime().atZone(LineupWindowPolicy.ZONE).toInstant();
-        } catch (RuntimeException invalid) {
-            start = null;
-        }
+        var start = race.getDateTime();
         return new LineupTarget(race.getId(), team.getId(), label(race, team), status, submission == null ? 0 : submission.getVersion(),
                 decision.editable(), decision.reason(), decision.deadline(), start);
     }
@@ -150,7 +144,7 @@ public class LineupTargetService {
         return String.join(" | ", parts);
     }
 
-    static String start(LocalDateTime start) { return start == null ? "No start time" : START.format(start) + " Berlin"; }
+    static String start(java.time.Instant start) { return start == null ? "No start time" : START.format(start.atZone(LineupWindowPolicy.ZONE)) + " Berlin"; }
 
     public static List<Race> legs(Race race) {
         var rows = race.getPlayoffMatchup() != null ? race.getPlayoffMatchup().getRaces()

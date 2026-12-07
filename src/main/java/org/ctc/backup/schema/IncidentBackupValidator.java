@@ -507,8 +507,8 @@ public final class IncidentBackupValidator {
             if (version != expected || !instant(window, "deadline").equals(cutoff) || !state.equals(closed ? "CLOSED" : "OPEN")
                     || !closed && window.hasNonNull("closedAt")) fail("Incident window state contradicts immutable decisions");
             if (window.hasNonNull("plannedStart")) {
-                LocalDateTime local = local(window, "plannedStartLocal"); var offsets = ZoneId.of("Europe/Berlin").getRules().getValidOffsets(local);
-                if (offsets.size() != 1 || !local.toInstant(offsets.getFirst()).equals(instant(window, "plannedStart"))) fail("Incident planned-start snapshot has an invalid Berlin offset");
+                if (!local(window, "plannedStartLocal").equals(LocalDateTime.ofInstant(instant(window, "plannedStart"), ZoneId.of("Europe/Berlin"))))
+                    fail("Incident planned-start snapshot has an invalid Berlin offset");
             } else if (window.hasNonNull("plannedStartLocal")) {
                 var offsets = ZoneId.of("Europe/Berlin").getRules().getValidOffsets(local(window, "plannedStartLocal"));
                 if (offsets.size() == 1) fail("An unambiguous incident planned start lacks its confirmed instant");

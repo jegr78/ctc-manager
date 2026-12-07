@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.time.Instant;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -129,7 +130,7 @@ class DiscordPostServiceMatchPreviewAutoEditIT {
 		org.ctc.domain.model.Driver driver = helper.createDriver("psn-" + suffix, "Drv " + suffix);
 
 		Race race1 = helper.createRace(md, match);
-		race1.setDateTime(LocalDateTime.of(2026, 6, 1, 20, 30));
+		race1.setDateTime(Instant.parse("2026-06-01T20:30:00Z"));
 		race1.setSettings(helper.completeRaceSettings(race1));
 		raceRepository.save(race1);
 		RaceLineup lu = new RaceLineup();

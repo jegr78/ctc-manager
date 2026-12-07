@@ -1,10 +1,10 @@
 package org.ctc.admin.service;
 
+import java.time.Instant;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -110,11 +110,11 @@ public abstract class AbstractPlayoffRoundGraphicService extends AbstractGraphic
 		return encodeCardBase64(logoUrl);
 	}
 
-	private LocalDateTime getEarliestDateTime(PlayoffMatchup matchup) {
+	private Instant getEarliestDateTime(PlayoffMatchup matchup) {
 		return matchup.getRaces().stream()
 				.map(Race::getDateTime)
 				.filter(Objects::nonNull)
-				.min(LocalDateTime::compareTo)
+				.min(Instant::compareTo)
 				.orElse(null);
 	}
 
@@ -123,9 +123,7 @@ public abstract class AbstractPlayoffRoundGraphicService extends AbstractGraphic
 		if (earliest == null) {
 			return null;
 		}
-		var sourceTime = earliest.atZone(ZoneId.systemDefault());
-		var londonTime = sourceTime.withZoneSameInstant(LONDON_ZONE);
-		return londonTime.format(SCHEDULE_FORMAT);
+		return earliest.atZone(LONDON_ZONE).format(SCHEDULE_FORMAT);
 	}
 
 	protected String renderTemplate(Context ctx) throws IOException {

@@ -1,6 +1,6 @@
 package org.ctc.domain.model;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -16,7 +16,7 @@ public final class TieBreakRule {
     public record Decision(Side side, Race race) { }
 
     public static final Comparator<Race> LEG_ORDER = Comparator
-            .comparing(Race::getDateTime, Comparator.nullsLast(Comparator.<LocalDateTime>naturalOrder()))
+            .comparing(Race::getDateTime, Comparator.nullsLast(Comparator.<Instant>naturalOrder()))
             .thenComparing(Race::getId, Comparator.nullsLast(Comparator.<UUID>naturalOrder()));
 
     public static Optional<Decision> decide(List<Race> legs, Predicate<RaceResult> scoresForHome) {

@@ -46,7 +46,7 @@ class RaceRestorerTest {
                   "car": "66666666-6666-6666-6666-666666666666",
                   "homeTeamOverride": "77777777-7777-7777-7777-777777777777",
                   "awayTeamOverride": "88888888-8888-8888-8888-888888888888",
-                  "dateTime": "2025-04-15T20:00:00",
+                  "dateTime": "2025-04-15T19:00:00Z",
                   "calendarEventId": "gcal-event-abc",
                   "createdAt": "2025-01-15T10:00:00",
                   "updatedAt": "2025-01-16T11:30:00"
@@ -81,7 +81,7 @@ class RaceRestorerTest {
         verify(ps).setObject(6, UUID.fromString("66666666-6666-6666-6666-666666666666"));
         verify(ps).setObject(7, UUID.fromString("77777777-7777-7777-7777-777777777777"));
         verify(ps).setObject(8, UUID.fromString("88888888-8888-8888-8888-888888888888"));
-        verify(ps).setTimestamp(9, Timestamp.valueOf("2025-04-15 20:00:00"));
+        verify(ps).setTimestamp(9, Timestamp.valueOf("2025-04-15 19:00:00"));
         verify(ps).setString(10, "gcal-event-abc");
         verify(ps).setTimestamp(11, Timestamp.valueOf("2025-01-15 10:00:00"));
         verify(ps).setTimestamp(12, Timestamp.valueOf("2025-01-16 11:30:00"));

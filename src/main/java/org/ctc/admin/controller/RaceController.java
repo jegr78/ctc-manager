@@ -239,7 +239,7 @@ public class RaceController {
         if (binding.hasErrors()) return rejectedForm(form, binding, "Check the highlighted fields.", redirectAttributes);
         try {
             var result = raceService.saveRace(form.getId(), form.getMatchdayId(), form.getHomeTeamId(), form.getAwayTeamId(),
-                    form.getTrackId(), form.getCarId(), form.getDateTime(), form.getNumberOfLaps(), form.getTyreWearMultiplier(),
+                    form.getTrackId(), form.getCarId(), form.startInstant(), form.getNumberOfLaps(), form.getTyreWearMultiplier(),
                     form.getFuelConsumptionMultiplier(), form.getRefuelingSpeed(), form.getInitialFuel(), form.getNumberOfRequiredPitStops(),
                     form.getTimeProgressionMode(), form.getTimeProgressionMultiplier(), form.getWeather(),
                     form.getTimeOfDay(), form.getAvailableTyres(), form.getMandatoryTyres(), form.getCarPoolEntryId(),
@@ -452,7 +452,7 @@ public class RaceController {
 		form.setTrackId(data.trackId());
 		form.setCarId(data.carId());
         form.setCarPoolEntryId(data.carPoolEntryId());
-		form.setDateTime(data.dateTime());
+		form.startInstant(data.dateTime());
 		form.setNumberOfLaps(data.numberOfLaps());
 		form.setTyreWearMultiplier(data.tyreWearMultiplier());
 		form.setFuelConsumptionMultiplier(data.fuelConsumptionMultiplier());

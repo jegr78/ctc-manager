@@ -2,7 +2,6 @@ package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -63,7 +62,7 @@ public abstract class IncidentIntegrationFixture {
         clock.set(NOW);
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TIC" + UUID.randomUUID().toString().substring(0, 7));
-            fixture.race().setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0));
+            fixture.race().setDateTime(Instant.parse("2035-01-01T19:00:00Z"));
             fixture.match().setDiscordChannelId(CHANNEL);
             var config = configs.findFirstByOrderByIdAsc(); createdConfig = config == null;
             if (config == null) config = new DiscordGlobalConfig();

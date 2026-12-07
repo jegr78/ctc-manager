@@ -199,13 +199,13 @@
             <fieldset id="race-schedule"><legend>Schedule</legend>
             <div class="form-group">
                 <label for="dateTime">Date &amp; Time</label>
-                <input th:if="${!#fields.hasErrors('dateTime')}" type="datetime-local" id="dateTime" name="dateTime" class="london-time-input"
-                       th:data-london-time="${raceForm.dateTime != null ? raceForm.dateTime.toString().substring(0, 16) : ''}"
+                <input th:if="${!#fields.hasErrors('dateTime')}" type="datetime-local" id="dateTime" name="dateTime" class="utc-time-input"
+                       th:data-utc-time="${raceForm.startInstant()}"
                        th:value="${raceForm.dateTime != null ? raceForm.dateTime.toString().substring(0, 16) : ''}">
                 <input th:if="${#fields.hasErrors('dateTime')}" type="text" id="dateTime" th:field="*{dateTime}"
-                       class="london-time-input input-error" aria-invalid="true" aria-describedby="dateTime-error">
+                       class="utc-time-input input-error" aria-invalid="true" aria-describedby="dateTime-error">
                 <p id="dateTime-error" class="field-error" th:if="${#fields.hasErrors('dateTime')}" th:errors="*{dateTime}"></p>
-                <small class="text-dim">Stored as London time, displayed in your local timezone</small>
+                <small class="text-dim">Stored in UTC and shown in your browser's time zone; without JavaScript enter UTC</small>
             </div>
             </fieldset>
             <div class="entity-editor-actions"><span class="text-dim">Race setup</span><div class="actions">

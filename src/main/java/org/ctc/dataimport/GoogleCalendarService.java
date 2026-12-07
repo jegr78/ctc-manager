@@ -12,12 +12,12 @@ import com.google.api.services.calendar.model.EventDateTime;
 import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.GoogleCredentials;
 import jakarta.annotation.PostConstruct;
+import java.time.Instant;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -67,7 +67,7 @@ public class GoogleCalendarService {
 				&& hasText(calendarId);
 	}
 
-	public String createEvent(String title, LocalDateTime startTime, int durationMinutes) throws GoogleApiException {
+	public String createEvent(String title, Instant startTime, int durationMinutes) throws GoogleApiException {
 		var client = getCalendarClient();
 		var event = buildEvent(title, startTime, durationMinutes);
 
@@ -80,7 +80,7 @@ public class GoogleCalendarService {
 		}
 	}
 
-	public void updateEvent(String eventId, String title, LocalDateTime startTime, int durationMinutes) throws GoogleApiException {
+	public void updateEvent(String eventId, String title, Instant startTime, int durationMinutes) throws GoogleApiException {
 		var client = getCalendarClient();
 		var event = buildEvent(title, startTime, durationMinutes);
 
@@ -92,9 +92,8 @@ public class GoogleCalendarService {
 		}
 	}
 
-	private Event buildEvent(String title, LocalDateTime startTime, int durationMinutes) {
-		var zoneId = ZoneId.of(TIME_ZONE);
-		var startZoned = startTime.atZone(zoneId);
+	private Event buildEvent(String title, Instant startTime, int durationMinutes) {
+		var startZoned = startTime.atZone(ZoneId.of(TIME_ZONE));
 		var endZoned = startZoned.plusMinutes(durationMinutes);
 
 		var event = new Event();

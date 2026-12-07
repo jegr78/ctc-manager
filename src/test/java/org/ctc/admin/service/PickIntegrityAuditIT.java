@@ -1,6 +1,7 @@
 package org.ctc.admin.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.temporal.ChronoUnit;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -40,7 +41,7 @@ class PickIntegrityAuditIT {
     void setUp() {
         // given
         fixture = helper.createFullSeasonFixture("TPA" + UUID.randomUUID().toString().substring(0, 7));
-        fixture.race().setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0));
+        fixture.race().setDateTime(Instant.parse("2035-01-01T20:00:00Z"));
         fixture.matchday().setPickDeadline(LocalDateTime.of(2035, 1, 1, 12, 0));
             fixture.matchday().setPicksOpen(true);
         var car = cars.save(new Car("Test pick audit", UUID.randomUUID().toString()));
@@ -96,7 +97,7 @@ class PickIntegrityAuditIT {
         var other = new Race();
         other.setMatchday(fixture.matchday());
         other.setMatch(fixture.match());
-        other.setDateTime(fixture.race().getDateTime().plusHours(1));
+        other.setDateTime(fixture.race().getDateTime().plus(1, ChronoUnit.HOURS));
         other = races.save(other);
         persistHistory(other);
         em.flush();

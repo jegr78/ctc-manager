@@ -5,8 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +86,7 @@ class IncidentWorkflowAcceptanceIT extends IncidentIntakeIntegrationFixture {
         }));
     }
 
-    @Override LocalDateTime plannedRaceStart() { return LocalDateTime.ofInstant(NOW.minusSeconds(3600), ZoneId.of("Europe/Berlin")); }
+    @Override Instant plannedRaceStart() { return NOW.minusSeconds(3600); }
     @Override Instant openingDeadline() { return windows.previewDeadline(contextId).defaultDeadline(); }
 
     @ParameterizedTest
@@ -209,7 +207,7 @@ class IncidentWorkflowAcceptanceIT extends IncidentIntakeIntegrationFixture {
         tx.executeWithoutResult(status -> {
             var window = windowRows.findById(windowId).orElseThrow();
             assertThat(window.getPlannedStart()).isEqualTo(NOW.minusSeconds(3600));
-            assertThat(window.getPlannedStartLocal()).isEqualTo(plannedRaceStart());
+            assertThat(window.getPlannedStartLocal()).isEqualTo(java.time.LocalDateTime.ofInstant(plannedRaceStart(), java.time.ZoneId.of("Europe/Berlin")));
             assertThat(window.getDeadline()).isEqualTo(deadline); assertThat(window.isDeliveryPaused()).isTrue();
             var report = reportRows.findById(active).orElseThrow();
             assertThat(report.getAuthorId()).isEqualTo(USER); assertThat(report.getFrozenRevisionNumber()).isEqualTo(2);

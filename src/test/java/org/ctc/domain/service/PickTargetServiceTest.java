@@ -1,6 +1,8 @@
 package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.temporal.ChronoUnit;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -61,7 +63,7 @@ class PickTargetServiceTest {
         race.setId(UUID.randomUUID());
         race.setMatchday(day);
         race.setMatch(match);
-        race.setDateTime(LocalDateTime.of(2026, 11, 10, 20, 0));
+        race.setDateTime(Instant.parse("2026-11-10T20:00:00Z"));
         actor = new AuthorizedPickActor(race.getId(), season.getId(), home.getId(), "12345");
         when(seasons.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(races.findById(race.getId())).thenReturn(Optional.of(race));
@@ -162,7 +164,7 @@ class PickTargetServiceTest {
         foreign.setMatch(race.getMatch());
         foreign.setHomeTeamOverride(away);
         foreign.setAwayTeamOverride(home);
-        foreign.setDateTime(race.getDateTime().plusHours(1));
+        foreign.setDateTime(race.getDateTime().plus(1, ChronoUnit.HOURS));
         when(seasons.findById(season.getId())).thenReturn(Optional.of(season));
         when(races.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(foreign, race));
         // when
@@ -284,7 +286,7 @@ class PickTargetServiceTest {
         var outbound = new Race(); outbound.setId(UUID.randomUUID()); outbound.setMatchday(day); outbound.setMatch(match);
         outbound.setDateTime(race.getDateTime());
         var returning = new Race(); returning.setId(UUID.randomUUID()); returning.setMatchday(day); returning.setMatch(match);
-        returning.setDateTime(race.getDateTime().plusDays(1)); returning.setHomeTeamOverride(home); returning.setAwayTeamOverride(away);
+        returning.setDateTime(race.getDateTime().plus(1, ChronoUnit.DAYS)); returning.setHomeTeamOverride(home); returning.setAwayTeamOverride(away);
         var both = new ChannelPickActor("123", "456", "12345", Set.of(new ChannelPickActor.Binding(season.getId(), home.getId()),
                 new ChannelPickActor.Binding(second.getId(), home.getId())));
         when(access.authorizeChannel("123", "456", "12345")).thenReturn(both);

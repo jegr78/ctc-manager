@@ -1,8 +1,8 @@
 package org.ctc.admin.service;
 
+import java.time.Instant;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.*;
@@ -74,7 +74,7 @@ class MatchdayScheduleGraphicServiceTest {
 		match1.setId(UUID.randomUUID());
 		var race1 = new Race();
 		race1.setId(UUID.randomUUID());
-		race1.setDateTime(LocalDateTime.of(2026, 3, 20, 19, 30));
+		race1.setDateTime(Instant.parse("2026-03-20T19:30:00Z"));
 		match1.getRaces().add(race1);
 
 		// Match 2: no dateTime
@@ -86,7 +86,7 @@ class MatchdayScheduleGraphicServiceTest {
 		match3.setId(UUID.randomUUID());
 		var race3 = new Race();
 		race3.setId(UUID.randomUUID());
-		race3.setDateTime(LocalDateTime.of(2026, 3, 18, 19, 0));
+		race3.setDateTime(Instant.parse("2026-03-18T19:00:00Z"));
 		match3.getRaces().add(race3);
 
 		matchday.getMatches().addAll(List.of(match1, match2, match3));

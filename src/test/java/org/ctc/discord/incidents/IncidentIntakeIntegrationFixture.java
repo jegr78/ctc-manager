@@ -2,7 +2,6 @@ package org.ctc.discord.incidents;
 
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import org.ctc.TestHelper;
@@ -89,7 +88,7 @@ abstract class IncidentIntakeIntegrationFixture {
         dispatcher.start();
     }
 
-    LocalDateTime plannedRaceStart() { return LocalDateTime.of(2035, 1, 1, 20, 0); }
+    Instant plannedRaceStart() { return Instant.parse("2035-01-01T19:00:00Z"); }
     Instant openingDeadline() { return NOW.plusSeconds(60); }
 
     @AfterEach

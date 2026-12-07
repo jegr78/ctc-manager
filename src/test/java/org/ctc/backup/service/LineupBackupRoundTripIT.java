@@ -12,7 +12,6 @@ import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.zip.*;
 import org.ctc.TestHelper;
@@ -70,7 +69,7 @@ class LineupBackupRoundTripIT {
         Files.createDirectories(ROOT.resolve("uploads"));
         tx.executeWithoutResult(status -> {
             fixture = helper.createFullSeasonFixture("TLB" + UUID.randomUUID().toString().substring(0, 6));
-            fixture.race().setDateTime(LocalDateTime.of(2035, 3, 1, 20, 0));
+            fixture.race().setDateTime(Instant.parse("2035-03-01T19:00:00Z"));
             fixture.season().setLineupSize(4);
             for (int i = 0; i < 4; i++) {
                 var driver = helper.createDriver("TLB_D" + i + fixture.homeTeam().getShortName(), "TLB driver " + i);
@@ -129,7 +128,7 @@ class LineupBackupRoundTripIT {
         // given
         var files = unzip(export());
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 22);
+        manifest.put("schema_version", 22); LegacyRaceStarts.asLondonWallTime(files);
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         var seasonFile = files.keySet().stream().filter(name -> name.endsWith("seasons.json")).findFirst().orElseThrow();
         var seasonRows = JSON.readTree(files.get(seasonFile));

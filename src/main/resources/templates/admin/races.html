@@ -48,8 +48,8 @@
                            th:text="${race.matchday.label}"></a>
                     </td>
                     <td class="text-dim text-sm text-nowrap"
-                        th:data-london-time="${race.dateTime != null ? race.dateTime.toString().substring(0, 16) : ''}"
-                        th:text="${race.dateTime != null ? #temporals.format(race.dateTime, 'dd.MM.yyyy HH:mm') : '-'}"></td>
+                        th:data-utc-time="${race.dateTime}"
+                        th:text="${race.dateTime != null ? #temporals.format(race.dateTime, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC' : '-'}"></td>
                     <td>
                         <a th:href="@{/admin/races/{id}(id=${race.id})}" class="detail-link">
                             <strong th:text="${race.homeTeam?.shortName ?: '-'}"></strong>

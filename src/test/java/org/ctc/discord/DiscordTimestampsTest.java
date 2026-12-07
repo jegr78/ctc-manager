@@ -9,23 +9,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 
-/**
- * Unit tests for DiscordTimestamps. RED phase: fails to compile until Task 8
- * lands DiscordTimestamps at org.ctc.discord.DiscordTimestamps.
- *
- * Format contract (Discord docs):
- *   F = Long date+time (Tuesday, 21 May 2026 14:30)
- *   f = Short date+time
- *   D = Long date
- *   d = Short date
- *   t = Short time
- *   R = Relative
- *
- * Epoch derivation: dt.atZone(zone).toEpochSecond().
- *   2026-05-21T14:30:00 in Europe/Berlin (UTC+2 in May DST)
- *     → 12:30:00 UTC → epoch 1747830600.
- *   Same LocalDateTime in UTC → 14:30:00 UTC → epoch 1747837800 (differs by 7200s).
- */
 class DiscordTimestampsTest {
 
 	private static final LocalDateTime DT = LocalDateTime.of(2026, 5, 21, 14, 30, 0);
@@ -90,5 +73,15 @@ class DiscordTimestampsTest {
 		assertThat(berlinOut).isEqualTo("<t:" + EPOCH_BERLIN + ":F>");
 		assertThat(utcOut).isEqualTo("<t:" + EPOCH_UTC + ":F>");
 		assertThat(EPOCH_UTC - EPOCH_BERLIN).isEqualTo(7200L);
+	}
+
+	@Test
+	void givenAnInstant_whenLongDateTimeOrRelative_thenUseItsEpochWhateverTheConfiguredZone() {
+		// given
+		DiscordTimestamps ts = new DiscordTimestamps(CLOCK, "Europe/Berlin");
+		Instant start = Instant.parse("2026-05-21T12:30:00Z");
+		// when / then
+		assertThat(ts.longDateTime(start)).isEqualTo("<t:1779366600:F>");
+		assertThat(ts.relative(start)).isEqualTo("<t:1779366600:R>");
 	}
 }

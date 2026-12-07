@@ -1,6 +1,6 @@
 package org.ctc.discord.incidents;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -212,7 +212,7 @@ class IncidentInteractionIT extends IncidentIntakeIntegrationFixture {
             matchup.setTeam1(teams.findById(fixture.homeTeam().getId()).orElseThrow()); matchup.setTeam2(teams.findById(fixture.awayTeam().getId()).orElseThrow());
             playoff.getPhase().setRaceScoring(fixture.matchday().getPhase().getRaceScoring());
             var day = new Matchday(playoff.getPhase(), "Test standalone playoff day", 1); em.persist(day);
-            var race = new Race(); race.setMatchday(day); race.setPlayoffMatchup(matchup); race.setDateTime(LocalDateTime.of(2035, 1, 1, 20, 0)); em.persist(race); em.flush(); lineup(race);
+            var race = new Race(); race.setMatchday(day); race.setPlayoffMatchup(matchup); race.setDateTime(Instant.parse("2035-01-01T19:00:00Z")); em.persist(race); em.flush(); lineup(race);
             return List.of(matchup.getId(), race.getId());
         });
         String playoffChannel = "200000000000000099"; UUID context = contexts.bind(IncidentMatchRef.playoff(target.getFirst()), GUILD, playoffChannel, manager);
@@ -238,7 +238,7 @@ class IncidentInteractionIT extends IncidentIntakeIntegrationFixture {
             seasons.findById(fixture.season().getId()).orElseThrow().setName("Test " + "long season ".repeat(16));
             var match = matches.findById(fixture.match().getId()).orElseThrow();
             var second = new Race(); second.setMatch(match); second.setMatchday(em.find(Matchday.class, fixture.matchday().getId()));
-            second.setDateTime(LocalDateTime.of(2035, 1, 1, 21, 0)); em.persist(second);
+            second.setDateTime(Instant.parse("2035-01-01T20:00:00Z")); em.persist(second);
         });
         var client = flow().command().click("New report"); var options = client.message().selection().options();
         assertThat(options).hasSize(2); assertThat(options.getFirst().label()).contains("Leg 1"); assertThat(options.getLast().label()).contains("Leg 2");

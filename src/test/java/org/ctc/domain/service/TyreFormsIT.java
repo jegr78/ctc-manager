@@ -160,7 +160,7 @@ class TyreFormsIT extends TyrePersistenceIT {
                 .param("numberOfRequiredPitStops", payload.requiredPitStops().toString()).param("timeProgressionMode", payload.timeProgressionMode().name())
                 .param("timeProgressionMultiplier", payload.timeProgressionMultiplier() == null ? "" : payload.timeProgressionMultiplier().toString())
                 .param("weather", payload.weather()).param("timeOfDay", payload.timeOfDay()).param("availableTyres", available)
-                .param("mandatoryTyres", mandatory).param("dateTime", fixture.race().getDateTime().toString());
+                .param("mandatoryTyres", mandatory).param("dateTime", java.time.LocalDateTime.ofInstant(fixture.race().getDateTime(), java.time.ZoneOffset.UTC).toString());
     }
 
     private String editor() throws Exception {

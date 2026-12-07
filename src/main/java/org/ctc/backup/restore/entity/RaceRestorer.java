@@ -5,7 +5,9 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +41,7 @@ public class RaceRestorer implements EntityRestorer {
             setNullableUuid(ps, 6, row, "car");
             setNullableUuid(ps, 7, row, "homeTeamOverride");
             setNullableUuid(ps, 8, row, "awayTeamOverride");
-            setNullableTimestamp(ps, 9, row, "dateTime");
+            setNullableInstant(ps, 9, row, "dateTime");
             setNullableString(ps, 10, row, "calendarEventId");
             ps.setTimestamp(11, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
             ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
@@ -58,13 +60,13 @@ public class RaceRestorer implements EntityRestorer {
         }
     }
 
-    private static void setNullableTimestamp(PreparedStatement ps, int idx, JsonNode row, String field)
+    private static void setNullableInstant(PreparedStatement ps, int idx, JsonNode row, String field)
             throws SQLException {
         JsonNode n = row.get(field);
         if (n == null || n.isNull()) {
             ps.setNull(idx, Types.TIMESTAMP);
         } else {
-            ps.setTimestamp(idx, Timestamp.valueOf(LocalDateTime.parse(n.asText())));
+            ps.setTimestamp(idx, Timestamp.valueOf(LocalDateTime.ofInstant(Instant.parse(n.asText()), ZoneOffset.UTC)));
         }
     }
 
