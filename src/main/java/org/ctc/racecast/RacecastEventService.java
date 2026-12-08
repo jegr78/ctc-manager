@@ -1,5 +1,7 @@
 package org.ctc.racecast;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,6 +14,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
+import org.ctc.domain.service.FileStorageService;
 import org.ctc.racecast.api.EventInfo;
 import org.ctc.racecast.api.Widget;
 import org.springframework.stereotype.Service;
@@ -27,6 +30,7 @@ public class RacecastEventService {
 
     private final MatchRepository matches;
     private final PlayoffMatchupRepository matchups;
+    private final FileStorageService storage;
 
     /** A broadcastable pairing: its legs in tie-break leg order, never empty. */
     public record Side(UUID id, String shortName) { }
@@ -41,11 +45,29 @@ public class RacecastEventService {
     public Optional<EventInfo> event(String ref) {
         return pairing(ref).map(pairing -> new EventInfo(1, pairing.title(),
                 IntStream.range(0, pairing.legs().size())
-                        .mapToObj(index -> new EventInfo.EventRace(pairing.legs().get(index).getId().toString(),
-                                legTitle(index, pairing.legs().get(index))))
+                        .mapToObj(index -> eventRace(index, pairing.legs().get(index)))
                         .toList(),
                 List.of(new Widget(RacecastLiveService.LIVE_SCORE, RacecastLiveService.LIVE_SCORE_TITLE, "score",
                         RacecastLiveService.sample(pairing)))));
+    }
+
+    /** The generated HUD overlay graphic of a race, when there is one. */
+    public Optional<Path> overlay(UUID raceId) {
+        var file = storage.resolve(overlayUpload(raceId));
+        return Files.isRegularFile(file) ? Optional.of(file) : Optional.empty();
+    }
+
+    public static String overlayUrl(UUID raceId) {
+        return "/racecast/v1/overlay/" + raceId + ".png";
+    }
+
+    private static String overlayUpload(UUID raceId) {
+        return "/uploads/races/" + raceId + "/overlay.png";
+    }
+
+    private EventInfo.EventRace eventRace(int index, Race leg) {
+        var race = new EventInfo.EventRace(leg.getId().toString(), legTitle(index, leg));
+        return overlay(leg.getId()).isPresent() ? race.withOverlayUrl(overlayUrl(leg.getId())) : race;
     }
 
     @Transactional(readOnly = true)

@@ -40,7 +40,7 @@ function renderChannels(state) {
     for (const channel of state.channels) (byParent[channel.parent_id || ""] ||= []).push(channel);
     const entry = channel => {
         const item = el("li", {class: [10, 11, 12].includes(channel.type) ? "thread" : ""});
-        const button = el("button", {type: "button", "data-testid": "channel-" + channel.name},
+        const button = el("button", {type: "button", "data-testid": "channel-" + channel.name, "data-channel-id": channel.id},
             (channel.type === 15 ? "🗂 " : "# ") + channel.name);
         if (channel.id === current) button.setAttribute("aria-current", "true");
         button.addEventListener("click", () => { current = channel.id; refresh(true); });

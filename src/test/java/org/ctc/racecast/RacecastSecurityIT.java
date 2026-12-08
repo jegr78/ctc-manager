@@ -87,6 +87,27 @@ class RacecastSecurityIT {
     }
 
     @Test
+    void givenNoBearer_whenFetchingAnOverlay_thenUnauthorizedJsonInsteadOfThePng() throws Exception {
+        // when / then
+        mvc.perform(get("/racecast/v1/overlay/{race}.png", java.util.UUID.randomUUID()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"));
+    }
+
+    @Test
+    void givenIssuedKey_whenFetchingTheOverlayOfARaceWithoutOne_thenNotFoundAsVersionedJson() throws Exception {
+        // given
+        var key = keys.issue("Test-Profile Missing Overlay").key();
+
+        // when / then
+        mvc.perform(get("/racecast/v1/overlay/{race}.png", java.util.UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + key))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.v").value(1));
+    }
+
+    @Test
     void givenIssuedKey_whenCallingEvent_thenAnswerFromTheService() throws Exception {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcSecure");

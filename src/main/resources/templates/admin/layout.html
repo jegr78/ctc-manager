@@ -6,6 +6,7 @@
     <link rel="icon" type="image/svg+xml" th:href="@{/admin/img/favicon.svg}">
     <link rel="apple-touch-icon" sizes="180x180" th:href="@{/admin/img/apple-touch-icon.png}">
     <title th:text="'CTC Admin - ' + ${title}">CTC Admin</title>
+    <link rel="preload" th:href="@{/admin/fonts/ConthraxSb.woff2}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" th:href="@{/admin/css/admin.css}">
     <th:block th:if="${_csrf != null}">
         <meta name="_csrf" th:content="${_csrf.token}">

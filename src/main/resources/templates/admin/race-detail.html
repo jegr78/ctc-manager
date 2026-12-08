@@ -192,7 +192,7 @@
 
         <!-- Overlay Button -->
         <form th:if="${canGenerateOverlay}" th:action="@{/admin/races/{id}/generate-overlay(id=${race.id})}" method="post">
-            <button type="submit" class="btn btn-secondary">Generate Overlay Graphic</button>
+            <button type="submit" class="btn btn-secondary" data-testid="generate-overlay">Generate Overlay Graphic</button>
         </form>
         <span th:if="${!canGenerateOverlay && !overlayExists}" class="btn-with-hint">
             <button class="btn btn-secondary" disabled>Generate Overlay Graphic</button>
