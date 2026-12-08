@@ -4,6 +4,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.racecast.RacecastEventService;
 import org.ctc.racecast.RacecastGraphicFiles;
+import org.ctc.racecast.RacecastGraphics;
+import org.ctc.racecast.RacecastGraphicsService;
 import org.ctc.racecast.RacecastLiveService;
 import org.ctc.racecast.RacecastResultService;
 import org.ctc.racecast.UnknownReferenceException;
@@ -35,6 +37,7 @@ public class RacecastController {
     private final RacecastLiveService live;
     private final RacecastResultService results;
     private final RacecastGraphicFiles graphics;
+    private final RacecastGraphicsService broadcastGraphics;
 
     @GetMapping("/event")
     public EventInfo event(@RequestParam String ref) {
@@ -42,7 +45,18 @@ public class RacecastController {
         var base = ServletUriComponentsBuilder.fromCurrentContextPath().toUriString();
         return event.withRaces(event.races().stream()
                 .map(race -> race.overlayUrl() == null ? race : race.withOverlayUrl(base + race.overlayUrl()))
+                .map(race -> race.withGraphics(race.graphics().stream()
+                        .map(graphic -> new EventInfo.EventGraphic(graphic.name(), base + graphic.url()))
+                        .toList()))
                 .toList());
+    }
+
+    @GetMapping(value = "/graphics/{raceId}/{slug}.png", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<Resource> graphic(@PathVariable UUID raceId, @PathVariable String slug) {
+        var file = RacecastGraphics.bySlug(slug)
+                .flatMap(graphic -> broadcastGraphics.file(raceId, graphic))
+                .orElseThrow(UnknownReferenceException::new);
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(new FileSystemResource(file));
     }
 
     @GetMapping(value = "/overlay/{raceId}.png", produces = MediaType.IMAGE_PNG_VALUE)
