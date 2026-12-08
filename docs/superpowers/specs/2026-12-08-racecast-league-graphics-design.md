@@ -57,10 +57,10 @@ The contract and the CTC docs list these names. A league enters them as aliases.
 | `Lineups` | race | `LineupGraphicService` | `uploads/races/<race>/lineup.png` (exists) |
 | `Race Info` | race | `SettingsGraphicService` | `uploads/races/<race>/settings.png` (exists) |
 | `Lobby Settings` | race | `LobbySettingsGraphicService` | `uploads/races/<race>/lobby-settings.png` (exists) |
-| `Matchups` | matchday or playoff round | `MatchdayPairingsGraphicService`, `PlayoffRoundOverviewGraphicService` | new |
+| `Matchups` | matchday or playoff round | `MatchdayPairingsGraphicService` (regular), `PlayoffRoundOverviewGraphicService` (playoff) | new |
 | `Schedule` | matchday or playoff round | `MatchdayScheduleGraphicService`, `PlayoffRoundScheduleGraphicService` | new |
-| `Power Rankings` | matchday | `PowerRankingsGraphicService` | new |
-| `Standings` | phase group | `StandingsGraphicService` | new |
+| `Power Rankings` | season | `PowerRankingsGraphicService` | new |
+| `Standings` | season | `StandingsGraphicService`, final standings of the regular season | new; combined graphic for group phases is new |
 | `Race Results` | race, after the race | `ProvisionalScoresGraphicService` via `graphic_url` | exists |
 
 Matching is case-insensitive and ignores surrounding spaces.
@@ -73,13 +73,16 @@ Matchups, schedule, power rankings and standings are rendered as bytes for a dow
 Discord post. Each generation also writes the file, replacing the previous one, with the existing
 store-then-swap pattern (`FileStorageService`, delete the old file after commit):
 
-- Matchups and schedule per matchday or playoff round.
-- Power rankings per matchday. The admin regenerates them after every matchday. A match gets the
-  newest file of its matchday or of the latest earlier matchday in the same season.
-- Standings per phase group. A match gets the file of its own group; a phase without groups has
-  one file.
-
-The editor's order for power rankings stays transient. Only the image is stored.
+- Matchups and schedule per matchday or playoff round. The matchday overview download renders the
+  same content as the pairings and is not delivered separately.
+- Power rankings per season: the image the admin generated last, in the editor or with the
+  matchday Discord post. They span all phases, so every match of the season gets it, playoff and
+  placement matches included. The editor's order stays transient; only the image is stored.
+- Standings per season: the final standings of the regular season. A regular phase without
+  groups uses today's graphic. A phase with groups needs a new combined graphic over all groups,
+  ordered like the website's combined GROUPS view (`calculateStandings(phase, null)`), with a
+  template that fits every team of the phase on one image. Every match of the season gets this
+  one image.
 
 Where the files live and how a matchday or round finds them is the builder's call, following the
 `uploads/races/<id>/` layout. Backups do not carry these files, like other generated graphics,
@@ -97,9 +100,9 @@ and a restored system shows the graphics again once the admin regenerates them.
 
 ## racecast
 
-### Event load
+### Event load and leg choice
 
-`league_event_load_data` generalises the overlay handling:
+`league_event_load_data` generalises the overlay handling for the event's first leg:
 
 1. Read the Sheet's rows (names, aliases) from the profile's asset metadata.
 2. For each delivered graphic, find the row whose alias, or name without an alias, equals it.
@@ -107,6 +110,20 @@ and a restored system shows the graphics again once the admin regenerates them.
    and replace `graphics/<row name>.png` atomically, then let OBS read the source again.
 4. A graphic that matches no row is reported, not installed. A row CTC does not fill keeps its
    Sheet graphic.
+
+CTC names reach the screen through the existing OBS image sources: a league aliases an existing
+row, as "Starting Grid" with the alias "Lineups". No OBS source is added. `Overlay` keeps its
+fixed target `Overlay.png`, also when the Sheet has no Overlay row, so today's behaviour stays.
+A Sheet download leaves a slot alone while CTC fills it for the loaded event; otherwise it would
+replace the CTC graphic with the placeholder or a stale Drive file.
+
+Race-scoped graphics (Overlay, Lineups, Race Info, Lobby Settings) differ per leg because the
+home side swaps. For an event with several legs the Control Center offers an explicit choice of
+the leg whose graphics are on air and shows which leg that is. Choosing a leg installs that leg's
+race-scoped graphics the same way. Nothing switches them automatically: a lobby restart must not
+move the broadcast to the next leg. The relay's own move of `current` after a finished race,
+which drives result sending, is out of scope here; it carries the same restart risk and is noted
+for a separate look.
 
 The load result names every installed graphic and every warning. The mark file introduced for
 the overlay becomes one mark per slot, so loading another event warns about each slot still
