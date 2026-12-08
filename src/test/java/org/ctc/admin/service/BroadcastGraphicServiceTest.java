@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
@@ -174,6 +175,40 @@ class BroadcastGraphicServiceTest {
         // then
         assertThat(pngs).containsExactly(PNG);
         assertThat(store.standings(season.getId())).as("only the regular season's standings are broadcast").isEmpty();
+    }
+
+    @Test
+    void givenTheBroadcastCopyCannotBeStored_whenRendering_thenThePngIsStillReturned() throws Exception {
+        // given
+        var failingStore = mock(BroadcastGraphicStore.class);
+        var matchday = matchday();
+        when(pairings.generatePairings(matchday)).thenReturn(PNG);
+        org.mockito.Mockito.doThrow(new UncheckedIOException(new IOException("disk full")))
+                .when(failingStore).storeMatchday(matchday.getId(), Kind.MATCHUPS, PNG);
+        var withFailingStore = new BroadcastGraphicService(pairings, matchdaySchedule, roundOverview, roundSchedule,
+                powerRankings, standings, failingStore);
+
+        // when
+        var png = withFailingStore.matchdayPairings(matchday);
+
+        // then
+        assertThat(png).as("the download or post keeps its image when the broadcast copy fails").isEqualTo(PNG);
+    }
+
+    @Test
+    void givenTheCombinedTableFailsToRender_whenRenderingGroupStandings_thenTheGroupImagesAreStillReturned() throws Exception {
+        // given
+        var season = season();
+        var phase = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.GROUPS, 1);
+        when(standings.generateStandingsBytes(season, phase)).thenReturn(List.of(PNG));
+        when(standings.generateCombinedStandings(season, phase)).thenThrow(new IOException("browser gone"));
+
+        // when
+        var pngs = service.standings(season, phase);
+
+        // then
+        assertThat(pngs).containsExactly(PNG);
+        assertThat(store.standings(season.getId())).isEmpty();
     }
 
     private static Season season() {

@@ -102,6 +102,8 @@ class RacecastGraphicsServiceIT {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcGfxRankings");
         var season = fixture.matchday().getSeason();
+        assertThat(store.powerRankings(season.getYear(), season.getNumber()))
+                .as("the fixture's year and number must not hold real rankings this test would delete").isEmpty();
         store.storePowerRankings(season.getYear(), season.getNumber(), PNG);
         written.add(store.powerRankings(season.getYear(), season.getNumber()).orElseThrow());
         store.storeStandings(season.getId(), PNG);
