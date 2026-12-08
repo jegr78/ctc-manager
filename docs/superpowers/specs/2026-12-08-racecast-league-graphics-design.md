@@ -118,12 +118,24 @@ A Sheet download leaves a slot alone while CTC fills it for the loaded event; ot
 replace the CTC graphic with the placeholder or a stale Drive file.
 
 Race-scoped graphics (Overlay, Lineups, Race Info, Lobby Settings) differ per leg because the
-home side swaps. For an event with several legs the Control Center offers an explicit choice of
-the leg whose graphics are on air and shows which leg that is. Choosing a leg installs that leg's
-race-scoped graphics the same way. Nothing switches them automatically: a lobby restart must not
-move the broadcast to the next leg. The relay's own move of `current` after a finished race,
-which drives result sending, is out of scope here; it carries the same restart risk and is noted
-for a separate look.
+home side swaps.
+
+### The current leg
+
+An event with several legs has one explicit current leg that drives both the graphics and result
+sending:
+
+- The Director Panel is the primary control. It shows the current leg and switches it at any
+  time during the stream ("Leg 1 · Leg 2 · ..."). The Control Center offers the same choice for
+  preparation before the stream; nobody works there during the broadcast.
+- Switching installs the chosen leg's race-scoped graphics at once, through the same fetch and
+  OBS reload as the event load.
+- Results go to the current leg. The relay no longer moves `current` on its own when the next
+  race starts counting, so a lobby restart stays on the leg it happens in.
+- When a race finishes on a leg that already has a sent result, racecast does not send over it
+  silently. The Director Panel asks whether to send it as a new result for that leg (after a
+  restart) or to switch to the next leg first. A forgotten switch therefore never overwrites the
+  result of the previous leg.
 
 The load result names every installed graphic and every warning. The mark file introduced for
 the overlay becomes one mark per slot, so loading another event warns about each slot still
