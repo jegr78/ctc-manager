@@ -135,12 +135,14 @@ class RacecastGraphicsControllerIT {
         var fixture = helper.createFullSeasonFixture("Test_RcBadSlug");
         var raceId = fixture.race().getId();
         var lineup = storage.resolve("/uploads/races/" + raceId + "/lineup.png");
+        var overlay = storage.resolve("/uploads/races/" + raceId + "/overlay.png");
         Files.createDirectories(lineup.getParent());
         Files.write(lineup, PNG);
+        Files.write(overlay, PNG);
 
         try {
             // when / then
-            for (var slug : new String[] {"power_rankings", "Overlay", "lineup"}) {
+            for (var slug : new String[] {"Overlay", "LINEUPS", "lineup", "race_info"}) {
                 mvc.perform(get("/racecast/v1/graphics/" + raceId + "/" + slug + ".png"))
                         .andExpect(status().isNotFound())
                         .andExpect(jsonPath("$.v").value(1));
@@ -150,6 +152,7 @@ class RacecastGraphicsControllerIT {
                     .andExpect(content().bytes(new byte[0]));
         } finally {
             Files.deleteIfExists(lineup);
+            Files.deleteIfExists(overlay);
         }
     }
 }
