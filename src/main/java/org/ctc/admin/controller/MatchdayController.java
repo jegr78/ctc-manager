@@ -13,7 +13,7 @@ import org.ctc.admin.service.DiscordMatchdayViewService;
 import org.ctc.admin.service.MatchResultsGraphicService;
 import org.ctc.admin.service.MatchdayOverviewGraphicService;
 import org.ctc.admin.service.MatchdayResultsGraphicService;
-import org.ctc.admin.service.MatchdayScheduleGraphicService;
+import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.service.DiscordPostService;
@@ -41,7 +41,7 @@ public class MatchdayController {
     private final org.ctc.trailer.TrailerViewService trailerViews;
     private final org.ctc.admin.service.PickWindowAdminService pickWindows;
     private final MatchdayOverviewGraphicService overviewGraphicService;
-    private final MatchdayScheduleGraphicService scheduleGraphicService;
+    private final BroadcastGraphicService broadcastGraphics;
     private final MatchdayResultsGraphicService resultsGraphicService;
     private final MatchResultsGraphicService matchResultsGraphicService;
     private final MatchService matchService;
@@ -258,7 +258,7 @@ public class MatchdayController {
     public ResponseEntity<byte[]> downloadSchedule(@PathVariable UUID id) {
         try {
             var matchday = matchdayService.getMatchdayDetail(id).matchday();
-            byte[] png = scheduleGraphicService.generateSchedule(matchday);
+            byte[] png = broadcastGraphics.matchdaySchedule(matchday);
             return buildPngResponse(png, matchday.getLabel(), "schedule");
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate schedule graphic for matchday {}", id, e);

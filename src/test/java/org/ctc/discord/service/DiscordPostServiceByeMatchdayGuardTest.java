@@ -13,9 +13,7 @@ import org.ctc.admin.dto.MatchPreviewPreFlightResult;
 import org.ctc.admin.service.LineupGraphicService;
 import org.ctc.admin.service.LobbySettingsGraphicService;
 import org.ctc.admin.service.MatchResultsGraphicService;
-import org.ctc.admin.service.MatchdayPairingsGraphicService;
 import org.ctc.admin.service.MatchdayResultsGraphicService;
-import org.ctc.admin.service.MatchdayScheduleGraphicService;
 import org.ctc.admin.service.PowerRankingsGraphicService;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
 import org.ctc.admin.service.ResultsGraphicService;
@@ -65,8 +63,7 @@ class DiscordPostServiceByeMatchdayGuardTest {
 				mock(MatchdayResultsGraphicService.class),
 				mock(PowerRankingsGraphicService.class),
 				mock(StandingsGraphicService.class),
-				mock(MatchdayPairingsGraphicService.class),
-				mock(MatchdayScheduleGraphicService.class),
+				mock(org.ctc.admin.service.BroadcastGraphicService.class),
                 mock(org.ctc.domain.service.PickPublicationService.class),
                 mock(org.ctc.domain.repository.RaceRepository.class),
                 mock(org.springframework.core.env.Environment.class), new com.fasterxml.jackson.databind.ObjectMapper(),
