@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -82,8 +83,9 @@ public class BroadcastGraphicStore {
     // A reader sees the old or the new file, never a partly written one.
     private static void store(Path target, byte[] png) {
         try {
-            Files.createDirectories(target.getParent());
-            var temporary = Files.createTempFile(target.getParent(), ".broadcast-", ".tmp");
+            var directory = Objects.requireNonNull(target.getParent());
+            Files.createDirectories(directory);
+            var temporary = Files.createTempFile(directory, ".broadcast-", ".tmp");
             try {
                 Files.write(temporary, png);
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
