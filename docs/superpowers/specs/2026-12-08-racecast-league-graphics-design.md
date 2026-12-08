@@ -21,6 +21,7 @@ fill, still uses the Sheet's link.
   what.
 - The provisional results reach the row named "Race Results" through the existing result flow.
 - The Control Center shows for each slot whether its graphic came from CTC or from the Sheet.
+- In a multi-leg stream the Director Panel switches the current leg; graphics and results follow it.
 
 ## Non-goals
 
