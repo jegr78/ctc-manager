@@ -14,6 +14,20 @@ export CTC_SIM_PROFILES
 
 unset COMPOSE_PROJECT_NAME COMPOSE_FILE
 
+check_local_docker() {
+    local host=${DOCKER_HOST:-}
+    if [ -z "$host" ]; then
+        host=$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)
+    fi
+    case "$host" in
+        unix://*|npipe://*) ;;
+        *)
+            echo "Docker points to ${host:-nothing}, not to this machine; ctc-sim runs only on a local Docker socket." >&2
+            exit 1
+            ;;
+    esac
+}
+
 compose() {
     ensure_password
     docker compose -p "$PROJECT" -f "$HERE/compose.yaml" "$@"
@@ -102,6 +116,8 @@ seed_catalog() {
     compose down -v --remove-orphans
     echo "Catalog seed written to $HOME_DIR/catalog-seed.zip"
 }
+
+check_local_docker
 
 case "${1:-}" in
     up)

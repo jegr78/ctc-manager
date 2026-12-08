@@ -18,6 +18,9 @@ class CtcSimScriptTest(unittest.TestCase):
         self.calls = self.work / "calls.log"
         self.fake("docker", """
             echo "docker $* password=${CTC_SIM_ADMIN_PASSWORD:+set} profiles=${CTC_SIM_PROFILES:-}" >> "$CALLS"
+            if [ "$1" = "context" ]; then
+              cat "$FAKE/docker-host" 2>/dev/null || echo "unix:///var/run/docker.sock"
+            fi
             if [ "$1" = "ps" ]; then
               case "$*" in *"publish=9096"*) cat "$FAKE/owner-9096" 2>/dev/null ;; *"publish=8790"*) cat "$FAKE/owner-8790" 2>/dev/null ;; esac
             fi
@@ -39,6 +42,36 @@ class CtcSimScriptTest(unittest.TestCase):
 
     def logged(self):
         return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def test_given_a_remote_docker_host_when_running_any_command_then_refuse_before_compose(self):
+        for command in ("up", "down", "reset", "status", "seed-catalog"):
+            # when
+            result = self.run_script(command, DOCKER_HOST="tcp://10.0.0.5:2376")
+
+            # then
+            self.assertNotEqual(0, result.returncode, command)
+            self.assertIn("tcp://10.0.0.5:2376", result.stderr, command)
+        self.assertFalse([call for call in self.logged() if not call.startswith("docker context")],
+                         "no Docker or HTTP call reaches another machine")
+
+    def test_given_a_remote_docker_context_when_starting_then_refuse_before_compose(self):
+        # given
+        (self.work / "docker-host").write_text("ssh://box\n")
+
+        # when
+        result = self.run_script("up")
+
+        # then
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("ssh://box", result.stderr)
+        self.assertFalse([call for call in self.logged() if " compose " in call])
+
+    def test_given_a_local_docker_socket_in_docker_host_when_starting_then_run(self):
+        # when
+        result = self.run_script("up", DOCKER_HOST="unix:///run/user/501/docker.sock")
+
+        # then
+        self.assertEqual(0, result.returncode, result.stderr)
 
     def test_given_port_published_by_another_project_when_starting_then_refuse(self):
         # given
