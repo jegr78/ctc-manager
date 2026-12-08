@@ -50,7 +50,6 @@ class DiscordPostServicePreFlightTest {
 				mock(org.ctc.discord.DiscordEmojiCache.class),
 				mock(org.ctc.admin.service.MatchdayResultsGraphicService.class),
 				mock(org.ctc.admin.service.PowerRankingsGraphicService.class),
-				mock(org.ctc.admin.service.StandingsGraphicService.class),
 				mock(org.ctc.admin.service.BroadcastGraphicService.class),
                 mock(org.ctc.domain.service.PickPublicationService.class),
                 mock(org.ctc.domain.repository.RaceRepository.class),

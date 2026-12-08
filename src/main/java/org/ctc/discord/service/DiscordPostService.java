@@ -44,7 +44,6 @@ import org.ctc.admin.service.PowerRankingsGraphicService;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
 import org.ctc.admin.service.ResultsGraphicService;
 import org.ctc.admin.service.SettingsGraphicService;
-import org.ctc.admin.service.StandingsGraphicService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.DiscordEmojiCache;
 import org.ctc.discord.DiscordHostValidator;
@@ -111,7 +110,6 @@ public class DiscordPostService {
 	private final DiscordEmojiCache emojiCache;
 	private final MatchdayResultsGraphicService matchdayResultsGraphicService;
 	private final PowerRankingsGraphicService powerRankingsGraphicService;
-	private final StandingsGraphicService standingsGraphicService;
 	private final BroadcastGraphicService broadcastGraphics;
 	private final Path uploadDir;
     private final PickPublicationService pickPublications;
@@ -132,7 +130,7 @@ public class DiscordPostService {
 					+ "DiscordHostValidator, DiscordGlobalConfigService, TeamCardService, SeasonTeamRepository, "
 					+ "SettingsGraphicService, LobbySettingsGraphicService, LineupGraphicService, RaceLineupRepository, MatchResultsGraphicService, "
 					+ "ResultsGraphicService, ProvisionalScoresGraphicService, DiscordTimestamps, DiscordEmojiCache, "
-					+ "MatchdayResultsGraphicService, PowerRankingsGraphicService, StandingsGraphicService, "
+					+ "MatchdayResultsGraphicService, PowerRankingsGraphicService, "
 					+ "BroadcastGraphicService) "
 					+ "are intentionally shared by-reference — defensive copying would break framework wiring. "
 					+ "Matches the implicit suppression that lombok.config adds to @RequiredArgsConstructor "
@@ -157,7 +155,6 @@ public class DiscordPostService {
 			DiscordEmojiCache emojiCache,
 			MatchdayResultsGraphicService matchdayResultsGraphicService,
 			PowerRankingsGraphicService powerRankingsGraphicService,
-			StandingsGraphicService standingsGraphicService,
 			BroadcastGraphicService broadcastGraphics,
             PickPublicationService pickPublications,
             RaceRepository publicationRaces,
@@ -183,7 +180,6 @@ public class DiscordPostService {
 		this.emojiCache = emojiCache;
 		this.matchdayResultsGraphicService = matchdayResultsGraphicService;
 		this.powerRankingsGraphicService = powerRankingsGraphicService;
-		this.standingsGraphicService = standingsGraphicService;
 		this.broadcastGraphics = broadcastGraphics;
 		this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
         this.pickPublications = pickPublications; this.publicationRaces = publicationRaces;
@@ -603,7 +599,7 @@ public class DiscordPostService {
 		String channelId = parseWebhookUrl(webhookUrl).id();
 		List<byte[]> pngs;
 		try {
-			pngs = standingsGraphicService.generateStandingsBytes(season, phase);
+			pngs = broadcastGraphics.standings(season, phase);
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {

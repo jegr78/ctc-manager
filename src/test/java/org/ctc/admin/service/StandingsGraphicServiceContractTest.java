@@ -20,6 +20,7 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.StandingsService;
 import org.junit.jupiter.api.BeforeEach;
@@ -139,5 +140,34 @@ class StandingsGraphicServiceContractTest {
 
 		assertThat(pngs).hasSize(1);
 		verify(standingsService).calculateStandings(eq(phaseId), isNull());
+	}
+
+	@Test
+	void givenAGroupPhaseWithTwoGroupsOfFour_whenGeneratingCombinedStandings_thenAllEightTeamsAppearInCombinedOrder() throws Exception {
+		// given
+		UUID phaseId = UUID.randomUUID();
+		Season season = seasonMock(UUID.randomUUID());
+		SeasonPhase phase = phaseMock(phaseId, PhaseType.REGULAR, PhaseLayout.GROUPS);
+		List<StandingsService.TeamStanding> combined = java.util.stream.IntStream.rangeClosed(1, 8)
+				.mapToObj(i -> new StandingsService.TeamStanding(new Team("Test Team " + i, "T-" + i)))
+				.toList();
+		when(standingsService.calculateStandings(phaseId, null)).thenReturn(combined);
+		org.mockito.ArgumentCaptor<Context> context = org.mockito.ArgumentCaptor.forClass(Context.class);
+
+		// when
+		byte[] png = service.generateCombinedStandings(season, phase);
+
+		// then
+		assertThat(png).isNotNull();
+		verify(templateEngine).process(anyString(), context.capture());
+		@SuppressWarnings("unchecked")
+		List<StandingsGraphicService.StandingsRow> rows =
+				(List<StandingsGraphicService.StandingsRow>) context.getValue().getVariable("standings");
+		assertThat(rows).extracting(StandingsGraphicService.StandingsRow::teamShortName)
+				.as("one table of every team of the phase, in the combined order")
+				.containsExactly("T-1", "T-2", "T-3", "T-4", "T-5", "T-6", "T-7", "T-8");
+		assertThat(rows).extracting(StandingsGraphicService.StandingsRow::position).containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
+		verify(standingsService).calculateStandings(eq(phaseId), isNull());
+		verifyNoMoreInteractions(standingsService);
 	}
 }

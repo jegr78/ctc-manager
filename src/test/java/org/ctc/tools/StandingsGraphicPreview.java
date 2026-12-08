@@ -69,6 +69,17 @@ class StandingsGraphicPreview {
 		writePngs("standings-groups-2023", standingsGraphicService.generateStandingsBytes(season, regular));
 	}
 
+	@Test
+	void renderCombinedGroupsPreview_2023() throws Exception {
+		Season season = seasonRepository.findAll().stream()
+				.filter(s -> s.getYear() == 2023 && s.getName().equals("Season 2023"))
+				.findFirst().orElseThrow();
+		SeasonPhase regular = season.getPhases().stream()
+				.filter(p -> p.getPhaseType() == PhaseType.REGULAR)
+				.findFirst().orElseThrow();
+		writePngs("standings-combined-2023", List.of(standingsGraphicService.generateCombinedStandings(season, regular)));
+	}
+
 	private static void writePngs(String prefix, List<byte[]> pngs) throws Exception {
 		Path dir = Paths.get(".screenshots");
 		Files.createDirectories(dir);

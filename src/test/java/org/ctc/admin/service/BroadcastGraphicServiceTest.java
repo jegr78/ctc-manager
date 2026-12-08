@@ -2,7 +2,11 @@ package org.ctc.admin.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -11,7 +15,11 @@ import java.util.List;
 import java.util.UUID;
 import org.ctc.admin.service.BroadcastGraphicStore.Kind;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseLayout;
+import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffRound;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonPhase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,13 +36,14 @@ class BroadcastGraphicServiceTest {
     private final PlayoffRoundOverviewGraphicService roundOverview = mock(PlayoffRoundOverviewGraphicService.class);
     private final PlayoffRoundScheduleGraphicService roundSchedule = mock(PlayoffRoundScheduleGraphicService.class);
     private final PowerRankingsGraphicService powerRankings = mock(PowerRankingsGraphicService.class);
+    private final StandingsGraphicService standings = mock(StandingsGraphicService.class);
     private BroadcastGraphicStore store;
     private BroadcastGraphicService service;
 
     @BeforeEach
     void setUp() {
         store = new BroadcastGraphicStore(uploads.toString());
-        service = new BroadcastGraphicService(pairings, matchdaySchedule, roundOverview, roundSchedule, powerRankings, store);
+        service = new BroadcastGraphicService(pairings, matchdaySchedule, roundOverview, roundSchedule, powerRankings, standings, store);
     }
 
     @Test
@@ -116,6 +125,61 @@ class BroadcastGraphicServiceTest {
         // when / then
         assertThatThrownBy(() -> service.matchdayPairings(matchday)).isInstanceOf(IOException.class);
         assertThat(store.matchday(matchday.getId(), Kind.MATCHUPS)).as("a failed render stores nothing").isEmpty();
+    }
+
+    @Test
+    void givenARegularGroupPhase_whenRenderingStandings_thenTheGroupImagesAreReturnedAndOneCombinedImageIsStored() throws Exception {
+        // given
+        var season = season();
+        var phase = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.GROUPS, 1);
+        byte[] groupA = {1};
+        byte[] groupB = {2};
+        when(standings.generateStandingsBytes(season, phase)).thenReturn(List.of(groupA, groupB));
+        when(standings.generateCombinedStandings(season, phase)).thenReturn(PNG);
+
+        // when
+        var pngs = service.standings(season, phase);
+
+        // then
+        assertThat(pngs).containsExactly(groupA, groupB);
+        assertThat(store.standings(season.getId())).hasValueSatisfying(p -> assertThat(p).hasBinaryContent(PNG));
+        verify(standings, times(1)).generateCombinedStandings(season, phase);
+    }
+
+    @Test
+    void givenARegularLeaguePhase_whenRenderingStandings_thenItsOnlyImageIsStoredWithoutASecondRender() throws Exception {
+        // given
+        var season = season();
+        var phase = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.LEAGUE, 1);
+        when(standings.generateStandingsBytes(season, phase)).thenReturn(List.of(PNG));
+
+        // when
+        service.standings(season, phase);
+
+        // then
+        assertThat(store.standings(season.getId())).hasValueSatisfying(p -> assertThat(p).hasBinaryContent(PNG));
+        verify(standings, never()).generateCombinedStandings(any(), any());
+    }
+
+    @Test
+    void givenAPlayoffPhase_whenRenderingStandings_thenNothingIsStored() throws Exception {
+        // given
+        var season = season();
+        var phase = new SeasonPhase(season, PhaseType.PLAYOFF, PhaseLayout.BRACKET, 2);
+        when(standings.generateStandingsBytes(season, phase)).thenReturn(List.of(PNG));
+
+        // when
+        var pngs = service.standings(season, phase);
+
+        // then
+        assertThat(pngs).containsExactly(PNG);
+        assertThat(store.standings(season.getId())).as("only the regular season's standings are broadcast").isEmpty();
+    }
+
+    private static Season season() {
+        var season = new Season();
+        season.setId(UUID.randomUUID());
+        return season;
     }
 
     private static Matchday matchday() {

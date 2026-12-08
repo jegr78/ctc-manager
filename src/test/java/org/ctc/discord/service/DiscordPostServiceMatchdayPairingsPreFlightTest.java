@@ -17,7 +17,6 @@ import org.ctc.admin.service.PowerRankingsGraphicService;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
 import org.ctc.admin.service.ResultsGraphicService;
 import org.ctc.admin.service.SettingsGraphicService;
-import org.ctc.admin.service.StandingsGraphicService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.DiscordEmojiCache;
 import org.ctc.discord.DiscordHostValidator;
@@ -60,7 +59,6 @@ class DiscordPostServiceMatchdayPairingsPreFlightTest {
 				mock(DiscordEmojiCache.class),
 				mock(MatchdayResultsGraphicService.class),
 				mock(PowerRankingsGraphicService.class),
-				mock(StandingsGraphicService.class),
 				mock(org.ctc.admin.service.BroadcastGraphicService.class),
                 mock(org.ctc.domain.service.PickPublicationService.class),
                 mock(org.ctc.domain.repository.RaceRepository.class),
