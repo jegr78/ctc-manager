@@ -38,7 +38,17 @@ public class RacecastController {
 
     @GetMapping("/event")
     public EventInfo event(@RequestParam String ref) {
-        return events.event(ref).orElseThrow(UnknownReferenceException::new);
+        var event = events.event(ref).orElseThrow(UnknownReferenceException::new);
+        var base = ServletUriComponentsBuilder.fromCurrentContextPath().toUriString();
+        return event.withRaces(event.races().stream()
+                .map(race -> race.overlayUrl() == null ? race : race.withOverlayUrl(base + race.overlayUrl()))
+                .toList());
+    }
+
+    @GetMapping(value = "/overlay/{raceId}.png", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<Resource> overlay(@PathVariable UUID raceId) {
+        var file = events.overlay(raceId).orElseThrow(UnknownReferenceException::new);
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(new FileSystemResource(file));
     }
 
     @PostMapping("/live")
