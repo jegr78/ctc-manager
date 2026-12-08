@@ -95,6 +95,14 @@ class RacecastSecurityIT {
     }
 
     @Test
+    void givenNoBearer_whenFetchingABroadcastGraphic_thenUnauthorizedJsonInsteadOfThePng() throws Exception {
+        // when / then
+        mvc.perform(get("/racecast/v1/graphics/{race}/lineups.png", java.util.UUID.randomUUID()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"));
+    }
+
+    @Test
     void givenIssuedKey_whenFetchingTheOverlayOfARaceWithoutOne_thenNotFoundAsVersionedJson() throws Exception {
         // given
         var key = keys.issue("Test-Profile Missing Overlay").key();

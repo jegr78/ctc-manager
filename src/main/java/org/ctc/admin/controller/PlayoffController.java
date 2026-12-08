@@ -7,9 +7,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.PlayoffForm;
 import org.ctc.admin.dto.SeedForm;
-import org.ctc.admin.service.PlayoffRoundOverviewGraphicService;
+import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.admin.service.PlayoffRoundResultsGraphicService;
-import org.ctc.admin.service.PlayoffRoundScheduleGraphicService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.PlayoffRound;
@@ -36,8 +35,7 @@ public class PlayoffController {
     private final org.ctc.racecast.RacecastEventService racecastEvents;
     private final org.ctc.trailer.TrailerViewService trailerViews;
     private final PlayoffSeedingService playoffSeedingService;
-    private final PlayoffRoundOverviewGraphicService roundOverviewGraphicService;
-    private final PlayoffRoundScheduleGraphicService roundScheduleGraphicService;
+    private final BroadcastGraphicService broadcastGraphics;
     private final PlayoffRoundResultsGraphicService roundResultsGraphicService;
 
     @GetMapping
@@ -269,7 +267,7 @@ public class PlayoffController {
     public ResponseEntity<byte[]> downloadRoundOverview(@PathVariable UUID roundId) {
         try {
             PlayoffRound round = playoffService.findRoundById(roundId);
-            byte[] png = roundOverviewGraphicService.generateOverview(round);
+            byte[] png = broadcastGraphics.roundOverview(round);
             return buildPngResponse(png, round.getLabel(), "overview");
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate overview graphic for playoff round {}", roundId, e);
@@ -281,7 +279,7 @@ public class PlayoffController {
     public ResponseEntity<byte[]> downloadRoundSchedule(@PathVariable UUID roundId) {
         try {
             PlayoffRound round = playoffService.findRoundById(roundId);
-            byte[] png = roundScheduleGraphicService.generateSchedule(round);
+            byte[] png = broadcastGraphics.roundSchedule(round);
             return buildPngResponse(png, round.getLabel(), "schedule");
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate schedule graphic for playoff round {}", roundId, e);

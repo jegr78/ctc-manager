@@ -31,6 +31,7 @@ public class RacecastEventService {
     private final MatchRepository matches;
     private final PlayoffMatchupRepository matchups;
     private final FileStorageService storage;
+    private final RacecastGraphicsService graphics;
 
     /** A broadcastable pairing: its legs in tie-break leg order, never empty. */
     public record Side(UUID id, String shortName) { }
@@ -65,8 +66,15 @@ public class RacecastEventService {
         return "/uploads/races/" + raceId + "/overlay.png";
     }
 
+    public static String graphicUrl(UUID raceId, RacecastGraphics graphic) {
+        return "/racecast/v1/graphics/" + raceId + "/" + graphic.slug() + ".png";
+    }
+
     private EventInfo.EventRace eventRace(int index, Race leg) {
-        var race = new EventInfo.EventRace(leg.getId().toString(), legTitle(index, leg));
+        var race = new EventInfo.EventRace(leg.getId().toString(), legTitle(index, leg))
+                .withGraphics(graphics.available(leg).stream()
+                        .map(graphic -> new EventInfo.EventGraphic(graphic.displayName(), graphicUrl(leg.getId(), graphic)))
+                        .toList());
         return overlay(leg.getId()).isPresent() ? race.withOverlayUrl(overlayUrl(leg.getId())) : race;
     }
 

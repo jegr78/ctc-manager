@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.admin.service.PowerRankingsGraphicService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class PowerRankingsController {
 
     private final PowerRankingsGraphicService powerRankingsGraphicService;
+    private final BroadcastGraphicService broadcastGraphics;
     private final SeasonManagementService seasonManagementService;
 
     @GetMapping
@@ -49,7 +51,7 @@ public class PowerRankingsController {
                                            @RequestParam(defaultValue = "") String subtitle,
                                            @RequestParam("teamIds") List<UUID> teamIds) {
         try {
-            byte[] png = powerRankingsGraphicService.generateRankings(year, number, subtitle, teamIds);
+            byte[] png = broadcastGraphics.powerRankings(year, number, subtitle, teamIds);
             return ResponseEntity.ok()
                     .contentType(MediaType.IMAGE_PNG)
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"Power Rankings.png\"")

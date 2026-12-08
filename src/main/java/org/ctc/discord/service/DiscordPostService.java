@@ -35,17 +35,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.MatchPreviewPreFlightResult;
+import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.admin.service.LineupGraphicService;
 import org.ctc.admin.service.LobbySettingsGraphicService;
 import org.ctc.admin.service.MatchResultsGraphicService;
-import org.ctc.admin.service.MatchdayPairingsGraphicService;
 import org.ctc.admin.service.MatchdayResultsGraphicService;
-import org.ctc.admin.service.MatchdayScheduleGraphicService;
 import org.ctc.admin.service.PowerRankingsGraphicService;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
 import org.ctc.admin.service.ResultsGraphicService;
 import org.ctc.admin.service.SettingsGraphicService;
-import org.ctc.admin.service.StandingsGraphicService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.DiscordEmojiCache;
 import org.ctc.discord.DiscordHostValidator;
@@ -112,9 +110,7 @@ public class DiscordPostService {
 	private final DiscordEmojiCache emojiCache;
 	private final MatchdayResultsGraphicService matchdayResultsGraphicService;
 	private final PowerRankingsGraphicService powerRankingsGraphicService;
-	private final StandingsGraphicService standingsGraphicService;
-	private final MatchdayPairingsGraphicService matchdayPairingsGraphicService;
-	private final MatchdayScheduleGraphicService matchdayScheduleGraphicService;
+	private final BroadcastGraphicService broadcastGraphics;
 	private final Path uploadDir;
     private final PickPublicationService pickPublications;
     private final RaceRepository publicationRaces;
@@ -134,8 +130,8 @@ public class DiscordPostService {
 					+ "DiscordHostValidator, DiscordGlobalConfigService, TeamCardService, SeasonTeamRepository, "
 					+ "SettingsGraphicService, LobbySettingsGraphicService, LineupGraphicService, RaceLineupRepository, MatchResultsGraphicService, "
 					+ "ResultsGraphicService, ProvisionalScoresGraphicService, DiscordTimestamps, DiscordEmojiCache, "
-					+ "MatchdayResultsGraphicService, PowerRankingsGraphicService, StandingsGraphicService, "
-					+ "MatchdayPairingsGraphicService, MatchdayScheduleGraphicService) "
+					+ "MatchdayResultsGraphicService, PowerRankingsGraphicService, "
+					+ "BroadcastGraphicService) "
 					+ "are intentionally shared by-reference — defensive copying would break framework wiring. "
 					+ "Matches the implicit suppression that lombok.config adds to @RequiredArgsConstructor "
 					+ "(see CLAUDE.md SpotBugs section + lombok.config invariant).")
@@ -159,9 +155,7 @@ public class DiscordPostService {
 			DiscordEmojiCache emojiCache,
 			MatchdayResultsGraphicService matchdayResultsGraphicService,
 			PowerRankingsGraphicService powerRankingsGraphicService,
-			StandingsGraphicService standingsGraphicService,
-			MatchdayPairingsGraphicService matchdayPairingsGraphicService,
-			MatchdayScheduleGraphicService matchdayScheduleGraphicService,
+			BroadcastGraphicService broadcastGraphics,
             PickPublicationService pickPublications,
             RaceRepository publicationRaces,
             Environment environment,
@@ -186,9 +180,7 @@ public class DiscordPostService {
 		this.emojiCache = emojiCache;
 		this.matchdayResultsGraphicService = matchdayResultsGraphicService;
 		this.powerRankingsGraphicService = powerRankingsGraphicService;
-		this.standingsGraphicService = standingsGraphicService;
-		this.matchdayPairingsGraphicService = matchdayPairingsGraphicService;
-		this.matchdayScheduleGraphicService = matchdayScheduleGraphicService;
+		this.broadcastGraphics = broadcastGraphics;
 		this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
         this.pickPublications = pickPublications; this.publicationRaces = publicationRaces;
         this.environment = environment; this.publicationJson = publicationJson;
@@ -467,7 +459,7 @@ public class DiscordPostService {
 		String content = buildMatchdayPairingsMarkdown(matchday, config);
 		byte[] png;
 		try {
-			png = matchdayPairingsGraphicService.generatePairings(matchday);
+			png = broadcastGraphics.matchdayPairings(matchday);
 		} catch (IOException e) {
 			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
 		}
@@ -512,7 +504,7 @@ public class DiscordPostService {
 		String channelId = parseWebhookUrl(webhookUrl).id();
 		byte[] png;
 		try {
-			png = matchdayScheduleGraphicService.generateSchedule(matchday);
+			png = broadcastGraphics.matchdaySchedule(matchday);
 		} catch (IOException e) {
 			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
 		}
@@ -565,7 +557,7 @@ public class DiscordPostService {
 		String subtitle = matchday.getLabel();
 		byte[] png;
 		try {
-			png = powerRankingsGraphicService.generateRankings(year, number, subtitle, teamIds);
+			png = broadcastGraphics.powerRankings(year, number, subtitle, teamIds);
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {
@@ -607,7 +599,7 @@ public class DiscordPostService {
 		String channelId = parseWebhookUrl(webhookUrl).id();
 		List<byte[]> pngs;
 		try {
-			pngs = standingsGraphicService.generateStandingsBytes(season, phase);
+			pngs = broadcastGraphics.standings(season, phase);
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {

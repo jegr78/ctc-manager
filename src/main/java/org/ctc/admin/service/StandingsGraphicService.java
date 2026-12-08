@@ -58,6 +58,11 @@ public class StandingsGraphicService extends AbstractGraphicService {
 		return List.of(renderSingleStandings(season, phase, null, null));
 	}
 
+	/** One table of every team of the phase; a group phase lists all groups together in the combined order. */
+	public byte[] generateCombinedStandings(Season season, SeasonPhase phase) throws IOException {
+		return renderSingleStandings(season, phase, null, null);
+	}
+
 	private byte[] renderSingleStandings(Season season, SeasonPhase phase, @Nullable SeasonPhaseGroup group,
 	                                     @Nullable UUID groupId) throws IOException {
 		List<TeamStanding> standings = standingsService.calculateStandings(phase.getId(), groupId);
@@ -91,8 +96,7 @@ public class StandingsGraphicService extends AbstractGraphicService {
 
 		Context ctx = new Context();
 		ctx.setVariable("seasonYear", season.getYear());
-		ctx.setVariable("phaseLabel", phase.getPhaseType().name()
-				+ (group != null ? " — " + group.getName().toUpperCase(java.util.Locale.ROOT) : ""));
+		ctx.setVariable("phaseLabel", phaseLabel(phase, group));
 		ctx.setVariable("standings", rows);
 		ctx.setVariable("rowHeightPx", rowHeightPx);
 		ctx.setVariable("fontSizePx", fontSizePx);
@@ -103,6 +107,14 @@ public class StandingsGraphicService extends AbstractGraphicService {
 
 		String html = templateEngine.process(TEMPLATE_PATH, ctx);
 		return renderToBytes(html);
+	}
+
+	private static String phaseLabel(SeasonPhase phase, @Nullable SeasonPhaseGroup group) {
+		String type = phase.getPhaseType().name();
+		if (group != null) {
+			return type + " — " + group.getName().toUpperCase(java.util.Locale.ROOT);
+		}
+		return phase.getLayout() == PhaseLayout.GROUPS ? type + " — OVERALL" : type;
 	}
 
 	private byte[] renderToBytes(String html) throws IOException {
