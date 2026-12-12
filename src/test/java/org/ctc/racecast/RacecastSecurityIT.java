@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
@@ -255,6 +256,17 @@ class RacecastSecurityIT {
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/racecast"))
                 .andExpect(model().attributeHasFieldErrors("racecastKeyForm", "label"))
-                .andExpect(model().attributeDoesNotExist("issuedKey"));
+                .andExpect(model().attributeDoesNotExist("issuedKey"))
+                .andExpect(model().attribute("racecastServiceUrl", "http://localhost/racecast"));
+    }
+
+    @Test
+    @WithMockUser("test-manager")
+    void givenAuthenticatedAdmin_whenOpeningPage_thenShowThisInstallationsServiceUrlToCopy() throws Exception {
+        // when / then
+        mvc.perform(get("https://manager.example.test/admin/racecast"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(
+                        "value=\"https://manager.example.test/racecast\"")));
     }
 }
