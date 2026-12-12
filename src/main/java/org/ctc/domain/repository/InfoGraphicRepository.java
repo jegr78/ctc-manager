@@ -14,7 +14,7 @@ public interface InfoGraphicRepository extends JpaRepository<InfoGraphic, UUID> 
 
     boolean existsBySeasonId(UUID seasonId);
 
-    @EntityGraph(attributePaths = {})
+    @EntityGraph(attributePaths = {"season"})
     @Query("SELECT e FROM InfoGraphic e")
     List<InfoGraphic> findAllForBackup();
 }
