@@ -6,11 +6,16 @@
     <div class="toolbar">
         <h1>racecast</h1>
     </div>
-    <p class="admin-list-intro text-dim">racecast loads a match from this site by the reference shown on the match page and lists its legs as races.
-        Each racecast profile needs its own key. Enter it as <code>LEAGUE_SERVICE_KEY</code> and this site's address followed by
-        <code>/racecast</code> as <code>LEAGUE_SERVICE_URL</code>. Every match and playoff matchup page shows its reference.
-        During a leg racecast shows both teams' live points, switching between the leg and the match total when a pairing has several legs. After a leg it sends the classification as a draft, which you
-        review and save in the leg's results editor.</p>
+    <p class="admin-list-intro text-dim">Keys for racecast profiles and the result drafts racecast sends after a leg.
+        <a href="https://github.com/jegr78/ctc-manager/wiki/racecast" target="_blank" rel="noopener noreferrer">How to connect racecast (opens in a new tab)</a></p>
+    <div class="card">
+        <h2>League service</h2>
+        <div class="form-group">
+            <label for="racecast-service-url">Service URL</label>
+            <input type="text" id="racecast-service-url" readonly th:value="${racecastServiceUrl}" aria-describedby="racecast-service-url-hint">
+            <small class="form-hint" id="racecast-service-url-hint">Enter this address as the league service URL of the racecast profile, and an issued key as its key.</small>
+        </div>
+    </div>
     <div class="card" th:if="${issuedKey != null}" role="status" data-issued-key>
         <h2 th:text="|Key for ${issuedKey.label()}|">New key</h2>
         <p>Copy this key now. It is shown only once; the site stores only a hash of it.</p>

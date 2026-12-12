@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /** The racecast page: league service keys and the open result drafts. */
 @Controller
@@ -69,6 +70,7 @@ public class RacecastAdminController {
     private String page(Model model) {
         model.addAttribute("racecastKeys", keys.list().stream().map(RacecastKeyView::of).toList());
         model.addAttribute("racecastDrafts", results.openDrafts().stream().map(RacecastDraftView::of).toList());
+        model.addAttribute("racecastServiceUrl", ServletUriComponentsBuilder.fromCurrentContextPath().path("/racecast").toUriString());
         return "admin/racecast";
     }
 }
