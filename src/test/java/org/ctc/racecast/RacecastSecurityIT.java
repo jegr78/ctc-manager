@@ -264,7 +264,7 @@ class RacecastSecurityIT {
     @WithMockUser("test-manager")
     void givenAuthenticatedAdmin_whenOpeningPage_thenShowThisInstallationsServiceUrlToCopy() throws Exception {
         // when / then
-        mvc.perform(get("https://manager.example.test/admin/racecast"))
+        mvc.perform(get("https://manager.example.test:443/admin/racecast"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(
                         "value=\"https://manager.example.test/racecast\"")));
