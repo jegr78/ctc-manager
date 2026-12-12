@@ -1,5 +1,6 @@
 package org.ctc.admin.controller;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.UUID;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Slf4j
@@ -75,16 +77,22 @@ public class InfoGraphicController {
         }
     }
 
-    @PostMapping(value = "/preview")
-    public Object preview(@Valid @ModelAttribute("infoGraphicForm") InfoGraphicForm form, BindingResult binding,
-                          Model model) throws IOException {
-        if (binding.hasErrors()) return form(form, model);
+    /** Answers the PNG, or the form with its errors; a null view means the PNG is already written. */
+    @PostMapping("/preview")
+    public ModelAndView preview(@Valid @ModelAttribute("infoGraphicForm") InfoGraphicForm form, BindingResult binding,
+                                Model model, HttpServletResponse response) throws IOException {
+        if (binding.hasErrors()) return new ModelAndView(form(form, model), model.asMap());
+        byte[] png;
         try {
-            return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(service.preview(form));
+            png = service.preview(form);
         } catch (ValidationException e) {
             binding.rejectValue("bullets", "infoGraphic.invalid", e.getMessage());
-            return form(form, model);
+            return new ModelAndView(form(form, model), model.asMap());
         }
+        response.setContentType(MediaType.IMAGE_PNG_VALUE);
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        response.getOutputStream().write(png);
+        return null;
     }
 
     @GetMapping("/{id}/image.png")

@@ -120,6 +120,20 @@ class InfoGraphicControllerIT {
     }
 
     @Test
+    void givenTextThatDoesNotFit_whenPreviewing_thenFormShowsTheErrorInsteadOfAnImage() throws Exception {
+        // given
+        String tooMuch = String.join("\n", Collections.nCopies(14, "x ".repeat(140).strip()));
+
+        // when / then
+        mvc.perform(post("/admin/info-graphics/preview")
+                        .param("seasonId", season.getId().toString())
+                        .param("titleLine1", "Too").param("bullets", tooMuch))
+                .andExpect(status().isOk())
+                .andExpect(view().name("admin/info-graphic-form"))
+                .andExpect(model().attributeHasFieldErrors("infoGraphicForm", "bullets"));
+    }
+
+    @Test
     void givenMissingTitle_whenSaving_thenFieldError() throws Exception {
         // when / then
         mvc.perform(post("/admin/info-graphics/save")
