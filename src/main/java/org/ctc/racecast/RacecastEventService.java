@@ -27,6 +27,7 @@ public class RacecastEventService {
 
     static final int EVENT_TITLE_MAX = 80;
     static final int RACE_TITLE_MAX = 60;
+    static final int GRAPHIC_NAME_MAX = 40;
 
     private final MatchRepository matches;
     private final PlayoffMatchupRepository matchups;
@@ -70,11 +71,17 @@ public class RacecastEventService {
         return "/racecast/v1/graphics/" + raceId + "/" + graphic.slug() + ".png";
     }
 
+    public static String infoGraphicUrl(UUID raceId, String slug) {
+        return "/racecast/v1/graphics/" + raceId + "/" + RacecastGraphicsService.INFO_PREFIX + slug + ".png";
+    }
+
     private EventInfo.EventRace eventRace(int index, Race leg) {
-        var race = new EventInfo.EventRace(leg.getId().toString(), legTitle(index, leg))
-                .withGraphics(graphics.available(leg).stream()
-                        .map(graphic -> new EventInfo.EventGraphic(graphic.displayName(), graphicUrl(leg.getId(), graphic)))
-                        .toList());
+        var entries = new java.util.ArrayList<EventInfo.EventGraphic>();
+        graphics.available(leg).forEach(graphic ->
+                entries.add(new EventInfo.EventGraphic(graphic.displayName(), graphicUrl(leg.getId(), graphic))));
+        graphics.streamInfoGraphics(leg).forEach(graphic -> entries.add(new EventInfo.EventGraphic(
+                RacecastText.limit(graphic.title(), GRAPHIC_NAME_MAX), infoGraphicUrl(leg.getId(), graphic.getSlug()))));
+        var race = new EventInfo.EventRace(leg.getId().toString(), legTitle(index, leg)).withGraphics(entries);
         return overlay(leg.getId()).isPresent() ? race.withOverlayUrl(overlayUrl(leg.getId())) : race;
     }
 

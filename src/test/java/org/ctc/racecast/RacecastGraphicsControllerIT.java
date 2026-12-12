@@ -8,6 +8,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.file.Files;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.admin.service.InfoGraphicImageFixture;
+import org.ctc.admin.service.InfoGraphicImageService;
+import org.ctc.domain.model.InfoGraphicContent;
+import org.ctc.domain.service.InfoGraphicService;
+import org.springframework.util.FileSystemUtils;
 import org.ctc.domain.service.FileStorageService;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,6 +36,8 @@ class RacecastGraphicsControllerIT {
     @Autowired MockMvc mvc;
     @Autowired TestHelper helper;
     @Autowired FileStorageService storage;
+    @Autowired InfoGraphicService infoGraphics;
+    @Autowired InfoGraphicImageService infoGraphicImages;
 
     @Test
     void givenGeneratedOverlay_whenLoadingTheEvent_thenTheLegCarriesItsAbsoluteOverlayUrlAndServesThePng() throws Exception {
@@ -153,6 +160,39 @@ class RacecastGraphicsControllerIT {
         } finally {
             Files.deleteIfExists(lineup);
             Files.deleteIfExists(overlay);
+        }
+    }
+
+    @Test
+    void givenStreamAndNonStreamInfoGraphics_whenLoadingTheEvent_thenOnlyTheStreamGraphicIsListedAndServed() throws Exception {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcInfo");
+        fixture.match().getRaces().add(fixture.race());
+        var ref = RacecastReference.match(fixture.match().getId()).value();
+        var raceId = fixture.race().getId();
+        var stream = infoGraphics.create(fixture.season().getId(),
+                InfoGraphicContent.of("Quick", "Facts", null, "One"), true);
+        var cheatSheet = infoGraphics.create(fixture.season().getId(),
+                InfoGraphicContent.of("Lobby", "Host", null, "Two"), false);
+        var file = InfoGraphicImageFixture.store(infoGraphicImages, stream, PNG);
+
+        try {
+            // when / then
+            mvc.perform(get("/racecast/v1/event").param("ref", ref))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.races[0].graphics.length()").value(1))
+                    .andExpect(jsonPath("$.races[0].graphics[0].name").value("Quick Facts"))
+                    .andExpect(jsonPath("$.races[0].graphics[0].url")
+                            .value("http://localhost/racecast/v1/graphics/" + raceId + "/info-quick-facts.png"));
+            mvc.perform(get("/racecast/v1/graphics/{race}/info-quick-facts.png", raceId))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                    .andExpect(content().bytes(PNG));
+            mvc.perform(get("/racecast/v1/graphics/{race}/info-" + cheatSheet.getSlug() + ".png", raceId))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.v").value(1));
+        } finally {
+            FileSystemUtils.deleteRecursively(file.getParent());
         }
     }
 }

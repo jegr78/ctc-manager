@@ -36,12 +36,10 @@ public class InfoGraphicImageService {
 
     /** The stored PNG of the graphic's current content, rendered first when it is missing. */
     public Path png(InfoGraphic graphic) throws IOException {
-        int year = graphic.getSeason().getYear();
-        var content = graphic.content();
-        Path folder = directory.resolve(graphic.getId().toString());
-        Path target = folder.resolve(hash(year, content, renderer.loadTemplate()) + ".png");
+        Path target = target(graphic);
         if (Files.isRegularFile(target)) return target;
-        byte[] png = renderer.render(year, content);
+        Path folder = target.getParent();
+        byte[] png = renderer.render(graphic.getSeason().getYear(), graphic.content());
         Files.createDirectories(folder);
         Path temporary = Files.createTempFile(folder, ".info-", ".tmp");
         try {
@@ -56,6 +54,11 @@ public class InfoGraphicImageService {
         }
         log.info("Rendered info graphic {}", graphic.getId());
         return target;
+    }
+
+    Path target(InfoGraphic graphic) throws IOException {
+        String name = hash(graphic.getSeason().getYear(), graphic.content(), renderer.loadTemplate()) + ".png";
+        return directory.resolve(graphic.getId().toString()).resolve(name);
     }
 
     public byte[] bytes(InfoGraphic graphic) throws IOException {
