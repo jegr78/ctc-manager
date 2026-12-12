@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Info graphics', ~{::section})}">
+<body>
+<section class="admin-list">
+    <div class="toolbar">
+        <h1>Info graphics</h1>
+        <div class="info-graphic-actions">
+            <a th:href="@{/admin/info-graphics/new(seasonId=${season.id})}" class="btn btn-primary">New info graphic</a>
+            <form th:if="${!graphics.isEmpty()}" th:action="@{/admin/info-graphics/post-all}" method="post">
+                <input type="hidden" name="seasonId" th:value="${season.id}">
+                <button type="submit" class="btn btn-secondary" th:disabled="${discordUnavailableReason != null}"
+                        th:attr="aria-describedby=${discordUnavailableReason != null ? 'info-graphics-discord-reason' : null}">Post all to Discord</button>
+            </form>
+        </div>
+    </div>
+    <p class="admin-list-intro text-dim">Text slides of this season, such as Quick Facts and race-day cheat sheets.
+        They use the season year and the design of the other broadcast graphics.</p>
+    <p th:if="${discordUnavailableReason != null}" id="info-graphics-discord-reason" class="badge-warning" th:text="${discordUnavailableReason}"></p>
+
+    <div class="card">
+        <h2>Add graphics</h2>
+        <div class="info-graphic-setup">
+            <form th:action="@{/admin/info-graphics/defaults}" method="post" class="info-graphic-setup">
+                <input type="hidden" name="seasonId" th:value="${season.id}">
+                <label for="info-graphic-default-set">Default set</label>
+                <select id="info-graphic-default-set" name="set">
+                    <option th:each="set : ${defaultSets}" th:value="${set.name}" th:text="${set.label}"></option>
+                </select>
+                <button type="submit" class="btn btn-secondary">Create default graphics</button>
+            </form>
+            <form th:if="${!copySources.isEmpty()}" th:action="@{/admin/info-graphics/copy}" method="post" class="info-graphic-setup">
+                <input type="hidden" name="seasonId" th:value="${season.id}">
+                <label for="info-graphic-copy-source">Copy from season</label>
+                <select id="info-graphic-copy-source" name="sourceSeasonId">
+                    <option th:each="source : ${copySources}" th:value="${source.id}" th:text="${source.displayLabel}"></option>
+                </select>
+                <button type="submit" class="btn btn-secondary">Copy graphics</button>
+            </form>
+        </div>
+        <small class="form-hint">Both add graphics after the existing ones. Discord posts are not copied.</small>
+    </div>
+
+    <div class="card admin-list-card">
+        <h2>Graphics</h2>
+        <p th:if="${graphics.isEmpty()}" class="empty-state">This season has no info graphics yet.</p>
+        <div th:unless="${graphics.isEmpty()}" class="info-graphic-grid">
+            <article th:each="graphic : ${graphics}" class="info-graphic-card" th:id="|graphic-${graphic.id}|" data-info-graphic>
+                <img th:src="@{/admin/info-graphics/{id}/image.png(id=${graphic.id})}" loading="lazy" width="384" height="216"
+                     th:alt="|Preview of ${graphic.title}|">
+                <h3 th:text="${graphic.title}">Quick Facts</h3>
+                <div class="info-graphic-meta">
+                    <span class="text-dim" th:text="|${graphic.bulletCount} bullets · ${graphic.slug}|"></span>
+                    <span th:if="${graphic.showInStream}" class="badge badge-active badge-sm">In stream</span>
+                    <span th:if="${graphic.posted}" class="badge badge-active badge-sm">Posted</span>
+                </div>
+                <div class="info-graphic-actions">
+                    <a th:href="@{/admin/info-graphics/{id}/edit(id=${graphic.id})}" class="btn btn-secondary btn-sm"
+                       th:attr="aria-label=|Edit ${graphic.title}|">Edit</a>
+                    <a th:href="@{/admin/info-graphics/{id}/image.png(id=${graphic.id},download=true)}" class="btn btn-secondary btn-sm"
+                       th:attr="aria-label=|Download ${graphic.title}|">Download</a>
+                    <form th:action="@{/admin/info-graphics/{id}/post(id=${graphic.id})}" method="post">
+                        <input type="hidden" name="seasonId" th:value="${season.id}">
+                        <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${discordUnavailableReason != null}"
+                                th:text="${graphic.posted ? 'Update in Discord' : 'Post to Discord'}"
+                                th:attr="aria-label=|${graphic.posted ? 'Update' : 'Post'} ${graphic.title} in Discord|">Post to Discord</button>
+                    </form>
+                    <form th:action="@{/admin/info-graphics/{id}/move(id=${graphic.id})}" method="post">
+                        <input type="hidden" name="direction" value="up">
+                        <button type="submit" class="btn btn-secondary btn-xs" th:disabled="${graphic.first}"
+                                th:attr="aria-label=|Move ${graphic.title} up|">Up</button>
+                    </form>
+                    <form th:action="@{/admin/info-graphics/{id}/move(id=${graphic.id})}" method="post">
+                        <input type="hidden" name="direction" value="down">
+                        <button type="submit" class="btn btn-secondary btn-xs" th:disabled="${graphic.last}"
+                                th:attr="aria-label=|Move ${graphic.title} down|">Down</button>
+                    </form>
+                    <form th:action="@{/admin/info-graphics/{id}/delete(id=${graphic.id})}" method="post"
+                          th:attr="data-confirm=${graphic.posted ? 'Delete this graphic and its Discord message?' : 'Delete this graphic?'}"
+                          onsubmit="return confirm(this.dataset.confirm)">
+                        <input type="hidden" name="seasonId" th:value="${season.id}">
+                        <button type="submit" class="btn btn-danger btn-sm" th:attr="aria-label=|Delete ${graphic.title}|">Delete</button>
+                    </form>
+                </div>
+            </article>
+        </div>
+    </div>
+</section>
+</body>
+</html>

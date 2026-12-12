@@ -35,7 +35,7 @@ class SeasonWorkspaceInterceptorTest {
         // given
         var view = new ModelAndView("admin/races");
         var workspace = new SeasonWorkspaceService.Workspace(null, List.of(), "races",
-                "/admin/seasons", "/admin/matchdays", "/admin/races", "/admin/playoffs", "/admin/standings", null);
+                "/admin/seasons", "/admin/matchdays", "/admin/races", "/admin/playoffs", "/admin/standings", "/admin/info-graphics", null);
         when(service.build(view.getModel())).thenReturn(workspace);
 
         // when

@@ -58,6 +58,7 @@
                     <a th:href="@{${seasonWorkspace != null ? seasonWorkspace.racesUrl : '/admin/races'}}" th:classappend="${activeRoute == 'races' ? 'active' : ''}" th:attr="aria-current=${activeRoute == 'races' ? 'page' : null}">Races</a>
                     <a th:href="@{${seasonWorkspace != null ? seasonWorkspace.playoffsUrl : '/admin/playoffs'}}" th:classappend="${activeRoute == 'playoffs' ? 'active' : ''}" th:attr="aria-current=${activeRoute == 'playoffs' ? 'page' : null}">Playoffs</a>
                     <a th:href="@{${seasonWorkspace != null ? seasonWorkspace.standingsUrl : '/admin/standings'}}" th:classappend="${activeRoute == 'standings' ? 'active' : ''}" th:attr="aria-current=${activeRoute == 'standings' ? 'page' : null}">Standings</a>
+                    <a th:href="@{${seasonWorkspace != null ? seasonWorkspace.infoGraphicsUrl : '/admin/info-graphics'}}" th:classappend="${activeRoute == 'info-graphics' ? 'active' : ''}" th:attr="aria-current=${activeRoute == 'info-graphics' ? 'page' : null}">Info graphics</a>
                 </div>
                 <div class="sidebar-group">
                     <span class="sidebar-group-label">League management</span>
