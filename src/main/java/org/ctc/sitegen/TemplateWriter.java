@@ -3,8 +3,10 @@ package org.ctc.sitegen;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.repository.InfoGraphicRepository;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -12,10 +14,21 @@ import org.thymeleaf.context.Context;
 /** Shared Thymeleaf collaborator that renders a template and writes the resulting HTML to disk. */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class TemplateWriter {
 
     private final TemplateEngine templateEngine;
+    private final InfoGraphicRepository infoGraphics;
+
+    public TemplateWriter(TemplateEngine templateEngine) {
+        this(templateEngine, null);
+    }
+
+    @Autowired
+    @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The collaborators are shared Spring singletons by design.")
+    public TemplateWriter(TemplateEngine templateEngine, InfoGraphicRepository infoGraphics) {
+        this.templateEngine = templateEngine;
+        this.infoGraphics = infoGraphics;
+    }
 
     /** Writes the page to {@code outputFile}, with asset and root links relative to {@code outRoot}. */
     public void write(String templateName, Context context, Path outputFile, Path outRoot,
@@ -35,12 +48,15 @@ public class TemplateWriter {
         context.setVariable("activeSeasonName", activeSeasonName);
 
         var documents = new java.util.ArrayList<DocumentLink>();
+        boolean hasInfo = false;
         if (context.getVariable("season") instanceof org.ctc.domain.model.Season season
                 && context.getVariable("seasonSlug") instanceof String slug && !slug.isBlank()) {
             addDocument(documents, "Rulebook", season.getRulebookUrl());
             addDocument(documents, "Racing Etiquette", season.getRacingEtiquetteUrl());
+            hasInfo = infoGraphics != null && season.getId() != null && infoGraphics.existsBySeasonId(season.getId());
         }
         context.setVariable("seasonDocumentLinks", java.util.List.copyOf(documents));
+        context.setVariable("seasonHasInfo", hasInfo);
         String html = templateEngine.process(templateName, context);
         Files.writeString(outputFile, html);
         log.debug("Generated: {}", outputFile);

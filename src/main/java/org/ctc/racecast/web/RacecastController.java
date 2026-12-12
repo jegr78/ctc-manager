@@ -53,8 +53,9 @@ public class RacecastController {
 
     @GetMapping(value = "/graphics/{raceId}/{slug}.png", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<Resource> graphic(@PathVariable UUID raceId, @PathVariable String slug) {
-        var file = RacecastGraphics.bySlug(slug)
-                .flatMap(graphic -> broadcastGraphics.file(raceId, graphic))
+        var file = (slug.startsWith(RacecastGraphicsService.INFO_PREFIX)
+                ? broadcastGraphics.infoGraphicFile(raceId, slug.substring(RacecastGraphicsService.INFO_PREFIX.length()))
+                : RacecastGraphics.bySlug(slug).flatMap(graphic -> broadcastGraphics.file(raceId, graphic)))
                 .orElseThrow(UnknownReferenceException::new);
         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(new FileSystemResource(file));
     }

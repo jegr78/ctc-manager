@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SeasonWorkspaceService {
-    private static final Set<String> SECTIONS = Set.of("seasons", "matchdays", "races", "playoffs", "standings");
+    private static final Set<String> SECTIONS = Set.of("seasons", "matchdays", "races", "playoffs", "standings", "info-graphics");
     private final SeasonRepository seasonRepository;
     private final MatchdayRepository matchdayRepository;
 
@@ -47,7 +47,7 @@ public class SeasonWorkspaceService {
         return new Workspace(selected, seasons, section,
                 selected == null ? "/admin/seasons" : "/admin/seasons/" + selected.id(),
                 "/admin/matchdays" + query, "/admin/races" + query,
-                "/admin/playoffs" + query, "/admin/standings" + query,
+                "/admin/playoffs" + query, "/admin/standings" + query, "/admin/info-graphics" + query,
                 selected == null ? null : "/admin/seasons/" + selected.id() + "/edit");
     }
 
@@ -95,5 +95,5 @@ public class SeasonWorkspaceService {
     public record SeasonOption(UUID id, String label, boolean active) {}
     public record Workspace(SeasonOption selectedSeason, List<SeasonOption> seasons, String section,
                             String overviewUrl, String matchdaysUrl, String racesUrl,
-                            String playoffsUrl, String standingsUrl, String settingsUrl) {}
+                            String playoffsUrl, String standingsUrl, String infoGraphicsUrl, String settingsUrl) {}
 }

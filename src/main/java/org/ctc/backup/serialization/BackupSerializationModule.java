@@ -32,6 +32,7 @@ public class BackupSerializationModule extends SimpleModule {
         setMixInAnnotation(LineupSubmission.class, LineupSubmissionMixIn.class);
         setMixInAnnotation(CarImage.class, CarImageMixIn.class);
         setMixInAnnotation(org.ctc.domain.model.MusicTrack.class, MusicTrackMixIn.class);
+        setMixInAnnotation(org.ctc.domain.model.InfoGraphic.class, InfoGraphicMixIn.class);
         setMixInAnnotation(TrackImage.class, TrackImageMixIn.class);
         setMixInAnnotation(LineupSubmissionRevision.class, LineupSubmissionRevisionMixIn.class);
         setMixInAnnotation(LineupWindowEvent.class, LineupWindowEventMixIn.class);

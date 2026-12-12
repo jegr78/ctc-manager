@@ -956,6 +956,8 @@ public class DiscordPostService {
 							channelId, type, s.seasonId());
 			case DiscordPostRef.MatchdayRef d ->
 					discordPostRepository.findByChannelIdAndPostTypeAndMatchdayId(channelId, type, d.id());
+			case DiscordPostRef.InfoGraphicRef g ->
+					discordPostRepository.findByChannelIdAndPostTypeAndInfoGraphicId(channelId, type, g.id());
 		};
 		LocalDateTime now = LocalDateTime.now(clock);
 

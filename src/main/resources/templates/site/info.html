@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{site/layout :: layout(${pageTitle}, ~{::section})}">
+<body>
+<section class="public-info">
+    <header class="standings-heading brand-stage">
+        <p class="season-brand">COMMUNITY TEAM CUP</p>
+        <h1>Info</h1>
+        <p class="text-dim" th:text="${season.displayLabel}"></p>
+    </header>
+    <article th:each="item : ${infoGraphics}" class="public-info-card" th:id="${item.anchor}">
+        <header class="public-info-heading">
+            <h2><span th:text="${item.titleLine1}">Quick</span>
+                <span th:if="${item.titleLine2 != null}" class="public-info-subtitle" th:text="${item.titleLine2}">Facts</span></h2>
+        </header>
+        <ul class="public-info-bullets">
+            <li th:each="bullet : ${item.bullets}" th:text="${bullet}"></li>
+        </ul>
+        <footer class="public-info-footer">
+            <span th:if="${item.footer != null}" class="public-info-tagline" th:text="${item.footer}"></span>
+            <a th:if="${item.png != null}" class="entity-link" th:href="${item.png}"
+               th:text="|${item.titleLine1}${item.titleLine2 != null ? ' ' + item.titleLine2 : ''} as image (PNG)|"></a>
+        </footer>
+    </article>
+</section>
+</body>
+</html>

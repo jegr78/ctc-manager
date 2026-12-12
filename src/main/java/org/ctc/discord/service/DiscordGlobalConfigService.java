@@ -37,6 +37,7 @@ public class DiscordGlobalConfigService {
 		current.setStandingsForumChannelId(nullSafe(form.getStandingsForumChannelId()));
 		current.setRaceResultsForumWebhookUrl(nullSafe(form.getRaceResultsForumWebhookUrl()));
 		current.setStandingsForumWebhookUrl(nullSafe(form.getStandingsForumWebhookUrl()));
+		current.setInfoGraphicsWebhookUrl(nullSafe(form.getInfoGraphicsWebhookUrl()));
 		current.setVsEmojiName(nullSafe(form.getVsEmojiName()));
 		current.setBotApplicationId(form.getBotApplicationId());
 		current.setCurrentMatchCategoryId(nullSafe(form.getCurrentMatchCategoryId()));

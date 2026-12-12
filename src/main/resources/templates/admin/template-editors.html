@@ -53,6 +53,10 @@
            th:classappend="${activeTab == 'lobby-settings' ? 'tab-active' : ''}"
            th:attr="aria-current=${activeTab == 'lobby-settings' ? 'page' : null}"
            class="tab-btn">Lobby Settings</a>
+        <a th:href="@{/admin/tools/template-editors(tab='info-graphic')}"
+           th:classappend="${activeTab == 'info-graphic' ? 'tab-active' : ''}"
+           th:attr="aria-current=${activeTab == 'info-graphic' ? 'page' : null}"
+           class="tab-btn">Info Graphics</a>
     </nav>
     <div th:if="${activeTab == 'team-cards'}" class="editor-tab-content" data-template-type="team-cards" data-preview-mode="portrait">
         <div class="editor-status-row">
@@ -807,6 +811,67 @@
                             <code>th:text</code>; to pin it, remove the attribute</li>
                         <li>Missing <code>v.*</code> keys fall back to the <code>?:</code> default
                             (no template error)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div th:if="${activeTab == 'info-graphic'}" class="editor-tab-content" data-template-type="info-graphic" data-preview-mode="landscape">
+        <div class="editor-status-row">
+            <span th:if="${infoGraphicIsCustom}" class="badge badge-active badge-sm">Custom template</span>
+            <span th:unless="${infoGraphicIsCustom}" class="badge badge-inactive badge-sm">Default template</span>
+        </div>
+        <div class="editor-grid">
+            <div class="card editor-card-column">
+                <div class="editor-card-header">
+                    <label for="template-source">Template HTML + Thymeleaf</label>
+                    <form th:action="@{/admin/tools/template-editors/info-graphic/reset}" method="post"
+                          onsubmit="return confirm('Reset to default template?')">
+                        <button type="submit" class="btn btn-danger btn-sm">Reset</button>
+                    </form>
+                </div>
+                <form th:action="@{/admin/tools/template-editors/info-graphic/save}" method="post" class="editor-form">
+                    <textarea id="template-source" aria-describedby="template-source-hint" spellcheck="false" name="template" class="template-textarea" th:text="${infoGraphicTemplate}"></textarea>
+                    <p id="template-source-hint" class="text-dim template-source-hint">Refresh previews the current text without saving it. Tab moves to the next control.</p>
+                    <div class="editor-card-footer">
+                        <button type="submit" class="btn btn-primary">Save Template</button>
+                    </div>
+                </form>
+            </div>
+            <div class="card editor-card-flush">
+                <div class="editor-card-header">
+                    <h2>Preview</h2>
+                    <button type="button" class="btn btn-secondary btn-sm refresh-preview-btn">Refresh</button>
+                </div>
+                <p id="template-preview-status" class="template-preview-status" role="status" aria-live="polite" aria-atomic="true">Loading preview...</p>
+                <noscript><p class="template-preview-status">Enable JavaScript to load the preview.</p></noscript>
+                <div class="editor-preview-area">
+                    <div class="editor-preview-landscape">
+                        <iframe title="Graphic template preview" class="preview-frame editor-iframe-landscape" sandbox="allow-same-origin"></iframe>
+                    </div>
+                </div>
+            </div>
+            <div class="card editor-info-card">
+                <h2>Available Variables</h2>
+                <table class="editor-var-table">
+                    <thead><tr><th scope="col">Variable</th><th scope="col">Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>fontBase64</code></td><td>Conthrax font as data URI</td></tr>
+                        <tr><td><code>ctcLogoBase64</code></td><td>CTC logo as data URI</td></tr>
+                        <tr><td><code>seasonYear</code></td><td>Season year (header)</td></tr>
+                        <tr><td><code>titleLine1</code>, <code>titleLine2</code></td><td>Title lines; the second may be null</td></tr>
+                        <tr><td><code>footer</code></td><td>Footer tagline; may be null</td></tr>
+                        <tr><td><code>bullets</code></td><td>List of bullet texts</td></tr>
+                        <tr><td><code>bodyStyle</code></td><td>Fitted bullet font size, e.g. <code>font-size: 44px</code></td></tr>
+                    </tbody>
+                </table>
+                <div class="editor-tips">
+                    <strong>Tips</strong>
+                    <ul class="editor-tips-list">
+                        <li>Graphic size is 1920x1080px (Full HD 16:9)</li>
+                        <li>The preview shows the 2027 Quick Facts default</li>
+                        <li>Apply <code>bodyStyle</code> to the bullet list so long texts stay within the body</li>
                     </ul>
                 </div>
             </div>

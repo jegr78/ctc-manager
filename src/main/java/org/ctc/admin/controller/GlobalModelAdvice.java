@@ -44,6 +44,7 @@ public class GlobalModelAdvice {
 		if (uri.startsWith("/admin/cars")) return "cars";
 		if (uri.startsWith("/admin/tracks")) return "tracks";
 		if (uri.startsWith("/admin/standings")) return "standings";
+		if (uri.startsWith("/admin/info-graphics")) return "info-graphics";
 		if (uri.startsWith("/admin/import")) return "import";
 		if (uri.startsWith("/admin/gt7-sync")) return "gt7-sync";
 		if (uri.startsWith("/admin/generate")) return "generate";

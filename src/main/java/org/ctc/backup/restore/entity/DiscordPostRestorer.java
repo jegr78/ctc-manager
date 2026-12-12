@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * {@code data/discord-post.json} array in a backup ZIP.
  *
  * <p>Column origins: V12 (12 cols incl. 4 nullable FKs with {@code ON DELETE SET NULL}),
- * V14 ({@code phase_id} FK). Total: 13 data + 1 id + 2 audit = 15 columns.
+ * V14 ({@code phase_id} FK), V54 ({@code info_graphic_id} FK). Total: 16 columns.
  *
  * <p>The five FK columns ({@code match_id}, {@code matchday_id}, {@code race_id},
  * {@code season_id}, {@code phase_id}) are exposed on the entity as {@code @Column UUID}
@@ -41,8 +41,8 @@ public class DiscordPostRestorer implements EntityRestorer {
     private static final String INSERT_SQL =
             "INSERT INTO discord_post (id, channel_id, message_id, webhook_id, webhook_token, "
           + "post_type, match_id, matchday_id, race_id, season_id, phase_id, posted_at, "
-          + "attachments_replaced_at, created_at, updated_at) "
-          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+          + "attachments_replaced_at, created_at, updated_at, info_graphic_id) "
+          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     @Override
     public String tableName() {
@@ -67,6 +67,7 @@ public class DiscordPostRestorer implements EntityRestorer {
             setNullableTimestamp(ps, 13, row, "attachmentsReplacedAt");
             ps.setTimestamp(14, Timestamp.valueOf(LocalDateTime.parse(requireText(row, "createdAt"))));
             ps.setTimestamp(15, Timestamp.valueOf(LocalDateTime.parse(requireText(row, "updatedAt"))));
+            setNullableUuid(ps, 16, row, "infoGraphicId");
         });
         log.debug("DiscordPostRestorer: restored {} rows", rows.size());
     }
