@@ -59,8 +59,8 @@
                th:attr="aria-current=${currentPage == 'incidents' ? 'page' : null}">Incidents &amp; rulings</a>
             <a th:href="${rootPath + '/season/' + seasonSlug + '/driver-ranking.html'}"
                th:class="${currentPage == 'driver-ranking'} ? 'subnav-link active' : 'subnav-link'"
-               th:attr="aria-current=${currentPage == 'driver-ranking' ? 'page' : null}">Driver Ranking</a>
-            <a th:if="${seasonHasInfo}" th:href="${rootPath + '/season/' + seasonSlug + '/info.html'}"
+               th:attr="aria-current=${currentPage == 'driver-ranking' ? 'page' : null}">Driver Ranking</a><a th:if="${seasonHasInfo}"
+               th:href="${rootPath + '/season/' + seasonSlug + '/info.html'}"
                th:class="${currentPage == 'info'} ? 'subnav-link active' : 'subnav-link'"
                th:attr="aria-current=${currentPage == 'info' ? 'page' : null}">Info</a>
             <a th:if="${hasPlayoff}"
