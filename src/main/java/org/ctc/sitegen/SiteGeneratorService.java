@@ -62,6 +62,7 @@ public class SiteGeneratorService {
     private final SiteSlugService siteSlugService;
     private final SitePublicationService publicationService;
     private final IncidentPageGenerator incidentPageGenerator;
+    private final InfoPageGenerator infoPageGenerator;
     private static final String STAGING_INFIX = ".generating-";
 
     private final ReentrantLock generationLock = new ReentrantLock();
@@ -210,6 +211,7 @@ public class SiteGeneratorService {
             matchdaysPageGenerator.generateDetails(ctx, result);
             matchdaysPageGenerator.generateIndex(ctx, result);
             incidentPageGenerator.generate(ctx, result);
+            infoPageGenerator.generate(ctx, result);
             teamProfilePageGenerator.generate(ctx, result);
             driverProfilePageGenerator.generate(ctx, result);
             generatePlayoffBracket(outPath, season, activeSeasonSlug, activeSeasonName, result);
