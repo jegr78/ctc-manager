@@ -16,7 +16,10 @@
     </div>
     <p class="admin-list-intro text-dim">Text slides of this season, such as Quick Facts and race-day cheat sheets.
         They use the season year and the design of the other broadcast graphics.</p>
-    <p th:if="${discordUnavailableReason != null}" id="info-graphics-discord-reason" class="badge-warning" th:text="${discordUnavailableReason}"></p>
+    <div th:if="${discordUnavailableReason != null}" id="info-graphics-discord-reason" class="alert alert-warning">
+        <span th:text="${discordUnavailableReason}"></span>
+        <a th:href="@{/admin/discord-config}">Open Discord Config</a>
+    </div>
 
     <div class="card">
         <h2>Add graphics</h2>
@@ -65,6 +68,8 @@
                                 th:text="${graphic.posted ? 'Update in Discord' : 'Post to Discord'}"
                                 th:attr="aria-label=|${graphic.posted ? 'Update' : 'Post'} ${graphic.title} in Discord|">Post to Discord</button>
                     </form>
+                </div>
+                <div class="info-graphic-actions">
                     <form th:action="@{/admin/info-graphics/{id}/move(id=${graphic.id})}" method="post">
                         <input type="hidden" name="direction" value="up">
                         <button type="submit" class="btn btn-secondary btn-xs" th:disabled="${graphic.first}"

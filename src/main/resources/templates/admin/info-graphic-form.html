@@ -44,13 +44,11 @@
                 <small class="form-hint" id="info-bullets-hint">Up to 14 bullets of up to 300 characters. Long texts get a smaller font; text that does not fit at the smallest size is rejected.</small>
                 <p id="info-bullets-error" class="field-error" th:if="${#fields.hasErrors('bullets')}" th:errors="*{bullets}"></p>
             </div>
-            <div class="form-group">
-                <label class="checkbox-label" for="info-stream">
-                    <input type="checkbox" id="info-stream" th:field="*{showInStream}" aria-describedby="info-stream-hint">
-                    Show in stream
-                </label>
-                <small class="form-hint" id="info-stream-hint">racecast lists this graphic for every race of the season.</small>
+            <div class="form-check">
+                <input type="checkbox" id="info-stream" th:field="*{showInStream}" aria-describedby="info-stream-hint">
+                <label for="info-stream">Show in stream</label>
             </div>
+            <small class="form-hint" id="info-stream-hint">racecast lists this graphic for every race of the season.</small>
         </fieldset>
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">Save</button>
