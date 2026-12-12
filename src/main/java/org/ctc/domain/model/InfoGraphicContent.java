@@ -52,9 +52,17 @@ public record InfoGraphicContent(String titleLine1, String titleLine2, String fo
     public static String slugBase(String titleLine1, String titleLine2) {
         String joined = (titleLine1 == null ? "" : titleLine1) + " " + (titleLine2 == null ? "" : titleLine2);
         String ascii = Normalizer.normalize(joined, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-        String slug = ascii.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-+)|(-+$)", "");
-        if (slug.length() > MAX_SLUG - 4) slug = slug.substring(0, MAX_SLUG - 4).replaceAll("-+$", "");
+        String slug = trimHyphens(ascii.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-"));
+        if (slug.length() > MAX_SLUG - 4) slug = trimHyphens(slug.substring(0, MAX_SLUG - 4));
         return slug.isEmpty() ? "info" : slug;
+    }
+
+    private static String trimHyphens(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && text.charAt(start) == '-') start++;
+        while (end > start && text.charAt(end - 1) == '-') end--;
+        return text.substring(start, end);
     }
 
     public static String uniqueSlug(String base, Set<String> taken) {
