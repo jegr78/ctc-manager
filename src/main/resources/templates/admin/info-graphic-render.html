@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8">
+<style th:inline="text">
+  @font-face {
+    font-family: 'Conthrax';
+    src: url([[${fontBase64}]]) format('woff2');
+    font-weight: 600 900;
+  }
+
+  :root { --accent: #f5c542; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    font-family: 'Conthrax', 'Helvetica Neue', Arial, sans-serif; color: #eaeaf0;
+    display: flex; flex-direction: column;
+    background:
+      repeating-linear-gradient(118deg, transparent 0 74px, rgba(255,255,255,.013) 74px 76px),
+      radial-gradient(120% 85% at 50% 32%, #15151b 0%, #0d0d11 54%, #08080b 100%);
+  }
+
+  .header {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 56px; gap: 24px;
+    background: linear-gradient(180deg, #202028 0%, #121217 100%);
+    box-shadow: inset 0 -4px 0 var(--accent);
+  }
+  .h-left { flex: 1; }
+  .h-league { font-size: 30px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: #f2f2f5; line-height: 1.2; }
+  .h-year { font-size: 26px; color: #9a9aa6; margin-top: 6px; letter-spacing: 3px; }
+  .h-center { flex: 1.4; text-align: center; }
+  .h-title { font-size: 70px; font-weight: 900; letter-spacing: 4px; text-transform: uppercase; color: #f2f2f5; line-height: 1.05; white-space: nowrap; }
+  .h-subtitle { font-size: 46px; font-weight: 800; letter-spacing: 4px; text-transform: uppercase; color: #9a9aa6; line-height: 1.1; margin-top: 4px; white-space: nowrap; }
+  .h-right { flex: 1; display: flex; justify-content: flex-end; }
+  .h-right img { width: 124px; height: 124px; object-fit: contain; }
+
+  .main { flex: 1 1 auto; overflow: hidden; padding: 40px 110px; display: flex; }
+  .bullets { list-style: none; flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; line-height: 1.25; }
+  .bullets li { display: flex; align-items: baseline; gap: 0.6em; }
+  .bullets li::before { content: ''; flex: none; width: 0.32em; height: 0.32em; background: var(--accent); border-radius: 1px; transform: translateY(-0.12em); }
+
+  .footer {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+    padding: 18px 56px; min-height: 96px;
+    background: linear-gradient(0deg, #202028 0%, #121217 100%);
+    box-shadow: inset 0 4px 0 var(--accent);
+  }
+  .f-tagline { font-size: 48px; font-weight: 800; letter-spacing: 5px; text-transform: uppercase; color: #c9c9d2; }
+</style>
+</head>
+<body>
+  <header class="header">
+    <div class="h-left">
+      <div class="h-league">Community<br>Team Cup</div>
+      <div class="h-year" th:text="${seasonYear}">2027</div>
+    </div>
+    <div class="h-center">
+      <div class="h-title" th:text="${titleLine1}">Quick</div>
+      <div class="h-subtitle" th:if="${titleLine2 != null}" th:text="${titleLine2}">Facts</div>
+    </div>
+    <div class="h-right">
+      <img th:if="${ctcLogoBase64 != null}" th:src="${ctcLogoBase64}" alt="CTC" src="../../static/admin/img/ctc-logo-white.png">
+    </div>
+  </header>
+
+  <div class="main">
+    <ul class="bullets" th:style="${bodyStyle}">
+      <li th:each="bullet : ${bullets}" th:text="${bullet}">Bullet</li>
+    </ul>
+  </div>
+
+  <footer class="footer">
+    <div class="f-tagline" th:if="${footer != null}" th:text="${footer}">Game On!</div>
+  </footer>
+</body>
+</html>

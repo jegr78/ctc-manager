@@ -58,6 +58,7 @@ public class TemplatePreviewService {
             case "overlay" -> buildOverlayContext();
             case "power-rankings" -> buildPowerRankingsContext();
             case "lobby-settings" -> buildLobbySettingsContext();
+            case "info-graphic" -> buildInfoGraphicContext();
             default -> throw new IllegalArgumentException("Unknown template type: " + templateType);
         };
         return processTemplate(templateContent, ctx);
@@ -119,6 +120,21 @@ public class TemplatePreviewService {
         ctx.setVariable("flagRules", org.ctc.domain.model.LobbyRulesProfile.CTC_2027.getFlagRules());
         ctx.setVariable("qualifyingMinutes", org.ctc.domain.model.LobbyRulesProfile.CTC_2027.getQualifyingMinutes());
         ctx.setVariable("qualifierSlipstream", org.ctc.domain.model.LobbyRulesProfile.CTC_2027.getQualifierSlipstream());
+        return ctx;
+    }
+
+    private Context buildInfoGraphicContext() {
+        var sample = org.ctc.domain.service.InfoGraphicDefaults.CTC_2027.graphics().getFirst().content();
+        var model = InfoGraphicRenderModel.of(2027, sample);
+        var ctx = new Context();
+        ctx.setVariable("fontBase64", getFontBase64());
+        ctx.setVariable("ctcLogoBase64", getLogoBase64());
+        ctx.setVariable("seasonYear", model.seasonYear());
+        ctx.setVariable("titleLine1", model.titleLine1());
+        ctx.setVariable("titleLine2", model.titleLine2());
+        ctx.setVariable("footer", model.footer());
+        ctx.setVariable("bullets", model.bullets());
+        ctx.setVariable("bodyStyle", model.bodyStyle());
         return ctx;
     }
 

@@ -33,7 +33,8 @@ public class TemplateEditorController {
         entry("matchday-results",   "matchdayResultsGraphicService"),
         entry("overlay",            "overlayGraphicService"),
         entry("power-rankings",     "powerRankingsGraphicService"),
-        entry("lobby-settings",     "lobbySettingsGraphicService")
+        entry("lobby-settings",     "lobbySettingsGraphicService"),
+        entry("info-graphic",       "infoGraphicGraphicService")
     );
 
     private static final Map<String, String> TEMPLATE_TYPE_TO_ATTR = Map.ofEntries(
@@ -47,7 +48,8 @@ public class TemplateEditorController {
         entry("matchday-results",   "matchdayResults"),
         entry("overlay",            "overlay"),
         entry("power-rankings",     "powerRankings"),
-        entry("lobby-settings",     "lobbySettings")
+        entry("lobby-settings",     "lobbySettings"),
+        entry("info-graphic",       "infoGraphic")
     );
 
     private static final Map<String, String> TEMPLATE_TYPE_TO_LABEL = Map.ofEntries(
@@ -61,7 +63,8 @@ public class TemplateEditorController {
         entry("matchday-results",   "Matchday results"),
         entry("overlay",            "Overlay"),
         entry("power-rankings",     "Power rankings"),
-        entry("lobby-settings",     "Lobby settings")
+        entry("lobby-settings",     "Lobby settings"),
+        entry("info-graphic",       "Info graphic")
     );
 
     private final Map<String, TemplateManageable> templateServices;
