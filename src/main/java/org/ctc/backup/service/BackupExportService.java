@@ -97,6 +97,7 @@ public class BackupExportService {
     private final FileStorageService files;
     private final TrackImageRepository trackImages;
     private final org.ctc.domain.repository.MusicTrackRepository musicTracks;
+    private final org.ctc.domain.repository.InfoGraphicRepository infoGraphics;
     private final PickPublicationAttemptRepository publicationAttempts;
     private final PickPublicationSnapshotRepository publicationSnapshots;
     private final IncidentMatchContextRepository incidentContexts;
@@ -172,6 +173,7 @@ public class BackupExportService {
             CarImageRepository carImages,
             TrackImageRepository trackImages,
             org.ctc.domain.repository.MusicTrackRepository musicTracks,
+            org.ctc.domain.repository.InfoGraphicRepository infoGraphics,
             FileStorageService files,
 			@Value("${app.upload-dir:data/dev/uploads}") String uploadDirRaw
 	) {
@@ -216,6 +218,7 @@ public class BackupExportService {
         this.carImages = carImages;
         this.trackImages = trackImages;
         this.musicTracks = musicTracks;
+        this.infoGraphics = infoGraphics;
         this.publicationAttempts = publicationAttempts;
         this.publicationSnapshots = publicationSnapshots;
         this.incidentContexts = incidentContexts;
@@ -278,6 +281,7 @@ public class BackupExportService {
         this.repositoriesByEntityClass.put(CarImage.class, carImages);
         this.repositoriesByEntityClass.put(TrackImage.class, trackImages);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.MusicTrack.class, musicTracks);
+        this.repositoriesByEntityClass.put(org.ctc.domain.model.InfoGraphic.class, infoGraphics);
         this.repositoriesByEntityClass.put(PickPublicationAttempt.class, publicationAttempts);
         this.repositoriesByEntityClass.put(PickPublicationSnapshot.class, publicationSnapshots);
         this.repositoriesByEntityClass.put(IncidentMatchContext.class, incidentContexts);

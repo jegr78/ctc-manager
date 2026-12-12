@@ -2,6 +2,7 @@ package org.ctc.discord.dto;
 
 import java.util.UUID;
 import org.ctc.discord.model.DiscordPost;
+import org.ctc.domain.model.InfoGraphic;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
@@ -13,7 +14,8 @@ public sealed interface DiscordPostRef
 		permits DiscordPostRef.MatchRef,
 				DiscordPostRef.MatchdayRef,
 				DiscordPostRef.RaceRef,
-				DiscordPostRef.SeasonRef {
+				DiscordPostRef.SeasonRef,
+				DiscordPostRef.InfoGraphicRef {
 
 	void applyTo(DiscordPost row);
 
@@ -39,6 +41,10 @@ public sealed interface DiscordPostRef
 
 	static DiscordPostRef season(Season s) {
 		return new SeasonRef(s.getId(), null);
+	}
+
+	static DiscordPostRef infoGraphic(InfoGraphic graphic) {
+		return new InfoGraphicRef(graphic.getId());
 	}
 
 	static DiscordPostRef seasonPhase(Season s, SeasonPhase p) {
@@ -147,6 +153,33 @@ public sealed interface DiscordPostRef
 
 		@Override
 		public UUID raceId() {
+			return null;
+		}
+	}
+
+	record InfoGraphicRef(UUID id) implements DiscordPostRef {
+		@Override
+		public void applyTo(DiscordPost row) {
+			row.setInfoGraphicId(id);
+		}
+
+		@Override
+		public UUID matchId() {
+			return null;
+		}
+
+		@Override
+		public UUID matchdayId() {
+			return null;
+		}
+
+		@Override
+		public UUID raceId() {
+			return null;
+		}
+
+		@Override
+		public UUID seasonId() {
 			return null;
 		}
 	}

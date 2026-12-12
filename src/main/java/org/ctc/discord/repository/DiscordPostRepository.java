@@ -43,4 +43,9 @@ public interface DiscordPostRepository
 			String channelId, DiscordPostType postType, UUID matchdayId);
 
 	Optional<DiscordPost> findByPostTypeAndRaceId(DiscordPostType postType, UUID raceId);
+
+	Optional<DiscordPost> findByChannelIdAndPostTypeAndInfoGraphicId(
+			String channelId, DiscordPostType postType, UUID infoGraphicId);
+
+	List<DiscordPost> findByPostTypeAndInfoGraphicId(DiscordPostType postType, UUID infoGraphicId);
 }
