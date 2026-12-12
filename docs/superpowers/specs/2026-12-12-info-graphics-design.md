@@ -28,14 +28,15 @@ Work item: #510.
 
 ### Data
 
-- New table `info_graphics` in the next free Flyway migration: `id` (UUID), `season_id` (FK, not null), `sort_index`, `title_line1`, `title_line2`, `footer`, `bullets` (TEXT, one bullet per line), `slug`, `show_in_stream` (boolean, default false), timestamps.
+- New table `info_graphics` in the next free Flyway migration: `id` (UUID), `season_id` (FK, not null), `sort_index`, `title_line1`, `title_line2`, `footer`, `bullets` (VARCHAR 4300, one bullet per line), `slug`, `show_in_stream` (boolean, default false), timestamps.
 - `slug` is derived from both title lines when the graphic is created (`quick-facts`) and never changes on rename, so the racecast URL stays stable. It is unique per season.
 - Bullets have no identity of their own, so they live in one text column, not a child table. Empty lines are dropped on save.
-- Backup schema 30 exports the table. Schemas 1 to 29 restore without info graphics; preflight rejects info graphic rows in older schemas, a missing season, duplicate slugs per season and field limits. The read-only data audit reports duplicate slugs.
+- Backup schema 30 exports the table. Schemas 1 to 29 restore without info graphics; preflight rejects info graphic rows in older schemas, a missing season, duplicate slugs per season and field limits. A database unique constraint on season and slug keeps slugs unique, so the data audit needs no extra check.
+- V54 also adds the nullable `discord_global_config.info_graphics_webhook_url` and `discord_post.info_graphic_id` (FK, `ON DELETE SET NULL`).
 
 ### Rendering
 
-- `InfoGraphicService` extends `AbstractGraphicService` and renders `templates/admin/info-graphic-render.html` at 1920×1080 through `SandboxedHtmlRenderer`.
+- `InfoGraphicGraphicService` extends `AbstractGraphicService` and renders `templates/admin/info-graphic-render.html` at 1920×1080 through `SandboxedHtmlRenderer`.
 - Layout follows `lobby-settings-render.html`: dark header with gold accent, "Community Team Cup" and the season year on the left, the two-line title centered (line 2 in the muted colour), the CTC logo on the right. The body lists the bullets on the dark surface; the footer shows the tagline.
 - A model class chooses the font size from bullet count and length and spreads the bullets evenly over the body. Below a minimum size the form rejects the content with a field error naming the overflow. The template stays logic-free.
 - The graphic implements `TemplateManageable`, so the Template Editors page can override it with a custom HTML file.
@@ -56,7 +57,7 @@ Work item: #510.
 ### racecast
 
 - Each leg of `GET /racecast/v1/event` lists, after the fixed `RacecastGraphics` entries, the info graphics of the leg's season with `show_in_stream` set, in sort order, named by their current title, served key-protected at `GET /racecast/v1/graphics/{race}/info-{slug}.png`.
-- Saving a graphic renders its PNG into `uploads/broadcast/info/<season>/<slug>.png` through `BroadcastGraphicStore`. Like the other generated graphics the files are not in backups; startup and a committed restore redraw missing files of stream graphics.
+- `InfoGraphicImageService` renders a PNG on first use and keeps it in `uploads/broadcast/info-graphics/<graphic>/<hash>.png`. The hash covers the season year, the content and the template, so an edit or a custom template leads to a new file and the old one is deleted. Deleting a graphic removes its folder after commit. Like the other generated graphics the files are not in backups; after a restore the next request renders them again, so no startup or restore redraw is needed.
 
 ### Website
 
@@ -100,6 +101,6 @@ Time values on the cheat sheets (warm-up after 5 minutes, at most a two-minute b
 ## Testing
 
 - Unit: slug derivation, bullet parsing, font-size selection and the overflow limit, default sets.
-- Integration: create, edit, reorder and delete, copy from season, backup export/preflight/restore for schema 30 and older schemas, data audit fixture, racecast event listing and file serving, site page present only with graphics.
+- Integration: create, edit, reorder and delete, copy from season, backup export/preflight/restore for schema 30 and older schemas, racecast event listing and file serving, site page present only with graphics.
 - Discord: WireMock tests pin the production webhook URL format for post, edit, 404-then-repost and delete.
 - Visual check of the rendered PNG for both default sets on desktop and the admin section on mobile.
