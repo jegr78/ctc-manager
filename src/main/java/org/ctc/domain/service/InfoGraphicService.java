@@ -60,7 +60,6 @@ public class InfoGraphicService {
         graphic.apply(content);
         graphic.setShowInStream(showInStream);
         var saved = repository.save(graphic);
-        events.publishEvent(new InfoGraphicChangedEvent(saved.getSeason().getId(), saved.getId()));
         log.info("Updated info graphic {}", id);
         return saved;
     }
@@ -71,7 +70,7 @@ public class InfoGraphicService {
         UUID seasonId = graphic.getSeason().getId();
         lock(seasonId);
         repository.delete(graphic);
-        events.publishEvent(new InfoGraphicChangedEvent(seasonId, null));
+        events.publishEvent(new InfoGraphicDeletedEvent(id));
         log.info("Deleted info graphic {}", id);
     }
 
@@ -124,7 +123,6 @@ public class InfoGraphicService {
         graphic.setSlug(InfoGraphicContent.uniqueSlug(InfoGraphicContent.slugBase(content.titleLine1(), content.titleLine2()), taken));
         graphic.setSortIndex(existing.stream().mapToInt(InfoGraphic::getSortIndex).max().orElse(-1) + 1);
         var saved = repository.save(graphic);
-        events.publishEvent(new InfoGraphicChangedEvent(season.getId(), saved.getId()));
         return saved;
     }
 

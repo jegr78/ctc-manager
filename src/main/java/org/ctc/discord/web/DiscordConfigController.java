@@ -165,6 +165,7 @@ public class DiscordConfigController {
 		form.setStandingsForumChannelId(nullSafe(config.getStandingsForumChannelId()));
 		form.setRaceResultsForumWebhookUrl(nullSafe(config.getRaceResultsForumWebhookUrl()));
 		form.setStandingsForumWebhookUrl(nullSafe(config.getStandingsForumWebhookUrl()));
+		form.setInfoGraphicsWebhookUrl(nullSafe(config.getInfoGraphicsWebhookUrl()));
 		form.setVsEmojiName(nullSafe(config.getVsEmojiName()));
 		form.setBotApplicationId(config.getBotApplicationId());
 		form.setCurrentMatchCategoryId(nullSafe(config.getCurrentMatchCategoryId()));

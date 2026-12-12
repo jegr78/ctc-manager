@@ -14,6 +14,8 @@ CREATE TABLE info_graphics (
     CONSTRAINT uk_info_graphics_season_slug UNIQUE (season_id, slug)
 );
 
+ALTER TABLE discord_global_config ADD COLUMN info_graphics_webhook_url VARCHAR(500) NULL;
+
 ALTER TABLE discord_post ADD COLUMN info_graphic_id UUID NULL;
 ALTER TABLE discord_post ADD CONSTRAINT fk_discord_post_info_graphic FOREIGN KEY (info_graphic_id) REFERENCES info_graphics(id) ON DELETE SET NULL;
 CREATE INDEX idx_discord_post_info_graphic_id ON discord_post (info_graphic_id);

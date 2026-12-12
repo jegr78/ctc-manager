@@ -17,7 +17,7 @@ import org.ctc.domain.model.BaseEntity;
 @NoArgsConstructor
 @Setter
 @Table(name = "discord_global_config")
-@ToString(exclude = {"announcementWebhookUrl", "raceResultsForumWebhookUrl", "standingsForumWebhookUrl"})
+@ToString(exclude = {"announcementWebhookUrl", "raceResultsForumWebhookUrl", "standingsForumWebhookUrl", "infoGraphicsWebhookUrl"})
 public class DiscordGlobalConfig extends BaseEntity {
 
 	@Id
@@ -41,6 +41,9 @@ public class DiscordGlobalConfig extends BaseEntity {
 
 	@Column(name = "standings_forum_webhook_url", length = 500)
 	private String standingsForumWebhookUrl = "";
+
+	@Column(name = "info_graphics_webhook_url", length = 500)
+	private String infoGraphicsWebhookUrl = "";
 
 	@Column(name = "vs_emoji_name", length = 50, nullable = false)
 	private String vsEmojiName = "CTC";
