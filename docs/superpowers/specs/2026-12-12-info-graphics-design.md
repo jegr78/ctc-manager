@@ -95,7 +95,7 @@ Race Director, footer "Cheat Sheet":
 - Save the replay and take screenshots of the race result
 - Share all screenshots and the replay in the Discord match channel
 
-The two-minute break is not yet in the rulebook; the owner adds it there.
+Time values on the cheat sheets (warm-up after 5 minutes, at most a two-minute break) are recommendations for race day, not rulebook rules.
 
 ## Testing
 
