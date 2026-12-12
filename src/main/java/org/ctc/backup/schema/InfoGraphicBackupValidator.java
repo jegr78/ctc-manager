@@ -47,7 +47,7 @@ public final class InfoGraphicBackupValidator {
             throw new IllegalArgumentException("Info graphic " + id + " belongs to a season missing from the archive");
         }
         String slug = text(row, "slug");
-        if (slug == null || slug.length() > InfoGraphicContent.MAX_SLUG || !slug.matches("[a-z0-9]+(-[a-z0-9]+)*")) {
+        if (slug == null || slug.length() > InfoGraphicContent.MAX_SLUG || !InfoGraphicContent.isSlug(slug)) {
             throw new IllegalArgumentException("Info graphic " + id + " has an invalid slug");
         }
         if (!slugs.add(season + "/" + slug)) {

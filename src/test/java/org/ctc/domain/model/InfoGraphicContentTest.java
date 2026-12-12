@@ -44,6 +44,16 @@ class InfoGraphicContentTest {
     }
 
     @Test
+    void whenCheckingSlugs_thenOnlyHyphenJoinedLowercaseGroupsPass() {
+        // when / then
+        assertThat(InfoGraphicContent.isSlug("quick-facts-2")).isTrue();
+        assertThat(InfoGraphicContent.isSlug("info")).isTrue();
+        for (String invalid : new String[] {"", "-quick", "quick-", "quick--facts", "Quick", "quick_facts", "../x"}) {
+            assertThat(InfoGraphicContent.isSlug(invalid)).as(invalid).isFalse();
+        }
+    }
+
+    @Test
     void givenTakenSlugs_whenAllocating_thenFirstFreeNumberedVariant() {
         // when / then
         assertThat(InfoGraphicContent.uniqueSlug("quick-facts", Set.of())).isEqualTo("quick-facts");

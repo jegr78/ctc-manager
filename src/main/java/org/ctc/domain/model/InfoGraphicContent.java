@@ -57,6 +57,17 @@ public record InfoGraphicContent(String titleLine1, String titleLine2, String fo
         return slug.isEmpty() ? "info" : slug;
     }
 
+    /** Lowercase ASCII letters and digits in groups joined by single hyphens, as {@link #slugBase} produces. */
+    public static boolean isSlug(String text) {
+        if (text.isEmpty() || text.charAt(0) == '-' || text.charAt(text.length() - 1) == '-') return false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            boolean allowed = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+            if (!allowed || (c == '-' && text.charAt(i - 1) == '-')) return false;
+        }
+        return true;
+    }
+
     private static String trimHyphens(String text) {
         int start = 0;
         int end = text.length();

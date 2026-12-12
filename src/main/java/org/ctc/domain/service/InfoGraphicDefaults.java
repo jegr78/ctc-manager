@@ -69,7 +69,7 @@ public enum InfoGraphicDefaults {
     }
 
     public List<Graphic> graphics() {
-        return graphics;
+        return List.copyOf(graphics);
     }
 
     private static Graphic graphic(String line1, String line2, String footer, boolean stream, String bullets) {

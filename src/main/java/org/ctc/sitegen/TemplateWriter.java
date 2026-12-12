@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.repository.InfoGraphicRepository;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
@@ -23,6 +24,7 @@ public class TemplateWriter {
     }
 
     @Autowired
+    @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The collaborators are shared Spring singletons by design.")
     public TemplateWriter(TemplateEngine templateEngine, InfoGraphicRepository infoGraphics) {
         this.templateEngine = templateEngine;
         this.infoGraphics = infoGraphics;

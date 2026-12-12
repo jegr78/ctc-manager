@@ -38,7 +38,7 @@ public class InfoGraphicImageService {
     public Path png(InfoGraphic graphic) throws IOException {
         Path target = target(graphic);
         if (Files.isRegularFile(target)) return target;
-        Path folder = target.getParent();
+        Path folder = folder(graphic);
         byte[] png = renderer.render(graphic.getSeason().getYear(), graphic.content());
         Files.createDirectories(folder);
         Path temporary = Files.createTempFile(folder, ".info-", ".tmp");
@@ -49,7 +49,7 @@ public class InfoGraphicImageService {
             Files.deleteIfExists(temporary);
         }
         try (var files = Files.list(folder)) {
-            files.filter(file -> !file.equals(target) && file.getFileName().toString().endsWith(".png"))
+            files.filter(file -> !file.equals(target) && String.valueOf(file.getFileName()).endsWith(".png"))
                     .forEach(InfoGraphicImageService::deleteQuietly);
         }
         log.info("Rendered info graphic {}", graphic.getId());
@@ -58,7 +58,11 @@ public class InfoGraphicImageService {
 
     Path target(InfoGraphic graphic) throws IOException {
         String name = hash(graphic.getSeason().getYear(), graphic.content(), renderer.loadTemplate()) + ".png";
-        return directory.resolve(graphic.getId().toString()).resolve(name);
+        return folder(graphic).resolve(name);
+    }
+
+    private Path folder(InfoGraphic graphic) {
+        return directory.resolve(graphic.getId().toString());
     }
 
     public byte[] bytes(InfoGraphic graphic) throws IOException {
