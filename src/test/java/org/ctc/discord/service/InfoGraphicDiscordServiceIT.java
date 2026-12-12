@@ -146,17 +146,15 @@ class InfoGraphicDiscordServiceIT {
     }
 
     @Test
-    void givenSecondPostFails_whenPostingAll_thenTheFirstMessageStaysRecorded() {
+    void givenSecondGraphicFailsToRender_whenPostingAll_thenTheFirstMessageStaysRecorded() throws Exception {
         // given
         var created = graphics.createDefaults(season.getId(), org.ctc.domain.service.InfoGraphicDefaults.CTC_2027);
-        wm.stubFor(post(urlPathEqualTo(WEBHOOK_PATH)).inScenario("post-all")
-                .whenScenarioStateIs(com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED)
-                .willReturn(okJson("{\"id\":\"204\",\"channel_id\":\"300\"}")).willSetStateTo("failing"));
-        wm.stubFor(post(urlPathEqualTo(WEBHOOK_PATH)).inScenario("post-all").whenScenarioStateIs("failing")
-                .willReturn(aResponse().withStatus(500)));
+        when(images.bytes(any())).thenReturn(new byte[]{(byte) 0x89, 'P', 'N', 'G'})
+                .thenThrow(new IllegalStateException("browser crashed"));
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK_PATH)).willReturn(okJson("{\"id\":\"204\",\"channel_id\":\"300\"}")));
 
         // when / then
-        assertThatThrownBy(() -> admin.postAll(season.getId())).isInstanceOf(org.ctc.discord.exception.DiscordApiException.class);
+        assertThatThrownBy(() -> admin.postAll(season.getId())).isInstanceOf(IllegalStateException.class);
         assertThat(service.postedIds(season.getId()))
                 .as("a message Discord accepted keeps its reference when a later graphic fails")
                 .containsExactly(created.getFirst().getId());
