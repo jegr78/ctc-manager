@@ -59,6 +59,7 @@ class InfoGraphicDiscordServiceIT {
 
     @Autowired InfoGraphicDiscordService service;
     @Autowired InfoGraphicService graphics;
+    @Autowired org.ctc.admin.service.InfoGraphicAdminService admin;
     @Autowired DiscordGlobalConfigService config;
     @Autowired org.ctc.discord.repository.DiscordGlobalConfigRepository configRepository;
     @Autowired DiscordPostRepository postRepository;
@@ -142,6 +143,23 @@ class InfoGraphicDiscordServiceIT {
         // then
         wm.verify(1, deleteRequestedFor(urlPathEqualTo(WEBHOOK_PATH + "/messages/203")));
         assertThat(service.postedIds(season.getId())).isEmpty();
+    }
+
+    @Test
+    void givenSecondPostFails_whenPostingAll_thenTheFirstMessageStaysRecorded() {
+        // given
+        var created = graphics.createDefaults(season.getId(), org.ctc.domain.service.InfoGraphicDefaults.CTC_2027);
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK_PATH)).inScenario("post-all")
+                .whenScenarioStateIs(com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED)
+                .willReturn(okJson("{\"id\":\"204\",\"channel_id\":\"300\"}")).willSetStateTo("failing"));
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK_PATH)).inScenario("post-all").whenScenarioStateIs("failing")
+                .willReturn(aResponse().withStatus(500)));
+
+        // when / then
+        assertThatThrownBy(() -> admin.postAll(season.getId())).isInstanceOf(org.ctc.discord.exception.DiscordApiException.class);
+        assertThat(service.postedIds(season.getId()))
+                .as("a message Discord accepted keeps its reference when a later graphic fails")
+                .containsExactly(created.getFirst().getId());
     }
 
     @Test

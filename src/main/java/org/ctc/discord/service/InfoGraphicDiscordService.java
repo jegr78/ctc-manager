@@ -60,14 +60,6 @@ public class InfoGraphicDiscordService {
         return post(graphics.find(graphicId));
     }
 
-    /** Posts or edits every graphic of the season in sort order and returns how many were sent. */
-    @Transactional
-    public int postAll(UUID seasonId) throws DiscordApiException {
-        var all = graphics.list(seasonId);
-        for (var graphic : all) post(graphic);
-        return all.size();
-    }
-
     /** Deletes the graphic's Discord messages; a message already gone counts as deleted. */
     @Transactional
     public void deleteMessages(UUID graphicId) throws DiscordApiException {

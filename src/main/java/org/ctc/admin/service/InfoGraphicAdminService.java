@@ -133,8 +133,12 @@ public class InfoGraphicAdminService {
         discord.post(id);
     }
 
+    /** Posts every graphic in sort order, each in its own transaction, so a failure keeps the messages already sent. */
     public int postAll(UUID seasonId) throws DiscordApiException {
-        return discord.postAll(seasonId);
+        discord.unavailableReason().ifPresent(reason -> { throw new org.ctc.domain.exception.BusinessRuleException(reason); });
+        var ids = graphics.list(seasonId).stream().map(InfoGraphic::getId).toList();
+        for (var id : ids) discord.post(id);
+        return ids.size();
     }
 
     private static InfoGraphicContent content(InfoGraphicForm form) {

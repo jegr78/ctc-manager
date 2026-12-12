@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
@@ -90,15 +91,18 @@ public class InfoGraphicService {
         repository.saveAll(ordered);
     }
 
+    /** Appends the set after the season's graphics and returns the new ones. */
     @Transactional
     public List<InfoGraphic> createDefaults(UUID seasonId, InfoGraphicDefaults set) {
         var season = lock(seasonId);
-        var existing = new java.util.ArrayList<>(list(seasonId));
+        var existing = new ArrayList<>(list(seasonId));
+        var created = new ArrayList<InfoGraphic>();
         for (var graphic : set.graphics()) {
-            existing.add(append(season, existing, graphic.content(), graphic.showInStream()));
+            created.add(append(season, existing, graphic.content(), graphic.showInStream()));
+            existing.add(created.getLast());
         }
         log.info("Added default info graphics {} to season {}", set, seasonId);
-        return existing;
+        return created;
     }
 
     @Transactional
@@ -106,12 +110,14 @@ public class InfoGraphicService {
         if (targetSeasonId.equals(sourceSeasonId)) throw new ValidationException("Choose a different season to copy from.");
         var season = lock(targetSeasonId);
         seasons.findById(sourceSeasonId).orElseThrow(() -> new EntityNotFoundException("Season", sourceSeasonId));
-        var existing = new java.util.ArrayList<>(list(targetSeasonId));
+        var existing = new ArrayList<>(list(targetSeasonId));
+        var created = new ArrayList<InfoGraphic>();
         for (var source : list(sourceSeasonId)) {
-            existing.add(append(season, existing, source.content(), source.isShowInStream()));
+            created.add(append(season, existing, source.content(), source.isShowInStream()));
+            existing.add(created.getLast());
         }
         log.info("Copied info graphics of season {} to season {}", sourceSeasonId, targetSeasonId);
-        return existing;
+        return created;
     }
 
     private InfoGraphic append(Season season, List<InfoGraphic> existing, InfoGraphicContent content, boolean showInStream) {
@@ -122,8 +128,7 @@ public class InfoGraphicService {
         graphic.setShowInStream(showInStream);
         graphic.setSlug(InfoGraphicContent.uniqueSlug(InfoGraphicContent.slugBase(content.titleLine1(), content.titleLine2()), taken));
         graphic.setSortIndex(existing.stream().mapToInt(InfoGraphic::getSortIndex).max().orElse(-1) + 1);
-        var saved = repository.save(graphic);
-        return saved;
+        return repository.save(graphic);
     }
 
     private Season lock(UUID seasonId) {
