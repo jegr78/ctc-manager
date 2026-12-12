@@ -1240,3 +1240,12 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
     .profile-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .matchday-index { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.public-info-card { margin-block: 24px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.public-info-heading { padding: 20px 24px; background: var(--bg-card); border-bottom: 1px solid var(--border); }
+.public-info-heading h2 { font-size: clamp(22px, 3vw, 30px); text-transform: uppercase; overflow-wrap: anywhere; }
+.public-info-subtitle { color: var(--text-dim); }
+.public-info-bullets { margin: 0; padding: 20px 24px 20px 44px; display: grid; gap: 10px; line-height: 1.5; }
+.public-info-bullets li { overflow-wrap: anywhere; }
+.public-info-footer { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: center; padding: 14px 24px; border-top: 1px solid var(--border); }
+.public-info-tagline { text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; }

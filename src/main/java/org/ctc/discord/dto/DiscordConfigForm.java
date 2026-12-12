@@ -34,6 +34,10 @@ public class DiscordConfigForm {
 	@DiscordWebhookUrl
 	private String standingsForumWebhookUrl = "";
 
+	@Size(max = 500)
+	@DiscordWebhookUrl
+	private String infoGraphicsWebhookUrl = "";
+
 	@NotBlank
 	@Size(max = 50)
 	private String vsEmojiName = "CTC";

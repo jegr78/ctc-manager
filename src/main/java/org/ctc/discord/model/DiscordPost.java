@@ -59,6 +59,9 @@ public class DiscordPost extends BaseEntity {
 	@Column(name = "phase_id")
 	private UUID phaseId;
 
+	@Column(name = "info_graphic_id")
+	private UUID infoGraphicId;
+
 	@Column(name = "posted_at", nullable = false)
 	private LocalDateTime postedAt;
 

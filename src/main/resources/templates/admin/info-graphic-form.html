@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
+<body>
+<section class="entity-editor">
+    <div class="toolbar">
+        <h1 th:text="${pageTitle}">Info graphic</h1>
+        <a th:href="@{/admin/info-graphics(seasonId=${season.id})}" class="btn btn-secondary">Back to info graphics</a>
+    </div>
+    <form th:action="@{/admin/info-graphics/save}" th:object="${infoGraphicForm}" method="post" class="entity-editor-form card">
+        <input type="hidden" th:field="*{id}">
+        <input type="hidden" th:field="*{seasonId}">
+        <fieldset>
+            <legend>Title and footer</legend>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="info-title-line1">Title, first line</label>
+                    <input type="text" id="info-title-line1" th:field="*{titleLine1}" maxlength="20" required
+                           th:attr="aria-invalid=${#fields.hasErrors('titleLine1')},aria-describedby=${#fields.hasErrors('titleLine1') ? 'info-title-line1-error' : null}">
+                    <p id="info-title-line1-error" class="field-error" th:if="${#fields.hasErrors('titleLine1')}" th:errors="*{titleLine1}"></p>
+                </div>
+                <div class="form-group">
+                    <label for="info-title-line2">Title, second line</label>
+                    <input type="text" id="info-title-line2" th:field="*{titleLine2}" maxlength="20"
+                           th:attr="aria-invalid=${#fields.hasErrors('titleLine2')},aria-describedby=${#fields.hasErrors('titleLine2') ? 'info-title-line2-hint info-title-line2-error' : 'info-title-line2-hint'}">
+                    <small class="form-hint" id="info-title-line2-hint">Optional, shown smaller and grey.</small>
+                    <p id="info-title-line2-error" class="field-error" th:if="${#fields.hasErrors('titleLine2')}" th:errors="*{titleLine2}"></p>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="info-footer">Footer</label>
+                <input type="text" id="info-footer" th:field="*{footer}" maxlength="40"
+                       th:attr="aria-invalid=${#fields.hasErrors('footer')},aria-describedby=${#fields.hasErrors('footer') ? 'info-footer-hint info-footer-error' : 'info-footer-hint'}">
+                <small class="form-hint" id="info-footer-hint">Optional tagline, such as "Game On!" or "Cheat Sheet".</small>
+                <p id="info-footer-error" class="field-error" th:if="${#fields.hasErrors('footer')}" th:errors="*{footer}"></p>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend>Bullets</legend>
+            <div class="form-group">
+                <label for="info-bullets">Bullets, one per line</label>
+                <textarea id="info-bullets" th:field="*{bullets}" rows="12" required class="info-graphic-bullets"
+                          th:attr="aria-invalid=${#fields.hasErrors('bullets')},aria-describedby=${#fields.hasErrors('bullets') ? 'info-bullets-hint info-bullets-error' : 'info-bullets-hint'}"></textarea>
+                <small class="form-hint" id="info-bullets-hint">Up to 14 bullets of up to 300 characters. Long texts get a smaller font; text that does not fit at the smallest size is rejected.</small>
+                <p id="info-bullets-error" class="field-error" th:if="${#fields.hasErrors('bullets')}" th:errors="*{bullets}"></p>
+            </div>
+            <div class="form-check">
+                <input type="checkbox" id="info-stream" th:field="*{showInStream}" aria-describedby="info-stream-hint">
+                <label for="info-stream">Show in stream</label>
+            </div>
+            <small class="form-hint" id="info-stream-hint">racecast lists this graphic for every race of the season.</small>
+        </fieldset>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="submit" class="btn btn-secondary" th:formaction="@{/admin/info-graphics/preview}" formtarget="_blank">Preview in new tab</button>
+        </div>
+    </form>
+</section>
+</body>
+</html>

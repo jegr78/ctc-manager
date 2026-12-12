@@ -42,6 +42,7 @@ public class SeasonManagementService {
     private final PlayoffSeedRepository playoffSeedRepository;
     private final SeasonDriverRepository seasonDriverRepository;
     private final SeasonPhaseRepository seasonPhaseRepository;
+    private final InfoGraphicRepository infoGraphicRepository;
 
     public record SeasonEditFormData(Season season, List<Team> allTeams, List<Car> allCars,
                                      List<Track> allTracks, List<RaceScoring> allRaceScorings,
@@ -292,6 +293,7 @@ public class SeasonManagementService {
             throw new BusinessRuleException(
                     "Season has active phases — clear matches/teams before deleting");
         }
+        infoGraphicRepository.deleteAll(infoGraphicRepository.findBySeasonIdOrderBySortIndexAscIdAsc(id));
         seasonRepository.delete(season);
         log.info("Deleted season: {}", season.getName());
         return season.getName();

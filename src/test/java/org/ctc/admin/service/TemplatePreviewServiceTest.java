@@ -28,7 +28,8 @@ class TemplatePreviewServiceTest {
         "race-results,results-render", "match-results,match-results-render",
         "matchday-overview,matchday-overview-render", "matchday-schedule,matchday-schedule-render",
         "matchday-results,matchday-results-render", "overlay,overlay-render",
-        "power-rankings,power-rankings-render", "lobby-settings,lobby-settings-render"
+        "power-rankings,power-rankings-render", "lobby-settings,lobby-settings-render",
+        "info-graphic,info-graphic-render"
     })
     void givenBundledTemplate_whenPreviewRendered_thenSampleDataMatchesTheGraphicContract(String type, String resource) throws Exception {
         var template = new ClassPathResource("templates/admin/" + resource + ".html")
@@ -42,6 +43,12 @@ class TemplatePreviewServiceTest {
             var row = org.jsoup.Jsoup.parse(html).select(".row").stream()
                     .filter(value -> value.select(".set-label").text().equals("Filter by Category")).findFirst().orElseThrow();
             assertThat(row.select(".set-value").text()).isEqualTo("Gr.3");
+        }
+        if (type.equals("info-graphic")) {
+            var page = org.jsoup.Jsoup.parse(html);
+            assertThat(page.select(".h-title").text()).isEqualTo("Quick");
+            assertThat(page.select(".bullets li")).hasSize(7);
+            assertThat(page.select(".bullets").attr("style")).startsWith("font-size: ");
         }
     }
 
@@ -283,7 +290,7 @@ class TemplatePreviewServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"team-cards", "lineup", "settings", "race-results",
-            "matchday-overview", "matchday-schedule", "matchday-results", "overlay", "lobby-settings"})
+            "matchday-overview", "matchday-schedule", "matchday-results", "overlay", "lobby-settings", "info-graphic"})
     void givenAnyTemplateType_whenRenderPreview_thenReturnsNonEmptyHtml(String templateType) {
         // given
         String template = "<html><body>Test</body></html>";

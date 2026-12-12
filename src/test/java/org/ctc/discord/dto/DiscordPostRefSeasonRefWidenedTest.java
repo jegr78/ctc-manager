@@ -78,6 +78,7 @@ class DiscordPostRefSeasonRefWidenedTest {
 				new DiscordPostRef.MatchdayRef(UUID.randomUUID()),
 				new DiscordPostRef.RaceRef(UUID.randomUUID()),
 				new DiscordPostRef.SeasonRef(UUID.randomUUID(), null),
+				new DiscordPostRef.InfoGraphicRef(UUID.randomUUID()),
 		};
 		for (DiscordPostRef r : refs) {
 			String tag = switch (r) {
@@ -85,8 +86,9 @@ class DiscordPostRefSeasonRefWidenedTest {
 				case DiscordPostRef.MatchdayRef ignored -> "matchday";
 				case DiscordPostRef.RaceRef ignored -> "race";
 				case DiscordPostRef.SeasonRef ignored -> "season";
+				case DiscordPostRef.InfoGraphicRef ignored -> "info-graphic";
 			};
-			assertThat(tag).isIn("match", "matchday", "race", "season");
+			assertThat(tag).isIn("match", "matchday", "race", "season", "info-graphic");
 		}
 	}
 }

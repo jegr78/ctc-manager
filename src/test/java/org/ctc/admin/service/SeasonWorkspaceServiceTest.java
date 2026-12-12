@@ -59,6 +59,7 @@ class SeasonWorkspaceServiceTest {
         assertThat(workspace.selectedSeason().id()).isEqualTo(season.getId());
         assertThat(workspace.matchdaysUrl()).isEqualTo("/admin/matchdays?seasonId=" + season.getId());
         assertThat(workspace.standingsUrl()).isEqualTo("/admin/standings?seasonId=" + season.getId());
+        assertThat(workspace.infoGraphicsUrl()).isEqualTo("/admin/info-graphics?seasonId=" + season.getId());
         assertThat(workspace.section()).isEqualTo("races");
     }
 

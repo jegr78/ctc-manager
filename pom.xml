@@ -426,6 +426,7 @@
 						<exclude>org/ctc/admin/service/MatchdayPairingsGraphicService.class</exclude>
 						<exclude>org/ctc/admin/service/MatchdayScheduleGraphicService.class</exclude>
 						<exclude>org/ctc/admin/service/LobbySettingsGraphicService.class</exclude>
+						<exclude>org/ctc/admin/service/InfoGraphicGraphicService.class</exclude>
 					</excludes>
 				</configuration>
 				<executions>

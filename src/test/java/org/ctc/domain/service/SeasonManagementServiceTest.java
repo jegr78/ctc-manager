@@ -60,6 +60,8 @@ class SeasonManagementServiceTest {
     private PhaseTeamRepository phaseTeamRepository;
     @Mock
     private SeasonPhaseRepository seasonPhaseRepository;
+    @Mock
+    private org.ctc.domain.repository.InfoGraphicRepository infoGraphicRepository;
 
     @InjectMocks
     private SeasonManagementService service;

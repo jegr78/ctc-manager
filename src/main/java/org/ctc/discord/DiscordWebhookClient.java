@@ -226,6 +226,15 @@ public class DiscordWebhookClient {
 				.body(WebhookMessage.class));
 	}
 
+	public void deleteMessage(String webhookUrl, String messageId) throws DiscordApiException {
+		hostValidator.requireAllowed(webhookUrl);
+		execute(() -> forWebhookUrl(webhookUrl)
+				.delete()
+				.uri(uriBuilder -> uriBuilder.path("/messages/{messageId}").build(messageId))
+				.retrieve()
+				.toBodilessEntity());
+	}
+
 	private static UriBuilder appendThreadId(UriBuilder builder, @Nullable String threadId) {
 		if (threadId != null) {
 			builder.queryParam("thread_id", threadId);

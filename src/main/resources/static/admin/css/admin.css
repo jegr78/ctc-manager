@@ -3008,3 +3008,54 @@ body:has(.archive-dialog[open]) { overflow: hidden; }
 .trailer-round > .trailer-controls {
     margin-top: var(--space-sm, 0.5rem);
 }
+
+.info-graphic-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+}
+
+.info-graphic-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.info-graphic-card img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    background: #08080b;
+    border-radius: var(--radius-sm);
+}
+
+.info-graphic-card h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.info-graphic-meta,
+.info-graphic-actions,
+.info-graphic-setup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.info-graphic-actions form {
+    margin: 0;
+}
+
+.info-graphic-setup select {
+    max-width: 100%;
+}
+
+.info-graphic-bullets {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    min-height: 260px;
+}
