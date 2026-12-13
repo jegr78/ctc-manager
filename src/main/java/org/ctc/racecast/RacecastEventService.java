@@ -2,6 +2,11 @@ package org.ctc.racecast;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,8 +19,10 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
+import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.racecast.api.EventInfo;
+import org.ctc.racecast.api.EventList;
 import org.ctc.racecast.api.Widget;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,9 +35,14 @@ public class RacecastEventService {
     static final int EVENT_TITLE_MAX = 80;
     static final int RACE_TITLE_MAX = 60;
     static final int GRAPHIC_NAME_MAX = 40;
+    static final Duration LIST_PAST = Duration.ofHours(24);
+    static final Duration LIST_AHEAD = Duration.ofDays(14);
+    static final int LIST_MAX = 50;
 
     private final MatchRepository matches;
     private final PlayoffMatchupRepository matchups;
+    private final RaceRepository races;
+    private final Clock clock;
     private final FileStorageService storage;
     private final RacecastGraphicsService graphics;
 
@@ -52,6 +64,36 @@ public class RacecastEventService {
                 List.of(new Widget(RacecastLiveService.LIVE_SCORE, RacecastLiveService.LIVE_SCORE_TITLE, "score",
                         RacecastLiveService.sample(pairing)))));
     }
+
+    @Transactional(readOnly = true)
+    public EventList events() {
+        return events(clock.instant());
+    }
+
+    /** The pairings whose first leg starts from 24 hours before {@code now} to 14 days after, by start, at most 50. */
+    @Transactional(readOnly = true)
+    public EventList events(Instant now) {
+        var from = now.minus(LIST_PAST);
+        var to = now.plus(LIST_AHEAD);
+        var references = new LinkedHashSet<RacecastReference>();
+        for (var race : races.findByDateTimeBetween(from, to)) {
+            // A CSV playoff import also links its legs to a Match; the playoff matchup is the pairing.
+            if (race.getPlayoffMatchup() != null) references.add(RacecastReference.playoff(race.getPlayoffMatchup().getId()));
+            else if (race.getMatch() != null) references.add(RacecastReference.match(race.getMatch().getId()));
+        }
+        return new EventList(1, references.stream()
+                .map(this::pairing)
+                .flatMap(Optional::stream)
+                .map(pairing -> new Listed(pairing, pairing.legs().getFirst().getDateTime()))
+                .filter(listed -> listed.start() != null && !listed.start().isBefore(from) && !listed.start().isAfter(to))
+                .sorted(Comparator.comparing(Listed::start).thenComparing(listed -> listed.pairing().reference().value()))
+                .limit(LIST_MAX)
+                .map(listed -> new EventList.Event(listed.pairing().reference().value(), listed.pairing().title(),
+                        listed.start().toString()))
+                .toList());
+    }
+
+    private record Listed(Pairing pairing, Instant start) { }
 
     /** The generated HUD overlay graphic of a race, when there is one. */
     public Optional<Path> overlay(UUID raceId) {
@@ -87,10 +129,14 @@ public class RacecastEventService {
 
     @Transactional(readOnly = true)
     public Optional<Pairing> pairing(String ref) {
-        return RacecastReference.parse(ref).flatMap(reference -> switch (reference.kind()) {
+        return RacecastReference.parse(ref).flatMap(this::pairing);
+    }
+
+    private Optional<Pairing> pairing(RacecastReference reference) {
+        return switch (reference.kind()) {
             case MATCH -> matches.findById(reference.id()).flatMap(match -> pairing(reference, match));
             case PLAYOFF -> matchups.findById(reference.id()).flatMap(matchup -> pairing(reference, matchup));
-        });
+        };
     }
 
     @Transactional(readOnly = true)

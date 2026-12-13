@@ -1,5 +1,6 @@
 package org.ctc.domain.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Race;
@@ -30,6 +31,9 @@ public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelection
 	List<Race> findByPlayoffMatchupIsNull();
 
 	List<Race> findByMatchId(UUID matchId);
+
+	@EntityGraph(attributePaths = {"match", "playoffMatchup"})
+	List<Race> findByDateTimeBetween(Instant from, Instant to);
 
 	boolean existsByCarId(UUID carId);
 
