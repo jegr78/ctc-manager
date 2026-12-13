@@ -53,6 +53,28 @@ class RacecastSecurityIT {
     }
 
     @Test
+    void givenNoBearer_whenListingEvents_thenUnauthorizedJsonWithoutTheList() throws Exception {
+        // when / then
+        mvc.perform(get("/racecast/v1/events"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.error").value("unauthorized"))
+                .andExpect(jsonPath("$.events").doesNotExist());
+    }
+
+    @Test
+    void givenIssuedKey_whenListingEvents_thenAnswerTheVersionedList() throws Exception {
+        // given
+        var key = keys.issue("Test-Profile Event List").key();
+
+        // when / then
+        mvc.perform(get("/racecast/v1/events").header(HttpHeaders.AUTHORIZATION, "Bearer " + key))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.v").value(1))
+                .andExpect(jsonPath("$.events").isArray());
+    }
+
+    @Test
     void givenNoBearer_whenFetchingAGraphic_thenUnauthorizedJsonInsteadOfThePng() throws Exception {
         // when / then
         mvc.perform(get("/racecast/v1/graphic/{draft}/1.png", java.util.UUID.randomUUID()))

@@ -10,6 +10,7 @@ import org.ctc.racecast.RacecastLiveService;
 import org.ctc.racecast.RacecastResultService;
 import org.ctc.racecast.UnknownReferenceException;
 import org.ctc.racecast.api.EventInfo;
+import org.ctc.racecast.api.EventList;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.ResultBody;
 import org.ctc.racecast.api.ResultStatus;
@@ -38,6 +39,11 @@ public class RacecastController {
     private final RacecastResultService results;
     private final RacecastGraphicFiles graphics;
     private final RacecastGraphicsService broadcastGraphics;
+
+    @GetMapping("/events")
+    public EventList events() {
+        return events.events();
+    }
 
     @GetMapping("/event")
     public EventInfo event(@RequestParam String ref) {

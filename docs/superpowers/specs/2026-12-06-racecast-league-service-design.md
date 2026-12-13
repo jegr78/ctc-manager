@@ -30,7 +30,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 
 ### Access
 
-- Paths: `/racecast/v1/event`, `/racecast/v1/live`, `/racecast/v1/result` (GET and POST), `/racecast/v1/graphic/{draft}/{revision}.png`.
+- Paths: `/racecast/v1/events`, `/racecast/v1/event`, `/racecast/v1/live`, `/racecast/v1/result` (GET and POST), `/racecast/v1/graphic/{draft}/{revision}.png`.
 - Keys: an admin issues a key per racecast profile on `/admin/racecast` and revokes it there. The key is 256 random bits as hex, shown once. Only its SHA-256 is stored, in `racecast_keys` (V51).
 - `racecast_keys` and the later draft table live outside `org.ctc.domain.model` and `org.ctc.discord.model`, so backup archives leave them out and a restore leaves them untouched. The host recovery dump still contains them.
 - In `prod` and `docker` a separate stateless security chain matches `/racecast/**` ahead of the admin chain. It accepts only `Authorization: Bearer <key>` of an unrevoked key, answers 401 with `{"v":1,"error":"unauthorized"}` otherwise, ignores CSRF for these paths and never accepts the admin's Basic credentials. A racecast key does not open `/admin`. `dev` and `local` stay open like the rest of the application.
@@ -40,6 +40,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 
 - A reference is `match-<uuid>` for a regular match or `playoff-<uuid>` for a playoff matchup. The match page and the playoff matchup page show it.
 - `GET /v1/event?ref=` answers the title `<matchday or round> · <home> vs <away>` (at most 80 characters) and the legs in tie-break leg order (`TieBreakRule.LEG_ORDER`). Each race id is the leg's race UUID, its title `Leg N: <home> vs <away>` with the leg's own home team.
+- `GET /v1/events` lists the pairings `GET /v1/event` answers whose first leg in leg order starts from 24 hours ago to 14 days ahead: `ref`, the same `title` and `starts_at` (the first leg's start as an ISO instant), sorted by start, at most 50. Pairings without a start time are left out.
 - An unknown or malformed reference, a bye, a walkover or a pairing without legs answers 404.
 
 ### Live score
