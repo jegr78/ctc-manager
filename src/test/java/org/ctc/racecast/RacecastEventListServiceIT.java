@@ -94,6 +94,31 @@ class RacecastEventListServiceIT {
     }
 
     @Test
+    void givenImportedPlayoffLegThatAlsoCarriesAMatch_whenListing_thenListThePairingOnceAsPlayoff() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcListCsv");
+        var playoff = helper.createPlayoffInPhase(fixture.season(), "Test_RcListCsv Cup", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        matchup.setTeam1(fixture.homeTeam());
+        matchup.setTeam2(fixture.awayTeam());
+        var leg = fixture.race();
+        leg.setPlayoffMatchup(matchup);
+        leg.setDateTime(NOW.plus(Duration.ofDays(1)));
+        leg = races.save(leg);
+        matchup.getRaces().add(leg);
+        fixture.match().getRaces().add(leg);
+        matchups.save(matchup);
+
+        // when
+        var list = events.events(NOW);
+
+        // then
+        assertThat(list.events()).extracting(EventList.Event::ref)
+                .as("a CSV playoff import also creates a Match; the leg belongs to its playoff matchup")
+                .containsExactly(RacecastReference.playoff(matchup.getId()).value());
+    }
+
+    @Test
     void givenMoreThanFiftyPairingsInWindow_whenListing_thenKeepTheFiftyEarliest() {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcListMax");

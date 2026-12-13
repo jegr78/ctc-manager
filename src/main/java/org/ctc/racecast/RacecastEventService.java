@@ -77,8 +77,9 @@ public class RacecastEventService {
         var to = now.plus(LIST_AHEAD);
         var references = new LinkedHashSet<RacecastReference>();
         for (var race : races.findByDateTimeBetween(from, to)) {
-            if (race.getMatch() != null) references.add(RacecastReference.match(race.getMatch().getId()));
+            // A CSV playoff import also links its legs to a Match; the playoff matchup is the pairing.
             if (race.getPlayoffMatchup() != null) references.add(RacecastReference.playoff(race.getPlayoffMatchup().getId()));
+            else if (race.getMatch() != null) references.add(RacecastReference.match(race.getMatch().getId()));
         }
         return new EventList(1, references.stream()
                 .map(this::pairing)

@@ -40,7 +40,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 
 - A reference is `match-<uuid>` for a regular match or `playoff-<uuid>` for a playoff matchup. The match page and the playoff matchup page show it.
 - `GET /v1/event?ref=` answers the title `<matchday or round> · <home> vs <away>` (at most 80 characters) and the legs in tie-break leg order (`TieBreakRule.LEG_ORDER`). Each race id is the leg's race UUID, its title `Leg N: <home> vs <away>` with the leg's own home team.
-- `GET /v1/events` lists the pairings `GET /v1/event` answers whose first leg in leg order starts from 24 hours ago to 14 days ahead: `ref`, the same `title` and `starts_at` (the first leg's start as an ISO instant), sorted by start, at most 50. Pairings without a start time are left out.
+- `GET /v1/events` lists the pairings `GET /v1/event` answers whose first leg in leg order starts from 24 hours ago to 14 days ahead: `ref`, the same `title` and `starts_at` (the first leg's start as an ISO instant), sorted by start, at most 50. Pairings without a start time are left out. A leg linked to a playoff matchup lists as that playoff, even when a CSV import also linked it to a Match.
 - An unknown or malformed reference, a bye, a walkover or a pairing without legs answers 404.
 
 ### Live score
