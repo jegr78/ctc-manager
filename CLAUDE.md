@@ -333,6 +333,7 @@ The reason: subagents do NOT read `MEMORY.md`. Only CLAUDE.md (which they always
 * **Upload Dir:** `app.upload-dir` (default: `data/dev/uploads`)
 * **Public Site URL:** `ctc.site.public-base-url` (env `CTC_SITE_PUBLIC_BASE_URL`, `prod` default: the GitHub Pages URL) for links outside the site, such as `/stats` embeds; unset means no links.
 * **Site Output:** `ctc.site.output-dir` (default: `docs/site`). Generation writes into a sibling `<dir>.generating-<uuid>`, swaps it in only when complete (keeping `<dir>.previous` during the swap) and locks `<dir>.lock`, so the parent directory must be writable.
+* **Async timeout:** `spring.mvc.async.request-timeout` is 30 minutes in every profile, because the backup export (`StreamingResponseBody`, the only async endpoint) writes large archives for minutes; `BackupControllerIT` pins it.
 * **Backup Dirs:** `app.backup.staging-dir`, `app.backup.import-backups-dir` (default: `data/<profile>/…`)
 * **Container Paths:** `docker` and `prod` set all four paths below the `ctc-data` volume (`/app/data/{uploads,site,backup-staging,import-backups}`). The uploads directory must not be a mount root and must share a volume with the recovery archives, because restore renames it; no backup directory may lie inside the served upload tree. `ContainerStoragePathsTest` enforces all three.
 

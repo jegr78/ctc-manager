@@ -1,6 +1,7 @@
 package org.ctc.backup;
 
 import java.io.ByteArrayInputStream;
+import java.time.Duration;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.hamcrest.Matchers;
@@ -75,5 +76,19 @@ class BackupControllerIT {
 					.as("manifest.json must be ZipEntry #0 — wire-contract invariant (RESEARCH §L-72.D-14)")
 					.isEqualTo("manifest.json");
 		}
+	}
+
+	@Test
+	void givenAuthenticatedAdmin_whenPostExport_thenAsyncStreamMayRunForThirtyMinutes() throws Exception {
+		// when
+		MvcResult asyncResult = mockMvc.perform(post("/admin/backup/export"))
+				.andExpect(request().asyncStarted())
+				.andReturn();
+
+		// then
+		assertThat(asyncResult.getRequest().getAsyncContext().getTimeout())
+				.as("a large export must not end at Spring MVC's 30-second async default")
+				.isEqualTo(Duration.ofMinutes(30).toMillis());
+		mockMvc.perform(asyncDispatch(asyncResult)).andExpect(status().isOk());
 	}
 }
