@@ -96,14 +96,13 @@ class SimulationInteractionControllerIT {
     }
 
     @Test
-    void givenOtherGuild_whenPosting_thenPrivateRefusalReturned() throws Exception {
+    void givenOtherGuild_whenPosting_thenNoReplyBecauseThatServersInstallationAnswers() throws Exception {
         // when / then
         mvc.perform(post("/sim/discord/interactions").contentType(MediaType.APPLICATION_JSON).content("""
                         {"id": "s2", "guildId": "901", "channelId": "10", "userId": "20", "userName": "Test Driver",
                          "kind": "COMMAND", "action": "picks", "values": {}}"""))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.type").value("private"))
-                .andExpect(jsonPath("$.message.content").value("Picks are unavailable in this channel."));
+                .andExpect(jsonPath("$.type").value("failed"));
     }
 
     @Test
