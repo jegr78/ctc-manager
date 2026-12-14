@@ -13,6 +13,7 @@ import org.ctc.backup.lock.ImportLockService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.*;
@@ -53,15 +54,31 @@ class PickGatewayDispatcherTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"dm", "wrong-guild"})
-    void givenOtherGuildOrDirectMessage_whenDispatching_thenDenyPrivatelyWithoutCallingFeature(String cause) {
+    @CsvSource({"picks, Picks are unavailable in this channel.",
+            "incidents, Incident reporting is unavailable in this channel.",
+            "lineup, Lineups are unavailable in this channel."})
+    void givenDirectMessage_whenDispatching_thenDenyPrivatelyWithoutCallingFeature(String command, String wording) {
         // given
         dispatcher.start();
         // when
-        dispatcher.accept(GUILD, event(cause.equals("dm") ? null : "999", PickGatewayInteraction.Kind.COMMAND, "picks"));
+        dispatcher.accept(GUILD, event(null, PickGatewayInteraction.Kind.COMMAND, command));
         // then
-        verify(response).replyPrivate("Picks are unavailable in this channel.");
+        verify(response).replyPrivate(wording);
         verifyNoInteractions(handler);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"COMMAND, picks", "COMMAND, incidents", "COMMAND, lineup", "COMMAND, stats", "AUTOCOMPLETE, stats",
+            "BUTTON, ctc-picks:opaque:nonce", "SELECT, ctc-lineup:opaque:nonce", "MODAL, ctc-incidents:opaque:nonce"})
+    void givenInteractionFromAnotherServer_whenDispatching_thenLeaveItToTheInstallationOfThatServer(
+            PickGatewayInteraction.Kind kind, String action) {
+        // given
+        dispatcher.start();
+        // when
+        dispatcher.accept(GUILD, event("999", kind, action));
+        // then
+        verifyNoInteractions(handler);
+        verifyNoInteractions(response);
     }
 
     @Test
@@ -189,14 +206,6 @@ class PickGatewayDispatcherTest {
         verify(handler).onInteraction(any(), any());
     }
 
-    @Test
-    void givenIncidentFromAnotherGuild_whenDispatching_thenDenyPrivatelyBeforeAnyFeature() {
-        dispatcher.start();
-        dispatcher.accept(GUILD, event("999", PickGatewayInteraction.Kind.COMMAND, "incidents"));
-        verify(response).replyPrivate("Incident reporting is unavailable in this channel.");
-        verifyNoInteractions(handler);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"command", "component"})
     void givenLineupInteraction_whenDispatching_thenReachTheFeatureHandler(String entry) {
@@ -207,17 +216,6 @@ class PickGatewayDispatcherTest {
                 entry.equals("command") ? "lineup" : "ctc-lineup:opaque:nonce"));
         // then
         verify(handler).onInteraction(any(), any());
-    }
-
-    @Test
-    void givenLineupFromAnotherGuild_whenDispatching_thenDenyWithLineupWording() {
-        // given
-        dispatcher.start();
-        // when
-        dispatcher.accept(GUILD, event("999", PickGatewayInteraction.Kind.COMMAND, "lineup"));
-        // then
-        verify(response).replyPrivate("Lineups are unavailable in this channel.");
-        verifyNoInteractions(handler);
     }
 
     @Test
@@ -250,14 +248,14 @@ class PickGatewayDispatcherTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"restore", "foreign-guild", "stopped"})
+    @ValueSource(strings = {"restore", "stopped"})
     void givenUnavailableAutocomplete_whenDispatching_thenAnswerWithoutChoicesAndSkipTheHandler(String cause) {
         // given
         if (!cause.equals("stopped")) dispatcher.start();
         if (cause.equals("restore")) assertThat(imports.tryLock()).isTrue();
         try {
             // when
-            dispatcher.accept(GUILD, event(cause.equals("foreign-guild") ? "999" : GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
+            dispatcher.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
             // then
             verify(response).replyChoices(List.of());
             verifyNoInteractions(handler);

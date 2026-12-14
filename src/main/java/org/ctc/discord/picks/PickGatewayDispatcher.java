@@ -47,6 +47,8 @@ public class PickGatewayDispatcher {
     public void accept(String expectedGuild, PickGatewayInteraction interaction) {
         if (!belongsToReporting(interaction) || interaction.createdAt() == null
                 || !clock.instant().isBefore(interaction.createdAt().plusSeconds(3))) return;
+        // Installations sharing one bot token all receive every server's interactions; only the configured one answers.
+        if (interaction.guildId() != null && !interaction.guildId().equals(expectedGuild)) return;
         var pool = executor;
         if (interaction.kind() == PickGatewayInteraction.Kind.AUTOCOMPLETE) {
             autocomplete(expectedGuild, interaction, pool);
