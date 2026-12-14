@@ -39,6 +39,10 @@ spring:
     multipart:
       max-file-size: 100MB
       max-request-size: 100MB
+  mvc:
+    async:
+      # The backup export streams as async processing; a large archive takes minutes, not the 30 s default.
+      request-timeout: 30m
   jpa:
     # OSIV: the Hibernate session stays open until the end of the HTTP request so Thymeleaf
     # can render lazy-loaded fields — deliberate choice for this server-rendered admin app (no REST API).
