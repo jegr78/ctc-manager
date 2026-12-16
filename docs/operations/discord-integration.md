@@ -980,7 +980,7 @@ Use the existing bot identity and run exactly one enabled CTC Gateway consumer. 
 copies and development/test processes disabled for that identity. The two default workers and
 32-item queue belong to that one consumer. Starting its lifecycle twice does not open another session.
 
-The adapter uses JDA 6.7.0 for outgoing Gateway connections, reconnect/resume and rate limits.
+The adapter uses JDA (version in `pom.xml`, `jda.version`) for outgoing Gateway connections, reconnect/resume and rate limits.
 Allow outbound HTTPS/WebSocket connectivity to Discord; keep the Manager behind its existing
 private access and prod/docker authentication. No message-content intent is needed. The bot must
 be able to view the bound private channels and retrieve current guild/member/role permission data.
