@@ -963,8 +963,8 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .landing-hero .hero-content { padding: 60px 32px; width: 100%; min-width: 0; }
 .landing-hero.brand-stage::after { background-size: 560px; background-position: right -80px center; }
 .landing-hero.hero--video { min-height: 0; }
-.landing-hero .hero-video-bg { opacity: .18; }
-.landing-hero .hero-video-overlay { background: linear-gradient(90deg, #0b0b0be6, #0b0b0b88); }
+.landing-hero .hero-video-bg { opacity: .6; }
+.landing-hero .hero-video-overlay { background: linear-gradient(90deg, #0b0b0be6 0%, #0b0b0bb0 35%, #0b0b0b40 100%); }
 .landing-hero h1 { font-size: clamp(25px, 5.2vw, 62px); font-weight: 600; line-height: 1.25; letter-spacing: .02em; }
 .landing-hero h1::after { display: none; }
 .landing-lead { margin-top: 24px; font-size: clamp(20px, 2.3vw, 25px); line-height: 1.4; max-width: 500px; }
