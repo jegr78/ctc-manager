@@ -352,13 +352,12 @@ public class SiteGeneratorService {
                                 String activeSeasonSlug, String activeSeasonName, GenerationResult result) throws IOException {
         var ctx = new Context(Locale.ENGLISH);
 
-        // Scrape YouTube video ID, falling back to the configured value.
         String videoId = youTubeScraperService.scrapeVideoId(
                 siteProperties.getYoutubeChannelUrl(),
                 siteProperties.getYoutubeVideoId());
         // Sanitise scraped videoId to prevent JS injection via a malformed scrape result.
         if (videoId != null && !videoId.matches("[a-zA-Z0-9_\\-]{1,20}")) {
-            log.warn("Scraped videoId '{}' failed safety check, using fallback", videoId);
+            log.warn("Scraped videoId '{}' failed safety check, using the configured one", videoId);
             videoId = siteProperties.getYoutubeVideoId();
         }
         ctx.setVariable("videoId", videoId);

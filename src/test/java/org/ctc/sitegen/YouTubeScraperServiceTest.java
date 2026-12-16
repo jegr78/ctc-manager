@@ -10,6 +10,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class YouTubeScraperServiceTest {
@@ -18,13 +20,23 @@ class YouTubeScraperServiceTest {
     private YouTubeScraperService service = new YouTubeScraperService(org.ctc.TestHelper.enabledOutboundPolicy());
 
     @Test
+    void givenConfiguredVideoId_whenScrapeVideoId_thenReturnsItWithoutFetchingTheChannel() throws IOException {
+        // when
+        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "VK4D6xHKQqE");
+
+        // then
+        assertThat(result).isEqualTo("VK4D6xHKQqE");
+        verify(service, never()).fetchChannelHtml(any());
+    }
+
+    @Test
     void givenValidChannelPage_whenScrapeVideoId_thenReturnsFirstVideoId() throws IOException {
         // given
         var html = "<html><script>var ytInitialData = {\"videoId\":\"dQw4w9WgXcW\",\"title\":\"test\"}</script></html>";
         doReturn(html).when(service).fetchChannelHtml(any());
 
         // when
-        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "fallback");
+        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "");
 
         // then
         assertThat(result).isEqualTo("dQw4w9WgXcW");
@@ -37,10 +49,10 @@ class YouTubeScraperServiceTest {
         doReturn(html).when(service).fetchChannelHtml(any());
 
         // when
-        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "my-fallback-id");
+        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "");
 
         // then
-        assertThat(result).isEqualTo("my-fallback-id");
+        assertThat(result).isEmpty();
     }
 
     @Test
@@ -49,10 +61,10 @@ class YouTubeScraperServiceTest {
         doThrow(new IOException("Connection timed out")).when(service).fetchChannelHtml(any());
 
         // when
-        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "fallback-id");
+        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "");
 
         // then
-        assertThat(result).isEqualTo("fallback-id");
+        assertThat(result).isEmpty();
     }
 
     @Test
@@ -80,7 +92,7 @@ class YouTubeScraperServiceTest {
         doReturn(html).when(service).fetchChannelHtml(any());
 
         // when
-        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "fallback");
+        var result = service.scrapeVideoId("https://www.youtube.com/@CommunityTeamCup", "");
 
         // then
         assertThat(result).isEqualTo("FIRST_ID_1234");

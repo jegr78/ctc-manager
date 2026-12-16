@@ -30,10 +30,14 @@ public class YouTubeScraperService {
                 .html();
     }
 
-    public String scrapeVideoId(String channelUrl, String fallbackVideoId) {
+    /** Returns the configured video ID when set, otherwise the first video on the channel page. */
+    public String scrapeVideoId(String channelUrl, String configuredVideoId) {
+        if (hasText(configuredVideoId)) {
+            return configuredVideoId;
+        }
         if (!hasText(channelUrl)) {
-            log.warn("YouTube channel URL is null or blank, using fallback videoId");
-            return fallbackVideoId;
+            log.warn("YouTube channel URL is null or blank, and no video ID is configured");
+            return configuredVideoId;
         }
         try {
             String html = fetchChannelHtml(channelUrl);
@@ -45,10 +49,10 @@ public class YouTubeScraperService {
             }
             log.warn("No videoId found on YouTube channel page: {}", channelUrl);
         } catch (ExternalIntegrationDisabledException disabled) {
-            return fallbackVideoId;
+            return configuredVideoId;
         } catch (Exception e) {
             log.warn("Failed to scrape YouTube channel page {}: {}", channelUrl, e.getMessage());
         }
-        return fallbackVideoId;
+        return configuredVideoId;
     }
 }
