@@ -10,6 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -24,6 +26,8 @@ import org.ctc.backup.exception.BackupArchiveException.Reason;
 import org.ctc.backup.exception.BackupImportException;
 import org.ctc.domain.model.Car;
 import org.ctc.domain.repository.CarRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.TeamRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -56,20 +60,29 @@ class BackupImportManifestContractIT {
 	@Autowired BackupArchiveService backupArchiveService;
 	@Autowired CarRepository carRepository;
 	@Autowired TestHelper testHelper;
+	@Autowired RaceRepository raceRepository;
+	@Autowired TeamRepository teamRepository;
 
 	@Value("${app.backup.staging-dir}")
 	String stagingDirRaw;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
 	private Car car;
+	private TestHelper.SeasonFixture fixture;
 
 	@BeforeEach
-	void createCar() {
+	void createCarAndStartedRace() {
 		car = carRepository.save(new Car("Test_Manifest", "Car " + id));
+		fixture = testHelper.createFullSeasonFixture("Test_Manifest_" + id);
+		var race = fixture.race();
+		race.setDateTime(Instant.parse("2026-07-01T18:30:00Z"));
+		raceRepository.save(race);
 	}
 
 	@AfterEach
-	void removeCar() {
+	void removeCarAndStartedRace() {
+		testHelper.deleteSeasonCascade(fixture.season());
+		teamRepository.deleteAll(java.util.List.of(fixture.homeTeam(), fixture.awayTeam()));
 		carRepository.deleteById(car.getId());
 	}
 
@@ -153,7 +166,7 @@ class BackupImportManifestContractIT {
     @Test
     void givenVersionThreeWithoutPoolFiles_whenStaged_thenFixedOnlyLegacyArchiveRemainsSupported() throws Exception {
         // given
-        byte[] zip = rewrite(legacyWindowSource(withCurrentWindowFields(export())), name -> !name.startsWith("data/season-car-pool-") && !isPickData(name), manifest -> {
+        byte[] zip = rewrite(legacySource(export()), name -> !name.startsWith("data/season-car-pool-") && !isPickData(name), manifest -> {
             manifest.put("schema_version", 3);
             counts(manifest).remove("season_car_pool_entries");
             counts(manifest).remove("season_car_pool_clauses");
@@ -169,7 +182,7 @@ class BackupImportManifestContractIT {
     @Test
 	void givenVersionOneArchiveWithoutDiscordTables_whenStaged_thenAccepted() throws Exception {
 		// given
-		byte[] zip = rewrite(legacyWindowSource(withCurrentWindowFields(export())), name -> !name.equals("data/discord-global-config.json")
+		byte[] zip = rewrite(legacySource(export()), name -> !name.equals("data/discord-global-config.json")
 				&& !name.equals("data/discord-post.json") && !isPickData(name), manifest -> {
 			manifest.put("schema_version", 1);
 			counts(manifest).remove("discord_global_config");
@@ -261,6 +274,24 @@ class BackupImportManifestContractIT {
 	private boolean isPickData(String name) {
 		return PICK_TABLES.stream().anyMatch(table -> name.equals("data/" + table.replace('_', '-') + ".json"));
 	}
+
+    private static byte[] legacySource(byte[] zip) throws IOException {
+        var files = new LinkedHashMap<String, byte[]>();
+        try (var in = new ZipInputStream(new ByteArrayInputStream(legacyWindowSource(withCurrentWindowFields(zip))))) {
+            ZipEntry entry;
+            while ((entry = in.getNextEntry()) != null) files.put(entry.getName(), in.readAllBytes());
+        }
+        LegacyRaceStarts.asLondonWallTime(files);
+        var out = new ByteArrayOutputStream();
+        try (var rewritten = new ZipOutputStream(out)) {
+            for (Map.Entry<String, byte[]> file : files.entrySet()) {
+                rewritten.putNextEntry(new ZipEntry(file.getKey()));
+                rewritten.write(file.getValue());
+                rewritten.closeEntry();
+            }
+        }
+        return out.toByteArray();
+    }
 
     private static byte[] legacyWindowSource(byte[] zip) throws IOException {
         return rewriteWindowRows(zip, row -> row.remove(java.util.List.of(
