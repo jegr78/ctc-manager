@@ -18,7 +18,7 @@
 		<!-- Complete verification retains two forks; local focused feedback requests one. -->
 		<ctc.test.forks>2</ctc.test.forks>
 		<playwright.version>1.65.2</playwright.version>
-		<jda.version>6.7.0</jda.version>
+		<jda.version>6.8.0</jda.version>
 		<lombok.version>1.18.48</lombok.version>
 		<!-- Track connector security updates independently of the Spring Boot BOM. -->
 		<mariadb.version>4.0.0</mariadb.version>
