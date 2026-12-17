@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.util.Set;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,7 @@ import static org.mockito.Mockito.*;
 
 @Tag("integration")
 class DiscordPicksRestoreAdmissionIT extends PickPersistenceIT {
-    static final String GUILD = "100000000000000001", CHANNEL = "200000000000000002";
+    static final String GUILD = "100000000000000001", CHANNEL = "200000000000000002", TEAM_ROLE = "400000000000000004";
     @Autowired PickAccessService access;
     @Autowired PickTargetService targets;
     @Autowired PickSessionEpoch epoch;
@@ -70,10 +71,9 @@ class DiscordPicksRestoreAdmissionIT extends PickPersistenceIT {
             originalGuild = config.getGuildId(); config.setGuildId(GUILD);
             configId = configs.saveAndFlush(config).getId();
             bindingId = bindings.saveAndFlush(new TeamPickChannelBinding(
-                    seasons.findById(fixture.season().getId()).orElseThrow(), teams.findById(fixture.homeTeam().getId()).orElseThrow(),
-                    GUILD, CHANNEL)).getId();
+                    seasons.findById(fixture.season().getId()).orElseThrow(), boundTeam(), GUILD, CHANNEL)).getId();
         });
-        when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, "12345")).thenReturn(true);
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, "12345")).thenReturn(Set.of(TEAM_ROLE));
         actor = access.authorizeTarget(access.authorizeChannel(GUILD, CHANNEL, "12345"), fixture.race().getId());
     }
 
@@ -91,7 +91,7 @@ class DiscordPicksRestoreAdmissionIT extends PickPersistenceIT {
     @ValueSource(strings = {"permission", "binding", "guild", "restore-generation"})
     void givenAuthorityRevokedAfterSelection_whenConfirmingThroughRealTransaction_thenSaveNoRevision(String change) {
         // given
-        if (change.equals("permission")) when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, "12345")).thenReturn(false);
+        if (change.equals("permission")) when(permissions.currentPrivateRoles(GUILD, CHANNEL, "12345")).thenReturn(null);
         if (change.equals("binding")) tx.executeWithoutResult(status -> bindings.deleteById(bindingId));
         if (change.equals("guild")) tx.executeWithoutResult(status -> configs.findById(configId).orElseThrow().setGuildId("999"));
         if (change.equals("restore-generation")) epoch.afterRestore(null);
@@ -111,7 +111,7 @@ class DiscordPicksRestoreAdmissionIT extends PickPersistenceIT {
         // when / then
         assertThat(targets.listHomeRaces(forged)).extracting(org.ctc.domain.picks.HomeRaceTarget::raceId)
                 .contains(fixture.race().getId());
-        when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, "12345")).thenReturn(false);
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, "12345")).thenReturn(null);
         assertThatThrownBy(() -> targets.listHomeRaces(forged)).isInstanceOf(BusinessRuleException.class);
     }
 
@@ -241,5 +241,11 @@ class DiscordPicksRestoreAdmissionIT extends PickPersistenceIT {
         assertThat(imports.tryLock()).isTrue();
         try { assertThatCode(imports::awaitWritersDrained).doesNotThrowAnyException(); }
         finally { imports.unlock(); }
+    }
+
+    private org.ctc.domain.model.Team boundTeam() {
+        var team = teams.findById(fixture.homeTeam().getId()).orElseThrow();
+        team.setDiscordRoleId(TEAM_ROLE);
+        return team;
     }
 }

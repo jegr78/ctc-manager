@@ -61,9 +61,9 @@ public class LineupSubmissionService {
             throw new BusinessRuleException("Private channel access is unavailable");
         }
         return writes.executeReadCommitted(() -> {
+            var race = lock(raceId);
             var replay = replay(requestId, raceId, teamId, actor.userId());
             if (replay != null) return replay;
-            var race = lock(raceId);
             if (!actor.seasonId().equals(race.getMatchday().getSeason().getId())) throw unavailable();
             access.recheck(actor);
             var team = PickAccessService.participant(race, teamId);
@@ -84,10 +84,10 @@ public class LineupSubmissionService {
         String actorId = managementActor(actor);
         String why = reason(reason);
         return writes.executeReadCommitted(() -> {
+            var race = lock(raceId);
             var replay = replay(requestId, raceId, teamId, actorId);
             if (replay != null) return replay;
             requireGeneration(actor);
-            var race = lock(raceId);
             var team = PickAccessService.participant(race, teamId);
             if (!LineupTargetRules.isOpenTarget(race, team) && submissions.findByRaceIdAndTeamId(raceId, teamId).isEmpty()) {
                 throw new BusinessRuleException("This leg no longer accepts lineups");

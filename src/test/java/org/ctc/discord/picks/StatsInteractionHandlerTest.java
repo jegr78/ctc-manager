@@ -33,7 +33,7 @@ class StatsInteractionHandlerTest {
     final TeamStatsService teams = mock(TeamStatsService.class);
     final SiteProfileLinks links = mock(SiteProfileLinks.class);
     final java.util.concurrent.Semaphore slots = new java.util.concurrent.Semaphore(1);
-    final StatsInteractionHandler handler = new StatsInteractionHandler(drivers, teams, seasons, links, slots);
+    final StatsInteractionHandler handler = new StatsInteractionHandler(drivers, teams, seasons, links, slots, clock);
 
     @Test
     void givenAlltimeDriverAndTeam_whenAnswering_thenLinkTheCareerPagesInsteadOfASeasonProfile() {
@@ -145,6 +145,23 @@ class StatsInteractionHandlerTest {
         assertThat(sent.getValue().content()).as("the poster is named without a mention").isEqualTo("Shared by Test Member");
         assertThat(sent.getValue().buttons()).isEmpty();
         assertThat(sent.getValue().embed().title()).isEqualTo("Test");
+    }
+
+    @Test
+    void givenMemberWhoJustShared_whenSharingAgainWithinAMinute_thenRefusePrivatelyWithoutWork() {
+        // given
+        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
+        var id = UUID.randomUUID();
+        when(drivers.exists(id)).thenReturn(true);
+        when(drivers.stats(id.toString(), StatsScope.ALLTIME, null)).thenReturn(new DriverStats(id, "Test", "Test",
+                StatsPeriod.of(null, List.of(), false), 1, 1, 10, 1, 1, 1, 0, 0, 1, 1.0, 0, 0, 1, List.of(), 0, null));
+        handler.onInteraction(button(StatsInteractionHandler.SHARE + "d:" + id + ":a:-"), reply());
+        // when
+        handler.onInteraction(button(StatsInteractionHandler.SHARE + "d:" + id + ":a:-"), reply());
+        // then
+        verify(continuation, times(1)).postVisible(any());
+        verify(response).replyPrivate(StatsInteractionHandler.SHARE_COOLDOWN);
+        verify(drivers, times(1)).stats(any(), any(), any());
     }
 
     @Test

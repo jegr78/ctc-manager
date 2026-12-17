@@ -26,6 +26,10 @@ import org.springframework.stereotype.Component;
 public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor {
     public static final String SEND_DEADLINE="ctc.discord.send-deadline";
     public static final String UNCERTAIN_CREATION="ctc.discord.uncertain-creation";
+    /** Marks a POST that Discord deduplicates, such as a message with an enforced nonce, so a 5xx may be retried. */
+    public static final String IDEMPOTENT_POST="ctc.discord.idempotent-post";
+    /** Marks a read whose caller holds locks: a 429 or 5xx fails at once instead of sleeping. */
+    public static final String FAIL_FAST="ctc.discord.fail-fast";
 
 	private static final int MAX_429_RETRIES = 3;
 	private static final long[] DEFAULT_FIVE_XX_BACKOFF_MS = {200L, 1000L, 5000L};
@@ -68,6 +72,11 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
 			ClientHttpResponse response = execution.execute(request, body);
 			int status = response.getStatusCode().value();
 			updateBucket(response.getHeaders());
+            if ((status == 429 || status >= 500 && status < 600) && Boolean.TRUE.equals(request.getAttributes().get(FAIL_FAST))) {
+                response.close();
+                throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE,
+                        new IOException("A locked access read is not retried"), true);
+            }
 			if (status == 429) {
 				if (four29Attempts >= MAX_429_RETRIES) {
 					response.close();
@@ -75,7 +84,7 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
 							DiscordApiExceptionMapper.TRANSIENT_MESSAGE,
 							new IOException("Rate-limit exhausted after " + MAX_429_RETRIES + " retries"), fiveXxAttempts == 0);
 				}
-				long retryAfterMs = parseRetryAfterMs(response.getHeaders());
+				long retryAfterMs = retryDelayMs(response.getHeaders());
 				response.close();
 				if (retryAfterMs > maxRetryAfterMs) {
 					throw new DiscordTransientException(
@@ -88,7 +97,10 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
 				continue;
 			}
 			if (status >= 500 && status < 600) {
-                if(Boolean.TRUE.equals(request.getAttributes().get(UNCERTAIN_CREATION))) {
+                // A POST creates something; retrying an unknown outcome would post or create it twice.
+                if (Boolean.TRUE.equals(request.getAttributes().get(UNCERTAIN_CREATION))
+                        || org.springframework.http.HttpMethod.POST.equals(request.getMethod())
+                        && !Boolean.TRUE.equals(request.getAttributes().get(IDEMPOTENT_POST))) {
                     response.close();
                     throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE,
                             new IOException("Creation outcome is uncertain; reconcile its incident marker"));
@@ -153,16 +165,21 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
 		}
 	}
 
-	private long parseRetryAfterMs(HttpHeaders headers) {
-		String retryAfter = headers.getFirst("Retry-After");
-		if (!hasText(retryAfter)) {
-			return 0L;
-		}
+	/** Retry-After, else the bucket's reset, else one second: an immediate retry would hit the same limit. */
+	private static long retryDelayMs(HttpHeaders headers) {
+		Long retryAfter = secondsAsMs(headers.getFirst("Retry-After"));
+		if (retryAfter != null) return retryAfter;
+		Long reset = secondsAsMs(headers.getFirst("X-RateLimit-Reset-After"));
+		return reset != null ? reset : 1000L;
+	}
+
+	private static Long secondsAsMs(String value) {
+		if (!hasText(value)) return null;
 		try {
-			double seconds = Double.parseDouble(retryAfter);
-			return Math.max(0L, Math.round(seconds * 1000.0));
+			double seconds = Double.parseDouble(value.trim());
+			return Double.isFinite(seconds) ? Math.max(0L, Math.round(seconds * 1000.0)) : null;
 		} catch (NumberFormatException _) {
-			return 0L;
+			return null;
 		}
 	}
 

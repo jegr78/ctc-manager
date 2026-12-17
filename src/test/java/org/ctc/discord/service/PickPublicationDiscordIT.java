@@ -386,22 +386,17 @@ class PickPublicationDiscordIT {
     }
 
     @Test
-    void givenAmbiguousWriteThenRejectedRetry_whenPublishing_thenKeepUncertaintyAndBlockAnotherSend() {
+    void givenAmbiguousWrite_whenPublishing_thenKeepUncertaintyAndBlockAnotherSend() {
         // given
-        approve(); String scenario = "Test publication may have succeeded before rejection";
-        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true"))
-                .inScenario(scenario).whenScenarioStateIs(com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED)
-                .willSetStateTo("retry").willReturn(aResponse().withStatus(503)));
-        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true"))
-                .inScenario(scenario).whenScenarioStateIs("retry").willReturn(aResponse().withStatus(401)
-                        .withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unauthorized\",\"code\":0}")));
+        approve();
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true")).willReturn(aResponse().withStatus(503)));
         // when / then
         assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(DiscordTransientException.class).hasMessageContaining("reconcile");
         tx.executeWithoutResult(status -> assertThat(attempts.findByActiveRaceId(fixture.race().getId())).isPresent()
                 .get().extracting(PickPublicationAttempt::getState).isEqualTo(PickPublicationState.UNCERTAIN));
         assertThat(disclosure.forPublic(fixture.race().getId()).settings()).isNull();
         assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(BusinessRuleException.class).hasMessageContaining("reconcile");
-        wm.verify(2, postRequestedFor(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true")));
+        wm.verify(1, postRequestedFor(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true")));
     }
 
     private void approve() {

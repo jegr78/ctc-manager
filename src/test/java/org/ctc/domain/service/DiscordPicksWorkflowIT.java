@@ -39,7 +39,7 @@ import static org.mockito.Mockito.*;
 
 @Tag("integration")
 class DiscordPicksWorkflowIT extends PickPersistenceIT {
-    static final String GUILD = "100000000000000001", CHANNEL = "200000000000000002";
+    static final String GUILD = "100000000000000001", CHANNEL = "200000000000000002", TEAM_ROLE = "400000000000000004", AWAY_ROLE = "400000000000000005";
     static final Path ROOT = SitegenTestDir.create("discord-picks-acceptance");
     static final String WEBHOOK = "/api/v10/webhooks/300000000000000003/test-picks-rollout";
     static final String PUBLIC_CHANNEL = "400000000000000004";
@@ -89,11 +89,12 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
             var config = configs.findFirstByOrderByIdAsc(); createdConfig = config == null;
             if (config == null) config = new DiscordGlobalConfig();
             originalGuild = config.getGuildId(); config.setGuildId(GUILD); configId = configs.saveAndFlush(config).getId();
-            bindings.saveAndFlush(new TeamPickChannelBinding(seasons.findById(fixture.season().getId()).orElseThrow(),
-                    teams.findById(fixture.homeTeam().getId()).orElseThrow(), GUILD, CHANNEL));
+            var bound = teams.findById(fixture.homeTeam().getId()).orElseThrow();
+            bound.setDiscordRoleId(TEAM_ROLE);
+            bindings.saveAndFlush(new TeamPickChannelBinding(seasons.findById(fixture.season().getId()).orElseThrow(), bound, GUILD, CHANNEL));
         });
-        when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, "12345")).thenReturn(true);
-        when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, "12346")).thenReturn(true);
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, "12345")).thenReturn(Set.of(TEAM_ROLE));
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, "12346")).thenReturn(Set.of(TEAM_ROLE));
     }
 
     @AfterEach
@@ -199,12 +200,12 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
     void givenRevokedMemberOrRestoredDatabase_whenConfirmingCompleteDraft_thenSaveNothing() {
         // given
         var revoked = new Driver("12345"); revoked.complete(); var revokedConfirm = revoked.button("Confirm submission");
-        when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, "12345")).thenReturn(false);
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, "12345")).thenReturn(null);
         // when
         revoked.dispatch(PickGatewayInteraction.Kind.BUTTON, revokedConfirm, Map.of());
         // then
         assertThat(revoked.response.allText()).contains("unavailable");
-        when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, "12345")).thenReturn(true);
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, "12345")).thenReturn(Set.of(TEAM_ROLE));
         var restored = new Driver("12346"); restored.complete(); var restoredConfirm = restored.button("Confirm submission");
         epoch.afterRestore(null);
         restored.dispatch(PickGatewayInteraction.Kind.BUTTON, restoredConfirm, Map.of());
@@ -340,10 +341,11 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
             var race = planningMatches.addLeg(match.getId()).getRaces().getLast();
             assertThat(race.getDateTime()).isNull();
             match.getMatchday().setPickDeadline(LocalDateTime.of(2020, 1, 1, 12, 0));
+            match.getAwayTeam().setDiscordRoleId(AWAY_ROLE);
             bindings.save(new TeamPickChannelBinding(match.getMatchday().getSeason(), match.getAwayTeam(), GUILD, awayChannel));
             return race.getId();
         });
-        when(permissions.hasCurrentPrivateAccess(GUILD, awayChannel, "12346")).thenReturn(true);
+        when(permissions.currentPrivateRoles(GUILD, awayChannel, "12346")).thenReturn(Set.of(AWAY_ROLE));
         var home = new Driver("12345"); home.command(); home.select(returnLeg);
         assertThat(home.response.allText()).contains("unavailable").doesNotContain("Saved revision");
         var away = new Driver("12346", awayChannel, returnLeg); away.command(); away.select(returnLeg);
