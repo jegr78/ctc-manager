@@ -179,7 +179,7 @@ public class CsvImportController {
 	                      @RequestParam(required = false) String sheetUrl,
 	                      @RequestParam(required = false) MultipartFile file,
 	                      @RequestParam(required = false, defaultValue = "false") boolean overwrite,
-	                      @RequestParam(required = false) Map<String, String> allParams,
+	                      @RequestParam(required = false) org.springframework.util.MultiValueMap<String, String> allParams,
 	                      RedirectAttributes redirectAttributes) {
 		try {
 			var metadata = new CsvImportService.ImportMetadata(seasonId, matchdayLabel, null, null, playoffMatchupId, matchdayId);
@@ -225,15 +225,26 @@ public class CsvImportController {
 			Set<String> createNewDrivers = new HashSet<>();
 
 			if (allParams != null) {
+				var conflicts = new ArrayList<String>();
 				for (var entry : allParams.entrySet()) {
 					if (entry.getKey().startsWith("confirm_")) {
 						var psnId = entry.getKey().substring("confirm_".length());
-						if ("new".equals(entry.getValue())) {
+						var decisions = Set.copyOf(entry.getValue());
+						if (decisions.size() != 1) {
+							conflicts.add(psnId);
+							continue;
+						}
+						var decision = decisions.iterator().next();
+						if ("new".equals(decision)) {
 							createNewDrivers.add(psnId);
-						} else {
-							confirmedMatches.put(psnId, UUID.fromString(entry.getValue()));
+						} else if (!decision.isBlank()) {
+							confirmedMatches.put(psnId, UUID.fromString(decision));
 						}
 					}
+				}
+				if (!conflicts.isEmpty()) {
+					throw new ImportRejectedException(conflicts.stream()
+							.map(psnId -> "Choose one assignment for " + psnId + " in every race").toList());
 				}
 			}
 

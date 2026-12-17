@@ -143,7 +143,8 @@ class ImportE2eTest extends PlaywrightConfig {
 		page.locator("#file").setInputFiles(file);
 		page.locator("#csvForm button").click();
 		var decision = page.locator("select[name='confirm_" + incoming + "']");
-		assertThat(decision).hasValue(existing.getId().toString());
+		assertThat(decision).hasValue("");
+		assertThat(decision.locator("option[value='" + existing.getId() + "']")).hasCount(1);
 
 		// when
 		decision.selectOption("new");
@@ -207,7 +208,7 @@ class ImportE2eTest extends PlaywrightConfig {
 		page.locator("#sheetForm button").click();
 		var decisions = page.locator("select[name='confirm_" + incoming + "']");
 		assertThat(decisions).hasCount(2);
-		assertThat(decisions.first()).hasValue(driver.getId().toString());
+		assertThat(decisions.first()).hasValue("");
 
 		// when
 		decisions.last().selectOption("new");

@@ -573,6 +573,22 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenMatchOfATeamAgainstItself_whenAudited_thenAmbiguousWithoutRepair() {
+		// given
+		Match self = testHelper.createMatch(matchday, alpha, alpha);
+		flushAndClear();
+
+		// when
+		var findings = findings(PAIRING, self.getId());
+
+		// then
+		assertThat(findings).as("self pairing").anySatisfy(finding -> {
+			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
+			assertThat(finding.evidence()).as("evidence").isEqualTo("The match pairs " + alpha.getShortName() + " with itself");
+		});
+	}
+
+	@Test
 	void givenLegOverridesThatDoNotSwapTheMatchTeams_whenAudited_thenAmbiguous() {
 		// given
 		Match match = testHelper.createMatch(matchday, alpha, bravo);
