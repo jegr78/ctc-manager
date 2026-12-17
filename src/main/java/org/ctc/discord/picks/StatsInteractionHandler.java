@@ -45,8 +45,8 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
 
     @Autowired
     public StatsInteractionHandler(DriverStatsService drivers, TeamStatsService teams, StatsSeasonService seasons, SiteProfileLinks links,
-                                   PickGatewaySettings settings, java.time.Clock clock) {
-        this(drivers, teams, seasons, links, new Semaphore(Math.max(1, settings.getWorkers() - 1)), clock);
+                                   PublicWorkBudget budget, java.time.Clock clock) {
+        this(drivers, teams, seasons, links, budget.slots(), clock);
     }
 
     @Override

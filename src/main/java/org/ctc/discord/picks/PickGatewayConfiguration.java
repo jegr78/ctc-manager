@@ -34,7 +34,8 @@ public class PickGatewayConfiguration {
     @Bean
     public PickGatewayDispatcher pickGatewayDispatcher(PickGatewaySettings settings, StatsGatewaySettings stats, PickInteractionHandler picks,
                                                        IncidentInteractionHandler incidents, LineupInteractionHandler lineups,
-                                                       StatsInteractionHandler statistics, ImportLockService imports, Clock clock, PickSessionEpoch epoch) {
+                                                       StatsInteractionHandler statistics, ImportLockService imports, Clock clock, PickSessionEpoch epoch,
+                                                       PublicWorkBudget budget) {
         return new PickGatewayDispatcher(settings, (event, reply) -> {
             switch (String.valueOf(PickGatewayDispatcher.command(event.action()))) {
                 case "incidents" -> incidents.onInteraction(event, reply);
@@ -42,7 +43,8 @@ public class PickGatewayConfiguration {
                 case "stats" -> statistics.onInteraction(event, reply);
                 default -> picks.onInteraction(event, reply);
             }
-        }, imports, clock, epoch, command -> "stats".equals(command) ? stats.isEnabled() : settings.isEnabled() || !stats.isEnabled());
+        }, imports, clock, epoch, command -> "stats".equals(command) ? stats.isEnabled() : settings.isEnabled() || !stats.isEnabled(),
+                budget.slots());
     }
 
     @Bean

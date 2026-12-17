@@ -16,12 +16,17 @@ public class PickGatewayDispatcher {
     private final Clock clock;
     private final LongSupplier epoch;
     private final Predicate<String> enabled;
-    private final java.util.concurrent.atomic.AtomicInteger autocompleteRunning = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.Semaphore publicSlots;
     private volatile ThreadPoolTaskExecutor executor;
 
     public PickGatewayDispatcher(PickGatewaySettings settings, PickGatewayInteractionHandler handler, ImportLockService imports,
                                  Clock clock, LongSupplier epoch) {
         this(settings, handler, imports, clock, epoch, command -> true);
+    }
+
+    public PickGatewayDispatcher(PickGatewaySettings settings, PickGatewayInteractionHandler handler, ImportLockService imports,
+                                 Clock clock, LongSupplier epoch, Predicate<String> enabled) {
+        this(settings, handler, imports, clock, epoch, enabled, new java.util.concurrent.Semaphore(Math.max(1, settings.getWorkers() - 1)));
     }
 
     public synchronized void start() {
@@ -92,10 +97,7 @@ public class PickGatewayDispatcher {
             reply.replyChoices(java.util.List.of());
             return;
         }
-        // Autocomplete leaves one worker free for the private pick, lineup and incident commands.
-        int limit = Math.max(1, settings.getWorkers() - 1);
-        if (autocompleteRunning.incrementAndGet() > limit) {
-            autocompleteRunning.decrementAndGet();
+        if (!publicSlots.tryAcquire()) {
             reply.replyChoices(java.util.List.of());
             return;
         }
@@ -107,11 +109,11 @@ public class PickGatewayDispatcher {
                     log.warn("Discord autocomplete failed: {}", failure.getClass().getName());
                     if (!reply.isAcknowledged()) reply.replyChoices(java.util.List.of());
                 } finally {
-                    autocompleteRunning.decrementAndGet();
+                    publicSlots.release();
                 }
             });
         } catch (RuntimeException rejected) {
-            autocompleteRunning.decrementAndGet();
+            publicSlots.release();
             reply.replyChoices(java.util.List.of());
         }
     }

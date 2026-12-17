@@ -293,6 +293,7 @@ class PickGatewayDispatcherTest {
     void givenAutocompleteHoldingAllButOneWorker_whenAnotherArrives_thenAnswerWithoutChoicesAndKeepTheWorkerFree() throws Exception {
         // given
         settings.setWorkers(3);
+        var dispatcher = new PickGatewayDispatcher(settings, handler, imports, Clock.fixed(PickGatewayReplyTest.NOW, ZoneOffset.UTC), epoch::get);
         dispatcher.start();
         var release = new java.util.concurrent.CountDownLatch(1);
         var running = new java.util.concurrent.CountDownLatch(settings.getWorkers() - 1);
@@ -310,6 +311,28 @@ class PickGatewayDispatcherTest {
             verify(handler, times(settings.getWorkers() - 1)).onInteraction(any(), any());
         } finally {
             release.countDown();
+            dispatcher.stop();
+        }
+    }
+
+    @Test
+    void givenStatsAnswerHoldingThePublicBudget_whenAutocompleteArrives_thenAnswerWithoutChoices() {
+        // given
+        settings.setWorkers(2);
+        var budget = new PublicWorkBudget(settings);
+        var shared = new PickGatewayDispatcher(settings, handler, imports, java.time.Clock.fixed(PickGatewayReplyTest.NOW, java.time.ZoneOffset.UTC),
+                () -> 0L, command -> true, budget.slots());
+        shared.start();
+        assertThat(budget.slots().tryAcquire()).as("a /stats answer holds the only public permit").isTrue();
+        try {
+            // when
+            shared.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
+            // then
+            verify(response).replyChoices(List.of());
+            verifyNoInteractions(handler);
+        } finally {
+            budget.slots().release();
+            shared.stop();
         }
     }
 

@@ -100,7 +100,8 @@ class PickGatewayConfigurationTest {
         var routing = new Routing(org.mockito.Mockito.mock(PickInteractionHandler.class), org.mockito.Mockito.mock(org.ctc.discord.incidents.IncidentInteractionHandler.class),
                 org.mockito.Mockito.mock(LineupInteractionHandler.class), org.mockito.Mockito.mock(StatsInteractionHandler.class));
         routing.dispatcher = new PickGatewayConfiguration().pickGatewayDispatcher(settings, stats, routing.picks, routing.incidents, routing.lineups, routing.stats,
-                new org.ctc.backup.lock.ImportLockService(java.time.Duration.ofSeconds(1)), Clock.fixed(PickGatewayReplyTest.NOW, ZoneOffset.UTC), new PickSessionEpoch());
+                new org.ctc.backup.lock.ImportLockService(java.time.Duration.ofSeconds(1)), Clock.fixed(PickGatewayReplyTest.NOW, ZoneOffset.UTC), new PickSessionEpoch(),
+                new PublicWorkBudget(settings));
         routing.dispatcher.start();
         return routing;
     }
