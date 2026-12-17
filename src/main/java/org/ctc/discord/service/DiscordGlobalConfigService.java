@@ -5,8 +5,10 @@ import static org.springframework.util.StringUtils.hasText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.dto.DiscordConfigForm;
+import org.ctc.discord.event.DiscordGlobalConfigSavedEvent;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DiscordGlobalConfigService {
 
 	private final DiscordGlobalConfigRepository repo;
+	private final ApplicationEventPublisher events;
 
 	@Transactional
 	public DiscordGlobalConfig getOrInitialize() {
@@ -47,6 +50,7 @@ public class DiscordGlobalConfigService {
 		current.setStewardsForumTagIds(nullSafe(form.getStewardsForumTagIds()));
 		DiscordGlobalConfig saved = repo.save(current);
 		log.info("Updated discord_global_config (id={}, guildId={})", saved.getId(), saved.getGuildId());
+		events.publishEvent(new DiscordGlobalConfigSavedEvent());
 		return saved;
 	}
 

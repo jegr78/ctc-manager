@@ -8,6 +8,7 @@ import org.ctc.backup.lock.ImportLockService;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class PickGatewayDispatcher {
     private final PickGatewaySettings settings;
     private final PickGatewayInteractionHandler handler;
@@ -70,6 +71,7 @@ public class PickGatewayDispatcher {
             try {
                 handler.onInteraction(interaction, reply);
             } catch (RuntimeException failure) {
+                log.warn("Discord /{} interaction failed: {}", command(interaction.action()), failure.getClass().getName());
                 if (!reply.isAcknowledged()) reply.replyPrivate("This request could not be completed. Try again.");
             }
         }
