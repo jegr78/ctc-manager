@@ -176,6 +176,12 @@
                 </div>
             </div>
             <p class="text-dim graphics-hint">Graphics are generated on-the-fly and downloaded as PNG (1920&#215;1080).</p>
+            <th:block th:if="${socialAnnouncement.available}">
+                <div th:replace="~{admin/fragments/social-share :: kit('pairings', 'Pairings', ${socialAnnouncement},
+                     @{/admin/matchdays/{id}/social/pairings.png(id=${matchday.id}, format='landscape')},
+                     @{/admin/matchdays/{id}/social/pairings.png(id=${matchday.id}, format='portrait')},
+                     @{/admin/matchdays/{id}/download-pairings(id=${matchday.id})})}"></div>
+            </th:block>
         </div>
 
         <div th:if="${trailer != null}" class="detail-section mt-lg" id="matchday-trailer">
@@ -287,6 +293,7 @@
     </div>
     <script defer th:src="@{/admin/js/matchday-workspace.js}"></script>
     <script defer th:src="@{/admin/js/trailer-status.js}"></script>
+    <script defer th:src="@{/admin/js/social-share.js}"></script>
 </section>
 </body>
 </html>

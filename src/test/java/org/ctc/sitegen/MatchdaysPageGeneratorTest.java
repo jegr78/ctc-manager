@@ -43,6 +43,8 @@ class MatchdaysPageGeneratorTest {
     }
 
     @Autowired private SiteGeneratorService siteGeneratorService;
+    @Autowired private org.ctc.domain.service.StatsSeasonService statsSeasons;
+    @Autowired private org.ctc.domain.repository.MatchdayRepository matchdayRepository;
     @Autowired private TemplateEngine templateEngine;
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
@@ -167,6 +169,25 @@ class MatchdaysPageGeneratorTest {
         assertThat(html).doesNotContain("phase-tab-row");
         assertThat(html).doesNotContain("group-tab-row");
     }
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void givenPublishedSeasons_whenLinkingTheirMatchdays_thenEveryShareLinkNamesAGeneratedPage() {
+        // given
+        var properties = new SiteProperties();
+        properties.setPublicBaseUrl("https://example.test/");
+        var links = new SiteProfileLinks(properties, null, new SiteSlugger());
+        var published = statsSeasons.counted().stream().map(org.ctc.domain.model.Season::getId).toList();
+        var matchdays = matchdayRepository.findAll().stream()
+                .filter(matchday -> published.contains(matchday.getSeason().getId()))
+                .toList();
+
+        // when / then
+        assertThat(matchdays).as("seeded matchdays of published seasons").isNotEmpty();
+        assertThat(matchdays).allSatisfy(matchday -> assertThat(tempDir.resolve(links
+                .matchday(matchday.getSeason().getDisplayLabel(), matchday.getLabel())
+                .substring("https://example.test/".length()))).as(matchday.getLabel()).exists());
+    }
+
     @Test
     void givenRaceResults_whenGenerateDetails_thenMobileAndFullTableKeepValuesAndProfileLinks() throws IOException {
         Path file = tempDir.resolve("season/2026-4-regular-season/matchday/matchday-1.html");

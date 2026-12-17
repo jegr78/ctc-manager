@@ -1,0 +1,86 @@
+package org.ctc.admin.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.stream.IntStream;
+import org.ctc.admin.service.SocialCaptionService.Pairing;
+import org.junit.jupiter.api.Test;
+
+class SocialCaptionServiceTest {
+
+	private static final String LINK = "https://example.org/ctc/season/2027-1-spring-cup/matchday/matchday-4.html";
+
+	private final SocialCaptionService captions = new SocialCaptionService();
+
+	private final List<Pairing> pairings = List.of(
+			new Pairing("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", "Fri, 19 Dec. 20:00 GMT"),
+			new Pairing("Test Charlie", "T-CHA", "Test Delta", "T-DEL", null));
+
+	@Test
+	void givenPairingsAndLink_whenAnnounced_thenShortTextNamesEveryPairingWithLinkAndHashtags() {
+		// when
+		var texts = captions.announcement("Spring Cup (2027)", "Matchday 4", pairings, LINK);
+
+		// then
+		assertThat(texts.shortText()).isEqualTo("""
+				Matchday 4 pairings are set: T-ALF vs T-BRV, T-CHA vs T-DEL
+				%s
+				#CTC #GT7 #SimRacing""".formatted(LINK));
+	}
+
+	@Test
+	void givenPairingsAndLink_whenAnnounced_thenLongTextListsFullNamesWithTheirStart() {
+		// when
+		var texts = captions.announcement("Spring Cup (2027)", "Matchday 4", pairings, LINK);
+
+		// then
+		assertThat(texts.longText()).isEqualTo("""
+				Spring Cup (2027) · Matchday 4 pairings
+
+				Test Alpha vs Test Bravo · Fri, 19 Dec. 20:00 GMT
+				Test Charlie vs Test Delta
+
+				Full schedule: %s
+
+				#CTC #GT7 #GranTurismo7 #SimRacing #Esports""".formatted(LINK));
+	}
+
+	@Test
+	void givenLink_whenAnnounced_thenInstagramPointsToTheBioInsteadOfTheUrl() {
+		// when
+		var texts = captions.announcement("Spring Cup (2027)", "Matchday 4", pairings, LINK);
+
+		// then
+		assertThat(texts.instagramText()).as("Instagram captions do not link")
+				.doesNotContain("https://")
+				.contains("Full schedule: link in bio")
+				.startsWith("Spring Cup (2027) · Matchday 4 pairings\n\nTest Alpha vs Test Bravo");
+	}
+
+	@Test
+	void givenNoLink_whenAnnounced_thenNoTextHasALinkLine() {
+		// when
+		var texts = captions.announcement("Spring Cup (2027)", "Matchday 4", pairings, null);
+
+		// then
+		assertThat(texts.shortText()).isEqualTo("Matchday 4 pairings are set: T-ALF vs T-BRV, T-CHA vs T-DEL\n#CTC #GT7 #SimRacing");
+		assertThat(List.of(texts.longText(), texts.instagramText()))
+				.allSatisfy(text -> assertThat(text).doesNotContain("Full schedule").doesNotContain("null"));
+	}
+
+	@Test
+	void givenManyPairings_whenAnnounced_thenShortTextStaysWithinTheLimitAndCountsTheRest() {
+		// given
+		var many = IntStream.rangeClosed(1, 24)
+				.mapToObj(i -> new Pairing("Home " + i, "T-HOME" + i, "Away " + i, "T-AWAY" + i, null))
+				.toList();
+
+		// when
+		var text = captions.announcement("Spring Cup (2027)", "Matchday 4", many, LINK).shortText();
+
+		// then
+		assertThat(text.length()).as("X and Bluesky limit, link counted in full").isLessThanOrEqualTo(SocialCaptionService.SHORT_LIMIT);
+		assertThat(text).contains("T-HOME1 vs T-AWAY1").containsPattern("and \\d+ more\n").endsWith("#CTC #GT7 #SimRacing");
+	}
+}

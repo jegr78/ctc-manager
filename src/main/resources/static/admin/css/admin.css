@@ -3059,3 +3059,19 @@ body:has(.archive-dialog[open]) { overflow: hidden; }
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     min-height: 260px;
 }
+
+/* Social media share kit */
+.social-share { margin-top: 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-card); }
+.social-share > summary { padding: 12px 16px; cursor: pointer; font-weight: 600; }
+.social-share-body { padding: 0 16px 16px; }
+.social-previews { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+.social-preview { margin: 0; }
+.social-preview img { display: block; height: auto; max-width: 100%; background: var(--bg-input); border: 1px solid var(--border); }
+.social-preview--landscape img { width: 480px; aspect-ratio: 16 / 9; }
+.social-preview--portrait img { width: 216px; aspect-ratio: 4 / 5; }
+.social-preview figcaption { margin-top: 6px; font-size: 12px; color: var(--text-dim); }
+.social-texts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
+.social-texts .form-group { margin-bottom: 0; }
+.social-texts textarea { width: 100%; font-family: inherit; }
+.social-texts .social-copy { margin-top: 6px; }
+.social-copy-status { grid-column: 1 / -1; min-height: 1em; }

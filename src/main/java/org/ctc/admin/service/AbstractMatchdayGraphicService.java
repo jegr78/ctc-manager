@@ -161,6 +161,18 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 		}
 	}
 
+	/** Renders a 4:5 portrait from its own classpath template; custom landscape templates never apply to it. */
+	protected byte[] renderPortrait(String templatePath, Context ctx) throws IOException {
+		String html = templateEngine.process(templatePath, ctx);
+		Path tempFile = Files.createTempFile("matchday-portrait-", ".png");
+		try {
+			renderPortraitScreenshot(html, tempFile);
+			return Files.readAllBytes(tempFile);
+		} finally {
+			Files.deleteIfExists(tempFile);
+		}
+	}
+
 	public String loadTemplate() throws IOException {
 		Path customTemplate = uploadDir.resolve(getTemplateFileName());
 		if (Files.exists(customTemplate)) {

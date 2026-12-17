@@ -15,6 +15,7 @@ import org.thymeleaf.context.Context;
 public class MatchdayPairingsGraphicService extends AbstractMatchdayGraphicService {
 
 	private static final String DEFAULT_TEMPLATE = "admin/matchday-pairings-render";
+	private static final String PORTRAIT_TEMPLATE = "admin/matchday-pairings-portrait-render";
 	private static final String CUSTOM_TEMPLATE_FILE = "matchday-pairings-template.html";
 
 	public MatchdayPairingsGraphicService(TemplateEngine templateEngine,
@@ -32,6 +33,13 @@ public class MatchdayPairingsGraphicService extends AbstractMatchdayGraphicServi
 
 		String html = renderTemplate(ctx);
 		return renderToBytes(html);
+	}
+
+	/** The pairings as a 1080×1350 social media portrait. */
+	public byte[] generatePairingsPortrait(Matchday matchday) throws IOException {
+		var ctx = new Context();
+		ctx.setVariable("data", prepareBaseContext(matchday));
+		return renderPortrait(PORTRAIT_TEMPLATE, ctx);
 	}
 
 	@Override

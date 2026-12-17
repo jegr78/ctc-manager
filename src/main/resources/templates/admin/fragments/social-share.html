@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<details th:fragment="kit(key, label, view, landscapeUrl, portraitUrl, downloadUrl)" class="social-share" th:id="${'social-' + key}">
+    <summary th:text="${'Social media: ' + label}">Social media</summary>
+    <div class="social-share-body">
+        <div class="social-previews">
+            <figure class="social-preview social-preview--landscape">
+                <img th:attr="data-src=${landscapeUrl}" th:alt="${label + ' preview, 16:9'}" width="480" height="270">
+                <figcaption>16:9 · X, Facebook, Bluesky</figcaption>
+            </figure>
+            <figure class="social-preview social-preview--portrait">
+                <img th:attr="data-src=${portraitUrl}" th:alt="${label + ' preview, 4:5'}" width="216" height="270">
+                <figcaption>4:5 · Instagram, YouTube Community</figcaption>
+            </figure>
+        </div>
+        <p class="text-dim graphics-hint">The previews render when this section opens. <a th:href="${landscapeUrl}" target="_blank" rel="noopener">Open 16:9</a> · <a th:href="${portraitUrl}" target="_blank" rel="noopener">Open 4:5</a></p>
+        <div class="graphics-actions">
+            <form th:action="${downloadUrl}" method="post" class="form-inline">
+                <input type="hidden" name="format" value="landscape">
+                <button type="submit" class="btn btn-primary btn-sm">&#11015; 16:9 PNG</button>
+            </form>
+            <form th:action="${downloadUrl}" method="post" class="form-inline">
+                <input type="hidden" name="format" value="portrait">
+                <button type="submit" class="btn btn-primary btn-sm">&#11015; 4:5 PNG</button>
+            </form>
+        </div>
+        <div class="social-texts">
+            <div class="form-group">
+                <label th:for="${'social-' + key + '-short'}">Text for X and Bluesky</label>
+                <textarea th:id="${'social-' + key + '-short'}" rows="7" th:text="${view.captions.shortText}"></textarea>
+                <button type="button" class="btn btn-sm social-copy" hidden th:attr="data-copy=${'social-' + key + '-short'}">Copy</button>
+            </div>
+            <div class="form-group">
+                <label th:for="${'social-' + key + '-long'}">Text for Facebook and YouTube Community</label>
+                <textarea th:id="${'social-' + key + '-long'}" rows="9" th:text="${view.captions.longText}"></textarea>
+                <button type="button" class="btn btn-sm social-copy" hidden th:attr="data-copy=${'social-' + key + '-long'}">Copy</button>
+            </div>
+            <div class="form-group">
+                <label th:for="${'social-' + key + '-instagram'}">Text for Instagram</label>
+                <textarea th:id="${'social-' + key + '-instagram'}" rows="9" th:text="${view.captions.instagramText}"></textarea>
+                <button type="button" class="btn btn-sm social-copy" hidden th:attr="data-copy=${'social-' + key + '-instagram'}">Copy</button>
+            </div>
+            <p class="text-dim graphics-hint social-copy-status" role="status" aria-live="polite"></p>
+        </div>
+    </div>
+</details>
+</body>
+</html>
