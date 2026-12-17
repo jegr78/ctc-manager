@@ -18,16 +18,18 @@ public class TemplateWriter {
 
     private final TemplateEngine templateEngine;
     private final InfoGraphicRepository infoGraphics;
+    private final SiteProperties properties;
 
     public TemplateWriter(TemplateEngine templateEngine) {
-        this(templateEngine, null);
+        this(templateEngine, null, null);
     }
 
     @Autowired
     @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The collaborators are shared Spring singletons by design.")
-    public TemplateWriter(TemplateEngine templateEngine, InfoGraphicRepository infoGraphics) {
+    public TemplateWriter(TemplateEngine templateEngine, InfoGraphicRepository infoGraphics, SiteProperties properties) {
         this.templateEngine = templateEngine;
         this.infoGraphics = infoGraphics;
+        this.properties = properties;
     }
 
     /** Writes the page to {@code outputFile}, with asset and root links relative to {@code outRoot}. */
@@ -46,6 +48,7 @@ public class TemplateWriter {
         context.setVariable("rootPath", rootStr.isEmpty() ? "." : rootStr);
         context.setVariable("activeSeasonSlug", activeSeasonSlug);
         context.setVariable("activeSeasonName", activeSeasonName);
+        context.setVariable("share", SiteShare.of(properties == null ? null : properties.getPublicBaseUrl(), outRoot, outputFile));
 
         var documents = new java.util.ArrayList<DocumentLink>();
         boolean hasInfo = false;
