@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
@@ -31,7 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @CtcDevSpringBootContext
 @Tag("integration")
 class LineupSubmissionIT {
-    static final String GUILD = "100000000000000011", CHANNEL = "200000000000000012", USER = "12345";
+    static final String GUILD = "100000000000000011", CHANNEL = "200000000000000012", USER = "12345", TEAM_ROLE = "400000000000000004", SUB_ROLE = "400000000000000005";
     @Autowired TestHelper helper;
     @Autowired TransactionTemplate tx;
     @Autowired SeasonRepository seasons;
@@ -91,12 +92,13 @@ class LineupSubmissionIT {
             originalGuild = config.getGuildId();
             config.setGuildId(GUILD);
             configId = configs.saveAndFlush(config).getId();
+            org.setDiscordRoleId(TEAM_ROLE);
             bindings.saveAndFlush(new TeamPickChannelBinding(season, org, GUILD, CHANNEL));
             seasonId = season.getId(); parent = org.getId(); first = sub1.getId(); second = sub2.getId();
             opponent = x.getId(); otherOpponent = y.getId(); firstRace = race1.getId(); secondRace = race2.getId();
             teamIds.addAll(List.of(sub1.getId(), sub2.getId(), x.getId(), y.getId(), org.getId()));
         });
-        when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, USER)).thenReturn(true);
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenReturn(Set.of(TEAM_ROLE));
     }
 
     @AfterEach
@@ -278,9 +280,12 @@ class LineupSubmissionIT {
     void givenSubTeamBoundChannel_whenAccessingSisterTarget_thenDeny() {
         // given
         String ownChannel = "200000000000000013";
-        tx.executeWithoutResult(status -> bindings.saveAndFlush(new TeamPickChannelBinding(seasons.findById(seasonId).orElseThrow(),
-                teams.findById(first).orElseThrow(), GUILD, ownChannel)));
-        when(permissions.hasCurrentPrivateAccess(GUILD, ownChannel, USER)).thenReturn(true);
+        tx.executeWithoutResult(status -> {
+            var sub = teams.findById(first).orElseThrow();
+            sub.setDiscordRoleId(SUB_ROLE);
+            bindings.saveAndFlush(new TeamPickChannelBinding(seasons.findById(seasonId).orElseThrow(), sub, GUILD, ownChannel));
+        });
+        when(permissions.currentPrivateRoles(GUILD, ownChannel, USER)).thenReturn(Set.of(SUB_ROLE));
         var subTeamChannel = access.authorizeChannel(GUILD, ownChannel, USER);
         open(secondRace);
         // when / then

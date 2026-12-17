@@ -94,6 +94,15 @@ class DiscordPickChannelPermissionSourceTest {
     }
 
     @Test
+    void givenVisiblePrivateChannel_whenReadingRoles_thenReturnTheMembersCurrentRoles() throws Exception {
+        // given
+        when(discord.fetchAccessMember(GUILD, USER)).thenReturn(member(List.of(TEAM_ROLE)), member(List.of(PARENT_ROLE)));
+        // when / then
+        assertThat(source.currentPrivateRoles(GUILD, CHANNEL, USER)).containsExactly(TEAM_ROLE);
+        assertThat(source.currentPrivateRoles(GUILD, CHANNEL, USER)).as("no channel access").isNull();
+    }
+
+    @Test
     void givenAccessRevokedAfterEarlierInteraction_whenCheckingAgain_thenFetchCurrentFactsAndDeny() throws Exception {
         // given
         when(discord.fetchAccessMember(GUILD, USER)).thenReturn(member(List.of(TEAM_ROLE)), member(List.of(PARENT_ROLE)));

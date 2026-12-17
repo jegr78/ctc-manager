@@ -1,5 +1,6 @@
 package org.ctc.discord.picks;
 
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.ctc.discord.DiscordChannelMemberAccess;
 import org.ctc.discord.DiscordRestClient;
@@ -14,5 +15,11 @@ public class DiscordPickChannelPermissionSource implements PickChannelPermission
     public boolean hasCurrentPrivateAccess(String guildId, String channelId, String userId) {
         var current = DiscordChannelMemberAccess.current(discord, guildId, channelId, userId);
         return current != null && current.privateChannel();
+    }
+
+    @Override
+    public Set<String> currentPrivateRoles(String guildId, String channelId, String userId) {
+        var current = DiscordChannelMemberAccess.current(discord, guildId, channelId, userId);
+        return current != null && current.privateChannel() ? current.roles() : null;
     }
 }

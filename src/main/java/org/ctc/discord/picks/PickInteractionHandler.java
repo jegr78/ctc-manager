@@ -59,6 +59,8 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
                         handle(event, session, action, channel, continuation); return true;
                     });
                 }
+            } catch (org.ctc.domain.picks.TeamRoleRequiredException missingRole) {
+                continuation.replyPrivate(missingRole.getMessage() + ".");
             } catch (BusinessRuleException denied) {
                 continuation.replyPrivate("Picks changed or are unavailable. Use /picks to reload the current submission.");
             }
