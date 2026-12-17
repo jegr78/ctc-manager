@@ -5,6 +5,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseLayout;
+import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.SeasonPhaseGroup;
+import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.incidents.PublicIncidentCase;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.service.IncidentPublicReadService;
@@ -24,12 +30,17 @@ class IncidentPageGeneratorTest {
     final IncidentPublicReadService reads = mock(IncidentPublicReadService.class);
     final TemplateWriter writer = mock(TemplateWriter.class);
     final SiteSlugger slugger = new SiteSlugger();
-    final IncidentPageGenerator generator = new IncidentPageGenerator(reads, slugger, writer);
+    final MatchdayRepository matchdays = mock(MatchdayRepository.class);
+    final IncidentPageGenerator generator = new IncidentPageGenerator(reads, slugger, writer, matchdays);
 
     @Test
     void givenPublicCases_whenGenerating_thenGroupByOwningMatchdayAndLinkToItsActualPage() throws Exception {
         var season = new Season();season.setId(UUID.randomUUID());season.setName("Test publication");season.setYear(2027);season.setNumber(1);
         UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        var regular = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.GROUPS, 0);
+        var round1 = new Matchday(regular, "Round 1", 1);
+        round1.setGroup(new SeasonPhaseGroup(regular, "Group A", 0));
+        when(matchdays.findById(first)).thenReturn(java.util.Optional.of(round1));
         when(reads.forSeason(season.getId())).thenReturn(List.of(item(second, "Round 2", 2), item(first, "Round 1", 1), item(first, "Round 1", 1)));
         var ctx = new GenerationContext(out, season, "active", "Active season", false, null, new SiteSlugs(Map.of(), Map.of(), List.of()));
         var result = new SiteGeneratorService.GenerationResult();
@@ -41,7 +52,7 @@ class IncidentPageGeneratorTest {
         var groups = (List<IncidentPageGenerator.MatchdayCases>) rendered.getValue().getVariable("incidentGroups");
         assertThat(groups).extracting(IncidentPageGenerator.MatchdayCases::label).containsExactly("Round 1", "Round 2");
         assertThat(groups.getFirst().cases()).hasSize(2);
-        assertThat(groups.getFirst().href()).isEqualTo("matchday/round-1.html");
+        assertThat(groups.getFirst().href()).as("grouped matchdays link to their group page").isEqualTo("matchday/round-1-group-a.html");
         assertThat(rendered.getValue().getVariable("caseCount")).isEqualTo(3);
         assertThat(result.getPagesGenerated()).isEqualTo(1);
     }

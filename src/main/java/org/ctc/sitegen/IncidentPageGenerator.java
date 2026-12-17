@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.incidents.PublicIncidentCase;
+import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.service.IncidentPublicReadService;
 import org.ctc.sitegen.model.GenerationContext;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,7 @@ public class IncidentPageGenerator {
     private final IncidentPublicReadService incidents;
     private final SiteSlugger slugger;
     private final TemplateWriter writer;
+    private final MatchdayRepository matchdays;
 
     public void generate(GenerationContext generation, SiteGeneratorService.GenerationResult result) throws IOException {
         var season = generation.season();
@@ -30,7 +32,8 @@ public class IncidentPageGenerator {
         var groups = days.entrySet().stream().map(entry -> {
             var first = entry.getValue().getFirst();
             return new MatchdayCases("matchday-" + entry.getKey(), first.matchdayLabel(),
-                    "matchday/" + slugger.slugify(first.matchdayLabel()) + ".html", entry.getValue());
+                    matchdays.findById(entry.getKey()).map(matchday -> "matchday/" + slugger.matchdayFile(matchday)).orElse(null),
+                    entry.getValue());
         }).toList();
         var context = new Context(Locale.ENGLISH);
         context.setVariable("season", season);
