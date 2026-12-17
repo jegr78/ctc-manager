@@ -403,7 +403,7 @@ hierarchy:
 | Category | Sealed Permit | User-Visible Message | Typical HTTP Status | Operator Action |
 |----------|---------------|---------------------|---------------------|-----------------|
 | `auth` | `DiscordAuthException` | `Authentication failed. Verify DISCORD_BOT_TOKEN is set in the environment.` | 401, 403 (token-related) | Re-check env-var; reset token in Developer Portal if compromised. |
-| `transient` | `DiscordTransientException` | `Discord is temporarily unavailable. Please retry.` | 5xx after retry exhaustion, or network failure | Wait 30s and retry. If repeating, check [Discord Status](https://discordstatus.com). |
+| `transient` | `DiscordTransientException` | `Discord is temporarily unavailable. Please retry.` | 5xx on a create or post (not retried, the outcome is unknown), 5xx after retry exhaustion on reads, or network failure | Wait 30s and retry. If repeating, check [Discord Status](https://discordstatus.com). |
 | `not-found` | `DiscordNotFoundException` | `Discord resource not found. Verify the configured ID is correct.` | 404 | Re-verify the snowflake; confirm bot is a member of the guild. |
 | `category-full` | `DiscordCategoryFullException` | `Discord category is full (50/50 channels). Create a new archive category and retry.` | 400 with body `{"code": 30013}` | Only surfaces from the match-channel archive flow — not from the discord-config test buttons. |
 

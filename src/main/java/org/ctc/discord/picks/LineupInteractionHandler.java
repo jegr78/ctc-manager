@@ -62,6 +62,8 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 } else {
                     sessions.withAction(event, (session, action) -> { handle(event, session, action, channel, continuation); return true; });
                 }
+            } catch (org.ctc.domain.picks.TeamRoleRequiredException missingRole) {
+                continuation.replyPrivate(missingRole.getMessage() + ".");
             } catch (BusinessRuleException denied) {
                 continuation.replyPrivate("Lineups changed or are unavailable. Use /lineup to reload the current submission.");
             }

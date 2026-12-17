@@ -91,6 +91,37 @@ class DiscordPicksGatewayTest {
     }
 
     @Test
+    void givenGatewayMisconfiguredAtStartup_whenGuildIsSavedLater_thenConnectWithoutRestart() {
+        // given
+        settings.setEnabled(true);
+        when(configs.findFirstByOrderByIdAsc()).thenReturn(null);
+        gateway.start();
+        var config = new DiscordGlobalConfig(); config.setGuildId("100000000000000001");
+        when(configs.findFirstByOrderByIdAsc()).thenReturn(config);
+        // when
+        gateway.onConfigSaved(new org.ctc.discord.event.DiscordGlobalConfigSavedEvent());
+        // then
+        assertThat(gateway.health()).isEqualTo(DiscordPicksGateway.Health.CONNECTED);
+        verify(transport, times(1)).connect(eq("test-gateway-token"), eq("100000000000000001"), any());
+    }
+
+    @Test
+    void givenConnectedGateway_whenConfigIsSaved_thenKeepTheSessionUnlessTheGuildChanged() {
+        // given
+        settings.setEnabled(true);
+        gateway.start();
+        // when
+        gateway.onConfigSaved(new org.ctc.discord.event.DiscordGlobalConfigSavedEvent());
+        var moved = new DiscordGlobalConfig(); moved.setGuildId("100000000000000002");
+        when(configs.findFirstByOrderByIdAsc()).thenReturn(moved);
+        gateway.onConfigSaved(new org.ctc.discord.event.DiscordGlobalConfigSavedEvent());
+        // then
+        verify(session, times(1)).close();
+        verify(transport, times(1)).connect(anyString(), eq("100000000000000001"), any());
+        verify(transport, times(1)).connect(anyString(), eq("100000000000000002"), any());
+    }
+
+    @Test
     void givenTransportFailure_whenStarting_thenReturnGenericHealthWithoutLeakingExceptionOrIdentity() {
         // given
         settings.setEnabled(true);

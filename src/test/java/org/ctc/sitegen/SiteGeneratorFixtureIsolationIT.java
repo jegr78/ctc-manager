@@ -376,6 +376,23 @@ class SiteGeneratorFixtureIsolationIT {
     }
 
     @Test
+    void givenActiveSeasonExcludedFromTheSite_whenGenerate_thenNoPageLinksToIt() throws IOException {
+        // given
+        season.setName("Gen Test Season " + uniqueSuffix);
+        assertEquals(1, jdbc.update("update seasons set name = ? where id = ?", season.getName(), season.getId()));
+        var slug = new SiteSlugger().slugify(season.getDisplayLabel());
+
+        // when
+        var result = siteGeneratorService.generate();
+
+        // then
+        assertFalse(result.hasErrors(), "Errors: " + result.getErrors());
+        assertFalse(Files.exists(tempDir.resolve("season").resolve(slug)), "the test season gets no pages");
+        assertFalse(Files.readString(tempDir.resolve("index.html")).contains("season/" + slug + "/"),
+                "the navigation must not point at an ungenerated season");
+    }
+
+    @Test
     void givenActiveSeason_whenGenerate_thenCreatesStandingsPage() {
         // when
         siteGeneratorService.generate();

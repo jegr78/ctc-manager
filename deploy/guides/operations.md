@@ -59,7 +59,7 @@ Stop the CTC publisher/backup timers, stop the app through its selected launcher
 
 The accepted real migration contains 31 tables, 562 cars, 121 tracks, 33 teams, 287 drivers, four seasons and 715 original files. All 26 original source-column projections matched. A synthetic subsequent write was restored back onto the Mac in isolation without changing its native source database.
 
-On the Box, an idle genuine 1.26 app used 120.8 MiB under its 2 GiB limit. The database used 5.133 MiB under its 1 GiB limit. A complete isolated restore plus authenticated graphic rendering took 65.18 seconds, with a sampled application peak of 1,030,645,350 bytes and database peak of 132,435,148 bytes. These are observed samples, not a recovery SLA or an exhaustive peak guarantee. The active source app stayed running and the probe published no host port.
+On the Box, an idle genuine 1.26 app used 120.8 MiB under the 2 GiB limit of that release; the limit is 3 GiB now. The database used 5.133 MiB under its 1 GiB limit. A complete isolated restore plus authenticated graphic rendering took 65.18 seconds, with a sampled application peak of 1,030,645,350 bytes and database peak of 132,435,148 bytes. These are observed samples, not a recovery SLA or an exhaustive peak guarantee. The active source app stayed running and the probe published no host port.
 
 Gateway reconnect and durable bot queues must be verified when #279 and #287 deliver them. This deployment does not claim those absent features work, and acceptance sends no test messages to real Discord channels.
 

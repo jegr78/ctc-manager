@@ -8,6 +8,7 @@ import org.ctc.backup.lock.ImportLockService;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class PickGatewayDispatcher {
     private final PickGatewaySettings settings;
     private final PickGatewayInteractionHandler handler;
@@ -15,11 +16,17 @@ public class PickGatewayDispatcher {
     private final Clock clock;
     private final LongSupplier epoch;
     private final Predicate<String> enabled;
+    private final java.util.concurrent.Semaphore publicSlots;
     private volatile ThreadPoolTaskExecutor executor;
 
     public PickGatewayDispatcher(PickGatewaySettings settings, PickGatewayInteractionHandler handler, ImportLockService imports,
                                  Clock clock, LongSupplier epoch) {
         this(settings, handler, imports, clock, epoch, command -> true);
+    }
+
+    public PickGatewayDispatcher(PickGatewaySettings settings, PickGatewayInteractionHandler handler, ImportLockService imports,
+                                 Clock clock, LongSupplier epoch, Predicate<String> enabled) {
+        this(settings, handler, imports, clock, epoch, enabled, new java.util.concurrent.Semaphore(Math.max(1, settings.getWorkers() - 1)));
     }
 
     public synchronized void start() {
@@ -45,8 +52,11 @@ public class PickGatewayDispatcher {
     }
 
     public void accept(String expectedGuild, PickGatewayInteraction interaction) {
-        if (!belongsToReporting(interaction) || interaction.createdAt() == null
-                || !clock.instant().isBefore(interaction.createdAt().plusSeconds(3))) return;
+        if (!belongsToReporting(interaction) || interaction.createdAt() == null) return;
+        if (!clock.instant().isBefore(interaction.createdAt().plusSeconds(3))) {
+            warnStale(interaction.createdAt());
+            return;
+        }
         // Installations sharing one bot token all receive every server's interactions; only the configured one answers.
         if (interaction.guildId() != null && !interaction.guildId().equals(expectedGuild)) return;
         var pool = executor;
@@ -70,24 +80,53 @@ public class PickGatewayDispatcher {
             try {
                 handler.onInteraction(interaction, reply);
             } catch (RuntimeException failure) {
+                log.warn("Discord /{} interaction failed: {}", command(interaction.action()), failure.getClass().getName());
                 if (!reply.isAcknowledged()) reply.replyPrivate("This request could not be completed. Try again.");
             }
         }
     }
 
-    /** Autocomplete answers on the gateway thread; a failure or an unavailable feature answers with no choices. */
+    /**
+     * Autocomplete answers on a worker so a slow lookup never stalls the gateway thread; the reply refuses choices after
+     * Discord's three seconds. A failure, a full pool or an unavailable feature answers with no choices.
+     */
     private void autocomplete(String expectedGuild, PickGatewayInteraction interaction, ThreadPoolTaskExecutor pool) {
         var reply = new PickGatewayReply(interaction.response(), clock, interaction.createdAt(), epoch, Runnable::run);
-        try {
-            if (expectedGuild == null || !expectedGuild.equals(interaction.guildId()) || pool == null
-                    || !enabled.test(command(interaction.action())) || imports.isLocked()) {
-                reply.replyChoices(java.util.List.of());
-            } else {
-                handler.onInteraction(interaction, reply);
-            }
-        } catch (RuntimeException failure) {
-            if (!reply.isAcknowledged()) reply.replyChoices(java.util.List.of());
+        if (expectedGuild == null || !expectedGuild.equals(interaction.guildId()) || pool == null
+                || !enabled.test(command(interaction.action())) || imports.isLocked()) {
+            reply.replyChoices(java.util.List.of());
+            return;
         }
+        if (!publicSlots.tryAcquire()) {
+            reply.replyChoices(java.util.List.of());
+            return;
+        }
+        try {
+            pool.execute(() -> {
+                try {
+                    if (clock.instant().isBefore(interaction.createdAt().plusSeconds(3))) handler.onInteraction(interaction, reply);
+                } catch (RuntimeException failure) {
+                    log.warn("Discord autocomplete failed: {}", failure.getClass().getName());
+                    if (!reply.isAcknowledged()) reply.replyChoices(java.util.List.of());
+                } finally {
+                    publicSlots.release();
+                }
+            });
+        } catch (RuntimeException rejected) {
+            publicSlots.release();
+            reply.replyChoices(java.util.List.of());
+        }
+    }
+
+    private final java.util.concurrent.atomic.AtomicReference<java.time.Instant> lastStaleWarning = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** Discord drops answers after three seconds; repeated stale arrivals usually mean the host clock is off. */
+    private void warnStale(java.time.Instant createdAt) {
+        var now = clock.instant();
+        var last = lastStaleWarning.get();
+        if (last != null && now.isBefore(last.plusSeconds(60)) || !lastStaleWarning.compareAndSet(last, now)) return;
+        log.warn("Ignored a Discord interaction {} ms after its creation; check the host clock if this repeats",
+                java.time.Duration.between(createdAt, now).toMillis());
     }
 
     private boolean belongsToReporting(PickGatewayInteraction interaction) {

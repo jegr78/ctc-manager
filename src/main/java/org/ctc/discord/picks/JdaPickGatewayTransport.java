@@ -22,6 +22,7 @@ import org.ctc.integration.ExternalIntegrationDisabledException;
 import org.ctc.integration.OutboundPolicy;
 
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class JdaPickGatewayTransport implements PickGatewayTransport {
     private final OutboundPolicy outbound;
     @Override
@@ -89,7 +90,8 @@ public class JdaPickGatewayTransport implements PickGatewayTransport {
                         event.getUser().getId(), PickGatewayInteraction.Kind.AUTOCOMPLETE, event.getName(), options(event.getOptions()),
                         event.getTimeCreated().toInstant(), response, event.getSubcommandName(), event.getFocusedOption().getName(), null));
             } catch (RuntimeException unavailable) {
-                // Do not pass SDK exceptions containing callback tokens or private input to its event logger.
+                // SDK exceptions carry callback tokens and private input, so only the class is logged.
+                log.warn("Discord interaction was not forwarded: {}", unavailable.getClass().getName());
             }
         }
 
@@ -136,7 +138,8 @@ public class JdaPickGatewayTransport implements PickGatewayTransport {
                         event.getTimeCreated().toInstant(), response, subcommand, focused,
                         member != null ? member.getEffectiveName() : event.getUser().getEffectiveName()));
             } catch (RuntimeException unavailable) {
-                // Do not pass SDK exceptions containing callback tokens or private input to its event logger.
+                // SDK exceptions carry callback tokens and private input, so only the class is logged.
+                log.warn("Discord interaction was not forwarded: {}", unavailable.getClass().getName());
             }
         }
     }

@@ -28,6 +28,38 @@ def save(root, value):
     atomic_json(private_path(root / 'state', directory=True) / 'backups.json', value)
 
 
+def pins(root):
+    path = root / 'state/backup-pins.json'
+    value = read_json(private_path(path)) if path.exists() else {'format': 1, 'pins': {}}
+    if value.get('format') != 1 or not isinstance(value.get('pins'), dict):
+        raise ValueError('backup pin file is invalid')
+    return value
+
+
+def set_pin(runtime, destination, name, pinned, *, now=None):
+    """Pins or unpins a verified unit of this installation; retention never deletes a pinned unit."""
+    if not isinstance(name, str) or not re.fullmatch(r'recovery-[a-zA-Z0-9-]+', name):
+        raise ValueError('backup unit name required')
+    runtime.check_destination(destination)
+    value = pins(runtime.root)
+    if pinned:
+        units = unit_inventory(runtime, destination)
+        if destination / name not in units:
+            raise ValueError('backup unit not found')
+        value['pins'][name] = {'pinnedAt': time.time() if now is None else now,
+                               'manifestSha256': sha256(destination / name / 'manifest.json')}
+    elif value['pins'].pop(name, None) is None:
+        raise ValueError('backup unit is not pinned')
+    atomic_json(private_path(runtime.root / 'state', directory=True) / 'backup-pins.json', value)
+    return sorted(value['pins'])
+
+
+def missing_pins(runtime, destination):
+    return sorted(name for name, pin in pins(runtime.root)['pins'].items()
+                  if not (destination / name / 'manifest.json').is_file()
+                  or sha256(destination / name / 'manifest.json') != pin.get('manifestSha256'))
+
+
 def unit_inventory(runtime, destination):
     private_path(destination, directory=True)
     units = {}
@@ -59,7 +91,10 @@ def retention_plan(runtime, destination, state, now):
         if stamp.timestamp() > now + 60:
             raise ValueError('future backup timestamp')
         dates[path] = stamp.astimezone(ZoneInfo('Europe/Berlin'))
-    keep, daily = {latest, *updates[:UPDATE_UNITS_KEPT]}, set()
+    if missing_pins(runtime, destination):
+        raise ValueError('a pinned backup is missing or changed; pruning forbidden')
+    pinned = {destination / name for name in pins(runtime.root)['pins']}
+    keep, daily = {latest, *updates[:UPDATE_UNITS_KEPT], *pinned}, set()
     for path in ordered:
         day = dates[path].date()
         if day not in daily and len(daily) < 2:
@@ -149,10 +184,18 @@ def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('--directory', required=True)
     parser.add_argument('--deploy-root')
-    parser.add_argument('operation', choices=['doctor'])
+    parser.add_argument('operation', choices=['doctor', 'pin', 'unpin', 'pins'])
+    parser.add_argument('unit', nargs='?')
     args = parser.parse_args()
     os.umask(0o077)
     root = private_path(Path(args.directory), directory=True)
+    if args.operation != 'doctor':
+        runtime = NativeRuntime(root, (root / 'current').resolve())
+        if args.operation == 'pins':
+            print(json.dumps({'pinned': sorted(pins(root)['pins']), 'missing': missing_pins(runtime, UNIT_ROOT)}))
+        else:
+            print(json.dumps({'pinned': set_pin(runtime, UNIT_ROOT, args.unit, args.operation == 'pin')}))
+        return
     issues = freshness(evidence(root), time.time())
     try:
         runtime = NativeRuntime(root, (root / 'current').resolve())
@@ -161,7 +204,10 @@ def main():
         issues.append('backup-mount-unavailable')
     if not issues:
         try:
-            retention_plan(runtime, UNIT_ROOT, evidence(root), time.time())
+            if missing_pins(runtime, UNIT_ROOT):
+                issues.append('pinned-backup-missing')
+            else:
+                retention_plan(runtime, UNIT_ROOT, evidence(root), time.time())
         except (OSError, ValueError):
             issues.append('backup-verification-failed')
     print(json.dumps({'backupStatus': 'incomplete' if issues else 'ready', 'issues': issues}))

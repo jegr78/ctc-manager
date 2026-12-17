@@ -4,19 +4,29 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Locale;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 
 /** Copies team logos from the upload directory into the site assets. */
 @Slf4j
 final class SiteLogos {
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of("png", "jpg", "jpeg", "webp", "gif", "svg");
+
     private SiteLogos() { }
 
     /**
      * Copies the logo behind an {@code /uploads/} URL to {@code assets/img/logos/} and returns its path below
-     * {@code assetsPath}; null without a logo, for a missing file or for a path outside the uploads or inside race uploads.
+     * {@code assetsPath}; null without a logo, for a missing file, a non-image extension or a path outside the uploads
+     * or inside race uploads.
      */
     static String copy(String uploadDir, String logoUrl, Path outPath, String assetsPath) {
         if (uploadDir == null || logoUrl == null || !logoUrl.startsWith("/uploads/")) {
+            return null;
+        }
+        var extension = logoUrl.substring(logoUrl.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        if (!IMAGE_EXTENSIONS.contains(extension)) {
+            log.warn("Skipping logo without an image extension: {}", logoUrl);
             return null;
         }
         try {

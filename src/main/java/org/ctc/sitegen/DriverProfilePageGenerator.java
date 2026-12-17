@@ -177,7 +177,7 @@ public class DriverProfilePageGenerator {
 
     private DriverProfileRow toProfileRow(RaceResult result, Map<String, RaceLineup> guestLookup) {
         RaceLineup lineup = guestLookup.get(result.getRace().getId() + ":" + result.getDriver().getId());
-        String matchdayUrl = "../matchday/" + siteSlugger.slugify(result.getRace().getMatchday().getLabel()) + ".html";
+        String matchdayUrl = "../matchday/" + siteSlugger.matchdayFile(result.getRace().getMatchday());
         var trackName = disclosure.forPublic(result.getRace().getId()).trackName();
         return lineup != null
                 ? new DriverProfileRow(result, true, lineup.getTeam().getShortName(), matchdayUrl, trackName)

@@ -188,7 +188,7 @@ class MatchdaysPageGeneratorTest {
         // when / then
         assertThat(matchdays).as("seeded matchdays of published seasons").isNotEmpty();
         assertThat(matchdays).allSatisfy(matchday -> assertThat(tempDir.resolve(links
-                .matchday(matchday.getSeason().getDisplayLabel(), matchday.getLabel())
+                .matchday(matchday.getSeason().getDisplayLabel(), matchday)
                 .substring("https://example.test/".length()))).as(matchday.getLabel()).exists());
         assertThat(statsSeasons.counted()).allSatisfy(season -> assertThat(tempDir.resolve(links
                 .standings(season.getDisplayLabel()).substring("https://example.test/".length()))).as("standings").exists());
@@ -349,6 +349,7 @@ class MatchdaysPageGeneratorTest {
         var writer = org.mockito.Mockito.mock(TemplateWriter.class);
         var slugger = org.mockito.Mockito.mock(SiteSlugger.class);
         org.mockito.Mockito.when(slugger.slugify(anyString())).thenReturn("test");
+        org.mockito.Mockito.when(slugger.matchdayFile(org.mockito.ArgumentMatchers.any())).thenReturn("test.html");
         var days = org.mockito.Mockito.mock(org.ctc.domain.repository.MatchdayRepository.class);
         var races = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceRepository.class);
         var lineups = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceLineupRepository.class);
@@ -394,6 +395,7 @@ class MatchdaysPageGeneratorTest {
         var writer = org.mockito.Mockito.mock(TemplateWriter.class);
         var slugger = org.mockito.Mockito.mock(SiteSlugger.class);
         org.mockito.Mockito.when(slugger.slugify(anyString())).thenReturn("test-private");
+        org.mockito.Mockito.when(slugger.matchdayFile(org.mockito.ArgumentMatchers.any())).thenReturn("test-private.html");
         var days = org.mockito.Mockito.mock(org.ctc.domain.repository.MatchdayRepository.class);
         var races = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceRepository.class);
         var lineups = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceLineupRepository.class);

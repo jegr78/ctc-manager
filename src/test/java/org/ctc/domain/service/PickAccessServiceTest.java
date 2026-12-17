@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class PickAccessServiceTest {
-    static final String GUILD = "100000000000000001", CHANNEL = "200000000000000002", USER = "300000000000000003";
+    static final String GUILD = "100000000000000001", CHANNEL = "200000000000000002", USER = "300000000000000003", TEAM_ROLE = "400000000000000004";
     final TeamPickChannelBindingRepository bindings = mock(TeamPickChannelBindingRepository.class);
     final PickChannelPermissionSource permissions = mock(PickChannelPermissionSource.class);
     final DiscordGlobalConfigRepository configs = mock(DiscordGlobalConfigRepository.class);
@@ -40,6 +40,7 @@ class PickAccessServiceTest {
     void setUp() {
         // given
         season.setId(UUID.randomUUID()); home.setId(UUID.randomUUID()); away.setId(UUID.randomUUID());
+        home.setDiscordRoleId(TEAM_ROLE);
         var phase = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.LEAGUE, 0);
         var day = new Matchday(phase, "Test authorization target", 1);
         day.setId(UUID.randomUUID());
@@ -49,7 +50,7 @@ class PickAccessServiceTest {
         var config = new DiscordGlobalConfig(); config.setGuildId(GUILD);
         when(configs.findFirstByOrderByIdAsc()).thenReturn(config);
         when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of(binding));
-        when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, USER)).thenReturn(true);
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenReturn(Set.of(TEAM_ROLE));
         when(races.findById(race.getId())).thenReturn(Optional.of(race));
     }
 
@@ -60,9 +61,34 @@ class PickAccessServiceTest {
         assertThatCode(() -> result.set(service.authorizeChannel(GUILD, CHANNEL, USER))).doesNotThrowAnyException();
         // then
         assertThat(result.get()).isEqualTo(channel());
-        verify(permissions).hasCurrentPrivateAccess(GUILD, CHANNEL, USER);
+        verify(permissions).currentPrivateRoles(GUILD, CHANNEL, USER);
         verifyNoInteractions(races, picks);
         verify(configs, never()).save(any());
+    }
+
+    @Test
+    void givenChannelMemberWithoutTheTeamRole_whenAuthorizingChannel_thenDenyWithTheRoleRequirement() {
+        // given
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenReturn(Set.of("400000000000000099"));
+
+        // when / then
+        assertThatThrownBy(() -> service.authorizeChannel(GUILD, CHANNEL, USER))
+                .hasMessage("Picks and lineups need your team's Discord role");
+    }
+
+    @Test
+    void givenSubTeamBindingAndParentRole_whenAuthorizingChannel_thenTheParentRoleServes() {
+        // given
+        var organisation = new Team(); organisation.setId(UUID.randomUUID()); organisation.setDiscordRoleId("400000000000000006");
+        var sub = new Team(); sub.setId(UUID.randomUUID()); sub.setParentTeam(organisation);
+        when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of(new TeamPickChannelBinding(season, sub, GUILD, CHANNEL)));
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenReturn(Set.of("400000000000000006"));
+
+        // when
+        var actor = service.authorizeChannel(GUILD, CHANNEL, USER);
+
+        // then
+        assertThat(actor.bindings()).containsExactly(new ChannelPickActor.Binding(season.getId(), sub.getId()));
     }
 
     @Test
@@ -86,13 +112,13 @@ class PickAccessServiceTest {
         // given
         if (cause.equals("other-guild")) {
             when(bindings.findByGuildIdAndChannelId("999", CHANNEL)).thenReturn(List.of(new TeamPickChannelBinding(season, home, "999", CHANNEL)));
-            when(permissions.hasCurrentPrivateAccess("999", CHANNEL, USER)).thenReturn(true);
+            when(permissions.currentPrivateRoles("999", CHANNEL, USER)).thenReturn(Set.of(TEAM_ROLE));
         }
-        if (cause.equals("invalid-user")) when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, "spoofed")).thenReturn(true);
+        if (cause.equals("invalid-user")) when(permissions.currentPrivateRoles(GUILD, CHANNEL, "spoofed")).thenReturn(Set.of(TEAM_ROLE));
         if (cause.equals("unbound")) when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of());
         if (cause.equals("shared-match")) when(matches.existsByDiscordChannelId(CHANNEL)).thenReturn(true);
-        if (cause.equals("revoked")) when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, USER)).thenReturn(false);
-        if (cause.equals("lookup-failed")) when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, USER)).thenThrow(new IllegalStateException("offline fixture"));
+        if (cause.equals("revoked")) when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenReturn(null);
+        if (cause.equals("lookup-failed")) when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenThrow(new IllegalStateException("offline fixture"));
         if (cause.equals("ambiguous")) when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of(binding,
                 new TeamPickChannelBinding(season, away, GUILD, CHANNEL)));
         // when / then
@@ -119,7 +145,7 @@ class PickAccessServiceTest {
     @Test
     void givenChannelBoundToParentOrganisation_whenSelectingSubTeamHomeRace_thenAuthorizeConcreteHomeAndRecheckOrganisationBinding() {
         // given
-        var organisation = new Team("Test organisation", "T-ORG"); organisation.setId(UUID.randomUUID());
+        var organisation = new Team("Test organisation", "T-ORG"); organisation.setId(UUID.randomUUID()); organisation.setDiscordRoleId(TEAM_ROLE);
         home.setParentTeam(organisation);
         var parentBinding = new TeamPickChannelBinding(season, organisation, GUILD, CHANNEL);
         when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of(parentBinding));
@@ -136,7 +162,7 @@ class PickAccessServiceTest {
     @Test
     void givenChannelBoundToAnotherOrganisation_whenSelectingHomeRace_thenDenyAccess() {
         // given
-        var foreign = new Team("Test foreign organisation", "T-FOREIGN"); foreign.setId(UUID.randomUUID());
+        var foreign = new Team("Test foreign organisation", "T-FOREIGN"); foreign.setId(UUID.randomUUID()); foreign.setDiscordRoleId(TEAM_ROLE);
         when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of(new TeamPickChannelBinding(season, foreign, GUILD, CHANNEL)));
         // when / then
         assertThatThrownBy(() -> service.authorizeTarget(new ChannelPickActor(GUILD, CHANNEL, USER,
@@ -152,7 +178,7 @@ class PickAccessServiceTest {
         if (cause.equals("wrong-season")) { var other = new Season("Test foreign season"); other.setId(UUID.randomUUID()); race.getMatchday().getPhase().setSeason(other); }
         if (cause.equals("missing-race")) when(races.findById(race.getId())).thenReturn(Optional.empty());
         if (cause.equals("binding-revoked")) when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of());
-        if (cause.equals("permission-revoked")) when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, USER)).thenReturn(false);
+        if (cause.equals("permission-revoked")) when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenReturn(null);
         if (cause.equals("changed-opponent")) {
             var saved = new MatchdayPick(race, season, home);
             when(picks.findSnapshotByRaceId(race.getId())).thenReturn(Optional.of(saved));
@@ -191,7 +217,7 @@ class PickAccessServiceTest {
         service.recheck(actor);
         // then
         verify(bindings).findCurrentForUpdate(season.getId(), home.getId(), GUILD, CHANNEL);
-        verify(permissions).hasCurrentPrivateAccess(GUILD, CHANNEL, USER);
+        verify(permissions).currentPrivateRoles(GUILD, CHANNEL, USER);
     }
 
     @ParameterizedTest
@@ -202,7 +228,7 @@ class PickAccessServiceTest {
                 new AuthorizedPickActor.ChannelContext(GUILD, CHANNEL, epoch.getAsLong(), home.getId()));
         when(bindings.findCurrentForUpdate(season.getId(), home.getId(), GUILD, CHANNEL)).thenReturn(Optional.of(binding));
         if (invalid.equals("removed-binding")) when(bindings.findCurrentForUpdate(season.getId(), home.getId(), GUILD, CHANNEL)).thenReturn(Optional.empty());
-        if (invalid.equals("revoked-permission")) when(permissions.hasCurrentPrivateAccess(GUILD, CHANNEL, USER)).thenReturn(false);
+        if (invalid.equals("revoked-permission")) when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenReturn(null);
         if (invalid.equals("restore-generation")) epoch.afterRestore(null);
         // when / then
         assertThatThrownBy(() -> service.recheck(actor)).isInstanceOf(BusinessRuleException.class).hasMessageContaining("unavailable");

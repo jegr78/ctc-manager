@@ -169,6 +169,22 @@ class PickGatewayDispatcherTest {
     }
 
     @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void givenRepeatedStaleInteractions_whenDispatching_thenWarnAboutTheClockOnce(org.springframework.boot.test.system.CapturedOutput output) {
+        // given
+        dispatcher.start();
+        var event = event(GUILD, PickGatewayInteraction.Kind.COMMAND, "picks");
+        var stale = new PickGatewayInteraction(event.id(), event.guildId(), event.channelId(), event.userId(), event.kind(),
+                event.action(), event.values(), PickGatewayReplyTest.NOW.minusSeconds(5), response);
+        // when
+        dispatcher.accept(GUILD, stale);
+        dispatcher.accept(GUILD, stale);
+        // then
+        assertThat(output.getOut().split("check the host clock", -1)).as("one warning per minute").hasSize(2);
+        assertThat(output.getOut()).contains("5000 ms after its creation");
+    }
+
+    @Test
     void givenPrivateInputValues_whenFormattingInteraction_thenExcludeThemFromDiagnostics() {
         // given
         var event = event(GUILD, PickGatewayInteraction.Kind.MODAL, "ctc-picks:opaque");
@@ -270,17 +286,68 @@ class PickGatewayDispatcherTest {
         // when
         dispatcher.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
         // then
-        verify(response).replyChoices(List.of());
+        verify(response, timeout(2000)).replyChoices(List.of());
     }
 
     @Test
-    void givenAvailableAutocomplete_whenDispatching_thenCallTheHandlerSynchronously() {
+    void givenAutocompleteHoldingAllButOneWorker_whenAnotherArrives_thenAnswerWithoutChoicesAndKeepTheWorkerFree() throws Exception {
+        // given
+        settings.setWorkers(3);
+        var dispatcher = new PickGatewayDispatcher(settings, handler, imports, Clock.fixed(PickGatewayReplyTest.NOW, ZoneOffset.UTC), epoch::get);
+        dispatcher.start();
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var running = new java.util.concurrent.CountDownLatch(settings.getWorkers() - 1);
+        var second = mock(PickGatewayResponse.class);
+        doAnswer(call -> { running.countDown(); release.await(); return null; }).when(handler).onInteraction(any(), any());
+        try {
+            for (int i = 0; i < settings.getWorkers() - 1; i++) dispatcher.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
+            assertThat(running.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var extra = new PickGatewayInteraction("2", GUILD, "200", "300", PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats", Map.of(),
+                    PickGatewayReplyTest.NOW, second, null, null, "Test Member");
+            // when
+            dispatcher.accept(GUILD, extra);
+            // then
+            verify(second).replyChoices(List.of());
+            verify(handler, times(settings.getWorkers() - 1)).onInteraction(any(), any());
+        } finally {
+            release.countDown();
+            dispatcher.stop();
+        }
+    }
+
+    @Test
+    void givenStatsAnswerHoldingThePublicBudget_whenAutocompleteArrives_thenAnswerWithoutChoices() {
+        // given
+        settings.setWorkers(2);
+        var budget = new PublicWorkBudget(settings);
+        var shared = new PickGatewayDispatcher(settings, handler, imports, java.time.Clock.fixed(PickGatewayReplyTest.NOW, java.time.ZoneOffset.UTC),
+                () -> 0L, command -> true, budget.slots());
+        shared.start();
+        assertThat(budget.slots().tryAcquire()).as("a /stats answer holds the only public permit").isTrue();
+        try {
+            // when
+            shared.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
+            // then
+            verify(response).replyChoices(List.of());
+            verifyNoInteractions(handler);
+        } finally {
+            budget.slots().release();
+            shared.stop();
+        }
+    }
+
+    @Test
+    void givenAvailableAutocomplete_whenDispatching_thenAnswerOnAWorkerInsteadOfTheGatewayThread() {
         // given
         dispatcher.start();
+        var gatewayThread = Thread.currentThread();
+        var answeringThread = new java.util.concurrent.atomic.AtomicReference<Thread>();
+        doAnswer(call -> { answeringThread.set(Thread.currentThread()); return null; }).when(handler).onInteraction(any(), any());
         // when
         dispatcher.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
         // then
-        verify(handler).onInteraction(any(), any());
+        verify(handler, timeout(2000)).onInteraction(any(), any());
+        assertThat(answeringThread.get()).isNotSameAs(gatewayThread);
         verify(response, never()).deferPrivate();
     }
 }
