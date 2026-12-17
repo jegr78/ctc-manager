@@ -1,0 +1,46 @@
+package org.ctc.admin.service;
+
+import java.io.IOException;
+import java.util.Locale;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.ctc.domain.model.Matchday;
+import org.springframework.stereotype.Service;
+
+/**
+ * Renders the share kit graphics. Only a landscape download goes through {@link BroadcastGraphicService},
+ * which keeps it for racecast; previews and portraits are never kept.
+ */
+@Service
+@RequiredArgsConstructor
+public class SocialGraphicService {
+
+    private final BroadcastGraphicService broadcastGraphics;
+    private final MatchdayPairingsGraphicService pairings;
+
+    public enum SocialFormat {
+        LANDSCAPE(""), PORTRAIT("-4x5");
+
+        private final String fileSuffix;
+
+        SocialFormat(String fileSuffix) {
+            this.fileSuffix = fileSuffix;
+        }
+
+        public String fileSuffix() {
+            return fileSuffix;
+        }
+
+        public static Optional<SocialFormat> parse(String value) {
+            for (var format : values()) {
+                if (format.name().equals(value == null ? "" : value.toUpperCase(Locale.ROOT))) return Optional.of(format);
+            }
+            return Optional.empty();
+        }
+    }
+
+    public byte[] matchdayPairings(Matchday matchday, SocialFormat format, boolean preview) throws IOException {
+        if (format == SocialFormat.PORTRAIT) return pairings.generatePairingsPortrait(matchday);
+        return preview ? pairings.generatePairings(matchday) : broadcastGraphics.matchdayPairings(matchday);
+    }
+}

@@ -5,6 +5,8 @@ import org.ctc.admin.service.MatchResultsGraphicService;
 import org.ctc.admin.service.MatchdayOverviewGraphicService;
 import org.ctc.admin.service.MatchdayResultsGraphicService;
 import org.ctc.admin.service.MatchdayScheduleGraphicService;
+import org.ctc.admin.service.BroadcastGraphicStore;
+import org.ctc.admin.service.MatchdayPairingsGraphicService;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
@@ -22,6 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -42,6 +47,8 @@ class MatchdayControllerTest {
     @MockitoBean private MatchdayResultsGraphicService resultsGraphicService;
     @MockitoBean private MatchResultsGraphicService matchResultsGraphicService;
     @MockitoBean private org.ctc.trailer.TrailerViewService trailerViews;
+    @MockitoBean private MatchdayPairingsGraphicService pairingsGraphicService;
+    @MockitoBean private BroadcastGraphicStore broadcastGraphicStore;
 
     @Test
     void givenOverlongWeekend_whenSavePairings_thenFieldErrorAndDeadlineRemainVisible() throws Exception {
@@ -376,5 +383,91 @@ class MatchdayControllerTest {
         mockMvc.perform(post("/admin/matchdays/" + matchday.getId() + "/matches/" + match.getId() + "/download-match-results"))
                 // then
                 .andExpect(status().isInternalServerError());
+    }
+
+    @Test
+    void givenMatchdayWithPairings_whenDetailShown_thenTheShareKitOffersGraphicsAndLabelledTexts() throws Exception {
+        // given
+        var fixture = testHelper.createFullSeasonFixture("MdSocial");
+        var matchday = fixture.matchday();
+        matchday.getMatches().add(fixture.match());
+
+        // when
+        mockMvc.perform(get("/admin/matchdays/" + matchday.getId()))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Social media: Pairings")))
+                .andExpect(content().string(containsString("data-src=\"/admin/matchdays/" + matchday.getId() + "/social/pairings.png?format=portrait\"")))
+                .andExpect(content().string(containsString("<label for=\"social-pairings-instagram\">Text for Instagram</label>")))
+                .andExpect(content().string(containsString("MdSocial MD1 pairings are set: MdSocial_HOM vs MdSocial_AWY")));
+    }
+
+    @Test
+    void whenPortraitPreviewRequested_thenRendersItUncachedWithoutKeepingIt() throws Exception {
+        // given
+        var matchday = testHelper.createFullSeasonFixture("MdSocPrev").matchday();
+        when(pairingsGraphicService.generatePairingsPortrait(any())).thenReturn(new byte[] {1, 2});
+
+        // when
+        mockMvc.perform(get("/admin/matchdays/" + matchday.getId() + "/social/pairings.png").param("format", "portrait"))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().bytes(new byte[] {1, 2}));
+        verifyNoInteractions(broadcastGraphicStore);
+    }
+
+    @Test
+    void whenLandscapePreviewRequested_thenRacecastKeepsNoCopy() throws Exception {
+        // given
+        var matchday = testHelper.createFullSeasonFixture("MdSocLand").matchday();
+        when(pairingsGraphicService.generatePairings(any())).thenReturn(new byte[] {3});
+
+        // when
+        mockMvc.perform(get("/admin/matchdays/" + matchday.getId() + "/social/pairings.png").param("format", "landscape"))
+                // then
+                .andExpect(status().isOk());
+        verifyNoInteractions(broadcastGraphicStore);
+    }
+
+    @Test
+    void whenPortraitDownloaded_thenItIsAnAttachmentNamedFor4x5() throws Exception {
+        // given
+        var matchday = testHelper.createFullSeasonFixture("MdSocDl").matchday();
+        when(pairingsGraphicService.generatePairingsPortrait(any())).thenReturn(new byte[] {4});
+
+        // when
+        mockMvc.perform(post("/admin/matchdays/" + matchday.getId() + "/download-pairings").param("format", "portrait"))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"mdsocdl-md1-pairings-4x5.png\""));
+        verifyNoInteractions(broadcastGraphicStore);
+    }
+
+    @Test
+    void whenLandscapeDownloaded_thenRacecastKeepsItAsTheMatchupsGraphic() throws Exception {
+        // given
+        var matchday = testHelper.createFullSeasonFixture("MdSocKeep").matchday();
+        when(pairingsGraphicService.generatePairings(any())).thenReturn(new byte[] {5});
+
+        // when
+        mockMvc.perform(post("/admin/matchdays/" + matchday.getId() + "/download-pairings").param("format", "landscape"))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"mdsockeep-md1-pairings.png\""));
+        verify(broadcastGraphicStore).storeMatchday(matchday.getId(), BroadcastGraphicStore.Kind.MATCHUPS, new byte[] {5});
+    }
+
+    @Test
+    void givenUnknownFormat_whenPreviewRequested_thenBadRequest() throws Exception {
+        // given
+        var matchday = testHelper.createFullSeasonFixture("MdSocBad").matchday();
+
+        // when
+        mockMvc.perform(get("/admin/matchdays/" + matchday.getId() + "/social/pairings.png").param("format", "square"))
+                // then
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(pairingsGraphicService);
     }
 }

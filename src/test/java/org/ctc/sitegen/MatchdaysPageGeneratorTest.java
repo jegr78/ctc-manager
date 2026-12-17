@@ -6,7 +6,9 @@ import java.nio.file.Path;
 import javax.sql.DataSource;
 import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.service.PlayoffBracketViewService;
+import org.ctc.domain.service.StatsSeasonService;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 import java.util.List;
@@ -24,6 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -43,6 +46,8 @@ class MatchdaysPageGeneratorTest {
     }
 
     @Autowired private SiteGeneratorService siteGeneratorService;
+    @Autowired private StatsSeasonService statsSeasons;
+    @Autowired private MatchdayRepository matchdayRepository;
     @Autowired private TemplateEngine templateEngine;
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
@@ -167,6 +172,26 @@ class MatchdaysPageGeneratorTest {
         assertThat(html).doesNotContain("phase-tab-row");
         assertThat(html).doesNotContain("group-tab-row");
     }
+
+    @Test
+    @Transactional
+    void givenPublishedSeasons_whenLinkingTheirMatchdays_thenEveryShareLinkNamesAGeneratedPage() {
+        // given
+        var properties = new SiteProperties();
+        properties.setPublicBaseUrl("https://example.test/");
+        var links = new SiteProfileLinks(properties, null, new SiteSlugger());
+        var published = statsSeasons.counted().stream().map(Season::getId).toList();
+        var matchdays = matchdayRepository.findAll().stream()
+                .filter(matchday -> published.contains(matchday.getSeason().getId()))
+                .toList();
+
+        // when / then
+        assertThat(matchdays).as("seeded matchdays of published seasons").isNotEmpty();
+        assertThat(matchdays).allSatisfy(matchday -> assertThat(tempDir.resolve(links
+                .matchday(matchday.getSeason().getDisplayLabel(), matchday.getLabel())
+                .substring("https://example.test/".length()))).as(matchday.getLabel()).exists());
+    }
+
     @Test
     void givenRaceResults_whenGenerateDetails_thenMobileAndFullTableKeepValuesAndProfileLinks() throws IOException {
         Path file = tempDir.resolve("season/2026-4-regular-season/matchday/matchday-1.html");

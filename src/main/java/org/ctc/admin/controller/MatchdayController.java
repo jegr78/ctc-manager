@@ -14,6 +14,9 @@ import org.ctc.admin.service.DiscordMatchdayViewService;
 import org.ctc.admin.service.MatchResultsGraphicService;
 import org.ctc.admin.service.MatchdayOverviewGraphicService;
 import org.ctc.admin.service.MatchdayResultsGraphicService;
+import org.ctc.admin.service.SocialGraphicService;
+import org.ctc.admin.service.SocialGraphicService.SocialFormat;
+import org.ctc.admin.service.SocialShareService;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.service.DiscordPostService;
@@ -47,6 +50,8 @@ public class MatchdayController {
     private final MatchService matchService;
     private final DiscordPostService discordPostService;
     private final DiscordMatchdayViewService discordMatchdayViewService;
+    private final SocialShareService socialShares;
+    private final SocialGraphicService socialGraphics;
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
@@ -73,6 +78,7 @@ public class MatchdayController {
         model.addAttribute("pageTitle", "Matchday: " + matchday.getLabel());
         model.addAllAttributes(discordMatchdayViewService.buildMatchdayDiscordModel(matchday));
         model.addAttribute("trailer", trailerViews.view(new org.ctc.trailer.TrailerScope.MatchdayScope(id)));
+        model.addAttribute("socialAnnouncement", socialShares.matchdayAnnouncement(matchday));
         return "admin/matchday-detail";
     }
 
@@ -250,6 +256,33 @@ public class MatchdayController {
             return buildPngResponse(png, matchday.getLabel(), "overview");
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate overview graphic for matchday {}", id, e);
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    @GetMapping("/{id}/social/pairings.png")
+    public ResponseEntity<byte[]> previewPairings(@PathVariable UUID id, @RequestParam String format) {
+        return socialPairings(id, format, true);
+    }
+
+    @PostMapping("/{id}/download-pairings")
+    public ResponseEntity<byte[]> downloadPairings(@PathVariable UUID id, @RequestParam String format) {
+        return socialPairings(id, format, false);
+    }
+
+    private ResponseEntity<byte[]> socialPairings(UUID id, String formatName, boolean preview) {
+        var format = SocialFormat.parse(formatName);
+        if (format.isEmpty()) return ResponseEntity.badRequest().build();
+        try {
+            var matchday = matchdayService.getMatchdayDetail(id).matchday();
+            byte[] png = socialGraphics.matchdayPairings(matchday, format.get(), preview);
+            if (preview) {
+                return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
+                        .header(HttpHeaders.CACHE_CONTROL, "no-store").body(png);
+            }
+            return buildPngResponse(png, matchday.getLabel(), "pairings" + format.get().fileSuffix());
+        } catch (IOException | RuntimeException e) {
+            log.error("Failed to generate pairings graphic for matchday {}", id, e);
             return ResponseEntity.internalServerError().build();
         }
     }

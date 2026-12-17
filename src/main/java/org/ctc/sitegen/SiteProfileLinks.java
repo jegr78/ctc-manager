@@ -30,6 +30,14 @@ public class SiteProfileLinks {
     /** The alltime career page of a driver, {@code driver/<slug>.html}. */
     public String driverCareer(UUID driverId) { return link(SiteSlugKind.DRIVER, "driver", driverId, ""); }
 
+    /** The generated page of a matchday, {@code season/<season>/matchday/<matchday>.html}. */
+    public String matchday(String seasonLabel, String matchdayLabel) {
+        String base = properties.getPublicBaseUrl();
+        if (base == null || base.isBlank()) return null;
+        return (base.endsWith("/") ? base : base + "/") + "season/" + slugger.slugify(seasonLabel)
+                + "/matchday/" + slugger.slugify(matchdayLabel) + ".html";
+    }
+
     private String link(SiteSlugKind kind, String folder, UUID entityId, String seasonLabel) {
         String base = properties.getPublicBaseUrl();
         if (base == null || base.isBlank() || entityId == null || seasonLabel == null) return null;

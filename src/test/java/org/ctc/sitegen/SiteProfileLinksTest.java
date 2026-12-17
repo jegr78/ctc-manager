@@ -43,6 +43,17 @@ class SiteProfileLinksTest {
     }
 
     @Test
+    void givenBaseUrl_whenLinkingAMatchday_thenBuildTheGeneratedMatchdayPath() {
+        // given
+        properties.setPublicBaseUrl("https://example.test/ctc");
+        // when / then
+        assertThat(links.matchday("2026 | #1 | Spring Cup", "Matchday 4"))
+                .isEqualTo("https://example.test/ctc/season/2026-1-spring-cup/matchday/matchday-4.html");
+        properties.setPublicBaseUrl(" ");
+        assertThat(links.matchday("2026 | #1 | Spring Cup", "Matchday 4")).as("no base URL").isNull();
+    }
+
+    @Test
     void givenNoBaseUrlOrNoSlug_whenLinking_thenReturnNoLink() {
         // given
         when(slugs.findFirstByKindAndEntityId(SiteSlugKind.TEAM, team)).thenReturn(Optional.of(slug("t-alf")));

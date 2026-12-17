@@ -50,6 +50,11 @@ public abstract class AbstractGraphicService {
 		SandboxedHtmlRenderer.screenshot(html, 1920, 1080, false, outputFile);
 	}
 
+	/** Renders a 1080×1350 (4:5) social media portrait. */
+	protected void renderPortraitScreenshot(String html, Path outputFile) throws IOException {
+		SandboxedHtmlRenderer.screenshot(html, 1080, 1350, false, outputFile);
+	}
+
 	protected void renderScreenshotTransparent(String html, Path outputFile) throws IOException {
 		SandboxedHtmlRenderer.screenshot(html, 1920, 1080, true, outputFile);
 	}
