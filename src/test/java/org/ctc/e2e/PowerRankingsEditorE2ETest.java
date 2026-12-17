@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Mouse;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.AriaRole;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -106,7 +108,7 @@ class PowerRankingsEditorE2ETest extends PlaywrightConfig {
             assertThat(nativePage.locator(".ranking-item")).hasCount(3);
             assertThat(nativePage.locator("[data-rank-up]").first()).not().isVisible();
             stubRankingDownload(nativePage);
-            var request = nativePage.waitForRequest("**/admin/tools/power-rankings/download", () -> nativePage.locator("#downloadForm button[type=submit]").click());
+            var request = nativePage.waitForRequest("**/admin/tools/power-rankings/download", () -> nativePage.locator("#downloadForm").getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download PNG")).click());
             var body = URLDecoder.decode(request.postData(), StandardCharsets.UTF_8);
             assertEquals(teams.stream().map(team -> "teamIds=" + team.getId()).toList(),
                     List.of(body.split("&")).stream().filter(part -> part.startsWith("teamIds=")).toList());

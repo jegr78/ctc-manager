@@ -21,7 +21,7 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
-import org.ctc.domain.service.StandingsService;
+import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.domain.stats.StatsPeriod.StatsSeason;
 import org.ctc.sitegen.SiteProfileLinks;
@@ -40,7 +40,6 @@ public class SocialShareService {
     private final SocialCaptionService captions;
     private final SiteProfileLinks links;
     private final StatsSeasonService seasons;
-    private final StandingsService standings;
     private final PowerRankingOrder powerRankingOrder;
 
     /** A share kit; without anything to show it is unavailable and has no texts. */
@@ -80,10 +79,10 @@ public class SocialShareService {
                 result, matchdayLink(matchday)));
     }
 
-    /** The combined table of a regular season phase; other phases have no standings post. */
-    public SocialShareView standings(SeasonPhase phase) {
+    /** The combined table of a regular season phase, as the page shows it; other phases have no standings post. */
+    public SocialShareView standings(SeasonPhase phase, List<TeamStanding> shown) {
         if (phase == null || phase.getPhaseType() != PhaseType.REGULAR) return SocialShareView.NONE;
-        var table = standings.calculateStandings(phase.getId(), null).stream()
+        var table = shown.stream()
                 .map(row -> new Standing(row.getTeam().getName(), row.getTeam().getShortName(), row.getPoints(),
                         row.getWins(), row.getDraws(), row.getLosses()))
                 .toList();

@@ -67,8 +67,8 @@ public class PowerRankingsController {
     }
 
     @PostMapping("/social")
-    public String social(@RequestParam int year,
-                         @RequestParam int number,
+    public String social(@RequestParam Integer year,
+                         @RequestParam Integer number,
                          @RequestParam(defaultValue = "") String subtitle,
                          @RequestParam("teamIds") List<UUID> teamIds,
                          Model model) {
@@ -81,27 +81,29 @@ public class PowerRankingsController {
     }
 
     @GetMapping("/social/preview.png")
-    public ResponseEntity<byte[]> previewSocial(@RequestParam int year,
-                                                @RequestParam int number,
+    public ResponseEntity<byte[]> previewSocial(@RequestParam(required = false) Integer year,
+                                                @RequestParam(required = false) Integer number,
                                                 @RequestParam(defaultValue = "") String subtitle,
-                                                @RequestParam("teamIds") List<UUID> teamIds,
-                                                @RequestParam String format) {
+                                                @RequestParam(name = "teamIds", required = false) List<UUID> teamIds,
+                                                @RequestParam(defaultValue = "") String format) {
         return social(year, number, subtitle, teamIds, format, true);
     }
 
     @PostMapping("/social/download")
-    public ResponseEntity<byte[]> downloadSocial(@RequestParam int year,
-                                                 @RequestParam int number,
+    public ResponseEntity<byte[]> downloadSocial(@RequestParam(required = false) Integer year,
+                                                 @RequestParam(required = false) Integer number,
                                                  @RequestParam(defaultValue = "") String subtitle,
-                                                 @RequestParam("teamIds") List<UUID> teamIds,
-                                                 @RequestParam String format) {
+                                                 @RequestParam(name = "teamIds", required = false) List<UUID> teamIds,
+                                                 @RequestParam(defaultValue = "") String format) {
         return social(year, number, subtitle, teamIds, format, false);
     }
 
-    private ResponseEntity<byte[]> social(int year, int number, String subtitle, List<UUID> teamIds, String formatName,
-                                          boolean preview) {
+    private ResponseEntity<byte[]> social(Integer year, Integer number, String subtitle, List<UUID> teamIds,
+                                          String formatName, boolean preview) {
         var format = SocialFormat.parse(formatName);
-        if (format.isEmpty()) return ResponseEntity.badRequest().build();
+        if (format.isEmpty() || year == null || number == null || teamIds == null || teamIds.isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
         try {
             var files = socialGraphics.powerRankings(year, number, subtitle, teamIds, format.get(), preview);
             return preview ? SocialResponses.preview(files)

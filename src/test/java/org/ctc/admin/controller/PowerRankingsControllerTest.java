@@ -135,6 +135,16 @@ class PowerRankingsControllerTest {
 	}
 
 	@Test
+	void givenIncompleteOrder_whenRequestingSocialPreview_thenRejectItAsBadRequest() throws Exception {
+		// when / then
+		mockMvc.perform(get("/admin/tools/power-rankings/social/preview.png").param("year", "").param("format", "portrait"))
+				.andExpect(status().isBadRequest());
+		mockMvc.perform(get("/admin/tools/power-rankings/social/preview.png")
+						.param("year", "2026").param("number", "7").param("format", "portrait"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void givenSubmittedOrder_whenPreparingSocialMedia_thenTextsAndLinksFollowIt() throws Exception {
 		// when / then
 		mockMvc.perform(post("/admin/tools/power-rankings/social")

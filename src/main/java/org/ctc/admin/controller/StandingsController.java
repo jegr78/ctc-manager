@@ -65,7 +65,7 @@ public class StandingsController {
 			model.addAttribute("selectedGroupId", view.selectedGroupId());
 		}
 
-		model.addAttribute("socialStandings", socialShares.standings(view.selectedGroupId() == null ? view.phase() : null));
+		model.addAttribute("socialStandings", socialShares.standings(view.selectedGroupId() == null ? view.phase() : null, view.standings()));
 		return "admin/standings";
 	}
 

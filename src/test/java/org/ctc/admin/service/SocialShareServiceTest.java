@@ -18,7 +18,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
-import org.ctc.domain.service.StandingsService;
+import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.sitegen.SiteProfileLinks;
 import org.ctc.sitegen.SiteProperties;
@@ -30,10 +30,9 @@ class SocialShareServiceTest {
 
 	private final SiteProperties properties = new SiteProperties();
 	private final StatsSeasonService seasons = mock(StatsSeasonService.class);
-	private final StandingsService standings = mock(StandingsService.class);
 	private final PowerRankingOrder powerRankingOrder = mock(PowerRankingOrder.class);
 	private final SocialShareService service = new SocialShareService(new SocialCaptionService(),
-			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons, standings, powerRankingOrder);
+			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons, powerRankingOrder);
 
 	private Season season;
 	private Matchday matchday;
@@ -155,13 +154,12 @@ class SocialShareServiceTest {
 		when(seasons.counted()).thenReturn(List.of(season));
 		var phase = matchday.getPhase();
 		phase.setId(UUID.randomUUID());
-		var leader = new StandingsService.TeamStanding(team("Test Alpha", "T-ALF"));
+		var leader = new TeamStanding(team("Test Alpha", "T-ALF"));
 		leader.addWin();
 		leader.addMatchPoints(3);
-		when(standings.calculateStandings(phase.getId(), null)).thenReturn(List.of(leader));
 
 		// when
-		var view = service.standings(phase);
+		var view = service.standings(phase, List.of(leader));
 
 		// then
 		assertThat(view.available()).isTrue();
@@ -170,10 +168,14 @@ class SocialShareServiceTest {
 	}
 
 	@Test
-	void givenPlayoffPhase_whenSharingStandings_thenNothingToShare() {
+	void givenPlayoffPhaseOrEmptyTable_whenSharingStandings_thenNothingToShare() {
+		// given
+		var leader = new TeamStanding(team("Test Alpha", "T-ALF"));
+
 		// when / then
-		assertThat(service.standings(new SeasonPhase(season, PhaseType.PLAYOFF, PhaseLayout.LEAGUE, 1)).available()).isFalse();
-		assertThat(service.standings(null).available()).isFalse();
+		assertThat(service.standings(new SeasonPhase(season, PhaseType.PLAYOFF, PhaseLayout.LEAGUE, 1), List.of(leader)).available()).isFalse();
+		assertThat(service.standings(null, List.of(leader)).available()).isFalse();
+		assertThat(service.standings(matchday.getPhase(), List.of()).available()).isFalse();
 	}
 
 	@Test
