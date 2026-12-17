@@ -169,6 +169,22 @@ class PickGatewayDispatcherTest {
     }
 
     @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void givenRepeatedStaleInteractions_whenDispatching_thenWarnAboutTheClockOnce(org.springframework.boot.test.system.CapturedOutput output) {
+        // given
+        dispatcher.start();
+        var event = event(GUILD, PickGatewayInteraction.Kind.COMMAND, "picks");
+        var stale = new PickGatewayInteraction(event.id(), event.guildId(), event.channelId(), event.userId(), event.kind(),
+                event.action(), event.values(), PickGatewayReplyTest.NOW.minusSeconds(5), response);
+        // when
+        dispatcher.accept(GUILD, stale);
+        dispatcher.accept(GUILD, stale);
+        // then
+        assertThat(output.getOut().split("check the host clock", -1)).as("one warning per minute").hasSize(2);
+        assertThat(output.getOut()).contains("5000 ms after its creation");
+    }
+
+    @Test
     void givenPrivateInputValues_whenFormattingInteraction_thenExcludeThemFromDiagnostics() {
         // given
         var event = event(GUILD, PickGatewayInteraction.Kind.MODAL, "ctc-picks:opaque");
@@ -270,17 +286,21 @@ class PickGatewayDispatcherTest {
         // when
         dispatcher.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
         // then
-        verify(response).replyChoices(List.of());
+        verify(response, timeout(2000)).replyChoices(List.of());
     }
 
     @Test
-    void givenAvailableAutocomplete_whenDispatching_thenCallTheHandlerSynchronously() {
+    void givenAvailableAutocomplete_whenDispatching_thenAnswerOnAWorkerInsteadOfTheGatewayThread() {
         // given
         dispatcher.start();
+        var gatewayThread = Thread.currentThread();
+        var answeringThread = new java.util.concurrent.atomic.AtomicReference<Thread>();
+        doAnswer(call -> { answeringThread.set(Thread.currentThread()); return null; }).when(handler).onInteraction(any(), any());
         // when
         dispatcher.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
         // then
-        verify(handler).onInteraction(any(), any());
+        verify(handler, timeout(2000)).onInteraction(any(), any());
+        assertThat(answeringThread.get()).isNotSameAs(gatewayThread);
         verify(response, never()).deferPrivate();
     }
 }
