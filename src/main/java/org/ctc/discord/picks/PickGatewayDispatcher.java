@@ -16,6 +16,7 @@ public class PickGatewayDispatcher {
     private final Clock clock;
     private final LongSupplier epoch;
     private final Predicate<String> enabled;
+    private final java.util.concurrent.atomic.AtomicInteger autocompleteRunning = new java.util.concurrent.atomic.AtomicInteger();
     private volatile ThreadPoolTaskExecutor executor;
 
     public PickGatewayDispatcher(PickGatewaySettings settings, PickGatewayInteractionHandler handler, ImportLockService imports,
@@ -91,16 +92,26 @@ public class PickGatewayDispatcher {
             reply.replyChoices(java.util.List.of());
             return;
         }
+        // Autocomplete leaves one worker free for the private pick, lineup and incident commands.
+        int limit = Math.max(1, settings.getWorkers() - 1);
+        if (autocompleteRunning.incrementAndGet() > limit) {
+            autocompleteRunning.decrementAndGet();
+            reply.replyChoices(java.util.List.of());
+            return;
+        }
         try {
             pool.execute(() -> {
                 try {
-                    handler.onInteraction(interaction, reply);
+                    if (clock.instant().isBefore(interaction.createdAt().plusSeconds(3))) handler.onInteraction(interaction, reply);
                 } catch (RuntimeException failure) {
                     log.warn("Discord autocomplete failed: {}", failure.getClass().getName());
                     if (!reply.isAcknowledged()) reply.replyChoices(java.util.List.of());
+                } finally {
+                    autocompleteRunning.decrementAndGet();
                 }
             });
         } catch (RuntimeException rejected) {
+            autocompleteRunning.decrementAndGet();
             reply.replyChoices(java.util.List.of());
         }
     }

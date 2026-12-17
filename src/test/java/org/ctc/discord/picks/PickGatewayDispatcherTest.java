@@ -290,6 +290,30 @@ class PickGatewayDispatcherTest {
     }
 
     @Test
+    void givenAutocompleteHoldingAllButOneWorker_whenAnotherArrives_thenAnswerWithoutChoicesAndKeepTheWorkerFree() throws Exception {
+        // given
+        settings.setWorkers(3);
+        dispatcher.start();
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var running = new java.util.concurrent.CountDownLatch(settings.getWorkers() - 1);
+        var second = mock(PickGatewayResponse.class);
+        doAnswer(call -> { running.countDown(); release.await(); return null; }).when(handler).onInteraction(any(), any());
+        try {
+            for (int i = 0; i < settings.getWorkers() - 1; i++) dispatcher.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
+            assertThat(running.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var extra = new PickGatewayInteraction("2", GUILD, "200", "300", PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats", Map.of(),
+                    PickGatewayReplyTest.NOW, second, null, null, "Test Member");
+            // when
+            dispatcher.accept(GUILD, extra);
+            // then
+            verify(second).replyChoices(List.of());
+            verify(handler, times(settings.getWorkers() - 1)).onInteraction(any(), any());
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void givenAvailableAutocomplete_whenDispatching_thenAnswerOnAWorkerInsteadOfTheGatewayThread() {
         // given
         dispatcher.start();
