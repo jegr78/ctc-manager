@@ -68,8 +68,11 @@
                 </ol>
             </fieldset>
             <div class="entity-editor-actions">
-                <span class="text-dim">Download the current team order as a PNG.</span>
-                <div class="actions"><button type="submit" class="btn btn-primary">Download PNG</button></div>
+                <span class="text-dim">Download the current team order as a PNG, or prepare it for social media.</span>
+                <div class="actions">
+                    <button type="submit" class="btn btn-primary">Download PNG</button>
+                    <button type="submit" class="btn btn-secondary" th:formaction="@{/admin/tools/power-rankings/social}">Social media</button>
+                </div>
             </div>
         </form>
     </div>

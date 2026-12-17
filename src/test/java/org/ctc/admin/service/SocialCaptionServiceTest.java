@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.stream.IntStream;
 import org.ctc.admin.service.SocialCaptionService.Outcome;
 import org.ctc.admin.service.SocialCaptionService.Pairing;
+import org.ctc.admin.service.SocialCaptionService.Ranked;
 import org.ctc.admin.service.SocialCaptionService.Result;
+import org.ctc.admin.service.SocialCaptionService.Standing;
 import org.junit.jupiter.api.Test;
 
 class SocialCaptionServiceTest {
@@ -165,5 +167,61 @@ class SocialCaptionServiceTest {
 
 	private String headline(Result result) {
 		return captions.matchResult("Spring Cup (2027)", "Matchday 4", result, null).shortText().split("\n")[0];
+	}
+
+	@Test
+	void givenTable_whenSharingStandings_thenShortTextRanksShortNamesAndLongTextShowsRecords() {
+		// given
+		var table = List.of(new Standing("Test Alpha", "T-ALF", 15, 5, 0, 0), new Standing("Test Bravo", "T-BRV", 9, 3, 0, 2));
+
+		// when
+		var texts = captions.standings("Spring Cup (2027)", table, LINK);
+
+		// then
+		assertThat(texts.shortText()).isEqualTo("""
+				Spring Cup (2027) standings: 1. T-ALF 15, 2. T-BRV 9
+				%s
+				#CTC #GT7 #SimRacing""".formatted(LINK));
+		assertThat(texts.longText()).isEqualTo("""
+				Spring Cup (2027) · Standings
+
+				1. Test Alpha · 15 pts (5-0-0)
+				2. Test Bravo · 9 pts (3-0-2)
+
+				Full table: %s
+
+				#CTC #GT7 #GranTurismo7 #SimRacing #Esports""".formatted(LINK));
+		assertThat(texts.instagramText()).contains("Full table: link in bio");
+	}
+
+	@Test
+	void givenTwentyTeams_whenSharingStandings_thenTheShortTextStaysWithinTheLimit() {
+		// given
+		var table = IntStream.rangeClosed(1, 20).mapToObj(i -> new Standing("Test Team " + i, "T-TEAM" + i, 40 - i, 9, 1, 2)).toList();
+
+		// when
+		var text = captions.standings("Spring Cup (2027)", table, LINK).shortText();
+
+		// then
+		assertThat(text.length()).isLessThanOrEqualTo(SocialCaptionService.SHORT_LIMIT);
+		assertThat(text).startsWith("Spring Cup (2027) standings: 1. T-TEAM1 39, ").containsPattern("and \\d+ more\n");
+	}
+
+	@Test
+	void givenRankingWithSubtitle_whenSharing_thenTitleAndSubtitleLeadAndNoLinkIsAdded() {
+		// when
+		var texts = captions.powerRankings("Power Rankings 2027", "After Matchday 2 ",
+				List.of(new Ranked(1, "Test Alpha", "T-ALF"), new Ranked(3, "Test Bravo", "T-BRV")));
+
+		// then
+		assertThat(texts.shortText()).isEqualTo("Power Rankings 2027 · After Matchday 2: 1. T-ALF, 3. T-BRV\n#CTC #GT7 #SimRacing");
+		assertThat(texts.longText()).isEqualTo("""
+				Power Rankings 2027 · After Matchday 2
+
+				1. Test Alpha
+				3. Test Bravo
+
+				#CTC #GT7 #GranTurismo7 #SimRacing #Esports""");
+		assertThat(texts.instagramText()).isEqualTo(texts.longText());
 	}
 }

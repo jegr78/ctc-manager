@@ -32,10 +32,18 @@ public class SiteProfileLinks {
 
     /** The generated page of a matchday, {@code season/<season>/matchday/<matchday>.html}. */
     public String matchday(String seasonLabel, String matchdayLabel) {
+        return seasonPage(seasonLabel, "matchday/" + slugger.slugify(matchdayLabel) + ".html");
+    }
+
+    /** The generated regular-season standings of a season, {@code season/<season>/standings.html}. */
+    public String standings(String seasonLabel) {
+        return seasonPage(seasonLabel, "standings.html");
+    }
+
+    private String seasonPage(String seasonLabel, String page) {
         String base = properties.getPublicBaseUrl();
         if (base == null || base.isBlank()) return null;
-        return (base.endsWith("/") ? base : base + "/") + "season/" + slugger.slugify(seasonLabel)
-                + "/matchday/" + slugger.slugify(matchdayLabel) + ".html";
+        return (base.endsWith("/") ? base : base + "/") + "season/" + slugger.slugify(seasonLabel) + "/" + page;
     }
 
     private String link(SiteSlugKind kind, String folder, UUID entityId, String seasonLabel) {

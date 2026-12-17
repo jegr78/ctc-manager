@@ -31,6 +31,7 @@ import org.thymeleaf.context.Context;
 public class StandingsGraphicService extends AbstractGraphicService {
 
 	private static final String TEMPLATE_PATH = "admin/standings-render";
+	private static final String PORTRAIT_TEMPLATE = "admin/standings-portrait-render";
 
 	private final StandingsService standingsService;
 	private final SeasonTeamRepository seasonTeamRepository;
@@ -63,8 +64,27 @@ public class StandingsGraphicService extends AbstractGraphicService {
 		return renderSingleStandings(season, phase, null, null);
 	}
 
-	private byte[] renderSingleStandings(Season season, SeasonPhase phase, @Nullable SeasonPhaseGroup group,
-	                                     @Nullable UUID groupId) throws IOException {
+	/**
+	 * The phase's combined table as 1080×1350 social media portraits of at most ten rows each, always from the
+	 * bundled portrait template.
+	 */
+	public List<byte[]> generateStandingsPortraits(Season season, SeasonPhase phase) throws IOException {
+		var pages = SocialPages.split(rows(season, phase, null));
+		List<byte[]> out = new ArrayList<>(pages.size());
+		for (int i = 0; i < pages.size(); i++) {
+			Context ctx = new Context();
+			ctx.setVariable("title", "CTC " + season.getYear() + " Standings");
+			ctx.setVariable("phaseLabel", phaseLabel(phase, null));
+			ctx.setVariable("pageLabel", pages.size() == 1 ? null : (i + 1) + " / " + pages.size());
+			ctx.setVariable("standings", pages.get(i));
+			ctx.setVariable("fontBase64", encodeClasspathResource(FONT_CLASSPATH, "font/woff2"));
+			ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
+			out.add(renderPortrait(templateEngine.process(PORTRAIT_TEMPLATE, ctx)));
+		}
+		return out;
+	}
+
+	private List<StandingsRow> rows(Season season, SeasonPhase phase, @Nullable UUID groupId) {
 		List<TeamStanding> standings = standingsService.calculateStandings(phase.getId(), groupId);
 		Map<UUID, SeasonTeam> seasonTeamsByTeamId = seasonTeamRepository.findBySeasonId(season.getId()).stream()
 				.collect(Collectors.toMap(st -> st.getTeam().getId(), st -> st, (a, b) -> a));
@@ -86,7 +106,12 @@ public class StandingsGraphicService extends AbstractGraphicService {
 					ts.getPoints()
 			));
 		}
+		return rows;
+	}
 
+	private byte[] renderSingleStandings(Season season, SeasonPhase phase, @Nullable SeasonPhaseGroup group,
+	                                     @Nullable UUID groupId) throws IOException {
+		List<StandingsRow> rows = rows(season, phase, groupId);
 		int rowCount = Math.max(1, rows.size());
 		int tableAvailablePx = 1080 - 240;
 		int rowHeightPx = Math.max(36, Math.min(80, tableAvailablePx / rowCount));
@@ -115,6 +140,16 @@ public class StandingsGraphicService extends AbstractGraphicService {
 			return type + " — " + group.getName().toUpperCase(java.util.Locale.ROOT);
 		}
 		return phase.getLayout() == PhaseLayout.GROUPS ? type + " — OVERALL" : type;
+	}
+
+	private byte[] renderPortrait(String html) throws IOException {
+		Path tempFile = Files.createTempFile("standings-portrait-", ".png");
+		try {
+			renderPortraitScreenshot(html, tempFile);
+			return Files.readAllBytes(tempFile);
+		} finally {
+			Files.deleteIfExists(tempFile);
+		}
 	}
 
 	private byte[] renderToBytes(String html) throws IOException {

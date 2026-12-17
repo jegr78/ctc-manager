@@ -1,12 +1,19 @@
 package org.ctc.admin.controller;
 
+import java.io.IOException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.service.SocialGraphicService;
+import org.ctc.admin.service.SocialGraphicService.SocialFormat;
+import org.ctc.admin.service.SocialShareService;
 import org.ctc.domain.service.StandingsViewService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -17,16 +24,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class StandingsController {
 
 	private final StandingsViewService standingsViewService;
+	private final SocialShareService socialShares;
+	private final SocialGraphicService socialGraphics;
 
-	/**
-	 * GET {@code /admin/standings} — renders the standings + driver ranking page.
-	 *
-	 * <p>All resolution + lazy-collection work happens inside {@link StandingsViewService#buildView}
-	 * under a readOnly transaction (QUAL-04 — no OSIV-only traversal in controller code). The
-	 * controller unfurls the resulting {@code StandingsView} to flat model attributes so the
-	 * Thymeleaf template + existing {@code StandingsControllerTest} attribute assertions stay
-	 * unchanged.
-	 */
 	@GetMapping
 	public String standings(@RequestParam(required = false) UUID phase,
 	                        @RequestParam(required = false) UUID group,
@@ -54,8 +54,6 @@ public class StandingsController {
 			model.addAttribute("driverRanking", view.driverRanking());
 		}
 
-		// Phase-only branch flags + groups list — only emitted when a phase was resolved or
-		// the legacy seasonId branch needs the empty defaults.
 		if (view.isAlltime() || view.phase() != null || (view.selectedSeason() != null && !view.hasRegularPhase())) {
 			model.addAttribute("phase", view.phase());
 			model.addAttribute("groups", view.groups());
@@ -67,6 +65,29 @@ public class StandingsController {
 			model.addAttribute("selectedGroupId", view.selectedGroupId());
 		}
 
+		model.addAttribute("socialStandings", socialShares.standings(view.selectedGroupId() == null ? view.phase() : null, view.standings()));
 		return "admin/standings";
+	}
+
+	@GetMapping("/{phaseId}/social/standings.png")
+	public ResponseEntity<byte[]> previewSocial(@PathVariable UUID phaseId, @RequestParam String format) {
+		return social(phaseId, format, true);
+	}
+
+	@PostMapping("/{phaseId}/download-social")
+	public ResponseEntity<byte[]> downloadSocial(@PathVariable UUID phaseId, @RequestParam String format) {
+		return social(phaseId, format, false);
+	}
+
+	private ResponseEntity<byte[]> social(UUID phaseId, String formatName, boolean preview) {
+		var format = SocialFormat.parse(formatName);
+		if (format.isEmpty()) return ResponseEntity.badRequest().build();
+		try {
+			var rendered = socialGraphics.standings(phaseId, format.get(), preview);
+			return preview ? SocialResponses.preview(rendered.files()) : SocialResponses.download(rendered.files(), rendered.name());
+		} catch (IOException | RuntimeException e) {
+			log.error("Failed to generate standings graphic for phase {}", phaseId, e);
+			return ResponseEntity.internalServerError().build();
+		}
 	}
 }

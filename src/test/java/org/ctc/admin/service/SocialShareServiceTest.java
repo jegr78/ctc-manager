@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.ctc.admin.service.PowerRankingOrder.RankedSeasonTeam;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
@@ -15,7 +16,9 @@ import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceScoring;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.sitegen.SiteProfileLinks;
 import org.ctc.sitegen.SiteProperties;
@@ -27,8 +30,9 @@ class SocialShareServiceTest {
 
 	private final SiteProperties properties = new SiteProperties();
 	private final StatsSeasonService seasons = mock(StatsSeasonService.class);
+	private final PowerRankingOrder powerRankingOrder = mock(PowerRankingOrder.class);
 	private final SocialShareService service = new SocialShareService(new SocialCaptionService(),
-			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons);
+			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons, powerRankingOrder);
 
 	private Season season;
 	private Matchday matchday;
@@ -142,6 +146,62 @@ class SocialShareServiceTest {
 		assertThat(results.captions().longText()).contains("Test Alpha 55 : 0 Test Bravo (walkover)");
 		assertThat(results.captions().shortText()).startsWith("Matchday 4 results: T-ALF 55:0 T-BRV (w/o)\n");
 		assertThat(single.captions().shortText()).startsWith("T-ALF win against T-BRV by walkover in Matchday 4\n");
+	}
+
+	@Test
+	void givenRegularPhase_whenSharingStandings_thenTheTableAndTheStandingsPageAreUsed() {
+		// given
+		when(seasons.counted()).thenReturn(List.of(season));
+		var phase = matchday.getPhase();
+		phase.setId(UUID.randomUUID());
+		var leader = new TeamStanding(team("Test Alpha", "T-ALF"));
+		leader.addWin();
+		leader.addMatchPoints(3);
+
+		// when
+		var view = service.standings(phase, List.of(leader));
+
+		// then
+		assertThat(view.available()).isTrue();
+		assertThat(view.captions().longText()).contains("1. Test Alpha · 3 pts (1-0-0)")
+				.contains("https://example.org/ctc/season/" + new SiteSlugger().slugify(season.getDisplayLabel()) + "/standings.html");
+	}
+
+	@Test
+	void givenPlayoffPhaseOrEmptyTable_whenSharingStandings_thenNothingToShare() {
+		// given
+		var leader = new TeamStanding(team("Test Alpha", "T-ALF"));
+
+		// when / then
+		assertThat(service.standings(new SeasonPhase(season, PhaseType.PLAYOFF, PhaseLayout.LEAGUE, 1), List.of(leader)).available()).isFalse();
+		assertThat(service.standings(null, List.of(leader)).available()).isFalse();
+		assertThat(service.standings(matchday.getPhase(), List.of()).available()).isFalse();
+	}
+
+	@Test
+	void givenSubmittedOrder_whenSharingRankings_thenTextsKeepTheRanksTheGraphicShows() {
+		// given
+		var alpha = team("Test Alpha", "T-ALF");
+		var bravo = team("Test Bravo", "T-BRV");
+		var order = List.of(bravo.getId(), UUID.randomUUID(), alpha.getId());
+		when(powerRankingOrder.resolve(2027, 1, order)).thenReturn(List.of(
+				new RankedSeasonTeam(1, new SeasonTeam(season, bravo)), new RankedSeasonTeam(3, new SeasonTeam(season, alpha))));
+
+		// when
+		var view = service.powerRankings(2027, 1, "Week 3", order);
+
+		// then
+		assertThat(view.captions().shortText()).as("a team left out keeps its gap, like the graphic")
+				.startsWith("Power Rankings 2027 · Week 3: 1. T-BRV, 3. T-ALF\n");
+	}
+
+	@Test
+	void givenNoTeamOfTheSeasonGroup_whenSharingRankings_thenNothingToShare() {
+		// given
+		when(powerRankingOrder.resolve(2027, 1, List.of())).thenReturn(List.of());
+
+		// when / then
+		assertThat(service.powerRankings(2027, 1, "", List.of()).available()).isFalse();
 	}
 
 	private Match scored(Match match, int home, int away) {

@@ -175,7 +175,7 @@ class MatchdaysPageGeneratorTest {
 
     @Test
     @Transactional
-    void givenPublishedSeasons_whenLinkingTheirMatchdays_thenEveryShareLinkNamesAGeneratedPage() {
+    void givenPublishedSeasons_whenLinkingTheirPages_thenEveryShareLinkNamesAGeneratedPage() {
         // given
         var properties = new SiteProperties();
         properties.setPublicBaseUrl("https://example.test/");
@@ -190,6 +190,8 @@ class MatchdaysPageGeneratorTest {
         assertThat(matchdays).allSatisfy(matchday -> assertThat(tempDir.resolve(links
                 .matchday(matchday.getSeason().getDisplayLabel(), matchday.getLabel())
                 .substring("https://example.test/".length()))).as(matchday.getLabel()).exists());
+        assertThat(statsSeasons.counted()).allSatisfy(season -> assertThat(tempDir.resolve(links
+                .standings(season.getDisplayLabel()).substring("https://example.test/".length()))).as("standings").exists());
     }
 
     @Test

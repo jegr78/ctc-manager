@@ -51,6 +51,9 @@ class SiteProfileLinksTest {
                 .isEqualTo("https://example.test/ctc/season/2026-1-spring-cup/matchday/matchday-4.html");
         properties.setPublicBaseUrl(" ");
         assertThat(links.matchday("2026 | #1 | Spring Cup", "Matchday 4")).as("no base URL").isNull();
+        assertThat(links.standings("2026 | #1 | Spring Cup")).as("no base URL").isNull();
+        properties.setPublicBaseUrl("https://example.test/ctc/");
+        assertThat(links.standings("2026 | #1 | Spring Cup")).isEqualTo("https://example.test/ctc/season/2026-1-spring-cup/standings.html");
     }
 
     @Test

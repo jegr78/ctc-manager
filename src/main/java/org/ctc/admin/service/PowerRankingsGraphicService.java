@@ -27,17 +27,21 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	private static final String DEFAULT_TEMPLATE = "templates/admin/power-rankings-render.html";
 	private static final String DEFAULT_TEMPLATE_PATH = "admin/power-rankings-render";
 	private static final String CUSTOM_TEMPLATE_FILE = "power-rankings-template.html";
+	private static final String PORTRAIT_TEMPLATE = "admin/power-rankings-portrait-render";
 
 	private final SeasonRepository seasonRepository;
 	private final SeasonTeamRepository seasonTeamRepository;
+	private final PowerRankingOrder powerRankingOrder;
 
 	public PowerRankingsGraphicService(TemplateEngine templateEngine,
 	                                   SeasonRepository seasonRepository,
 	                                   SeasonTeamRepository seasonTeamRepository,
+	                                   PowerRankingOrder powerRankingOrder,
 	                                   @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
 		this.seasonRepository = seasonRepository;
 		this.seasonTeamRepository = seasonTeamRepository;
+		this.powerRankingOrder = powerRankingOrder;
 	}
 
 	public List<RankedTeamData> loadTeamsForSeasonGroup(int year, int number) {
@@ -85,40 +89,7 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	}
 
 	public byte[] generateRankings(int year, int number, String subtitle, List<UUID> teamIds) throws IOException {
-		List<Season> seasons = seasonRepository.findByYearAndNumber(year, number);
-		if (seasons.isEmpty()) {
-			throw new IllegalStateException("No seasons found for year=" + year + " number=" + number);
-		}
-
-		Map<UUID, SeasonTeam> seasonTeamMap = new HashMap<>();
-		for (Season season : seasons) {
-			for (SeasonTeam st : seasonTeamRepository.findBySeasonId(season.getId())) {
-				if (!st.isReplaced()) {
-					seasonTeamMap.putIfAbsent(st.getTeam().getId(), st);
-				}
-			}
-		}
-
-		List<PowerRankingEntry> entries = new ArrayList<>();
-		for (int i = 0; i < teamIds.size(); i++) {
-			UUID teamId = teamIds.get(i);
-			SeasonTeam st = seasonTeamMap.get(teamId);
-			if (st == null) {
-				continue;
-			}
-
-			Team team = st.getTeam();
-			entries.add(new PowerRankingEntry(
-					i + 1,
-					team.getName(),
-					team.getShortName(),
-					encodeLogoBase64(st),
-					st.getEffectivePrimaryColor(),
-					st.getEffectiveSecondaryColor(),
-					st.getEffectiveAccentColor()
-			));
-		}
-
+		List<PowerRankingEntry> entries = entries(year, number, teamIds);
 		int mid = (entries.size() + 1) / 2;
 		List<PowerRankingEntry> leftColumn = entries.subList(0, Math.min(mid, entries.size()));
 		List<PowerRankingEntry> rightColumn = mid < entries.size() ? entries.subList(mid, entries.size()) : List.of();
@@ -135,7 +106,38 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 		ctx.setVariable("data", data);
 
 		String html = renderTemplate(ctx);
-		return renderToBytes(html);
+		return renderToBytes(html, false);
+	}
+
+	/**
+	 * The rankings in the given order as 1080×1350 social media portraits of at most ten rows each, always from
+	 * the bundled portrait template.
+	 */
+	public List<byte[]> generateRankingsPortraits(int year, int number, String subtitle, List<UUID> teamIds) throws IOException {
+		var pages = SocialPages.split(entries(year, number, teamIds));
+		List<byte[]> out = new ArrayList<>(pages.size());
+		for (int i = 0; i < pages.size(); i++) {
+			var ctx = new Context();
+			ctx.setVariable("title", "Power Rankings " + year);
+			ctx.setVariable("subtitle", subtitle == null || subtitle.isBlank() ? null : subtitle);
+			ctx.setVariable("pageLabel", pages.size() == 1 ? null : (i + 1) + " / " + pages.size());
+			ctx.setVariable("entries", pages.get(i));
+			ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
+			ctx.setVariable("fontBase64", encodeClasspathResource(FONT_CLASSPATH, "font/woff2"));
+			out.add(renderToBytes(templateEngine.process(PORTRAIT_TEMPLATE, ctx), true));
+		}
+		return out;
+	}
+
+	private List<PowerRankingEntry> entries(int year, int number, List<UUID> teamIds) {
+		return powerRankingOrder.resolve(year, number, teamIds).stream()
+				.map(ranked -> {
+					SeasonTeam st = ranked.seasonTeam();
+					Team team = st.getTeam();
+					return new PowerRankingEntry(ranked.rank(), team.getName(), team.getShortName(), encodeLogoBase64(st),
+							st.getEffectivePrimaryColor(), st.getEffectiveSecondaryColor(), st.getEffectiveAccentColor());
+				})
+				.toList();
 	}
 
 	private String encodeLogoBase64(SeasonTeam seasonTeam) {
@@ -155,10 +157,14 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 		return templateEngine.process(DEFAULT_TEMPLATE_PATH, ctx);
 	}
 
-	private byte[] renderToBytes(String html) throws IOException {
+	private byte[] renderToBytes(String html, boolean portrait) throws IOException {
 		Path tempFile = Files.createTempFile("power-rankings-", ".png");
 		try {
-			renderScreenshot(html, tempFile);
+			if (portrait) {
+				renderPortraitScreenshot(html, tempFile);
+			} else {
+				renderScreenshot(html, tempFile);
+			}
 			return Files.readAllBytes(tempFile);
 		} finally {
 			Files.deleteIfExists(tempFile);

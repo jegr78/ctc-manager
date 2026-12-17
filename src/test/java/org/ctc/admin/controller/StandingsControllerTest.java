@@ -2,6 +2,9 @@ package org.ctc.admin.controller;
 
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.domain.model.PhaseTeam;
+import org.ctc.domain.repository.PhaseTeamRepository;
+import org.ctc.admin.service.StandingsGraphicService;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.SeasonPhaseService;
@@ -11,11 +14,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -40,6 +45,10 @@ class StandingsControllerTest {
 	private SeasonPhaseRepository seasonPhaseRepository;
 	@Autowired
 	private SeasonPhaseService seasonPhaseService;
+	@Autowired
+	private PhaseTeamRepository phaseTeamRepository;
+	@MockitoBean
+	private StandingsGraphicService standingsGraphicService;
 
 	private Season activeSeason;
 	private Season inactiveSeason;
@@ -206,5 +215,61 @@ class StandingsControllerTest {
 				// then: Phase 60 implementation must set showBuchholz=true for SWISS
 				.andExpect(status().isOk())
 				.andExpect(model().attribute("showBuchholz", true));
+	}
+
+	@Test
+	void givenPlayedRegularPhase_whenGetStandings_thenTheStandingsKitAppears() throws Exception {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("StSocial");
+		fixture.match().setHomeScore(52);
+		fixture.match().setAwayScore(38);
+		matchRepository.save(fixture.match());
+		var phase = fixture.matchday().getPhase();
+		phaseTeamRepository.save(new PhaseTeam(phase, fixture.homeTeam()));
+		phaseTeamRepository.save(new PhaseTeam(phase, fixture.awayTeam()));
+
+		// when
+		mockMvc.perform(get("/admin/standings").param("phase", phase.getId().toString()))
+				// then
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Social media: Standings")))
+				.andExpect(content().string(containsString(
+						"data-src=\"/admin/standings/" + phase.getId() + "/social/standings.png?format=portrait\"")))
+				.andExpect(content().string(containsString("1. StSocial_HOM 3")));
+	}
+
+	@Test
+	void whenStandingsPortraitsDownloaded_thenTwoPagesComeAsAZip() throws Exception {
+		// given
+		var phase = testHelper.createFullSeasonFixture("StSocZip").matchday().getPhase();
+		org.mockito.Mockito.when(standingsGraphicService.generateStandingsPortraits(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+				.thenReturn(java.util.List.of(new byte[] {1}, new byte[] {2}));
+
+		// when / then
+		mockMvc.perform(post("/admin/standings/" + phase.getId() + "/download-social").param("format", "portrait"))
+				.andExpect(status().isOk())
+				.andExpect(content().contentType("application/zip"))
+				.andExpect(header().string("Content-Disposition", endsWith("standings-4x5.zip\"")));
+	}
+
+	@Test
+	void whenStandingsLandscapePreviewed_thenItIsRenderedUncached() throws Exception {
+		// given
+		var phase = testHelper.createFullSeasonFixture("StSocPrev").matchday().getPhase();
+		org.mockito.Mockito.when(standingsGraphicService.generateCombinedStandings(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+				.thenReturn(new byte[] {3});
+
+		// when / then
+		mockMvc.perform(get("/admin/standings/" + phase.getId() + "/social/standings.png").param("format", "landscape"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(content().bytes(new byte[] {3}));
+	}
+
+	@Test
+	void givenUnknownPhase_whenStandingsDownloaded_thenServerErrorWithoutFile() throws Exception {
+		// when / then
+		mockMvc.perform(post("/admin/standings/" + UUID.randomUUID() + "/download-social").param("format", "landscape"))
+				.andExpect(status().isInternalServerError());
 	}
 }

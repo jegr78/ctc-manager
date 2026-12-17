@@ -71,6 +71,15 @@ public class BroadcastGraphicService {
         return pngs;
     }
 
+    /** Renders one table of every team of the phase; for the regular season it is kept as the racecast standings. */
+    public byte[] combinedStandings(Season season, SeasonPhase phase) throws IOException {
+        var png = standings.generateCombinedStandings(season, phase);
+        if (phase.getPhaseType() == PhaseType.REGULAR) {
+            keep("standings", () -> store.storeStandings(season.getId(), png));
+        }
+        return png;
+    }
+
     private byte[] combined(Season season, SeasonPhase phase, List<byte[]> pngs) {
         if (phase.getLayout() != PhaseLayout.GROUPS) {
             return pngs.getFirst();
