@@ -1,0 +1,45 @@
+package org.ctc.admin.controller;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:socialsharesecurity;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa", "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=validate", "spring.flyway.locations=classpath:db/migration",
+        "logging.config=classpath:logback-test.xml", "ctc.outbound.enabled=false"})
+@AutoConfigureMockMvc
+@ActiveProfiles("prod")
+@Tag("integration")
+class SocialShareSecurityIT {
+    @Autowired MockMvc mvc;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/admin/matchdays/{id}/social/pairings.png?format=portrait"})
+    void givenAnonymousUser_whenRequestingPreview_thenRequireAuthentication(String route) throws Exception {
+        // when / then
+        mvc.perform(get(path(route))).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/admin/matchdays/{id}/download-pairings?format=portrait"})
+    @WithMockUser("test-manager")
+    void givenAuthenticatedDownloadWithoutCsrf_whenPosting_thenRejectIt(String route) throws Exception {
+        // when / then
+        mvc.perform(post(path(route))).andExpect(status().isForbidden());
+    }
+
+    String path(String route) { return route.replace("{id}", UUID.randomUUID().toString()); }
+}

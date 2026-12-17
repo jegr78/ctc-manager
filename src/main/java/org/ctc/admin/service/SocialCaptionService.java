@@ -40,7 +40,15 @@ public class SocialCaptionService {
             String text = lead + String.join(", ", items.subList(0, shown)) + (rest == 0 ? "" : " and " + rest + " more") + tail;
             if (text.length() <= SHORT_LIMIT) return text;
         }
-        return lead.strip() + tail;
+        return within(lead.strip(), tail);
+    }
+
+    private static String within(String lead, String tail) {
+        if (lead.length() + tail.length() <= SHORT_LIMIT) return lead + tail;
+        String linkOnly = tail.substring(0, tail.lastIndexOf('\n'));
+        String end = linkOnly.length() < SHORT_LIMIT / 2 ? tail : linkOnly;
+        int room = SHORT_LIMIT - end.length() - 1;
+        return room <= 0 ? end.strip() : lead.substring(0, Math.min(lead.length(), room)).strip() + "…" + end;
     }
 
     private static String longText(String head, List<String> lines, String linkLine) {

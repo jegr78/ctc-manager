@@ -1,5 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('details.social-share').forEach((kit) => {
+        kit.querySelectorAll('.social-preview-hint').forEach((hint) => { hint.hidden = false; });
         kit.addEventListener('toggle', () => {
             if (!kit.open) return;
             kit.querySelectorAll('img[data-src]').forEach((img) => {

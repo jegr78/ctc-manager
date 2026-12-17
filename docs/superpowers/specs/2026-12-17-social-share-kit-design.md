@@ -54,14 +54,16 @@ Previews and portraits are never kept, because racecast serves the kept file as 
 | Long | Facebook, YouTube Community | two to four lines, the link, five hashtags |
 | Instagram | Instagram | like Long, but "Link in bio" instead of the URL, because Instagram captions do not link |
 
-Content per type, for example a matchday announcement:
+Content per type, for example the short text of a matchday announcement:
 
 ```
-Matchday 4 is set. 6 matches, Friday 20:00 UK.
-T-ALF vs T-BRV, T-CHA vs T-DEL, …
-Full schedule: https://…/season/2027-1/matchday/matchday-4.html
-#CTC #GT7 #GranTurismo7 #SimRacing #Esports
+Matchday 4 pairings are set: T-ALF vs T-BRV, T-CHA vs T-DEL and 4 more
+https://…/season/2027-1/matchday/matchday-4.html
+#CTC #GT7 #SimRacing
 ```
+
+A lead that does not fit even without pairings is cut with "…"; a link too long to leave room for
+the hashtags drops them.
 
 - Team names use the short names the graphics use.
 - Start times follow the graphics: Europe/London.
@@ -90,8 +92,10 @@ JavaScript the section links both previews instead. The copy buttons use `naviga
 appear only where it works. The textareas stay selectable and the downloads stay native POST forms
 with CSRF.
 
-Renders run on request, like the current downloads, and go through `BroadcastGraphicStore` like
-other broadcast renders. They are not part of backups.
+Renders run on request, like the current downloads. Only a landscape download of a kind racecast
+lists (pairings, power rankings, regular season standings) goes through `BroadcastGraphicService`,
+which keeps it in `BroadcastGraphicStore`. Previews and portraits are never kept. None of them are
+part of backups.
 
 ## Architecture
 
@@ -99,8 +103,8 @@ other broadcast renders. They are not part of backups.
   and the three texts. Controllers stay thin.
 - `SocialGraphicService` chooses the render per format and decides which render is kept.
 - The page section is the fragment `admin/fragments/social-share :: kit(...)`, shared by all sources.
-- Each existing graphic service gets a `portrait(...)` method that renders the portrait template
-  with the model of its landscape method.
+- Each existing graphic service gets a `generate…Portrait(s)` method that renders the portrait
+  template with the model of its landscape method.
 - `SocialCaptionService` holds the text rules and is unit tested without Spring.
 - Templates stay logic-free: the service prepares every string.
 

@@ -83,4 +83,21 @@ class SocialCaptionServiceTest {
 		assertThat(text.length()).as("X and Bluesky limit, link counted in full").isLessThanOrEqualTo(SocialCaptionService.SHORT_LIMIT);
 		assertThat(text).contains("T-HOME1 vs T-AWAY1").containsPattern("and \\d+ more\n").endsWith("#CTC #GT7 #SimRacing");
 	}
+
+	@Test
+	void givenOverlongLabelAndLink_whenAnnounced_thenShortTextIsCutButKeepsTheLink() {
+		// given
+		String label = "Matchday " + "x".repeat(300);
+		String longLink = "https://example.test/" + "y".repeat(200);
+
+		// when
+		var withTags = captions.announcement("Spring Cup", label, List.of(), LINK).shortText();
+		var linkOnly = captions.announcement("Spring Cup", label, List.of(), longLink).shortText();
+
+		// then
+		assertThat(withTags.length()).as("X and Bluesky limit").isLessThanOrEqualTo(SocialCaptionService.SHORT_LIMIT);
+		assertThat(withTags).contains("…\n" + LINK).endsWith("#CTC #GT7 #SimRacing");
+		assertThat(linkOnly.length()).as("X and Bluesky limit").isLessThanOrEqualTo(SocialCaptionService.SHORT_LIMIT);
+		assertThat(linkOnly).as("hashtags give way to a long link").endsWith(longLink);
+	}
 }
