@@ -33,16 +33,20 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
     static final String FAILED = "Stats could not be loaded. Try again shortly.";
     static final String GONE = "No longer available";
     static final String SHARE = "ctc-stats:share:";
+    static final String SHARE_COOLDOWN = "You shared stats a moment ago. Try again in a minute.";
+    private static final java.time.Duration SHARE_INTERVAL = java.time.Duration.ofSeconds(60);
     private final DriverStatsService drivers;
     private final TeamStatsService teams;
     private final StatsSeasonService seasons;
     private final SiteProfileLinks links;
     private final Semaphore slots;
+    private final java.time.Clock clock;
+    private final java.util.Map<String, java.time.Instant> lastShares = new java.util.HashMap<>();
 
     @Autowired
     public StatsInteractionHandler(DriverStatsService drivers, TeamStatsService teams, StatsSeasonService seasons, SiteProfileLinks links,
-                                   PickGatewaySettings settings) {
-        this(drivers, teams, seasons, links, new Semaphore(Math.max(1, settings.getWorkers() - 1)));
+                                   PickGatewaySettings settings, java.time.Clock clock) {
+        this(drivers, teams, seasons, links, new Semaphore(Math.max(1, settings.getWorkers() - 1)), clock);
     }
 
     @Override
@@ -56,7 +60,7 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
                     reply.replyPrivate("Choose /stats driver or /stats team.");
                     return;
                 }
-                answer(reply, null, () -> compute(driver, event.option("name"), event.option("scope"), event.option("season")));
+                answer(reply, null, () -> { }, () -> compute(driver, event.option("name"), event.option("scope"), event.option("season")));
             }
         }
     }
@@ -67,15 +71,30 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
             reply.replyPrivate(GONE);
             return;
         }
+        if (!admitShare(event.userId())) {
+            reply.replyPrivate(SHARE_COOLDOWN);
+            return;
+        }
         String sharedBy = "Shared by " + (event.userName() == null || event.userName().isBlank() ? "a member" : PickInteractionViews.escape(event.userName()));
-        answer(reply, sharedBy, () -> {
+        answer(reply, sharedBy, () -> recordShare(event.userId()), () -> {
             if (!(request.driver() ? drivers.exists(request.id()) : teams.exists(request.id()))) throw new StatsLookupException(GONE);
             return compute(request.driver(), request.id().toString(), request.scope(), request.season());
         });
     }
 
+    /** One visible share per member and minute keeps a channel from being flooded. */
+    private synchronized boolean admitShare(String userId) {
+        var now = clock.instant();
+        lastShares.values().removeIf(last -> !now.isBefore(last.plus(SHARE_INTERVAL)));
+        return userId != null && !lastShares.containsKey(userId);
+    }
+
+    private synchronized void recordShare(String userId) {
+        lastShares.put(userId, clock.instant());
+    }
+
     /** Computes on a worker after the private acknowledgement; a share posts the embed visibly only once it exists. */
-    private void answer(PickGatewayReply reply, String sharedBy, Supplier<Answer> work) {
+    private void answer(PickGatewayReply reply, String sharedBy, Runnable shared, Supplier<Answer> work) {
         if (!slots.tryAcquire()) {
             reply.replyPrivate(BUSY);
             return;
@@ -91,6 +110,7 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
                     } else {
                         continuation.replyPrivate("Sharing in this channel.");
                         continuation.postVisible(new PickGatewayMessage(sharedBy, List.of(), null, answer.embed()));
+                        shared.run();
                     }
                 } catch (StatsLookupException unknown) {
                     continuation.replyPrivate(sharedBy == null ? PickInteractionViews.escape(unknown.getMessage()) : GONE);
