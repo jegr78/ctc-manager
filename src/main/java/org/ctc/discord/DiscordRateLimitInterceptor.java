@@ -28,6 +28,8 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
     public static final String UNCERTAIN_CREATION="ctc.discord.uncertain-creation";
     /** Marks a POST that Discord deduplicates, such as a message with an enforced nonce, so a 5xx may be retried. */
     public static final String IDEMPOTENT_POST="ctc.discord.idempotent-post";
+    /** Marks a read whose caller holds locks: a 429 or 5xx fails at once instead of sleeping. */
+    public static final String FAIL_FAST="ctc.discord.fail-fast";
 
 	private static final int MAX_429_RETRIES = 3;
 	private static final long[] DEFAULT_FIVE_XX_BACKOFF_MS = {200L, 1000L, 5000L};
@@ -70,6 +72,11 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
 			ClientHttpResponse response = execution.execute(request, body);
 			int status = response.getStatusCode().value();
 			updateBucket(response.getHeaders());
+            if ((status == 429 || status >= 500 && status < 600) && Boolean.TRUE.equals(request.getAttributes().get(FAIL_FAST))) {
+                response.close();
+                throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE,
+                        new IOException("A locked access read is not retried"), true);
+            }
 			if (status == 429) {
 				if (four29Attempts >= MAX_429_RETRIES) {
 					response.close();

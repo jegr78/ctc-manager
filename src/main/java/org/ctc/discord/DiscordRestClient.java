@@ -42,9 +42,17 @@ public class DiscordRestClient {
 	};
 
 	private final RestClient bot;
+	private final RestClient access;
 
-	public DiscordRestClient(@Qualifier("discordBotRestClient") RestClient bot) {
+	public DiscordRestClient(RestClient bot) {
+		this(bot, bot);
+	}
+
+	/** {@code access} answers permission reads, which run under locks, with a short timeout and without retries. */
+	@org.springframework.beans.factory.annotation.Autowired
+	public DiscordRestClient(@Qualifier("discordBotRestClient") RestClient bot, @Qualifier("discordAccessRestClient") RestClient access) {
 		this.bot = bot;
+		this.access = access;
 	}
 
     public void registerPicksGuildCommand(String applicationId, String guildId) throws DiscordApiException {
@@ -85,20 +93,26 @@ public class DiscordRestClient {
     }
 
     public AccessGuild fetchAccessGuild(String guildId) throws DiscordApiException {
-        return execute(() -> bot.get().uri("/guilds/{guildId}", guildId).retrieve().body(AccessGuild.class));
+        return execute(() -> accessRead().uri("/guilds/{guildId}", guildId).retrieve().body(AccessGuild.class));
     }
 
     public AccessChannel fetchAccessChannel(String channelId) throws DiscordApiException {
-        return execute(() -> bot.get().uri("/channels/{channelId}", channelId).retrieve().body(AccessChannel.class));
+        return execute(() -> accessRead().uri("/channels/{channelId}", channelId).retrieve().body(AccessChannel.class));
     }
 
     public AccessMember fetchAccessMember(String guildId, String userId) throws DiscordApiException {
-        return execute(() -> bot.get().uri("/guilds/{guildId}/members/{userId}", guildId, userId).retrieve().body(AccessMember.class));
+        return execute(() -> accessRead().uri("/guilds/{guildId}/members/{userId}", guildId, userId).retrieve().body(AccessMember.class));
     }
 
     public List<PermissionRole> fetchPermissionRoles(String guildId) throws DiscordApiException {
-        return execute(() -> bot.get().uri("/guilds/{guildId}/roles", guildId).retrieve()
+        return execute(() -> accessRead().uri("/guilds/{guildId}/roles", guildId).retrieve()
                 .body(new ParameterizedTypeReference<List<PermissionRole>>() { }));
+    }
+
+    private RestClient.RequestHeadersUriSpec<?> accessRead() {
+        var spec = access.get();
+        spec.attribute(DiscordRateLimitInterceptor.FAIL_FAST, true);
+        return spec;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

@@ -98,6 +98,17 @@ class DiscordRateLimitInterceptorIT {
 	}
 
 	@Test
+	void given503OnAnAccessRead_whenFetchingTheMember_thenFailAtOnceWithoutRetrying() {
+		// given
+		wm.stubFor(get(urlPathEqualTo("/api/v10/guilds/100000000000000001/members/300000000000000003")).willReturn(aResponse().withStatus(503)));
+
+		// when / then
+		assertThatThrownBy(() -> discordRestClient.fetchAccessMember("100000000000000001", "300000000000000003"))
+				.isInstanceOf(DiscordTransientException.class);
+		wm.verify(1, getRequestedFor(urlPathEqualTo("/api/v10/guilds/100000000000000001/members/300000000000000003")));
+	}
+
+	@Test
 	void given500OnAPost_whenCreatingAChannel_thenFailWithoutASecondPost() {
 		// given
 		wm.stubFor(post(urlPathEqualTo("/api/v10/guilds/100000000000000001/channels")).willReturn(aResponse().withStatus(502)));
