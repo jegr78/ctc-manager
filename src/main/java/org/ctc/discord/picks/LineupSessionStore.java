@@ -22,6 +22,7 @@ public final class LineupSessionStore {
     static final String PREFIX = "ctc-lineup";
     private final Clock clock;
     private final LongSupplier epoch;
+    private static final int PER_USER = 3;
     private final int capacity;
     private final Map<UUID, Session> sessions = new HashMap<>();
 
@@ -33,7 +34,10 @@ public final class LineupSessionStore {
     }
 
     synchronized Session create(PickGatewayInteraction event) {
-        sessions.values().removeIf(session -> !live(session));
+        sessions.values().removeIf(session -> !live(session) || java.util.Objects.equals(session.user, event.userId())
+                && java.util.Objects.equals(session.guild, event.guildId()) && java.util.Objects.equals(session.channel, event.channelId()));
+        if (sessions.values().stream().filter(session -> java.util.Objects.equals(session.user, event.userId())).count() >= PER_USER)
+            throw new BusinessRuleException("Finish one of your open dialogs in another channel first.");
         if (sessions.size() >= capacity) throw new BusinessRuleException("Lineups are busy. Try again shortly.");
         var session = new Session(event.guildId(), event.channelId(), event.userId(), epoch.getAsLong(), clock.instant().plusSeconds(1800));
         sessions.put(session.id, session);

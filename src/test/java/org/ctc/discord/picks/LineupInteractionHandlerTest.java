@@ -86,6 +86,17 @@ class LineupInteractionHandlerTest {
     }
 
     @Test
+    void givenMemberWithoutTeamRole_whenOpeningLineups_thenExplainTheRoleRequirement() {
+        // given
+        when(access.authorizeChannel("100", "200", "300")).thenThrow(new org.ctc.domain.picks.TeamRoleRequiredException());
+        // when
+        command();
+        // then
+        assertThat(response.allText()).contains("Picks and lineups need your team's Discord role.");
+        verifyNoInteractions(targets);
+    }
+
+    @Test
     void givenTooManyDrivers_whenSelecting_thenKeepPreviousSelectionAndExplain() {
         // given
         command(); chooseTarget(); click("Enter lineup");

@@ -31,8 +31,8 @@ public class SiteProfileLinks {
     public String driverCareer(UUID driverId) { return link(SiteSlugKind.DRIVER, "driver", driverId, ""); }
 
     /** The generated page of a matchday, {@code season/<season>/matchday/<matchday>.html}. */
-    public String matchday(String seasonLabel, String matchdayLabel) {
-        return seasonPage(seasonLabel, "matchday/" + slugger.slugify(matchdayLabel) + ".html");
+    public String matchday(String seasonLabel, org.ctc.domain.model.Matchday matchday) {
+        return seasonPage(seasonLabel, "matchday/" + slugger.matchdayFile(matchday));
     }
 
     /** The generated regular-season standings of a season, {@code season/<season>/standings.html}. */

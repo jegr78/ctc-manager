@@ -30,6 +30,13 @@ public class PickAccessService {
         if (config == null || !guildId.equals(config.getGuildId()) || matches.existsByDiscordChannelId(channelId)) throw unavailable();
         var rows = bindings.findByGuildIdAndChannelId(guildId, channelId);
         if (rows == null || rows.isEmpty()) throw unavailable();
+        java.util.Set<String> roles;
+        try {
+            roles = permissions.currentPrivateRoles(guildId, channelId, userId);
+        } catch (RuntimeException failure) {
+            throw unavailable();
+        }
+        if (roles == null) throw unavailable();
         var teamsBySeason = new HashMap<UUID, UUID>();
         var scopes = new HashSet<ChannelPickActor.Binding>();
         for (var binding : rows) {
@@ -39,15 +46,10 @@ public class PickAccessService {
             var seasonId = binding.getSeason().getId();
             var teamId = binding.getTeam().getId();
             if (teamsBySeason.putIfAbsent(seasonId, teamId) != null) throw unavailable();
-            scopes.add(new ChannelPickActor.Binding(seasonId, teamId));
+            var role = binding.getTeam().getEffectiveDiscordRoleId();
+            if (snowflake(role) && roles.contains(role)) scopes.add(new ChannelPickActor.Binding(seasonId, teamId));
         }
-        boolean allowed;
-        try {
-            allowed = permissions.hasCurrentPrivateAccess(guildId, channelId, userId);
-        } catch (RuntimeException failure) {
-            throw unavailable();
-        }
-        if (!allowed) throw unavailable();
+        if (scopes.isEmpty()) throw new TeamRoleRequiredException();
         return new ChannelPickActor(guildId, channelId, userId, scopes);
     }
 

@@ -19,7 +19,7 @@ class DiscordIncidentThreadConfigTest {
         var repository=mock(DiscordGlobalConfigRepository.class);var current=new DiscordGlobalConfig();
         current.setStewardsChannelId(PARENT);current.setIncidentStaffRoleIds(STAFF);current.setStewardsForumTagIds(TAGS);
         when(repository.findFirstByOrderByIdAsc()).thenReturn(current);when(repository.save(current)).thenReturn(current);
-        var service=new DiscordGlobalConfigService(repository);
+        var service=new DiscordGlobalConfigService(repository, org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
         var controller=new DiscordConfigController(mock(DiscordBotIdentityCache.class),mock(DiscordEmojiCache.class),service,mock(DiscordRestClient.class),mock(DiscordRoleCache.class),mock(DiscordWebhookClient.class));
         var model=new ConcurrentModel();controller.view(model);var form=(DiscordConfigForm)model.getAttribute("form");
         assertThat(form.getStewardsChannelId()).isEqualTo(PARENT);assertThat(form.getIncidentStaffRoleIds()).isEqualTo(STAFF);assertThat(form.getStewardsForumTagIds()).isEqualTo(TAGS);

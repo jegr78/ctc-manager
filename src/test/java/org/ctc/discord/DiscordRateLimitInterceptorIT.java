@@ -4,6 +4,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -93,6 +95,47 @@ class DiscordRateLimitInterceptorIT {
 				.isInstanceOf(DiscordTransientException.class)
 				.hasMessageContaining("Discord connection problem");
 		wm.verify(4, getRequestedFor(urlPathEqualTo("/api/v10/users/@me")));
+	}
+
+	@Test
+	void given503OnAnAccessRead_whenFetchingTheMember_thenFailAtOnceWithoutRetrying() {
+		// given
+		wm.stubFor(get(urlPathEqualTo("/api/v10/guilds/100000000000000001/members/300000000000000003")).willReturn(aResponse().withStatus(503)));
+
+		// when / then
+		assertThatThrownBy(() -> discordRestClient.fetchAccessMember("100000000000000001", "300000000000000003"))
+				.isInstanceOf(DiscordTransientException.class);
+		wm.verify(1, getRequestedFor(urlPathEqualTo("/api/v10/guilds/100000000000000001/members/300000000000000003")));
+	}
+
+	@Test
+	void given500OnAPost_whenCreatingAChannel_thenFailWithoutASecondPost() {
+		// given
+		wm.stubFor(post(urlPathEqualTo("/api/v10/guilds/100000000000000001/channels")).willReturn(aResponse().withStatus(502)));
+
+		// when / then
+		assertThatThrownBy(() -> discordRestClient.createChannel("100000000000000001",
+				new org.ctc.discord.dto.ChannelCreateRequest("test-channel", 0, null)))
+				.isInstanceOf(DiscordTransientException.class);
+		wm.verify(1, postRequestedFor(urlPathEqualTo("/api/v10/guilds/100000000000000001/channels")));
+	}
+
+	@Test
+	void given429WithoutRetryAfter_whenFetchBotUser_thenWaitForTheBucketReset() throws Exception {
+		// given
+		wm.stubFor(get(urlPathEqualTo("/api/v10/users/@me")).inScenario("rl-reset").whenScenarioStateIs(Scenario.STARTED)
+				.willReturn(aResponse().withStatus(429).withHeader("X-RateLimit-Reset-After", "0.3")).willSetStateTo("retried"));
+		wm.stubFor(get(urlPathEqualTo("/api/v10/users/@me")).inScenario("rl-reset").whenScenarioStateIs("retried")
+				.willReturn(okJson("{\"id\":\"42\",\"username\":\"CTC-Bot\",\"discriminator\":\"0001\"}")));
+		long started = System.nanoTime();
+
+		// when
+		discordRestClient.fetchBotUser();
+
+		// then
+		assertThat(java.time.Duration.ofNanos(System.nanoTime() - started)).as("the retry waits for the reset")
+				.isGreaterThanOrEqualTo(java.time.Duration.ofMillis(300));
+		wm.verify(2, getRequestedFor(urlPathEqualTo("/api/v10/users/@me")));
 	}
 
 	@Test
