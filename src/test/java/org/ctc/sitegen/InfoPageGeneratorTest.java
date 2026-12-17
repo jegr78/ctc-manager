@@ -43,7 +43,7 @@ class InfoPageGeneratorTest {
         resolver.setSuffix(".html");
         var engine = new SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
-        generator = new InfoPageGenerator(repository, images, new SiteSlugger(), new TemplateWriter(engine, repository));
+        generator = new InfoPageGenerator(repository, images, new SiteSlugger(), new TemplateWriter(engine, repository, null));
         season = new Season("Test Info Site", 2027, 1);
         ReflectionTestUtils.setField(season, "id", UUID.randomUUID());
     }

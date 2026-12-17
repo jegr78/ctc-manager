@@ -1249,3 +1249,51 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .public-info-bullets li { overflow-wrap: anywhere; }
 .public-info-footer { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: center; padding: 14px 24px; border-top: 1px solid var(--border); }
 .public-info-tagline { text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; }
+
+.share-bar {
+    margin: 40px 0 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+}
+.share-heading {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+}
+.share-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.share-links a,
+.share-links button {
+    display: inline-block;
+    min-height: 44px;
+    padding: 11px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    text-decoration: none;
+    cursor: pointer;
+}
+.share-links a:hover,
+.share-links button:hover {
+    background: var(--bg-hover);
+    border-color: var(--text-dim);
+}
+.share-status {
+    min-height: 20px;
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--text-dim);
+}
