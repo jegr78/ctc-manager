@@ -116,7 +116,7 @@ class SocialCaptionServiceTest {
 
 		// then
 		assertThat(texts.shortText()).isEqualTo("""
-				Matchday 4 results: T-ALF 52:38 T-BRV, T-CHA 45:45 T-DEL, T-ECH 0:60 T-FOX
+				Matchday 4 results: T-ALF 52:38 T-BRV, T-CHA 45:45 T-DEL (TB: T-DEL), T-ECH 0:60 T-FOX (w/o)
 				%s
 				#CTC #GT7 #SimRacing""".formatted(LINK));
 		assertThat(texts.longText()).isEqualTo("""

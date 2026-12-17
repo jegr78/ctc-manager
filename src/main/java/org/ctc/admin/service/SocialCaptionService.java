@@ -27,7 +27,8 @@ public class SocialCaptionService {
     public record Result(String home, String homeShort, String away, String awayShort, int homeScore, int awayScore,
                          Outcome outcome, boolean walkover, boolean tieBreak) {
         String shortLine() {
-            return homeShort + " " + homeScore + ":" + awayScore + " " + awayShort;
+            String note = walkover ? " (w/o)" : tieBreak ? " (TB: " + (outcome == Outcome.AWAY ? awayShort : homeShort) + ")" : "";
+            return homeShort + " " + homeScore + ":" + awayScore + " " + awayShort + note;
         }
 
         String longLine() {

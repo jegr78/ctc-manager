@@ -140,6 +140,7 @@ class SocialShareServiceTest {
 
 		// then
 		assertThat(results.captions().longText()).contains("Test Alpha 55 : 0 Test Bravo (walkover)");
+		assertThat(results.captions().shortText()).startsWith("Matchday 4 results: T-ALF 55:0 T-BRV (w/o)\n");
 		assertThat(single.captions().shortText()).startsWith("T-ALF win against T-BRV by walkover in Matchday 4\n");
 	}
 
