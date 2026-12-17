@@ -26,14 +26,15 @@ public class IncidentPageGenerator {
     public void generate(GenerationContext generation, SiteGeneratorService.GenerationResult result) throws IOException {
         var season = generation.season();
         var cases = incidents.forSeason(season.getId());
+        var files = new java.util.HashMap<UUID, String>();
+        matchdays.findWithPhaseAndGroupByPhaseSeasonId(season.getId()).forEach(day -> files.put(day.getId(), "matchday/" + slugger.matchdayFile(day)));
         var days = new LinkedHashMap<UUID, List<PublicIncidentCase>>();
         cases.stream().sorted(Comparator.comparingInt(PublicIncidentCase::matchdayOrder).thenComparing(PublicIncidentCase::reference))
                 .forEach(item -> days.computeIfAbsent(item.matchdayId(), id -> new java.util.ArrayList<>()).add(item));
         var groups = days.entrySet().stream().map(entry -> {
             var first = entry.getValue().getFirst();
             return new MatchdayCases("matchday-" + entry.getKey(), first.matchdayLabel(),
-                    matchdays.findById(entry.getKey()).map(matchday -> "matchday/" + slugger.matchdayFile(matchday)).orElse(null),
-                    entry.getValue());
+                    files.get(entry.getKey()), entry.getValue());
         }).toList();
         var context = new Context(Locale.ENGLISH);
         context.setVariable("season", season);
