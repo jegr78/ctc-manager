@@ -16,13 +16,15 @@ Capture refuses a missing or different backup device and needs 3 GiB free. It st
 
 The command validates the unit against `installationId` and needs the release that wrote the unit under `/srv/ctc-manager/releases`. It stops phpMyAdmin and the app, removes the database and data volumes, copies the unit's secrets to the configured paths, points `current` at that release with integrations paused, imports the dump, restores the files and starts the stack. It waits for health and starts phpMyAdmin again if it ran.
 
-Restore works in place. The current database is gone afterwards, so take a fresh `backup` first if the current state might still matter. A unit written by a release without `lib/rollout.py`, such as 1.51.0, needs `--legacy-release` in addition.
+Restore works in place. The current database is gone afterwards, so take a fresh `backup` first if the current state might still matter. The unit's `secrets/app.env` replaces the current one as well: environment changes made after the unit was written, such as switching on site publication or the Discord bot, are reverted. Re-apply them before resuming integrations. A unit written by a release without `lib/rollout.py`, such as 1.51.0, needs `--legacy-release` in addition.
 
 Runtime restoration accepts the supported Basic, Discord and Google environment keys and fixes database, profile, JVM and storage settings. It does not execute backed-up JVM agents or external configuration files.
 
 ## resume integrations
 
-Integrations stay paused after a restore or a deploy rollback. Review pending external work, old Discord references and any other running instance first. Recovery never replays deliveries.
+Integrations stay paused after a restore or a deploy rollback. Review pending external work, old Discord references and any other running instance first. Recovery never replays deliveries. The command refuses with "not paused" when there is nothing to resume.
+
+To pause integrations by hand, for example before a historical import, set `"outboundPaused": true` in `config/installation.json` and run `ctc-manager up`. Compose recreates only the app with outbound calls switched off; the database keeps running. Resume with the command above.
 
 ```sh
 ~/.local/bin/ctc-manager resume-integrations --confirm <installation-id>

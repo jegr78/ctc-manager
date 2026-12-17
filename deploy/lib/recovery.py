@@ -495,7 +495,9 @@ def restore_check(runtime, unit):
 
 def resume_integrations(runtime, confirmation):
     from config import atomic_json
-    if confirmation != runtime.config.get('installationId') or runtime.config.get('outboundPaused') is not True:
+    if runtime.config.get('outboundPaused') is not True:
+        raise ValueError('integrations are not paused; nothing to resume')
+    if confirmation != runtime.config.get('installationId'):
         raise ValueError('confirm the paused installation identity after reviewing pending external work')
     runtime.preflight()
     image = json.loads(runtime.docker(['image', 'inspect', runtime.config['appImage']]))[0]

@@ -293,6 +293,51 @@ class MaintenanceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'readiness'):
                 maintenance.main()
 
+    def test_pinned_unit_survives_retention_until_unpinned(self):
+        before_import = self.unit('2026-09-01T03:00:00Z')
+        self.unit('2026-11-29T03:00:00Z')
+        newest = self.unit()
+        state = self.state(newest)
+        self.assertIn(before_import, maintenance.retention_plan(self.runtime, self.units, state, self.now))
+        self.assertEqual([before_import.name], maintenance.set_pin(self.runtime, self.units, before_import.name, True, now=self.now))
+        self.assertNotIn(before_import, maintenance.retention_plan(self.runtime, self.units, state, self.now))
+        maintenance.set_pin(self.runtime, self.units, before_import.name, False)
+        self.assertIn(before_import, maintenance.retention_plan(self.runtime, self.units, state, self.now))
+
+    def test_pin_requires_an_existing_unit_of_this_installation(self):
+        self.state(self.unit())
+        for name in ['recovery-missing', '../outside', None]:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'not found|name required'):
+                maintenance.set_pin(self.runtime, self.units, name, True)
+        with self.assertRaisesRegex(ValueError, 'not pinned'):
+            maintenance.set_pin(self.runtime, self.units, 'recovery-missing', False)
+
+    def test_missing_or_changed_pinned_unit_stops_pruning_and_fails_doctor(self):
+        pinned = self.unit('2026-09-01T03:00:00Z')
+        newest = self.unit()
+        state = self.state(newest)
+        maintenance.set_pin(self.runtime, self.units, pinned.name, True, now=self.now)
+        shutil.rmtree(pinned)
+        with self.assertRaisesRegex(ValueError, 'pinned backup'):
+            maintenance.retention_plan(self.runtime, self.units, state, self.now)
+        with patch.object(sys, 'argv', ['maintenance.py', '--directory', str(self.root), 'doctor']), \
+                patch.object(maintenance.time, 'time', return_value=self.now), \
+                patch.object(maintenance, 'NativeRuntime', return_value=self.runtime), \
+                patch.object(maintenance, 'UNIT_ROOT', self.units), \
+                patch('builtins.print') as printed:
+            with self.assertRaisesRegex(ValueError, 'readiness'):
+                maintenance.main()
+        self.assertIn('pinned-backup-missing', printed.call_args.args[0])
+
+    def test_pin_survives_a_later_backup_run(self):
+        pinned = self.unit('2026-09-01T03:00:00Z')
+        self.state(self.unit('2026-11-29T03:00:00Z'))
+        maintenance.set_pin(self.runtime, self.units, pinned.name, True, now=self.now)
+        newest = self.unit()
+        maintenance.run_backup(self.runtime, self.units, capture_unit=lambda *a: newest,
+                               prove_unit=lambda *a: self.proof(newest), now=self.now)
+        self.assertTrue(pinned.exists())
+
     def test_only_daily_backup_service_is_packaged(self):
         service = (ROOT / 'deploy/systemd/ctc-manager-backup.service').read_text()
         self.assertNotIn('OnFailure=', service)

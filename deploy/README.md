@@ -43,8 +43,8 @@ app, retaining the database and volumes. Mutations share one installation lock; 
 lock refuses further changes until the operator checks its owner and runtime. Never delete a lock based only on a PID that could have
 been reused. A failure after starting services is visible and does not reset data.
 
-Initial limits are 2 GiB for the app and 1 GiB for MariaDB. The Java heap uses at most 50 percent
-of the app allowance. Measure Chromium's peak before changing these values. Console logs rotate
+The limits are 3 GiB for the app and 1 GiB for MariaDB. The Java heap uses at most 33 percent
+of the app allowance, which leaves the rest to Chromium. Measure Chromium's peak before changing these values. Console logs rotate
 at 10 MB with three files per container; application file logging retains its existing policy.
 The JVM explicitly uses Europe/Berlin so graphics retain the source installation time zone.
 Healthchecks indicate readiness and do not restart every unhealthy container automatically.

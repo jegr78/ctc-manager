@@ -4,7 +4,7 @@ Run setup as the host operator from a verified, operator-owned release or source
 
 ## Prerequisites
 
-Use Linux x86_64 with Docker Compose, dockerd-rootless.sh, rootlesskit, slirp4netns, newuidmap/newgidmap, Python3, systemd, Tailscale, getent, findmnt and ss installed. Cgroup v2 must delegate memory control to the rootless daemon. The host needs at least 4GiB RAM. The inventory reports current available RAM; reserve capacity for courtside and other host services. Keep at least 3GiB free under /srv before setup. Plan additional space for images, application data and recovery units.
+Use Linux x86_64 with Docker Compose, dockerd-rootless.sh, rootlesskit, slirp4netns, newuidmap/newgidmap, Python3, systemd, Tailscale, getent, findmnt and ss installed. Cgroup v2 must delegate memory control to the rootless daemon. The CTC containers may use up to about 4.2 GiB RAM together: 3 GiB for the app, 1 GiB for MariaDB and 64 MiB for each helper. The host needs that plus what courtside and the other host services use. The inventory reports current available RAM. Keep at least 3GiB free under /srv before setup. Plan additional space for images, application data and recovery units.
 
 Mount the dedicated backup device at /mnt/backup and obtain its UUID from findmnt. Setup rejects a missing or substituted device. On the current box the configured UUID is 31d7af2e-b6de-4680-9dfb-692ffb692fc4.
 

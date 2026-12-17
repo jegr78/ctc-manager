@@ -10,7 +10,13 @@ Use a fine-grained PAT from the owner's account for jegr78/ctc-manager only. Gra
 
 Place the PAT at `/srv/ctc-manager/secrets/pages-token`, owned by ctc-manager with mode 0600. Never put its value into chat, command arguments, a Git remote URL or the app environment. The publisher passes it only to Git/GitHub child processes. The app has neither the PAT nor a Docker socket. A PAT cannot restrict writes to one repository directory. The host publisher checks the commit and every file against the approved snapshot and permits changes only under docs/site.
 
-Set `CTC_SITE_PUBLICATION_ENABLED=true` in the private app environment and recreate the app using the selected release. Install the supplied publisher service and timer in the dedicated user's systemd directory, run daemon-reload and enable the timer. The timer processes one stage per run. There is no separate daemon or notification service. Runtime state and the disposable checkout live under `/srv/ctc-manager/state/pages-publisher`.
+Set `CTC_SITE_PUBLICATION_ENABLED=true` in the private app environment and recreate the app using the selected release. `deploy` installs the publisher service and timer from the running release, but it does not enable the timer. Enable it once as the dedicated user:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now ctc-manager-site-publisher.timer
+```
+ The timer processes one stage per run. There is no separate daemon or notification service. Runtime state and the disposable checkout live under `/srv/ctc-manager/state/pages-publisher`.
 
 ## Approval and status
 
