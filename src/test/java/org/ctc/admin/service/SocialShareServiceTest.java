@@ -12,6 +12,7 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceScoring;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.Team;
@@ -123,6 +124,23 @@ class SocialShareServiceTest {
 		// then
 		assertThat(view.captions().shortText()).isEqualTo("T-BRV beat T-ALF 45:45 on tie-break in Matchday 4\n#CTC #GT7 #SimRacing");
 		assertThat(view.captions().longText()).contains("Test Alpha 45 : 45 Test Bravo (tie-break: Test Bravo)");
+	}
+
+	@Test
+	void givenWalkover_whenSummarisingResults_thenOfficialScoresAndTheForfeitAreShown() {
+		// given
+		when(seasons.counted()).thenReturn(List.of());
+		matchday.getPhase().setRaceScoring(new RaceScoring("Test Scoring", "15,12,10,8,6,4,2,1", "", 0));
+		var match = match("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", null);
+		match.setWalkoverTeam(match.getAwayTeam());
+
+		// when
+		var results = service.matchdayResults(matchday);
+		var single = service.matchResult(match);
+
+		// then
+		assertThat(results.captions().longText()).contains("Test Alpha 55 : 0 Test Bravo (walkover)");
+		assertThat(single.captions().shortText()).startsWith("T-ALF win against T-BRV by walkover in Matchday 4\n");
 	}
 
 	private Match scored(Match match, int home, int away) {
