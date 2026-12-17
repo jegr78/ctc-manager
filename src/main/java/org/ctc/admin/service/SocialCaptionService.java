@@ -37,6 +37,14 @@ public class SocialCaptionService {
         }
     }
 
+    /** One standings row: full and short team name, points and the win, draw and loss record. */
+    public record Standing(String name, String shortName, int points, int wins, int draws, int losses) {
+    }
+
+    /** One ranked team: full and short name. */
+    public record Ranked(String name, String shortName) {
+    }
+
     /** Texts for X and Bluesky, for Facebook and YouTube Community, and for Instagram. */
     public record SocialCaptions(String shortText, String longText, String instagramText) {
     }
@@ -69,6 +77,32 @@ public class SocialCaptionService {
         return new SocialCaptions(shortText,
                 longText(head, lines, link == null ? null : "All results: " + link),
                 longText(head, lines, link == null ? null : "All results: link in bio"));
+    }
+
+    public SocialCaptions standings(String seasonTitle, List<Standing> table, String link) {
+        var shortRows = new ArrayList<String>();
+        var lines = new ArrayList<String>();
+        for (int i = 0; i < table.size(); i++) {
+            var row = table.get(i);
+            shortRows.add((i + 1) + ". " + row.shortName() + " " + row.points());
+            lines.add((i + 1) + ". " + row.name() + " · " + row.points() + " pts (" + row.wins() + "-" + row.draws() + "-" + row.losses() + ")");
+        }
+        String head = seasonTitle + " · Standings";
+        return new SocialCaptions(fitted(seasonTitle + " standings: ", shortRows, link),
+                longText(head, lines, link == null ? null : "Full table: " + link),
+                longText(head, lines, link == null ? null : "Full table: link in bio"));
+    }
+
+    public SocialCaptions powerRankings(String title, String subtitle, List<Ranked> ranking) {
+        String head = subtitle == null || subtitle.isBlank() ? title : title + " · " + subtitle.strip();
+        var shortRows = new ArrayList<String>();
+        var lines = new ArrayList<String>();
+        for (int i = 0; i < ranking.size(); i++) {
+            shortRows.add((i + 1) + ". " + ranking.get(i).shortName());
+            lines.add((i + 1) + ". " + ranking.get(i).name());
+        }
+        String longText = longText(head, lines, null);
+        return new SocialCaptions(fitted(head + ": ", shortRows, null), longText, longText);
     }
 
     private static String headline(Result r) {

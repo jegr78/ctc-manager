@@ -16,6 +16,8 @@ import org.ctc.domain.model.RaceScoring;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.sitegen.SiteProfileLinks;
 import org.ctc.sitegen.SiteProperties;
@@ -27,8 +29,10 @@ class SocialShareServiceTest {
 
 	private final SiteProperties properties = new SiteProperties();
 	private final StatsSeasonService seasons = mock(StatsSeasonService.class);
+	private final StandingsService standings = mock(StandingsService.class);
+	private final TeamRepository teams = mock(TeamRepository.class);
 	private final SocialShareService service = new SocialShareService(new SocialCaptionService(),
-			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons);
+			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons, standings, teams);
 
 	private Season season;
 	private Matchday matchday;
@@ -142,6 +146,49 @@ class SocialShareServiceTest {
 		assertThat(results.captions().longText()).contains("Test Alpha 55 : 0 Test Bravo (walkover)");
 		assertThat(results.captions().shortText()).startsWith("Matchday 4 results: T-ALF 55:0 T-BRV (w/o)\n");
 		assertThat(single.captions().shortText()).startsWith("T-ALF win against T-BRV by walkover in Matchday 4\n");
+	}
+
+	@Test
+	void givenRegularPhase_whenSharingStandings_thenTheTableAndTheStandingsPageAreUsed() {
+		// given
+		when(seasons.counted()).thenReturn(List.of(season));
+		var phase = matchday.getPhase();
+		phase.setId(UUID.randomUUID());
+		var leader = new StandingsService.TeamStanding(team("Test Alpha", "T-ALF"));
+		leader.addWin();
+		leader.addMatchPoints(3);
+		when(standings.calculateStandings(phase.getId(), null)).thenReturn(List.of(leader));
+
+		// when
+		var view = service.standings(phase);
+
+		// then
+		assertThat(view.available()).isTrue();
+		assertThat(view.captions().longText()).contains("1. Test Alpha · 3 pts (1-0-0)")
+				.contains("https://example.org/ctc/season/" + new SiteSlugger().slugify(season.getDisplayLabel()) + "/standings.html");
+	}
+
+	@Test
+	void givenPlayoffPhase_whenSharingStandings_thenNothingToShare() {
+		// when / then
+		assertThat(service.standings(new SeasonPhase(season, PhaseType.PLAYOFF, PhaseLayout.LEAGUE, 1)).available()).isFalse();
+		assertThat(service.standings(null).available()).isFalse();
+	}
+
+	@Test
+	void givenSubmittedOrder_whenSharingRankings_thenTextsFollowItAndSkipUnknownTeams() {
+		// given
+		var alpha = team("Test Alpha", "T-ALF");
+		var bravo = team("Test Bravo", "T-BRV");
+		var unknown = UUID.randomUUID();
+		var order = List.of(bravo.getId(), unknown, alpha.getId());
+		when(teams.findAllById(order)).thenReturn(List.of(alpha, bravo));
+
+		// when
+		var view = service.powerRankings(2027, "Week 3", order);
+
+		// then
+		assertThat(view.captions().shortText()).startsWith("Power Rankings 2027 · Week 3: 1. T-BRV, 2. T-ALF\n");
 	}
 
 	private Match scored(Match match, int home, int away) {

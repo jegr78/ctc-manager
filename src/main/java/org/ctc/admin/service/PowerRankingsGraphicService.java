@@ -27,6 +27,7 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	private static final String DEFAULT_TEMPLATE = "templates/admin/power-rankings-render.html";
 	private static final String DEFAULT_TEMPLATE_PATH = "admin/power-rankings-render";
 	private static final String CUSTOM_TEMPLATE_FILE = "power-rankings-template.html";
+	private static final String PORTRAIT_TEMPLATE = "admin/power-rankings-portrait-render";
 
 	private final SeasonRepository seasonRepository;
 	private final SeasonTeamRepository seasonTeamRepository;
@@ -85,6 +86,47 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	}
 
 	public byte[] generateRankings(int year, int number, String subtitle, List<UUID> teamIds) throws IOException {
+		List<PowerRankingEntry> entries = entries(year, number, teamIds);
+		int mid = (entries.size() + 1) / 2;
+		List<PowerRankingEntry> leftColumn = entries.subList(0, Math.min(mid, entries.size()));
+		List<PowerRankingEntry> rightColumn = mid < entries.size() ? entries.subList(mid, entries.size()) : List.of();
+
+		String title = "Power Rankings " + year;
+		var data = new PowerRankingsGraphicData(
+				title, subtitle,
+				encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"),
+				encodeClasspathResource(FONT_CLASSPATH, "font/woff2"),
+				entries, leftColumn, rightColumn
+		);
+
+		var ctx = new Context();
+		ctx.setVariable("data", data);
+
+		String html = renderTemplate(ctx);
+		return renderToBytes(html, false);
+	}
+
+	/**
+	 * The rankings in the given order as 1080×1350 social media portraits of at most ten rows each, always from
+	 * the bundled portrait template.
+	 */
+	public List<byte[]> generateRankingsPortraits(int year, int number, String subtitle, List<UUID> teamIds) throws IOException {
+		var pages = SocialPages.split(entries(year, number, teamIds));
+		List<byte[]> out = new ArrayList<>(pages.size());
+		for (int i = 0; i < pages.size(); i++) {
+			var ctx = new Context();
+			ctx.setVariable("title", "Power Rankings " + year);
+			ctx.setVariable("subtitle", subtitle == null || subtitle.isBlank() ? null : subtitle);
+			ctx.setVariable("pageLabel", pages.size() == 1 ? null : (i + 1) + " / " + pages.size());
+			ctx.setVariable("entries", pages.get(i));
+			ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
+			ctx.setVariable("fontBase64", encodeClasspathResource(FONT_CLASSPATH, "font/woff2"));
+			out.add(renderToBytes(templateEngine.process(PORTRAIT_TEMPLATE, ctx), true));
+		}
+		return out;
+	}
+
+	private List<PowerRankingEntry> entries(int year, int number, List<UUID> teamIds) {
 		List<Season> seasons = seasonRepository.findByYearAndNumber(year, number);
 		if (seasons.isEmpty()) {
 			throw new IllegalStateException("No seasons found for year=" + year + " number=" + number);
@@ -119,23 +161,7 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 			));
 		}
 
-		int mid = (entries.size() + 1) / 2;
-		List<PowerRankingEntry> leftColumn = entries.subList(0, Math.min(mid, entries.size()));
-		List<PowerRankingEntry> rightColumn = mid < entries.size() ? entries.subList(mid, entries.size()) : List.of();
-
-		String title = "Power Rankings " + year;
-		var data = new PowerRankingsGraphicData(
-				title, subtitle,
-				encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"),
-				encodeClasspathResource(FONT_CLASSPATH, "font/woff2"),
-				entries, leftColumn, rightColumn
-		);
-
-		var ctx = new Context();
-		ctx.setVariable("data", data);
-
-		String html = renderTemplate(ctx);
-		return renderToBytes(html);
+		return entries;
 	}
 
 	private String encodeLogoBase64(SeasonTeam seasonTeam) {
@@ -155,10 +181,14 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 		return templateEngine.process(DEFAULT_TEMPLATE_PATH, ctx);
 	}
 
-	private byte[] renderToBytes(String html) throws IOException {
+	private byte[] renderToBytes(String html, boolean portrait) throws IOException {
 		Path tempFile = Files.createTempFile("power-rankings-", ".png");
 		try {
-			renderScreenshot(html, tempFile);
+			if (portrait) {
+				renderPortraitScreenshot(html, tempFile);
+			} else {
+				renderScreenshot(html, tempFile);
+			}
 			return Files.readAllBytes(tempFile);
 		} finally {
 			Files.deleteIfExists(tempFile);

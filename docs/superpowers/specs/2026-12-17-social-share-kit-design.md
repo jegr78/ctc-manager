@@ -18,8 +18,8 @@ through the admin's download and copy actions.
 | Matchday announcement | matchday detail | `matchday-pairings-render` | `matchday-pairings-portrait-render` |
 | Matchday results | matchday detail | `matchday-results-render` | `matchday-results-portrait-render` |
 | Match results | match detail | `match-results-render` | `match-results-portrait-render` |
-| Power rankings | power rankings editor | `power-rankings-render` | `power-rankings-portrait-render` |
-| Standings | season detail | `standings-render` | `standings-portrait-render` |
+| Power rankings | power rankings editor, "Social media" submits the current order | `power-rankings-render` | `power-rankings-portrait-render` |
+| Standings | admin standings of a regular phase, combined table | `standings-render` (combined) | `standings-portrait-render` |
 
 Playoff rounds have their own graphic services (`PlayoffRound*GraphicService`) on a different base. Their
 kits follow after the matchday types. A season start post is left out, because no graphic exists for
@@ -32,8 +32,13 @@ it. An info graphic covers that case.
   takes the same render model as its landscape template, so no new data preparation. Only the layout
   differs: logo and title on top, the list or table stacked below, larger type.
 - **Long lists:** power rankings and standings with more than ten teams split into several portrait
-  images of at most ten rows each (`-1.png`, `-2.png`), for an Instagram carousel. The service
-  decides the split. The template renders one page.
+  images of at most ten rows each (`-1.png`, `-2.png`), for an Instagram carousel. `SocialPages`
+  decides the split and keeps the pages even (12 teams become 6 and 6). The template renders one
+  page, and the preview shows the first one. Several pages download as one ZIP.
+- **Power rankings order:** the order lives in the editor form until it is downloaded. The editor's
+  "Social media" button submits it to a page that holds the kit for exactly that order; its preview
+  and download URLs carry year, number, subtitle and the team IDs. The website has no rankings
+  page, so the texts carry no link.
 
 `SandboxedHtmlRenderer.screenshot` already takes width and height. `AbstractGraphicService` gets a
 portrait variant of `renderScreenshot`. JPEG output is not needed: every platform accepts PNG for

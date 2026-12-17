@@ -20,6 +20,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.*;
@@ -127,5 +128,63 @@ class PowerRankingsControllerTest {
 						.param("teamIds", UUID.randomUUID().toString()))
 				// then
 				.andExpect(status().isInternalServerError());
+	}
+
+	@Test
+	void givenSubmittedOrder_whenPreparingSocialMedia_thenTextsAndLinksFollowIt() throws Exception {
+		// when / then
+		mockMvc.perform(post("/admin/tools/power-rankings/social")
+						.param("year", "2026").param("number", "7").param("subtitle", "Week 3")
+						.param("teamIds", teamB.getId().toString(), teamA.getId().toString()))
+				.andExpect(status().isOk())
+				.andExpect(view().name("admin/power-rankings-social"))
+				.andExpect(content().string(org.hamcrest.Matchers.containsString("Power Rankings 2026 · Week 3: 1. PR-BET, 2. PR-ALF")))
+				.andExpect(content().string(org.hamcrest.Matchers.containsString(
+						"teamIds=" + teamB.getId() + "&amp;teamIds=" + teamA.getId() + "&amp;format=portrait")));
+	}
+
+	@Test
+	void whenSocialPortraitsDownloadedForTwoPages_thenTheyComeAsANumberedZip() throws Exception {
+		// given
+		when(powerRankingsGraphicService.generateRankingsPortraits(2026, 7, "", List.of(teamA.getId())))
+				.thenReturn(List.of(new byte[] {1}, new byte[] {2}));
+
+		// when
+		var response = mockMvc.perform(post("/admin/tools/power-rankings/social/download")
+						.param("year", "2026").param("number", "7").param("teamIds", teamA.getId().toString())
+						.param("format", "portrait"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Content-Disposition", "attachment; filename=\"power-rankings-2026-4x5.zip\""))
+				.andReturn().getResponse().getContentAsByteArray();
+
+		// then
+		var names = new java.util.ArrayList<String>();
+		try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response))) {
+			for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) names.add(entry.getName());
+		}
+		assertThat(names).containsExactly("power-rankings-2026-4x5-1.png", "power-rankings-2026-4x5-2.png");
+	}
+
+	@Test
+	void whenSocialLandscapePreviewed_thenItIsRenderedUncachedWithoutBroadcastCopy() throws Exception {
+		// given
+		when(powerRankingsGraphicService.generateRankings(2026, 7, "", List.of(teamA.getId()))).thenReturn(new byte[] {3});
+
+		// when / then
+		mockMvc.perform(get("/admin/tools/power-rankings/social/preview.png")
+						.param("year", "2026").param("number", "7").param("teamIds", teamA.getId().toString())
+						.param("format", "landscape"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(content().bytes(new byte[] {3}));
+	}
+
+	@Test
+	void givenUnknownFormat_whenSocialDownloadRequested_thenBadRequest() throws Exception {
+		// when / then
+		mockMvc.perform(post("/admin/tools/power-rankings/social/download")
+						.param("year", "2026").param("number", "7").param("teamIds", teamA.getId().toString())
+						.param("format", "square"))
+				.andExpect(status().isBadRequest());
 	}
 }

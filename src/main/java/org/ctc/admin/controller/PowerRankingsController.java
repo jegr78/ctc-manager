@@ -7,6 +7,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.admin.service.PowerRankingsGraphicService;
+import org.ctc.admin.service.SocialGraphicService;
+import org.ctc.admin.service.SocialGraphicService.SocialFormat;
+import org.ctc.admin.service.SocialShareService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -27,6 +30,8 @@ public class PowerRankingsController {
     private final PowerRankingsGraphicService powerRankingsGraphicService;
     private final BroadcastGraphicService broadcastGraphics;
     private final SeasonManagementService seasonManagementService;
+    private final SocialShareService socialShares;
+    private final SocialGraphicService socialGraphics;
 
     @GetMapping
     public String index(@RequestParam(required = false) Integer year,
@@ -36,7 +41,6 @@ public class PowerRankingsController {
         model.addAttribute("selectedYear", year);
         model.addAttribute("selectedNumber", number);
 
-        // Load teams if season selected
         if (year != null && number != null) {
             var teams = powerRankingsGraphicService.loadTeamsForSeasonGroup(year, number);
             model.addAttribute("teams", teams);
@@ -62,4 +66,49 @@ public class PowerRankingsController {
         }
     }
 
+    @PostMapping("/social")
+    public String social(@RequestParam int year,
+                         @RequestParam int number,
+                         @RequestParam(defaultValue = "") String subtitle,
+                         @RequestParam("teamIds") List<UUID> teamIds,
+                         Model model) {
+        model.addAttribute("socialRankings", socialShares.powerRankings(year, subtitle, teamIds));
+        model.addAttribute("year", year);
+        model.addAttribute("number", number);
+        model.addAttribute("subtitle", subtitle);
+        model.addAttribute("teamIds", teamIds);
+        return "admin/power-rankings-social";
+    }
+
+    @GetMapping("/social/preview.png")
+    public ResponseEntity<byte[]> previewSocial(@RequestParam int year,
+                                                @RequestParam int number,
+                                                @RequestParam(defaultValue = "") String subtitle,
+                                                @RequestParam("teamIds") List<UUID> teamIds,
+                                                @RequestParam String format) {
+        return social(year, number, subtitle, teamIds, format, true);
+    }
+
+    @PostMapping("/social/download")
+    public ResponseEntity<byte[]> downloadSocial(@RequestParam int year,
+                                                 @RequestParam int number,
+                                                 @RequestParam(defaultValue = "") String subtitle,
+                                                 @RequestParam("teamIds") List<UUID> teamIds,
+                                                 @RequestParam String format) {
+        return social(year, number, subtitle, teamIds, format, false);
+    }
+
+    private ResponseEntity<byte[]> social(int year, int number, String subtitle, List<UUID> teamIds, String formatName,
+                                          boolean preview) {
+        var format = SocialFormat.parse(formatName);
+        if (format.isEmpty()) return ResponseEntity.badRequest().build();
+        try {
+            var files = socialGraphics.powerRankings(year, number, subtitle, teamIds, format.get(), preview);
+            return preview ? SocialResponses.preview(files)
+                    : SocialResponses.download(files, "power rankings " + year + format.get().fileSuffix());
+        } catch (IOException | RuntimeException e) {
+            log.error("Failed to generate power rankings social graphic", e);
+            return ResponseEntity.internalServerError().build();
+        }
+    }
 }

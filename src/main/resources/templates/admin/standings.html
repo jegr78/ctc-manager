@@ -114,6 +114,14 @@
         <div data-list-empty hidden class="empty-state"><p>No matching teams. Try another search or reset it.</p></div>
     </div>
 
+    <div th:if="${socialStandings.available}" class="card mt-md" id="standings-social">
+        <h2>Social media</h2>
+        <div th:replace="~{admin/fragments/social-share :: kit('standings', 'Standings', ${socialStandings},
+             @{/admin/standings/{id}/social/standings.png(id=${phase.id}, format='landscape')},
+             @{/admin/standings/{id}/social/standings.png(id=${phase.id}, format='portrait')},
+             @{/admin/standings/{id}/download-social(id=${phase.id})})}"></div>
+    </div>
+
     <div th:if="${driverRanking != null and !driverRanking.isEmpty()}" class="card admin-list standings-list mt-md" data-admin-list data-page-size="20" data-unit="driver" data-plural="drivers">
         <div class="section-header mb-sm">
             <div>
@@ -169,6 +177,7 @@
     </div>
 
     <script defer th:src="@{/admin/js/management-list.js}"></script>
+    <script defer th:src="@{/admin/js/social-share.js}"></script>
 </section>
 </body>
 </html>

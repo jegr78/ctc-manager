@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Power Rankings: social media', ~{::section})}">
+<body>
+<section class="entity-editor power-rankings-editor">
+    <h1>Power Rankings: social media</h1>
+    <p class="text-dim mb-md">Graphics and texts follow the team order you submitted. Go back to the editor to change it.</p>
+    <p><a th:href="@{/admin/tools/power-rankings(year=${year}, number=${number})}">Back to the Power Rankings editor</a></p>
+    <div th:if="${socialRankings.available}" class="card">
+        <div th:replace="~{admin/fragments/social-share :: kit('power-rankings', 'Power Rankings', ${socialRankings},
+             @{/admin/tools/power-rankings/social/preview.png(year=${year}, number=${number}, subtitle=${subtitle}, teamIds=${teamIds}, format='landscape')},
+             @{/admin/tools/power-rankings/social/preview.png(year=${year}, number=${number}, subtitle=${subtitle}, teamIds=${teamIds}, format='portrait')},
+             @{/admin/tools/power-rankings/social/download(year=${year}, number=${number}, subtitle=${subtitle}, teamIds=${teamIds})})}"></div>
+    </div>
+    <div th:unless="${socialRankings.available}" class="empty-state empty-state--compact">
+        <p>None of the submitted teams exists anymore. Go back to the editor and choose the season again.</p>
+    </div>
+    <script defer th:src="@{/admin/js/social-share.js}"></script>
+</section>
+</body>
+</html>
