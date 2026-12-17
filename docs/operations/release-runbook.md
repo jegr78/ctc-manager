@@ -1,5 +1,7 @@
 # CTC Manager — Release Catch-up Runbook
 
+> Historical. This one-off catch-up for v1.10.0 and v1.11.0 is complete. Releases now come from `.github/workflows/release.yml` after each squash merge; see `.claude/rules/deploy-ops.md`.
+
 Audience: operator (`@jegr78`) of the CTC Manager release pipeline. This runbook covers
 the **pre-merge catch-up procedure** for releases that were not produced automatically
 by `.github/workflows/release.yml`. Phase 88 / REL-01 hardened that workflow so every
