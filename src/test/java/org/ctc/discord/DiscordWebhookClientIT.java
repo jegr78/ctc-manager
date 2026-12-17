@@ -136,21 +136,14 @@ class DiscordWebhookClientIT {
     }
 
     @Test
-    void givenPossiblyAcceptedFirstWriteAndRejectedRetry_whenExecuting_thenReportDeliveryUncertainty() {
+    void givenPossiblyAcceptedWrite_whenExecuting_thenReportUncertaintyWithoutASecondPost() {
         // given
         String path = "/api/v10/webhooks/123456789012345679/Test_ambiguous-token";
-        String scenario = "Test ambiguous write then rejection";
-        wm.stubFor(post(urlPathEqualTo(path)).withQueryParam("wait", equalTo("true"))
-                .inScenario(scenario).whenScenarioStateIs(com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED)
-                .willSetStateTo("retried").willReturn(aResponse().withStatus(503)));
-        wm.stubFor(post(urlPathEqualTo(path)).withQueryParam("wait", equalTo("true"))
-                .inScenario(scenario).whenScenarioStateIs("retried")
-                .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/json")
-                        .withBody("{\"message\":\"Unauthorized\",\"code\":0}")));
+        wm.stubFor(post(urlPathEqualTo(path)).withQueryParam("wait", equalTo("true")).willReturn(aResponse().withStatus(503)));
         // when / then
         assertThatThrownBy(() -> client.execute(wm.baseUrl() + path, new WebhookPayload("Test captured output", List.of())))
                 .isInstanceOf(DiscordTransientException.class);
-        wm.verify(2, postRequestedFor(urlPathEqualTo(path)).withQueryParam("wait", equalTo("true")));
+        wm.verify(1, postRequestedFor(urlPathEqualTo(path)).withQueryParam("wait", equalTo("true")));
     }
 
     @Test

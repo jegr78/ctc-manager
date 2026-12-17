@@ -182,7 +182,7 @@ public class DiscordRestClient {
     }
     public BotMessage createBotMessage(String channelId,String nonce,String content,Instant validUntil) throws DiscordApiException {
         return execute(() -> deadline(bot.post().uri("/channels/{channelId}/messages", channelId),validUntil)
-                .contentType(MediaType.APPLICATION_JSON)
+                .attribute(DiscordRateLimitInterceptor.IDEMPOTENT_POST, true).contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("content", content, "allowed_mentions", Map.of("parse", List.of()), "nonce", nonce, "enforce_nonce", true))
                 .retrieve().body(BotMessage.class));
     }
