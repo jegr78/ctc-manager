@@ -154,7 +154,7 @@ class PowerRankingsControllerTest {
 						.param("year", "2026").param("number", "7").param("teamIds", teamA.getId().toString())
 						.param("format", "portrait"))
 				.andExpect(status().isOk())
-				.andExpect(header().string("Content-Disposition", "attachment; filename=\"power-rankings-2026-4x5.zip\""))
+				.andExpect(header().string("Content-Disposition", "attachment; filename=\"power-rankings-2026-7-4x5.zip\""))
 				.andReturn().getResponse().getContentAsByteArray();
 
 		// then
@@ -162,7 +162,7 @@ class PowerRankingsControllerTest {
 		try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response))) {
 			for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) names.add(entry.getName());
 		}
-		assertThat(names).containsExactly("power-rankings-2026-4x5-1.png", "power-rankings-2026-4x5-2.png");
+		assertThat(names).containsExactly("power-rankings-2026-7-4x5-1.png", "power-rankings-2026-7-4x5-2.png");
 	}
 
 	@Test

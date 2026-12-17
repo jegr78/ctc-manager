@@ -105,7 +105,7 @@ public class PowerRankingsController {
         try {
             var files = socialGraphics.powerRankings(year, number, subtitle, teamIds, format.get(), preview);
             return preview ? SocialResponses.preview(files)
-                    : SocialResponses.download(files, "power rankings " + year + format.get().fileSuffix());
+                    : SocialResponses.download(files, "power rankings " + year + " " + number + format.get().fileSuffix());
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate power rankings social graphic", e);
             return ResponseEntity.internalServerError().build();
