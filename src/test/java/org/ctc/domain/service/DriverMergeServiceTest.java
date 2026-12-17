@@ -42,8 +42,24 @@ class DriverMergeServiceTest {
 	private ScoringService scoringService;
 
 	@org.mockito.Mock private org.ctc.domain.repository.RaceDisqualificationRevisionRepository disqualifications;
+	@Mock private RacePenaltyLifecycleGuard penaltyGuard;
     @InjectMocks
 	private DriverMergeService driverMergeService;
+
+	@org.junit.jupiter.api.Test
+	void givenSourceResultInRaceWithPenaltyHistory_whenMerging_thenRejectBeforeReassigning() {
+		// given
+		var sourceId = UUID.randomUUID();
+		var result = createRaceResult(createDriver(sourceId, "source"));
+		org.mockito.Mockito.when(raceResultRepository.findByDriverId(sourceId)).thenReturn(java.util.List.of(result));
+		org.mockito.Mockito.when(penaltyGuard.protects(result.getRace())).thenReturn(true);
+
+		// when / then
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> driverMergeService.merge(sourceId, UUID.randomUUID()))
+				.isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class)
+				.hasMessageContaining("team penalty history");
+		org.mockito.Mockito.verifyNoInteractions(seasonDriverRepository, raceLineupRepository);
+	}
 
 	private Driver createDriver(UUID id, String psnId) {
 		var driver = new Driver(psnId, psnId);

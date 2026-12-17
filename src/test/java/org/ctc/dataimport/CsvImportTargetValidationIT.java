@@ -337,6 +337,41 @@ class CsvImportTargetValidationIT {
 		return matchup;
 	}
 
+	@Test
+	void givenMatchupWithNativeLeg_whenImportedOnAnotherMatchday_thenRejectedAndNoSecondLeg() throws Exception {
+		// given
+		var matchup = matchup(season, home, away);
+		playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
+		var otherMatchday = matchdayRepository.save(
+				new Matchday(matchup.getRound().getPlayoff().getPhase(), "Test_Target Other " + id, 150));
+
+		// when
+		var rejection = rejectionOf(metadata(null, matchup.getId(), otherMatchday.getId()));
+
+		// then
+		assertThat(rejection.getErrors()).singleElement().asString().as("names the existing leg")
+				.startsWith("The playoff matchup already has 1 leg(s) on ");
+		assertThat(raceRepository.findByPlayoffMatchupId(matchup.getId())).as("no second leg").hasSize(1);
+	}
+
+	@Test
+	void givenImportedMatchup_whenImportedAgainUnderAnotherMatchday_thenRejectedAndTotalsUnchanged() throws Exception {
+		// given
+		var matchup = matchup(season, home, away);
+		var phase = matchup.getRound().getPlayoff().getPhase();
+		var first = matchdayRepository.save(new Matchday(phase, "Test_Target First " + id, 150));
+		var second = matchdayRepository.save(new Matchday(phase, "Test_Target Second " + id, 151));
+		importScorecard(metadata(null, matchup.getId(), first.getId()));
+
+		// when
+		var rejection = rejectionOf(() -> importCsv(scorecard(home.getShortName(), away.getShortName()),
+				metadata(null, matchup.getId(), second.getId()), true));
+
+		// then
+		assertThat(rejection.getErrors()).singleElement().asString().contains("Test_Target First " + id);
+		assertThat(raceRepository.findByPlayoffMatchupId(matchup.getId())).as("the leg is not doubled").hasSize(1);
+	}
+
 	private CsvImportService.ImportMetadata metadata(String label, UUID matchupId, UUID matchdayId) {
 		return new CsvImportService.ImportMetadata(season.getId(), label, null, null, matchupId, matchdayId);
 	}

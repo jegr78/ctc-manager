@@ -180,14 +180,17 @@ public class SiteGeneratorService {
         slugs.shared().forEach(shared -> result.addWarning("Profiles shared the URL " + shared.slug()
                 + ".html, which now lists them (" + shared.kind().name().toLowerCase(Locale.ENGLISH) + ")"));
 
-        // Find active season
-        var activeSeason = seasonRepository.findByActiveTrue().orElse(null);
-        String activeSeasonSlug = activeSeason != null ? siteSlugger.slugify(activeSeason.getDisplayLabel()) : "";
-        String activeSeasonName = activeSeason != null ? activeSeason.getDisplayLabel() : "";
         var allSeasons = seasonRepository.findAll();
         var productionSeasons = allSeasons.stream()
                 .filter(s -> siteProperties.isIncludeTestSeasons() || !s.getName().contains("Test"))
                 .toList();
+        // The navigation may only point at a season whose pages this run generates.
+        var activeSeason = seasonRepository.findByActiveTrue()
+                .filter(productionSeasons::contains)
+                .filter(s -> seasonPhaseService.findByType(s.getId(), org.ctc.domain.model.PhaseType.REGULAR).isPresent())
+                .orElse(null);
+        String activeSeasonSlug = activeSeason != null ? siteSlugger.slugify(activeSeason.getDisplayLabel()) : "";
+        String activeSeasonName = activeSeason != null ? activeSeason.getDisplayLabel() : "";
 
         // Generate index
         generateIndex(outPath, activeSeason, activeSeasonSlug, activeSeasonName, result);

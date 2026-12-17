@@ -35,6 +35,9 @@ public interface MatchdayRepository extends JpaRepository<Matchday, UUID> {
 	@EntityGraph(attributePaths = {"phase", "group"})
 	List<Matchday> findByPhaseIdAndGroupIdOrderBySortIndexAsc(UUID phaseId, UUID groupId);
 
+	@EntityGraph(attributePaths = {"phase", "group"})
+	List<Matchday> findWithPhaseAndGroupByPhaseSeasonId(UUID seasonId);
+
 	boolean existsByPhaseSeasonId(UUID seasonId);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

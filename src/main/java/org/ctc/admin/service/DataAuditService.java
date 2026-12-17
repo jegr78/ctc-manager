@@ -376,6 +376,11 @@ public class DataAuditService {
 			if (match.getHomeTeam() == null || match.getAwayTeam() == null) {
 				continue;
 			}
+			if (!match.isBye() && match.getHomeTeam().getId().equals(match.getAwayTeam().getId())) {
+				out.add(new DataAuditFinding(PAIRING, AMBIGUOUS, describe(match),
+						"The match pairs " + match.getHomeTeam().getShortName() + " with itself",
+						"Re-import the scorecard with both team blocks or correct the pairing. Do not guess the opponent."));
+			}
 			String key = match.getMatchday().getId() + "|"
 					+ pairKey(match.getHomeTeam().getId(), match.getAwayTeam().getId());
 			byPairing.computeIfAbsent(key, ignored -> new ArrayList<>()).add(match);

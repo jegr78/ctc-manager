@@ -104,7 +104,7 @@ public class MatchdaysPageGenerator {
 
         var matchdayLinkMap = new LinkedHashMap<UUID, String>();
         for (var md : matchdays) {
-            matchdayLinkMap.put(md.getId(), "matchday/" + siteSlugger.slugify(md.getLabel()) + ".html");
+            matchdayLinkMap.put(md.getId(), "matchday/" + siteSlugger.matchdayFile(md));
         }
 
         var tplCtx = new Context(Locale.ENGLISH);
@@ -180,7 +180,13 @@ public class MatchdaysPageGenerator {
 
         var allLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId());
 
+        var files = new java.util.HashSet<String>();
         for (var matchday : matchdays) {
+            if (!files.add(siteSlugger.matchdayFile(matchday))) {
+                result.addError("Matchdays share the page " + siteSlugger.matchdayFile(matchday) + " in " + season.getDisplayLabel()
+                        + ". Rename one of the matchdays labelled " + matchday.getLabel() + ".");
+                continue;
+            }
             var context = new Context(Locale.ENGLISH);
             context.setVariable("season", season);
             context.setVariable("matchday", matchday);
@@ -214,7 +220,7 @@ public class MatchdaysPageGenerator {
 
             var dir = ctx.outPath().resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("matchday");
             Files.createDirectories(dir);
-            templateWriter.write("site/matchday", context, dir.resolve(siteSlugger.slugify(matchday.getLabel()) + ".html"),
+            templateWriter.write("site/matchday", context, dir.resolve(siteSlugger.matchdayFile(matchday)),
                     ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
             result.incrementPages();
         }
