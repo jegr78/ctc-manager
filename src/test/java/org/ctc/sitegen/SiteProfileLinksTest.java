@@ -6,6 +6,11 @@ import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import java.util.UUID;
+import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseLayout;
+import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SiteSlug;
 import org.ctc.domain.model.SiteSlugKind;
 import org.ctc.domain.repository.SiteSlugRepository;
@@ -15,6 +20,10 @@ class SiteProfileLinksTest {
     final SiteProperties properties = new SiteProperties();
     final SiteSlugRepository slugs = mock(SiteSlugRepository.class);
     final SiteProfileLinks links = new SiteProfileLinks(properties, slugs, new SiteSlugger());
+
+    private static Matchday matchday4() {
+        return new Matchday(new SeasonPhase(new Season(), PhaseType.REGULAR, PhaseLayout.LEAGUE, 0), "Matchday 4", 4);
+    }
     final UUID team = UUID.randomUUID();
 
     @Test
@@ -47,10 +56,10 @@ class SiteProfileLinksTest {
         // given
         properties.setPublicBaseUrl("https://example.test/ctc");
         // when / then
-        assertThat(links.matchday("2026 | #1 | Spring Cup", "Matchday 4"))
+        assertThat(links.matchday("2026 | #1 | Spring Cup", matchday4()))
                 .isEqualTo("https://example.test/ctc/season/2026-1-spring-cup/matchday/matchday-4.html");
         properties.setPublicBaseUrl(" ");
-        assertThat(links.matchday("2026 | #1 | Spring Cup", "Matchday 4")).as("no base URL").isNull();
+        assertThat(links.matchday("2026 | #1 | Spring Cup", matchday4())).as("no base URL").isNull();
         assertThat(links.standings("2026 | #1 | Spring Cup")).as("no base URL").isNull();
         properties.setPublicBaseUrl("https://example.test/ctc/");
         assertThat(links.standings("2026 | #1 | Spring Cup")).isEqualTo("https://example.test/ctc/season/2026-1-spring-cup/standings.html");

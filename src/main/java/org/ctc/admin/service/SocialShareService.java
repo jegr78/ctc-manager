@@ -104,7 +104,7 @@ public class SocialShareService {
 
     private String matchdayLink(Matchday matchday) {
         Season season = matchday.getSeason();
-        return published(season) ? links.matchday(season.getDisplayLabel(), matchday.getLabel()) : null;
+        return published(season) ? links.matchday(season.getDisplayLabel(), matchday) : null;
     }
 
     private static Result result(Match match) {
