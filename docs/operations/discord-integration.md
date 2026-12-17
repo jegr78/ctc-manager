@@ -11,8 +11,7 @@ UAT-03 live-smoke procedure, and recurring troubleshooting scenarios.
 - Env-var contract: `DISCORD_BOT_TOKEN` (never written into YAML literals)
 - Java surface: [`DiscordRestClient.java`](../../src/main/java/org/ctc/discord/DiscordRestClient.java), [`DiscordWebhookClient.java`](../../src/main/java/org/ctc/discord/DiscordWebhookClient.java), [`DiscordHostValidator.java`](../../src/main/java/org/ctc/discord/DiscordHostValidator.java), [`DiscordConfigController.java`](../../src/main/java/org/ctc/discord/web/DiscordConfigController.java)
 - Exception hierarchy: [`org.ctc.discord.exception.DiscordApiException`](../../src/main/java/org/ctc/discord/exception/DiscordApiException.java) + 4 sealed permits (`DiscordTransientException`, `DiscordAuthException`, `DiscordNotFoundException`, `DiscordCategoryFullException`)
-- Threat model: [`93-THREAT-MODEL.md`](../../.planning/phases/93-discord-foundation/93-THREAT-MODEL.md)
-- Related operator runbooks: [google-integration.md](google-integration.md), [release-runbook.md](release-runbook.md)
+- Related operator runbooks: [google-integration.md](google-integration.md), [release-runbook.md](release-runbook.md) (historical)
 
 ---
 
