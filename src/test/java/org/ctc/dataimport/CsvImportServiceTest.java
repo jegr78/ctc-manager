@@ -174,7 +174,7 @@ class CsvImportServiceTest {
 		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
 		var row1 = new CsvImportService.ImportRow("P1R", "driver1_psn", 1, 1, false,
 				DriverMatchingService.MatchResult.exact("driver1_psn", driver1));
-		var row2 = new CsvImportService.ImportRow("P1R", "driver2_psn", 2, 2, false,
+		var row2 = new CsvImportService.ImportRow("BRV", "driver2_psn", 2, 2, false,
 				DriverMatchingService.MatchResult.exact("driver2_psn", driver2));
 
 		var preview = new CsvImportService.ImportPreview(metadata);
@@ -186,12 +186,11 @@ class CsvImportServiceTest {
 
 		// then
 		assertThat(result.hasErrors()).isFalse();
-
-		// Verify the sub-team (season-scoped) was used, not the parent
 		var lineupCaptor = ArgumentCaptor.forClass(RaceLineup.class);
 		verify(raceLineupRepository, times(2)).save(lineupCaptor.capture());
-		assertThat(lineupCaptor.getAllValues()).allSatisfy(rl ->
-				assertThat(rl.getTeam().getId()).isEqualTo(subTeamSameName.getId()));
+		assertThat(lineupCaptor.getAllValues()).filteredOn(rl -> rl.getDriver().equals(driver1)).singleElement()
+				.satisfies(rl -> assertThat(rl.getTeam().getId()).as("season-scoped sub-team, not the parent")
+						.isEqualTo(subTeamSameName.getId()));
 
 	}
 
@@ -986,10 +985,10 @@ class CsvImportServiceTest {
 	}
 
 	@Test
-	void givenMultipleRacePreviewsMixedTeamPairs_whenExecuteMultiRaceImport_thenHandlesMixedScenario() {
+	void givenScorecardWithTwoPairings_whenExecuteMultiRaceImport_thenRejectBeforeCreatingMatches() {
 		// given: Race 1 has team pair A vs B, Race 2 has both A vs B AND C vs D
-		setupCommonMocks();
-		when(raceLineupRepository.findByRaceIdAndDriverId(any(), any())).thenReturn(Optional.empty());
+		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+		lenient().when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
 
 		// Add more teams to season for this test
 		var team3 = new Team("Mike Racing", "MRL");
@@ -1030,21 +1029,12 @@ class CsvImportServiceTest {
 
 		var previews = List.of(race1Preview, race2Preview);
 
-		// when
-		var result = csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), false);
-
-		// then
-		// Should create 2 Matches:
-		// - Match 1: BRV vs CRL with 2 races (leg 1 and leg 2)
-		// - Match 2: MRL vs PRR with 1 race (only in leg 2)
-		ArgumentCaptor<Match> matchCaptor = ArgumentCaptor.forClass(Match.class);
-		verify(matchRepository, times(2)).save(matchCaptor.capture());
-		assertThat(matchCaptor.getAllValues()).hasSize(2);
-		// Result should list each match once per race: BRV vs CRL (2x), MRL vs PRR (1x) = but results are shown differently
-		assertThat(result.getImportedRaces().size()).isGreaterThanOrEqualTo(2);
-		assertThat(result.hasErrors()).isFalse();
+		// when / then
+		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), false))
+				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
+						.containsExactly("Race 2: A scorecard needs exactly two teams, found 4: BRV, CRL, MRL, PRR"));
+		verify(matchRepository, never()).save(any());
 	}
-
 
 	@Test
 	void givenPreviewWithEmptyRowsList_whenExecuteMultiRaceImport_thenRejected() {
@@ -1058,7 +1048,7 @@ class CsvImportServiceTest {
 		// when / then
 		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(emptyPreview), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
-						.containsExactly("Team not found: UNKNOWN"));
+						.containsExactly("A scorecard needs exactly two teams, found 0: "));
 	}
 
 	@Test
@@ -1144,28 +1134,128 @@ class CsvImportServiceTest {
 	}
 
 	@Test
-	void givenExistingSeasonDriverWithDifferentTeam_whenEnsureSeasonDriver_thenUpdatesTeam() {
-	    // given
-		// Test that ensureSeasonDriver updates team when driver already in different team
+	void givenDriverRosteredForAnotherTeam_whenImporting_thenKeepRosterAndMarkLineupAsGuest() {
+		// given
 		setupCommonMocks();
-
-		// Create initial SeasonDriver with standaloneTeam1
-		var existingSeasonDriver = new SeasonDriver(season, driver1, standaloneTeam1);
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver1.getId()))
-				.thenReturn(Optional.of(existingSeasonDriver));
-
+		var roster = new SeasonDriver(season, driver1, standaloneTeam1);
+		when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver1.getId())).thenReturn(Optional.of(roster));
+		when(raceLineupRepository.findByRaceIdAndDriverId(any(), any())).thenReturn(Optional.empty());
 		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
-		var row = new CsvImportService.ImportRow("CRL", "driver1_psn", 1, 1, false,
-				DriverMatchingService.MatchResult.exact("driver1_psn", driver1));
 		var preview = new CsvImportService.ImportPreview(metadata);
-		preview.addRow(row);
+		preview.addRow(new CsvImportService.ImportRow("CRL", "driver1_psn", 1, 1, false,
+				DriverMatchingService.MatchResult.exact("driver1_psn", driver1)));
+		preview.addRow(new CsvImportService.ImportRow("AHR_1", "driver2_psn", 2, 2, false,
+				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
 
-		// When importing with different team (CRL instead of BRV)
-		var result = csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+		// when
+		csvImportService.executeImport(preview, Map.of(), Set.of(), false);
 
-		// The result should process successfully (team was updated)
+		// then
+		assertThat(roster.getTeam()).as("an import never moves an existing roster entry").isEqualTo(standaloneTeam1);
+		verify(seasonDriverRepository, never()).save(roster);
+		var lineups = ArgumentCaptor.forClass(RaceLineup.class);
+		verify(raceLineupRepository, times(2)).save(lineups.capture());
+		assertThat(lineups.getAllValues()).filteredOn(rl -> rl.getDriver().equals(driver1)).singleElement()
+				.satisfies(rl -> assertThat(rl.isGuest()).as("start for another organisation is a guest start").isTrue());
+		assertThat(lineups.getAllValues()).filteredOn(rl -> rl.getDriver().equals(driver2)).singleElement()
+				.satisfies(rl -> assertThat(rl.isGuest()).as("first appearance rosters the driver").isFalse());
+	}
+
+	@Test
+	void givenDriverRosteredForSisterSubTeam_whenImporting_thenLineupIsNoGuest() {
+		// given
+		setupCommonMocks();
+		when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver1.getId()))
+				.thenReturn(Optional.of(new SeasonDriver(season, driver1, subTeam2)));
+		when(raceLineupRepository.findByRaceIdAndDriverId(any(), any())).thenReturn(Optional.empty());
+		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
+		var preview = new CsvImportService.ImportPreview(metadata);
+		preview.addRow(new CsvImportService.ImportRow("AHR_1", "driver1_psn", 1, 1, false,
+				DriverMatchingService.MatchResult.exact("driver1_psn", driver1)));
+		preview.addRow(new CsvImportService.ImportRow("BRV", "driver2_psn", 2, 2, false,
+				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
+
+		// when
+		csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+
+		// then
+		var lineups = ArgumentCaptor.forClass(RaceLineup.class);
+		verify(raceLineupRepository, times(2)).save(lineups.capture());
+		assertThat(lineups.getAllValues()).noneSatisfy(rl -> assertThat(rl.isGuest()).isTrue());
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"single", "three", "duplicatePosition", "duplicateDriver", "outOfRange", "twoFastestLaps"})
+	void givenInvalidScorecard_whenImporting_thenRejectBeforeAnyWrite(String kind) {
+		// given
+		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+		lenient().when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
+		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
+		var preview = new CsvImportService.ImportPreview(metadata);
+		preview.addRow(row("BRV", "a", 1, 1, kind.equals("twoFastestLaps")));
+		if (!kind.equals("single")) preview.addRow(row("CRL", kind.equals("duplicateDriver") ? "A" : "b",
+				kind.equals("duplicatePosition") ? 1 : kind.equals("outOfRange") ? 13 : 2, 2, kind.equals("twoFastestLaps")));
+		if (kind.equals("three")) preview.addRow(row("CRLX", "c", 3, 3, false));
+		String expected = switch (kind) {
+			case "single" -> "A scorecard needs exactly two teams, found 1: BRV";
+			case "three" -> "A scorecard needs exactly two teams, found 3: BRV, CRL, CRLX";
+			case "duplicatePosition" -> "Finishing position 1 appears twice";
+			case "duplicateDriver" -> "Driver appears twice: A";
+			case "outOfRange" -> "Positions must be between 1 and 12: b";
+			default -> "More than one driver has the fastest lap";
+		};
+
 		// when / then
-		assertThat(result).isNotNull();
+		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), true))
+				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors()).contains(expected));
+		verifyNoInteractions(matchRepository, raceLineupRepository, driverRepository);
+		verify(raceRepository, never()).save(any());
+	}
+
+	@Test
+	void givenScheduledLegsWithDistinctHomes_whenOverwriting_thenReuseLegsAndKeepTheirSetup() {
+		// given
+		setupCommonMocks();
+		when(raceLineupRepository.findByRaceIdAndDriverId(any(), any())).thenReturn(Optional.empty());
+		var existingMatch = new Match(matchday, standaloneTeam1, standaloneTeam2);
+		existingMatch.setId(UUID.randomUUID());
+		var start = java.time.Instant.parse("2026-01-10T19:00:00Z");
+		var firstLeg = scheduledLeg(existingMatch, null, start);
+		var returnLeg = scheduledLeg(existingMatch, standaloneTeam2, start.plusSeconds(3600));
+		returnLeg.setAwayTeamOverride(standaloneTeam1);
+		when(matchRepository.findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(any(), any(), any())).thenReturn(Optional.of(existingMatch));
+		when(raceRepository.findByMatchId(existingMatch.getId())).thenReturn(List.of(returnLeg, firstLeg));
+		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
+		var leg1 = new CsvImportService.ImportPreview(metadata);
+		leg1.addRow(row("BRV", "a", 1, 1, false));
+		leg1.addRow(row("CRL", "b", 2, 2, false));
+		var leg2 = new CsvImportService.ImportPreview(metadata);
+		leg2.addRow(row("CRL", "c", 1, 1, false));
+		leg2.addRow(row("BRV", "d", 2, 2, false));
+
+		// when
+		csvImportService.executeMultiRaceImport(List.of(leg1, leg2), Map.of(), Set.of(), true);
+
+		// then
+		verify(raceRepository, never()).delete(any());
+		assertThat(firstLeg.getDateTime()).as("the first leg keeps its start").isEqualTo(start);
+		assertThat(firstLeg.getResults()).extracting(r -> r.getDriver().getPsnId()).containsExactlyInAnyOrder("a", "b");
+		assertThat(returnLeg.getResults()).as("the return leg maps by its home team")
+				.extracting(r -> r.getDriver().getPsnId()).containsExactlyInAnyOrder("c", "d");
+	}
+
+	private Race scheduledLeg(Match match, Team homeOverride, java.time.Instant start) {
+		var race = new Race();
+		race.setId(UUID.randomUUID());
+		race.setMatchday(matchday);
+		race.setMatch(match);
+		race.setHomeTeamOverride(homeOverride);
+		race.setDateTime(start);
+		return race;
+	}
+
+	private CsvImportService.ImportRow row(String team, String psn, int position, int quali, boolean fastestLap) {
+		return new CsvImportService.ImportRow(team, psn, position, quali, fastestLap, DriverMatchingService.MatchResult.noMatch(psn));
 	}
 
 	@Test
@@ -1182,6 +1272,8 @@ class CsvImportServiceTest {
 				DriverMatchingService.MatchResult.noMatch("existing_driver"));
 		var preview = new CsvImportService.ImportPreview(metadata);
 		preview.addRow(row);
+		preview.addRow(new CsvImportService.ImportRow("CRL", "driver2_psn", 2, 2, false,
+				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
 
 		// Import with createNewDrivers containing "existing_driver"
 		var result = csvImportService.executeImport(preview, Map.of(), Set.of("existing_driver"), false);
@@ -1189,30 +1281,6 @@ class CsvImportServiceTest {
 		// Should succeed without trying to create duplicate
 		// when / then
 		assertThat(result.hasErrors()).isFalse();
-	}
-
-	@Test
-	void givenGroupByTeamPairWithSingleTeam_whenGroupByTeamPair_thenReturnsFallbackKey() {
-	    // given
-		// Test groupByTeamPair fallback when only 1 team
-		setupCommonMocks();
-
-		var driver = new Driver("solo_driver", "Solo");
-		driver.setId(UUID.randomUUID());
-
-		var row = new CsvImportService.ImportRow("BRV", "solo_driver", 1, 1, false,
-				DriverMatchingService.MatchResult.exact("solo_driver", driver));
-
-		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
-		var preview = new CsvImportService.ImportPreview(metadata);
-		preview.addRow(row);
-
-		// groupByTeamPair is private, but we can test it indirectly through executeImport
-		// When only 1 team exists in preview, it should handle it
-		var result = csvImportService.executeImport(preview, Map.of(), Set.of(), false);
-
-		// when / then
-		assertThat(result).isNotNull();
 	}
 
 	@Test
@@ -1266,6 +1334,7 @@ class CsvImportServiceTest {
 				DriverMatchingService.MatchResult.exact("driver1_psn", driver1));
 		var preview = new CsvImportService.ImportPreview(metadata);
 		preview.addRow(row);
+		preview.addRow(row("CRL", "driver2_psn", 2, 2, false));
 
 		// when/then
 		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), false))

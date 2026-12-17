@@ -101,7 +101,7 @@ public class CsvImportService {
 			var psnId = fields[1].trim();
 			var position = parseIntSafe(fields[2].trim(), "Position", i + 2, preview);
 			var qualiPosition = parseIntSafe(fields[3].trim(), "Quali", i + 2, preview);
-			var fastestLap = parseBooleanSafe(fields[4].trim());
+			var fastestLap = FastestLapMarker.isSet(fields[4]);
 
 			if (position == null || qualiPosition == null) {
 				continue;
@@ -154,6 +154,7 @@ public class CsvImportService {
             throw translated;
         }
 		rejectInvalidTarget(season, metadata, previews);
+		rejectInvalidScorecards(previews, season.getTeams());
 
 		// Resolve or create matchday
 		var matchday = findOrCreateMatchday(season, metadata);
@@ -240,19 +241,17 @@ public class CsvImportService {
 						continue;
 					}
 
-					// Ensure SeasonDriver exists
-					ensureSeasonDriver(season, driver, row.teamShortName());
+					var resolvedTeam = findTeamFlexible(row.teamShortName(), seasonTeams);
+					boolean guest = resolvedTeam != null && registerSeasonDriver(season, driver, resolvedTeam);
 
 					var raceResult = new RaceResult(race, driver, row.position(), row.qualiPosition(), row.fastestLap());
 					scoringService.calculatePoints(raceResult, raceScoring);
 					race.getResults().add(raceResult);
 
-					// Create RaceLineup for all teams
-					var resolvedTeam = findTeamFlexible(row.teamShortName(), seasonTeams);
 					if (resolvedTeam != null) {
 						var existingLineup = raceLineupRepository.findByRaceIdAndDriverId(race.getId(), driver.getId());
 						if (existingLineup.isEmpty()) {
-							raceLineupRepository.save(new RaceLineup(race, driver, resolvedTeam));
+							raceLineupRepository.save(new RaceLineup(race, driver, resolvedTeam, guest));
 							result.incrementLineupCount();
 						}
 					}
@@ -303,12 +302,22 @@ public class CsvImportService {
                 if (playoffLegs.stream().anyMatch(this::protectsHistory)) {
                     if (!overwrite) throw new ImportRejectedException(List.of("Incident pairing already has races; confirm results replacement"));
                     previous = playoffLegs;
+                } else {
+                    var targetIds = previous.stream().map(Race::getId).collect(Collectors.toSet());
+                    var elsewhere = playoffLegs.stream().filter(leg -> !targetIds.contains(leg.getId())).toList();
+                    if (!elsewhere.isEmpty()) {
+                        errors.add("The playoff matchup already has " + elsewhere.size() + " leg(s) on "
+                                + elsewhere.stream().map(leg -> leg.getMatchday().getLabel()).distinct().sorted().collect(Collectors.joining(", "))
+                                + ". Enter their results in the race editor or delete those legs before importing.");
+                        continue;
+                    }
                 }
             }
             rejectOverwriteTarget(previous, metadata);
             if (previous.stream().anyMatch(disqualificationGuard::protects))
                 throw new ImportRejectedException(List.of("Results-only imports cannot replace permanent DSQ history; correct driver results in the native editor"));
             var reused = mapProtectedLegs(season, matchday, previous, rows);
+            if (reused.isEmpty()) reused = mapLegsByHome(season, matchday, metadata, previous, rows);
             plans.add(new PairingPlan(match, home, away, rows, reused, reused.isEmpty() ? previous : List.of()));
         }
         rejectIfAny(errors);
@@ -366,6 +375,26 @@ public class CsvImportService {
         return reused;
     }
 
+    /** Keeps scheduled legs and their setup when every incoming leg maps to a distinct existing leg by home team. */
+    private Map<Integer, Race> mapLegsByHome(Season season, Matchday matchday, ImportMetadata metadata, List<Race> previous,
+                                             Map<Integer, List<ImportRow>> incoming) {
+        if (previous.isEmpty() || previous.size() != incoming.size()) return Map.of();
+        var byHome = new HashMap<UUID, Race>();
+        for (var race : previous) {
+            var matchup = race.getPlayoffMatchup() == null ? null : race.getPlayoffMatchup().getId();
+            if (race.getHomeTeam() == null || race.getMatchday() == null || !race.getMatchday().getId().equals(matchday.getId())
+                    || !Objects.equals(matchup, metadata.playoffMatchupId()) || byHome.putIfAbsent(race.getHomeTeam().getId(), race) != null) return Map.of();
+        }
+        var reused = new HashMap<Integer, Race>();
+        for (var leg : incoming.entrySet()) {
+            var home = leg.getValue().isEmpty() ? null : findTeamFlexible(leg.getValue().getFirst().teamShortName(), season.getTeams());
+            var race = home == null ? null : byHome.remove(home.getId());
+            if (race == null) return Map.of();
+            reused.put(leg.getKey(), race);
+        }
+        return reused;
+    }
+
     private static ImportRejectedException ambiguousCategoryOverwrite() {
         return new ImportRejectedException(List.of("The category pool selection overwrite is ambiguous. For protected selections, private picks, penalty corrections and incident cases, match each leg to a distinct home team or edit its results individually."));
     }
@@ -390,6 +419,37 @@ public class CsvImportService {
 		if (!errors.isEmpty()) {
 			throw new ImportRejectedException(errors);
 		}
+	}
+
+	/** Rejects scorecards that are no pairing of two season teams or whose rows the result editor would refuse. */
+	private void rejectInvalidScorecards(List<ImportPreview> previews, List<Team> seasonTeams) {
+		var errors = new ArrayList<String>();
+		for (int i = 0; i < previews.size(); i++) {
+			var prefix = previews.size() > 1 ? "Race " + (i + 1) + ": " : "";
+			var rows = previews.get(i).getRows();
+			var names = List.copyOf(blockOrder(rows, seasonTeams).values());
+			if (names.size() != 2) {
+				errors.add(prefix + "A scorecard needs exactly two teams, found " + names.size() + ": " + String.join(", ", names));
+			}
+			names.stream().filter(name -> findTeamFlexible(name, seasonTeams) == null)
+					.forEach(name -> errors.add(prefix + "Team not found: " + name));
+			var psnIds = new HashSet<String>();
+			var positions = new HashSet<Integer>();
+			for (var row : rows) {
+				if (!psnIds.add(row.psnId().toLowerCase(Locale.ROOT))) {
+					errors.add(prefix + "Driver appears twice: " + row.psnId());
+				}
+				if (row.position() < 1 || row.position() > 12 || row.qualiPosition() < 1 || row.qualiPosition() > 12) {
+					errors.add(prefix + "Positions must be between 1 and 12: " + row.psnId());
+				} else if (!positions.add(row.position())) {
+					errors.add(prefix + "Finishing position " + row.position() + " appears twice");
+				}
+			}
+			if (rows.stream().filter(ImportRow::fastestLap).count() > 1) {
+				errors.add(prefix + "More than one driver has the fastest lap");
+			}
+		}
+		rejectIfAny(errors);
 	}
 
 	/** Rejects metadata that points outside the season or at a playoff matchup the scorecards do not belong to. */
@@ -485,21 +545,19 @@ public class CsvImportService {
 		return null;
 	}
 
-	private void ensureSeasonDriver(Season season, Driver driver, String teamShortName) {
-		var team = findTeamFlexible(teamShortName, season.getTeams());
-		if (team == null) {
-			return;
-		}
-
+	/**
+	 * Rosters a driver on first appearance and never moves an existing roster entry.
+	 *
+	 * @return whether the appearance is a guest start for an organisation other than the rostered one
+	 */
+	private boolean registerSeasonDriver(Season season, Driver driver, Team team) {
 		var existing = seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId());
 		if (existing.isEmpty()) {
 			seasonDriverRepository.save(new SeasonDriver(season, driver, team));
-			log.debug("Created SeasonDriver: {} -> {} ({})", sanitize(driver.getPsnId()), sanitize(teamShortName), sanitize(season.getName()));
-		} else if (!existing.get().getTeam().getId().equals(team.getId())) {
-			existing.get().setTeam(team);
-			seasonDriverRepository.save(existing.get());
-			log.debug("Updated SeasonDriver: {} -> {} ({})", sanitize(driver.getPsnId()), sanitize(teamShortName), sanitize(season.getName()));
+			log.debug("Created SeasonDriver: {} -> {} ({})", sanitize(driver.getPsnId()), sanitize(team.getShortName()), sanitize(season.getName()));
+			return false;
 		}
+		return !existing.get().getTeam().getParentOrSelf().getId().equals(team.getParentOrSelf().getId());
 	}
 
 	/**
@@ -574,10 +632,9 @@ public class CsvImportService {
 		return Map.of(blocks.isEmpty() ? "UNKNOWN" : blocks.firstEntry().getKey(), rows);
 	}
 
-	/** The pairing's two teams in block order, or only the first team when the scorecard is no pairing. */
+	/** The pairing's two teams in block order. */
 	private List<String> pairingTeams(List<ImportRow> rows, List<Team> seasonTeams) {
-		var names = List.copyOf(blockOrder(rows, seasonTeams).values());
-		return names.size() == 2 ? names : names.subList(0, 1);
+		return List.copyOf(blockOrder(rows, seasonTeams).values());
 	}
 
 	/**
@@ -629,12 +686,6 @@ public class CsvImportService {
 			preview.addError("Row " + lineNumber + ": Invalid value for " + fieldName + ": " + value);
 			return null;
 		}
-	}
-
-	private boolean parseBooleanSafe(String value) {
-		return "true".equalsIgnoreCase(value) || "1".equals(value)
-				|| "yes".equalsIgnoreCase(value) || "ja".equalsIgnoreCase(value)
-				|| "x".equalsIgnoreCase(value) || "✓".equals(value);
 	}
 
 	public boolean checkDuplicate(ImportPreview preview) {

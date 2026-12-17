@@ -266,6 +266,23 @@ class ScorecardParserTest {
 		}
 	}
 
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"1", "x", "X", "yes", "ja", "✓", " true "})
+	void givenCsvStyleMarker_whenParse_thenFastestLapIsSetLikeTheCsvImport(String marker) {
+		// given
+		mockDriverMatchingNone();
+		var sheetData = new ArrayList<List<Object>>();
+		sheetData.add(headerRow("TCR"));
+		sheetData.add(driverRow("driver1", 1, 1, marker));
+		sheetData.add(overallRow());
+
+		// when
+		var preview = parser.parse(sheetData, metadata);
+
+		// then
+		assertTrue(preview.getRows().getFirst().fastestLap(), "Sheets accepts the CSV marker " + marker);
+	}
+
 	@Nested
 	class ErrorHandlingTest {
 

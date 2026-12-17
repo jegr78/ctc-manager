@@ -142,7 +142,7 @@ public class ScorecardParser {
 			return;
 		}
 
-		boolean fastestLap = parseFastestLap(row.get(3));
+		boolean fastestLap = FastestLapMarker.isSet(row.get(3));
 
 		var matchResult = driverMatchingService.findDriver(psnId);
 		preview.addRow(new ImportRow(teamShortName, psnId, position, qualiPosition, fastestLap, matchResult));
@@ -168,13 +168,6 @@ public class ScorecardParser {
 	 * Parses the fastest-lap cell. Google Sheets checkboxes arrive as Boolean;
 	 * other sources may send String representations.
 	 */
-	private boolean parseFastestLap(Object cell) {
-		if (cell instanceof Boolean b) {
-			return b;
-		}
-		var str = cellToString(cell);
-		return "true".equalsIgnoreCase(str.trim());
-	}
 
 	private String cellToString(Object cell) {
 		if (cell == null) {
