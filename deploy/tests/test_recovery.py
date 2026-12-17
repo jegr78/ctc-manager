@@ -773,6 +773,12 @@ class IntegrationResumeTest(unittest.TestCase):
         self.runtime.compose.assert_not_called()
         self.assertTrue(self.runtime.config['outboundPaused'])
 
+    def test_resume_without_a_pause_says_there_is_nothing_to_resume(self):
+        self.runtime.config['outboundPaused'] = False
+        with self.assertRaisesRegex(ValueError, 'not paused'):
+            recovery.resume_integrations(self.runtime, self.identity)
+        self.runtime.compose.assert_not_called()
+
     def test_explicit_confirmation_recreates_only_the_verified_app(self):
         result = recovery.resume_integrations(self.runtime, self.identity)
         self.assertEqual('integrations-resumed', result['status'])

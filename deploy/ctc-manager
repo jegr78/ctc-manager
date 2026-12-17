@@ -12,6 +12,8 @@ operation=$3
 shift 3
 case "$operation" in
   doctor|status|up|stop|publish-site) [ "$#" -eq 0 ] || fail 'unexpected operation arguments' ;;
+  backup-pins) [ "$#" -eq 0 ] || fail 'unexpected operation arguments' ;;
+  backup-pin|backup-unpin) [ "$#" -eq 1 ] || fail 'usage: backup-pin|backup-unpin UNIT' ;;
   deploy|backup|maintenance|restore|resume-integrations) ;;
   *) fail 'unknown operation' ;;
 esac
@@ -27,6 +29,13 @@ case "$operation" in
     python3 "$DEPLOY_ROOT/lib/maintenance.py" --directory "$installation" doctor
     ;;
   status) compose ps --format json ;;
+  backup-pins) python3 "$DEPLOY_ROOT/lib/maintenance.py" --directory "$installation" pins ;;
+  backup-pin|backup-unpin)
+    # Retention runs under the same lock, so a pin never races a prune.
+    acquire_lock "${CTC_SHORT_LOCK_WAIT_SECONDS:-90}"
+    trap release_lock EXIT
+    python3 "$DEPLOY_ROOT/lib/maintenance.py" --directory "$installation" "${operation#backup-}" "$1"
+    ;;
   publish-site)
     acquire_lock "${CTC_SHORT_LOCK_WAIT_SECONDS:-90}"
     trap release_lock EXIT

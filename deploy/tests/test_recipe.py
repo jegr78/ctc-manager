@@ -118,6 +118,20 @@ else:
         self.assertEqual(['deploy', '1.60.0', '--allow-database-upgrade'], seen['argv'][-3:])
         self.assertFalse((self.install / '.ctc-manager.lock').exists())
 
+    def test_backup_pin_runs_maintenance_under_the_lock(self):
+        record = self.base / 'pin.json'
+        self.wrap_python('if sys.argv[1].endswith("/lib/maintenance.py"):\n'
+                         ' json.dump({"argv": sys.argv[2:], "lock": os.path.isdir(sys.argv[3] + "/.ctc-manager.lock")}, open(' + repr(str(record)) + ', "w"))\n'
+                         ' sys.exit(0)\n')
+        result = self.run_cli(['backup-pin', 'recovery-before-import'])
+        self.assertEqual(0, result.returncode, result.stderr)
+        seen = json.loads(record.read_text())
+        self.assertTrue(seen['lock'], 'a pin must not race a prune')
+        self.assertEqual(['pin', 'recovery-before-import'], seen['argv'][-2:])
+        for arguments in [['backup-pin'], ['backup-unpin', 'a', 'b'], ['backup-pins', 'extra']]:
+            with self.subTest(arguments=arguments):
+                self.assertNotEqual(0, self.run_cli(arguments).returncode)
+
     def test_maintenance_is_an_alias_of_backup(self):
         record = self.base / 'rollout.json'
         self.wrap_python('if sys.argv[1].endswith("/lib/rollout.py"):\n'
