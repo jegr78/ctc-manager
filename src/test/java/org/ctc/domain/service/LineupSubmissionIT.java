@@ -139,6 +139,31 @@ class LineupSubmissionIT {
     }
 
     @Test
+    void givenOneRequestDeliveredTwiceAtOnce_whenSubmitting_thenBothReturnTheSameRevision() throws Exception {
+        // given
+        open(firstRace);
+        var request = UUID.randomUUID();
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> delivery = () -> {
+                start.await();
+                return submit(firstRace, first, 0, request, sixDrivers(), false).revisionNumber();
+            };
+            var one = pool.submit(delivery);
+            var two = pool.submit(delivery);
+            // when
+            start.countDown();
+            // then
+            assertThat(List.of(one.get(30, java.util.concurrent.TimeUnit.SECONDS), two.get(30, java.util.concurrent.TimeUnit.SECONDS)))
+                    .as("the second delivery replays the first instead of failing").containsExactly(1, 1);
+            assertThat(revisions.findAll().stream().filter(row -> row.getRequestId().equals(request))).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void givenOpenLeg_whenSubmittingAndReplaying_thenStoreOneRevision() {
         // given
         open(firstRace);
