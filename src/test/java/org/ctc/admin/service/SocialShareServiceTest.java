@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.ctc.admin.service.PowerRankingOrder.RankedSeasonTeam;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
@@ -15,8 +16,8 @@ import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceScoring;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
-import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.sitegen.SiteProfileLinks;
@@ -30,9 +31,9 @@ class SocialShareServiceTest {
 	private final SiteProperties properties = new SiteProperties();
 	private final StatsSeasonService seasons = mock(StatsSeasonService.class);
 	private final StandingsService standings = mock(StandingsService.class);
-	private final TeamRepository teams = mock(TeamRepository.class);
+	private final PowerRankingOrder powerRankingOrder = mock(PowerRankingOrder.class);
 	private final SocialShareService service = new SocialShareService(new SocialCaptionService(),
-			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons, standings, teams);
+			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons, standings, powerRankingOrder);
 
 	private Season season;
 	private Matchday matchday;
@@ -176,19 +177,29 @@ class SocialShareServiceTest {
 	}
 
 	@Test
-	void givenSubmittedOrder_whenSharingRankings_thenTextsFollowItAndSkipUnknownTeams() {
+	void givenSubmittedOrder_whenSharingRankings_thenTextsKeepTheRanksTheGraphicShows() {
 		// given
 		var alpha = team("Test Alpha", "T-ALF");
 		var bravo = team("Test Bravo", "T-BRV");
-		var unknown = UUID.randomUUID();
-		var order = List.of(bravo.getId(), unknown, alpha.getId());
-		when(teams.findAllById(order)).thenReturn(List.of(alpha, bravo));
+		var order = List.of(bravo.getId(), UUID.randomUUID(), alpha.getId());
+		when(powerRankingOrder.resolve(2027, 1, order)).thenReturn(List.of(
+				new RankedSeasonTeam(1, new SeasonTeam(season, bravo)), new RankedSeasonTeam(3, new SeasonTeam(season, alpha))));
 
 		// when
-		var view = service.powerRankings(2027, "Week 3", order);
+		var view = service.powerRankings(2027, 1, "Week 3", order);
 
 		// then
-		assertThat(view.captions().shortText()).startsWith("Power Rankings 2027 · Week 3: 1. T-BRV, 2. T-ALF\n");
+		assertThat(view.captions().shortText()).as("a team left out keeps its gap, like the graphic")
+				.startsWith("Power Rankings 2027 · Week 3: 1. T-BRV, 3. T-ALF\n");
+	}
+
+	@Test
+	void givenNoTeamOfTheSeasonGroup_whenSharingRankings_thenNothingToShare() {
+		// given
+		when(powerRankingOrder.resolve(2027, 1, List.of())).thenReturn(List.of());
+
+		// when / then
+		assertThat(service.powerRankings(2027, 1, "", List.of()).available()).isFalse();
 	}
 
 	private Match scored(Match match, int home, int away) {

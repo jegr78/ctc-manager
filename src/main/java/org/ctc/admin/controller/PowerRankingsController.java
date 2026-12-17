@@ -72,7 +72,7 @@ public class PowerRankingsController {
                          @RequestParam(defaultValue = "") String subtitle,
                          @RequestParam("teamIds") List<UUID> teamIds,
                          Model model) {
-        model.addAttribute("socialRankings", socialShares.powerRankings(year, subtitle, teamIds));
+        model.addAttribute("socialRankings", socialShares.powerRankings(year, number, subtitle, teamIds));
         model.addAttribute("year", year);
         model.addAttribute("number", number);
         model.addAttribute("subtitle", subtitle);

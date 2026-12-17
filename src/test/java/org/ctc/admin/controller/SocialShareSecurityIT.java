@@ -29,7 +29,9 @@ class SocialShareSecurityIT {
     @ParameterizedTest
     @ValueSource(strings = {"/admin/matchdays/{id}/social/pairings.png?format=portrait",
             "/admin/matchdays/{id}/social/results.png?format=portrait",
-            "/admin/matchdays/{id}/matches/{id}/social/match-results.png?format=portrait"})
+            "/admin/matchdays/{id}/matches/{id}/social/match-results.png?format=portrait",
+            "/admin/standings/{id}/social/standings.png?format=portrait",
+            "/admin/tools/power-rankings/social/preview.png?year=2026&number=1&teamIds={id}&format=portrait"})
     void givenAnonymousUser_whenRequestingPreview_thenRequireAuthentication(String route) throws Exception {
         // when / then
         mvc.perform(get(path(route))).andExpect(status().isUnauthorized());
@@ -38,7 +40,10 @@ class SocialShareSecurityIT {
     @ParameterizedTest
     @ValueSource(strings = {"/admin/matchdays/{id}/download-pairings?format=portrait",
             "/admin/matchdays/{id}/download-results?format=portrait",
-            "/admin/matchdays/{id}/matches/{id}/download-match-results?format=portrait"})
+            "/admin/matchdays/{id}/matches/{id}/download-match-results?format=portrait",
+            "/admin/standings/{id}/download-social?format=portrait",
+            "/admin/tools/power-rankings/social?year=2026&number=1&teamIds={id}",
+            "/admin/tools/power-rankings/social/download?year=2026&number=1&teamIds={id}&format=portrait"})
     @WithMockUser("test-manager")
     void givenAuthenticatedDownloadWithoutCsrf_whenPosting_thenRejectIt(String route) throws Exception {
         // when / then

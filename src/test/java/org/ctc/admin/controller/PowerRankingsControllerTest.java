@@ -1,7 +1,10 @@
 package org.ctc.admin.controller;
 
+import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipInputStream;
 import org.ctc.TestHelper;
 import org.ctc.admin.dto.RankedTeamData;
 import org.ctc.admin.service.PowerRankingsGraphicService;
@@ -21,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.*;
@@ -138,8 +142,8 @@ class PowerRankingsControllerTest {
 						.param("teamIds", teamB.getId().toString(), teamA.getId().toString()))
 				.andExpect(status().isOk())
 				.andExpect(view().name("admin/power-rankings-social"))
-				.andExpect(content().string(org.hamcrest.Matchers.containsString("Power Rankings 2026 · Week 3: 1. PR-BET, 2. PR-ALF")))
-				.andExpect(content().string(org.hamcrest.Matchers.containsString(
+				.andExpect(content().string(containsString("Power Rankings 2026 · Week 3: 1. PR-BET, 2. PR-ALF")))
+				.andExpect(content().string(containsString(
 						"teamIds=" + teamB.getId() + "&amp;teamIds=" + teamA.getId() + "&amp;format=portrait")));
 	}
 
@@ -158,8 +162,8 @@ class PowerRankingsControllerTest {
 				.andReturn().getResponse().getContentAsByteArray();
 
 		// then
-		var names = new java.util.ArrayList<String>();
-		try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response))) {
+		var names = new ArrayList<String>();
+		try (var zip = new ZipInputStream(new ByteArrayInputStream(response))) {
 			for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) names.add(entry.getName());
 		}
 		assertThat(names).containsExactly("power-rankings-2026-7-4x5-1.png", "power-rankings-2026-7-4x5-2.png");

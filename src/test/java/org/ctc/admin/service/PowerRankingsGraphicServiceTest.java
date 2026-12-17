@@ -33,7 +33,8 @@ class PowerRankingsGraphicServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new PowerRankingsGraphicService(null, seasonRepository, seasonTeamRepository, tempDir.toString());
+		service = new PowerRankingsGraphicService(null, seasonRepository, seasonTeamRepository,
+				new PowerRankingOrder(seasonRepository, seasonTeamRepository), tempDir.toString());
 	}
 
 

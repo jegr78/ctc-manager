@@ -211,15 +211,15 @@ class SocialCaptionServiceTest {
 	void givenRankingWithSubtitle_whenSharing_thenTitleAndSubtitleLeadAndNoLinkIsAdded() {
 		// when
 		var texts = captions.powerRankings("Power Rankings 2027", "After Matchday 2 ",
-				List.of(new Ranked("Test Alpha", "T-ALF"), new Ranked("Test Bravo", "T-BRV")));
+				List.of(new Ranked(1, "Test Alpha", "T-ALF"), new Ranked(3, "Test Bravo", "T-BRV")));
 
 		// then
-		assertThat(texts.shortText()).isEqualTo("Power Rankings 2027 · After Matchday 2: 1. T-ALF, 2. T-BRV\n#CTC #GT7 #SimRacing");
+		assertThat(texts.shortText()).isEqualTo("Power Rankings 2027 · After Matchday 2: 1. T-ALF, 3. T-BRV\n#CTC #GT7 #SimRacing");
 		assertThat(texts.longText()).isEqualTo("""
 				Power Rankings 2027 · After Matchday 2
 
 				1. Test Alpha
-				2. Test Bravo
+				3. Test Bravo
 
 				#CTC #GT7 #GranTurismo7 #SimRacing #Esports""");
 		assertThat(texts.instagramText()).isEqualTo(texts.longText());

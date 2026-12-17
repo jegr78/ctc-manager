@@ -31,14 +31,17 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 
 	private final SeasonRepository seasonRepository;
 	private final SeasonTeamRepository seasonTeamRepository;
+	private final PowerRankingOrder powerRankingOrder;
 
 	public PowerRankingsGraphicService(TemplateEngine templateEngine,
 	                                   SeasonRepository seasonRepository,
 	                                   SeasonTeamRepository seasonTeamRepository,
+	                                   PowerRankingOrder powerRankingOrder,
 	                                   @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
 		this.seasonRepository = seasonRepository;
 		this.seasonTeamRepository = seasonTeamRepository;
+		this.powerRankingOrder = powerRankingOrder;
 	}
 
 	public List<RankedTeamData> loadTeamsForSeasonGroup(int year, int number) {
@@ -127,41 +130,14 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	}
 
 	private List<PowerRankingEntry> entries(int year, int number, List<UUID> teamIds) {
-		List<Season> seasons = seasonRepository.findByYearAndNumber(year, number);
-		if (seasons.isEmpty()) {
-			throw new IllegalStateException("No seasons found for year=" + year + " number=" + number);
-		}
-
-		Map<UUID, SeasonTeam> seasonTeamMap = new HashMap<>();
-		for (Season season : seasons) {
-			for (SeasonTeam st : seasonTeamRepository.findBySeasonId(season.getId())) {
-				if (!st.isReplaced()) {
-					seasonTeamMap.putIfAbsent(st.getTeam().getId(), st);
-				}
-			}
-		}
-
-		List<PowerRankingEntry> entries = new ArrayList<>();
-		for (int i = 0; i < teamIds.size(); i++) {
-			UUID teamId = teamIds.get(i);
-			SeasonTeam st = seasonTeamMap.get(teamId);
-			if (st == null) {
-				continue;
-			}
-
-			Team team = st.getTeam();
-			entries.add(new PowerRankingEntry(
-					i + 1,
-					team.getName(),
-					team.getShortName(),
-					encodeLogoBase64(st),
-					st.getEffectivePrimaryColor(),
-					st.getEffectiveSecondaryColor(),
-					st.getEffectiveAccentColor()
-			));
-		}
-
-		return entries;
+		return powerRankingOrder.resolve(year, number, teamIds).stream()
+				.map(ranked -> {
+					SeasonTeam st = ranked.seasonTeam();
+					Team team = st.getTeam();
+					return new PowerRankingEntry(ranked.rank(), team.getName(), team.getShortName(), encodeLogoBase64(st),
+							st.getEffectivePrimaryColor(), st.getEffectiveSecondaryColor(), st.getEffectiveAccentColor());
+				})
+				.toList();
 	}
 
 	private String encodeLogoBase64(SeasonTeam seasonTeam) {

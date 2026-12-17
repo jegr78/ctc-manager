@@ -5,12 +5,9 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.service.SocialCaptionService.Outcome;
 import org.ctc.admin.service.SocialCaptionService.Pairing;
@@ -20,12 +17,10 @@ import org.ctc.admin.service.SocialCaptionService.SocialCaptions;
 import org.ctc.admin.service.SocialCaptionService.Standing;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
-import org.ctc.domain.model.Race;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
-import org.ctc.domain.model.Team;
-import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.domain.stats.StatsPeriod.StatsSeason;
@@ -46,7 +41,7 @@ public class SocialShareService {
     private final SiteProfileLinks links;
     private final StatsSeasonService seasons;
     private final StandingsService standings;
-    private final TeamRepository teams;
+    private final PowerRankingOrder powerRankingOrder;
 
     /** A share kit; without anything to show it is unavailable and has no texts. */
     public record SocialShareView(boolean available, SocialCaptions captions) {
@@ -99,10 +94,10 @@ public class SocialShareService {
     }
 
     /** The rankings in the submitted order; the website has no rankings page, so the texts carry no link. */
-    public SocialShareView powerRankings(int year, String subtitle, List<UUID> teamIds) {
-        Map<UUID, Team> byId = teams.findAllById(teamIds).stream().collect(Collectors.toMap(Team::getId, Function.identity()));
-        var ranking = teamIds.stream().map(byId::get).filter(Objects::nonNull)
-                .map(team -> new Ranked(team.getName(), team.getShortName()))
+    public SocialShareView powerRankings(int year, int number, String subtitle, List<UUID> teamIds) {
+        var ranking = powerRankingOrder.resolve(year, number, teamIds).stream()
+                .map(ranked -> new Ranked(ranked.rank(), ranked.seasonTeam().getTeam().getName(),
+                        ranked.seasonTeam().getTeam().getShortName()))
                 .toList();
         if (ranking.isEmpty()) return SocialShareView.NONE;
         return new SocialShareView(true, captions.powerRankings("Power Rankings " + year, subtitle, ranking));

@@ -13,11 +13,10 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.repository.SeasonPhaseRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Renders the share kit graphics. Only a landscape download goes through {@link BroadcastGraphicService},
- * which keeps it for racecast; previews and portraits are never kept.
+ * Renders the share kit graphics. Only a landscape download of a kind racecast lists goes through
+ * {@link BroadcastGraphicService}, which keeps it; previews and portraits are never kept.
  */
 @Service
 @RequiredArgsConstructor
@@ -69,7 +68,6 @@ public class SocialGraphicService {
         return format == SocialFormat.PORTRAIT ? matchResults.generateMatchResultsPortrait(match) : matchResults.generateMatchResults(match);
     }
 
-    @Transactional(readOnly = true)
     public SocialFiles standings(UUID phaseId, SocialFormat format, boolean preview) throws IOException {
         var phase = phases.findById(phaseId).orElseThrow(() -> new EntityNotFoundException("SeasonPhase", phaseId));
         var season = phase.getSeason();

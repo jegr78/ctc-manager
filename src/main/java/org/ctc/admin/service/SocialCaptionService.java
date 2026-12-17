@@ -42,7 +42,7 @@ public class SocialCaptionService {
     }
 
     /** One ranked team: full and short name. */
-    public record Ranked(String name, String shortName) {
+    public record Ranked(int rank, String name, String shortName) {
     }
 
     /** Texts for X and Bluesky, for Facebook and YouTube Community, and for Instagram. */
@@ -97,9 +97,9 @@ public class SocialCaptionService {
         String head = subtitle == null || subtitle.isBlank() ? title : title + " · " + subtitle.strip();
         var shortRows = new ArrayList<String>();
         var lines = new ArrayList<String>();
-        for (int i = 0; i < ranking.size(); i++) {
-            shortRows.add((i + 1) + ". " + ranking.get(i).shortName());
-            lines.add((i + 1) + ". " + ranking.get(i).name());
+        for (Ranked team : ranking) {
+            shortRows.add(team.rank() + ". " + team.shortName());
+            lines.add(team.rank() + ". " + team.name());
         }
         String longText = longText(head, lines, null);
         return new SocialCaptions(fitted(head + ": ", shortRows, null), longText, longText);
