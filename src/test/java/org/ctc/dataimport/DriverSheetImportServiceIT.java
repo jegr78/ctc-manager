@@ -10,6 +10,7 @@ import org.ctc.dataimport.DriverSheetImportService.ExecuteResult;
 import org.ctc.dataimport.DriverSheetImportService.TabPreview;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.PhaseTeamRepository;
@@ -207,6 +208,29 @@ class DriverSheetImportServiceIT {
         // then — PhaseTeam count is BYTE-FOR-BYTE unchanged (D-07 + D-16 invariant)
         int phaseTeamCountAfter = phaseTeamRepository.findByPhaseId(regular2023.getId()).size();
         assertThat(phaseTeamCountAfter).isEqualTo(phaseTeamCountBefore);
+    }
+
+    @Test
+    void givenConflictInSuggestedSeason_whenExecutedForAnotherSeason_thenOnlyTheChosenSeasonChanges() throws IOException {
+        // given
+        var suggested = findSeason(2026, 4);
+        var chosen = findSeason(2023, 1);
+        var otherTeam = suggested.getTeams().stream().filter(team -> !"ADR".equals(team.getShortName()))
+                .findFirst().orElseThrow();
+        var driver = driverRepository.save(new org.ctc.domain.model.Driver("Test_Sheet_Season_Choice", "Test Sheet"));
+        var roster = seasonDriverRepository.save(new SeasonDriver(suggested, driver, otherTeam));
+        setupSheetsStub(Map.of("2026_S4", oneDataRow(driver.getPsnId(), "Test Sheet", "ADR")));
+        assertThat(driverSheetImportService.preview(SHEET_URL).tabPreviews().getFirst().conflicts()).hasSize(1);
+
+        // when
+        driverSheetImportService.execute(SHEET_URL, Map.of("seasonId_2026_S4", chosen.getId().toString()));
+
+        // then
+        assertThat(seasonDriverRepository.findById(roster.getId()).orElseThrow().getTeam().getId())
+                .as("the suggested season keeps its roster").isEqualTo(otherTeam.getId());
+        assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(chosen.getId(), driver.getId()))
+                .as("the chosen season receives the sheet's team").get()
+                .satisfies(sd -> assertThat(sd.getTeam().getShortName()).isEqualTo("ADR"));
     }
 
     // 5. Execute against team without PhaseTeam — SeasonDriver written, PhaseTeam still untouched

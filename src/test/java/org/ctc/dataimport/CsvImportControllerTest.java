@@ -86,6 +86,24 @@ class CsvImportControllerTest {
 	}
 
 	@Test
+	void givenConflictingDecisionsForOnePsn_whenExecute_thenRejectWithoutImporting() throws Exception {
+		// given
+		var file = new MockMultipartFile("file", "card.csv", "text/csv",
+				"Team,PSN ID,Position,Quali,FL\nTest_A,Test_conflict_psn,1,1,false\nTest_B,Test_other_psn,2,2,false\n".getBytes());
+
+		// when / then
+		mockMvc.perform(multipart("/admin/import/execute")
+						.file(file)
+						.param("seasonId", UUID.randomUUID().toString())
+						.param("source", "csv")
+						.param("confirm_Test_conflict_psn", "new")
+						.param("confirm_Test_conflict_psn", UUID.randomUUID().toString()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", org.hamcrest.Matchers.containsString(
+						"Choose one assignment for Test_conflict_psn in every race")));
+	}
+
+	@Test
 	void givenInvalidCsvFile_whenExecute_thenRedirectsWithError() throws Exception {
 		// given
 		var file = new MockMultipartFile("file", "bad.csv", "text/csv", "invalid,data".getBytes());
