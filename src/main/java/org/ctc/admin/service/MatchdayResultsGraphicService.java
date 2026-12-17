@@ -16,6 +16,7 @@ public class MatchdayResultsGraphicService extends AbstractMatchdayGraphicServic
 
 	private static final String DEFAULT_TEMPLATE = "admin/matchday-results-render";
 	private static final String CUSTOM_TEMPLATE_FILE = "matchday-results-template.html";
+	private static final String PORTRAIT_TEMPLATE = "admin/matchday-results-portrait-render";
 
 	public MatchdayResultsGraphicService(TemplateEngine templateEngine,
 	                                     StandingsService standingsService,
@@ -32,6 +33,13 @@ public class MatchdayResultsGraphicService extends AbstractMatchdayGraphicServic
 
 		String html = renderTemplate(ctx);
 		return renderToBytes(html);
+	}
+
+	/** The results as a 1080×1350 social media portrait. */
+	public byte[] generateResultsPortrait(Matchday matchday) throws IOException {
+		var ctx = new Context();
+		ctx.setVariable("data", prepareBaseContext(matchday));
+		return renderPortrait(PORTRAIT_TEMPLATE, ctx);
 	}
 
 	@Override

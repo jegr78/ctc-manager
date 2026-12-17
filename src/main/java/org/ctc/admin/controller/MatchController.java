@@ -7,6 +7,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.MatchForm;
+import org.ctc.admin.service.SocialShareService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.exception.DiscordApiExceptionMapper;
@@ -46,6 +47,7 @@ public class MatchController {
 	private final TeamCardService teamCardService;
 	private final SeasonTeamRepository seasonTeamRepository;
 	private final RacecastEventService racecastEvents;
+	private final SocialShareService socialShares;
 
 	@GetMapping("/new")
 	public String create(@RequestParam UUID matchdayId, Model model) {
@@ -95,6 +97,7 @@ public class MatchController {
 	@GetMapping("/{id}")
 	public String detail(@PathVariable UUID id, Model model) {
 		model.addAllAttributes(matchService.buildMatchDetailModel(id));
+		model.addAttribute("socialMatchResult", socialShares.matchResult(matchService.getMatch(id)));
 		racecastEvents.referenceForMatch(id).ifPresent(reference -> model.addAttribute("racecastReference", reference));
 		return "admin/match-detail";
 	}

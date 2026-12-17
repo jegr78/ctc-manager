@@ -21,7 +21,7 @@
         </div>
     </div>
 
-    <nav class="entity-section-nav" aria-label="Match detail sections"><a href="#match-races">Races</a><a href="#match-schedule">Schedule &amp; roles</a><a href="#match-discord">Discord</a></nav>
+    <nav class="entity-section-nav" aria-label="Match detail sections"><a href="#match-races">Races</a><a href="#match-schedule">Schedule &amp; roles</a><a th:if="${socialMatchResult.available}" href="#match-social">Social media</a><a href="#match-discord">Discord</a></nav>
     <!-- Races -->
     <div class="card" id="match-races">
         <h2 th:text="'Races (' + ${match.races.size()} + ')'"></h2>
@@ -63,6 +63,14 @@
                      th:text="${match.discordTeaser ?: '-'}"></pre>
             </span>
         </div>
+    </div>
+
+    <div th:if="${socialMatchResult.available}" class="card" id="match-social">
+        <h2>Social media</h2>
+        <div th:replace="~{admin/fragments/social-share :: kit('match-results', 'Match result', ${socialMatchResult},
+             @{/admin/matchdays/{md}/matches/{id}/social/match-results.png(md=${match.matchday.id}, id=${match.id}, format='landscape')},
+             @{/admin/matchdays/{md}/matches/{id}/social/match-results.png(md=${match.matchday.id}, id=${match.id}, format='portrait')},
+             @{/admin/matchdays/{md}/matches/{id}/download-match-results(md=${match.matchday.id}, id=${match.id})})}"></div>
     </div>
 
     <!-- Discord Actions -->
@@ -315,6 +323,7 @@
         </div>
     </details>
     <script defer th:src="@{/admin/js/archive-dialog.js}"></script>
+    <script defer th:src="@{/admin/js/social-share.js}"></script>
 </section>
 </body>
 </html>

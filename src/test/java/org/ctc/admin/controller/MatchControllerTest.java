@@ -258,4 +258,28 @@ class MatchControllerTest {
 		var reloaded = matchRepository.findById(matchId).orElseThrow();
 		assertNull(reloaded.getWalkoverTeam());
 	}
+
+	@Test
+	void givenPlayedMatch_whenDetailShown_thenTheMatchResultKitAppears() throws Exception {
+		// given
+		var match = fixture.match();
+		match.setHomeScore(52);
+		match.setAwayScore(38);
+
+		// when / then
+		mockMvc.perform(get("/admin/matches/" + match.getId()))
+				.andExpect(status().isOk())
+				.andExpect(content().string(org.hamcrest.Matchers.containsString("Social media: Match result")))
+				.andExpect(content().string(org.hamcrest.Matchers.containsString(
+						"/admin/matchdays/" + fixture.matchday().getId() + "/matches/" + match.getId() + "/download-match-results")))
+				.andExpect(content().string(org.hamcrest.Matchers.containsString("Test_Match_HOM beat Test_Match_AWY 52:38 in")));
+	}
+
+	@Test
+	void givenUnplayedMatch_whenDetailShown_thenNoMatchResultKit() throws Exception {
+		// when / then
+		mockMvc.perform(get("/admin/matches/" + fixture.match().getId()))
+				.andExpect(status().isOk())
+				.andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Social media: Match result"))));
+	}
 }
