@@ -50,6 +50,31 @@ class PickDraftSessionStoreTest {
     }
 
     @Test
+    void givenRepeatedCommandsOfOneUser_whenCreating_thenReplaceTheOlderDialogAndLeaveRoomForOthers() {
+        // given
+        var older = store.create(event("100", "200", "300", "picks", PickGatewayInteraction.Kind.COMMAND));
+        var token = older.action("view", PickGatewayInteraction.Kind.BUTTON);
+        // when
+        store.create(event("100", "200", "300", "picks", PickGatewayInteraction.Kind.COMMAND));
+        store.create(event("100", "200", "300", "picks", PickGatewayInteraction.Kind.COMMAND));
+        // then
+        assertThat(store.create(event("100", "200", "301", "picks", PickGatewayInteraction.Kind.COMMAND)))
+                .as("another member still gets a dialog").isNotNull();
+        assertThatThrownBy(() -> store.withAction(event("100", "200", "300", token, PickGatewayInteraction.Kind.BUTTON), (s, a) -> true))
+                .hasMessageContaining("expired");
+    }
+
+    @Test
+    void givenUserWithThreeOpenDialogs_whenOpeningAFourthChannel_thenRefuse() {
+        // given
+        var roomy = new PickDraftSessionStore(clock, epoch::get, 10);
+        for (var channel : new String[] {"201", "202", "203"}) roomy.create(event("100", channel, "300", "picks", PickGatewayInteraction.Kind.COMMAND));
+        // when / then
+        assertThatThrownBy(() -> roomy.create(event("100", "204", "300", "picks", PickGatewayInteraction.Kind.COMMAND)))
+                .hasMessageContaining("open dialogs");
+    }
+
+    @Test
     void givenBoundedStore_whenFull_thenRefuseNewDraftUntilExpiredEntriesAreRemoved() {
         // given
         store.create(event("100", "200", "300", "picks", PickGatewayInteraction.Kind.COMMAND));
