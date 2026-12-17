@@ -23,6 +23,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 
 	private static final String DEFAULT_TEMPLATE = "templates/admin/match-results-render.html";
 	private static final String CUSTOM_TEMPLATE_FILE = "match-results-template.html";
+	private static final String PORTRAIT_TEMPLATE = "admin/match-results-portrait-render";
 
 	private final ScoringService scoringService;
 
@@ -46,7 +47,23 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		}
 	}
 
+	/** The match result as a 1080×1350 social media portrait, always from the bundled portrait template. */
+	public byte[] generateMatchResultsPortrait(Match match) throws IOException {
+		String html = templateEngine.process(PORTRAIT_TEMPLATE, buildContext(match));
+		Path tempFile = Files.createTempFile("match-results-portrait-", ".png");
+		try {
+			renderPortraitScreenshot(html, tempFile);
+			return Files.readAllBytes(tempFile);
+		} finally {
+			Files.deleteIfExists(tempFile);
+		}
+	}
+
 	String buildHtml(Match match) throws IOException {
+		return renderTemplate(buildContext(match));
+	}
+
+	private Context buildContext(Match match) {
 		if (match.getHomeTeam() == null) {
 			throw new IllegalStateException("Match has no home team");
 		}
@@ -97,8 +114,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		ctx.setVariable("raceRows", raceRows);
 		ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
 		ctx.setVariable("fontBase64", encodeClasspathResource(FONT_CLASSPATH, "font/woff2"));
-
-		return renderTemplate(ctx);
+		return ctx;
 	}
 
 	List<RaceResultRow> buildRaceRows(Match match) {

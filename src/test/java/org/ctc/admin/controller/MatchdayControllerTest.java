@@ -470,4 +470,79 @@ class MatchdayControllerTest {
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(pairingsGraphicService);
     }
+
+    @Test
+    void givenPlayedPairing_whenDetailShown_thenTheResultsKitAppears() throws Exception {
+        // given
+        var fixture = testHelper.createFullSeasonFixture("MdSocRes");
+        var matchday = fixture.matchday();
+        var match = fixture.match();
+        match.setHomeScore(52);
+        match.setAwayScore(38);
+        matchday.getMatches().add(match);
+
+        // when
+        mockMvc.perform(get("/admin/matchdays/" + matchday.getId()))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Social media: Results")))
+                .andExpect(content().string(containsString("data-src=\"/admin/matchdays/" + matchday.getId() + "/social/results.png?format=portrait\"")))
+                .andExpect(content().string(containsString("MdSocRes MD1 results: MdSocRes_HOM 52:38 MdSocRes_AWY")));
+    }
+
+    @Test
+    void whenResultsPortraitPreviewed_thenItIsRenderedUncached() throws Exception {
+        // given
+        var matchday = testHelper.createFullSeasonFixture("MdSocResP").matchday();
+        when(resultsGraphicService.generateResultsPortrait(any())).thenReturn(new byte[] {6});
+
+        // when
+        mockMvc.perform(get("/admin/matchdays/" + matchday.getId() + "/social/results.png").param("format", "portrait"))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().bytes(new byte[] {6}));
+    }
+
+    @Test
+    void whenResultsDownloadedWithoutFormat_thenTheLandscapeGraphicKeepsItsName() throws Exception {
+        // given
+        var matchday = testHelper.createFullSeasonFixture("MdSocResL").matchday();
+        when(resultsGraphicService.generateResults(any())).thenReturn(new byte[] {7});
+
+        // when
+        mockMvc.perform(post("/admin/matchdays/" + matchday.getId() + "/download-results"))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"mdsocresl-md1-results.png\""));
+    }
+
+    @Test
+    void whenMatchResultPortraitDownloaded_thenItIsNamedForTheMatchAnd4x5() throws Exception {
+        // given
+        var fixture = testHelper.createFullSeasonFixture("MdSocMr");
+        when(matchResultsGraphicService.generateMatchResultsPortrait(any())).thenReturn(new byte[] {8});
+
+        // when
+        mockMvc.perform(post("/admin/matchdays/" + fixture.matchday().getId() + "/matches/" + fixture.match().getId()
+                        + "/download-match-results").param("format", "portrait"))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"mdsocmr-hom-vs-mdsocmr-awy-match-results-4x5.png\""));
+    }
+
+    @Test
+    void whenMatchResultPreviewed_thenItIsRenderedUncached() throws Exception {
+        // given
+        var fixture = testHelper.createFullSeasonFixture("MdSocMrP");
+        when(matchResultsGraphicService.generateMatchResults(any())).thenReturn(new byte[] {9});
+
+        // when
+        mockMvc.perform(get("/admin/matchdays/" + fixture.matchday().getId() + "/matches/" + fixture.match().getId()
+                        + "/social/match-results.png").param("format", "landscape"))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().bytes(new byte[] {9}));
+    }
 }

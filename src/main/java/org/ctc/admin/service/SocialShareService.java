@@ -7,7 +7,9 @@ import java.util.Comparator;
 import java.util.Locale;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.ctc.admin.service.SocialCaptionService.Outcome;
 import org.ctc.admin.service.SocialCaptionService.Pairing;
+import org.ctc.admin.service.SocialCaptionService.Result;
 import org.ctc.admin.service.SocialCaptionService.SocialCaptions;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
@@ -46,7 +48,44 @@ public class SocialShareService {
         if (pairings.isEmpty()) return SocialShareView.NONE;
         Season season = matchday.getSeason();
         return new SocialShareView(true, captions.announcement(StatsSeason.title(season), matchday.getLabel(), pairings,
-                published(season) ? links.matchday(season.getDisplayLabel(), matchday.getLabel()) : null));
+                matchdayLink(matchday)));
+    }
+
+    public SocialShareView matchdayResults(Matchday matchday) {
+        var results = matchday.getMatches().stream()
+                .sorted(Comparator.comparing(SocialShareService::firstStart, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(SocialShareService::result)
+                .filter(Objects::nonNull)
+                .toList();
+        if (results.isEmpty()) return SocialShareView.NONE;
+        Season season = matchday.getSeason();
+        return new SocialShareView(true, captions.matchdayResults(StatsSeason.title(season), matchday.getLabel(), results,
+                matchdayLink(matchday)));
+    }
+
+    public SocialShareView matchResult(Match match) {
+        var result = result(match);
+        if (result == null) return SocialShareView.NONE;
+        var matchday = match.getMatchday();
+        return new SocialShareView(true, captions.matchResult(StatsSeason.title(matchday.getSeason()), matchday.getLabel(),
+                result, matchdayLink(matchday)));
+    }
+
+    private String matchdayLink(Matchday matchday) {
+        Season season = matchday.getSeason();
+        return published(season) ? links.matchday(season.getDisplayLabel(), matchday.getLabel()) : null;
+    }
+
+    private static Result result(Match match) {
+        var outcome = match.outcome();
+        if (match.isBye() || outcome == null || match.getOfficialHomeScore() == null || match.getOfficialAwayScore() == null) {
+            return null;
+        }
+        var home = match.getHomeTeam();
+        var away = match.getAwayTeam();
+        Outcome side = outcome.isDraw() ? Outcome.DRAW : outcome.isWinner(home) ? Outcome.HOME : Outcome.AWAY;
+        return new Result(home.getName(), home.getShortName(), away.getName(), away.getShortName(),
+                match.getOfficialHomeScore(), match.getOfficialAwayScore(), side, match.getWalkoverTeam() != null, outcome.tieBreak());
     }
 
     private boolean published(Season season) {

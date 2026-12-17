@@ -17,6 +17,26 @@ public class SocialCaptionService {
     public record Pairing(String home, String homeShort, String away, String awayShort, String start) {
     }
 
+    /** Who won a played pairing; a tie-break win names the side that won it. */
+    public enum Outcome { HOME, AWAY, DRAW }
+
+    /**
+     * One played pairing with its official scores. {@code walkover} marks a forfeit and {@code tieBreak} a level
+     * score the race-winner tie-break decided.
+     */
+    public record Result(String home, String homeShort, String away, String awayShort, int homeScore, int awayScore,
+                         Outcome outcome, boolean walkover, boolean tieBreak) {
+        String shortLine() {
+            String note = walkover ? " (w/o)" : tieBreak ? " (TB: " + (outcome == Outcome.AWAY ? awayShort : homeShort) + ")" : "";
+            return homeShort + " " + homeScore + ":" + awayScore + " " + awayShort + note;
+        }
+
+        String longLine() {
+            String note = walkover ? " (walkover)" : tieBreak ? " (tie-break: " + (outcome == Outcome.AWAY ? away : home) + ")" : "";
+            return home + " " + homeScore + " : " + awayScore + " " + away + note;
+        }
+    }
+
     /** Texts for X and Bluesky, for Facebook and YouTube Community, and for Instagram. */
     public record SocialCaptions(String shortText, String longText, String instagramText) {
     }
@@ -31,6 +51,33 @@ public class SocialCaptionService {
         return new SocialCaptions(shortText,
                 longText(head, lines, link == null ? null : "Full schedule: " + link),
                 longText(head, lines, link == null ? null : "Full schedule: link in bio"));
+    }
+
+    public SocialCaptions matchdayResults(String seasonTitle, String matchdayLabel, List<Result> results, String link) {
+        String shortText = fitted(matchdayLabel + " results: ", results.stream().map(Result::shortLine).toList(), link);
+        var lines = results.stream().map(Result::longLine).toList();
+        String head = seasonTitle + " · " + matchdayLabel + " results";
+        return new SocialCaptions(shortText,
+                longText(head, lines, link == null ? null : "All results: " + link),
+                longText(head, lines, link == null ? null : "All results: link in bio"));
+    }
+
+    public SocialCaptions matchResult(String seasonTitle, String matchdayLabel, Result result, String link) {
+        String shortText = fitted(headline(result) + " in " + matchdayLabel, List.of(), link);
+        String head = seasonTitle + " · " + matchdayLabel;
+        var lines = List.of(result.longLine());
+        return new SocialCaptions(shortText,
+                longText(head, lines, link == null ? null : "All results: " + link),
+                longText(head, lines, link == null ? null : "All results: link in bio"));
+    }
+
+    private static String headline(Result r) {
+        String winner = r.outcome() == Outcome.AWAY ? r.awayShort() : r.homeShort();
+        String loser = r.outcome() == Outcome.AWAY ? r.homeShort() : r.awayShort();
+        String score = r.outcome() == Outcome.AWAY ? r.awayScore() + ":" + r.homeScore() : r.homeScore() + ":" + r.awayScore();
+        if (r.walkover()) return winner + " win against " + loser + " by walkover";
+        if (r.outcome() == Outcome.DRAW) return r.homeShort() + " and " + r.awayShort() + " draw " + score;
+        return winner + " beat " + loser + " " + score + (r.tieBreak() ? " on tie-break" : "");
     }
 
     private static String fitted(String lead, List<String> items, String link) {

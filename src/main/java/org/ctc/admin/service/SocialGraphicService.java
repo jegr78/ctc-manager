@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.springframework.stereotype.Service;
 
@@ -17,6 +18,8 @@ public class SocialGraphicService {
 
     private final BroadcastGraphicService broadcastGraphics;
     private final MatchdayPairingsGraphicService pairings;
+    private final MatchdayResultsGraphicService matchdayResults;
+    private final MatchResultsGraphicService matchResults;
 
     public enum SocialFormat {
         LANDSCAPE(""), PORTRAIT("-4x5");
@@ -42,5 +45,13 @@ public class SocialGraphicService {
     public byte[] matchdayPairings(Matchday matchday, SocialFormat format, boolean preview) throws IOException {
         if (format == SocialFormat.PORTRAIT) return pairings.generatePairingsPortrait(matchday);
         return preview ? pairings.generatePairings(matchday) : broadcastGraphics.matchdayPairings(matchday);
+    }
+
+    public byte[] matchdayResults(Matchday matchday, SocialFormat format) throws IOException {
+        return format == SocialFormat.PORTRAIT ? matchdayResults.generateResultsPortrait(matchday) : matchdayResults.generateResults(matchday);
+    }
+
+    public byte[] matchResults(Match match, SocialFormat format) throws IOException {
+        return format == SocialFormat.PORTRAIT ? matchResults.generateMatchResultsPortrait(match) : matchResults.generateMatchResults(match);
     }
 }

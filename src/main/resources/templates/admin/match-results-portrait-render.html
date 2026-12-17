@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <style th:inline="text">
+        @font-face {
+            font-family: 'Conthrax';
+            src: url([[${fontBase64}]]) format('woff2');
+            font-weight: 600;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 1080px; height: 1350px; overflow: hidden;
+            font-family: 'Conthrax', -apple-system, sans-serif; color: #fff;
+            display: flex; flex-direction: column;
+            background:
+                repeating-linear-gradient(118deg, transparent 0 74px, rgba(255,255,255,.013) 74px 76px),
+                radial-gradient(120% 80% at 50% 25%, #15151b 0%, #0d0d11 56%, #08080b 100%);
+        }
+
+        .header { padding: 52px 56px 30px; display: flex; flex-direction: column; align-items: center; gap: 12px; position: relative; }
+        .header::after { content: ''; position: absolute; left: 56px; right: 56px; bottom: 0; height: 2px;
+            background: linear-gradient(90deg, transparent, rgba(245,197,66,.7) 18%, rgba(245,197,66,.7) 82%, transparent); }
+        .ctc-logo { width: 88px; height: 88px; object-fit: contain; }
+        .title { font-size: 50px; font-weight: 900; letter-spacing: 2px; text-align: center; line-height: 1.1; }
+        .kicker { font-size: 30px; font-weight: 900; color: #f5c542; letter-spacing: 6px; }
+        .subtitle { font-size: 26px; font-weight: 700; color: #9a9aa6; }
+
+        .main { flex: 1; min-height: 0; display: flex; align-items: center; gap: 12px; padding: 30px 40px 20px; }
+        .card { flex: 0 0 330px; position: relative; display: flex; align-items: center; justify-content: center; }
+        .card img { width: 100%; border: 3px solid #fff; border-radius: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,.45), 0 16px 44px rgba(0,0,0,.55); }
+        .wo-badge, .tb-badge { position: absolute; left: 0; right: 0; text-align: center; font-weight: 700; color: #f5c542;
+            text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+        .wo-badge { bottom: 14px; font-size: 34px; font-style: italic; letter-spacing: 2px; }
+        .tb-badge { top: 14px; font-size: 26px; letter-spacing: 3px; }
+
+        .races { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 30px; }
+        .race { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+        .race-label { font-size: 22px; font-weight: 700; color: #b2b2bc; letter-spacing: 3px; text-transform: uppercase; }
+        .points { font-size: 46px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .points .sep { color: #f5c542; padding: 0 8px; }
+
+        .totals { display: flex; align-items: center; justify-content: space-between; margin: 0 40px; padding: 22px 30px;
+            border-top: 3px solid rgba(245,197,66,.78); background: linear-gradient(180deg, #202028 0%, #121217 100%); border-radius: 0 0 14px 14px; }
+        .total { font-size: 64px; font-weight: 900; min-width: 160px; font-variant-numeric: tabular-nums; }
+        .total:last-child { text-align: right; }
+        .total.winner { text-decoration: underline; text-decoration-color: #f5c542; text-underline-offset: 12px; text-decoration-thickness: 6px; }
+        .total-label { font-size: 26px; font-weight: 700; color: #9a9aa6; letter-spacing: 5px; }
+
+        .footer { padding: 30px 56px 40px; text-align: center; font-size: 20px; font-weight: 700; color: #6f6f7a; letter-spacing: 5px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <img th:if="${ctcLogoBase64 != null}" th:src="${ctcLogoBase64}" alt="CTC" class="ctc-logo">
+        <div class="title" th:text="${matchdayName}"></div>
+        <div class="kicker">MATCH RESULTS</div>
+        <div class="subtitle" th:text="${seasonName + ' ' + seasonYear}"></div>
+    </div>
+
+    <div class="main">
+        <div class="card">
+            <img th:src="${homeCardBase64}" alt="Home Team Card">
+            <div th:if="${homeIsWalkover}" class="wo-badge">w/o</div>
+            <div th:if="${homeIsTieBreakWinner == true}" class="tb-badge">TIE-BREAK</div>
+        </div>
+        <div class="races">
+            <div class="race" th:each="row : ${raceRows}">
+                <span class="race-label" th:text="${row.label}"></span>
+                <span class="points"><span th:text="${row.homePoints}"></span><span class="sep">:</span><span th:text="${row.awayPoints}"></span></span>
+            </div>
+        </div>
+        <div class="card">
+            <img th:src="${awayCardBase64}" alt="Away Team Card">
+            <div th:if="${awayIsWalkover}" class="wo-badge">w/o</div>
+            <div th:if="${awayIsTieBreakWinner == true}" class="tb-badge">TIE-BREAK</div>
+        </div>
+    </div>
+
+    <div class="totals">
+        <div class="total" th:classappend="${homeIsWinner ? 'winner' : ''}" th:text="${homeTotal}"></div>
+        <div class="total-label">TOTAL</div>
+        <div class="total" th:classappend="${awayIsWinner ? 'winner' : ''}" th:text="${awayTotal}"></div>
+    </div>
+
+    <div class="footer">COMMUNITY TEAM CUP</div>
+</body>
+</html>

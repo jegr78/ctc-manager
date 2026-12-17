@@ -17,7 +17,7 @@ through the admin's download and copy actions.
 |---|---|---|---|
 | Matchday announcement | matchday detail | `matchday-pairings-render` | `matchday-pairings-portrait-render` |
 | Matchday results | matchday detail | `matchday-results-render` | `matchday-results-portrait-render` |
-| Match results | matchday detail, per match | `match-results-render` | `match-results-portrait-render` |
+| Match results | match detail | `match-results-render` | `match-results-portrait-render` |
 | Power rankings | power rankings editor | `power-rankings-render` | `power-rankings-portrait-render` |
 | Standings | season detail | `standings-render` | `standings-portrait-render` |
 

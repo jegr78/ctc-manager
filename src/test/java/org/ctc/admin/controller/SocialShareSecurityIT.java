@@ -27,14 +27,18 @@ class SocialShareSecurityIT {
     @Autowired MockMvc mvc;
 
     @ParameterizedTest
-    @ValueSource(strings = {"/admin/matchdays/{id}/social/pairings.png?format=portrait"})
+    @ValueSource(strings = {"/admin/matchdays/{id}/social/pairings.png?format=portrait",
+            "/admin/matchdays/{id}/social/results.png?format=portrait",
+            "/admin/matchdays/{id}/matches/{id}/social/match-results.png?format=portrait"})
     void givenAnonymousUser_whenRequestingPreview_thenRequireAuthentication(String route) throws Exception {
         // when / then
         mvc.perform(get(path(route))).andExpect(status().isUnauthorized());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/admin/matchdays/{id}/download-pairings?format=portrait"})
+    @ValueSource(strings = {"/admin/matchdays/{id}/download-pairings?format=portrait",
+            "/admin/matchdays/{id}/download-results?format=portrait",
+            "/admin/matchdays/{id}/matches/{id}/download-match-results?format=portrait"})
     @WithMockUser("test-manager")
     void givenAuthenticatedDownloadWithoutCsrf_whenPosting_thenRejectIt(String route) throws Exception {
         // when / then

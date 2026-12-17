@@ -182,6 +182,12 @@
                      @{/admin/matchdays/{id}/social/pairings.png(id=${matchday.id}, format='portrait')},
                      @{/admin/matchdays/{id}/download-pairings(id=${matchday.id})})}"></div>
             </th:block>
+            <th:block th:if="${socialResults.available}">
+                <div th:replace="~{admin/fragments/social-share :: kit('results', 'Results', ${socialResults},
+                     @{/admin/matchdays/{id}/social/results.png(id=${matchday.id}, format='landscape')},
+                     @{/admin/matchdays/{id}/social/results.png(id=${matchday.id}, format='portrait')},
+                     @{/admin/matchdays/{id}/download-results(id=${matchday.id})})}"></div>
+            </th:block>
         </div>
 
         <div th:if="${trailer != null}" class="detail-section mt-lg" id="matchday-trailer">

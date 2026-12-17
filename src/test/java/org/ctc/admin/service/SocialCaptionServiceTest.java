@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.stream.IntStream;
+import org.ctc.admin.service.SocialCaptionService.Outcome;
 import org.ctc.admin.service.SocialCaptionService.Pairing;
+import org.ctc.admin.service.SocialCaptionService.Result;
 import org.junit.jupiter.api.Test;
 
 class SocialCaptionServiceTest {
@@ -99,5 +101,69 @@ class SocialCaptionServiceTest {
 		assertThat(withTags).contains("…\n" + LINK).endsWith("#CTC #GT7 #SimRacing");
 		assertThat(linkOnly.length()).as("X and Bluesky limit").isLessThanOrEqualTo(SocialCaptionService.SHORT_LIMIT);
 		assertThat(linkOnly).as("hashtags give way to a long link").endsWith(longLink);
+	}
+
+	@Test
+	void givenResults_whenSummarisingTheMatchday_thenEveryScoreIsListedWithItsNote() {
+		// given
+		var results = List.of(
+				new Result("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", 52, 38, Outcome.HOME, false, false),
+				new Result("Test Charlie", "T-CHA", "Test Delta", "T-DEL", 45, 45, Outcome.AWAY, false, true),
+				new Result("Test Echo", "T-ECH", "Test Fox", "T-FOX", 0, 60, Outcome.AWAY, true, false));
+
+		// when
+		var texts = captions.matchdayResults("Spring Cup (2027)", "Matchday 4", results, LINK);
+
+		// then
+		assertThat(texts.shortText()).isEqualTo("""
+				Matchday 4 results: T-ALF 52:38 T-BRV, T-CHA 45:45 T-DEL (TB: T-DEL), T-ECH 0:60 T-FOX (w/o)
+				%s
+				#CTC #GT7 #SimRacing""".formatted(LINK));
+		assertThat(texts.longText()).isEqualTo("""
+				Spring Cup (2027) · Matchday 4 results
+
+				Test Alpha 52 : 38 Test Bravo
+				Test Charlie 45 : 45 Test Delta (tie-break: Test Delta)
+				Test Echo 0 : 60 Test Fox (walkover)
+
+				All results: %s
+
+				#CTC #GT7 #GranTurismo7 #SimRacing #Esports""".formatted(LINK));
+		assertThat(texts.instagramText()).contains("All results: link in bio").doesNotContain("https://");
+	}
+
+	@Test
+	void givenEachOutcome_whenAnnouncingOneMatch_thenTheHeadlineNamesTheWinnerFirst() {
+		// when / then
+		assertThat(headline(new Result("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", 52, 38, Outcome.HOME, false, false)))
+				.isEqualTo("T-ALF beat T-BRV 52:38 in Matchday 4");
+		assertThat(headline(new Result("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", 38, 52, Outcome.AWAY, false, false)))
+				.as("the winner's score comes first").isEqualTo("T-BRV beat T-ALF 52:38 in Matchday 4");
+		assertThat(headline(new Result("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", 45, 45, Outcome.DRAW, false, false)))
+				.isEqualTo("T-ALF and T-BRV draw 45:45 in Matchday 4");
+		assertThat(headline(new Result("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", 45, 45, Outcome.AWAY, false, true)))
+				.isEqualTo("T-BRV beat T-ALF 45:45 on tie-break in Matchday 4");
+		assertThat(headline(new Result("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", 60, 0, Outcome.HOME, true, false)))
+				.isEqualTo("T-ALF win against T-BRV by walkover in Matchday 4");
+	}
+
+	@Test
+	void givenOneMatch_whenAnnounced_thenLongTextsShowTheFullScoreLine() {
+		// when
+		var texts = captions.matchResult("Spring Cup (2027)", "Matchday 4",
+				new Result("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", 52, 38, Outcome.HOME, false, false), null);
+
+		// then
+		assertThat(texts.longText()).isEqualTo("""
+				Spring Cup (2027) · Matchday 4
+
+				Test Alpha 52 : 38 Test Bravo
+
+				#CTC #GT7 #GranTurismo7 #SimRacing #Esports""");
+		assertThat(texts.shortText()).isEqualTo("T-ALF beat T-BRV 52:38 in Matchday 4\n#CTC #GT7 #SimRacing");
+	}
+
+	private String headline(Result result) {
+		return captions.matchResult("Spring Cup (2027)", "Matchday 4", result, null).shortText().split("\n")[0];
 	}
 }
