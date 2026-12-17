@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DriverMergeService {
     private final ScoreWriteLockService scoreLocks;
     private final RaceDisqualificationRevisionRepository disqualifications;
+    private final RacePenaltyLifecycleGuard penaltyGuard;
 
 	private final DriverRepository driverRepository;
 	private final SeasonDriverRepository seasonDriverRepository;
@@ -90,6 +91,8 @@ public class DriverMergeService {
         if (!disqualifications.findDriverHistoryForUpdate(sourceId).isEmpty()
                 || raceResults.stream().anyMatch(org.ctc.domain.model.RaceResult::isDisqualified))
             throw new BusinessRuleException("Cannot merge a source driver with DSQ state or permanent DSQ history");
+        if (raceResults.stream().anyMatch(result -> penaltyGuard.protects(result.getRace())))
+            throw new BusinessRuleException("Cannot merge a source driver whose results carry team penalty history; correct the driver in the result editor");
 		if (sourceId.equals(targetId)) {
 			throw new BusinessRuleException("Cannot merge driver with itself");
 		}

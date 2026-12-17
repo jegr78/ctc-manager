@@ -26,7 +26,7 @@
         <p th:if="${isMultiRace}" class="text-dim form-hint--sm"><span th:text="${#lists.size(raceSheetNames)}"></span> races:
             <span th:text="${#strings.listJoin(raceSheetNames, ', ')}"></span></p>
     </div>
-    <p id="assignment-hint" class="text-dim mb-md">Matched drivers are already recognized. Review every suggested match, or choose Create new driver for a separate person. For repeated PSN IDs, the same decision applies to every race.</p>
+    <p id="assignment-hint" class="text-dim mb-md">Matched drivers are already recognized. Every suggested match needs a decision: confirm the suggested driver, or choose Create new driver for a separate person. A repeated PSN ID needs the same decision in every race.</p>
 
     <form id="import-execute-form" class="entity-editor-form" th:action="@{/admin/import/execute}" method="post" enctype="multipart/form-data">
     <!-- Check if multiple races or single race -->
@@ -80,7 +80,8 @@
                                 <!-- Fuzzy match - needs confirmation -->
                                 <span th:if="${row.matchResult.type.name() == 'FUZZY'}">
                                     <label class="import-assignment-label" th:for="${'assignment-' + iterStat.index + '-' + rowStat.index}" th:text="'Driver assignment for ' + ${row.psnId}"></label>
-                                    <select th:id="${'assignment-' + iterStat.index + '-' + rowStat.index}" th:name="'confirm_' + ${row.psnId}" aria-describedby="assignment-hint">
+                                    <select th:id="${'assignment-' + iterStat.index + '-' + rowStat.index}" th:name="'confirm_' + ${row.psnId}" aria-describedby="assignment-hint" required>
+                                        <option value="" selected>Choose the driver or create a new one</option>
                                         <option th:value="${row.matchResult.driver.id}"
                                                 th:text="${row.matchResult.driver.psnId + ' (' + #numbers.formatDecimal(row.matchResult.similarity * 100, 1, 0) + '%)'}"></option>
                                         <option value="new">Create new driver</option>
@@ -145,7 +146,8 @@
                             <!-- Fuzzy match - needs confirmation -->
                             <span th:if="${row.matchResult.type.name() == 'FUZZY'}">
                                 <label class="import-assignment-label" th:for="${'assignment-single-' + rowStat.index}" th:text="'Driver assignment for ' + ${row.psnId}"></label>
-                                <select th:id="${'assignment-single-' + rowStat.index}" th:name="'confirm_' + ${row.psnId}" aria-describedby="assignment-hint">
+                                <select th:id="${'assignment-single-' + rowStat.index}" th:name="'confirm_' + ${row.psnId}" aria-describedby="assignment-hint" required>
+                                        <option value="" selected>Choose the driver or create a new one</option>
                                     <option th:value="${row.matchResult.driver.id}"
                                             th:text="${row.matchResult.driver.psnId + ' (' + #numbers.formatDecimal(row.matchResult.similarity * 100, 1, 0) + '%)'}"></option>
                                     <option value="new">Create new driver</option>

@@ -141,8 +141,7 @@ public class DriverSheetImportService {
                         }));
                 Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
                         .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
-                seasonDriverRepository.save(new SeasonDriver(season, driver, team));
-                result.incrementNewAssignments();
+                assignIfMissing(season, driver, team, result);
             }
 
             // NEW_ASSIGNMENT rows
@@ -167,14 +166,18 @@ public class DriverSheetImportService {
                 if ("on".equals(allParams.get(skipKey))) {
                     result.incrementConflictsSkipped();
                 } else {
-                    SeasonDriver sd = seasonDriverRepository
-                            .findById(row.existingSeasonDriverId())
-                            .orElseThrow(() -> new IllegalArgumentException("SeasonDriver not found: " + row.existingSeasonDriverId()));
                     Team newTeam = resolveTeamByShortName(row.sheetTeamShortName(), regularPhase)
                             .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.sheetTeamShortName()));
-                    sd.setTeam(newTeam);
-                    seasonDriverRepository.save(sd);
-                    result.incrementConflictsOverwritten();
+                    var current = seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), row.existingDriverId());
+                    if (current.isEmpty()) {
+                        Driver driver = driverRepository.findById(row.existingDriverId())
+                                .orElseThrow(() -> new IllegalArgumentException("Driver not found: " + row.existingDriverId()));
+                        assignIfMissing(season, driver, newTeam, result);
+                    } else if (!current.get().getTeam().getId().equals(newTeam.getId())) {
+                        current.get().setTeam(newTeam);
+                        seasonDriverRepository.save(current.get());
+                        result.incrementConflictsOverwritten();
+                    }
                 }
             }
 
@@ -216,8 +219,20 @@ public class DriverSheetImportService {
                 }
             }
 
-            // UNCHANGED (no DB write)
-            result.addUnchanged(tab.unchanged().size());
+            // UNCHANGED rows were classified against the suggested season; another chosen season may lack them.
+            if (season.getId().equals(tab.suggestedSeasonId())) {
+                result.addUnchanged(tab.unchanged().size());
+            } else {
+                for (UnchangedRow row : tab.unchanged()) {
+                    Driver driver = driverRepository.findById(row.existingDriverId())
+                            .orElseThrow(() -> new IllegalArgumentException("Driver not found: " + row.existingDriverId()));
+                    Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
+                            .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
+                    if (!assignIfMissing(season, driver, team, result)) {
+                        result.addUnchanged(1);
+                    }
+                }
+            }
 
             // ERRORS (never imported)
             result.addErrors(tab.errors().size());
@@ -227,6 +242,15 @@ public class DriverSheetImportService {
         }
 
         return result;
+    }
+
+    private boolean assignIfMissing(Season season, Driver driver, Team team, ExecuteResult result) {
+        if (seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId()).isPresent()) {
+            return false;
+        }
+        seasonDriverRepository.save(new SeasonDriver(season, driver, team));
+        result.incrementNewAssignments();
+        return true;
     }
 
     private TabPreview buildTabPreview(String spreadsheetId, String tabName) throws GoogleApiException {
