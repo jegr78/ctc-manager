@@ -158,6 +158,7 @@ class SeasonCarPoolBackupRoundTripIT {
             var first = seasons.findById(category.season().getId()).orElseThrow();
             first.setRulebookUrl("https://example.org/current/rules");
             first.setRacingEtiquetteUrl("https://example.org/current/etiquette");
+            races.findById(category.race().getId()).orElseThrow().setDateTime(java.time.Instant.parse("2026-07-01T19:30:00Z"));
         });
         var archive = rewriteDocumentArchive(export(), true);
         var preview = imports.stage(upload(archive)); imports.execute(preview.stagingId());
@@ -167,6 +168,8 @@ class SeasonCarPoolBackupRoundTripIT {
         assertThat(first.getRacingEtiquetteUrl()).isNull();
         assertThat(second.getRulebookUrl()).isNull();
         assertThat(second.getRacingEtiquetteUrl()).isNull();
+        assertThat(races.findById(category.race().getId()).orElseThrow().getDateTime())
+                .as("a schema 17 start is London local time").isEqualTo(java.time.Instant.parse("2026-07-01T19:30:00Z"));
     }
 
     @Test
@@ -208,6 +211,14 @@ class SeasonCarPoolBackupRoundTripIT {
                         var row = (ObjectNode) node;
                         if (legacy) { row.remove("rulebookUrl"); row.remove("racingEtiquetteUrl"); }
                         else row.put("rulebookUrl", "javascript:alert(1)");
+                    }
+                    bytes = JSON.writeValueAsBytes(rows);
+                } else if (file.getName().equals("data/races.json") && legacy) {
+                    var rows = (ArrayNode) JSON.readTree(bytes);
+                    for (var node : rows) {
+                        var row = (ObjectNode) node;
+                        if (row.hasNonNull("dateTime")) row.put("dateTime", java.time.Instant.parse(row.get("dateTime").asText())
+                                .atZone(java.time.ZoneId.of("Europe/London")).toLocalDateTime().toString());
                     }
                     bytes = JSON.writeValueAsBytes(rows);
                 }

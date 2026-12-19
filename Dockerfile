@@ -8,7 +8,10 @@ COPY mvnw .
 COPY .mvn .mvn
 COPY pom.xml .
 
-RUN chmod +x mvnw && ./mvnw org.apache.maven.plugins:maven-dependency-plugin:go-offline -B \
+# The wrapper's own distribution download has no retry, unlike Maven's transport in .mvn/maven.config.
+RUN chmod +x mvnw && for attempt in 1 2 3 4; do ./mvnw --version -q && break; [ "$attempt" = 4 ] && exit 1; sleep $((attempt * 30)); done
+
+RUN ./mvnw org.apache.maven.plugins:maven-dependency-plugin:go-offline -B \
     && ./mvnw org.apache.maven.plugins:maven-dependency-plugin:copy-dependencies -DincludeGroupIds=com.microsoft.playwright \
        -DincludeScope=runtime -DoutputDirectory=/playwright -B
 
