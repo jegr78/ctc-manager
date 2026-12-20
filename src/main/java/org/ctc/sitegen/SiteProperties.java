@@ -37,7 +37,11 @@ public class SiteProperties {
         private Duration defaultDuration = Duration.ofMinutes(90);
 
         public boolean isActive() {
-            return enabled && icsUrl != null && !icsUrl.isBlank();
+            return enabled && icsUrl != null && (startsWith("http://") || startsWith("https://"));
+        }
+
+        private boolean startsWith(String scheme) {
+            return icsUrl.regionMatches(true, 0, scheme, 0, scheme.length());
         }
 
         public String webcalUrl() {

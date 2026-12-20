@@ -58,4 +58,35 @@ class SitePropertiesCalendarTest {
         assertThat(calendar.webcalUrl())
                 .isEqualTo("webcal://calendar.google.com/calendar/ical/communityteamcup%40gmail.com/public/basic.ics");
     }
+
+    @Test
+    void givenUrlWithoutScheme_whenIsActive_thenFalse() {
+        // given
+        var calendar = new SiteProperties.Calendar();
+        calendar.setIcsUrl("calendar.google.com/basic.ics");
+
+        // when / then
+        assertThat(calendar.isActive()).as("URL without a scheme is inactive").isFalse();
+    }
+
+    @Test
+    void givenNonHttpScheme_whenIsActive_thenFalse() {
+        // given
+        var calendar = new SiteProperties.Calendar();
+        calendar.setIcsUrl("ftp://x");
+
+        // when / then
+        assertThat(calendar.isActive()).as("non-http scheme is inactive").isFalse();
+    }
+
+    @Test
+    void givenUppercaseHttpsScheme_whenIsActive_thenTrueAndWebcalMapped() {
+        // given
+        var calendar = new SiteProperties.Calendar();
+        calendar.setIcsUrl("HTTPS://example.org/a.ics");
+
+        // when / then
+        assertThat(calendar.isActive()).as("scheme check ignores case").isTrue();
+        assertThat(calendar.webcalUrl()).isEqualTo("webcal://example.org/a.ics");
+    }
 }
