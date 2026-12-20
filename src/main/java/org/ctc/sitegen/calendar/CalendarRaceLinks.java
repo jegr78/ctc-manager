@@ -33,7 +33,7 @@ public class CalendarRaceLinks {
         List<RaceLink> links = new ArrayList<>();
         for (Race race : raceRepository.findByCalendarEventIdIsNotNull()) {
             String eventId = race.getCalendarEventId().strip();
-            if (eventId.isEmpty() || race.getDateTime() == null) {
+            if (eventId.isEmpty()) {
                 continue;
             }
             String href = href(race, generated);

@@ -126,6 +126,23 @@ class CalendarRaceLinksIT {
 		assertThat(links).extracting(RaceLink::start).as("start of the race").containsExactly(START);
 	}
 
+	@Test
+	void givenRaceWithoutStart_whenResolving_thenLinkedWithoutStart() {
+		// given
+		var fixture = fixture("Test_CalNoStart_" + id);
+		tag(fixture.race(), "nostart-" + id, null);
+
+		// when
+		var links = raceLinks.resolve(List.of(fixture.season()));
+
+		// then
+		assertThat(links).as("race without start keeps its link").singleElement()
+				.satisfies(link -> {
+					assertThat(link.uid()).isEqualTo("nostart-" + id + "@google.com");
+					assertThat(link.start()).as("start of an unscheduled race").isNull();
+				});
+	}
+
 	private TestHelper.SeasonFixture fixture(String prefix) {
 		var fixture = testHelper.createFullSeasonFixture(prefix);
 		seasons.add(fixture.season());
@@ -135,9 +152,13 @@ class CalendarRaceLinksIT {
 	}
 
 	private void tag(Race race, String eventId) {
+		tag(race, eventId, START);
+	}
+
+	private void tag(Race race, String eventId, Instant start) {
 		Race stored = raceRepository.findById(race.getId()).orElseThrow();
 		stored.setCalendarEventId(eventId);
-		stored.setDateTime(START);
+		stored.setDateTime(start);
 		raceRepository.save(stored);
 	}
 }
