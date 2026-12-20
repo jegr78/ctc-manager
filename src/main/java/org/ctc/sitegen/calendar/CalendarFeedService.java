@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -35,6 +36,7 @@ public class CalendarFeedService {
 
     static final int MAX_BYTES = 1024 * 1024;
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final Executor DOWNLOADS = Executors.newVirtualThreadPerTaskExecutor();
     private static final String TIMED_OUT = "feed download timed out";
     private static final String UNREADABLE = "feed could not be read";
 
@@ -81,7 +83,7 @@ public class CalendarFeedService {
 
     private byte[] download(URI uri) throws FeedFailure {
         var response = new AtomicReference<ClientHttpResponse>();
-        var future = CompletableFuture.supplyAsync(() -> fetch(uri, response), Executors.newVirtualThreadPerTaskExecutor());
+        var future = CompletableFuture.supplyAsync(() -> fetch(uri, response), DOWNLOADS);
         try {
             return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException expired) {
