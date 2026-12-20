@@ -26,6 +26,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.Temporal;
+import java.time.temporal.TemporalAmount;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** Expands the events of an iCalendar feed into the occurrences that overlap a time window, sorted by start and capped at {@link #MAX_OCCURRENCES}; broken events and sub-daily rules are skipped. */
 @Slf4j
@@ -75,6 +77,9 @@ public class CalendarFeedParser {
 
         List<CalendarOccurrence> occurrences = new ArrayList<>();
         boolean capped = false;
+        Period<ZonedDateTime> limit = window;
+        ZonedDateTime cutPoint = null;
+        List<String> stoppedEarly = new ArrayList<>();
         for (VEvent event : events) {
             if (broken.contains(event) || isCancelled(event)) {
                 continue;
@@ -84,20 +89,105 @@ public class CalendarFeedParser {
                 skip(event, "sub-daily recurrence FREQ=" + subDaily.get());
                 continue;
             }
+            if (event.getProperty(Property.EXRULE).isPresent()) {
+                skip(event, "EXRULE is not supported");
+                continue;
+            }
             try {
-                Period<ZonedDateTime> eventWindow = bounded(event, window, floatingZone);
-                capped |= eventWindow != window;
-                occurrences.addAll(expand(event, overridden, eventWindow, floatingZone));
-                capped |= truncate(occurrences);
+                removeDuplicateRules(event);
+                Exclusions exclusions = exclusions(event, overridden, floatingZone);
+                Bound bound = bounded(event, limit, window.getEnd(), exclusions, floatingZone);
+                ZonedDateTime end = bound.window().getEnd();
+                if (bound.cut() && hasStartsFrom(event, exclusions, end, window.getEnd(), floatingZone)) {
+                    if (cutPoint == null || end.isBefore(cutPoint)) {
+                        cutPoint = end;
+                        stoppedEarly.clear();
+                    }
+                    if (end.equals(cutPoint)) {
+                        stoppedEarly.add(uid(event));
+                    }
+                    limit = new Period<>(limit.getStart(), cutPoint);
+                }
+                occurrences.addAll(expand(event, exclusions, bound.window(), floatingZone));
+                if (truncate(occurrences)) {
+                    capped = true;
+                    limit = shrink(limit, occurrences);
+                }
             } catch (RuntimeException e) {
                 skip(event, e.getMessage());
             }
         }
-        if (capped) {
+        if (cutPoint != null) {
+            Instant cut = cutPoint.toInstant();
+            occurrences.removeIf(o -> !o.sortKey().isBefore(cut));
+        }
+        if (occurrences.size() == MAX_OCCURRENCES && (capped || cutPoint != null)) {
             log.warn("Calendar feed exceeds {} occurrences; keeping the earliest", MAX_OCCURRENCES);
+        } else if (cutPoint != null) {
+            log.warn("Expansion of calendar event(s) {} stopped early; nothing from {} on is shown",
+                    LogSanitizer.sanitize(String.join(", ", stoppedEarly)), cutPoint.toInstant());
         }
         occurrences.sort(BY_START);
         return occurrences;
+    }
+
+    /** Excluded starts of a master event: EXDATE values and the starts its overrides replace. */
+    record Exclusions(Set<OccurrenceKey> keys, Set<LocalDate> dates) {
+        boolean excludes(Temporal start, ZoneId floatingZone) {
+            return keys.contains(OccurrenceKey.of(start, floatingZone)) || dates.contains(localDate(start));
+        }
+    }
+
+    static Exclusions exclusions(VEvent event, Map<String, Set<OccurrenceKey>> overridden, ZoneId floatingZone) {
+        Set<OccurrenceKey> keys = new HashSet<>();
+        Set<LocalDate> dates = new HashSet<>();
+        if (event.getProperty(Property.RECURRENCE_ID).isEmpty()) {
+            keys.addAll(overridden.getOrDefault(uid(event), Set.of()));
+            for (Property property : event.getProperties(Property.EXDATE)) {
+                for (Object date : ((ExDate<?>) property).getDates()) {
+                    if (date instanceof LocalDate localDate) {
+                        dates.add(localDate);
+                    } else {
+                        keys.add(OccurrenceKey.of((Temporal) date, floatingZone));
+                    }
+                }
+            }
+        }
+        return new Exclusions(keys, dates);
+    }
+
+    /** Whether a rule of the event yields a start in [from, to] that no exclusion removes; true when unsure. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static boolean hasStartsFrom(VEvent event, Exclusions exclusions, ZonedDateTime from, ZonedDateTime to,
+            ZoneId floatingZone) {
+        Temporal seed = ((DateProperty<?>) event.getProperty(Property.DTSTART).orElseThrow()).getDate();
+        int probe = (int) Math.min(exclusions.keys().size() + 24L * exclusions.dates().size() + 1, 4L * MAX_OCCURRENCES);
+        for (Property property : event.getProperties(Property.RRULE)) {
+            List<Temporal> dates = ((RRule) property).getRecur().getDates(seed, from, to, probe);
+            if (dates.size() >= probe || dates.stream().anyMatch(d -> !exclusions.excludes(d, floatingZone))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Ends the window at the start of the last kept occurrence, so later events expand nothing past the cap. */
+    static Period<ZonedDateTime> shrink(Period<ZonedDateTime> limit, List<CalendarOccurrence> kept) {
+        ZonedDateTime last = kept.getLast().sortKey().atZone(ZoneOffset.UTC);
+        return last.isAfter(limit.getStart()) && last.isBefore(limit.getEnd()) ? new Period<>(limit.getStart(), last) : limit;
+    }
+
+    static void removeDuplicateRules(VEvent event) {
+        Set<String> seen = new HashSet<>();
+        for (Property rule : event.getProperties(Property.RRULE)) {
+            if (!seen.add(rule.getValue())) {
+                event.remove(rule);
+            }
+        }
+    }
+
+    /** The expansion window of one event and whether it ends before the window it was given. */
+    record Bound(Period<ZonedDateTime> window, boolean cut) {
     }
 
     /** Sorts and cuts the list to {@link #MAX_OCCURRENCES}; returns whether anything was dropped. */
@@ -117,53 +207,85 @@ public class CalendarFeedParser {
                 .findFirst();
     }
 
-    private List<CalendarOccurrence> expand(VEvent event, Map<String, Set<OccurrenceKey>> overridden,
-            Period<ZonedDateTime> window, ZoneId floatingZone) {
+    private List<CalendarOccurrence> expand(VEvent event, Exclusions exclusions, Period<ZonedDateTime> window,
+            ZoneId floatingZone) {
         List<CalendarOccurrence> occurrences = new ArrayList<>();
-        boolean master = event.getProperty(Property.RECURRENCE_ID).isEmpty();
-        Set<OccurrenceKey> skipped = new HashSet<>();
-        Set<LocalDate> skippedDates = new HashSet<>();
-        if (master) {
-            skipped.addAll(overridden.getOrDefault(uid(event), Set.of()));
-            for (Property property : event.getProperties(Property.EXDATE)) {
-                for (Object date : ((ExDate<?>) property).getDates()) {
-                    if (date instanceof LocalDate localDate) {
-                        skippedDates.add(localDate);
-                    } else {
-                        skipped.add(OccurrenceKey.of((Temporal) date, floatingZone));
-                    }
-                }
-            }
-        }
         for (var period : event.<Temporal>calculateRecurrenceSet(window)) {
-            Temporal start = period.getStart();
-            if (!skipped.contains(OccurrenceKey.of(start, floatingZone))
-                    && !skippedDates.contains(localDate(start))) {
-                occurrences.add(occurrence(event, start, period.getEnd(), floatingZone));
+            if (!exclusions.excludes(period.getStart(), floatingZone)) {
+                occurrences.add(occurrence(event, period.getStart(), period.getEnd(), floatingZone));
             }
         }
         return occurrences;
     }
 
-    /** Ends the window early when one recurrence rule alone would yield more than {@link #MAX_OCCURRENCES} starts. */
+    /**
+     * Ends the window early when the recurrence rules together would yield more starts than {@link #MAX_OCCURRENCES}
+     * plus the event's distinct exclusions up to {@code feedEnd}, which count up to {@link #MAX_OCCURRENCES}, so the
+     * expansion stays bounded. Counting against the feed end keeps the allowance independent of earlier events.
+     */
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static Period<ZonedDateTime> bounded(VEvent event, Period<ZonedDateTime> window, ZoneId floatingZone) {
+    static Bound bounded(VEvent event, Period<ZonedDateTime> window, ZonedDateTime feedEnd, Exclusions exclusions,
+            ZoneId floatingZone) {
         Optional<Property> start = event.getProperty(Property.DTSTART);
         if (start.isEmpty()) {
-            return window;
+            return new Bound(window, false);
         }
         Temporal seed = ((DateProperty<?>) start.get()).getDate();
-        ZonedDateTime end = window.getEnd();
-        for (Property property : event.getProperties(Property.RRULE)) {
-            Recur recur = ((RRule<?>) property).getRecur();
-            List<Temporal> dates = recur.getDates(seed, window.getStart(), end, MAX_OCCURRENCES + 1);
-            if (dates.size() > MAX_OCCURRENCES) {
-                Instant last = dates.stream().map(d -> d instanceof LocalDate date
-                        ? date.atStartOfDay(ZoneOffset.UTC).toInstant() : instant(d, floatingZone)).max(Comparator.naturalOrder()).orElseThrow();
-                end = last.atZone(ZoneOffset.UTC).isBefore(end) ? last.atZone(ZoneOffset.UTC) : end;
+        ZonedDateTime searchStart = window.getStart().minus(span(event, seed, floatingZone));
+        Instant from = searchStart.toInstant();
+        Instant to = feedEnd.toInstant();
+        long inWindow = Stream.concat(
+                        exclusions.keys().stream().map(key -> key.date() == null ? key.instant() : startInstant(key.date(), floatingZone)),
+                        exclusions.dates().stream().map(date -> startInstant(date, floatingZone)))
+                .filter(at -> !at.isBefore(from) && !at.isAfter(to))
+                .distinct()
+                .count();
+        int limit = MAX_OCCURRENCES + 1 + (int) Math.min(inWindow, MAX_OCCURRENCES);
+        List<Recur> rules = event.getProperties(Property.RRULE).stream().map(p -> (Recur) ((RRule<?>) p).getRecur()).toList();
+        ZonedDateTime end = limitedEnd(rules, seed, searchStart, window.getEnd(), limit, floatingZone);
+        return end.equals(window.getEnd()) ? new Bound(window, false) : new Bound(new Period<>(window.getStart(), end), true);
+    }
+
+    /** The end before which the rules yield at most {@code limit} starts, counted together. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static ZonedDateTime limitedEnd(List<Recur> rules, Temporal seed, ZonedDateTime searchStart,
+            ZonedDateTime end, int limit, ZoneId floatingZone) {
+        List<Instant> starts = new ArrayList<>();
+        for (Recur recur : rules) {
+            for (Object date : recur.getDates(seed, searchStart, end, limit)) {
+                starts.add(startInstant((Temporal) date, floatingZone));
+            }
+            if (starts.size() >= limit) {
+                starts.sort(Comparator.naturalOrder());
+                starts.subList(limit, starts.size()).clear();
+                // One second past the last counted start keeps it, so a cut always leaves something for truncate to drop.
+                ZonedDateTime last = starts.getLast().atZone(ZoneOffset.UTC).plusSeconds(1);
+                end = last.isBefore(end) ? last : end;
             }
         }
-        return end.equals(window.getEnd()) ? window : new Period<>(window.getStart(), end);
+        return end;
+    }
+
+    /** How long the event lasts, as an upper bound; zero when unknown. */
+    private static Duration span(VEvent event, Temporal seed, ZoneId floatingZone) {
+        Optional<Property> end = event.getProperty(Property.DTEND);
+        if (end.isPresent()) {
+            Duration between = Duration.between(startInstant(seed, floatingZone),
+                    startInstant(((DateProperty<?>) end.get()).getDate(), floatingZone));
+            return between.isNegative() ? Duration.ZERO : between;
+        }
+        Optional<Property> duration = event.getProperty(Property.DURATION);
+        if (duration.isPresent()) {
+            TemporalAmount amount = ((net.fortuna.ical4j.model.property.Duration) duration.get()).getDuration();
+            Duration length = amount instanceof java.time.Period period
+                    ? Duration.ofDays(period.toTotalMonths() * 31 + period.getDays()) : Duration.from(amount);
+            return length.isNegative() ? Duration.ZERO : length;
+        }
+        return Duration.ZERO;
+    }
+
+    private static Instant startInstant(Temporal temporal, ZoneId floatingZone) {
+        return temporal instanceof LocalDate date ? date.atStartOfDay(ZoneOffset.UTC).toInstant() : instant(temporal, floatingZone);
     }
 
     private static void skip(VEvent event, String reason) {
