@@ -218,6 +218,12 @@
 			<artifactId>jsoup</artifactId>
 			<version>1.24.1</version>
 		</dependency>
+		<!-- iCalendar parsing for the public calendar feed -->
+		<dependency>
+			<groupId>org.mnode.ical4j</groupId>
+			<artifactId>ical4j</artifactId>
+			<version>4.5.1</version>
+		</dependency>
 		<!-- Mockito -->
 		<dependency>
 			<groupId>org.mockito</groupId>
@@ -331,6 +337,7 @@
 						     flake). Tests that genuinely need rendered team cards can override per-class. -->
 						<app.seed.generate-team-cards>false</app.seed.generate-team-cards>
 						<app.seed.generate-site>false</app.seed.generate-site>
+						<ctc.site.calendar.enabled>false</ctc.site.calendar.enabled>
 						<!-- Force Hibernate SQL echo off in test forks: the dev profile (used by
 						     ~152 @ActiveProfiles("dev") tests) sets show-sql=true, which floods CI
 						     logs with multi-GB of formatted SQL. The dev runtime keeps show-sql on. -->
@@ -383,6 +390,7 @@
 								<app.backup.import-backups-dir>data/${spring.profiles.active:dev}/import-backups-fork-${surefire.forkNumber}</app.backup.import-backups-dir>
 								<app.seed.generate-team-cards>false</app.seed.generate-team-cards>
 								<app.seed.generate-site>false</app.seed.generate-site>
+								<ctc.site.calendar.enabled>false</ctc.site.calendar.enabled>
 								<spring.jpa.show-sql>false</spring.jpa.show-sql>
 							</systemPropertyVariables>
 							<!-- Tag-based test routing (see TESTING.md "Test Categorization"):
@@ -620,6 +628,7 @@
 									<systemPropertyVariables>
 										<app.seed.generate-team-cards>false</app.seed.generate-team-cards>
 										<app.seed.generate-site>false</app.seed.generate-site>
+										<ctc.site.calendar.enabled>false</ctc.site.calendar.enabled>
 										<spring.jpa.show-sql>false</spring.jpa.show-sql>
 									</systemPropertyVariables>
 								</configuration>

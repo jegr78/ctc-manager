@@ -224,6 +224,7 @@ Deliberately enabled (`spring.jpa.open-in-view=true`). The Hibernate session rem
 * **Google Credentials:** `google.sheets.credentials-path` (default: `google-credentials.json`)
 * **Upload Dir:** `app.upload-dir` (default: `data/dev/uploads`)
 * **Public Site URL:** `ctc.site.public-base-url` (env `CTC_SITE_PUBLIC_BASE_URL`, `prod` default: the GitHub Pages URL) for links outside the site, such as `/stats` embeds; unset means no links.
+* **Public Calendar:** `ctc.site.calendar.ics-url` (env `CTC_SITE_CALENDAR_ICS_URL`) names the public ICS feed behind the site's `calendar.html`; an empty value or `ctc.site.calendar.enabled=false` disables the page and its navigation link.
 * **Async timeout:** `spring.mvc.async.request-timeout` is 30 minutes in every profile, because the backup export (`StreamingResponseBody`, the only async endpoint) writes large archives for minutes; `BackupControllerIT` pins it.
 * **Backup Dirs:** `app.backup.staging-dir`, `app.backup.import-backups-dir` (default: `data/<profile>/…`)
 

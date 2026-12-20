@@ -30,6 +30,9 @@ public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelection
 	@EntityGraph(attributePaths = {"matchday", "match", "track", "car"})
 	List<Race> findByPlayoffMatchupIsNull();
 
+	@EntityGraph(attributePaths = {"matchday.phase.season", "playoffMatchup.round.playoff.phase.season"})
+	List<Race> findByCalendarEventIdIsNotNull();
+
 	List<Race> findByMatchId(UUID matchId);
 
 	@EntityGraph(attributePaths = {"match", "playoffMatchup"})

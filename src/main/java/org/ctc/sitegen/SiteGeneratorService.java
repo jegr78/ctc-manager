@@ -6,6 +6,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -63,6 +64,7 @@ public class SiteGeneratorService {
     private final SitePublicationService publicationService;
     private final IncidentPageGenerator incidentPageGenerator;
     private final InfoPageGenerator infoPageGenerator;
+    private final CalendarPageGenerator calendarPageGenerator;
     private static final String STAGING_INFIX = ".generating-";
 
     private final ReentrantLock generationLock = new ReentrantLock();
@@ -196,6 +198,7 @@ public class SiteGeneratorService {
         generateIndex(outPath, activeSeason, activeSeasonSlug, activeSeasonName, result);
 
         // Generate pages for each season
+        var generatedSeasons = new ArrayList<Season>();
         for (var season : productionSeasons) {
             // Skip seasons without a REGULAR phase. Every production Season has one;
             // skipping mirrors the legacy behaviour where seasons without standings
@@ -204,6 +207,7 @@ public class SiteGeneratorService {
                 log.debug("Skipping season {} — no REGULAR phase", season.getName());
                 continue;
             }
+            generatedSeasons.add(season);
             String playoffSeasonSlug = resolvePlayoffSeasonSlug(season);
             boolean hasPlayoff = playoffSeasonSlug != null;
             var ctx = new org.ctc.sitegen.model.GenerationContext(
@@ -219,6 +223,7 @@ public class SiteGeneratorService {
             driverProfilePageGenerator.generate(ctx, result);
             generatePlayoffBracket(outPath, season, activeSeasonSlug, activeSeasonName, result);
         }
+        calendarPageGenerator.generate(outPath, generatedSeasons, activeSeasonSlug, activeSeasonName, result);
 
         // Generate archive
         generateArchive(outPath, productionSeasons, activeSeasonSlug, activeSeasonName, result);

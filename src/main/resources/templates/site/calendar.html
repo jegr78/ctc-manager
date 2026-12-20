@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{site/layout :: layout(${pageTitle}, ~{::section})}">
+<body>
+<section class="public-calendar">
+    <header class="standings-heading brand-stage">
+        <p class="season-brand">COMMUNITY TEAM CUP</p>
+        <h1>Calendar</h1>
+        <p id="calendar-timezone" class="text-dim" th:if="${calendar.available}">Times are shown in UTC.</p>
+    </header>
+    <p id="calendar-unavailable" class="calendar-unavailable" role="status" th:unless="${calendar.available}">Calendar currently unavailable.</p>
+    <th:block th:if="${calendar.available}">
+    <section id="calendar-next" class="calendar-next" aria-label="Next event"></section>
+    <section class="calendar-upcoming" aria-labelledby="calendar-upcoming-heading">
+        <h2 id="calendar-upcoming-heading">Upcoming</h2>
+        <ol id="calendar-upcoming" class="calendar-upcoming-list"></ol>
+        <p id="calendar-empty" class="calendar-empty" th:hidden="${!calendar.months.isEmpty()}">No upcoming events.</p>
+    </section>
+    <section class="calendar-month-view" aria-label="Month view">
+        <div class="calendar-month-nav">
+            <button id="calendar-month-prev" type="button" aria-label="Previous month" hidden>&#9664;</button>
+            <h2 id="calendar-month-title"></h2>
+            <button id="calendar-month-next" type="button" aria-label="Next month" hidden>&#9654;</button>
+        </div>
+        <div id="calendar-month"></div>
+    </section>
+    </th:block>
+    <p class="calendar-subscribe-links">
+        <a id="calendar-subscribe" class="calendar-subscribe" th:href="${calendar.webcalUrl}">Subscribe to calendar</a>
+        <a id="calendar-google" class="calendar-subscribe" th:href="${calendar.googleUrl}"
+           target="_blank" rel="noopener noreferrer">Add to Google Calendar<span class="sr-only"> (opens in a new tab)</span></a>
+    </p>
+    <section class="calendar-all" aria-labelledby="calendar-all-heading" th:if="${calendar.available}">
+        <h2 id="calendar-all-heading">All events</h2>
+        <div id="calendar-events">
+            <section class="calendar-month-group" th:each="month : ${calendar.months}">
+                <h3 th:text="${month.label}">January 2027</h3>
+                <article class="calendar-event" th:each="event : ${month.events}"
+                         th:attr="data-all-day=${event.allDay ? 'true' : null},
+                                  data-start=${event.allDay ? null : event.start},data-end=${event.allDay ? null : event.end},
+                                  data-start-date=${event.allDay ? event.start : null},data-end-date=${event.allDay ? event.end : null}">
+                    <time th:datetime="${event.start}" th:text="${event.utcText}">Fri 8 Jan 2027, 20:30 UTC</time>
+                    <h4 class="calendar-event-title">
+                        <a th:if="${event.href != null}" class="detail-link" th:href="${rootPath + '/' + event.href}"
+                           th:text="${event.title}">Title</a>
+                        <span th:unless="${event.href != null}" th:text="${event.title}">Title</span>
+                    </h4>
+                    <p class="calendar-event-location" th:if="${!#strings.isEmpty(event.location)}" th:text="${event.location}">Location</p>
+                    <details class="calendar-event-details" th:if="${!#strings.isEmpty(event.descriptionHtml)}">
+                        <summary>Details</summary>
+                        <div th:utext="${event.descriptionHtml}"></div>
+                    </details>
+                </article>
+            </section>
+        </div>
+    </section>
+    <p class="text-dim calendar-generated" th:text="|Calendar as of ${calendar.generatedAt}|">Calendar as of</p>
+    <script defer th:src="${assetsPath + '/js/calendar.js'}"></script>
+</section>
+</body>
+</html>
