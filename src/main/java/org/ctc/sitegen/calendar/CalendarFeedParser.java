@@ -55,6 +55,9 @@ public class CalendarFeedParser {
 
     /** The occurrences in start order and, when the expansion lost occurrences, a short notice saying which. */
     public record Result(List<CalendarOccurrence> occurrences, String notice) {
+        public Result {
+            occurrences = List.copyOf(occurrences);
+        }
     }
 
     public Result parse(InputStream ics, CalendarWindow range)
@@ -130,9 +133,8 @@ public class CalendarFeedParser {
             log.warn("Calendar feed exceeds {} occurrences; keeping the earliest", MAX_OCCURRENCES);
             notice = "more than " + MAX_OCCURRENCES + " occurrences, keeping the earliest";
         } else if (cutPoint != null) {
-            String uids = String.join(", ", stoppedEarly);
-            log.warn("Expansion of calendar event(s) {} stopped early; nothing from {} on is shown",
-                    LogSanitizer.sanitize(uids), cutPoint.toInstant());
+            String uids = LogSanitizer.sanitize(String.join(", ", stoppedEarly));
+            log.warn("Expansion of calendar event(s) {} stopped early; nothing from {} on is shown", uids, cutPoint.toInstant());
             notice = "event(s) " + uids + " stopped expanding early; nothing from " + cutPoint.toInstant() + " on is shown";
         }
         occurrences.sort(BY_START);
