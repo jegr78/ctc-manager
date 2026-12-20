@@ -6,6 +6,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -197,7 +198,7 @@ public class SiteGeneratorService {
         generateIndex(outPath, activeSeason, activeSeasonSlug, activeSeasonName, result);
 
         // Generate pages for each season
-        var generatedSeasons = new java.util.ArrayList<Season>();
+        var generatedSeasons = new ArrayList<Season>();
         for (var season : productionSeasons) {
             // Skip seasons without a REGULAR phase. Every production Season has one;
             // skipping mirrors the legacy behaviour where seasons without standings
