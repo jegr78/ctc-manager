@@ -48,6 +48,7 @@ public class TemplateWriter {
         context.setVariable("rootPath", rootStr.isEmpty() ? "." : rootStr);
         context.setVariable("activeSeasonSlug", activeSeasonSlug);
         context.setVariable("activeSeasonName", activeSeasonName);
+        context.setVariable("calendarEnabled", properties != null && properties.getCalendar().isActive());
         context.setVariable("share", SiteShare.of(properties == null ? null : properties.getPublicBaseUrl(), outRoot, outputFile));
 
         var documents = new java.util.ArrayList<DocumentLink>();

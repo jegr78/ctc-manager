@@ -53,6 +53,7 @@ class SiteGeneratorPublishTest {
 	private SiteGeneratorService service;
 	private final SeasonPhaseService phases = mock(SeasonPhaseService.class);
 	private final IncidentPageGenerator incidents = mock(IncidentPageGenerator.class);
+	private final CalendarPageGenerator calendar = mock(CalendarPageGenerator.class);
 	private Path site;
 	private final org.ctc.sitegen.publication.SitePublicationService publication = mock(org.ctc.sitegen.publication.SitePublicationService.class);
 
@@ -74,7 +75,38 @@ class SiteGeneratorPublishTest {
 				mock(StandingsPageGenerator.class), mock(DriverRankingPageGenerator.class),
 				mock(MatchdaysPageGenerator.class), mock(TeamProfilePageGenerator.class),
 				mock(DriverProfilePageGenerator.class), mock(CareerProfilePageGenerator.class), siteSlugService, publication, incidents,
-				mock(InfoPageGenerator.class));
+				mock(InfoPageGenerator.class), calendar);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void givenPublishedTestAndPhaselessSeasons_whenGenerating_thenCalendarGetsOnlySeasonsWithGeneratedPages() throws Exception {
+		// given
+		var published = season("Published Season", true);
+		var synthetic = season("Test Calendar Preview", true);
+		var phaseless = season("Phaseless Season", false);
+		when(seasonRepository.findAll()).thenReturn(List.of(published, synthetic, phaseless));
+		writePagesForReal();
+		var seasons = org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
+
+		// when
+		var result = service.generate();
+
+		// then
+		assertThat(result.getErrors()).as("generation errors").isEmpty();
+		verify(calendar).generate(any(), seasons.capture(), eq(""), eq(""), any());
+		assertThat((java.util.Collection<Season>) seasons.getValue()).as("seasons passed to the calendar")
+				.containsExactly(published);
+	}
+
+	private Season season(String name, boolean regular) {
+		var season = new Season(name);
+		season.setId(UUID.randomUUID());
+		season.setYear(2027);
+		season.setNumber(1);
+		lenient().when(phases.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR))
+				.thenReturn(regular ? Optional.of(mock(org.ctc.domain.model.SeasonPhase.class)) : Optional.empty());
+		return season;
 	}
 
     @org.junit.jupiter.params.ParameterizedTest
