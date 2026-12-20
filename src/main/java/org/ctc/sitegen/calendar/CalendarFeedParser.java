@@ -53,8 +53,11 @@ public class CalendarFeedParser {
         this.defaultDuration = defaultDuration;
     }
 
-    /** The occurrences in start order and, when the expansion lost occurrences, a short notice saying which. */
-    public record Result(List<CalendarOccurrence> occurrences, String notice) {
+    /**
+     * The occurrences in start order and, when the expansion lost occurrences, a short notice saying which and the
+     * instant from which occurrences may be missing; both {@code null} when nothing was lost.
+     */
+    public record Result(List<CalendarOccurrence> occurrences, String notice, Instant shownUntil) {
         public Result {
             occurrences = List.copyOf(occurrences);
         }
@@ -78,7 +81,7 @@ public class CalendarFeedParser {
         expansion.dropFromCutPoint();
         String notice = expansion.notice();
         expansion.occurrences.sort(BY_START);
-        return new Result(expansion.occurrences, notice);
+        return new Result(expansion.occurrences, notice, notice == null ? null : expansion.limit.getEnd().toInstant());
     }
 
     /** The starts each UID's RECURRENCE-ID overrides replace; overrides with an unreadable RECURRENCE-ID go to {@code broken}. */
@@ -130,6 +133,7 @@ public class CalendarFeedParser {
         private final Period<ZonedDateTime> window;
         private final List<CalendarOccurrence> occurrences = new ArrayList<>();
         private final List<String> stoppedEarly = new ArrayList<>();
+        /** Ends where later events stop expanding; every occurrence before its end is kept. */
         private Period<ZonedDateTime> limit;
         private ZonedDateTime cutPoint;
         private boolean capped;

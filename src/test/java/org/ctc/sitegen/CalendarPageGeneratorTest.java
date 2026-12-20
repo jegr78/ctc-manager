@@ -259,7 +259,7 @@ class CalendarPageGeneratorTest {
         // given
         when(feeds.load(NOW)).thenReturn(CalendarFeed.available(
                 List.of(timed("race-1@google.com", "Race", "2027-01-08T20:30:00Z", "2027-01-08T22:00:00Z")),
-                "more than 2000 occurrences, keeping the earliest"));
+                "more than 2000 occurrences, keeping the earliest", Instant.parse("2027-01-08T20:30:00Z")));
 
         // when
         var page = generate();
@@ -274,7 +274,8 @@ class CalendarPageGeneratorTest {
     void givenEarlyStop_whenGenerating_thenTruncationWarningNamesEventsAndCut() throws Exception {
         // given
         when(feeds.load(NOW)).thenReturn(CalendarFeed.available(List.of(),
-                "event(s) a@google.com, b@google.com stopped expanding early; nothing from 2027-02-01T00:00:01Z on is shown"));
+                "event(s) a@google.com, b@google.com stopped expanding early; nothing from 2027-02-01T00:00:01Z on is shown",
+                Instant.parse("2027-02-01T00:00:01Z")));
 
         // when
         generate();
@@ -282,6 +283,26 @@ class CalendarPageGeneratorTest {
         // then
         assertThat(result.getWarnings()).containsExactly("Calendar feed truncated: event(s) a@google.com, b@google.com"
                 + " stopped expanding early; nothing from 2027-02-01T00:00:01Z on is shown");
+    }
+
+    @Test
+    void givenTruncatedFeed_whenGenerating_thenOnlyRacesBeforeTheCutCountAsMissing() throws Exception {
+        // given
+        when(feeds.load(NOW)).thenReturn(CalendarFeed.available(
+                List.of(timed("present@google.com", "Present", "2027-01-08T20:30:00Z", "2027-01-08T22:00:00Z")),
+                "more than 2000 occurrences, keeping the earliest", Instant.parse("2027-01-10T00:00:00Z")));
+        when(raceLinks.resolve(any())).thenReturn(List.of(
+                new RaceLink("present@google.com", "season/s1/matchday/md-1.html", Instant.parse("2027-01-08T20:30:00Z")),
+                new RaceLink("before-cut@google.com", "season/s1/matchday/md-2.html", Instant.parse("2027-01-09T20:30:00Z")),
+                new RaceLink("after-cut@google.com", "season/s1/matchday/md-3.html", Instant.parse("2027-01-15T20:30:00Z"))));
+
+        // when
+        generate();
+
+        // then
+        assertThat(result.getWarnings()).as("a race after the cut is not reported missing").containsExactly(
+                "Calendar feed truncated: more than 2000 occurrences, keeping the earliest",
+                "1 races with a calendar event are missing from the public calendar feed");
     }
 
     private void feed(CalendarOccurrence... occurrences) {

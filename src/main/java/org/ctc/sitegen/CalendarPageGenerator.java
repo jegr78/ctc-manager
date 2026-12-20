@@ -80,8 +80,9 @@ public class CalendarPageGenerator {
     private static void warnAboutMissingRaces(List<RaceLink> links, CalendarFeed feed, CalendarWindow window,
                                               SiteGeneratorService.GenerationResult result) {
         Set<String> uids = feed.occurrences().stream().map(CalendarOccurrence::uid).collect(Collectors.toSet());
+        Instant shownUntil = feed.shownUntil() == null ? window.to() : feed.shownUntil();
         long missing = links.stream()
-                .filter(link -> link.start() != null && !link.start().isBefore(window.from()) && link.start().isBefore(window.to()))
+                .filter(link -> link.start() != null && !link.start().isBefore(window.from()) && link.start().isBefore(shownUntil))
                 .filter(link -> !uids.contains(link.uid()))
                 .count();
         if (missing > 0) {

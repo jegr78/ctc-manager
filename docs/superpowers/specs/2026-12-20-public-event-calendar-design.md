@@ -159,7 +159,8 @@ Google exports an event created through the Calendar API with the UID `<event id
 and the feed shows only UIDs of that form. Because nothing in CTC checks that assumption
 against the real feed, generation adds a warning when races in generated seasons whose start
 lies inside the window have a `calendarEventId` that matches no UID in the feed, naming
-their count (builder's call, added after review). A wrong UID assumption then shows on the
+their count (builder's call, added after review). When the parser truncated the feed, only races
+that start before the end of the shown range count. A wrong UID assumption then shows on the
 first generation instead of silently producing a page without links.
 
 Every occurrence of an event (including expanded ones) uses the event's UID, so a link applies

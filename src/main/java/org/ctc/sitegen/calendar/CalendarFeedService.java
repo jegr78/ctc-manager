@@ -77,7 +77,7 @@ public class CalendarFeedService {
         }
         try {
             var parsed = parser.parse(new ByteArrayInputStream(body), CalendarWindow.around(now));
-            return CalendarFeed.available(parsed.occurrences(), parsed.notice());
+            return CalendarFeed.available(parsed.occurrences(), parsed.notice(), parsed.shownUntil());
         } catch (IOException | ParserException | RuntimeException failure) {
             return unavailable(UNREADABLE, failure);
         }

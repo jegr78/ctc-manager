@@ -452,6 +452,8 @@ class CalendarFeedParserTest {
 
         // then
         assertThat(result.notice()).isEqualTo("more than 2000 occurrences, keeping the earliest");
+        assertThat(result.shownUntil()).as("the feed is complete up to the last kept start")
+                .isEqualTo(result.occurrences().getLast().sortKey());
     }
 
     @Test
@@ -466,6 +468,7 @@ class CalendarFeedParserTest {
                 .endsWith(" on is shown");
         Instant from = Instant.parse(result.notice().replaceAll(".*nothing from (\\S+) on is shown", "$1"));
         assertThat(from).as("the cut follows the last kept start").isAfter(cut);
+        assertThat(result.shownUntil()).as("the shown range ends at the cut").isEqualTo(from);
     }
 
     @Test
@@ -473,6 +476,7 @@ class CalendarFeedParserTest {
         // when / then
         assertThat(parsed("cap-exdate.ics").notice()).as("nothing was lost").isNull();
         assertThat(parsed("utc.ics").notice()).as("plain feed").isNull();
+        assertThat(parsed("cap-exdate.ics").shownUntil()).as("nothing was cut").isNull();
     }
 
     private static VEvent firstEvent(String ics) throws Exception {

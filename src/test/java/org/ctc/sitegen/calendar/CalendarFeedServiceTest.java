@@ -144,6 +144,8 @@ class CalendarFeedServiceTest {
         // then
         assertThat(feed.isAvailable()).as("feed is available").isTrue();
         assertThat(feed.notice()).isEqualTo("more than 2000 occurrences, keeping the earliest");
+        assertThat(feed.shownUntil()).as("the end of the shown range is passed on")
+                .isEqualTo(feed.occurrences().getLast().sortKey());
     }
 
     @Test
