@@ -78,6 +78,10 @@ ctc:
     output-dir: docs/site
     youtube-channel-url: "https://www.youtube.com/@CommunityTeamCup"
     youtube-video-id: "VK4D6xHKQqE"
+    calendar:
+      ics-url: ${CTC_SITE_CALENDAR_ICS_URL:https://calendar.google.com/calendar/ical/communityteamcup%40gmail.com/public/basic.ics}
+      subscribe-url: "https://calendar.google.com/calendar/u/0?cid=Y29tbXVuaXR5dGVhbWN1cEBnbWFpbC5jb20"
+      default-duration: 90m
     links:
       - name: "CTC YT"
         url: "https://www.youtube.com/@CommunityTeamCup"
