@@ -2,7 +2,6 @@ package org.ctc.sitegen.util;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.TestDataService;
@@ -76,7 +75,7 @@ public class SiteGeneratorBaselineRefresh implements CommandLineRunner {
     }
 
     private void copyBaseline(Path source, Path target) throws java.io.IOException {
-        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        Files.writeString(target, BaselineHtml.unversioned(source));
         log.info("  {} -> {}", source.getFileName(), target);
     }
 

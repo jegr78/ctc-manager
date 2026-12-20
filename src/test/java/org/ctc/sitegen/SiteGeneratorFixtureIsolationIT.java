@@ -651,12 +651,12 @@ class SiteGeneratorFixtureIsolationIT {
         // then
         var slug = slugify(testTeam.getShortName());
         var profile = Jsoup.parse(Files.readString(seasonDir().resolve("team").resolve(slug + ".html")));
-        assertTrue(profile.select("img.team-logo").attr("src").endsWith("img/logos/season-teams/s/season-logo.png"),
+        assertTrue(withoutVersion(profile.select("img.team-logo").attr("src")).endsWith("img/logos/season-teams/s/season-logo.png"),
                 "The season profile shows the season logo: " + profile.select("img.team-logo").attr("src"));
         var directory = Jsoup.parse(Files.readString(tempDir.resolve("teams.html")));
         assertTrue(directory.select("img[src*=season-logo.png]").size() == 1, "The teams directory shows the current season logo");
         var career = Jsoup.parse(Files.readString(tempDir.resolve("team").resolve(slug + ".html")));
-        assertTrue(career.select("img.team-logo").attr("src").equals("../assets/img/logos/season-teams/s/season-logo.png"),
+        assertTrue(withoutVersion(career.select("img.team-logo").attr("src")).equals("../assets/img/logos/season-teams/s/season-logo.png"),
                 "The career page shows the current logo: " + career.select("img.team-logo").attr("src"));
     }
 
@@ -1252,7 +1252,7 @@ class SiteGeneratorFixtureIsolationIT {
         assertNotNull(summary.parent().selectFirst(".nav-links a[href]"));
         assertEquals("Home", doc.selectFirst(".nav-links a[aria-current='page']").text());
         assertEquals("-1", doc.selectFirst("#main-content").attr("tabindex"));
-        assertNotNull(doc.selectFirst("script[src='assets/js/navigation.js'][defer]"));
+        assertNotNull(doc.selectFirst("script[src^='assets/js/navigation.js?v='][defer]"));
         assertTrue(Files.exists(tempDir.resolve("assets/js/navigation.js")));
     }
 
@@ -1458,7 +1458,7 @@ class SiteGeneratorFixtureIsolationIT {
             assertNotNull(doc.selectFirst(".overview-table[aria-label][role=table]"));
             assertTrue(doc.select(".overview-row[role=row]").size() > 0);
             assertTrue(doc.select("thead th[scope=col][role=columnheader]").size() >= 2);
-            assertNotNull(doc.selectFirst("script[src$=/js/directory.js]"));
+            assertNotNull(doc.selectFirst("script[src*=/js/directory.js?v=]"));
             for (var link : doc.select(".overview-row-name[href]")) {
                 assertTrue(Files.exists(tempDir.resolve(link.attr("href"))), link.attr("href"));
             }
@@ -1960,5 +1960,9 @@ class SiteGeneratorFixtureIsolationIT {
                 "Alltime driver ranking should show first team GTNR, but was: " + teamCell);
         assertTrue(teamCell.contains("GP1R" + uniqueSuffix),
                 "Alltime driver ranking should show second team GP1R, but was: " + teamCell);
+    }
+
+    private static String withoutVersion(String reference) {
+        return reference.replaceFirst("\\?v=[0-9a-f]{10}$", "");
     }
 }

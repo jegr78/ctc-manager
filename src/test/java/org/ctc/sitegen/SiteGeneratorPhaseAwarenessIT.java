@@ -182,7 +182,7 @@ class SiteGeneratorPhaseAwarenessIT {
 
         // then
         assertThat(generated).exists();
-        assertThat(Files.readString(generated))
+        assertThat(org.ctc.sitegen.util.BaselineHtml.unversioned(generated))
                 .as("LEAGUE-only standings.html must be byte-identical to pre-Phase-62 baseline")
                 .isEqualTo(Files.readString(baseline));
     }

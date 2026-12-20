@@ -251,6 +251,8 @@ public class SiteGeneratorService {
 
         // Copy static assets
         copyAssets(outPath, result);
+        // GitHub Pages lets browsers cache assets for 10 minutes, so changed assets need new URLs.
+        SiteAssetVersions.apply(outPath);
     }
 
     private static void validate(Path staging) throws IOException {

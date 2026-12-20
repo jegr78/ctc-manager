@@ -210,7 +210,7 @@ class DriverProfilePageGeneratorIT {
         Path generated = tempDir.resolve("season").resolve("2026-4-regular-season")
                 .resolve("driver").resolve("adr-driver01.html");
         assertThat(generated).exists();
-        assertThat(Files.readString(generated)).isEqualTo(Files.readString(baseline));
+        assertThat(org.ctc.sitegen.util.BaselineHtml.unversioned(generated)).isEqualTo(Files.readString(baseline));
     }
 
     /**
