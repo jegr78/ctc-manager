@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -17,10 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Race;
-import org.ctc.domain.model.Team;
-import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
-import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.service.RaceResultsSavedEvent;
 import org.ctc.live.model.LiveLegEntry;
 import org.ctc.live.model.LiveLegState;
@@ -41,8 +37,7 @@ public class LiveEntryService {
 
     private final LiveLegStateRepository states;
     private final RaceRepository races;
-    private final RaceLineupRepository lineups;
-    private final SeasonDriverRepository seasonDrivers;
+    private final LiveCandidates candidates;
     private final Clock clock;
 
     public record LiveEntryRow(UUID driverId, Integer racePosition, Integer qualiPosition, boolean fastestLap) {
@@ -123,34 +118,13 @@ public class LiveEntryService {
             if (row.fastestLap() && ++fastest > 1)
                 throw new ValidationException("Only one driver can hold the fastest lap");
         }
-        if (!candidates(race).containsAll(byDriver.keySet()))
+        var allowed = candidates.of(race).stream().map(candidate -> candidate.driver().getId()).collect(Collectors.toSet());
+        if (!allowed.containsAll(byDriver.keySet()))
             throw new ValidationException("A driver does not belong to this race");
         return byDriver;
     }
 
     private static boolean outOfRange(Integer position) {
         return position != null && (position < 1 || position > MAX_POSITION);
-    }
-
-    /** The leg's lineup drivers, plus the season drivers of a pairing team that has no lineup rows on the leg. */
-    private Set<UUID> candidates(Race race) {
-        var legLineups = lineups.findByRaceId(race.getId());
-        var drivers = new HashSet<UUID>();
-        legLineups.forEach(lineup -> drivers.add(lineup.getDriver().getId()));
-        var teamsWithoutLineup = new HashSet<UUID>();
-        for (var team : new Team[]{race.getHomeTeam(), race.getAwayTeam()}) {
-            if (team != null && legLineups.stream().noneMatch(lineup -> belongsTo(lineup.getTeam(), team.getId())))
-                teamsWithoutLineup.add(team.getId());
-        }
-        if (!teamsWithoutLineup.isEmpty() && race.getMatchday() != null) {
-            seasonDrivers.findBySeasonId(race.getMatchday().getSeason().getId()).stream()
-                    .filter(sd -> teamsWithoutLineup.stream().anyMatch(teamId -> belongsTo(sd.getTeam(), teamId)))
-                    .forEach(sd -> drivers.add(sd.getDriver().getId()));
-        }
-        return drivers;
-    }
-
-    private static boolean belongsTo(Team team, UUID teamId) {
-        return team.getId().equals(teamId) || team.getParentTeam() != null && team.getParentTeam().getId().equals(teamId);
     }
 }
