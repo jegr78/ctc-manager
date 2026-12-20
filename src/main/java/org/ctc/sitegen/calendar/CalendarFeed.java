@@ -10,12 +10,16 @@ import java.util.List;
  */
 public record CalendarFeed(List<CalendarOccurrence> occurrences, String failure, String notice, Instant shownUntil) {
 
+    public CalendarFeed {
+        occurrences = List.copyOf(occurrences);
+    }
+
     public static CalendarFeed available(List<CalendarOccurrence> occurrences) {
         return available(occurrences, null, null);
     }
 
     public static CalendarFeed available(List<CalendarOccurrence> occurrences, String notice, Instant shownUntil) {
-        return new CalendarFeed(List.copyOf(occurrences), null, notice, shownUntil);
+        return new CalendarFeed(occurrences, null, notice, shownUntil);
     }
 
     public static CalendarFeed unavailable(String reason) {
