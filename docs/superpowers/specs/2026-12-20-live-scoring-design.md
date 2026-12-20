@@ -79,10 +79,10 @@ Provisional: ALF 45 : 39 BRV · Total 88 : 80    [Save] [Copy chat line]
 
 ### Public live page
 
-- `/live/{token}`: one unguessable token per pairing (match or playoff matchup), issued and revoked by an admin, stored as a hash like racecast keys. The page shows the pairing title, every leg with its status, the current leg's driver positions with team colours, leg score and match total side by side, a "Provisional" label and the time of the last change.
+- `/live/{token}`: one unguessable token per pairing (match or playoff matchup), issued and revoked by an admin. It is stored as is, unlike racecast keys, because the admin page shows the link again and the token only grants read access to public data. The page shows the pairing title, every leg with its status, the current leg's driver positions with team colours, leg score and match total side by side, a "Provisional" label and the time of the last change.
 - It polls a JSON endpoint under the same prefix every 5 s and works read-only without authentication. Server-rendered first view, small script for refresh.
 - Security: a separate stateless chain for `/live/**`, ordered before the admin chain in `prod`/`docker`, permitting only GET, with a per-client request limit. Behind Funnel the client address comes from `X-Forwarded-For`, trusted only from loopback. Drivers show by PSN ID, as on the site.
-- Host: Tailscale Funnel publishes only the `/live` path, expected as `tailscale funnel --set-path /live http://127.0.0.1:9092/live`. This is an operator step on the Box, documented in the deploy guide, not run by the app.
+- Host: Tailscale Funnel publishes only the `/live` path on port 10000, because Funnel allows only 443, 8443 and 10000 and the Box uses 443 for courtside and 8443 for Mailpit: `sudo tailscale funnel --bg --https=10000 --set-path=/live http://127.0.0.1:9092/live`. CTC's private Serve route on 9443 stays without Funnel. This is an operator step on the Box, documented in `deploy/guides/host.md` and `operations.md`, which today forbid Funnel for CTC and change with this feature. `deploy/lib/host.py` guards only 9443, so the route does not disturb host setup.
 
 ### racecast widget
 
