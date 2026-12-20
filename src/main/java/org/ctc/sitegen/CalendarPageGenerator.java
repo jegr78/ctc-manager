@@ -69,6 +69,7 @@ public class CalendarPageGenerator {
         context.setVariable("calendar", view);
         context.setVariable("currentPage", "calendar");
         context.setVariable("pageTitle", "Calendar");
+        context.setVariable("breadcrumbCurrent", "Calendar");
         writer.write("site/calendar", context, outRoot.resolve("calendar.html"), outRoot, activeSeasonSlug, activeSeasonName);
         result.incrementPages();
     }

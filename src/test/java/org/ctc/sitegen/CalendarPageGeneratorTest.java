@@ -186,6 +186,7 @@ class CalendarPageGeneratorTest {
         assertThat(script.hasAttr("defer")).as("deferred").isTrue();
         assertThat(page.text()).as("generation time").contains("Calendar as of 20 Dec 2026, 10:00 UTC");
         assertThat(page.select("nav a[aria-current=page]").text()).as("current navigation entry").isEqualTo("Calendar");
+        assertThat(page.select(".breadcrumb-current").text()).as("breadcrumb").isEqualTo("Calendar");
     }
 
     @Test
