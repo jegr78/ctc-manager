@@ -67,8 +67,24 @@ public class CalendarFeedParser {
         List<VEvent> events = calendar.getComponents(Component.VEVENT);
         var window = new Period<>(range.from().atZone(ZoneOffset.UTC), range.to().atZone(ZoneOffset.UTC));
 
-        Map<String, Set<OccurrenceKey>> overridden = new HashMap<>();
         Set<VEvent> broken = Collections.newSetFromMap(new IdentityHashMap<>());
+        Map<String, Set<OccurrenceKey>> overridden = overriddenStarts(events, broken, floatingZone);
+        var expansion = new Expansion(window);
+        for (VEvent event : events) {
+            if (!broken.contains(event) && !isCancelled(event)) {
+                expandEvent(event, expansion, overridden, floatingZone);
+            }
+        }
+        expansion.dropFromCutPoint();
+        String notice = expansion.notice();
+        expansion.occurrences.sort(BY_START);
+        return new Result(expansion.occurrences, notice);
+    }
+
+    /** The starts each UID's RECURRENCE-ID overrides replace; overrides with an unreadable RECURRENCE-ID go to {@code broken}. */
+    private static Map<String, Set<OccurrenceKey>> overriddenStarts(List<VEvent> events, Set<VEvent> broken,
+            ZoneId floatingZone) {
+        Map<String, Set<OccurrenceKey>> overridden = new HashMap<>();
         for (VEvent event : events) {
             Optional<Property> recurrenceId = event.getProperty(Property.RECURRENCE_ID);
             if (recurrenceId.isPresent()) {
@@ -81,64 +97,87 @@ public class CalendarFeedParser {
                 }
             }
         }
+        return overridden;
+    }
 
-        List<CalendarOccurrence> occurrences = new ArrayList<>();
-        boolean capped = false;
-        Period<ZonedDateTime> limit = window;
-        ZonedDateTime cutPoint = null;
-        List<String> stoppedEarly = new ArrayList<>();
-        for (VEvent event : events) {
-            if (broken.contains(event) || isCancelled(event)) {
-                continue;
+    private void expandEvent(VEvent event, Expansion expansion, Map<String, Set<OccurrenceKey>> overridden,
+            ZoneId floatingZone) {
+        Optional<Frequency> subDaily = subDailyFrequency(event);
+        if (subDaily.isPresent()) {
+            skip(event, "sub-daily recurrence FREQ=" + subDaily.get());
+            return;
+        }
+        if (event.getProperty(Property.EXRULE).isPresent()) {
+            skip(event, "EXRULE is not supported");
+            return;
+        }
+        try {
+            removeDuplicateRules(event);
+            Exclusions exclusions = exclusions(event, overridden, floatingZone);
+            Bound bound = bounded(event, expansion.limit, expansion.window.getEnd(), exclusions, floatingZone);
+            ZonedDateTime end = bound.window().getEnd();
+            if (bound.cut() && hasStartsFrom(event, exclusions, end, expansion.window.getEnd(), floatingZone)) {
+                expansion.stopAt(end, uid(event));
             }
-            Optional<Frequency> subDaily = subDailyFrequency(event);
-            if (subDaily.isPresent()) {
-                skip(event, "sub-daily recurrence FREQ=" + subDaily.get());
-                continue;
+            expansion.add(expand(event, exclusions, bound.window(), floatingZone));
+        } catch (RuntimeException e) {
+            skip(event, e.getMessage());
+        }
+    }
+
+    /** The occurrences collected so far and how far later events may still expand. */
+    private static final class Expansion {
+        private final Period<ZonedDateTime> window;
+        private final List<CalendarOccurrence> occurrences = new ArrayList<>();
+        private final List<String> stoppedEarly = new ArrayList<>();
+        private Period<ZonedDateTime> limit;
+        private ZonedDateTime cutPoint;
+        private boolean capped;
+
+        Expansion(Period<ZonedDateTime> window) {
+            this.window = window;
+            this.limit = window;
+        }
+
+        /** Records an event that stopped expanding at {@code end}; the earliest such end becomes the cut point. */
+        void stopAt(ZonedDateTime end, String uid) {
+            if (cutPoint == null || end.isBefore(cutPoint)) {
+                cutPoint = end;
+                stoppedEarly.clear();
             }
-            if (event.getProperty(Property.EXRULE).isPresent()) {
-                skip(event, "EXRULE is not supported");
-                continue;
+            if (end.equals(cutPoint)) {
+                stoppedEarly.add(uid);
             }
-            try {
-                removeDuplicateRules(event);
-                Exclusions exclusions = exclusions(event, overridden, floatingZone);
-                Bound bound = bounded(event, limit, window.getEnd(), exclusions, floatingZone);
-                ZonedDateTime end = bound.window().getEnd();
-                if (bound.cut() && hasStartsFrom(event, exclusions, end, window.getEnd(), floatingZone)) {
-                    if (cutPoint == null || end.isBefore(cutPoint)) {
-                        cutPoint = end;
-                        stoppedEarly.clear();
-                    }
-                    if (end.equals(cutPoint)) {
-                        stoppedEarly.add(uid(event));
-                    }
-                    limit = new Period<>(limit.getStart(), cutPoint);
-                }
-                occurrences.addAll(expand(event, exclusions, bound.window(), floatingZone));
-                if (truncate(occurrences)) {
-                    capped = true;
-                    limit = shrink(limit, occurrences);
-                }
-            } catch (RuntimeException e) {
-                skip(event, e.getMessage());
+            limit = new Period<>(limit.getStart(), cutPoint);
+        }
+
+        void add(List<CalendarOccurrence> expanded) {
+            occurrences.addAll(expanded);
+            if (truncate(occurrences)) {
+                capped = true;
+                limit = shrink(limit, occurrences);
             }
         }
-        if (cutPoint != null) {
-            Instant cut = cutPoint.toInstant();
-            occurrences.removeIf(o -> !o.sortKey().isBefore(cut));
+
+        void dropFromCutPoint() {
+            if (cutPoint != null) {
+                Instant cut = cutPoint.toInstant();
+                occurrences.removeIf(o -> !o.sortKey().isBefore(cut));
+            }
         }
-        String notice = null;
-        if (occurrences.size() == MAX_OCCURRENCES && (capped || cutPoint != null)) {
-            log.warn("Calendar feed exceeds {} occurrences; keeping the earliest", MAX_OCCURRENCES);
-            notice = "more than " + MAX_OCCURRENCES + " occurrences, keeping the earliest";
-        } else if (cutPoint != null) {
-            String uids = LogSanitizer.sanitize(String.join(", ", stoppedEarly));
-            log.warn("Expansion of calendar event(s) {} stopped early; nothing from {} on is shown", uids, cutPoint.toInstant());
-            notice = "event(s) " + uids + " stopped expanding early; nothing from " + cutPoint.toInstant() + " on is shown";
+
+        String notice() {
+            if (occurrences.size() == MAX_OCCURRENCES && (capped || cutPoint != null)) {
+                log.warn("Calendar feed exceeds {} occurrences; keeping the earliest", MAX_OCCURRENCES);
+                return "more than " + MAX_OCCURRENCES + " occurrences, keeping the earliest";
+            }
+            if (cutPoint != null) {
+                String uids = LogSanitizer.sanitize(String.join(", ", stoppedEarly));
+                log.warn("Expansion of calendar event(s) {} stopped early; nothing from {} on is shown", uids, cutPoint.toInstant());
+                return "event(s) " + uids + " stopped expanding early; nothing from " + cutPoint.toInstant() + " on is shown";
+            }
+            return null;
         }
-        occurrences.sort(BY_START);
-        return new Result(occurrences, notice);
     }
 
     /** Excluded starts of a master event: EXDATE values and the starts its overrides replace. */
