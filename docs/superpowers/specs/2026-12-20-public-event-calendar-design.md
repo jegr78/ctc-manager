@@ -205,6 +205,8 @@ page itself, also in the mobile details menu. It appears only when the calendar 
 
 - formats timed events with `Intl.DateTimeFormat` in the browser's timezone and names the
   zone; all-day events as dates without conversion;
+- names the year in the next-event card and the upcoming list when an event's local year
+  differs from the current local year;
 - hides ended events from the next-event card and the upcoming list; the month grid keeps
   them styled as past; marks running events "Live"; the first future event gets a countdown;
 - assigns events to days of the month grid by local date; multi-day events appear on every

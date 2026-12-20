@@ -68,6 +68,23 @@ class PublicCalendarE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenEventInAnotherYear_whenOpening_thenUpcomingAndNextLabelsNameTheYear() {
+        inBrowser(LOS_ANGELES, Instant.parse("2026-12-30T20:00:00Z"), page -> {
+            assertThat(upcoming(page, "Test_Linked Race").locator("time")).hasText(Pattern.compile("8 Jan 2027"));
+            assertThat(page.locator("#calendar-next time")).hasText(Pattern.compile("8 Jan 2027"));
+            assertThat(upcoming(page, "Test_Pick Deadline").locator("time")).hasText(Pattern.compile("15 Jan 2027"));
+        });
+    }
+
+    @Test
+    void givenEventInTheCurrentYear_whenOpening_thenLabelsOmitTheYear() {
+        inBrowser(LOS_ANGELES, BEFORE_RACE, page -> {
+            assertThat(upcoming(page, "Test_Linked Race").locator("time")).not().containsText("2027");
+            assertThat(page.locator("#calendar-next time")).not().containsText("2027");
+        });
+    }
+
+    @Test
     void givenTokyoBrowser_whenEventAt2330UtcOnMonthEnd_thenItSitsOnNextLocalDay() {
         inBrowser(TOKYO, BEFORE_RACE, page -> {
             assertThat(page.locator("#calendar-month-title")).hasText("January 2027");

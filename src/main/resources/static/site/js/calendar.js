@@ -6,7 +6,9 @@
 
     var dateTime = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
     var timeOnly = new Intl.DateTimeFormat(undefined, {hour: '2-digit', minute: '2-digit'});
+    var dateTimeYear = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'});
     var dateOnly = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'});
+    var dateOnlyYear = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
     var monthTitle = new Intl.DateTimeFormat(undefined, {month: 'long', year: 'numeric'});
     var longDay = new Intl.DateTimeFormat(undefined, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
     var weekdayShort = new Intl.DateTimeFormat(undefined, {weekday: 'short', timeZone: 'UTC'});
@@ -51,22 +53,30 @@
             event.end = end.getTime();
             event.firstDay = first;
             event.lastDay = new Date(Math.max(first.getTime(), addDays(end, -1).getTime()));
+            event.year = utcFirst.getUTCFullYear();
             event.label = dateOnly.format(utcFirst) + (utcLast > utcFirst ? ' – ' + dateOnly.format(utcLast) : '');
+            event.yearLabel = dateOnlyYear.format(utcFirst) + (utcLast > utcFirst ? ' – ' + dateOnlyYear.format(utcLast) : '');
         } else {
             event.start = Date.parse(article.dataset.start);
             event.end = Date.parse(article.dataset.end);
             var start = new Date(event.start);
             event.firstDay = startOfDay(start);
             event.lastDay = startOfDay(new Date(Math.max(event.start, event.end - 1)));
-            var endText = event.lastDay.getTime() === event.firstDay.getTime()
-                ? timeOnly.format(new Date(event.end)) : dateTime.format(new Date(event.end));
-            event.label = dateTime.format(start) + ' – ' + endText;
+            var sameDay = event.lastDay.getTime() === event.firstDay.getTime();
+            var endTime = new Date(event.end);
+            event.year = start.getFullYear();
+            event.label = dateTime.format(start) + ' – ' + (sameDay ? timeOnly.format(endTime) : dateTime.format(endTime));
+            event.yearLabel = dateTimeYear.format(start) + ' – ' + (sameDay ? timeOnly.format(endTime) : dateTimeYear.format(endTime));
         }
         return event;
     }
 
-    function eventTime(event) {
-        var time = element('time', 'calendar-event-time', event.label);
+    function labelFor(event, year) {
+        return event.year === year ? event.label : event.yearLabel;
+    }
+
+    function eventTime(event, label) {
+        var time = element('time', 'calendar-event-time', label);
         time.dateTime = event.article.querySelector('time').dateTime;
         return time;
     }
@@ -88,9 +98,9 @@
         if (source) item.appendChild(source.cloneNode(true));
     }
 
-    function eventItem(event, className) {
+    function eventItem(event, className, label) {
         var item = element('li', className);
-        item.appendChild(eventTime(event));
+        item.appendChild(eventTime(event, label));
         var heading = eventTitle(event, 'calendar-upcoming-title');
         var badge = liveBadge();
         heading.appendChild(badge);
@@ -146,6 +156,7 @@
         var events = Array.from(list.querySelectorAll('article.calendar-event')).map(readEvent);
         events.sort(function (a, b) { return a.start - b.start; });
         var groups = regroupByLocalMonth(list, events);
+        var labelYear = new Date(Date.now()).getFullYear();
 
         events.forEach(function (event) {
             var time = event.article.querySelector('time');
@@ -153,7 +164,7 @@
             var badge = liveBadge();
             time.after(badge);
             event.nodes.push({node: event.article, badge: badge});
-            var entry = eventItem(event, 'calendar-upcoming-item');
+            var entry = eventItem(event, 'calendar-upcoming-item', labelFor(event, labelYear));
             upcomingList.appendChild(entry.node);
             event.item = entry.node;
             event.nodes.push(entry);
@@ -201,7 +212,7 @@
             }
             var items = element('ul', 'calendar-day-items');
             dayEvents.forEach(function (event) {
-                var entry = eventItem(event, 'calendar-day-item');
+                var entry = eventItem(event, 'calendar-day-item', event.label);
                 items.appendChild(entry.node);
                 dynamicNodes.push({entry: entry, event: event, node: entry.node});
                 applyState(entry, event);
@@ -295,7 +306,7 @@
             card.appendChild(element('p', 'calendar-next-label', 'Next event'));
             card.appendChild(eventTitle(event, 'calendar-next-title'));
             if (event.location) card.appendChild(element('p', 'calendar-next-location', event.location));
-            card.appendChild(eventTime(event));
+            card.appendChild(eventTime(event, labelFor(event, labelYear)));
             var status = element('p', 'calendar-countdown', event.live ? 'Live now' : countdown(event.start - now));
             if (event.live) status.classList.add('calendar-countdown-live');
             card.appendChild(status);
@@ -304,6 +315,13 @@
 
         function update() {
             var now = Date.now();
+            var year = new Date(now).getFullYear();
+            if (year !== labelYear) {
+                labelYear = year;
+                events.forEach(function (event) {
+                    event.item.querySelector('time').textContent = labelFor(event, labelYear);
+                });
+            }
             var upcoming = 0;
             var next = null;
             events.forEach(function (event) {
