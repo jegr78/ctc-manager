@@ -71,9 +71,18 @@ public final class LivePositionResolver {
 
         List<UUID> entered = noSender.stream().filter(id -> manual.get(id) != null)
                 .sorted(Comparator.comparing(manual::get)).toList();
-        int next = 0;
+        List<Integer> free = new ArrayList<>(gaps);
+        List<UUID> collided = new ArrayList<>();
         for (UUID id : entered) {
-            Integer position = next < gaps.size() ? gaps.get(next++) : null;
+            if (free.remove(manual.get(id))) {
+                placed.put(id, new Placed(id, manual.get(id), manual.get(id), LiveSource.NO_SENDER));
+            } else {
+                collided.add(id);
+            }
+        }
+        int next = 0;
+        for (UUID id : collided) {
+            Integer position = next < free.size() ? free.get(next++) : null;
             placed.put(id, new Placed(id, position, manual.get(id), LiveSource.NO_SENDER));
         }
         boolean singleGap = noSender.size() == 1 && gaps.size() == 1;

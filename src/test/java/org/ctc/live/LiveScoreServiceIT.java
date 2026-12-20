@@ -124,6 +124,27 @@ class LiveScoreServiceIT {
     }
 
     @Test
+    void givenOnlyQualifyingPositions_whenReadingLeg_thenQualifyingPointsCount() {
+        // given
+        qualifying.remember(reference.value(), first.getId(),
+                Map.of(away1.getId(), 1, home1.getId(), 2, home2.getId(), 3, away2.getId(), 4));
+
+        // when
+        var view = live.leg(first.getId());
+
+        // then
+        assertThat(view.rows()).extracting(Row::position).as("nobody has a race position yet").containsOnlyNulls();
+        assertThat(view.rows()).extracting(Row::psnId, Row::qualiPosition, Row::points)
+                .as("qualifying points 3, 2, 1 before the race starts")
+                .containsExactlyInAnyOrder(
+                        tuple("Test_LiveScore_A1", 1, 3),
+                        tuple("Test_LiveScore_H1", 2, 2),
+                        tuple("Test_LiveScore_H2", 3, 1),
+                        tuple("Test_LiveScore_A2", 4, 0));
+        assertThat(view.legPoints()).as("H1 2 + H2 1, A1 3").containsExactly(3, 3);
+    }
+
+    @Test
     void givenManualFastestLapAndTelemetryFastest_whenReadingLeg_thenManualHolderGetsFastestLap() {
         // given
         entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(home1.getId(), null, null, true)));

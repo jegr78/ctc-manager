@@ -150,10 +150,11 @@ public class LiveScoreService {
 
         var provisional = new LinkedHashMap<UUID, RaceResult>();
         for (var placed : race.rows()) {
-            if (placed.position() == null) continue;
             var quali = qualiPositions.get(placed.driverId());
+            if (placed.position() == null && quali == null) continue;
             provisional.put(placed.driverId(), new RaceResult(leg, drivers.get(placed.driverId()).driver(),
-                    placed.position(), quali == null ? 0 : quali, placed.driverId().equals(fastest)));
+                    placed.position() == null ? 0 : placed.position(), quali == null ? 0 : quali,
+                    placed.driverId().equals(fastest)));
         }
         int[] legPoints = scoring.provisionalLegTotals(leg, pairing.first().id(), pairing.second().id(),
                 List.copyOf(provisional.values()));

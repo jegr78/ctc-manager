@@ -55,7 +55,34 @@ class LivePositionResolverTest {
 
         // then
         assertThat(row(r, b1)).as("B1").isEqualTo(new Placed(b1, 4, 3, LiveSource.NO_SENDER));
-        assertThat(row(r, a3).position()).as("A3").isEqualTo(6);
+        assertThat(row(r, a3)).as("A3").isEqualTo(new Placed(a3, 6, 6, LiveSource.NO_SENDER));
+    }
+
+    @Test
+    void givenNoTelemetryAndOneEnteredDriver_whenResolving_thenEnteredPositionHolds() {
+        // when
+        Resolution r = LivePositionResolver.resolve(LiveMode.TELEMETRY, List.of(a1, b1, b2), Map.of(), Map.of(b1, 3));
+
+        // then
+        assertThat(row(r, b1)).as("a free entered position is kept, not compacted into the first gap")
+                .isEqualTo(new Placed(b1, 3, 3, LiveSource.NO_SENDER));
+        assertThat(row(r, a1).position()).as("A1 without entry").isNull();
+        assertThat(row(r, b2).position()).as("B2 without entry").isNull();
+    }
+
+    @Test
+    void givenCollidedDriverAndFreeEnteredDriver_whenResolving_thenFreeOneKeepsItsPosition() {
+        // given
+        Map<UUID, Integer> telemetry = Map.of(a1, 1, b2, 2, a2, 3, b3, 5, a4, 7);
+        Map<UUID, Integer> manual = Map.of(b1, 3, a3, 4);
+
+        // when
+        Resolution r = LivePositionResolver.resolve(LiveMode.TELEMETRY, drivers, telemetry, manual);
+
+        // then
+        assertThat(row(r, a3)).as("A3's entered P4 is free and holds").isEqualTo(new Placed(a3, 4, 4, LiveSource.NO_SENDER));
+        assertThat(row(r, b1)).as("B1's entered P3 is taken, so B1 takes the remaining gap")
+                .isEqualTo(new Placed(b1, 6, 3, LiveSource.NO_SENDER));
     }
 
     @Test
