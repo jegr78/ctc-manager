@@ -68,14 +68,18 @@ class SiteGeneratorPublishTest {
 		lenient().when(standingsService.calculateAlltimeStandings(anyList())).thenReturn(List.of());
 		lenient().when(driverRankingService.calculateAlltimeRanking(anyList())).thenReturn(List.of());
 		lenient().when(siteSlugService.allocate()).thenReturn(new SiteSlugs(Map.of(), Map.of(), List.of()));
-		service = new SiteGeneratorService(seasonRepository, mock(SeasonDriverRepository.class), standingsService,
+		service = newService(calendar);
+	}
+
+	private SiteGeneratorService newService(CalendarPageGenerator calendarGenerator) {
+		return new SiteGeneratorService(seasonRepository, mock(SeasonDriverRepository.class), standingsService,
 				driverRankingService, mock(PlayoffBracketViewService.class), mock(PlayoffRepository.class),
 				mock(SeasonTeamRepository.class), siteProperties, mock(YouTubeScraperService.class),
 				phases, new SiteSlugger(), templateWriter,
 				mock(StandingsPageGenerator.class), mock(DriverRankingPageGenerator.class),
 				mock(MatchdaysPageGenerator.class), mock(TeamProfilePageGenerator.class),
 				mock(DriverProfilePageGenerator.class), mock(CareerProfilePageGenerator.class), siteSlugService, publication, incidents,
-				mock(InfoPageGenerator.class), calendar);
+				mock(InfoPageGenerator.class), calendarGenerator);
 	}
 
 	@Test
@@ -97,6 +101,30 @@ class SiteGeneratorPublishTest {
 		verify(calendar).generate(any(), seasons.capture(), eq(""), eq(""), any());
 		assertThat((java.util.Collection<Season>) seasons.getValue()).as("seasons passed to the calendar")
 				.containsExactly(published);
+	}
+
+	@Test
+	void givenUnavailableCalendarFeed_whenGenerating_thenCalendarPageIsPublishedWithWarning() throws Exception {
+		// given
+		var feeds = mock(org.ctc.sitegen.calendar.CalendarFeedService.class);
+		when(feeds.load(any())).thenReturn(org.ctc.sitegen.calendar.CalendarFeed.unavailable("feed download failed (HTTP 404)"));
+		var calendarProperties = new SiteProperties.Calendar();
+		calendarProperties.setIcsUrl("https://calendar.example.org/basic.ics");
+		when(siteProperties.getCalendar()).thenReturn(calendarProperties);
+		var realCalendar = new CalendarPageGenerator(feeds, mock(org.ctc.sitegen.calendar.CalendarRaceLinks.class),
+				siteProperties, templateWriter, java.time.Clock.systemUTC());
+		service = newService(realCalendar);
+		writePagesForReal();
+
+		// when
+		var result = service.generate();
+
+		// then
+		assertThat(result.getErrors()).as("generation errors").isEmpty();
+		assertThat(site.resolve("calendar.html")).as("published calendar page").exists();
+		verify(publication).capture(any());
+		assertThat(result.getWarnings()).as("generation warnings")
+				.contains("Calendar feed unavailable: feed download failed (HTTP 404)");
 	}
 
 	private Season season(String name, boolean regular) {
