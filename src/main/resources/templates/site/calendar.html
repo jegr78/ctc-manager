@@ -44,7 +44,7 @@
                            th:text="${event.title}">Title</a>
                         <span th:unless="${event.href != null}" th:text="${event.title}">Title</span>
                     </h4>
-                    <p class="calendar-event-location" th:if="${event.location != null}" th:text="${event.location}">Location</p>
+                    <p class="calendar-event-location" th:if="${!#strings.isEmpty(event.location)}" th:text="${event.location}">Location</p>
                     <details class="calendar-event-details" th:if="${!#strings.isEmpty(event.descriptionHtml)}">
                         <summary>Details</summary>
                         <div th:utext="${event.descriptionHtml}"></div>

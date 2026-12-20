@@ -67,6 +67,20 @@ class CalendarFeedServiceTest {
     }
 
     @Test
+    void givenRedirect_whenLoad_thenItIsNotFollowed() throws IOException {
+        // given
+        wm.stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(302).withHeader("Location", wm.baseUrl() + "/elsewhere")));
+        wm.stubFor(get(urlPathEqualTo("/elsewhere")).willReturn(aResponse().withStatus(200).withBody(fixture("utc.ics"))));
+
+        // when
+        CalendarFeed feed = service(true, Duration.ofSeconds(5)).load(NOW);
+
+        // then
+        assertThat(feed.failure()).isEqualTo("feed download failed (HTTP 302)");
+        wm.verify(0, getRequestedFor(urlPathEqualTo("/elsewhere")));
+    }
+
+    @Test
     void givenOversizedBody_whenLoad_thenTooLargeReason() {
         // given
         wm.stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(200).withBody(new byte[1_048_577])));
@@ -105,7 +119,7 @@ class CalendarFeedServiceTest {
                 }
             });
             var properties = new SiteProperties();
-            properties.getCalendar().setIcsUrl("http://localhost:" + server.getLocalPort() + "/feed.ics");
+            properties.getCalendar().setIcsUrl("http://" + server.getInetAddress().getHostAddress() + ":" + server.getLocalPort() + "/feed.ics");
             var service = new CalendarFeedService(properties, new OutboundPolicy(true, new MockEnvironment()), Duration.ofMillis(500));
 
             // when

@@ -82,8 +82,9 @@ public class CalendarPageGenerator {
                 .filter(link -> !uids.contains(link.uid()))
                 .count();
         if (missing > 0) {
-            log.warn("{} races with a calendar event are missing from the public calendar feed", missing);
-            result.addWarning(missing + " races with a calendar event are missing from the public calendar feed");
+            String warning = missing + " races with a calendar event are missing from the public calendar feed";
+            log.warn(warning);
+            result.addWarning(warning);
         }
     }
 

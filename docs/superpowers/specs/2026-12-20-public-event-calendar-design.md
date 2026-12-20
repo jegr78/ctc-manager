@@ -179,7 +179,7 @@ with `data-start`/`data-end` (ISO instants, or ISO dates plus `data-all-day`), a
 datetime>` element and the optional link. Server-rendered text shows UTC with a visible "UTC"
 label. This list is the no-JavaScript view.
 
-Navigation: "Calendar" in the main navigation after "Standings", with `aria-current` on the
+Navigation: "Calendar" in the main navigation after "Current season", with `aria-current` on the
 page itself, also in the mobile details menu. It appears only when the calendar is enabled.
 
 ### Browser script

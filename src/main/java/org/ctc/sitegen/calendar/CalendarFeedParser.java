@@ -138,7 +138,7 @@ public class CalendarFeedParser {
         for (var period : event.<Temporal>calculateRecurrenceSet(window)) {
             Temporal start = period.getStart();
             if (!skipped.contains(OccurrenceKey.of(start, floatingZone))
-                    && !skippedDates.contains(localDate(start, floatingZone))) {
+                    && !skippedDates.contains(localDate(start))) {
                 occurrences.add(occurrence(event, start, period.getEnd(), floatingZone));
             }
         }
@@ -201,7 +201,7 @@ public class CalendarFeedParser {
     }
 
     /** The calendar date of a start in its own zone: the TZID zone, the floating zone or UTC. */
-    private static LocalDate localDate(Temporal start, ZoneId floatingZone) {
+    private static LocalDate localDate(Temporal start) {
         if (start instanceof LocalDate date) {
             return date;
         }
