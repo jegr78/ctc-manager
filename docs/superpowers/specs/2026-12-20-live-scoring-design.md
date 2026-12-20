@@ -88,7 +88,7 @@ Provisional: ALF 45 : 39 BRV · Total 88 : 80    [Save] [Copy chat line]
 
 - `POST /v1/live` stores the telemetry rows in memory as input to the live state, then answers `live-score` from the effective state, with `provisional: true`.
 - racecast changes (separate PR in `gt-racing-broadcast`): each row carries the game position as a new optional field; drivers in the roster without a sender are sent with status `no_sender`; with a loaded event and no snapshot, racecast still sends a minimal live state (empty `entries`) on its regular tick so the widget stays alive.
-- Before relying on the game position, one test in a real online lobby confirms `gt7_position` there. If it is wrong online, telemetry mode falls back to racecast's distance order and the drivers without a sender are entered by hand in mode `MANUAL`.
+- The game position comes from each sender's own telemetry packet in offline and online lobbies alike (owner's decision); no separate online check precedes the work. The note "online lobbies unverified" in `gt7_channels.py` gets updated with the racecast change. Mode `MANUAL` stays the fallback should positions ever be unusable.
 
 - Current leg on the public page: the leg with the most recent live change. Legs with saved results show their stored points labelled "Final"; the label "Provisional" applies only to legs scored from live state. Once every leg is saved the page shows the final match score. A token stays valid until an admin revokes it.
 
@@ -100,7 +100,7 @@ Provisional: ALF 45 : 39 BRV · Total 88 : 80    [Save] [Copy chat line]
 
 1. CTC Manager: live state, admin page, public page and JSON, token admin, widget answer from the live state, results prefill.
 2. Box: Funnel path for `/live`.
-3. racecast: game position field, `no_sender` rows, sending without telemetry; online-lobby check of `gt7_position`.
+3. racecast: game position field, `no_sender` rows, sending without telemetry.
 
 Step 1 alone already replaces the chat messages: manual mode plus the public page work without telemetry and without racecast.
 
