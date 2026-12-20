@@ -112,6 +112,23 @@ version CLR uses) turns it into occurrences within the window:
   floating times through `X-WR-TIMEZONE`.
 - All-day events keep `LocalDate` start and exclusive end.
 - End from `DTEND`, else `DURATION`, else `default-duration` (timed) or one day (all-day).
+- An `EXDATE` with `VALUE=DATE` on a timed event removes the occurrence on that date in the
+  event's own zone.
+- An event whose `RRULE` repeats secondly, minutely or hourly, or that has an `EXRULE`, is
+  skipped and logged with its UID. Duplicate `RRULE` lines count once.
+- A feed keeps at most 2,000 occurrences, the earliest by start. The expansion of one event is
+  bounded: all its `RRULE`s together yield at most 2,001 starts, plus one per distinct
+  `EXDATE` or override between the window start (minus the event's length) and the feed end,
+  at most 2,000 more. Once the cap is reached, later events expand only up to the last kept
+  start.
+- When an event stops expanding early and would still have starts after that point, the
+  whole feed is cut there, so the result is a start-ordered prefix that does not depend on
+  the order of events in the feed. An event whose remaining starts are all excluded causes no
+  cut.
+- When occurrences are lost, the parser logs one warning and returns a notice. Generation adds
+  it as "Calendar feed truncated: more than 2000 occurrences, keeping the earliest" or
+  "Calendar feed truncated: event(s) <uids> stopped expanding early; nothing from <instant>
+  on is shown", because CTC admins see generation warnings, not logs.
 
 Each occurrence carries start, end, all-day flag, UID, title, location and description; text
 fields are optional, an empty title renders as "Untitled event". The `URL` property is
@@ -199,6 +216,12 @@ page itself, also in the mobile details menu. It appears only when the calendar 
 
 Links are built from the data in the static list via DOM APIs, never by interpolating text
 into HTML.
+
+The script re-evaluates every minute and when the tab becomes visible again. Each day button's
+label names the titles of its events. When the local date moves into a new month while the
+page is open, the grid follows it if it showed the old current month; if a grid day had focus
+or the old today was selected, the new today is selected and, with grid focus, focused. A
+selection in another month stays as it is.
 
 ### Feed failure
 
