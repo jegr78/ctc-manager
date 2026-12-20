@@ -218,6 +218,12 @@
 			<artifactId>jsoup</artifactId>
 			<version>1.24.1</version>
 		</dependency>
+		<!-- iCalendar parsing for the public calendar feed -->
+		<dependency>
+			<groupId>org.mnode.ical4j</groupId>
+			<artifactId>ical4j</artifactId>
+			<version>4.5.1</version>
+		</dependency>
 		<!-- Mockito -->
 		<dependency>
 			<groupId>org.mockito</groupId>
