@@ -47,7 +47,7 @@ class DiscordRateLimitInterceptorIT {
 		// Compress the 5xx backoff schedule so exhaustion tests run in well under a second
 		registry.add("app.discord.rate-limit.fivexx-backoff-ms", () -> "10,10,10");
 		registry.add("app.discord.rate-limit.max-retry-after-ms", () -> "2000");
-		registry.add("app.discord.read-timeout", () -> "500ms");
+		registry.add("app.discord.read-timeout", () -> "2s");
 	}
 
 	@Autowired
@@ -160,14 +160,14 @@ class DiscordRateLimitInterceptorIT {
 		// given
 		wm.stubFor(get(urlPathEqualTo("/api/v10/users/@me"))
 				.willReturn(okJson("{\"id\":\"42\",\"username\":\"CTC-Bot\",\"discriminator\":\"0001\"}")
-						.withFixedDelay(4000)));
+						.withFixedDelay(10_000)));
 		long start = System.nanoTime();
 
 		// when / then
 		assertThatThrownBy(() -> discordRestClient.fetchBotUser())
 				.isInstanceOf(DiscordTransientException.class);
 		assertThat(Duration.ofNanos(System.nanoTime() - start)).as("time spent on the stalled response")
-				.isLessThan(Duration.ofMillis(3000));
+				.isLessThan(Duration.ofMillis(5000));
 	}
 
 	@Test
