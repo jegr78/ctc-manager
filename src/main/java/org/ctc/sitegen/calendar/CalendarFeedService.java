@@ -76,7 +76,8 @@ public class CalendarFeedService {
             return unavailable("feed could not be read", failure);
         }
         try {
-            return CalendarFeed.available(parser.parse(new ByteArrayInputStream(body), CalendarWindow.around(now)));
+            var parsed = parser.parse(new ByteArrayInputStream(body), CalendarWindow.around(now));
+            return CalendarFeed.available(parsed.occurrences(), parsed.notice());
         } catch (IOException | ParserException | RuntimeException failure) {
             return unavailable("feed could not be read", failure);
         }

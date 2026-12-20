@@ -445,6 +445,36 @@ class CalendarFeedParserTest {
                 .isBeforeOrEqualTo(FROM.plus(Duration.ofHours(2L * CalendarFeedParser.MAX_OCCURRENCES)).plusSeconds(1));
     }
 
+    @Test
+    void givenRunawayRule_whenParsing_thenNoticeNamesTheCap() throws Exception {
+        // when
+        CalendarFeedParser.Result result = parsed("cap-single.ics");
+
+        // then
+        assertThat(result.notice()).isEqualTo("more than 2000 occurrences, keeping the earliest");
+    }
+
+    @Test
+    void givenEarlyStop_whenParsing_thenNoticeNamesTheEventAndTheCut() throws Exception {
+        // when
+        CalendarFeedParser.Result result = parsedText(calendar(hourlyWithThirtyDateExdates()));
+
+        // then
+        Instant cut = result.occurrences().getLast().start();
+        assertThat(result.notice()).as("names the event and the instant after the last kept start")
+                .startsWith("event(s) date-exdates@test stopped expanding early; nothing from ")
+                .endsWith(" on is shown");
+        Instant from = Instant.parse(result.notice().replaceAll(".*nothing from (\\S+) on is shown", "$1"));
+        assertThat(from).as("the cut follows the last kept start").isAfter(cut);
+    }
+
+    @Test
+    void givenFeedWithinTheCap_whenParsing_thenNoNotice() throws Exception {
+        // when / then
+        assertThat(parsed("cap-exdate.ics").notice()).as("nothing was lost").isNull();
+        assertThat(parsed("utc.ics").notice()).as("plain feed").isNull();
+    }
+
     private static VEvent firstEvent(String ics) throws Exception {
         return new CalendarBuilder().build(new ByteArrayInputStream(ics.getBytes(StandardCharsets.UTF_8)))
                 .<VEvent>getComponents(Component.VEVENT).getFirst();
@@ -498,10 +528,18 @@ class CalendarFeedParserTest {
     }
 
     private List<CalendarOccurrence> parseText(String ics) throws Exception {
+        return parsedText(ics).occurrences();
+    }
+
+    private CalendarFeedParser.Result parsedText(String ics) throws Exception {
         return parser.parse(new ByteArrayInputStream(ics.getBytes(StandardCharsets.UTF_8)), new CalendarWindow(FROM, TO));
     }
 
     private List<CalendarOccurrence> parse(String fixture) throws Exception {
+        return parsed(fixture).occurrences();
+    }
+
+    private CalendarFeedParser.Result parsed(String fixture) throws Exception {
         try (InputStream in = getClass().getResourceAsStream("/sitegen/calendar/" + fixture)) {
             assertThat(in).as("fixture %s exists", fixture).isNotNull();
             return parser.parse(in, new CalendarWindow(FROM, TO));

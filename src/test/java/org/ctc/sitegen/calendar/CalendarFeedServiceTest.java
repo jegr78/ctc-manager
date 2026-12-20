@@ -134,6 +134,33 @@ class CalendarFeedServiceTest {
     }
 
     @Test
+    void givenCappedFeed_whenLoad_thenNoticeIsPassedOn() throws IOException {
+        // given
+        wm.stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(200).withBody(fixture("cap-single.ics"))));
+
+        // when
+        CalendarFeed feed = service(true, Duration.ofSeconds(5)).load(NOW);
+
+        // then
+        assertThat(feed.isAvailable()).as("feed is available").isTrue();
+        assertThat(feed.notice()).isEqualTo("more than 2000 occurrences, keeping the earliest");
+    }
+
+    @Test
+    void givenSyntacticallyInvalidHttpUrl_whenLoad_thenCouldNotBeReadReason() {
+        // given
+        var properties = new SiteProperties();
+        properties.getCalendar().setIcsUrl("http://calendar example.org/feed.ics");
+        var service = new CalendarFeedService(properties, new OutboundPolicy(true, new MockEnvironment()), Duration.ofSeconds(5));
+
+        // when
+        CalendarFeed feed = service.load(NOW);
+
+        // then
+        assertThat(feed.failure()).as("invalid URL is a failure, not an exception").isEqualTo("feed could not be read");
+    }
+
+    @Test
     void givenHtmlBody_whenLoad_thenCouldNotBeReadReason() {
         // given
         wm.stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(200).withBody("<html><body>Sign in</body></html>")));

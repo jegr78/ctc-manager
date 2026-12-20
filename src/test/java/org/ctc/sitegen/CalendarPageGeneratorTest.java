@@ -254,6 +254,36 @@ class CalendarPageGeneratorTest {
         assertThat(page.select("#calendar-empty").hasAttr("hidden")).as("empty notice hidden").isFalse();
     }
 
+    @Test
+    void givenCappedFeed_whenGenerating_thenTruncationWarning() throws Exception {
+        // given
+        when(feeds.load(NOW)).thenReturn(CalendarFeed.available(
+                List.of(timed("race-1@google.com", "Race", "2027-01-08T20:30:00Z", "2027-01-08T22:00:00Z")),
+                "more than 2000 occurrences, keeping the earliest"));
+
+        // when
+        var page = generate();
+
+        // then
+        assertThat(result.getWarnings())
+                .containsExactly("Calendar feed truncated: more than 2000 occurrences, keeping the earliest");
+        assertThat(page.select("#calendar-events .calendar-event")).as("kept events are still written").hasSize(1);
+    }
+
+    @Test
+    void givenEarlyStop_whenGenerating_thenTruncationWarningNamesEventsAndCut() throws Exception {
+        // given
+        when(feeds.load(NOW)).thenReturn(CalendarFeed.available(List.of(),
+                "event(s) a@google.com, b@google.com stopped expanding early; nothing from 2027-02-01T00:00:01Z on is shown"));
+
+        // when
+        generate();
+
+        // then
+        assertThat(result.getWarnings()).containsExactly("Calendar feed truncated: event(s) a@google.com, b@google.com"
+                + " stopped expanding early; nothing from 2027-02-01T00:00:01Z on is shown");
+    }
+
     private void feed(CalendarOccurrence... occurrences) {
         when(feeds.load(NOW)).thenReturn(CalendarFeed.available(List.of(occurrences)));
     }

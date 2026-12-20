@@ -53,7 +53,11 @@ public class CalendarFeedParser {
         this.defaultDuration = defaultDuration;
     }
 
-    public List<CalendarOccurrence> parse(InputStream ics, CalendarWindow range)
+    /** The occurrences in start order and, when the expansion lost occurrences, a short notice saying which. */
+    public record Result(List<CalendarOccurrence> occurrences, String notice) {
+    }
+
+    public Result parse(InputStream ics, CalendarWindow range)
             throws IOException, ParserException {
         Calendar calendar = new CalendarBuilder().build(ics);
         ZoneId floatingZone = floatingZone(calendar);
@@ -121,14 +125,18 @@ public class CalendarFeedParser {
             Instant cut = cutPoint.toInstant();
             occurrences.removeIf(o -> !o.sortKey().isBefore(cut));
         }
+        String notice = null;
         if (occurrences.size() == MAX_OCCURRENCES && (capped || cutPoint != null)) {
             log.warn("Calendar feed exceeds {} occurrences; keeping the earliest", MAX_OCCURRENCES);
+            notice = "more than " + MAX_OCCURRENCES + " occurrences, keeping the earliest";
         } else if (cutPoint != null) {
+            String uids = String.join(", ", stoppedEarly);
             log.warn("Expansion of calendar event(s) {} stopped early; nothing from {} on is shown",
-                    LogSanitizer.sanitize(String.join(", ", stoppedEarly)), cutPoint.toInstant());
+                    LogSanitizer.sanitize(uids), cutPoint.toInstant());
+            notice = "event(s) " + uids + " stopped expanding early; nothing from " + cutPoint.toInstant() + " on is shown";
         }
         occurrences.sort(BY_START);
-        return occurrences;
+        return new Result(occurrences, notice);
     }
 
     /** Excluded starts of a master event: EXDATE values and the starts its overrides replace. */

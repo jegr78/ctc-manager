@@ -58,6 +58,9 @@ public class CalendarPageGenerator {
         List<CalendarPageView.Month> months = List.of();
         if (feed.isAvailable()) {
             var links = raceLinks.resolve(generatedSeasons);
+            if (feed.notice() != null) {
+                result.addWarning("Calendar feed truncated: " + feed.notice());
+            }
             warnAboutMissingRaces(links, feed, CalendarWindow.around(now), result);
             months = months(feed.occurrences(), hrefs(links));
         } else {
