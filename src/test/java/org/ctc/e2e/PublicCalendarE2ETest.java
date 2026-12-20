@@ -14,12 +14,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.ctc.sitegen.CalendarPageGenerator;
 import org.ctc.sitegen.SiteGeneratorService;
 import org.ctc.sitegen.SiteProperties;
@@ -74,6 +76,7 @@ class PublicCalendarE2ETest extends PlaywrightConfig {
             assertThat(page.locator("#calendar-month-title")).hasText("February 2027");
             var cell = day(page, "2027-02-01");
             assertThat(cell).containsText("Test_Month End Race");
+            assertThat(cell.locator("button")).hasAttribute("aria-label", Pattern.compile(", 1 event: Test_Month End Race$"));
             cell.locator("button").click();
             assertThat(cell.locator("button")).hasAttribute("aria-pressed", "true");
             assertThat(page.locator("#calendar-day-events")).containsText("Test_Month End Race");
@@ -149,6 +152,41 @@ class PublicCalendarE2ETest extends PlaywrightConfig {
         }
     }
 
+    @Test
+    void givenOpenPageAtMonthEnd_whenTheMonthRollsOver_thenTheGridFollowsTheNewMonth() {
+        inRunningBrowser(LOS_ANGELES, Instant.parse("2027-02-01T07:58:00Z"), page -> {
+            assertThat(page.locator("#calendar-month-title")).hasText("January 2027");
+            day(page, "2027-01-31").locator("button").focus();
+
+            page.clock().runFor(Duration.ofMinutes(3).toMillis());
+
+            assertThat(page.locator("#calendar-month-title")).hasText("February 2027");
+            var today = page.locator("#calendar-month td.calendar-today");
+            assertThat(today).hasAttribute("data-date", "2027-02-01");
+            assertThat(today.locator("button")).hasAttribute("aria-pressed", "true");
+            assertThat(today.locator("button")).isFocused();
+            assertThat(page.locator("#calendar-day-events .calendar-day-heading")).containsText("February");
+            assertThat(page.locator("#calendar-month-prev")).isEnabled();
+        });
+    }
+
+    @Test
+    void givenSelectionInAnotherMonth_whenTheMonthRollsOver_thenTheSelectionStays() {
+        inRunningBrowser(LOS_ANGELES, Instant.parse("2027-03-01T07:58:00Z"), page -> {
+            assertThat(page.locator("#calendar-month-title")).hasText("February 2027");
+            page.locator("#calendar-month-prev").click();
+            var selected = day(page, "2027-01-15").locator("button");
+            selected.click();
+
+            page.clock().runFor(Duration.ofMinutes(3).toMillis());
+
+            assertThat(page.locator("#calendar-month-title")).hasText("January 2027");
+            assertThat(selected).hasAttribute("aria-pressed", "true");
+            assertThat(selected).isFocused();
+            assertThat(page.locator("#calendar-day-events")).containsText("Test_Pick Deadline");
+        });
+    }
+
     private void inBrowser(String zone, Instant now, Consumer<Page> check) {
         inBrowser(zone, now, 1440, check);
     }
@@ -160,6 +198,19 @@ class PublicCalendarE2ETest extends PlaywrightConfig {
             var errors = new ArrayList<String>();
             browserPage.onPageError(errors::add);
             browserPage.clock().setFixedTime(now.toEpochMilli());
+            browserPage.navigate(url("/public-calendar/calendar.html"));
+            check.accept(browserPage);
+            assertThat(errors).as("script errors").isEmpty();
+        }
+    }
+
+    private void inRunningBrowser(String zone, Instant now, Consumer<Page> check) {
+        var options = new Browser.NewContextOptions().setTimezoneId(zone).setLocale("en-GB").setViewportSize(1440, 900);
+        try (BrowserContext browserContext = browser.newContext(options)) {
+            var browserPage = browserContext.newPage();
+            var errors = new ArrayList<String>();
+            browserPage.onPageError(errors::add);
+            browserPage.clock().install(new com.microsoft.playwright.Clock.InstallOptions().setTime(now.toEpochMilli()));
             browserPage.navigate(url("/public-calendar/calendar.html"));
             check.accept(browserPage);
             assertThat(errors).as("script errors").isEmpty();

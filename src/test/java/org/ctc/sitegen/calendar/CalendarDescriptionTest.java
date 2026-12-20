@@ -14,6 +14,12 @@ class CalendarDescriptionTest {
     }
 
     @Test
+    void givenCrlfPlainText_whenSanitizing_thenOneBreakPerLineEnd() {
+        // when / then
+        assertThat(CalendarDescription.sanitize("a\r\nb")).as("CRLF is one break, not two").isEqualTo("a<br>b");
+    }
+
+    @Test
     void givenAngleBracketedText_whenSanitizing_thenItStaysVisible() {
         // when
         String html = CalendarDescription.sanitize("Plain text <https://example.org/x> and mail <name@x.org>\nline2");
