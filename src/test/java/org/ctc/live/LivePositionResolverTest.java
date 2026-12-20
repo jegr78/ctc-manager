@@ -141,7 +141,8 @@ class LivePositionResolverTest {
         Resolution r = LivePositionResolver.resolve(LiveMode.TELEMETRY, List.of(a1, b1, b2, a2), telemetry, Map.of());
 
         // then
-        assertThat(r.warnings()).as("warnings").containsExactly("2 gaps for 1 drivers without sender");
+        assertThat(r.warnings()).as("the duplicate leaves a second gap")
+                .containsExactly("Telemetry position 1 is reported twice", "2 gaps for 1 drivers without sender");
     }
 
     @Test
@@ -155,5 +156,29 @@ class LivePositionResolverTest {
         // then
         assertThat(r.warnings()).as("warnings").containsExactly("Telemetry position 9 is outside 1..2");
         assertThat(row(r, b1)).as("B1").isEqualTo(new Placed(b1, 2, 2, LiveSource.NO_SENDER));
+    }
+
+    @Test
+    void givenNoTelemetryAndOneUnenteredDriver_whenResolving_thenDriverStaysUnplaced() {
+        // when
+        Resolution r = LivePositionResolver.resolve(LiveMode.TELEMETRY, List.of(a1), Map.of(), Map.of());
+
+        // then
+        assertThat(row(r, a1)).as("without telemetry evidence the only gap is not filled")
+                .isEqualTo(new Placed(a1, null, null, LiveSource.NO_SENDER));
+    }
+
+    @Test
+    void givenTwoDriversOnSameTelemetryPosition_whenResolving_thenWarningNamesPosition() {
+        // given
+        Map<UUID, Integer> telemetry = Map.of(a1, 1, b1, 2, b2, 2);
+
+        // when
+        Resolution r = LivePositionResolver.resolve(LiveMode.TELEMETRY, List.of(a1, b1, b2), telemetry, Map.of());
+
+        // then
+        assertThat(r.warnings()).as("one warning per duplicated position").containsOnlyOnce("Telemetry position 2 is reported twice");
+        assertThat(row(r, b1).position()).as("B1 keeps its position").isEqualTo(2);
+        assertThat(row(r, b2).position()).as("B2 keeps its position").isEqualTo(2);
     }
 }

@@ -45,6 +45,7 @@ public final class LivePositionResolver {
         int size = drivers.size();
         Map<UUID, Placed> placed = new HashMap<>();
         Set<Integer> taken = new HashSet<>();
+        Set<Integer> duplicated = new HashSet<>();
         List<UUID> noSender = new ArrayList<>();
         for (UUID id : drivers) {
             Integer position = telemetry.get(id);
@@ -54,7 +55,9 @@ public final class LivePositionResolver {
                 warnings.add("Telemetry position %d is outside 1..%d".formatted(position, size));
                 noSender.add(id);
             } else {
-                taken.add(position);
+                if (!taken.add(position) && duplicated.add(position)) {
+                    warnings.add("Telemetry position %d is reported twice".formatted(position));
+                }
                 placed.put(id, new Placed(id, position, manual.get(id), LiveSource.TELEMETRY));
             }
         }
@@ -85,7 +88,7 @@ public final class LivePositionResolver {
             Integer position = next < free.size() ? free.get(next++) : null;
             placed.put(id, new Placed(id, position, manual.get(id), LiveSource.NO_SENDER));
         }
-        boolean singleGap = noSender.size() == 1 && gaps.size() == 1;
+        boolean singleGap = !telemetry.isEmpty() && noSender.size() == 1 && gaps.size() == 1;
         for (UUID id : noSender) {
             if (!placed.containsKey(id)) {
                 Integer position = singleGap ? gaps.get(0) : null;

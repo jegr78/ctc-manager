@@ -54,7 +54,7 @@ class RacecastLiveControllerIT {
                 .andExpect(jsonPath("$.v").value(1))
                 .andExpect(jsonPath("$.widgets.live-score.provisional").value(true))
                 .andExpect(jsonPath("$.widgets.live-score.values[0].label").value("Test_RcLiveWeb_HOM"))
-                .andExpect(jsonPath("$.widgets.live-score.values[0].value").value("25"))
+                .andExpect(jsonPath("$.widgets.live-score.values[0].value").value("22"))
                 .andExpect(jsonPath("$.widgets.live-score.values[1].value").value("0"));
     }
 
