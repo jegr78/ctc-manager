@@ -53,12 +53,13 @@ public class CalendarFeedService {
 
     CalendarFeedService(SiteProperties properties, OutboundPolicy outboundPolicy, Duration timeout) {
         this.timeout = timeout;
+        Duration backstop = timeout.multipliedBy(2);
         this.calendar = properties.getCalendar();
         this.outboundPolicy = outboundPolicy;
         this.parser = new CalendarFeedParser(calendar.getDefaultDuration());
         var requestFactory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NEVER).connectTimeout(timeout).build());
-        requestFactory.setReadTimeout(timeout);
+                .followRedirects(HttpClient.Redirect.NEVER).connectTimeout(backstop).build());
+        requestFactory.setReadTimeout(backstop);
         this.client = RestClient.builder().requestFactory(requestFactory).build();
     }
 
@@ -82,6 +83,7 @@ public class CalendarFeedService {
     }
 
     private byte[] download(URI uri) throws FeedFailure {
+        long started = System.nanoTime();
         var response = new AtomicReference<ClientHttpResponse>();
         var future = CompletableFuture.supplyAsync(() -> fetch(uri, response), DOWNLOADS);
         try {
@@ -97,7 +99,8 @@ public class CalendarFeedService {
             throw new FeedFailure(UNREADABLE, interrupted);
         } catch (ExecutionException failed) {
             if (failed.getCause() instanceof FeedFailure feedFailure) throw feedFailure;
-            throw new FeedFailure(timedOut(failed) ? TIMED_OUT : UNREADABLE, failed.getCause());
+            boolean expired = timedOut(failed) || System.nanoTime() - started >= timeout.toNanos();
+            throw new FeedFailure(expired ? TIMED_OUT : UNREADABLE, failed.getCause());
         }
     }
 
