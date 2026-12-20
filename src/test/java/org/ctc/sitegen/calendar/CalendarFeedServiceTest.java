@@ -9,6 +9,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -84,6 +88,35 @@ class CalendarFeedServiceTest {
 
         // then
         assertThat(feed.failure()).isEqualTo("feed download timed out");
+    }
+
+    @Test
+    void givenStalledBody_whenLoad_thenTimedOutReason() throws Exception {
+        // given
+        try (var server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            Thread stall = Thread.ofVirtual().start(() -> {
+                try (Socket socket = server.accept()) {
+                    socket.getInputStream().read(new byte[4096]);
+                    socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\nBEGIN".getBytes(StandardCharsets.US_ASCII));
+                    socket.getOutputStream().flush();
+                    Thread.sleep(8000);
+                } catch (IOException | InterruptedException ignored) {
+                    // the client gave up
+                }
+            });
+            var properties = new SiteProperties();
+            properties.getCalendar().setIcsUrl("http://localhost:" + server.getLocalPort() + "/feed.ics");
+            var service = new CalendarFeedService(properties, new OutboundPolicy(true, new MockEnvironment()), Duration.ofMillis(500));
+
+            // when
+            long start = System.nanoTime();
+            CalendarFeed feed = service.load(NOW);
+
+            // then
+            assertThat(feed.failure()).isEqualTo("feed download timed out");
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).as("load returns near the deadline").isLessThan(Duration.ofSeconds(4));
+            stall.interrupt();
+        }
     }
 
     @Test
