@@ -58,26 +58,35 @@ class SiteAssetVersionsTest {
     }
 
     @Test
-    void givenSameOrChangedContent_whenAppliedAgain_thenVersionIsStableOrChanges() throws Exception {
+    void givenUnchangedAsset_whenGeneratedAgain_thenUrlStaysTheSame() throws Exception {
         // given
-        write("assets/css/style.css", "body{color:red}");
-        write("index.html", "<link href=\"assets/css/style.css\">");
-        SiteAssetVersions.apply(site);
-        var first = Files.readString(site.resolve("index.html"));
+        var first = generateLinkingStylesheet("body{color:red}");
 
         // when
-        write("index.html", "<link href=\"assets/css/style.css\">");
-        SiteAssetVersions.apply(site);
-        var same = Files.readString(site.resolve("index.html"));
-        write("assets/css/style.css", "body{color:blue}");
-        write("index.html", "<link href=\"assets/css/style.css\">");
-        SiteAssetVersions.apply(site);
-        var changed = Files.readString(site.resolve("index.html"));
+        var second = generateLinkingStylesheet("body{color:red}");
 
         // then
-        assertThat(same).as("same content gives the same URL").isEqualTo(first);
-        assertThat(changed).as("changed content gives a new URL").isNotEqualTo(first)
+        assertThat(second).as("same content gives the same URL").isEqualTo(first);
+    }
+
+    @Test
+    void givenChangedAsset_whenGeneratedAgain_thenUrlChanges() throws Exception {
+        // given
+        var first = generateLinkingStylesheet("body{color:red}");
+
+        // when
+        var second = generateLinkingStylesheet("body{color:blue}");
+
+        // then
+        assertThat(second).as("changed content gives a new URL").isNotEqualTo(first)
                 .isEqualTo("<link href=\"assets/css/style.css?v=" + version("assets/css/style.css") + "\">");
+    }
+
+    private String generateLinkingStylesheet(String css) throws Exception {
+        write("assets/css/style.css", css);
+        write("index.html", "<link href=\"assets/css/style.css\">");
+        SiteAssetVersions.apply(site);
+        return Files.readString(site.resolve("index.html"));
     }
 
     @Test

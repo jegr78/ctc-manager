@@ -71,7 +71,10 @@ class SitePublicationControllerIT {
     @Test
     @WithMockUser
     void givenOwner_whenPreviewRequestsVersionedAsset_thenTheFileIsServed() throws Exception {
+        // given
         var snapshot = snapshot();
+
+        // when / then
         mvc.perform(get("/admin/site-preview/" + snapshot.id() + "/style.css?v=0123456789"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("body{color:red}"));
