@@ -175,7 +175,7 @@ class RacecastReviewServiceIT {
 
     private void qualifying(String... psnIds) {
         var rows = new ArrayList<LiveState.Row>();
-        for (int i = 0; i < psnIds.length; i++) rows.add(new LiveState.Row(i + 1, "q" + i, psnIds[i]));
+        for (int i = 0; i < psnIds.length; i++) rows.add(new LiveState.Row(i + 1, "q" + i, psnIds[i], null, null));
         live.live(new LiveState(1, ref, leg.getId().toString(), "qualifying", rows, null));
     }
 

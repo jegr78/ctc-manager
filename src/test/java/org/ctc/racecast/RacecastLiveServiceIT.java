@@ -12,6 +12,9 @@ import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.service.RaceService;
+import org.ctc.live.LiveEntryService;
+import org.ctc.live.LiveEntryService.LiveEntryRow;
+import org.ctc.live.LiveMode;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +37,7 @@ class RacecastLiveServiceIT {
     @Autowired RaceResultRepository results;
     @Autowired DriverRepository drivers;
     @Autowired RaceService raceService;
+    @Autowired LiveEntryService liveEntries;
     @Autowired org.ctc.domain.repository.RaceRepository races;
     @Autowired org.ctc.domain.repository.PlayoffMatchupRepository matchups;
     @jakarta.persistence.PersistenceContext jakarta.persistence.EntityManager entityManager;
@@ -75,7 +79,7 @@ class RacecastLiveServiceIT {
         assertThat(score(answer.widgets().get("live-score")))
                 .as("home 20+2 and 14+1, away 17+3+2 (fastest lap) and 12; the away team counts through its season drivers")
                 .containsExactly("Test_RcLive_HOM=37", "Test_RcLive_AWY=34");
-        assertThat(answer.widgets().get("live-score").provisional()).as("the widget shows no provisional marker").isNull();
+        assertThat(answer.widgets().get("live-score").provisional()).as("an unsaved leg is provisional").isTrue();
     }
 
     @Test
@@ -112,6 +116,77 @@ class RacecastLiveServiceIT {
         assertThat(score(totalView.widgets().get("live-score")))
                 .as("leg 1 stored 25 (20+3+2) to 19 (17+2), plus leg 2 live")
                 .containsExactly("Test_RcLive_HOM · Total=42", "Test_RcLive_AWY · Total=39");
+        assertThat(totalView.widgets().get("live-score").provisional())
+                .as("the total stays provisional while leg 2 is unsaved").isTrue();
+    }
+
+    @Test
+    void givenRowsWithGamePositions_whenScoringLive_thenGamePositionsCountNotRacecastOrder() {
+        // when
+        var answer = live.live(state("race", null, gameRow(1, 2, "h1", "Test_RcLive_H1", "racing"),
+                gameRow(2, 1, "a1", "Test_RcLive_A1", "racing")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("A1 is first in the game although racecast lists H1 first: away 20, home 17")
+                .containsExactly("Test_RcLive_HOM=17", "Test_RcLive_AWY=20");
+    }
+
+    @Test
+    void givenOldRacecastWithoutGamePos_whenScoringLive_thenPosCountsAsBefore() {
+        // when
+        var answer = live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("without game_pos racecast's pos counts: home 20 for P1, away 17 for P2")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=17");
+    }
+
+    @Test
+    void givenNoSenderRowAndManualEntry_whenScoringLive_thenManualPositionScores() {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        liveEntries.save(leg.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(a1.getId(), 3, null, false)));
+
+        // when
+        var answer = live.live(state("race", null, gameRow(1, 1, "h1", "Test_RcLive_H1", "racing"),
+                gameRow(2, 2, "a1", "Test_RcLive_A1", "no_sender"), gameRow(3, 3, "a2", "Test_RcLive_A2", "dc")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("H1 20 from telemetry; A1 without sender scores its entered P3 (14); A2 disconnected scores nothing")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=14");
+    }
+
+    @Test
+    void givenUnsavedLeg_whenScoringLive_thenValueIsProvisional() {
+        // when
+        var answer = live.live(state("race", null, row(1, "h1", "Test_RcLive_H1")));
+
+        // then
+        assertThat(answer.widgets().get("live-score").provisional()).as("an unsaved leg may still change").isTrue();
+    }
+
+    @Test
+    void givenSavedLeg_whenScoringLive_thenStoredScoreWithoutProvisionalMarker() {
+        // given
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        raceService.saveResults(leg.getId(), List.of(
+                new RaceService.RaceResultData(h1.getId(), h1.getPsnId(), null, 1, 1, false),
+                new RaceService.RaceResultData(a1.getId(), a1.getPsnId(), null, 2, 2, false)));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        var answer = live.live(state("race", null, row(1, "a1", "Test_RcLive_A1"), row(2, "h1", "Test_RcLive_H1")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("a saved leg answers its stored points (20+3, 17+2), not the telemetry")
+                .containsExactly("Test_RcLive_HOM=23", "Test_RcLive_AWY=19");
+        assertThat(answer.widgets().get("live-score").provisional()).as("a saved leg is final").isNull();
     }
 
     @Test
@@ -221,7 +296,11 @@ class RacecastLiveServiceIT {
     }
 
     private static LiveState.Row row(int pos, String entry, String driver) {
-        return new LiveState.Row(pos, entry, driver);
+        return new LiveState.Row(pos, entry, driver, null, null);
+    }
+
+    private static LiveState.Row gameRow(int pos, int gamePos, String entry, String driver, String status) {
+        return new LiveState.Row(pos, entry, driver, gamePos, status);
     }
 
     private static List<String> score(WidgetValue value) {

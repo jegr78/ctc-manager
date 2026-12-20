@@ -42,7 +42,7 @@ class RacecastLiveControllerIT {
                 {"v": 1, "ref": "%s", "race": "%s", "mode": "race", "state": "racing", "red_flag": false,
                  "stint": 2, "lap": 7, "remaining": 1200, "track_name": "Spa",
                  "fastest": {"entry": "e1", "driver": "Test_RcLiveWeb_Ann", "team": "A", "ms": 138000},
-                 "entries": [{"pos": 1, "entry": "e1", "number": "7", "driver": "Test_RcLiveWeb_Ann", "team": "A",
+                 "entries": [{"pos": 1, "game_pos": 1, "entry": "e1", "number": "7", "driver": "Test_RcLiveWeb_Ann", "team": "A",
                               "class": "Gr.3", "class_pos": 1, "laps": 7, "gap_s": 0, "interval_s": null,
                               "gap_ms": null, "interval_ms": null, "lapped": 0, "status": "racing", "pit_stops": 1,
                               "last_lap_ms": 139000, "best_ms": null, "finished": false, "driver_ref": ""}]}
@@ -52,9 +52,9 @@ class RacecastLiveControllerIT {
         mvc.perform(post("/racecast/v1/live").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.v").value(1))
-                .andExpect(jsonPath("$.widgets.live-score.provisional").doesNotExist())
+                .andExpect(jsonPath("$.widgets.live-score.provisional").value(true))
                 .andExpect(jsonPath("$.widgets.live-score.values[0].label").value("Test_RcLiveWeb_HOM"))
-                .andExpect(jsonPath("$.widgets.live-score.values[0].value").value("22"))
+                .andExpect(jsonPath("$.widgets.live-score.values[0].value").value("25"))
                 .andExpect(jsonPath("$.widgets.live-score.values[1].value").value("0"));
     }
 

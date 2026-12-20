@@ -139,7 +139,7 @@ class RacecastResultGraphicsIT {
     void givenDraftRows_whenBuildingTheGraphic_thenTeamTotalsEqualTheLiveScore() {
         // given
         var liveAnswer = live.live(new LiveState(1, ref, leg.getId().toString(), "race",
-                List.of(new LiveState.Row(1, "a1", "Test_RcGraphic_A1"), new LiveState.Row(2, "h1", "Test_RcGraphic_H1")), null));
+                List.of(new LiveState.Row(1, "a1", "Test_RcGraphic_A1", null, null), new LiveState.Row(2, "h1", "Test_RcGraphic_H1", null, null)), null));
         var liveScore = liveAnswer.widgets().get(RacecastLiveService.LIVE_SCORE).values();
         results.receive(body(row(1, "a1", "Test_RcGraphic_A1"), row(2, "h1", "Test_RcGraphic_H1")));
         var draft = drafts.findByRaceId(leg.getId()).orElseThrow();
