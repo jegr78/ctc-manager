@@ -38,7 +38,8 @@
                 <a th:if="${activeSeasonSlug != null and !#strings.isEmpty(activeSeasonSlug)}"
                    th:href="${rootPath + '/season/' + activeSeasonSlug + '/standings.html'}"
                    th:class="${seasonSlug == activeSeasonSlug} ? 'nav-link-active' : ''"
-                   th:attr="aria-current=${seasonSlug == activeSeasonSlug ? 'location' : null}">Current season</a><a th:if="${calendarEnabled}"
+                   th:attr="aria-current=${seasonSlug == activeSeasonSlug ? 'location' : null}">Current season</a>
+                <a th:if="${calendarEnabled}"
                    th:href="${rootPath + '/calendar.html'}"
                    th:class="${currentPage == 'calendar'} ? 'nav-link-active' : ''"
                    th:attr="aria-current=${currentPage == 'calendar' ? 'page' : null}">Calendar</a>
