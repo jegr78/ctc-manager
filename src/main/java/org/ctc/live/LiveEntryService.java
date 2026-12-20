@@ -56,6 +56,8 @@ public class LiveEntryService {
     public int save(UUID raceId, int expectedRevision, LiveMode mode, List<LiveEntryRow> rows) {
         Objects.requireNonNull(mode, "mode");
         var race = races.findById(raceId).orElseThrow(() -> new EntityNotFoundException("Race", raceId));
+        if (!race.getResults().isEmpty())
+            throw new ValidationException("This race already has results. Change them in the results editor.");
         var state = states.findByRaceIdForUpdate(raceId).orElse(null);
         int current = state == null ? 0 : state.getRevision();
         if (current != expectedRevision) throw new ValidationException(STALE);

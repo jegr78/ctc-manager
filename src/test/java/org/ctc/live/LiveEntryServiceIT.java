@@ -7,10 +7,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.ValidationException;
@@ -21,6 +23,7 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.service.RaceService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
 import org.ctc.live.repository.LiveLegStateRepository;
+import org.hibernate.Session;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -242,6 +245,44 @@ class LiveEntryServiceIT {
 
         // then
         assertThat(states.findByRaceId(leg.getId())).as("saved results replace the live state").isEmpty();
+    }
+
+    @Test
+    void givenLiveState_whenResultsSaveRollsBack_thenLiveStateKept() {
+        // given
+        entries.save(leg.getId(), 0, LiveMode.MANUAL, List.of(row(home1, 1, 2, false), row(away1, 2, 1, true)));
+        entityManager.flush();
+        entityManager.clear();
+        var session = entityManager.unwrap(Session.class);
+        var savepoint = new AtomicReference<Savepoint>();
+        session.doWork(connection -> savepoint.set(connection.setSavepoint()));
+
+        // when
+        raceService.saveResults(leg.getId(), List.of(
+                new RaceService.RaceResultData(home1.getId(), null, null, 1, 2, false),
+                new RaceService.RaceResultData(away1.getId(), null, null, 2, 1, true)));
+        entityManager.flush();
+        assertThat(states.findByRaceId(leg.getId())).as("the listener deletes inside the saving transaction").isEmpty();
+        session.doWork(connection -> connection.rollback(savepoint.get()));
+        entityManager.clear();
+
+        // then
+        assertThat(entries.stored(leg.getId())).as("a rolled-back results save keeps the live state").isPresent();
+    }
+
+    @Test
+    void givenRaceWithResults_whenSavingLivePositions_thenRejected() {
+        // given
+        raceService.saveResults(leg.getId(), List.of(
+                new RaceService.RaceResultData(home1.getId(), null, null, 1, 1, false)));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when / then
+        assertThatThrownBy(() -> entries.save(leg.getId(), 0, LiveMode.MANUAL, List.of(row(home1, 1, 1, false))))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("This race already has results. Change them in the results editor.");
+        assertThat(entries.stored(leg.getId())).isEmpty();
     }
 
     @Test
