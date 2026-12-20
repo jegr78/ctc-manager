@@ -1,5 +1,7 @@
 package org.ctc.sitegen;
 
+import java.util.HexFormat;
+import java.security.MessageDigest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -125,6 +127,28 @@ class SiteGeneratorPublishTest {
 		verify(publication).capture(any());
 		assertThat(result.getWarnings()).as("generation warnings")
 				.contains("Calendar feed unavailable: feed download failed (HTTP 404)");
+	}
+
+	@Test
+	void givenPageLinkingTheStylesheet_whenGenerating_thenPublishedLinkCarriesTheStylesheetContentVersion() throws Exception {
+		// given
+		doAnswer(invocation -> {
+			Path file = invocation.getArgument(2);
+			Files.writeString(file, "<link rel=\"stylesheet\" href=\"assets/css/style.css\">");
+			return null;
+		}).when(templateWriter).write(eq("site/index"), any(), any(), any(), any(), any());
+		writeOtherPagesForReal();
+
+		// when
+		var result = service.generate();
+
+		// then
+		assertThat(result.getErrors()).as("generation errors").isEmpty();
+		var digest = MessageDigest.getInstance("SHA-256")
+				.digest(Files.readAllBytes(site.resolve("assets/css/style.css")));
+		assertThat(site.resolve("index.html")).as("published index")
+				.hasContent("<link rel=\"stylesheet\" href=\"assets/css/style.css?v="
+						+ HexFormat.of().formatHex(digest).substring(0, 10) + "\">");
 	}
 
 	private Season season(String name, boolean regular) {

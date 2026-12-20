@@ -1,5 +1,6 @@
 package org.ctc.sitegen;
 
+import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -97,7 +98,7 @@ class StandingsPageGeneratorTest {
         Path baseline = Path.of("src/test/resources/sitegen/baseline/single-league-standings.html");
         Path generated = tempDir.resolve("season").resolve("2026-4-regular-season").resolve("standings.html");
         assertThat(generated).exists();
-        assertThat(Files.readString(generated)).isEqualTo(Files.readString(baseline));
+        assertThat(BaselineHtml.unversioned(generated)).isEqualTo(Files.readString(baseline));
     }
 
     @Test

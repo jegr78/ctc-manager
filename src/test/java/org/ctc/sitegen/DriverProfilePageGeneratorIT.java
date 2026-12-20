@@ -1,5 +1,6 @@
 package org.ctc.sitegen;
 
+import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -210,7 +211,7 @@ class DriverProfilePageGeneratorIT {
         Path generated = tempDir.resolve("season").resolve("2026-4-regular-season")
                 .resolve("driver").resolve("adr-driver01.html");
         assertThat(generated).exists();
-        assertThat(Files.readString(generated)).isEqualTo(Files.readString(baseline));
+        assertThat(BaselineHtml.unversioned(generated)).isEqualTo(Files.readString(baseline));
     }
 
     /**

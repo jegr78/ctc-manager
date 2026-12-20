@@ -1,5 +1,6 @@
 package org.ctc.sitegen;
 
+import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -182,7 +183,7 @@ class SiteGeneratorPhaseAwarenessIT {
 
         // then
         assertThat(generated).exists();
-        assertThat(Files.readString(generated))
+        assertThat(BaselineHtml.unversioned(generated))
                 .as("LEAGUE-only standings.html must be byte-identical to pre-Phase-62 baseline")
                 .isEqualTo(Files.readString(baseline));
     }
