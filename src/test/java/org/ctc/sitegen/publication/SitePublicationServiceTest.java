@@ -208,6 +208,24 @@ class SitePublicationServiceTest {
     }
 
     @Test
+    void givenVersionedStylesheetFont_whenPreviewed_thenFontIsEmbedded() throws Exception {
+        // given
+        Files.createDirectory(source.resolve("fonts"));
+        Files.write(source.resolve("fonts/font.woff2"), new byte[]{1, 2, 3});
+        Files.writeString(source.resolve("assets/site.css"), "@font-face{src:url('../fonts/font.woff2?v=0123456789')}");
+        var snapshot = service.capture(source);
+
+        // when
+        String preview;
+        try (var input = service.previewAsset(snapshot.id(), "assets/site.css").getInputStream()) {
+            preview = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+
+        // then
+        assertThat(preview).isEqualTo("@font-face{src:url('data:font/woff2;base64,AQID')}");
+    }
+
+    @Test
     void givenUnlistedOrEscapingFont_whenPreviewed_thenNoFontBytesAreRead() throws Exception {
         Files.writeString(source.resolve("assets/site.css"), "@font-face{src:url('../../private.woff2')}");
         var snapshot = service.capture(source);

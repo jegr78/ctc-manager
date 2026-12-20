@@ -82,6 +82,43 @@ class SiteAssetVersionsTest {
                 .isEqualTo("<link href=\"assets/css/style.css?v=" + version("assets/css/style.css") + "\">");
     }
 
+    @Test
+    void givenStylesheetUrls_whenApplied_thenLocalFilesGetVersionsAndPageLinksTheRewrittenStylesheet() throws Exception {
+        // given
+        write("assets/fonts/brand.woff2", "font");
+        write("assets/img/logo.png", "png");
+        var css = """
+                @font-face{src:url('../fonts/brand.woff2') format('woff2'),url(../fonts/missing.ttf)}
+                .hero{background:url("../img/logo.png") no-repeat}
+                .icon{background:url(data:image/png;base64,AAAA),url('https://example.org/x.png')}""";
+        write("assets/css/style.css", css);
+        write("index.html", "<link rel=\"stylesheet\" href=\"assets/css/style.css\">");
+
+        // when
+        SiteAssetVersions.apply(site);
+
+        // then
+        assertThat(Files.readString(site.resolve("assets/css/style.css"))).isEqualTo(css
+                .replace("../fonts/brand.woff2", "../fonts/brand.woff2?v=" + version("assets/fonts/brand.woff2"))
+                .replace("../img/logo.png", "../img/logo.png?v=" + version("assets/img/logo.png")));
+        assertThat(Files.readString(site.resolve("index.html"))).as("the page links the rewritten stylesheet's content")
+                .isEqualTo("<link rel=\"stylesheet\" href=\"assets/css/style.css?v=" + version("assets/css/style.css") + "\">");
+    }
+
+    @Test
+    void givenGreaterThanInsideAnAttribute_whenApplied_thenTheLaterReferenceIsStillVersioned() throws Exception {
+        // given
+        write("assets/img/logo.png", "png");
+        write("index.html", "<img alt=\"a > b\" src=\"assets/img/logo.png\">");
+
+        // when
+        SiteAssetVersions.apply(site);
+
+        // then
+        assertThat(Files.readString(site.resolve("index.html")))
+                .isEqualTo("<img alt=\"a > b\" src=\"assets/img/logo.png?v=" + version("assets/img/logo.png") + "\">");
+    }
+
     private String generateLinkingStylesheet(String css) throws Exception {
         write("assets/css/style.css", css);
         write("index.html", "<link href=\"assets/css/style.css\">");
