@@ -9,7 +9,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
-import org.ctc.domain.repository.PlayoffRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.sitegen.SiteSlugger;
 import org.springframework.stereotype.Component;
@@ -23,7 +22,6 @@ public class CalendarRaceLinks {
     private static final String UID_SUFFIX = "@google.com";
 
     private final RaceRepository raceRepository;
-    private final PlayoffRepository playoffRepository;
     private final SiteSlugger siteSlugger;
 
     /** Links for races of {@code generatedSeasons}; hrefs are relative to the site root. */
@@ -48,7 +46,7 @@ public class CalendarRaceLinks {
         if (race.getPlayoffMatchup() != null) {
             var round = race.getPlayoffMatchup().getRound();
             Season season = round.getPlayoff().getPhase().getSeason();
-            if (!generated.contains(season.getId()) || playoffRepository.findBySeasonId(season.getId()).isEmpty()) {
+            if (!generated.contains(season.getId())) {
                 return null;
             }
             return "season/" + siteSlugger.slugify(season.getDisplayLabel()) + "/playoff.html#round-" + round.getRoundIndex();
