@@ -4,7 +4,7 @@
 
 **Goal:** One live state per leg, fed by racecast telemetry and manual admin entry, read by a public live page, the racecast `live-score` widget and the results editor.
 
-**Architecture:** A new package `org.ctc.live` holds the stored manual entries (V55), the in-memory telemetry, a pure position resolver and a read service that scores through `ScoringService.provisionalLegTotals`/`legTotals`. `RacecastLiveService` feeds telemetry in and answers from the read service. Admin pages live in `org.ctc.admin`, the public page under `/live/**` with its own stateless security chain, published on the Box through Tailscale Funnel port 10000, path `/live`.
+**Architecture:** A new package `org.ctc.live` holds the stored manual entries (V55), the in-memory telemetry, a pure position resolver and a read service that scores through `ScoringService.provisionalLegTotals`/`legTotals`. `RacecastLiveService` feeds telemetry in and answers from the read service. Admin pages live in `org.ctc.admin`, the public page under `/live/**` with its own stateless security chain, published on the Box through Tailscale Funnel port 443, path `/live`.
 
 **Tech Stack:** Java 25, Spring Boot 4.2, Spring Security, JPA/Flyway (H2 + MariaDB), Thymeleaf, plain JS, JUnit 5/AssertJ, Playwright E2E.
 
@@ -345,7 +345,7 @@ Run: `./scripts/test-feedback.py integration LiveResultPrefillServiceIT --unit L
 
 **Files:**
 - Modify: `.claude/rules/scoring.md` or new `.claude/rules/live.md` with `paths` for `src/main/java/org/ctc/live/**`, `templates/live/**`, `static/live/**`; add it to the area rules list in `CLAUDE.md`
-- Modify: `deploy/guides/host.md`, `deploy/guides/operations.md`: replace "Never enable Funnel for CTC" with: only `sudo tailscale funnel --bg --https=10000 --set-path=/live http://127.0.0.1:9092/live` is allowed; 9443 stays Serve only; disable with `sudo tailscale funnel --https=10000 --set-path=/live off`; verify that `https://<host>:10000/admin` and `/racecast` answer 404 from Tailscale
+- Modify: `deploy/guides/host.md`, `deploy/guides/operations.md`: replace "Never enable Funnel for CTC" and "never attach CTC to courtside's public 443 route" with: port 443 carries only CTC's Funnel route `sudo tailscale funnel --bg --https=443 --set-path=/live http://127.0.0.1:9092/live`, after courtside UAT and `/console` moved to a tailnet-only port; 10000 stays the courtside TCD test, 8443 Mailpit tailnet only, 9443 CTC Serve only; disable with `sudo tailscale funnel --https=443 --set-path=/live off`; verify that `https://<host>/admin`, `/racecast` and `/` answer 404 from Tailscale and that `/live/<token>` works from outside the tailnet
 - Modify: `README.md` (feature list)
 - Note in the PR: Wiki page update for admins
 
