@@ -1,5 +1,6 @@
 package org.ctc.sitegen;
 
+import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -651,12 +652,12 @@ class SiteGeneratorFixtureIsolationIT {
         // then
         var slug = slugify(testTeam.getShortName());
         var profile = Jsoup.parse(Files.readString(seasonDir().resolve("team").resolve(slug + ".html")));
-        assertTrue(withoutVersion(profile.select("img.team-logo").attr("src")).endsWith("img/logos/season-teams/s/season-logo.png"),
+        assertTrue(BaselineHtml.withoutVersion(profile.select("img.team-logo").attr("src")).endsWith("img/logos/season-teams/s/season-logo.png"),
                 "The season profile shows the season logo: " + profile.select("img.team-logo").attr("src"));
         var directory = Jsoup.parse(Files.readString(tempDir.resolve("teams.html")));
         assertTrue(directory.select("img[src*=season-logo.png]").size() == 1, "The teams directory shows the current season logo");
         var career = Jsoup.parse(Files.readString(tempDir.resolve("team").resolve(slug + ".html")));
-        assertTrue(withoutVersion(career.select("img.team-logo").attr("src")).equals("../assets/img/logos/season-teams/s/season-logo.png"),
+        assertTrue(BaselineHtml.withoutVersion(career.select("img.team-logo").attr("src")).equals("../assets/img/logos/season-teams/s/season-logo.png"),
                 "The career page shows the current logo: " + career.select("img.team-logo").attr("src"));
     }
 
@@ -1960,9 +1961,5 @@ class SiteGeneratorFixtureIsolationIT {
                 "Alltime driver ranking should show first team GTNR, but was: " + teamCell);
         assertTrue(teamCell.contains("GP1R" + uniqueSuffix),
                 "Alltime driver ranking should show second team GP1R, but was: " + teamCell);
-    }
-
-    private static String withoutVersion(String reference) {
-        return reference.replaceFirst("\\?v=[0-9a-f]{10}$", "");
     }
 }

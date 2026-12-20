@@ -13,4 +13,8 @@ public final class BaselineHtml {
     public static String unversioned(Path page) throws IOException {
         return Files.readString(page).replaceAll("\\?v=[0-9a-f]{10}\"", "\"");
     }
+
+    public static String withoutVersion(String reference) {
+        return reference.replaceFirst("\\?v=[0-9a-f]{10}$", "");
+    }
 }

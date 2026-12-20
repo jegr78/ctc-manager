@@ -1,5 +1,6 @@
 package org.ctc.sitegen;
 
+import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -198,9 +199,9 @@ class MatchdaysPageGeneratorTest {
     void givenRaceResults_whenGenerateDetails_thenMobileAndFullTableKeepValuesAndProfileLinks() throws IOException {
         Path file = tempDir.resolve("season/2026-4-regular-season/matchday/matchday-1.html");
         var doc = Jsoup.parse(Files.readString(file));
-        var script = doc.selectFirst("script[src$='/js/race-results.js']");
+        var script = doc.selectFirst("script[src*='/js/race-results.js?v=']");
         assertThat(script).isNotNull();
-        assertThat(file.getParent().resolve(script.attr("src")).normalize()).exists();
+        assertThat(file.getParent().resolve(BaselineHtml.withoutVersion(script.attr("src"))).normalize()).exists();
         var cards = doc.select(".race-card:has(.race-driver-results)");
         assertThat(cards).isNotEmpty();
         for (var card : cards) {

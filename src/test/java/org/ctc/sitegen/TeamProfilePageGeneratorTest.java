@@ -1,5 +1,6 @@
 package org.ctc.sitegen;
 
+import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -90,7 +91,7 @@ class TeamProfilePageGeneratorTest {
         Path generated = tempDir.resolve("season").resolve("2026-4-regular-season")
                 .resolve("team").resolve("adr.html");
         assertThat(generated).exists();
-        assertThat(canonicalize(Files.readString(generated)))
+        assertThat(canonicalize(BaselineHtml.unversioned(generated)))
                 .isEqualTo(canonicalize(Files.readString(baseline)));
     }
 

@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
         "spring.datasource.url=jdbc:h2:mem:pagessecurity;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=validate", "logging.config=classpath:logback-test.xml",
-        "ctc.site.publication.directory=target/pages-security-${surefire.forkNumber:0}",
+        "ctc.site.publication.directory=target/pages-security-${random.uuid}",
         "ctc.site.publication.enabled=true"
 })
 @AutoConfigureMockMvc
