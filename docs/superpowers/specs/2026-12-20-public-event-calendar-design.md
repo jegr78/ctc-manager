@@ -153,8 +153,7 @@ Before rendering, the generator builds a map from UID to link target:
   index links.
 - Playoff race: the season's bracket page `season/<playoffSeasonSlug>/playoff.html` with the
   round anchor `#round-<roundIndex>`, consistent with "playoff matchdays lead to the bracket".
-- No race, a race in a season without pages, or a matchday that generation reported as a
-  file collision: no link.
+- No race or a race in a season without pages: no link.
 
 Google exports an event created through the Calendar API with the UID `<event id>@google.com`,
 and the feed shows only UIDs of that form. Because nothing in CTC checks that assumption
@@ -240,7 +239,7 @@ not a failure.
   boundaries, broken event, description sanitizing including script tags.
 - Client test against WireMock: success, timeout, oversize, HTTP error, `OutboundPolicy` off.
 - Link mapping: regular race, playoff race with round anchor, race in an unpublished or Test
-  season, unknown UID, blank `calendarEventId`, matchday file collision.
+  season, unknown UID, blank `calendarEventId`.
 - Generator test for page content, `data-*` attributes, links, the failure page and the
   navigation link on public pages; existing generated HTML snapshots refreshed.
 - `SiteGeneratorFixtureIsolationIT` scenarios stay intact; the calendar must not call the
