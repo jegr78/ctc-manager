@@ -145,6 +145,30 @@ class LiveScoreServiceIT {
     }
 
     @Test
+    void givenStaleTelemetryAndManualEntry_whenReadingLeg_thenManualPositionWins() {
+        // given
+        entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(
+                new LiveEntryRow(home2.getId(), 4, null, false), new LiveEntryRow(away2.getId(), 3, null, false)));
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3, away2.getId(), 4),
+                Set.of(), null, Instant.now().minusSeconds(60));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        var view = live.leg(first.getId());
+
+        // then
+        assertThat(view.telemetry().stale()).isTrue();
+        assertThat(view.rows()).extracting(Row::psnId, Row::position, Row::source)
+                .as("entries replace stale telemetry; drivers without entry keep their last telemetry position")
+                .containsExactly(
+                        tuple("Test_LiveScore_H1", 1, LiveSource.TELEMETRY),
+                        tuple("Test_LiveScore_A1", 2, LiveSource.TELEMETRY),
+                        tuple("Test_LiveScore_A2", 3, LiveSource.NO_SENDER),
+                        tuple("Test_LiveScore_H2", 4, LiveSource.NO_SENDER));
+    }
+
+    @Test
     void givenManualFastestLapAndTelemetryFastest_whenReadingLeg_thenManualHolderGetsFastestLap() {
         // given
         entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(home1.getId(), null, null, true)));

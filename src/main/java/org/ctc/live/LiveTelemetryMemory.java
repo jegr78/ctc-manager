@@ -35,9 +35,13 @@ public class LiveTelemetryMemory {
     }
 
     public void remember(UUID raceId, Map<UUID, Integer> gamePositions, Set<UUID> withoutSender, UUID fastestDriver) {
+        remember(raceId, gamePositions, withoutSender, fastestDriver, clock.instant());
+    }
+
+    void remember(UUID raceId, Map<UUID, Integer> gamePositions, Set<UUID> withoutSender, UUID fastestDriver, Instant at) {
         var now = clock.instant();
         snapshots.values().removeIf(snapshot -> snapshot.at().isBefore(now.minus(RETENTION)));
-        snapshots.put(raceId, new Snapshot(Map.copyOf(gamePositions), Set.copyOf(withoutSender), fastestDriver, now));
+        snapshots.put(raceId, new Snapshot(Map.copyOf(gamePositions), Set.copyOf(withoutSender), fastestDriver, at));
         while (snapshots.size() > CAPACITY) {
             snapshots.entrySet().stream().min(Comparator.comparing(entry -> entry.getValue().at()))
                     .ifPresent(oldest -> snapshots.remove(oldest.getKey()));

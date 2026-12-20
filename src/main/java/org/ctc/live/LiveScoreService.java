@@ -135,8 +135,12 @@ public class LiveScoreService {
         var ids = List.copyOf(drivers.keySet());
 
         var sending = new HashMap<UUID, Integer>(snapshot.map(Telemetry::positions).orElse(Map.of()));
-        snapshot.ifPresent(found -> sending.keySet().removeAll(found.withoutSender()));
-        var race = LivePositionResolver.resolve(mode, ids, sending, entered(manual, LiveEntryRow::racePosition));
+        var racePositions = entered(manual, LiveEntryRow::racePosition);
+        snapshot.ifPresent(found -> {
+            sending.keySet().removeAll(found.withoutSender());
+            if (found.stale()) sending.keySet().removeAll(racePositions.keySet());
+        });
+        var race = LivePositionResolver.resolve(mode, ids, sending, racePositions);
         var grid = LivePositionResolver.resolve(mode, ids,
                 qualifying.positions(pairing.reference().value(), leg.getId()), entered(manual, LiveEntryRow::qualiPosition));
         var qualiPositions = new HashMap<UUID, Integer>();
