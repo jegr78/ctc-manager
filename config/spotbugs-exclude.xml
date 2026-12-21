@@ -96,6 +96,15 @@
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
 
+    <!-- live scoring records: read-only view data built per call by LiveScoreService, LivePositionResolver,
+         LiveTelemetryMemory (snapshots of Map.copyOf/Set.copyOf), LiveEntryService and LiveCandidates, and the
+         public PublicBoard DTO rendered by board.html and state.json. None is stored, bound from a form or
+         mutated after construction; int[] point pairs are fresh arrays per call. -->
+    <Match>
+        <Class name="~org\.ctc\.live\.(PublicBoard|[A-Z][A-Za-z0-9]*\$.+)"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
     <!-- admin.controller inner record classes: lightweight response DTOs defined as inner records
          inside controllers (e.g., for JSON endpoints). 2 findings. -->
     <Match>

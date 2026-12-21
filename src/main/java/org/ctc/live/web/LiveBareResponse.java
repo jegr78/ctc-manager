@@ -3,6 +3,7 @@ package org.ctc.live.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
@@ -28,9 +29,10 @@ final class LiveBareResponse {
         var reason = HttpStatus.resolve(status);
         response.resetBuffer();
         response.setStatus(status);
-        response.setContentType(MediaType.TEXT_PLAIN_VALUE);
-        response.setCharacterEncoding("UTF-8");
-        response.getWriter().write(reason == null ? "Error" : reason.getReasonPhrase());
+        response.setContentType(MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8");
+        var body = (reason == null ? "Error" : reason.getReasonPhrase()).getBytes(StandardCharsets.UTF_8);
+        response.setContentLength(body.length);
+        response.getOutputStream().write(body);
         response.flushBuffer();
     }
 }
