@@ -16,7 +16,9 @@ import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.service.RaceService;
+import org.ctc.domain.service.ScoringService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
 import org.ctc.live.LivePositionResolver.LiveSource;
 import org.ctc.live.LiveScoreService.Row;
@@ -45,6 +47,7 @@ class LiveScoreServiceIT {
     @Autowired RaceLineupRepository lineups;
     @Autowired RaceResultRepository results;
     @Autowired TestHelper helper;
+    @Autowired ScoringService scoring;
     @PersistenceContext EntityManager entityManager;
 
     RacecastReference reference;
@@ -56,6 +59,8 @@ class LiveScoreServiceIT {
     Driver away2;
     String homeShort;
     String awayShort;
+    java.util.UUID homeId;
+    java.util.UUID awayId;
 
     @BeforeEach
     void pairing() {
@@ -63,6 +68,8 @@ class LiveScoreServiceIT {
         reference = RacecastReference.match(fixture.match().getId());
         homeShort = fixture.homeTeam().getShortName();
         awayShort = fixture.awayTeam().getShortName();
+        homeId = fixture.homeTeam().getId();
+        awayId = fixture.awayTeam().getId();
         first = fixture.race();
         first.setDateTime(Instant.parse("2026-12-01T20:00:00Z"));
         second = helper.createRace(fixture.matchday(), fixture.match());
@@ -145,12 +152,13 @@ class LiveScoreServiceIT {
     }
 
     @Test
-    void givenStaleTelemetryAndManualEntry_whenReadingLeg_thenManualPositionWins() {
+    void givenStaleDriversAndManualEntries_whenReadingLeg_thenManualPositionWinsPerDriver() {
         // given
         entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(
                 new LiveEntryRow(home2.getId(), 4, null, false), new LiveEntryRow(away2.getId(), 3, null, false)));
         telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3, away2.getId(), 4),
                 Set.of(), null, Instant.now().minusSeconds(60));
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1), Set.of(), null);
         entityManager.flush();
         entityManager.clear();
 
@@ -158,7 +166,9 @@ class LiveScoreServiceIT {
         var view = live.leg(first.getId());
 
         // then
-        assertThat(view.telemetry().stale()).isTrue();
+        assertThat(view.telemetry().staleDrivers()).as("staleness counts per driver; H1 sent a fresh row")
+                .containsExactlyInAnyOrder(away1.getId(), home2.getId(), away2.getId());
+        assertThat(view.telemetry().stale()).as("one fresh driver keeps the telemetry fresh").isFalse();
         assertThat(view.rows()).extracting(Row::psnId, Row::position, Row::source)
                 .as("entries replace stale telemetry; drivers without entry keep their last telemetry position")
                 .containsExactly(
@@ -166,6 +176,36 @@ class LiveScoreServiceIT {
                         tuple("Test_LiveScore_A1", 2, LiveSource.TELEMETRY),
                         tuple("Test_LiveScore_A2", 3, LiveSource.NO_SENDER),
                         tuple("Test_LiveScore_H2", 4, LiveSource.NO_SENDER));
+    }
+
+    @Test
+    void givenManualModeWithStoredPositionsAndTelemetry_whenReadingLeg_thenOnlyManualPositionsScore() {
+        // given
+        entries.save(first.getId(), 0, LiveMode.MANUAL, List.of(
+                new LiveEntryRow(away1.getId(), 1, null, false), new LiveEntryRow(home1.getId(), 2, null, true)));
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3, away2.getId(), 4),
+                Set.of(), away1.getId());
+        entityManager.flush();
+        entityManager.clear();
+        var leg = races.findById(first.getId()).orElseThrow();
+        int[] expected = scoring.provisionalLegTotals(leg, homeId, awayId, List.of(
+                new RaceResult(leg, entityManager.find(Driver.class, away1.getId()), 1, 0, false),
+                new RaceResult(leg, entityManager.find(Driver.class, home1.getId()), 2, 0, true)));
+
+        // when
+        var view = live.leg(first.getId());
+
+        // then
+        assertThat(view.rows()).extracting(Row::psnId, Row::position, Row::source, Row::fastestLap)
+                .as("manual mode ignores every telemetry position and the telemetry fastest lap")
+                .containsExactlyInAnyOrder(
+                        tuple("Test_LiveScore_A1", 1, LiveSource.MANUAL, false),
+                        tuple("Test_LiveScore_H1", 2, LiveSource.MANUAL, true),
+                        tuple("Test_LiveScore_H2", null, LiveSource.MANUAL, false),
+                        tuple("Test_LiveScore_A2", null, LiveSource.MANUAL, false));
+        assertThat(view.legPoints()).as("leg points equal provisionalLegTotals of the manual positions only")
+                .containsExactly(expected);
+        assertThat(view.legPoints()).as("H1 17+2 for P2 and the fastest lap, A1 20 for P1").containsExactly(19, 20);
     }
 
     @Test

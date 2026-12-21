@@ -82,6 +82,7 @@ public class RacecastLiveService {
     }
 
     private void rememberTelemetry(UUID raceId, Map<LiveState.Row, Driver> matched, LiveState.Lap fastest) {
+        if (matched.isEmpty()) return;
         var positions = new HashMap<UUID, Integer>();
         var withoutSender = new HashSet<UUID>();
         matched.forEach((row, driver) -> {
@@ -92,7 +93,7 @@ public class RacecastLiveService {
         var fastestDriver = fastestEntry == null ? null : matched.entrySet().stream()
                 .filter(entry -> fastestEntry.equals(entry.getKey().entry())).map(entry -> entry.getValue().getId())
                 .findFirst().orElse(null);
-        telemetry.remember(raceId, positions, withoutSender, fastestDriver);
+        telemetry.remember(raceId, positions, withoutSender, fastestEntry != null, fastestDriver);
     }
 
     private static Integer racePosition(LiveState.Row row) {

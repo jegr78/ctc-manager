@@ -39,7 +39,7 @@ class LiveTelemetryMemoryTest {
     }
 
     @Test
-    void givenNewSnapshot_whenRemembering_thenReplacesPrevious() {
+    void givenNewPost_whenRemembering_thenMergesPerDriver() {
         // given
         memory.remember(race, Map.of(first, 1, second, 2), Set.of(), first);
         clock.advance(Duration.ofSeconds(2));
@@ -49,11 +49,82 @@ class LiveTelemetryMemoryTest {
 
         // then
         var snapshot = memory.snapshot(race).orElseThrow();
-        assertThat(snapshot.positions()).as("the newer call replaces the positions").containsExactly(Map.entry(second, 1));
+        assertThat(snapshot.positions()).as("the newer row moves the second driver, the first lost his sender")
+                .containsExactly(Map.entry(second, 1));
         assertThat(snapshot.withoutSender()).containsExactly(first);
-        assertThat(snapshot.fastestDriver()).as("no fastest lap in the newer call").isNull();
+        assertThat(snapshot.fastestDriver()).as("a post without fastest entry keeps the holder").isEqualTo(first);
         assertThat(snapshot.at()).isEqualTo(clock.instant());
         assertThat(memory.snapshot(UUID.randomUUID())).as("another race knows nothing").isEmpty();
+    }
+
+    @Test
+    void givenTelemetry_whenEmptyRacePostArrives_thenPositionsKeptAndStaleAfter30Seconds() {
+        // given
+        memory.remember(race, Map.of(first, 1, second, 2), Set.of(), first);
+        var rowTime = clock.instant();
+        clock.advance(Duration.ofSeconds(20));
+
+        // when
+        memory.remember(race, Map.of(), Set.of(), false, null);
+        clock.advance(Duration.ofSeconds(10));
+        var fresh = memory.snapshot(race).orElseThrow();
+        clock.advance(Duration.ofSeconds(1));
+        var stale = memory.snapshot(race).orElseThrow();
+
+        // then
+        assertThat(fresh.at()).as("a keep-alive post does not move the row time").isEqualTo(rowTime);
+        assertThat(fresh.staleDrivers()).as("30 s after the last row the drivers are still fresh").isEmpty();
+        assertThat(stale.positions()).as("the empty post keeps every position")
+                .containsExactlyInAnyOrderEntriesOf(Map.of(first, 1, second, 2));
+        assertThat(stale.staleDrivers()).as("31 s after the last row both drivers are stale")
+                .containsExactlyInAnyOrder(first, second);
+        assertThat(stale.stale()).isTrue();
+        assertThat(stale.fastestDriver()).isEqualTo(first);
+    }
+
+    @Test
+    void givenTwoDrivers_whenPostCarriesOnlyOne_thenOtherKeepsPositionAndOwnTimestamp() {
+        // given
+        memory.remember(race, Map.of(first, 1, second, 2), Set.of(), null);
+        clock.advance(Duration.ofSeconds(25));
+
+        // when
+        memory.remember(race, Map.of(first, 2), Set.of(), null);
+        clock.advance(Duration.ofSeconds(6));
+
+        // then
+        var snapshot = memory.snapshot(race).orElseThrow();
+        assertThat(snapshot.positions()).as("the second driver keeps P2 although the post left him out")
+                .containsExactlyInAnyOrderEntriesOf(Map.of(first, 2, second, 2));
+        assertThat(snapshot.staleDrivers()).as("only the driver without a recent row is stale").containsExactly(second);
+        assertThat(snapshot.stale()).as("one fresh driver keeps the telemetry fresh").isFalse();
+    }
+
+    @Test
+    void givenDriverRowWithDc_whenPosted_thenDriverWithoutSender() {
+        // given
+        memory.remember(race, Map.of(first, 1, second, 2), Set.of(), null);
+
+        // when
+        memory.remember(race, Map.of(), Set.of(second), null);
+
+        // then
+        var snapshot = memory.snapshot(race).orElseThrow();
+        assertThat(snapshot.positions()).as("the disconnected driver loses his position").containsExactly(Map.entry(first, 1));
+        assertThat(snapshot.withoutSender()).containsExactly(second);
+    }
+
+    @Test
+    void givenFastestHolder_whenPostCarriesUnmatchedFastestEntry_thenHolderCleared() {
+        // given
+        memory.remember(race, Map.of(first, 1), Set.of(), first);
+
+        // when
+        memory.remember(race, Map.of(first, 1), Set.of(), true, null);
+
+        // then
+        assertThat(memory.snapshot(race).orElseThrow().fastestDriver())
+                .as("a carried fastest entry replaces the holder even when it matches nobody").isNull();
     }
 
     @Test

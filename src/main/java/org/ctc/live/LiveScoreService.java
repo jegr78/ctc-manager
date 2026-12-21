@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -51,9 +52,11 @@ public class LiveScoreService {
     /**
      * One leg. A saved leg has {@code saved=true}, its stored rows and points, no mode, telemetry or update time;
      * its rows carry neither source nor entered position. {@code legPoints} follows the pairing's team order.
+     * {@code telemetryFixed} names the drivers whose race position fresh telemetry sets in telemetry mode.
      */
     public record LegView(UUID raceId, LiveMode mode, int revision, Instant updatedAt, Telemetry telemetry,
-                          List<Row> rows, List<String> warnings, int[] legPoints, boolean saved) {
+                          List<Row> rows, List<String> warnings, int[] legPoints, boolean saved,
+                          Set<UUID> telemetryFixed) {
     }
 
     /** {@code teamId} and {@code teamShortName} name the pairing side the driver scores for. */
@@ -121,7 +124,7 @@ public class LiveScoreService {
                             result.isFastestLap(), result.getPointsTotal());
                 })
                 .toList();
-        return new LegView(leg.getId(), null, 0, null, null, rows, List.of(), points, true);
+        return new LegView(leg.getId(), null, 0, null, null, rows, List.of(), points, true, Set.of());
     }
 
     private LegView live(Race leg, Pairing pairing) {
@@ -136,11 +139,17 @@ public class LiveScoreService {
 
         var sending = new HashMap<UUID, Integer>(snapshot.map(Telemetry::positions).orElse(Map.of()));
         var racePositions = entered(manual, LiveEntryRow::racePosition);
+        var staleDrivers = snapshot.map(Telemetry::staleDrivers).orElse(Set.of());
         snapshot.ifPresent(found -> {
             sending.keySet().removeAll(found.withoutSender());
-            if (found.stale()) sending.keySet().removeAll(racePositions.keySet());
+            sending.keySet().removeIf(id -> staleDrivers.contains(id) && racePositions.containsKey(id));
         });
         var race = LivePositionResolver.resolve(mode, ids, sending, racePositions);
+        var telemetryRace = mode == LiveMode.TELEMETRY ? race
+                : LivePositionResolver.resolve(LiveMode.TELEMETRY, ids, sending, racePositions);
+        var telemetryFixed = telemetryRace.rows().stream()
+                .filter(placed -> placed.source() == LiveSource.TELEMETRY && !staleDrivers.contains(placed.driverId()))
+                .map(Placed::driverId).collect(Collectors.toUnmodifiableSet());
         var grid = LivePositionResolver.resolve(mode, ids,
                 qualifying.positions(pairing.reference().value(), leg.getId()), entered(manual, LiveEntryRow::qualiPosition));
         var qualiPositions = new HashMap<UUID, Integer>();
@@ -176,7 +185,7 @@ public class LiveScoreService {
         grid.warnings().forEach(warning -> warnings.add("Qualifying: " + warning));
         return new LegView(leg.getId(), mode, stored.map(StoredLive::revision).orElse(0),
                 stored.map(StoredLive::updatedAt).orElse(null), snapshot.orElse(null), rows, List.copyOf(warnings),
-                legPoints, false);
+                legPoints, false, telemetryFixed);
     }
 
     private static Map<UUID, Integer> entered(Map<UUID, LiveEntryRow> manual, Function<LiveEntryRow, Integer> position) {

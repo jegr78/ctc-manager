@@ -45,7 +45,7 @@ public class LiveEntryAdminService {
                            List<PageRow> rows, List<String> warnings, int[] legPoints, int[] total, String chatLine) {
     }
 
-    /** {@code raceEditable} is false where telemetry sets the race position. */
+    /** {@code raceEditable} is false where fresh telemetry sets the race position. */
     public record PageRow(UUID driverId, String psnId, String teamShortName, Integer position, String sourceLabel,
                           String shift, Integer qualiPosition, boolean fastestLap, int points, boolean raceEditable) {
     }
@@ -88,8 +88,15 @@ public class LiveEntryAdminService {
                 .forEach(row -> form.getRows().add(new LiveEntryForm.Row(row.driverId(), null, null)));
     }
 
+    /** In telemetry mode a race position typed for a driver whose fresh telemetry sets it is dropped. */
     public int save(UUID raceId, LiveEntryForm form) {
-        return entries.save(raceId, form.getRevision(), form.getMode(), form.entries());
+        var rows = form.entries();
+        if (form.getMode() == LiveMode.TELEMETRY) {
+            var fixed = live.leg(raceId).telemetryFixed();
+            rows = rows.stream().map(row -> fixed.contains(row.driverId())
+                    ? new LiveEntryRow(row.driverId(), null, row.qualiPosition(), row.fastestLap()) : row).toList();
+        }
+        return entries.save(raceId, form.getRevision(), form.getMode(), rows);
     }
 
     /** Copies the current effective race and qualifying positions and fastest lap into manual mode. */
@@ -115,8 +122,7 @@ public class LiveEntryAdminService {
         var leg = board.legs().get(index);
         var first = board.first().shortName();
         var second = board.second().shortName();
-        var stale = leg.telemetry() != null && leg.telemetry().stale();
-        var rows = leg.rows().stream().map(row -> pageRow(leg, row, stale)).toList();
+        var rows = leg.rows().stream().map(row -> pageRow(leg, row)).toList();
         int legCount = board.legs().size();
         var chatLine = "Provisional: %s %d : %d %s · Leg %d".formatted(first, leg.legPoints()[0], leg.legPoints()[1],
                 second, index + 1) + (legCount > 1 ? " · Total %d : %d".formatted(board.total()[0], board.total()[1]) : "");
@@ -125,10 +131,11 @@ public class LiveEntryAdminService {
                 board.total(), chatLine);
     }
 
-    private static PageRow pageRow(LegView leg, Row row, boolean stale) {
-        var shift = row.entered() != null && row.position() != null && !row.entered().equals(row.position())
-                ? "P" + row.entered() + " → P" + row.position() : null;
-        boolean editable = !leg.saved() && (leg.mode() == LiveMode.MANUAL || row.source() == LiveSource.NO_SENDER);
+    private static PageRow pageRow(LegView leg, Row row) {
+        var shift = row.source() == LiveSource.NO_SENDER && row.entered() != null && row.position() != null
+                && !row.entered().equals(row.position()) ? "P" + row.entered() + " → P" + row.position() : null;
+        boolean stale = leg.telemetry() != null && leg.telemetry().staleDrivers().contains(row.driverId());
+        boolean editable = !leg.saved() && (leg.mode() == LiveMode.MANUAL || !leg.telemetryFixed().contains(row.driverId()));
         return new PageRow(row.driverId(), row.psnId(), row.teamShortName(), row.position(),
                 sourceLabel(row.source(), stale), shift, row.qualiPosition(), row.fastestLap(), row.points(), editable);
     }

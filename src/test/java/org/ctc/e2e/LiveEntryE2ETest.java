@@ -83,13 +83,14 @@ class LiveEntryE2ETest extends PlaywrightConfig {
                     .setFullPage(true));
 
             // when
-            telemetry.remember(raceId, Map.of(driverIds.get(0), 1, driverIds.get(1), 2), Set.of(), null);
+            telemetry.remember(raceId, Map.of(driverIds.get(0), 1), Set.of(), null);
 
             // then
             var polled = new LocatorAssertions.HasTextOptions().setTimeout(12_000);
             assertThat(live.locator("#live-leg-score")).hasText(home + " 20 : 17 " + away, polled);
-            assertThat(live.locator("tr[data-driver-id='" + driverIds.get(0) + "'] [data-live='shift']"))
-                    .hasText("P2 → P1", polled);
+            assertThat(live.locator("tr[data-driver-id='" + driverIds.get(1) + "'] [data-live='shift']"))
+                    .hasText("P1 → P2", polled);
+            assertThat(live.locator("tr[data-driver-id='" + driverIds.get(0) + "'] [data-live='shift']")).hasText("");
         } finally {
             entries.clear(raceId);
             tx.executeWithoutResult(status -> {

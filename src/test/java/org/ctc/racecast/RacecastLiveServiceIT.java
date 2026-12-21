@@ -15,6 +15,7 @@ import org.ctc.domain.service.RaceService;
 import org.ctc.live.LiveEntryService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
 import org.ctc.live.LiveMode;
+import org.ctc.live.LiveTelemetryMemory;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ class RacecastLiveServiceIT {
     @Autowired DriverRepository drivers;
     @Autowired RaceService raceService;
     @Autowired LiveEntryService liveEntries;
+    @Autowired LiveTelemetryMemory telemetry;
     @Autowired org.ctc.domain.repository.RaceRepository races;
     @Autowired org.ctc.domain.repository.PlayoffMatchupRepository matchups;
     @jakarta.persistence.PersistenceContext jakarta.persistence.EntityManager entityManager;
@@ -157,6 +159,66 @@ class RacecastLiveServiceIT {
         assertThat(score(answer.widgets().get("live-score")))
                 .as("H1 20 from telemetry; A1 without sender scores its entered P3 (14); A2 disconnected scores nothing")
                 .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=14");
+    }
+
+    @Test
+    void givenTelemetry_whenEmptyRacePostArrives_thenPositionsKeptAndStaleAfter30Seconds() {
+        // given
+        live.live(state("race", new LiveState.Lap("h1", "Test_RcLive_H1"),
+                row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+        var before = telemetry.snapshot(leg.getId()).orElseThrow();
+
+        // when
+        var answer = live.live(state("race", null));
+        live.live(state("race", null, row(1, "x", "Nobody Known")));
+
+        // then
+        var after = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(after.positions()).as("empty and unmatched posts keep every position").isEqualTo(before.positions());
+        assertThat(after.at()).as("a keep-alive does not refresh the row time, so staleness runs from the last row")
+                .isEqualTo(before.at());
+        assertThat(after.fastestDriver()).as("a post without fastest entry keeps the holder")
+                .isEqualTo(before.fastestDriver()).isNotNull();
+        assertThat(score(answer.widgets().get("live-score"))).as("the score keeps H1 20+2 and A1 17")
+                .containsExactly("Test_RcLive_HOM=22", "Test_RcLive_AWY=17");
+    }
+
+    @Test
+    void givenTwoDrivers_whenPostCarriesOnlyOne_thenOtherKeepsPositionAndOwnTimestamp() {
+        // given
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var answer = live.live(state("race", null, gameRow(1, 3, "h1", "Test_RcLive_H1", "racing")));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("A1 keeps P2 from the earlier post")
+                .containsEntry(h1.getId(), 3).containsEntry(a1.getId(), 2);
+        assertThat(snapshot.staleDrivers()).as("both rows are recent").isEmpty();
+        assertThat(score(answer.widgets().get("live-score"))).as("H1 P3 scores 14, A1 still P2 scores 17")
+                .containsExactly("Test_RcLive_HOM=14", "Test_RcLive_AWY=17");
+    }
+
+    @Test
+    void givenDriverRowWithDc_whenPosted_thenDriverWithoutSender() {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var answer = live.live(state("race", null, gameRow(2, 2, "a1", "Test_RcLive_A1", "dc")));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("the disconnected driver loses his telemetry position")
+                .doesNotContainKey(a1.getId());
+        assertThat(snapshot.withoutSender()).containsExactly(a1.getId());
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("H1 keeps P1 (20); A1 without sender and entry scores nothing")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=0");
     }
 
     @Test
