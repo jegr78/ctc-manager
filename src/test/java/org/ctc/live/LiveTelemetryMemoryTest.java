@@ -20,6 +20,21 @@ class LiveTelemetryMemoryTest {
     private final UUID second = UUID.randomUUID();
 
     @Test
+    void givenTwoLegs_whenForgettingOne_thenOnlyItsSnapshotIsGone() {
+        // given
+        var other = UUID.randomUUID();
+        memory.remember(race, Map.of(first, 1), Set.of(), first);
+        memory.remember(other, Map.of(first, 2), Set.of(), null);
+
+        // when
+        memory.forget(race);
+
+        // then
+        assertThat(memory.snapshot(race)).as("the forgotten leg has no telemetry").isEmpty();
+        assertThat(memory.snapshot(other)).as("another leg keeps its telemetry").isPresent();
+    }
+
+    @Test
     void givenSnapshotOlderThan30Seconds_whenReading_thenMarkedStale() {
         // given
         memory.remember(race, Map.of(first, 1), Set.of(second), first);

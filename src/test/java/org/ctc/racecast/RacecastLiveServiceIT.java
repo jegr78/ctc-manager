@@ -365,6 +365,7 @@ class RacecastLiveServiceIT {
                 .as("a saved leg answers its stored points (20+3, 17+2), not the telemetry")
                 .containsExactly("Test_RcLive_HOM=23", "Test_RcLive_AWY=19");
         assertThat(answer.widgets().get("live-score").provisional()).as("a saved leg is final").isNull();
+        assertThat(telemetry.snapshot(leg.getId())).as("a saved leg keeps no telemetry").isEmpty();
     }
 
     @Test

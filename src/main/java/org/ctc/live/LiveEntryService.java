@@ -21,6 +21,7 @@ import org.ctc.domain.service.RaceResultsSavedEvent;
 import org.ctc.live.model.LiveLegEntry;
 import org.ctc.live.model.LiveLegState;
 import org.ctc.live.repository.LiveLegStateRepository;
+import org.ctc.racecast.RacecastQualifyingMemory;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,8 @@ public class LiveEntryService {
     private final LiveLegStateRepository states;
     private final RaceRepository races;
     private final LiveCandidates candidates;
+    private final LiveTelemetryMemory telemetry;
+    private final RacecastQualifyingMemory qualifying;
     private final Clock clock;
 
     public record LiveEntryRow(UUID driverId, Integer racePosition, Integer qualiPosition, boolean fastestLap) {
@@ -99,6 +102,8 @@ public class LiveEntryService {
     @Transactional
     public void onResultsSaved(RaceResultsSavedEvent event) {
         clear(event.raceId());
+        telemetry.forget(event.raceId());
+        qualifying.forget(event.raceId());
     }
 
     private Map<UUID, LiveEntryRow> validate(Race race, List<LiveEntryRow> rows) {

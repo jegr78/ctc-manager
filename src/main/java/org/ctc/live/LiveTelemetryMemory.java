@@ -80,6 +80,10 @@ public class LiveTelemetryMemory {
         }
     }
 
+    public void forget(UUID raceId) {
+        snapshots.remove(raceId);
+    }
+
     public Optional<Telemetry> snapshot(UUID raceId) {
         var snapshot = snapshots.get(raceId);
         var now = clock.instant();

@@ -11,6 +11,8 @@ import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
@@ -23,6 +25,7 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.service.RaceService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
 import org.ctc.live.repository.LiveLegStateRepository;
+import org.ctc.racecast.RacecastQualifyingMemory;
 import org.hibernate.Session;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +47,9 @@ class LiveEntryServiceIT {
     @Autowired RaceLineupRepository lineups;
     @Autowired TestHelper helper;
     @Autowired DataSource dataSource;
+    @Autowired LiveTelemetryMemory telemetry;
+    @Autowired RacecastQualifyingMemory qualifying;
+    @Autowired LiveScoreService scores;
     @PersistenceContext EntityManager entityManager;
 
     Race leg;
@@ -245,6 +251,30 @@ class LiveEntryServiceIT {
 
         // then
         assertThat(states.findByRaceId(leg.getId())).as("saved results replace the live state").isEmpty();
+    }
+
+    @Test
+    void givenTelemetryAndQualifyingOrder_whenResultsSavedAndCleared_thenOldMemoryDoesNotReturn() {
+        // given
+        var reference = LiveScoreService.referenceOf(leg).orElseThrow().value();
+        telemetry.remember(leg.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
+        qualifying.remember(reference, leg.getId(), Map.of(away1.getId(), 1, home1.getId(), 2));
+
+        // when
+        raceService.saveResults(leg.getId(), List.of(
+                new RaceService.RaceResultData(home1.getId(), null, null, 1, 2, false),
+                new RaceService.RaceResultData(away1.getId(), null, null, 2, 1, false)));
+        entityManager.flush();
+        entityManager.clear();
+
+        // then
+        assertThat(telemetry.snapshot(leg.getId())).as("saved results replace the leg's telemetry").isEmpty();
+        assertThat(qualifying.positions(reference, leg.getId())).as("and its qualifying order").isEmpty();
+        raceService.saveResults(leg.getId(), List.of());
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(scores.leg(leg.getId()).telemetry()).as("clearing the results shows no telemetry from before the save")
+                .isNull();
     }
 
     @Test
