@@ -67,8 +67,9 @@ public class PublicBoardService {
         var second = new PublicBoard.Side(board.second().shortName(), color(board.second().id(), colors));
         var legs = IntStream.range(0, board.legs().size()).mapToObj(index -> {
             var leg = board.legs().get(index);
-            return new PublicBoard.Leg(label(index), status(leg, board), score(leg.legPoints()), !leg.saved(),
-                    leg.raceId().equals(board.currentLeg()));
+            var current = leg.raceId().equals(board.currentLeg());
+            return new PublicBoard.Leg(label(index), status(leg, board), score(leg.legPoints()), current && !leg.saved(),
+                    current);
         }).toList();
         int currentIndex = IntStream.range(0, board.legs().size())
                 .filter(index -> board.legs().get(index).raceId().equals(board.currentLeg())).findFirst().orElse(0);

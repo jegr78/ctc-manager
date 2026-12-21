@@ -1,5 +1,7 @@
 package org.ctc.live.web;
 
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -29,9 +31,17 @@ public class LiveSecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, denied) -> forbidden(response))
+                        .accessDeniedHandler((request, response, denied) -> forbidden(response)))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/live/**").permitAll()
                         .anyRequest().denyAll())
                 .build();
+    }
+
+    /** Written directly, because {@code sendError} would dispatch to the admin error page. */
+    private static void forbidden(HttpServletResponse response) throws IOException {
+        LiveBareResponse.write(response, HttpServletResponse.SC_FORBIDDEN);
     }
 }

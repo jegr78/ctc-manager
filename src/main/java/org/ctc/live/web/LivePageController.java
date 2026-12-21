@@ -31,6 +31,13 @@ public class LivePageController {
     private final LiveShareService shares;
     private final PublicBoardService boards;
 
+    /** Without this, an exploded classpath would list the asset directory. */
+    @GetMapping({"/live", "/live/"})
+    @ResponseBody
+    public ResponseEntity<String> root() {
+        return notFound();
+    }
+
     @GetMapping(TOKEN)
     public String page(@PathVariable String token, Model model, HttpServletResponse response) {
         var board = shares.resolve(token).flatMap(boards::board);

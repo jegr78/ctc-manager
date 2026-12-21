@@ -18,6 +18,7 @@ public record PublicBoard(String title, Side first, Side second, List<Leg> legs,
 
     public record Score(int first, int second) { }
 
+    /** {@code provisional} only for the live leg: an upcoming leg has no score yet to qualify. */
     public record Leg(String label, String status, Score points, boolean provisional, boolean current) { }
 
     public record Current(String label, String status, Score points, boolean provisional, List<Row> rows) { }

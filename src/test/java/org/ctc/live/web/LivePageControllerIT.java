@@ -124,6 +124,9 @@ class LivePageControllerIT {
         assertThat(html).as("the page names no internal id or reference")
                 .doesNotContainPattern(UUID_TEXT).doesNotContain("match-", "playoff-");
         assertThat(html).as("the server render shows UTC").contains(" UTC");
+        var upcoming = html.substring(html.indexOf(">Upcoming<"));
+        assertThat(upcoming.substring(0, upcoming.indexOf("</li>")))
+                .as("an upcoming leg has no score to call provisional").doesNotContain("Provisional");
     }
 
     @Test
@@ -144,6 +147,7 @@ class LivePageControllerIT {
                 .andExpect(jsonPath("$.legs[0].status").value("Live"))
                 .andExpect(jsonPath("$.legs[0].provisional").value(true))
                 .andExpect(jsonPath("$.legs[1].status").value("Upcoming"))
+                .andExpect(jsonPath("$.legs[1].provisional").value(false))
                 .andExpect(jsonPath("$.current.rows[0].position").value(1))
                 .andExpect(jsonPath("$.current.rows[0].psnId").value(home1.getPsnId()))
                 .andExpect(jsonPath("$.current.rows[0].team").value(homeShort))
@@ -211,6 +215,13 @@ class LivePageControllerIT {
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
                 .andExpect(content().string(not(containsString("admin"))));
+        for (var root : java.util.List.of("/live", "/live/")) {
+            mvc.perform(get(root))
+                    .andExpect(status().isNotFound())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+                    .andExpect(content().string(not(containsString("admin"))))
+                    .andExpect(content().string(not(containsString("CTC Admin"))));
+        }
         mvc.perform(get("/live/short"))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN));

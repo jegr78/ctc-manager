@@ -15,6 +15,9 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.web.util.matcher.IpAddressMatcher;
@@ -25,12 +28,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * {@code X-Forwarded-For} entry when the socket peer is a trusted proxy, else the peer; IPv6 clients count per /64.
  * A full table evicts the client whose window started first, so a flood of addresses never locks others out.
  */
+@Slf4j
 public class LiveRequestLimiter extends OncePerRequestFilter {
 
     static final int PER_MINUTE = 120;
     static final int MAX_CLIENTS = 10_000;
     private static final Duration WINDOW = Duration.ofMinutes(1);
     private static final int MAX_CLIENT_LENGTH = 64;
+    private static final int MAX_REPORTED_PEERS = 100;
 
     private final Clock clock;
     private final List<IpAddressMatcher> trustedProxies;
@@ -38,6 +43,7 @@ public class LiveRequestLimiter extends OncePerRequestFilter {
     private final int maxClients;
     /** Ordered by window start, oldest first: a reset window moves to the end. */
     private final LinkedHashMap<String, Window> windows = new LinkedHashMap<>();
+    private final Set<String> reportedPeers = ConcurrentHashMap.newKeySet();
 
     private record Window(Instant start, int count) { }
 
@@ -71,13 +77,30 @@ public class LiveRequestLimiter extends OncePerRequestFilter {
     String client(HttpServletRequest request) {
         var raw = unwrap(request);
         var remote = raw.getRemoteAddr();
-        if (!trusted(remote)) return key(remote);
-        var forwarded = raw instanceof HttpServletRequest http ? http.getHeader("X-Forwarded-For") : null;
+        var forwarded = raw instanceof HttpServletRequest http ? lastLine(http) : null;
+        if (!trusted(remote)) {
+            if (forwarded != null) reportUntrusted(remote);
+            return key(remote);
+        }
         if (forwarded == null) return key(remote);
         var entries = forwarded.split(",");
         var last = entries[entries.length - 1].strip();
         if (last.isEmpty()) return key(remote);
         return key(last.length() > MAX_CLIENT_LENGTH ? last.substring(0, MAX_CLIENT_LENGTH) : last);
+    }
+
+    /** The proxy appends to the last header line; earlier lines come from the client. */
+    private static String lastLine(HttpServletRequest request) {
+        var lines = request.getHeaders("X-Forwarded-For");
+        String last = null;
+        while (lines != null && lines.hasMoreElements()) last = lines.nextElement();
+        return last;
+    }
+
+    /** Names each untrusted peer once, so the operator learns the proxy address to trust. */
+    private void reportUntrusted(String peer) {
+        if (reportedPeers.size() >= MAX_REPORTED_PEERS || !reportedPeers.add(String.valueOf(peer))) return;
+        log.info("Ignoring X-Forwarded-For from untrusted peer {}", peer);
     }
 
     synchronized int trackedClients() {

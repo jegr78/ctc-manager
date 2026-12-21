@@ -1,5 +1,6 @@
 package org.ctc.live.web;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -7,6 +8,8 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
+import org.springframework.security.web.firewall.HttpStatusRequestRejectedHandler;
+import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -23,6 +26,21 @@ public class LiveWebConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry.addResourceHandler("/live/fonts/**").addResourceLocations("classpath:/static/site/fonts/");
+    }
+
+    @Bean
+    LiveErrorViewResolver liveErrorViewResolver() {
+        return new LiveErrorViewResolver();
+    }
+
+    /** The firewall's rejection answers bare on the live path; elsewhere it keeps the default 400. */
+    @Bean
+    RequestRejectedHandler requestRejectedHandler() {
+        var fallback = new HttpStatusRequestRejectedHandler();
+        return (request, response, rejected) -> {
+            if (LiveBareResponse.isLive(request)) LiveBareResponse.write(response, HttpServletResponse.SC_BAD_REQUEST);
+            else fallback.handle(request, response, rejected);
+        };
     }
 
     /** Ahead of the security filters, so refused requests cost no further work. */

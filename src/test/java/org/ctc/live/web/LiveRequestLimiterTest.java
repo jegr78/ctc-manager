@@ -2,6 +2,10 @@ package org.ctc.live.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Duration;
@@ -11,6 +15,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -153,6 +158,43 @@ class LiveRequestLimiterTest {
         assertThat(rewritten.get()).as("the framework filter trusts the header").isEqualTo("198.51.100.99");
         assertThat(client.get()).as("a spoofed X-Forwarded-For from an untrusted peer never picks the bucket")
                 .isEqualTo("203.0.113.7");
+    }
+
+    @Test
+    void givenTwoForwardedHeaderLines_whenCounting_thenLastEntryOfLastLineIsTheClient() {
+        // given
+        var request = request("127.0.0.1", "203.0.113.66");
+        request.addHeader("X-Forwarded-For", "198.51.100.1, 198.51.100.2");
+
+        // when
+        var client = limiter.client(request);
+
+        // then
+        assertThat(client).as("a header line the client added in front cannot pick the bucket").isEqualTo("198.51.100.2");
+    }
+
+    @Test
+    void givenUntrustedPeerSendingForwardedHeader_whenCountingRepeatedly_thenPeerIsLoggedOnce() {
+        // given
+        var logger = (Logger) LoggerFactory.getLogger(LiveRequestLimiter.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        var level = logger.getLevel();
+        logger.setLevel(Level.INFO);
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            // when
+            for (int i = 0; i < 3; i++) limiter.client(request("172.18.0.1", "198.51.100.2"));
+            limiter.client(request("172.18.0.2", null));
+
+            // then
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .as("each untrusted peer that forwards is named once, peers without the header never")
+                    .containsExactly("Ignoring X-Forwarded-For from untrusted peer 172.18.0.1");
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(level);
+        }
     }
 
     private MockHttpServletResponse filter(MockHttpServletRequest request) throws Exception {
