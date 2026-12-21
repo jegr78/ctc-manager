@@ -3075,3 +3075,25 @@ body:has(.archive-dialog[open]) { overflow: hidden; }
 .social-texts textarea { width: 100%; font-family: inherit; }
 .social-texts .social-copy { margin-top: 6px; }
 .social-copy-status { grid-column: 1 / -1; min-height: 1em; }
+
+/* Live positions entry */
+.live-score__grid { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; }
+.live-score__grid dt { font-size: 12px; color: var(--text-dim); }
+.live-score__grid dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.live-chat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.live-chat__line { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; user-select: all; }
+.live-chat__status { min-height: 1em; color: var(--text-dim); }
+.live-revision { margin: 8px 0 0; color: #ffb74d; }
+.live-warnings { list-style: disc; padding-left: 32px; }
+.live-mode { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; min-width: 0; border: 0; padding: 0; margin: 0 0 16px; }
+.live-mode legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.live-mode .form-hint { flex-basis: 100%; margin: 0; }
+.race-live .table-scroll { position: relative; }
+.live-table td, .live-table th { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.live-table .live-input[readonly] { opacity: 0.6; }
+.live-table input[type="radio"], .live-mode input[type="radio"], .live-fastest-none input[type="radio"] { accent-color: var(--accent); }
+.live-shift { display: block; font-size: 12px; color: #ffb74d; }
+.live-shift:empty { display: none; }
+.live-fastest { display: inline-flex; align-items: center; gap: 6px; }
+.live-fastest-none { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0; }
+.live-take-over { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }

@@ -1,0 +1,265 @@
+package org.ctc.admin.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.service.RaceService;
+import org.ctc.live.LiveEntryService;
+import org.ctc.live.LiveEntryService.LiveEntryRow;
+import org.ctc.live.LiveMode;
+import org.ctc.live.LiveTelemetryMemory;
+import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+
+@CtcDevSpringBootContext
+@AutoConfigureMockMvc
+@Tag("integration")
+@Transactional
+class LiveEntryControllerIT {
+
+    @Autowired MockMvc mvc;
+    @Autowired TestHelper helper;
+    @Autowired RaceRepository races;
+    @Autowired RaceLineupRepository lineups;
+    @Autowired RaceService raceService;
+    @Autowired LiveEntryService entries;
+    @Autowired LiveTelemetryMemory telemetry;
+    @PersistenceContext EntityManager entityManager;
+
+    Race first;
+    Driver home1;
+    Driver home2;
+    Driver away1;
+    Driver away2;
+    String homeShort;
+    String awayShort;
+
+    @BeforeEach
+    void pairing() {
+        var prefix = "Test_LiveEntry" + UUID.randomUUID().toString().substring(0, 6);
+        var fixture = helper.createFullSeasonFixture(prefix);
+        homeShort = fixture.homeTeam().getShortName();
+        awayShort = fixture.awayTeam().getShortName();
+        first = fixture.race();
+        first.setDateTime(Instant.parse("2026-12-01T20:00:00Z"));
+        var second = helper.createRace(fixture.matchday(), fixture.match());
+        second.setHomeTeamOverride(fixture.awayTeam());
+        second.setAwayTeamOverride(fixture.homeTeam());
+        second.setDateTime(Instant.parse("2026-12-08T20:00:00Z"));
+        races.save(first);
+        races.save(second);
+        fixture.match().getRaces().add(first);
+        fixture.match().getRaces().add(second);
+        home1 = helper.createDriver(prefix + "_H1", "H1");
+        home2 = helper.createDriver(prefix + "_H2", "H2");
+        away1 = helper.createDriver(prefix + "_A1", "A1");
+        away2 = helper.createDriver(prefix + "_A2", "A2");
+        lineups.save(new RaceLineup(first, home1, fixture.homeTeam()));
+        lineups.save(new RaceLineup(first, home2, fixture.homeTeam()));
+        lineups.save(new RaceLineup(first, away1, fixture.awayTeam()));
+        lineups.save(new RaceLineup(first, away2, fixture.awayTeam()));
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    @Test
+    void givenLeg_whenOpeningLivePage_thenLineupDriversAndChatLineShown() throws Exception {
+        // given
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+
+        // when / then
+        mvc.perform(get(path()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(home1.getPsnId())))
+                .andExpect(content().string(containsString(away2.getPsnId())))
+                .andExpect(content().string(containsString(">telemetry<")))
+                .andExpect(content().string(containsString(">no sender<")))
+                .andExpect(content().string(containsString(
+                        "Provisional: " + homeShort + " 20 : 17 " + awayShort + " · Leg 1 · Total 20 : 17")))
+                .andExpect(content().string(containsString("Telemetry 0 s ago")));
+    }
+
+    @Test
+    void givenTelemetryMode_whenOpeningLivePage_thenOnlyNoSenderRacePositionsEditable() throws Exception {
+        // given
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+
+        // when
+        var html = mvc.perform(get(path())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        assertThat(raceInput(html, home1)).as("a telemetry row keeps its race position read-only").contains("readonly");
+        assertThat(raceInput(html, home2)).as("a row without sender takes a race position").doesNotContain("readonly");
+    }
+
+    @Test
+    void givenEnteredPositionDiffersFromTelemetry_whenOpeningLivePage_thenShiftMarkerShown() throws Exception {
+        // given
+        entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(home1.getId(), 3, null, false)));
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+
+        // when / then
+        mvc.perform(get(path())).andExpect(status().isOk())
+                .andExpect(content().string(containsString("P3 → P1")));
+    }
+
+    @Test
+    void givenValidForm_whenSaving_thenRedirectWithSuccessAndRevisionRaised() throws Exception {
+        // given
+        var form = form(0, "MANUAL");
+        form.add("fastestLapDriverId", away1.getId().toString());
+
+        // when / then
+        mvc.perform(post(path()).params(form))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(path()))
+                .andExpect(flash().attribute("successMessage", "Live positions saved."));
+        var stored = entries.stored(first.getId()).orElseThrow();
+        assertThat(stored.revision()).as("the first save raises the revision to 1").isEqualTo(1);
+        assertThat(stored.mode()).isEqualTo(LiveMode.MANUAL);
+        assertThat(stored.rows().get(home1.getId()).racePosition()).isEqualTo(2);
+        assertThat(stored.rows().get(home1.getId()).qualiPosition()).isEqualTo(1);
+        assertThat(stored.rows().get(away1.getId()).fastestLap()).as("the chosen driver holds the fastest lap").isTrue();
+        assertThat(stored.rows().get(home1.getId()).fastestLap()).isFalse();
+    }
+
+    @Test
+    void givenStaleRevision_whenSaving_thenErrorMessageAndInputsKept() throws Exception {
+        // given
+        entries.save(first.getId(), 0, LiveMode.MANUAL, List.of(new LiveEntryRow(home1.getId(), 1, null, false)));
+        var form = form(0, "MANUAL");
+
+        // when / then
+        mvc.perform(post(path()).params(form))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(containsString("The live positions changed meanwhile")))
+                .andExpect(content().string(containsString("value=\"4\"")));
+        assertThat(entries.stored(first.getId()).orElseThrow().rows().get(home1.getId()).racePosition())
+                .as("the stale form leaves the stored entry unchanged").isEqualTo(1);
+    }
+
+    @Test
+    void givenTelemetry_whenTakingOver_thenModeManualWithCurrentPositions() throws Exception {
+        // given
+        entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(away2.getId(), null, 2, true)));
+        telemetry.remember(first.getId(),
+                Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3, away2.getId(), 4), Set.of(), home1.getId());
+
+        // when / then
+        mvc.perform(post(path() + "/take-over"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(path()))
+                .andExpect(flash().attributeExists("successMessage"));
+        var stored = entries.stored(first.getId()).orElseThrow();
+        assertThat(stored.mode()).isEqualTo(LiveMode.MANUAL);
+        assertThat(stored.revision()).isEqualTo(2);
+        assertThat(stored.rows().get(home1.getId()).racePosition()).isEqualTo(1);
+        assertThat(stored.rows().get(away1.getId()).racePosition()).isEqualTo(2);
+        assertThat(stored.rows().get(home2.getId()).racePosition()).isEqualTo(3);
+        assertThat(stored.rows().get(away2.getId()).racePosition()).isEqualTo(4);
+        assertThat(stored.rows().get(away2.getId()).qualiPosition()).as("the qualifying position is copied").isEqualTo(2);
+        assertThat(stored.rows().get(away2.getId()).fastestLap()).as("the stored fastest-lap flag stays").isTrue();
+        assertThat(stored.rows().get(home1.getId()).fastestLap())
+                .as("telemetry's fastest driver does not become a stored flag").isFalse();
+    }
+
+    @Test
+    void givenSavedResults_whenTakingOver_thenErrorFlash() throws Exception {
+        // given
+        saveResults();
+
+        // when / then
+        mvc.perform(post(path() + "/take-over"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMessage",
+                        "This race already has results. Change them in the results editor."));
+    }
+
+    @Test
+    void givenSavedResults_whenOpeningLivePage_thenReadOnlyRowsWithResultsLink() throws Exception {
+        // given
+        saveResults();
+
+        // when / then
+        mvc.perform(get(path())).andExpect(status().isOk())
+                .andExpect(content().string(containsString(home1.getPsnId())))
+                .andExpect(content().string(containsString("/admin/races/" + first.getId() + "/results")))
+                .andExpect(content().string(not(containsString("id=\"live-form\""))));
+    }
+
+    @Test
+    void givenTelemetry_whenPollingState_thenJsonCarriesRowsAndChatLine() throws Exception {
+        // given
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+
+        // when / then
+        mvc.perform(get(path() + "/state.json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.chatLine").value(
+                        "Provisional: " + homeShort + " 20 : 17 " + awayShort + " · Leg 1 · Total 20 : 17"))
+                .andExpect(jsonPath("$.rows[0].driverId").value(home1.getId().toString()))
+                .andExpect(jsonPath("$.rows[0].sourceLabel").value("telemetry"))
+                .andExpect(jsonPath("$.legPoints[0]").value(20));
+    }
+
+    private void saveResults() {
+        raceService.saveResults(first.getId(), List.of(
+                new RaceService.RaceResultData(home1.getId(), home1.getPsnId(), null, 1, 1, false),
+                new RaceService.RaceResultData(away1.getId(), away1.getPsnId(), null, 2, 2, false)));
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private String path() {
+        return "/admin/races/" + first.getId() + "/live";
+    }
+
+    private MultiValueMap<String, String> form(int revision, String mode) {
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("revision", Integer.toString(revision));
+        form.add("mode", mode);
+        var drivers = List.of(home1, away1, home2, away2);
+        for (int i = 0; i < drivers.size(); i++) {
+            form.add("rows[" + i + "].driverId", drivers.get(i).getId().toString());
+            form.add("rows[" + i + "].racePosition", Integer.toString(i == 0 ? 2 : i == 1 ? 1 : i + 1));
+            form.add("rows[" + i + "].qualiPosition", Integer.toString(i + 1));
+        }
+        return form;
+    }
+
+    private static String raceInput(String html, Driver driver) {
+        int id = html.indexOf("id=\"race-position-" + driver.getId() + "\"");
+        assertThat(id).as("the page has a race position input for " + driver.getPsnId()).isNotNegative();
+        int start = html.lastIndexOf("<input", id);
+        return html.substring(start, html.indexOf('>', id));
+    }
+}

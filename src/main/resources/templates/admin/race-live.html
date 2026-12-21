@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
+<body>
+<section class="race-live" id="race-live"
+         th:data-state-url="${live.saved} ? null : @{/admin/races/{id}/live/state.json(id=${live.raceId})}"
+         th:data-revision="${live.revision}">
+    <a class="back-link" th:href="@{/admin/races/{id}(id=${live.raceId})}">&larr; Back to Race</a>
+    <h1 th:text="'Live positions · Leg ' + ${live.legNumber}"></h1>
+    <p th:text="${live.title}"></p>
+
+    <div class="live-score card">
+        <dl class="live-score__grid">
+            <div><dt th:text="'Leg ' + ${live.legNumber}"></dt>
+                <dd id="live-leg-score" th:text="${live.firstShortName + ' ' + live.legPoints[0] + ' : ' + live.legPoints[1] + ' ' + live.secondShortName}"></dd></div>
+            <div th:if="${live.legCount > 1}"><dt>Match total</dt>
+                <dd id="live-total" th:text="${live.firstShortName + ' ' + live.total[0] + ' : ' + live.total[1] + ' ' + live.secondShortName}"></dd></div>
+            <div th:if="${!live.saved}"><dt>Telemetry</dt><dd id="live-telemetry" th:text="${live.telemetryLabel}"></dd></div>
+        </dl>
+        <div class="live-chat">
+            <p class="live-chat__line" id="live-chat-line" th:text="${live.chatLine}"></p>
+            <button type="button" class="btn btn-secondary btn-sm" id="live-copy" hidden>Copy chat line</button>
+            <span class="live-chat__status" id="live-copy-status" role="status"></span>
+        </div>
+        <p class="live-revision" id="live-revision-note" role="status" hidden>The live positions were saved elsewhere. Reload before saving.</p>
+    </div>
+
+    <ul class="live-warnings alert alert-warning" id="live-warnings" th:hidden="${live.warnings.isEmpty()}">
+        <li th:each="warning : ${live.warnings}" th:text="${warning}"></li>
+    </ul>
+
+    <div th:if="${live.saved}" class="card mt-md">
+        <h2>Saved results</h2>
+        <p>This leg already has results. <a th:href="@{/admin/races/{id}/results(id=${live.raceId})}">Change them in the results editor.</a></p>
+        <div class="table-scroll" role="region" aria-label="Saved results" tabindex="0">
+            <table class="live-table">
+                <thead><tr><th>Pos</th><th>Driver</th><th>Team</th><th>Quali</th><th>FL</th><th>Pts</th></tr></thead>
+                <tbody><tr th:each="row : ${live.rows}">
+                    <td th:text="${row.position}"></td><td th:text="${row.psnId}"></td><td th:text="${row.teamShortName}"></td>
+                    <td th:text="${row.qualiPosition}"></td><td th:text="${row.fastestLap} ? 'FL' : ''"></td><td th:text="${row.points}"></td>
+                </tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div th:if="${!live.saved}" class="card mt-md">
+        <form th:action="@{/admin/races/{id}/live(id=${live.raceId})}" th:object="${liveForm}" method="post" id="live-form">
+            <div class="field-error" role="alert" th:if="${#fields.hasAnyErrors()}"><p th:each="error : ${#fields.allErrors()}" th:text="${error}"></p></div>
+            <input type="hidden" th:field="*{revision}">
+            <fieldset class="live-mode">
+                <legend>Mode</legend>
+                <label><input type="radio" th:field="*{mode}" value="TELEMETRY"> Telemetry</label>
+                <label><input type="radio" th:field="*{mode}" value="MANUAL"> Manual</label>
+                <p class="form-hint">Telemetry places drivers with a sender; enter race positions for drivers without one. Manual uses only the entered positions.</p>
+            </fieldset>
+            <div class="table-scroll" role="region" aria-label="Live positions" tabindex="0">
+                <table class="live-table" id="live-table">
+                    <thead><tr><th>Pos</th><th>Driver</th><th>Team</th><th>Source</th><th>Race entry</th><th>Quali</th><th>Quali entry</th><th>FL</th><th>Pts</th></tr></thead>
+                    <tbody>
+                    <tr th:each="row, iter : ${live.rows}" th:data-driver-id="${row.driverId}">
+                        <td data-live="position" th:text="${row.position}"></td>
+                        <td th:text="${row.psnId}"></td>
+                        <td th:text="${row.teamShortName}"></td>
+                        <td><span data-live="source" th:text="${row.sourceLabel}"></span>
+                            <span class="live-shift" data-live="shift" th:text="${row.shift}"></span></td>
+                        <td>
+                            <input type="hidden" th:field="*{rows[__${iter.index}__].driverId}">
+                            <label class="sr-only" th:for="'race-position-' + ${row.driverId}" th:text="'Race position of ' + ${row.psnId}"></label>
+                            <input type="number" min="1" max="12" class="results-pos-input live-input" data-live-input="race"
+                                   th:id="'race-position-' + ${row.driverId}" th:field="*{rows[__${iter.index}__].racePosition}"
+                                   th:readonly="${!row.raceEditable}">
+                        </td>
+                        <td data-live="quali" th:text="${row.qualiPosition}"></td>
+                        <td>
+                            <label class="sr-only" th:for="'quali-position-' + ${row.driverId}" th:text="'Qualifying position of ' + ${row.psnId}"></label>
+                            <input type="number" min="1" max="12" class="results-pos-input live-input"
+                                   th:id="'quali-position-' + ${row.driverId}" th:field="*{rows[__${iter.index}__].qualiPosition}">
+                        </td>
+                        <td>
+                            <label class="live-fastest">
+                                <input type="radio" th:field="*{fastestLapDriverId}" th:value="${row.driverId}">
+                                <span class="sr-only" th:text="'Fastest lap: ' + ${row.psnId}"></span>
+                                <span data-live="fastest" th:text="${row.fastestLap} ? 'FL' : ''"></span>
+                            </label>
+                        </td>
+                        <td data-live="points" th:text="${row.points}"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <label class="live-fastest-none"><input type="radio" th:field="*{fastestLapDriverId}" value=""> No fastest lap entered</label>
+            <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Save live positions</button>
+            </div>
+        </form>
+        <form th:action="@{/admin/races/{id}/live/take-over(id=${live.raceId})}" method="post" class="live-take-over">
+            <button class="btn btn-secondary" type="submit">Take over current order</button>
+            <span class="form-hint">Copies the current race and qualifying order into manual mode.</span>
+        </form>
+    </div>
+    <script defer th:src="@{/admin/js/race-live.js}"></script>
+</section>
+</body>
+</html>

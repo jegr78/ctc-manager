@@ -1,0 +1,98 @@
+package org.ctc.e2e;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.LocatorAssertions;
+import com.microsoft.playwright.options.AriaRole;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TeamRepository;
+import org.ctc.live.LiveEntryService;
+import org.ctc.live.LiveTelemetryMemory;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Tag("e2e")
+class LiveEntryE2ETest extends PlaywrightConfig {
+
+    @Autowired TestHelper helper;
+    @Autowired TransactionTemplate tx;
+    @Autowired SeasonRepository seasons;
+    @Autowired TeamRepository teams;
+    @Autowired DriverRepository drivers;
+    @Autowired RaceRepository races;
+    @Autowired RaceLineupRepository lineups;
+    @Autowired LiveTelemetryMemory telemetry;
+    @Autowired LiveEntryService entries;
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenAdminEntersPositions_whenSaving_thenScoreUpdates(int width) {
+        // given
+        var prefix = "Test_LiveE2E" + UUID.randomUUID().toString().substring(0, 6);
+        var fixture = tx.execute(status -> helper.createFullSeasonFixture(prefix));
+        var raceId = fixture.race().getId();
+        var driverIds = tx.execute(status -> {
+            var race = races.findById(raceId).orElseThrow();
+            var home = helper.createDriver(prefix + "_H", "Home");
+            var away = helper.createDriver(prefix + "_A", "Away");
+            lineups.saveAllAndFlush(List.of(new RaceLineup(race, home, race.getHomeTeam()),
+                    new RaceLineup(race, away, race.getAwayTeam())));
+            return List.of(home.getId(), away.getId());
+        });
+        var home = fixture.homeTeam().getShortName();
+        var away = fixture.awayTeam().getShortName();
+        try (var context = browser.newContext(new Browser.NewContextOptions().setViewportSize(width, 1000))) {
+            var live = context.newPage();
+            live.navigate(url("/admin/races/" + raceId));
+            live.getByText("Live positions", new Page.GetByTextOptions().setExact(true)).click();
+            assertThat(live.locator("#live-copy")).isVisible();
+
+            // when
+            live.getByLabel("Race position of " + prefix + "_H").fill("2");
+            live.getByLabel("Race position of " + prefix + "_A").fill("1");
+            live.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save live positions")).click();
+
+            // then
+            assertThat(live.locator(".alert-success")).containsText("Live positions saved.");
+            assertThat(live.locator("#live-leg-score")).hasText(home + " 17 : 20 " + away);
+            assertThat(live.locator("#live-chat-line")).hasText("Provisional: " + home + " 17 : 20 " + away + " · Leg 1");
+            assertThat((Boolean) live.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    .as("the page fits the viewport").isTrue();
+            live.screenshot(new Page.ScreenshotOptions().setPath(Path.of(".screenshots/live-entry-" + width + ".png"))
+                    .setFullPage(true));
+
+            // when
+            telemetry.remember(raceId, Map.of(driverIds.get(0), 1, driverIds.get(1), 2), Set.of(), null);
+
+            // then
+            var polled = new LocatorAssertions.HasTextOptions().setTimeout(12_000);
+            assertThat(live.locator("#live-leg-score")).hasText(home + " 20 : 17 " + away, polled);
+            assertThat(live.locator("tr[data-driver-id='" + driverIds.get(0) + "'] [data-live='shift']"))
+                    .hasText("P2 → P1", polled);
+        } finally {
+            entries.clear(raceId);
+            tx.executeWithoutResult(status -> {
+                helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
+                seasons.flush();
+                drivers.deleteAllById(driverIds);
+                teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId()));
+            });
+        }
+    }
+}

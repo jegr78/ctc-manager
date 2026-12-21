@@ -1,0 +1,153 @@
+package org.ctc.admin.service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.dto.LiveEntryForm;
+import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.live.LiveEntryService;
+import org.ctc.live.LiveEntryService.LiveEntryRow;
+import org.ctc.live.LiveEntryService.StoredLive;
+import org.ctc.live.LiveMode;
+import org.ctc.live.LivePositionResolver.LiveSource;
+import org.ctc.live.LiveScoreService;
+import org.ctc.live.LiveScoreService.Board;
+import org.ctc.live.LiveScoreService.LegView;
+import org.ctc.live.LiveScoreService.Row;
+import org.ctc.live.LiveTelemetryMemory.Telemetry;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Prepares the admin live entry page of a leg and saves its form. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class LiveEntryAdminService {
+
+    private final RaceRepository races;
+    private final LiveScoreService live;
+    private final LiveEntryService entries;
+    private final Clock clock;
+
+    /** {@code legPoints} and {@code total} follow the pairing's team order, {@code firstShortName} first. */
+    public record LivePage(UUID raceId, UUID seasonId, String title, int legNumber, int legCount, String firstShortName,
+                           String secondShortName, boolean saved, LiveMode mode, int revision, String telemetryLabel,
+                           List<PageRow> rows, List<String> warnings, int[] legPoints, int[] total, String chatLine) {
+    }
+
+    /** {@code raceEditable} is false where telemetry sets the race position. */
+    public record PageRow(UUID driverId, String psnId, String teamShortName, Integer position, String sourceLabel,
+                          String shift, Integer qualiPosition, boolean fastestLap, int points, boolean raceEditable) {
+    }
+
+    @Transactional(readOnly = true)
+    public LivePage page(UUID raceId) {
+        var race = races.findById(raceId).orElseThrow(() -> new EntityNotFoundException("Race", raceId));
+        var board = LiveScoreService.referenceOf(race).flatMap(live::board)
+                .orElseThrow(() -> new EntityNotFoundException("Live pairing of race", raceId));
+        int index = IntStream.range(0, board.legs().size())
+                .filter(i -> board.legs().get(i).raceId().equals(raceId)).findFirst()
+                .orElseThrow(() -> new EntityNotFoundException("Live leg of race", raceId));
+        return page(board, index, seasonOf(race));
+    }
+
+    /** The form for the stored manual values, never the effective ones, so saving does not pin telemetry values. */
+    @Transactional(readOnly = true)
+    public LiveEntryForm form(LivePage page) {
+        var stored = entries.stored(page.raceId());
+        var manual = stored.map(StoredLive::rows).orElse(Map.of());
+        var form = new LiveEntryForm();
+        form.setRevision(page.revision());
+        form.setMode(page.mode() == null ? LiveMode.TELEMETRY : page.mode());
+        for (var row : page.rows()) {
+            var entry = manual.get(row.driverId());
+            form.getRows().add(new LiveEntryForm.Row(row.driverId(), entry == null ? null : entry.racePosition(),
+                    entry == null ? null : entry.qualiPosition()));
+            if (entry != null && entry.fastestLap()) form.setFastestLapDriverId(row.driverId());
+        }
+        return form;
+    }
+
+    /** Orders a submitted form's rows like the page and adds rows for drivers it lacks. */
+    public void align(LivePage page, LiveEntryForm form) {
+        var order = new HashMap<UUID, Integer>();
+        for (int i = 0; i < page.rows().size(); i++) order.put(page.rows().get(i).driverId(), i);
+        form.getRows().sort(Comparator.comparingInt(row -> order.getOrDefault(row.getDriverId(), Integer.MAX_VALUE)));
+        var present = form.getRows().stream().map(LiveEntryForm.Row::getDriverId).toList();
+        page.rows().stream().filter(row -> !present.contains(row.driverId()))
+                .forEach(row -> form.getRows().add(new LiveEntryForm.Row(row.driverId(), null, null)));
+    }
+
+    public int save(UUID raceId, LiveEntryForm form) {
+        return entries.save(raceId, form.getRevision(), form.getMode(), form.entries());
+    }
+
+    /** Copies the current race and qualifying positions into manual values, keeps stored fastest-lap flags. */
+    public int takeOver(UUID raceId) {
+        var leg = live.leg(raceId);
+        var manual = entries.stored(raceId).map(StoredLive::rows).orElse(Map.of());
+        var rows = new ArrayList<LiveEntryRow>();
+        for (var row : leg.rows()) {
+            var entry = manual.get(row.driverId());
+            if (row.position() == null && row.qualiPosition() == null && entry == null) continue;
+            rows.add(new LiveEntryRow(row.driverId(), row.position(), row.qualiPosition(),
+                    entry != null && entry.fastestLap()));
+        }
+        int revision = entries.save(raceId, leg.revision(), LiveMode.MANUAL, rows);
+        log.info("Took over current live positions of race {} into manual mode", raceId);
+        return revision;
+    }
+
+    private static UUID seasonOf(Race race) {
+        if (race.getMatchday() != null) return race.getMatchday().getSeason().getId();
+        return race.getPlayoffMatchup() == null ? null
+                : race.getPlayoffMatchup().getRound().getPlayoff().getSeason().getId();
+    }
+
+    private LivePage page(Board board, int index, UUID seasonId) {
+        var leg = board.legs().get(index);
+        var first = board.first().shortName();
+        var second = board.second().shortName();
+        var stale = leg.telemetry() != null && leg.telemetry().stale();
+        var rows = leg.rows().stream().map(row -> pageRow(leg, row, stale)).toList();
+        int legCount = board.legs().size();
+        var chatLine = "Provisional: %s %d : %d %s · Leg %d".formatted(first, leg.legPoints()[0], leg.legPoints()[1],
+                second, index + 1) + (legCount > 1 ? " · Total %d : %d".formatted(board.total()[0], board.total()[1]) : "");
+        return new LivePage(leg.raceId(), seasonId, board.title(), index + 1, legCount, first, second, leg.saved(),
+                leg.mode(), leg.revision(), telemetryLabel(leg.telemetry()), rows, leg.warnings(), leg.legPoints(),
+                board.total(), chatLine);
+    }
+
+    private static PageRow pageRow(LegView leg, Row row, boolean stale) {
+        var shift = row.entered() != null && row.position() != null && !row.entered().equals(row.position())
+                ? "P" + row.entered() + " → P" + row.position() : null;
+        boolean editable = !leg.saved() && (leg.mode() == LiveMode.MANUAL || row.source() == LiveSource.NO_SENDER);
+        return new PageRow(row.driverId(), row.psnId(), row.teamShortName(), row.position(),
+                sourceLabel(row.source(), stale), shift, row.qualiPosition(), row.fastestLap(), row.points(), editable);
+    }
+
+    private static String sourceLabel(LiveSource source, boolean stale) {
+        if (source == null) return "result";
+        return switch (source) {
+            case TELEMETRY -> stale ? "telemetry · stale" : "telemetry";
+            case NO_SENDER -> "no sender";
+            case MANUAL -> "manual";
+        };
+    }
+
+    private String telemetryLabel(Telemetry telemetry) {
+        if (telemetry == null) return "No telemetry";
+        long seconds = Math.max(0, Duration.between(telemetry.at(), clock.instant()).toSeconds());
+        return "Telemetry " + seconds + " s ago" + (telemetry.stale() ? " · stale" : "");
+    }
+}

@@ -195,7 +195,8 @@ public class LiveScoreService {
         return new Side(team.getId(), team.getShortName());
     }
 
-    private static Optional<RacecastReference> referenceOf(Race race) {
+    /** The pairing a leg belongs to: its playoff matchup, else its match. */
+    public static Optional<RacecastReference> referenceOf(Race race) {
         if (race.getPlayoffMatchup() != null) return Optional.of(RacecastReference.playoff(race.getPlayoffMatchup().getId()));
         return Optional.ofNullable(race.getMatch()).map(match -> RacecastReference.match(match.getId()));
     }
