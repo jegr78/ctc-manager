@@ -21,6 +21,8 @@ import org.ctc.racecast.api.WidgetValue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -219,6 +221,23 @@ class RacecastLiveServiceIT {
         assertThat(score(answer.widgets().get("live-score")))
                 .as("H1 keeps P1 (20); A1 without sender and entry scores nothing")
                 .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no_data", "est", "retired"})
+    void givenQuietRowWithoutGamePosition_whenPosted_thenDriverWithoutSender(String status) {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        live.live(state("race", null, new LiveState.Row(2, "a1", "Test_RcLive_A1", null, status)));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("racecast's estimated pos of a quiet %s row is not a game position", status)
+                .doesNotContainKey(a1.getId());
+        assertThat(snapshot.withoutSender()).containsExactly(a1.getId());
     }
 
     @Test

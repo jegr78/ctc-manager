@@ -33,7 +33,7 @@ public class RacecastLiveService {
     public static final String LIVE_SCORE_TITLE = "Live score";
     static final long VIEW_SECONDS = 8;
     static final int LABEL_MAX = 40;
-    private static final Set<String> WITHOUT_SENDER = Set.of("no_sender", "dc");
+    private static final Set<String> WITHOUT_SENDER = Set.of("no_sender", "dc", "no_data", "est", "retired");
 
     private final RacecastEventService events;
     private final DriverMatchingService driverMatching;
