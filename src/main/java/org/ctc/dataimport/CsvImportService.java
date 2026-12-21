@@ -20,9 +20,11 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.PlayoffDecisionGuard;
+import org.ctc.domain.service.RaceResultsSavedEvent;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.RaceSelectionConcurrency;
 import org.ctc.domain.service.SeasonPhaseService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +49,7 @@ public class CsvImportService {
     private final org.ctc.domain.service.RacePenaltyLifecycleGuard penaltyGuard;
     private final org.ctc.domain.service.RaceDisqualificationLifecycleGuard disqualificationGuard;
     private final org.ctc.domain.service.PickLifecycleGuard pickGuard;
+    private final ApplicationEventPublisher eventPublisher;
 
 	/**
 	 * Returns all seasons for the import form.
@@ -259,6 +262,7 @@ public class CsvImportService {
 
 				raceRepository.save(race);
 				scoringService.aggregateMatchScores(race);
+				eventPublisher.publishEvent(new RaceResultsSavedEvent(race.getId()));
 				result.addImportedRace((raceIndex + 1) + ". " + homeTeam.getShortName() +
 						(awayTeam != null ? " vs " + awayTeam.getShortName() : ""));
 			}
