@@ -47,7 +47,7 @@ public class LiveTelemetryMemory {
     }
 
     /** Merges a post; a null {@code fastestDriver} keeps the previous holder. */
-    public void remember(UUID raceId, Map<UUID, Integer> gamePositions, Set<UUID> withoutSender, UUID fastestDriver) {
+    void remember(UUID raceId, Map<UUID, Integer> gamePositions, Set<UUID> withoutSender, UUID fastestDriver) {
         remember(raceId, gamePositions, withoutSender, fastestDriver != null, fastestDriver, clock.instant());
     }
 

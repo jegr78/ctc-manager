@@ -83,7 +83,7 @@ class LiveEntryE2ETest extends PlaywrightConfig {
                     .setFullPage(true));
 
             // when
-            telemetry.remember(raceId, Map.of(driverIds.get(0), 1), Set.of(), null);
+            telemetry.remember(raceId, Map.of(driverIds.get(0), 1), Set.of(), false, null);
 
             // then
             var polled = new LocatorAssertions.HasTextOptions().setTimeout(12_000);

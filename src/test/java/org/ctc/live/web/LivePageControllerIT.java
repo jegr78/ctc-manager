@@ -108,7 +108,7 @@ class LivePageControllerIT {
     void givenToken_whenOpeningPage_thenPositionsAndProvisionalScoreShown() throws Exception {
         // given
         var token = shares.issue(reference);
-        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
 
         // when
         var html = mvc.perform(get("/live/" + token))
@@ -133,7 +133,7 @@ class LivePageControllerIT {
     void givenToken_whenReadingState_thenDisplayDataWithoutIds() throws Exception {
         // given
         var token = shares.issue(reference);
-        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), away1.getId());
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), true, away1.getId());
 
         // when
         var json = mvc.perform(get("/live/" + token + "/state.json"))

@@ -79,7 +79,7 @@ class LiveResultPrefillServiceIT {
     void givenLiveState_whenPrefilling_thenEditorRowsCarryLivePositionsQualiAndFastestLap() {
         // given
         qualifying.remember(reference.value(), race.getId(), Map.of(away1.getId(), 1, home1.getId(), 2, home2.getId(), 3));
-        telemetry.remember(race.getId(), Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3), Set.of(), away1.getId());
+        telemetry.remember(race.getId(), Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3), Set.of(), true, away1.getId());
         var editor = new ArrayList<>(List.of(row(home1, homeShort), row(home2, homeShort)));
 
         // when
@@ -101,7 +101,7 @@ class LiveResultPrefillServiceIT {
     @Test
     void givenUnplacedDriver_whenPrefilling_thenNoteNamesDriver() {
         // given
-        telemetry.remember(race.getId(), Map.of(home1.getId(), 1), Set.of(), null);
+        telemetry.remember(race.getId(), Map.of(home1.getId(), 1), Set.of(), false, null);
         var editor = new ArrayList<>(List.of(row(home1, homeShort), row(home2, homeShort)));
         editor.get(1).setPosition(5);
 
@@ -126,7 +126,7 @@ class LiveResultPrefillServiceIT {
     @Test
     void givenLiveState_whenOpeningEditorWithLive_thenEditorIsPrefilled() throws Exception {
         // given
-        telemetry.remember(race.getId(), Map.of(home1.getId(), 1, home2.getId(), 2, away1.getId(), 3), Set.of(), null);
+        telemetry.remember(race.getId(), Map.of(home1.getId(), 1, home2.getId(), 2, away1.getId(), 3), Set.of(), false, null);
 
         // when
         mockMvc.perform(get("/admin/races/" + race.getId() + "/results").param("live", "true"))

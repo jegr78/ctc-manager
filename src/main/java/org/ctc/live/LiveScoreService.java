@@ -140,10 +140,7 @@ public class LiveScoreService {
         var sending = new HashMap<UUID, Integer>(snapshot.map(Telemetry::positions).orElse(Map.of()));
         var racePositions = entered(manual, LiveEntryRow::racePosition);
         var staleDrivers = snapshot.map(Telemetry::staleDrivers).orElse(Set.of());
-        snapshot.ifPresent(found -> {
-            sending.keySet().removeAll(found.withoutSender());
-            sending.keySet().removeIf(id -> staleDrivers.contains(id) && racePositions.containsKey(id));
-        });
+        sending.keySet().removeIf(id -> staleDrivers.contains(id) && racePositions.containsKey(id));
         var race = LivePositionResolver.resolve(mode, ids, sending, racePositions);
         var telemetryRace = mode == LiveMode.TELEMETRY ? race
                 : LivePositionResolver.resolve(LiveMode.TELEMETRY, ids, sending, racePositions);

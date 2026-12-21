@@ -100,7 +100,7 @@ class LiveEntryControllerIT {
     @Test
     void givenLeg_whenOpeningLivePage_thenLineupDriversAndChatLineShown() throws Exception {
         // given
-        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
 
         // when / then
         mvc.perform(get(path()))
@@ -118,7 +118,7 @@ class LiveEntryControllerIT {
     void givenTelemetryMode_whenOpeningLivePage_thenOnlyNoSenderRacePositionsEditable() throws Exception {
         // given
         LiveTelemetryFixtures.rememberAt(telemetry, first.getId(), Map.of(away2.getId(), 3), Instant.now().minusSeconds(60));
-        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
 
         // when
         var html = mvc.perform(get(path())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -136,7 +136,7 @@ class LiveEntryControllerIT {
         // given
         entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(
                 new LiveEntryRow(home1.getId(), 3, null, false), new LiveEntryRow(home2.getId(), 1, null, false)));
-        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
 
         // when / then
         mvc.perform(get(path())).andExpect(status().isOk())
@@ -148,7 +148,7 @@ class LiveEntryControllerIT {
     void givenTelemetryMode_whenSavingPositionsForTelemetryRows_thenOnlyEditableRowsStored() throws Exception {
         // given
         LiveTelemetryFixtures.rememberAt(telemetry, first.getId(), Map.of(away2.getId(), 4), Instant.now().minusSeconds(60));
-        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
         var form = new LinkedMultiValueMap<String, String>();
         form.add("revision", "0");
         form.add("mode", "TELEMETRY");
@@ -248,7 +248,7 @@ class LiveEntryControllerIT {
         // given
         entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(away2.getId(), null, 2, false)));
         telemetry.remember(first.getId(),
-                Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3, away2.getId(), 4), Set.of(), home1.getId());
+                Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3, away2.getId(), 4), Set.of(), true, home1.getId());
         var before = scores.leg(first.getId()).legPoints();
 
         // when / then
@@ -297,7 +297,7 @@ class LiveEntryControllerIT {
     @Test
     void givenTelemetry_whenPollingState_thenJsonCarriesRowsAndChatLine() throws Exception {
         // given
-        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
 
         // when / then
         mvc.perform(get(path() + "/state.json"))
