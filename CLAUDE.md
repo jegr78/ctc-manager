@@ -13,6 +13,7 @@ Feature invariants live in `.claude/rules/*.md`. A rule file loads when a file m
 * `backup.md`: walkover/pool backups and legacy backup fixtures
 * `discord.md`: Gateway, picks, pick windows and publication, lineups, `/stats`, incidents, match channels, `sim` profile
 * `racecast.md`: racecast league service and broadcast graphics
+* `live.md`: live scoring state, `/admin/races/{id}/live`, public `/live/{token}` page, live limiter, results editor prefill
 * `catalog-media.md`: GT7 sync and metadata, image downloads and galleries, music, cutouts, trailers, GT7 car shots, GT-Engine maps, lobby category
 * `site.md`: site generation, career profiles, share buttons and kit, info graphics, public templates, Pages publication, public incidents
 * `admin-ui.md`: admin editors, imports, admin CSS and navigation
