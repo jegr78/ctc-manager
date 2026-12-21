@@ -209,6 +209,41 @@ class LiveEntryControllerIT {
     }
 
     @Test
+    void givenDuplicateRacePosition_whenSaving_thenBadRequestWithMessageAndInputsKept() throws Exception {
+        // given
+        var form = form(0, "MANUAL");
+        form.set("rows[1].racePosition", "2");
+
+        // when / then
+        mvc.perform(post(path()).params(form))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("Race positions must be unique")))
+                .andExpect(content().string(containsString("value=\"4\"")));
+        assertThat(entries.stored(first.getId())).as("an invalid form stores nothing").isEmpty();
+    }
+
+    @Test
+    void givenPositionOutOfRange_whenSaving_thenBadRequest() throws Exception {
+        // given
+        var form = form(0, "MANUAL");
+        form.set("rows[3].racePosition", "13");
+
+        // when / then
+        mvc.perform(post(path()).params(form)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void givenSavedResults_whenSavingLivePositions_thenConflict() throws Exception {
+        // given
+        saveResults();
+
+        // when / then
+        mvc.perform(post(path()).params(form(0, "MANUAL")))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(containsString("/admin/races/" + first.getId() + "/results")));
+    }
+
+    @Test
     void givenTelemetry_whenTakingOver_thenModeManualWithCurrentPositions() throws Exception {
         // given
         entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(away2.getId(), null, 2, false)));

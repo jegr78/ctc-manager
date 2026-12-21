@@ -9,6 +9,7 @@ import org.ctc.admin.service.LiveEntryAdminService;
 import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.LiveEntryAdminService.LivePage;
 import org.ctc.domain.exception.ValidationException;
+import org.ctc.live.LiveConflictException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -54,16 +55,20 @@ public class LiveEntryController {
     @PostMapping
     public String save(@PathVariable UUID raceId, @Valid @ModelAttribute("liveForm") LiveEntryForm form,
                        BindingResult errors, HttpServletResponse response, Model model, RedirectAttributes redirect) {
+        int status = HttpServletResponse.SC_BAD_REQUEST;
         if (!errors.hasErrors()) {
             try {
                 live.save(raceId, form);
                 redirect.addFlashAttribute("successMessage", "Live positions saved.");
                 return "redirect:/admin/races/" + raceId + "/live";
-            } catch (ValidationException failure) {
-                errors.reject("live", failure.getMessage());
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
+            } catch (LiveConflictException conflict) {
+                errors.reject("live", conflict.getMessage());
+                status = HttpServletResponse.SC_CONFLICT;
+            } catch (ValidationException invalid) {
+                errors.reject("live", invalid.getMessage());
             }
         }
+        response.setStatus(status);
         var page = live.page(raceId);
         live.align(page, form);
         return populate(page, model);

@@ -55,10 +55,10 @@ public class LiveEntryService {
         Objects.requireNonNull(mode, "mode");
         var race = races.findById(raceId).orElseThrow(() -> new EntityNotFoundException("Race", raceId));
         if (!race.getResults().isEmpty())
-            throw new ValidationException("This race already has results. Change them in the results editor.");
+            throw new LiveConflictException("This race already has results. Change them in the results editor.");
         var state = states.findByRaceIdForUpdate(raceId).orElse(null);
         int current = state == null ? 0 : state.getRevision();
-        if (current != expectedRevision) throw new ValidationException(STALE);
+        if (current != expectedRevision) throw new LiveConflictException(STALE);
         var byDriver = validate(race, rows);
 
         if (state == null) state = new LiveLegState(raceId);
@@ -76,7 +76,7 @@ public class LiveEntryService {
         try {
             states.saveAndFlush(state);
         } catch (DataIntegrityViolationException concurrentFirstSave) {
-            throw new ValidationException(STALE);
+            throw new LiveConflictException(STALE);
         }
         log.info("Saved live positions for race {} in mode {} at revision {}", raceId, mode, state.getRevision());
         return state.getRevision();
