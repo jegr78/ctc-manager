@@ -121,3 +121,9 @@ Every finding was triaged by hand. Two led to source changes; the rest are struc
 | Rule | Location | Count | Decision | Rationale |
 |---|---|---|---|---|
 | COMMAND_INJECTION | `org.ctc.media.MediaTool.execute` | 1 | suppressed | Starts only the configured `ffmpeg`/`ffprobe` executable (`app.media.*-path`) through `ProcessBuilder` with an argument list, never a shell. Every argument is an application-built option or the absolute path of a file the application generated; uploaded music is stored under the fixed name `track.mp3`, so no request text reaches the command line. Reevaluate if a caller passes request-controlled arguments. |
+
+## Live scoring records, 2026-12-21
+
+| Rule | Location | Count | Bucket | Rationale |
+|------|----------|-------|--------|-----------|
+| EI_EXPOSE_REP, EI_EXPOSE_REP2 | `org.ctc.live` inner records and `org.ctc.live.PublicBoard` | 32 | suppressed | CI on PR #545 reported constructor and accessor references on the live scoring view records (`LiveScoreService$LegView`, `$Board`, `LivePositionResolver$Resolution`, `LiveTelemetryMemory$Telemetry`, `LiveEntryService$StoredLive`, `LiveCandidates$Candidate`, `PublicBoard`, `PublicBoard$Current`). They are read-only data built per call and rendered or serialized at once; telemetry snapshots hold `Map.copyOf`/`Set.copyOf` copies and point pairs are fresh `int[]` per call. None is bound from a form or stored. The `<Match>` in `config/spotbugs-exclude.xml` covers only these two warnings, following the existing service inner-record rule. Reevaluate if a record is cached across requests or gains caller-owned mutable state. |

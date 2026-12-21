@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,6 +39,7 @@ class RaceServiceTest {
     @Mock private SeasonTeamRepository seasonTeamRepository;
     @Mock private ScoringService scoringService;
     @Mock private RaceCalendarService raceCalendarService;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private RaceService service;
@@ -315,6 +317,7 @@ class RaceServiceTest {
         assertThat(message).contains("Results saved");
         verify(scoringService).calculatePoints(eq(race.getResults()), eq(race.getMatchday().getPhase().getRaceScoring()));
         verify(scoringService).aggregateMatchScores(race);
+        verify(eventPublisher).publishEvent(new RaceResultsSavedEvent(raceId));
     }
 
     @Test

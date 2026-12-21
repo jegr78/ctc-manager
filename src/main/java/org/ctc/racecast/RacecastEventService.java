@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -139,10 +140,15 @@ public class RacecastEventService {
         };
     }
 
+    /** The match's pairing reference; a match whose legs a playoff matchup also holds resolves to that playoff. */
     @Transactional(readOnly = true)
     public Optional<String> referenceForMatch(UUID matchId) {
         var reference = RacecastReference.match(matchId);
-        return matches.findById(matchId).flatMap(match -> pairing(reference, match)).map(pairing -> reference.value());
+        return matches.findById(matchId).flatMap(match -> {
+            var playoff = match.getRaces().stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).findFirst();
+            if (playoff.isPresent()) return referenceForPlayoffMatchup(playoff.get().getId());
+            return pairing(reference, match).map(pairing -> reference.value());
+        });
     }
 
     @Transactional(readOnly = true)

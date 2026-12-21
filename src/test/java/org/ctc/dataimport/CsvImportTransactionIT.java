@@ -26,6 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.ctc.dataimport.exception.ImportRejectedException;
 import org.ctc.domain.service.RaceService;
 import org.ctc.domain.service.SeasonCarPoolService;
+import org.ctc.live.LiveEntryService;
+import org.ctc.live.LiveMode;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -76,6 +78,7 @@ class CsvImportTransactionIT {
     @Autowired SeasonCarPoolService pools;
     @Autowired RaceService raceService;
     @Autowired CsvImportService imports;
+    @Autowired LiveEntryService liveEntries;
     List<UUID> categoryCars = new ArrayList<>();
     List<Team> additionalTeams = new ArrayList<>();
     UUID categoryEntry;
@@ -98,6 +101,7 @@ class CsvImportTransactionIT {
 
 	@AfterEach
 	void removeFixture() {
+		liveEntries.clear(fixture.race().getId());
 		testHelper.deleteSeasonCascade(fixture.season());
         cars.deleteAllById(categoryCars);
         teamRepository.deleteAll(additionalTeams);
@@ -162,6 +166,30 @@ class CsvImportTransactionIT {
 		assertThat(races).as("overwrite keeps the scheduled leg and its setup").singleElement()
 				.extracting(Race::getId).isEqualTo(fixture.race().getId());
 		assertThat(resultCount(races.getFirst().getId())).isEqualTo(2);
+	}
+
+	@Test
+	void givenLegWithLiveState_whenImportWritesItsResults_thenLiveStateDeleted() throws Exception {
+		// given
+		jdbcTemplate.update("DELETE FROM race_results WHERE race_id = ?", fixture.race().getId());
+		liveEntries.save(fixture.race().getId(), 0, LiveMode.TELEMETRY, List.of());
+		String csv = """
+				Team,PSN ID,Position,Quali,FL
+				%s,%s,2,1,false
+				%s,%s,1,2,true
+				""".formatted(home(), existingDriver.getPsnId(), away(), fuzzyDriver.getPsnId());
+
+		// when
+		mockMvc.perform(multipart("/admin/import/execute")
+						.file(csvFile(csv))
+						.param("seasonId", fixture.season().getId().toString())
+						.param("matchdayId", fixture.matchday().getId().toString())
+						.param("overwrite", "true"))
+				.andExpect(flash().attribute("successMessage", containsString("Import successful: 1 races")));
+
+		// then
+		assertThat(liveEntries.stored(fixture.race().getId()))
+				.as("importing results deletes the leg's live state like saving them in the editor").isEmpty();
 	}
 
     @Test

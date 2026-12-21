@@ -93,7 +93,7 @@ class RacecastResultServiceIT {
     void givenStoredQualifyingOrder_whenResendingAfterTheMemoryLostIt_thenKeepTheStoredOrder() {
         // given
         live.live(new LiveState(1, ref, leg.getId().toString(), "qualifying", List.of(
-                new LiveState.Row(1, "a1", "Test_RcResult_A1"), new LiveState.Row(2, "h1", "Test_RcResult_H1")), null));
+                new LiveState.Row(1, "a1", "Test_RcResult_A1", null, null), new LiveState.Row(2, "h1", "Test_RcResult_H1", null, null)), null));
         results.receive(body(row(1, "h1", "Test_RcResult_H1"), row(2, "a1", "Test_RcResult_A1")));
         memory.remember(ref, leg.getId(), java.util.Map.of());
 

@@ -74,6 +74,9 @@ google:
 
 # Statische Seitengenerierung
 ctc:
+  live:
+    trusted-proxies: 127.0.0.1/32,::1/128
+    public-base-url: ${CTC_LIVE_PUBLIC_BASE_URL:}
   site:
     output-dir: docs/site
     youtube-channel-url: "https://www.youtube.com/@CommunityTeamCup"

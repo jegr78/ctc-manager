@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
@@ -12,11 +13,18 @@ import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.service.RaceService;
+import org.ctc.live.LiveEntryService;
+import org.ctc.live.LiveEntryService.LiveEntryRow;
+import org.ctc.live.LiveMode;
+import org.ctc.live.LiveTelemetryFixtures;
+import org.ctc.live.LiveTelemetryMemory;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -34,6 +42,8 @@ class RacecastLiveServiceIT {
     @Autowired RaceResultRepository results;
     @Autowired DriverRepository drivers;
     @Autowired RaceService raceService;
+    @Autowired LiveEntryService liveEntries;
+    @Autowired LiveTelemetryMemory telemetry;
     @Autowired org.ctc.domain.repository.RaceRepository races;
     @Autowired org.ctc.domain.repository.PlayoffMatchupRepository matchups;
     @jakarta.persistence.PersistenceContext jakarta.persistence.EntityManager entityManager;
@@ -75,7 +85,7 @@ class RacecastLiveServiceIT {
         assertThat(score(answer.widgets().get("live-score")))
                 .as("home 20+2 and 14+1, away 17+3+2 (fastest lap) and 12; the away team counts through its season drivers")
                 .containsExactly("Test_RcLive_HOM=37", "Test_RcLive_AWY=34");
-        assertThat(answer.widgets().get("live-score").provisional()).as("the widget shows no provisional marker").isNull();
+        assertThat(answer.widgets().get("live-score").provisional()).as("an unsaved leg is provisional").isTrue();
     }
 
     @Test
@@ -112,6 +122,250 @@ class RacecastLiveServiceIT {
         assertThat(score(totalView.widgets().get("live-score")))
                 .as("leg 1 stored 25 (20+3+2) to 19 (17+2), plus leg 2 live")
                 .containsExactly("Test_RcLive_HOM · Total=42", "Test_RcLive_AWY · Total=39");
+        assertThat(totalView.widgets().get("live-score").provisional())
+                .as("the total stays provisional while leg 2 is unsaved").isTrue();
+    }
+
+    @Test
+    void givenRowsWithGamePositions_whenScoringLive_thenGamePositionsCountNotRacecastOrder() {
+        // when
+        var answer = live.live(state("race", null, gameRow(1, 2, "h1", "Test_RcLive_H1", "racing"),
+                gameRow(2, 1, "a1", "Test_RcLive_A1", "racing")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("A1 is first in the game although racecast lists H1 first: away 20, home 17")
+                .containsExactly("Test_RcLive_HOM=17", "Test_RcLive_AWY=20");
+    }
+
+    @Test
+    void givenOldRacecastWithoutGamePos_whenScoringLive_thenPosCountsAsBefore() {
+        // when
+        var answer = live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("without game_pos racecast's pos counts: home 20 for P1, away 17 for P2")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=17");
+    }
+
+    @Test
+    void givenNoSenderRowAndManualEntry_whenScoringLive_thenManualPositionScores() {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        liveEntries.save(leg.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(a1.getId(), 3, null, false)));
+
+        // when
+        var answer = live.live(state("race", null, gameRow(1, 1, "h1", "Test_RcLive_H1", "racing"),
+                gameRow(2, 2, "a1", "Test_RcLive_A1", "no_sender"), gameRow(3, 3, "a2", "Test_RcLive_A2", "dc")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("H1 20 from telemetry; A1 without sender scores its entered P3 (14); A2 disconnected scores nothing")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=14");
+    }
+
+    @Test
+    void givenTelemetry_whenEmptyRacePostArrives_thenPositionsKeptAndStaleAfter30Seconds() {
+        // given
+        live.live(state("race", new LiveState.Lap("h1", "Test_RcLive_H1"),
+                row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+        var before = telemetry.snapshot(leg.getId()).orElseThrow();
+
+        // when
+        var answer = live.live(state("race", null));
+        live.live(state("race", null, row(1, "x", "Nobody Known")));
+
+        // then
+        var after = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(after.positions()).as("empty and unmatched posts keep every position").isEqualTo(before.positions());
+        assertThat(after.at()).as("a keep-alive does not refresh the row time, so staleness runs from the last row")
+                .isEqualTo(before.at());
+        assertThat(after.fastestDriver()).as("a post without fastest entry keeps the holder")
+                .isEqualTo(before.fastestDriver()).isNotNull();
+        assertThat(score(answer.widgets().get("live-score"))).as("the score keeps H1 20+2 and A1 17")
+                .containsExactly("Test_RcLive_HOM=22", "Test_RcLive_AWY=17");
+    }
+
+    @Test
+    void givenTwoDrivers_whenPostCarriesOnlyOne_thenOtherKeepsPositionAndOwnTimestamp() {
+        // given
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var answer = live.live(state("race", null, gameRow(1, 3, "h1", "Test_RcLive_H1", "racing")));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("A1 keeps P2 from the earlier post")
+                .containsEntry(h1.getId(), 3).containsEntry(a1.getId(), 2);
+        assertThat(snapshot.staleDrivers()).as("both rows are recent").isEmpty();
+        assertThat(score(answer.widgets().get("live-score"))).as("H1 P3 scores 14, A1 still P2 scores 17")
+                .containsExactly("Test_RcLive_HOM=14", "Test_RcLive_AWY=17");
+    }
+
+    @Test
+    void givenDriverRowWithDc_whenPosted_thenDriverWithoutSender() {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var answer = live.live(state("race", null, gameRow(2, 2, "a1", "Test_RcLive_A1", "dc")));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("the disconnected driver loses his telemetry position")
+                .doesNotContainKey(a1.getId());
+        assertThat(snapshot.withoutSender()).containsExactly(a1.getId());
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("H1 keeps P1 (20); A1 without sender and entry scores nothing")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no_data", "est", "retired"})
+    void givenQuietRowWithoutGamePosition_whenPosted_thenDriverWithoutSender(String status) {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        live.live(state("race", null, new LiveState.Row(2, "a1", "Test_RcLive_A1", null, status)));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("racecast's estimated pos of a quiet %s row is not a game position", status)
+                .doesNotContainKey(a1.getId());
+        assertThat(snapshot.withoutSender()).containsExactly(a1.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no_sender", "dc", "no_data", "est", "retired"})
+    void givenQuietRow_whenScoringLive_thenDriverScoresOnlyThroughAdminEntry(String status) {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var quiet = live.live(state("race", null, new LiveState.Row(2, "a1", "Test_RcLive_A1", null, status)));
+        liveEntries.save(leg.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(a1.getId(), 3, null, false)));
+        var entered = live.live(state("race", null));
+
+        // then
+        assertThat(score(quiet.widgets().get("live-score")))
+                .as("a %s row takes A1's P2 (17) away at once; without an entry he scores nothing", status)
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=0");
+        assertThat(score(entered.widgets().get("live-score")))
+                .as("the admin's P3 entry places A1 without sender (14)")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=14");
+    }
+
+    @Test
+    void givenQuietRowThatCarriesGamePosition_whenPosted_thenQuietStatusWinsAndDriverHasNoSender() {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var answer = live.live(state("race", null, gameRow(3, 3, "a1", "Test_RcLive_A1", "est")));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("an est row's game_pos is not trusted").doesNotContainKey(a1.getId());
+        assertThat(snapshot.withoutSender()).containsExactly(a1.getId());
+        assertThat(score(answer.widgets().get("live-score"))).as("A1 without sender and entry scores nothing")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=0");
+    }
+
+    @Test
+    void givenOldTelemetry_whenRedFlagRowWithoutGamePosition_thenDriverKeepsPositionAndRowTime() {
+        // given
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        LiveTelemetryFixtures.rememberAt(telemetry, leg.getId(), Map.of(a1.getId(), 2), Instant.now().minusSeconds(60));
+        live.live(state("race", null, gameRow(1, 1, "h1", "Test_RcLive_H1", "racing")));
+
+        // when
+        var answer = live.live(state("race", new LiveState.Lap("a1", "Test_RcLive_A1"),
+                new LiveState.Row(5, "a1", "Test_RcLive_A1", null, "red_flag")));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("a red flag row without game_pos keeps A1's last game position, not pos 5")
+                .containsEntry(a1.getId(), 2).containsEntry(h1.getId(), 1);
+        assertThat(snapshot.staleDrivers()).as("the red flag row does not refresh A1's row time")
+                .containsExactly(a1.getId());
+        assertThat(snapshot.withoutSender()).as("a red flag row is not a driver without sender").isEmpty();
+        assertThat(snapshot.fastestDriver()).as("the fastest entry of a red flag row still names its driver")
+                .isEqualTo(a1.getId());
+        assertThat(score(answer.widgets().get("live-score"))).as("H1 20, A1 keeps P2 17 and the fastest lap 2")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=19");
+    }
+
+    @Test
+    void givenRedFlagRowWithGamePosition_whenPosted_thenGamePositionPlacesTheDriver() {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        live.live(state("race", null, gameRow(5, 3, "a1", "Test_RcLive_A1", "red_flag")));
+
+        // then
+        assertThat(telemetry.snapshot(leg.getId()).orElseThrow().positions())
+                .as("a red flag row with game_pos counts like any other").containsEntry(a1.getId(), 3);
+    }
+
+    @Test
+    void givenOldRacecastWithoutGamePos_whenRedFlagRowsArrive_thenPositionsFreeze() {
+        // given
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var answer = live.live(state("race", null, new LiveState.Row(1, "a1", "Test_RcLive_A1", null, "red_flag"),
+                new LiveState.Row(2, "h1", "Test_RcLive_H1", null, "red_flag")));
+
+        // then
+        assertThat(telemetry.snapshot(leg.getId()).orElseThrow().positions())
+                .as("an older racecast's estimated order under red flag changes no position")
+                .containsEntry(h1.getId(), 1).containsEntry(a1.getId(), 2);
+        assertThat(score(answer.widgets().get("live-score"))).containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=17");
+    }
+
+    @Test
+    void givenUnsavedLeg_whenScoringLive_thenValueIsProvisional() {
+        // when
+        var answer = live.live(state("race", null, row(1, "h1", "Test_RcLive_H1")));
+
+        // then
+        assertThat(answer.widgets().get("live-score").provisional()).as("an unsaved leg may still change").isTrue();
+    }
+
+    @Test
+    void givenSavedLeg_whenScoringLive_thenStoredScoreWithoutProvisionalMarker() {
+        // given
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        raceService.saveResults(leg.getId(), List.of(
+                new RaceService.RaceResultData(h1.getId(), h1.getPsnId(), null, 1, 1, false),
+                new RaceService.RaceResultData(a1.getId(), a1.getPsnId(), null, 2, 2, false)));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        var answer = live.live(state("race", null, row(1, "a1", "Test_RcLive_A1"), row(2, "h1", "Test_RcLive_H1")));
+
+        // then
+        assertThat(score(answer.widgets().get("live-score")))
+                .as("a saved leg answers its stored points (20+3, 17+2), not the telemetry")
+                .containsExactly("Test_RcLive_HOM=23", "Test_RcLive_AWY=19");
+        assertThat(answer.widgets().get("live-score").provisional()).as("a saved leg is final").isNull();
+        assertThat(telemetry.snapshot(leg.getId())).as("a saved leg keeps no telemetry").isEmpty();
     }
 
     @Test
@@ -221,7 +475,11 @@ class RacecastLiveServiceIT {
     }
 
     private static LiveState.Row row(int pos, String entry, String driver) {
-        return new LiveState.Row(pos, entry, driver);
+        return new LiveState.Row(pos, entry, driver, null, null);
+    }
+
+    private static LiveState.Row gameRow(int pos, int gamePos, String entry, String driver, String status) {
+        return new LiveState.Row(pos, entry, driver, gamePos, status);
     }
 
     private static List<String> score(WidgetValue value) {

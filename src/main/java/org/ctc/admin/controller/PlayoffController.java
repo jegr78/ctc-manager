@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.PlayoffForm;
 import org.ctc.admin.dto.SeedForm;
 import org.ctc.admin.service.BroadcastGraphicService;
+import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.PlayoffRoundResultsGraphicService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -24,6 +25,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @Slf4j
 @Controller
@@ -37,6 +39,7 @@ public class PlayoffController {
     private final PlayoffSeedingService playoffSeedingService;
     private final BroadcastGraphicService broadcastGraphics;
     private final PlayoffRoundResultsGraphicService roundResultsGraphicService;
+    private final LiveLinkAdminService liveLinks;
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
@@ -180,7 +183,13 @@ public class PlayoffController {
         model.addAttribute("playoff", data.playoff());
         model.addAttribute("byeAllowed", data.byeAllowed());
         model.addAttribute("walkoverAllowed", data.walkoverAllowed());
-        racecastEvents.referenceForPlayoffMatchup(matchupId).ifPresent(reference -> model.addAttribute("racecastReference", reference));
+        var racecastReference = racecastEvents.referenceForPlayoffMatchup(matchupId);
+        model.addAttribute("liveAvailable", racecastReference.isPresent());
+        racecastReference.ifPresent(reference -> {
+            model.addAttribute("racecastReference", reference);
+            model.addAttribute("liveLink", liveLinks.forReference(reference,
+                    ServletUriComponentsBuilder.fromCurrentContextPath().toUriString()));
+        });
         return "admin/playoff-matchup";
     }
 

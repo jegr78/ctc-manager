@@ -54,6 +54,8 @@ class CsvImportServiceTest {
 	private RaceLineupRepository raceLineupRepository;
 	@Mock
 	private org.ctc.domain.service.SeasonPhaseService seasonPhaseService;
+	@Mock
+	private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
 	@InjectMocks
 	private CsvImportService csvImportService;

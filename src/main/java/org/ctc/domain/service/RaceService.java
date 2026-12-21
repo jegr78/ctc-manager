@@ -355,6 +355,7 @@ public class RaceService {
 		} else {
 			scoringService.aggregateMatchScores(race);
 		}
+		eventPublisher.publishEvent(new RaceResultsSavedEvent(race.getId()));
 
         int homeScore = 0, awayScore = 0;
         if (!race.getResults().isEmpty()) {

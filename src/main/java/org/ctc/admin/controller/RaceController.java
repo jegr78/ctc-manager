@@ -14,6 +14,8 @@ import org.ctc.admin.dto.MatchPreviewPreFlightResult;
 import org.ctc.admin.dto.RaceForm;
 import org.ctc.admin.dto.RaceResultForm;
 import org.ctc.admin.service.RaceGraphicService;
+import org.ctc.admin.service.LiveResultPrefillService;
+import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.RacecastReviewService;
 import org.ctc.dataimport.exception.AuthGoogleApiException;
 import org.ctc.dataimport.exception.GoogleApiException;
@@ -59,6 +61,8 @@ public class RaceController {
 	private final DiscordPostRepository discordPostRepository;
 	private final RacecastResultService racecastResults;
 	private final RacecastReviewService racecastReviews;
+	private final LiveResultPrefillService liveResultPrefill;
+	private final LiveLinkAdminService liveLinks;
 
 	@GetMapping
 	public String list(@RequestParam(required = false) UUID matchdayId,
@@ -106,6 +110,7 @@ public class RaceController {
 		model.addAttribute("calendarAvailable", data.calendarAvailable());
 		model.addAttribute("hasCalendarEvent", data.hasCalendarEvent());
 		model.addAttribute("canCreateCalendarEvent", data.canCreateCalendarEvent());
+		model.addAttribute("liveAvailable", liveLinks.available(id));
 		populateRaceForumPostModel(model, data.race());
 		model.addAttribute("pageTitle",
 				"Race: " + data.race().getHomeTeam().getShortName() + " vs "
@@ -214,7 +219,8 @@ public class RaceController {
     }
 
 	@GetMapping("/{id}/results")
-	public String results(@PathVariable UUID id, @RequestParam(required = false) UUID draft, Model model) {
+	public String results(@PathVariable UUID id, @RequestParam(required = false) UUID draft,
+						 @RequestParam(required = false) Boolean live, Model model) {
 		var data = raceFormDataService.getResultsFormData(id);
 		var form = toRaceForm(data.data());
 		if (draft != null) {
@@ -225,6 +231,14 @@ public class RaceController {
 				model.addAttribute("racecastNotes", open.notes());
 			});
 			if (prefill.isEmpty()) model.addAttribute("errorMessage", "This racecast draft is no longer open.");
+		} else if (Boolean.TRUE.equals(live)) {
+			var prefill = liveResultPrefill.prefill(id, form.getResults());
+			prefill.ifPresent(open -> {
+				form.setResults(new ArrayList<>(open.rows()));
+				model.addAttribute("livePrefill", true);
+				model.addAttribute("liveNotes", open.notes());
+			});
+			if (prefill.isEmpty()) model.addAttribute("errorMessage", "There are no live positions for this race.");
 		}
 		model.addAttribute("resultStatuses", data.resultStatuses());
 		model.addAttribute("raceForm", form);

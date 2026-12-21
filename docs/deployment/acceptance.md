@@ -6,7 +6,7 @@ Parent #294. Final operational issue #301. This records measured acceptance, not
 
 ## Installation and authority
 
-The CachyOS installation runs under the dedicated ctc-manager account and rootless Docker. Its private HTTPS endpoint is https://jegr-linux-box.taile09c97.ts.net:9443. Tailscale Serve forwards to loopback 9092. MariaDB publishes no host port. CTC has no Funnel route.
+The CachyOS installation runs under the dedicated ctc-manager account and rootless Docker. Its private HTTPS endpoint is https://jegr-linux-box.taile09c97.ts.net:9443. Tailscale Serve forwards to loopback 9092. MariaDB publishes no host port. CTC has no Funnel route for 9443. Its only public route is `/live` on 443, enabled after courtside UAT leaves that port (see the host guide).
 
 The Box is authoritative. The native Mac application remains stopped. A return requires a complete reverse migration of the latest Box state, including subsequent writes.
 
