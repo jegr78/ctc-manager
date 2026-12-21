@@ -7,6 +7,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.ReducedMotion;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +58,8 @@ class LiveEntryE2ETest extends PlaywrightConfig {
         });
         var home = fixture.homeTeam().getShortName();
         var away = fixture.awayTeam().getShortName();
-        try (var context = browser.newContext(new Browser.NewContextOptions().setViewportSize(width, 1000))) {
+        try (var context = browser.newContext(new Browser.NewContextOptions().setViewportSize(width, 1000)
+                .setReducedMotion(ReducedMotion.REDUCE))) {
             var live = context.newPage();
             live.navigate(url("/admin/races/" + raceId));
             live.getByText("Live positions", new Page.GetByTextOptions().setExact(true)).click();
@@ -74,6 +76,9 @@ class LiveEntryE2ETest extends PlaywrightConfig {
             assertThat(live.locator("#live-chat-line")).hasText("Provisional: " + home + " 17 : 20 " + away + " · Leg 1");
             assertThat((Boolean) live.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                     .as("the page fits the viewport").isTrue();
+            var firstRaceInput = live.locator("#live-table tbody tr").first().locator("input[data-live-input='race']").boundingBox();
+            assertThat(firstRaceInput.x >= 0 && firstRaceInput.x + firstRaceInput.width <= width)
+                    .as("the first row's race entry is visible without horizontal scrolling").isTrue();
             live.screenshot(new Page.ScreenshotOptions().setPath(Path.of(".screenshots/live-entry-" + width + ".png"))
                     .setFullPage(true));
 

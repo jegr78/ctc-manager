@@ -92,16 +92,13 @@ public class LiveEntryAdminService {
         return entries.save(raceId, form.getRevision(), form.getMode(), form.entries());
     }
 
-    /** Copies the current race and qualifying positions into manual values, keeps stored fastest-lap flags. */
+    /** Copies the current effective race and qualifying positions and fastest lap into manual mode. */
     public int takeOver(UUID raceId) {
         var leg = live.leg(raceId);
-        var manual = entries.stored(raceId).map(StoredLive::rows).orElse(Map.of());
         var rows = new ArrayList<LiveEntryRow>();
         for (var row : leg.rows()) {
-            var entry = manual.get(row.driverId());
-            if (row.position() == null && row.qualiPosition() == null && entry == null) continue;
-            rows.add(new LiveEntryRow(row.driverId(), row.position(), row.qualiPosition(),
-                    entry != null && entry.fastestLap()));
+            if (row.position() == null && row.qualiPosition() == null && !row.fastestLap()) continue;
+            rows.add(new LiveEntryRow(row.driverId(), row.position(), row.qualiPosition(), row.fastestLap()));
         }
         int revision = entries.save(raceId, leg.revision(), LiveMode.MANUAL, rows);
         log.info("Took over current live positions of race {} into manual mode", raceId);

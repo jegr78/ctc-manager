@@ -28,6 +28,7 @@ import org.ctc.domain.service.RaceService;
 import org.ctc.live.LiveEntryService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
 import org.ctc.live.LiveMode;
+import org.ctc.live.LiveScoreService;
 import org.ctc.live.LiveTelemetryMemory;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +54,7 @@ class LiveEntryControllerIT {
     @Autowired RaceService raceService;
     @Autowired LiveEntryService entries;
     @Autowired LiveTelemetryMemory telemetry;
+    @Autowired LiveScoreService scores;
     @PersistenceContext EntityManager entityManager;
 
     Race first;
@@ -170,9 +172,10 @@ class LiveEntryControllerIT {
     @Test
     void givenTelemetry_whenTakingOver_thenModeManualWithCurrentPositions() throws Exception {
         // given
-        entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(away2.getId(), null, 2, true)));
+        entries.save(first.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(away2.getId(), null, 2, false)));
         telemetry.remember(first.getId(),
                 Map.of(home1.getId(), 1, away1.getId(), 2, home2.getId(), 3, away2.getId(), 4), Set.of(), home1.getId());
+        var before = scores.leg(first.getId()).legPoints();
 
         // when / then
         mvc.perform(post(path() + "/take-over"))
@@ -187,9 +190,10 @@ class LiveEntryControllerIT {
         assertThat(stored.rows().get(home2.getId()).racePosition()).isEqualTo(3);
         assertThat(stored.rows().get(away2.getId()).racePosition()).isEqualTo(4);
         assertThat(stored.rows().get(away2.getId()).qualiPosition()).as("the qualifying position is copied").isEqualTo(2);
-        assertThat(stored.rows().get(away2.getId()).fastestLap()).as("the stored fastest-lap flag stays").isTrue();
         assertThat(stored.rows().get(home1.getId()).fastestLap())
-                .as("telemetry's fastest driver does not become a stored flag").isFalse();
+                .as("telemetry's fastest driver becomes the stored fastest lap").isTrue();
+        assertThat(stored.rows().values()).filteredOn(LiveEntryRow::fastestLap).as("one stored fastest lap").hasSize(1);
+        assertThat(scores.leg(first.getId()).legPoints()).as("take-over keeps the leg points").containsExactly(before);
     }
 
     @Test

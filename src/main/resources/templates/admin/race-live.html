@@ -57,32 +57,32 @@
                     <thead><tr><th>Pos</th><th>Driver</th><th>Team</th><th>Source</th><th>Race entry</th><th>Quali</th><th>Quali entry</th><th>FL</th><th>Pts</th></tr></thead>
                     <tbody>
                     <tr th:each="row, iter : ${live.rows}" th:data-driver-id="${row.driverId}">
-                        <td data-live="position" th:text="${row.position}"></td>
-                        <td th:text="${row.psnId}"></td>
-                        <td th:text="${row.teamShortName}"></td>
-                        <td><span data-live="source" th:text="${row.sourceLabel}"></span>
+                        <td data-label="Pos" data-live="position" th:text="${row.position}"></td>
+                        <td class="live-driver" data-label="Driver" th:text="${row.psnId}"></td>
+                        <td data-label="Team" th:text="${row.teamShortName}"></td>
+                        <td data-label="Source"><span data-live="source" th:text="${row.sourceLabel}"></span>
                             <span class="live-shift" data-live="shift" th:text="${row.shift}"></span></td>
-                        <td>
+                        <td data-label="Race entry">
                             <input type="hidden" th:field="*{rows[__${iter.index}__].driverId}">
                             <label class="sr-only" th:for="'race-position-' + ${row.driverId}" th:text="'Race position of ' + ${row.psnId}"></label>
                             <input type="number" min="1" max="12" class="results-pos-input live-input" data-live-input="race"
                                    th:id="'race-position-' + ${row.driverId}" th:field="*{rows[__${iter.index}__].racePosition}"
                                    th:readonly="${!row.raceEditable}">
                         </td>
-                        <td data-live="quali" th:text="${row.qualiPosition}"></td>
-                        <td>
+                        <td data-label="Quali" data-live="quali" th:text="${row.qualiPosition}"></td>
+                        <td data-label="Quali entry">
                             <label class="sr-only" th:for="'quali-position-' + ${row.driverId}" th:text="'Qualifying position of ' + ${row.psnId}"></label>
                             <input type="number" min="1" max="12" class="results-pos-input live-input"
                                    th:id="'quali-position-' + ${row.driverId}" th:field="*{rows[__${iter.index}__].qualiPosition}">
                         </td>
-                        <td>
+                        <td data-label="FL">
                             <label class="live-fastest">
                                 <input type="radio" th:field="*{fastestLapDriverId}" th:value="${row.driverId}">
                                 <span class="sr-only" th:text="'Fastest lap: ' + ${row.psnId}"></span>
                                 <span data-live="fastest" th:text="${row.fastestLap} ? 'FL' : ''"></span>
                             </label>
                         </td>
-                        <td data-live="points" th:text="${row.points}"></td>
+                        <td data-label="Pts" data-live="points" th:text="${row.points}"></td>
                     </tr>
                     </tbody>
                 </table>
