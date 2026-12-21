@@ -104,6 +104,15 @@ Provisional: ALF 45 : 39 BRV · Total 88 : 80    [Save] [Copy chat line]
 
 Step 1 alone already replaces the chat messages: manual mode plus the public page work without telemetry and without racecast.
 
+## Decisions made during implementation
+
+- An entered position that is free holds. Only colliding entries move to the remaining gaps, in entered order.
+- The single-gap auto-placement applies only when the leg has telemetry.
+- Telemetry merges per driver. A post updates only the drivers it carries, an empty post changes nothing, and a `dc` or `no_sender` row removes the driver's position. Each driver goes stale 30 s after his last row.
+- A stale telemetry row is editable. An entered position then wins over the stale one.
+- Saving live positions for a leg that already has results is refused. The results editor owns that leg.
+- Shared links use `ctc.live.public-base-url`, because the admin origin (Serve 9443) is not reachable through Funnel.
+
 ## Left to the builder
 
 - Table and column names, JSON shape of the public endpoint, and the request limit value.
