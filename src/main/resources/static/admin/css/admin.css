@@ -3108,3 +3108,7 @@ body:has(.archive-dialog[open]) { overflow: hidden; }
     #live-table .live-driver { grid-column: span 2; font-weight: 600; overflow-wrap: anywhere; }
     #live-table td[data-label="Source"] { grid-column: span 2; }
 }
+
+.live-link { margin-top: 16px; }
+.live-link__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.live-link code { overflow-wrap: anywhere; }

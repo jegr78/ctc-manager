@@ -7,6 +7,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.MatchForm;
+import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.SocialShareService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.exception.DiscordApiException;
@@ -32,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @Slf4j
 @Controller
@@ -48,6 +50,7 @@ public class MatchController {
 	private final SeasonTeamRepository seasonTeamRepository;
 	private final RacecastEventService racecastEvents;
 	private final SocialShareService socialShares;
+	private final LiveLinkAdminService liveLinks;
 
 	@GetMapping("/new")
 	public String create(@RequestParam UUID matchdayId, Model model) {
@@ -98,7 +101,11 @@ public class MatchController {
 	public String detail(@PathVariable UUID id, Model model) {
 		model.addAllAttributes(matchService.buildMatchDetailModel(id));
 		model.addAttribute("socialMatchResult", socialShares.matchResult(matchService.getMatch(id)));
-		racecastEvents.referenceForMatch(id).ifPresent(reference -> model.addAttribute("racecastReference", reference));
+		racecastEvents.referenceForMatch(id).ifPresent(reference -> {
+			model.addAttribute("racecastReference", reference);
+			model.addAttribute("liveLink", liveLinks.forReference(reference,
+					ServletUriComponentsBuilder.fromCurrentContextPath().toUriString()));
+		});
 		return "admin/match-detail";
 	}
 

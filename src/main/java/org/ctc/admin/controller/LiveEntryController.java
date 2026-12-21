@@ -6,6 +6,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.LiveEntryForm;
 import org.ctc.admin.service.LiveEntryAdminService;
+import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.LiveEntryAdminService.LivePage;
 import org.ctc.domain.exception.ValidationException;
 import org.springframework.http.MediaType;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @Controller
 @RequestMapping("/admin/races/{raceId}/live")
@@ -28,6 +30,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class LiveEntryController {
 
     private final LiveEntryAdminService live;
+    private final LiveLinkAdminService liveLinks;
 
     @InitBinder("liveForm")
     void bind(WebDataBinder binder) {
@@ -79,6 +82,8 @@ public class LiveEntryController {
 
     private String populate(LivePage page, Model model) {
         model.addAttribute("live", page);
+        liveLinks.forRace(page.raceId(), ServletUriComponentsBuilder.fromCurrentContextPath().toUriString())
+                .ifPresent(link -> model.addAttribute("liveLink", link));
         model.addAttribute("selectedSeasonId", page.seasonId());
         model.addAttribute("pageTitle", "Live positions · Leg " + page.legNumber());
         return "admin/race-live";

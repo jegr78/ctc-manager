@@ -34,6 +34,8 @@
         <span th:if="${matchup.decisionReason != null}" class="text-dim" th:text="|Reason: ${matchup.decisionReason}|"></span>
     </div>
 
+    <th:block th:if="${liveLink != null}"><div th:replace="~{admin/fragments/live-link :: block}"></div></th:block>
+
     <div class="card">
         <h2>Legs</h2>
         <p th:if="${racecastReference != null}" class="text-dim">

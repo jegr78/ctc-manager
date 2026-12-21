@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <link rel="icon" href="data:,">
+    <title th:text="${board.title} + ' · CTC Live'">CTC Live</title>
+    <link rel="stylesheet" th:href="@{/live/live.css}">
+</head>
+<body>
+<main class="live-board" id="live-board" th:data-state-url="@{/live/{token}/state.json(token=${token})}">
+    <header class="live-masthead">
+        <p class="live-brand">CTC Live</p>
+        <h1 id="live-title" th:text="${board.title}"></h1>
+    </header>
+
+    <section class="live-scores" id="live-scores" aria-label="Score">
+        <div class="live-score-card" data-score="leg">
+            <p class="live-score-card__label">
+                <span th:text="${board.current.label}"></span>
+                <span class="live-status" th:text="${board.current.status}"></span>
+                <span class="live-provisional" th:if="${board.current.provisional}">Provisional</span>
+            </p>
+            <p class="live-score">
+                <span class="live-side"><span class="live-swatch" th:if="${board.first.color != null}" th:style="${'background-color:' + board.first.color}"></span><span th:text="${board.first.shortName}"></span></span>
+                <span class="live-score__value" th:text="${board.current.points.first + ' : ' + board.current.points.second}"></span>
+                <span class="live-side live-side--second"><span th:text="${board.second.shortName}"></span><span class="live-swatch" th:if="${board.second.color != null}" th:style="${'background-color:' + board.second.color}"></span></span>
+            </p>
+        </div>
+        <div class="live-score-card" data-score="total" th:if="${board.legs.size() > 1}">
+            <p class="live-score-card__label">
+                <span>Match total</span>
+                <span class="live-provisional" th:if="${board.totalProvisional}">Provisional</span>
+            </p>
+            <p class="live-score">
+                <span class="live-side"><span class="live-swatch" th:if="${board.first.color != null}" th:style="${'background-color:' + board.first.color}"></span><span th:text="${board.first.shortName}"></span></span>
+                <span class="live-score__value" th:text="${board.total.first + ' : ' + board.total.second}"></span>
+                <span class="live-side live-side--second"><span th:text="${board.second.shortName}"></span><span class="live-swatch" th:if="${board.second.color != null}" th:style="${'background-color:' + board.second.color}"></span></span>
+            </p>
+        </div>
+    </section>
+
+    <section class="live-legs-section" aria-labelledby="live-legs-heading">
+        <h2 id="live-legs-heading">Legs</h2>
+        <ol class="live-legs" id="live-legs">
+            <li th:each="leg : ${board.legs}" th:classappend="${leg.current} ? 'live-leg--current'">
+                <span class="live-leg__label" th:text="${leg.label}"></span>
+                <span class="live-status" th:text="${leg.status}"></span>
+                <span class="live-leg__points" th:text="${leg.points.first + ' : ' + leg.points.second}"></span>
+                <span class="live-provisional" th:if="${leg.provisional}">Provisional</span>
+            </li>
+        </ol>
+    </section>
+
+    <section class="live-positions" aria-labelledby="live-positions-heading">
+        <h2 id="live-positions-heading" th:text="${board.current.label + ' · ' + board.current.status}"></h2>
+        <table class="live-positions__table">
+            <thead><tr><th scope="col">Pos</th><th scope="col">Driver</th><th scope="col">Team</th><th scope="col">Quali</th><th scope="col">FL</th><th scope="col">Pts</th></tr></thead>
+            <tbody id="live-rows">
+            <tr th:each="row : ${board.current.rows}">
+                <td class="live-pos" th:text="${row.position} ?: '–'"></td>
+                <td class="live-driver" th:text="${row.psnId}"></td>
+                <td class="live-team"><span class="live-swatch" th:if="${row.color != null}" th:style="${'background-color:' + row.color}"></span><span th:text="${row.team}"></span></td>
+                <td th:text="${row.quali} ?: '–'"></td>
+                <td th:text="${row.fastestLap} ? 'FL' : ''"></td>
+                <td class="live-points" th:text="${row.points}"></td>
+            </tr>
+            </tbody>
+        </table>
+        <p class="live-empty" id="live-empty" th:hidden="${!board.current.rows.isEmpty()}">No positions yet.</p>
+    </section>
+
+    <footer class="live-footer">
+        <p>Last change: <time id="live-updated" th:datetime="${board.updatedAt}" th:text="${updatedUtc}">–</time></p>
+        <p class="live-notice" id="live-notice" role="status"></p>
+    </footer>
+</main>
+<script defer th:src="@{/live/live.js}"></script>
+</body>
+</html>

@@ -97,6 +97,7 @@
             <span class="form-hint">Copies the current race and qualifying order into manual mode.</span>
         </form>
     </div>
+    <th:block th:if="${liveLink != null}"><div th:replace="~{admin/fragments/live-link :: block}"></div></th:block>
     <script defer th:src="@{/admin/js/race-live.js}"></script>
 </section>
 </body>

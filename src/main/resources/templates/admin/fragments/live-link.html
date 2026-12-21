@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="block" th:with="link=${liveLink}" class="card live-link" id="live-link">
+    <h2>Public live page</h2>
+    <p class="text-dim">Anyone with the link sees this pairing's positions and provisional scores without logging in.</p>
+    <th:block th:if="${link.path != null}">
+        <div class="form-group">
+            <label for="live-link-url">Link</label>
+            <input type="text" id="live-link-url" readonly th:value="${link.url}" aria-describedby="live-link-path-hint">
+            <small class="form-hint" id="live-link-path-hint">Path for another host, such as the Funnel address:
+                <code data-testid="live-link-path" th:text="${link.path}"></code></small>
+        </div>
+    </th:block>
+    <p th:if="${link.path == null}" class="text-dim" data-testid="live-link-none">No public link is active.</p>
+    <div class="live-link__actions">
+        <form th:action="@{/admin/live-links/{ref}/issue(ref=${link.reference})}" method="post">
+            <input type="hidden" name="raceId" th:if="${link.raceId != null}" th:value="${link.raceId}">
+            <button type="submit" class="btn btn-secondary btn-sm"
+                    th:text="${link.path == null} ? 'Issue public link' : 'Issue new link'"></button>
+        </form>
+        <form th:if="${link.path != null}" th:action="@{/admin/live-links/{ref}/revoke(ref=${link.reference})}" method="post">
+            <input type="hidden" name="raceId" th:if="${link.raceId != null}" th:value="${link.raceId}">
+            <button type="submit" class="btn btn-danger btn-sm">Revoke link</button>
+        </form>
+    </div>
+</div>
+</body>
+</html>
