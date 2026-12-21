@@ -48,6 +48,8 @@ Verify from a device outside the tailnet: `https://<host>/live/<token>` shows th
 
 Then read the app log for `Ignoring X-Forwarded-For from untrusted peer <address>`. Add that address as /32 to `CTC_LIVE_TRUSTED_PROXIES` in the app env file (default `127.0.0.1/32,::1/128`), restart through the launcher and confirm the line no longer appears. Without it the per-client limit of 120 requests per minute counts every visitor as the proxy.
 
+Set `CTC_LIVE_PUBLIC_BASE_URL` in the same env file to the Funnel origin, `https://<host>.ts.net` without a port, and restart through the launcher. The admin pages then show the shareable link on that origin instead of the tailnet admin address on 9443; the path hint below the link stays for other hosts.
+
 ## CTC-only removal
 
 Stop the CTC app through its installed launcher first. Disable the CTC ingress with `sudo tailscale serve --https=9443 off` and, if enabled, the live route with `sudo tailscale funnel --https=443 --set-path=/live off`. Disable the Docker user service as ctc-manager with its XDG_RUNTIME_DIR and user DBus environment, then disable lingering only for ctc-manager after checking for remaining CTC timers. Preserve application/database volumes and recovery units until the owner explicitly approves their removal. Never reset Tailscale Serve, stop system Docker or remove courtside resources.
