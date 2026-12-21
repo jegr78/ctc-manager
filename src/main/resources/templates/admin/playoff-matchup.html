@@ -69,6 +69,7 @@
                     <td class="actions">
                         <a th:href="@{/admin/races/{id}(id=${leg.id})}" class="detail-link" th:attr="aria-label=|View leg ${iter.count}|">View</a>
                         <a th:href="@{/admin/races/{id}/results(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Results for leg ${iter.count}|">Results</a>
+                        <a th:if="${liveAvailable}" th:href="@{/admin/races/{id}/live(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Live positions for leg ${iter.count}|">Live positions</a>
                     </td>
                 </tr>
             </tbody>

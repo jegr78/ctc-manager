@@ -2,34 +2,52 @@ package org.ctc.admin.service;
 
 import java.util.Optional;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.live.LiveScoreService;
 import org.ctc.live.LiveShareService;
 import org.ctc.racecast.RacecastEventService;
 import org.ctc.racecast.RacecastReference;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The public live link block of the admin pairing and live pages. */
 @Service
-@RequiredArgsConstructor
 public class LiveLinkAdminService {
 
     private final LiveShareService shares;
     private final RacecastEventService events;
     private final RaceRepository races;
+    private String publicBaseUrl;
+
+    public LiveLinkAdminService(LiveShareService shares, RacecastEventService events, RaceRepository races,
+                                @Value("${ctc.live.public-base-url:}") String publicBaseUrl) {
+        this.shares = shares;
+        this.events = events;
+        this.races = races;
+        this.publicBaseUrl = publicBaseUrl;
+    }
 
     /**
-     * {@code path} and {@code url} are null while no link is active; {@code raceId} names the live page the actions
-     * return to, or null for the pairing page.
+     * {@code path} and {@code url} are null while no link is active; {@code url} starts with
+     * {@code ctc.live.public-base-url} when set, else with the admin request's origin. {@code raceId} names the live
+     * page the actions return to, or null for the pairing page.
      */
     public record LiveLink(String reference, String path, String url, UUID raceId) { }
 
     @Transactional(readOnly = true)
     public LiveLink forReference(String reference, String baseUrl) {
         return view(parse(reference), baseUrl, null);
+    }
+
+    /** Whether the race is a leg of a pairing that has a live page: no bye, walkover or unready matchup. */
+    @Transactional(readOnly = true)
+    public boolean available(UUID raceId) {
+        return races.findById(raceId).flatMap(LiveScoreService::referenceOf)
+                .flatMap(reference -> events.pairing(reference.value()))
+                .filter(pairing -> pairing.legs().stream().anyMatch(leg -> leg.getId().equals(raceId)))
+                .isPresent();
     }
 
     @Transactional(readOnly = true)
@@ -57,7 +75,9 @@ public class LiveLinkAdminService {
 
     private LiveLink view(RacecastReference reference, String baseUrl, UUID raceId) {
         var path = shares.link(reference).orElse(null);
-        return new LiveLink(reference.value(), path, path == null ? null : baseUrl + path, raceId);
+        var origin = publicBaseUrl == null || publicBaseUrl.isBlank() ? baseUrl : publicBaseUrl.strip();
+        while (origin.endsWith("/")) origin = origin.substring(0, origin.length() - 1);
+        return new LiveLink(reference.value(), path, path == null ? null : origin + path, raceId);
     }
 
     private RacecastReference pairing(String reference) {

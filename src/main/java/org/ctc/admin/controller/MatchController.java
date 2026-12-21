@@ -101,7 +101,9 @@ public class MatchController {
 	public String detail(@PathVariable UUID id, Model model) {
 		model.addAllAttributes(matchService.buildMatchDetailModel(id));
 		model.addAttribute("socialMatchResult", socialShares.matchResult(matchService.getMatch(id)));
-		racecastEvents.referenceForMatch(id).ifPresent(reference -> {
+		var racecastReference = racecastEvents.referenceForMatch(id);
+		model.addAttribute("liveAvailable", racecastReference.isPresent());
+		racecastReference.ifPresent(reference -> {
 			model.addAttribute("racecastReference", reference);
 			model.addAttribute("liveLink", liveLinks.forReference(reference,
 					ServletUriComponentsBuilder.fromCurrentContextPath().toUriString()));

@@ -15,7 +15,7 @@
             <a th:href="@{/admin/races/{id}/results(id=${race.id})}" class="btn btn-primary">Results</a>
             <a th:if="${race.homeTeam != null and race.awayTeam != null}" th:href="@{/admin/races/{id}/penalties(id=${race.id})}" class="btn btn-secondary">Team penalty points</a>
             <a th:href="@{/admin/races/{id}/lineup(id=${race.id})}" class="btn btn-secondary">Lineup</a>
-            <a th:if="${race.homeTeam != null and race.awayTeam != null and (race.match != null or race.playoffMatchup != null)}" th:href="@{/admin/races/{id}/live(id=${race.id})}" class="btn btn-secondary">Live positions</a>
+            <a th:if="${liveAvailable}" th:href="@{/admin/races/{id}/live(id=${race.id})}" class="btn btn-secondary">Live positions</a>
             <a th:href="@{/admin/races/{id}/edit(id=${race.id})}" class="btn btn-secondary">Edit</a>
             <a th:if="${race.homeTeam != null and race.awayTeam != null}" th:href="@{/admin/matchday-picks/{id}(id=${race.id})}" class="btn btn-secondary">Review team picks</a>
             <a th:if="${race.homeTeam != null and race.awayTeam != null}" th:href="@{/admin/matchday-lineups(seasonId=${race.matchday.season.id},matchdayId=${race.matchday.id})}" class="btn btn-secondary">Review team lineups</a>

@@ -183,7 +183,9 @@ public class PlayoffController {
         model.addAttribute("playoff", data.playoff());
         model.addAttribute("byeAllowed", data.byeAllowed());
         model.addAttribute("walkoverAllowed", data.walkoverAllowed());
-        racecastEvents.referenceForPlayoffMatchup(matchupId).ifPresent(reference -> {
+        var racecastReference = racecastEvents.referenceForPlayoffMatchup(matchupId);
+        model.addAttribute("liveAvailable", racecastReference.isPresent());
+        racecastReference.ifPresent(reference -> {
             model.addAttribute("racecastReference", reference);
             model.addAttribute("liveLink", liveLinks.forReference(reference,
                     ServletUriComponentsBuilder.fromCurrentContextPath().toUriString()));

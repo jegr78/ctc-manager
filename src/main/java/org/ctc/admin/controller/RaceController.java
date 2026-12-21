@@ -15,6 +15,7 @@ import org.ctc.admin.dto.RaceForm;
 import org.ctc.admin.dto.RaceResultForm;
 import org.ctc.admin.service.RaceGraphicService;
 import org.ctc.admin.service.LiveResultPrefillService;
+import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.RacecastReviewService;
 import org.ctc.dataimport.exception.AuthGoogleApiException;
 import org.ctc.dataimport.exception.GoogleApiException;
@@ -61,6 +62,7 @@ public class RaceController {
 	private final RacecastResultService racecastResults;
 	private final RacecastReviewService racecastReviews;
 	private final LiveResultPrefillService liveResultPrefill;
+	private final LiveLinkAdminService liveLinks;
 
 	@GetMapping
 	public String list(@RequestParam(required = false) UUID matchdayId,
@@ -108,6 +110,7 @@ public class RaceController {
 		model.addAttribute("calendarAvailable", data.calendarAvailable());
 		model.addAttribute("hasCalendarEvent", data.hasCalendarEvent());
 		model.addAttribute("canCreateCalendarEvent", data.canCreateCalendarEvent());
+		model.addAttribute("liveAvailable", liveLinks.available(id));
 		populateRaceForumPostModel(model, data.race());
 		model.addAttribute("pageTitle",
 				"Race: " + data.race().getHomeTeam().getShortName() + " vs "

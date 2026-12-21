@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.ctc.TestHelper;
+import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
@@ -39,6 +40,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 @CtcDevSpringBootContext
@@ -59,6 +62,7 @@ class LivePageControllerIT {
     @Autowired RaceService raceService;
     @Autowired LiveTelemetryMemory telemetry;
     @Autowired LiveShareService shares;
+    @Autowired LiveLinkAdminService liveLinks;
     @PersistenceContext EntityManager entityManager;
 
     RacecastReference reference;
@@ -303,6 +307,29 @@ class LivePageControllerIT {
         mvc.perform(get("/admin/playoffs/matchup/{id}", matchup.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">" + path + "<")))
-                .andExpect(content().string(containsString("Revoke link")));
+                .andExpect(content().string(containsString("Revoke link")))
+                .andExpect(content().string(containsString("href=\"/admin/races/" + leg.getId() + "/live\"")));
+    }
+
+    @Test
+    void givenPublicBaseUrl_whenIssuingLink_thenAdminPagesShowTheConfiguredAbsoluteUrl() throws Exception {
+        // given
+        var target = AopTestUtils.<LiveLinkAdminService>getTargetObject(liveLinks);
+        ReflectionTestUtils.setField(target, "publicBaseUrl", "https://box.example.ts.net/");
+        try {
+            shares.issue(reference);
+            var path = shares.link(reference).orElseThrow();
+
+            // when / then
+            mvc.perform(get("https://manager.example.test:9443/admin/matches/{id}", matchId))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("value=\"https://box.example.ts.net" + path + "\"")))
+                    .andExpect(content().string(containsString(">" + path + "<")));
+            mvc.perform(get("https://manager.example.test:9443/admin/races/{id}/live", first.getId()))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("value=\"https://box.example.ts.net" + path + "\"")));
+        } finally {
+            ReflectionTestUtils.setField(target, "publicBaseUrl", "");
+        }
     }
 }
