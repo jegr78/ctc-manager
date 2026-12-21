@@ -60,7 +60,7 @@ The effective state of a leg is computed on read:
 - **Mode `MANUAL`:** only manual values count. Used when no telemetry runs or when game positions are unusable. "Take over current order" copies the current effective state into the manual values.
 - Qualifying positions follow the same rule from telemetry in qualifying mode (today's `RacecastQualifyingMemory` order), with manual entry for drivers without one. Once entered they are stored, so a restart no longer loses them.
 - Fastest lap: exactly one driver per leg. A manual flag wins over telemetry `fastest`, so the admin can correct it; without a manual flag the telemetry driver holds it.
-- Telemetry rows are keyed by the `race` field `/v1/live` already carries (the leg's race UUID). A row older than 30 s (racecast's `HOLD_S`) counts as stale: the driver keeps the last known position, marked "stale" on the admin page, until telemetry resumes or the admin enters a position. Status `retired` keeps the position racecast sends (it ranks retired cars behind running ones). `dc` and `no_sender` rows join the drivers without a sender.
+- Telemetry rows are keyed by the `race` field `/v1/live` already carries (the leg's race UUID). A row older than 30 s (racecast's `HOLD_S`) counts as stale: the driver keeps the last known position, marked "stale" on the admin page, until telemetry resumes or the admin enters a position. Rows with status `no_sender`, `dc`, `no_data`, `est` or `retired` join the drivers without a sender at once, because racecast sends only its estimated `pos` for them.
 
 ### Admin page
 
@@ -109,6 +109,11 @@ Step 1 alone already replaces the chat messages: manual mode plus the public pag
 - An entered position that is free holds. Only colliding entries move to the remaining gaps, in entered order.
 - The single-gap auto-placement applies only when the leg has telemetry.
 - Telemetry merges per driver. A post updates only the drivers it carries, an empty post changes nothing, and a `dc` or `no_sender` row removes the driver's position. Each driver goes stale 30 s after his last row.
+- `retired` counts as without sender like `dc`, `no_sender`, `no_data` and `est`. racecast sets `game_pos` only for cars with a sender, so the `pos` of a retired car is an estimate, not a game position. A quiet status wins over a `game_pos` the row still carries.
+- A `red_flag` row without `game_pos` places nobody: racecast relabels every unfinished car under red flag, quiet ones included. The driver keeps his last position and row time and goes stale like an omitted driver. A `red_flag` row with `game_pos` places him as usual, and an older racecast without `game_pos` freezes the order under red flag.
+- Saving results forgets the leg's telemetry and qualifying order, and the feed ignores posts for a leg with results, so clearing the results later shows no positions from before the save.
+- A leg that a CSV import linked to a Match and a PlayoffMatchup belongs to the playoff everywhere: the match page shows the playoff reference and its live link.
+- Saving live positions answers 409 only for a stale revision or a leg with results; invalid positions answer 400 with the form.
 - A stale telemetry row is editable. An entered position then wins over the stale one.
 - Saving live positions for a leg that already has results is refused. The results editor owns that leg.
 - Shared links use `ctc.live.public-base-url`, because the admin origin (Serve 9443) is not reachable through Funnel.
