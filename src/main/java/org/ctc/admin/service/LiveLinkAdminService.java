@@ -19,7 +19,7 @@ public class LiveLinkAdminService {
     private final LiveShareService shares;
     private final RacecastEventService events;
     private final RaceRepository races;
-    private String publicBaseUrl;
+    private final String publicBaseUrl;
 
     public LiveLinkAdminService(LiveShareService shares, RacecastEventService events, RaceRepository races,
                                 @Value("${ctc.live.public-base-url:}") String publicBaseUrl) {
