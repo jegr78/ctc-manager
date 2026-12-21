@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
@@ -15,6 +16,7 @@ import org.ctc.domain.service.RaceService;
 import org.ctc.live.LiveEntryService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
 import org.ctc.live.LiveMode;
+import org.ctc.live.LiveTelemetryFixtures;
 import org.ctc.live.LiveTelemetryMemory;
 import org.ctc.racecast.api.LiveState;
 import org.ctc.racecast.api.WidgetValue;
@@ -238,6 +240,101 @@ class RacecastLiveServiceIT {
         assertThat(snapshot.positions()).as("racecast's estimated pos of a quiet %s row is not a game position", status)
                 .doesNotContainKey(a1.getId());
         assertThat(snapshot.withoutSender()).containsExactly(a1.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no_sender", "dc", "no_data", "est", "retired"})
+    void givenQuietRow_whenScoringLive_thenDriverScoresOnlyThroughAdminEntry(String status) {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var quiet = live.live(state("race", null, new LiveState.Row(2, "a1", "Test_RcLive_A1", null, status)));
+        liveEntries.save(leg.getId(), 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(a1.getId(), 3, null, false)));
+        var entered = live.live(state("race", null));
+
+        // then
+        assertThat(score(quiet.widgets().get("live-score")))
+                .as("a %s row takes A1's P2 (17) away at once; without an entry he scores nothing", status)
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=0");
+        assertThat(score(entered.widgets().get("live-score")))
+                .as("the admin's P3 entry places A1 without sender (14)")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=14");
+    }
+
+    @Test
+    void givenQuietRowThatCarriesGamePosition_whenPosted_thenQuietStatusWinsAndDriverHasNoSender() {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var answer = live.live(state("race", null, gameRow(3, 3, "a1", "Test_RcLive_A1", "est")));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("an est row's game_pos is not trusted").doesNotContainKey(a1.getId());
+        assertThat(snapshot.withoutSender()).containsExactly(a1.getId());
+        assertThat(score(answer.widgets().get("live-score"))).as("A1 without sender and entry scores nothing")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=0");
+    }
+
+    @Test
+    void givenOldTelemetry_whenRedFlagRowWithoutGamePosition_thenDriverKeepsPositionAndRowTime() {
+        // given
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        LiveTelemetryFixtures.rememberAt(telemetry, leg.getId(), Map.of(a1.getId(), 2), Instant.now().minusSeconds(60));
+        live.live(state("race", null, gameRow(1, 1, "h1", "Test_RcLive_H1", "racing")));
+
+        // when
+        var answer = live.live(state("race", new LiveState.Lap("a1", "Test_RcLive_A1"),
+                new LiveState.Row(5, "a1", "Test_RcLive_A1", null, "red_flag")));
+
+        // then
+        var snapshot = telemetry.snapshot(leg.getId()).orElseThrow();
+        assertThat(snapshot.positions()).as("a red flag row without game_pos keeps A1's last game position, not pos 5")
+                .containsEntry(a1.getId(), 2).containsEntry(h1.getId(), 1);
+        assertThat(snapshot.staleDrivers()).as("the red flag row does not refresh A1's row time")
+                .containsExactly(a1.getId());
+        assertThat(snapshot.withoutSender()).as("a red flag row is not a driver without sender").isEmpty();
+        assertThat(snapshot.fastestDriver()).as("the fastest entry of a red flag row still names its driver")
+                .isEqualTo(a1.getId());
+        assertThat(score(answer.widgets().get("live-score"))).as("H1 20, A1 keeps P2 17 and the fastest lap 2")
+                .containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=19");
+    }
+
+    @Test
+    void givenRedFlagRowWithGamePosition_whenPosted_thenGamePositionPlacesTheDriver() {
+        // given
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        live.live(state("race", null, gameRow(5, 3, "a1", "Test_RcLive_A1", "red_flag")));
+
+        // then
+        assertThat(telemetry.snapshot(leg.getId()).orElseThrow().positions())
+                .as("a red flag row with game_pos counts like any other").containsEntry(a1.getId(), 3);
+    }
+
+    @Test
+    void givenOldRacecastWithoutGamePos_whenRedFlagRowsArrive_thenPositionsFreeze() {
+        // given
+        var h1 = drivers.findByPsnId("Test_RcLive_H1").orElseThrow();
+        var a1 = drivers.findByPsnId("Test_RcLive_A1").orElseThrow();
+        live.live(state("race", null, row(1, "h1", "Test_RcLive_H1"), row(2, "a1", "Test_RcLive_A1")));
+
+        // when
+        var answer = live.live(state("race", null, new LiveState.Row(1, "a1", "Test_RcLive_A1", null, "red_flag"),
+                new LiveState.Row(2, "h1", "Test_RcLive_H1", null, "red_flag")));
+
+        // then
+        assertThat(telemetry.snapshot(leg.getId()).orElseThrow().positions())
+                .as("an older racecast's estimated order under red flag changes no position")
+                .containsEntry(h1.getId(), 1).containsEntry(a1.getId(), 2);
+        assertThat(score(answer.widgets().get("live-score"))).containsExactly("Test_RcLive_HOM=20", "Test_RcLive_AWY=17");
     }
 
     @Test

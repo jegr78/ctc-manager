@@ -34,6 +34,7 @@ public class RacecastLiveService {
     static final long VIEW_SECONDS = 8;
     static final int LABEL_MAX = 40;
     private static final Set<String> WITHOUT_SENDER = Set.of("no_sender", "dc", "no_data", "est", "retired");
+    private static final String RED_FLAG = "red_flag";
 
     private final RacecastEventService events;
     private final DriverMatchingService driverMatching;
@@ -87,7 +88,7 @@ public class RacecastLiveService {
         var withoutSender = new HashSet<UUID>();
         matched.forEach((row, driver) -> {
             if (withoutSender(row)) withoutSender.add(driver.getId());
-            else positions.put(driver.getId(), racePosition(row));
+            else if (placed(racePosition(row))) positions.put(driver.getId(), racePosition(row));
         });
         var fastestEntry = fastest == null ? null : fastest.entry();
         var fastestDriver = fastestEntry == null ? null : matched.entrySet().stream()
@@ -96,8 +97,14 @@ public class RacecastLiveService {
         telemetry.remember(raceId, positions, withoutSender, fastestEntry != null, fastestDriver);
     }
 
+    /** Racecast's {@code pos} of a red flag row without {@code game_pos} is only its estimate, so it places nobody. */
     private static Integer racePosition(LiveState.Row row) {
-        return row.gamePos() != null ? row.gamePos() : row.pos();
+        if (row.gamePos() != null) return row.gamePos();
+        return heldByRedFlag(row) ? null : row.pos();
+    }
+
+    private static boolean heldByRedFlag(LiveState.Row row) {
+        return row.gamePos() == null && RED_FLAG.equals(row.status());
     }
 
     private static boolean withoutSender(LiveState.Row row) {
@@ -119,13 +126,16 @@ public class RacecastLiveService {
                 new WidgetValue.ScoreValue(RacecastText.limit(pairing.second().shortName() + view, LABEL_MAX), Integer.toString(points[1]))));
     }
 
-    /** Matches placed rows and, in race mode, rows without sender; the best placed row of a driver wins. */
+    /**
+     * Matches placed rows and, in race mode, rows without sender and red flag rows without game position, which keep
+     * the driver's last position; the best placed row of a driver wins.
+     */
     private Map<LiveState.Row, Driver> matchDrivers(List<LiveState.Row> rows, boolean raceMode) {
         Function<LiveState.Row, Integer> position = raceMode ? RacecastLiveService::racePosition : LiveState.Row::pos;
         var matched = new LinkedHashMap<LiveState.Row, Driver>();
         var seen = new HashSet<UUID>();
         var classified = rows.stream().filter(Objects::nonNull)
-                .filter(row -> placed(position.apply(row)) || raceMode && withoutSender(row))
+                .filter(row -> placed(position.apply(row)) || raceMode && (withoutSender(row) || heldByRedFlag(row)))
                 .sorted(Comparator.comparing(row -> placed(position.apply(row)) ? position.apply(row) : null,
                         Comparator.nullsLast(Comparator.<Integer>naturalOrder())))
                 .toList();
