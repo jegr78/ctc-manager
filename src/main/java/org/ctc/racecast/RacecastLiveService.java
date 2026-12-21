@@ -61,13 +61,11 @@ public class RacecastLiveService {
                 .orElseThrow(UnknownReferenceException::new);
         boolean qualifyingMode = "qualifying".equals(state.mode());
         var matched = matchDrivers(state.entries(), !qualifyingMode);
-        // A saved leg scores its stored results; remembering would revive old telemetry once they are cleared.
-        boolean open = leg.getResults().isEmpty();
-        if (open && qualifyingMode) {
+        if (qualifyingMode) {
             var order = new HashMap<UUID, Integer>();
             matched.forEach((row, driver) -> order.putIfAbsent(driver.getId(), row.pos()));
             qualifying.remember(pairing.reference().value(), leg.getId(), order);
-        } else if (open) {
+        } else if (leg.getResults().isEmpty()) {
             rememberTelemetry(leg.getId(), matched, state.fastest());
         }
         var board = liveScore.board(pairing.reference()).orElseThrow(UnknownReferenceException::new);

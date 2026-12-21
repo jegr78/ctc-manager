@@ -33,24 +33,6 @@ class RacecastQualifyingMemoryTest {
     }
 
     @Test
-    void givenLegOrderUnderTwoReferences_whenForgettingTheLeg_thenBothOrdersGoneAndOtherLegsKept() {
-        // given
-        var leg = UUID.randomUUID();
-        var other = UUID.randomUUID();
-        memory.remember("match-a", leg, Map.of(driver, 1));
-        memory.remember("playoff-b", leg, Map.of(driver, 2));
-        memory.remember("match-a", other, Map.of(driver, 3));
-
-        // when
-        memory.forget(leg);
-
-        // then
-        assertThat(memory.positions("match-a", leg)).as("the leg's order under the match is gone").isEmpty();
-        assertThat(memory.positions("playoff-b", leg)).as("and under the playoff").isEmpty();
-        assertThat(memory.positions("match-a", other)).as("another leg keeps its order").containsEntry(driver, 3);
-    }
-
-    @Test
     void givenOrderOlderThanTheRetention_whenAsking_thenNoOrder() {
         // given
         var leg = UUID.randomUUID();

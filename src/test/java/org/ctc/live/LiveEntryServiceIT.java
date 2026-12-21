@@ -25,7 +25,6 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.service.RaceService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
 import org.ctc.live.repository.LiveLegStateRepository;
-import org.ctc.racecast.RacecastQualifyingMemory;
 import org.hibernate.Session;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -48,7 +47,6 @@ class LiveEntryServiceIT {
     @Autowired TestHelper helper;
     @Autowired DataSource dataSource;
     @Autowired LiveTelemetryMemory telemetry;
-    @Autowired RacecastQualifyingMemory qualifying;
     @Autowired LiveScoreService scores;
     @PersistenceContext EntityManager entityManager;
 
@@ -254,11 +252,9 @@ class LiveEntryServiceIT {
     }
 
     @Test
-    void givenTelemetryAndQualifyingOrder_whenResultsSavedAndCleared_thenOldMemoryDoesNotReturn() {
+    void givenTelemetry_whenResultsSavedAndCleared_thenOldTelemetryDoesNotReturn() {
         // given
-        var reference = LiveScoreService.referenceOf(leg).orElseThrow().value();
         telemetry.remember(leg.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
-        qualifying.remember(reference, leg.getId(), Map.of(away1.getId(), 1, home1.getId(), 2));
 
         // when
         raceService.saveResults(leg.getId(), List.of(
@@ -269,7 +265,6 @@ class LiveEntryServiceIT {
 
         // then
         assertThat(telemetry.snapshot(leg.getId())).as("saved results replace the leg's telemetry").isEmpty();
-        assertThat(qualifying.positions(reference, leg.getId())).as("and its qualifying order").isEmpty();
         raceService.saveResults(leg.getId(), List.of());
         entityManager.flush();
         entityManager.clear();

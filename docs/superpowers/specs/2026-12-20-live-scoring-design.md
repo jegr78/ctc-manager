@@ -111,7 +111,7 @@ Step 1 alone already replaces the chat messages: manual mode plus the public pag
 - Telemetry merges per driver. A post updates only the drivers it carries, an empty post changes nothing, and a `dc` or `no_sender` row removes the driver's position. Each driver goes stale 30 s after his last row.
 - `retired` counts as without sender like `dc`, `no_sender`, `no_data` and `est`. racecast sets `game_pos` only for cars with a sender, so the `pos` of a retired car is an estimate, not a game position. A quiet status wins over a `game_pos` the row still carries.
 - A `red_flag` row without `game_pos` places nobody: racecast relabels every unfinished car under red flag, quiet ones included. The driver keeps his last position and row time and goes stale like an omitted driver. A `red_flag` row with `game_pos` places him as usual, and an older racecast without `game_pos` freezes the order under red flag.
-- Saving results forgets the leg's telemetry and qualifying order, and the feed ignores posts for a leg with results, so clearing the results later shows no positions from before the save.
+- Saving results forgets the leg's telemetry, and the feed stores no telemetry for a leg with results, so clearing the results later shows no positions from before the save. The qualifying order stays, because the racecast result review reads it for saved legs too.
 - A leg that a CSV import linked to a Match and a PlayoffMatchup belongs to the playoff everywhere: the match page shows the playoff reference and its live link.
 - Saving live positions answers 409 only for a stale revision or a leg with results; invalid positions answer 400 with the form.
 - A stale telemetry row is editable. An entered position then wins over the stale one.

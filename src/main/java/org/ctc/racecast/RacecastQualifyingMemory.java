@@ -41,11 +41,6 @@ public class RacecastQualifyingMemory {
         }
     }
 
-    /** Drops the leg's order under every reference. */
-    public void forget(UUID leg) {
-        orders.keySet().removeIf(key -> key.leg().equals(leg));
-    }
-
     /** Qualifying positions by driver id, empty when none arrived within the retention. */
     public Map<UUID, Integer> positions(String reference, UUID leg) {
         var order = orders.get(new Key(reference, leg));
