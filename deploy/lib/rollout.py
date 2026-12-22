@@ -82,16 +82,30 @@ def volumes(runtime):
     return environment['CTC_DATABASE_VOLUME'], environment['CTC_DATA_VOLUME']
 
 
+def require_images(runtime, release):
+    for image in [release['appImage'], release['databaseImage']]:
+        try:
+            runtime.docker(['image', 'inspect', image])
+        except ValueError:
+            try:
+                runtime.docker(['pull', image], timeout=900)
+            except (ValueError, subprocess.TimeoutExpired) as error:
+                raise ValueError('image ' + image + ' is not local and cannot be pulled; nothing was changed') from error
+
+
 def restore(root, unit, runtime_for=NativeRuntime, allow_legacy=False):
     """Replace database, data volume and secrets with a unit, running the release that wrote it."""
     root, unit = Path(root), Path(unit).resolve()
-    validate_unit(unit)
+    identity = validate_unit(unit)['installationId']
     expected = read_json(unit / 'release.json')
     parse(expected.get('version'))
     release = select_recovery_release(root, expected)
     if not allow_legacy and not (release / 'lib/rollout.py').is_file():
         raise ValueError('release ' + expected['version'] + ' predates in-place restore; add --legacy-release to restore it anyway')
     current = runtime_for(root, (root / 'current').resolve())
+    if current.config.get('installationId') not in (None, identity):
+        raise ValueError('the unit belongs to another installation; nothing was changed')
+    require_images(current, expected)
     current.compose(['rm', '--force', '--stop', 'app', 'db', 'credentials-init'])
     current.docker(['volume', 'rm', '--force', *volumes(current)])
     for name, field in SECRETS.items():
