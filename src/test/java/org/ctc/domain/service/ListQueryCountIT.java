@@ -100,9 +100,10 @@ class ListQueryCountIT {
     @Test
     void givenMoreMatchdays_whenReviewingPicks_thenTheStatementCountStays() {
         assertConstantStatements("pick review of all seasons", () -> assertThat(pickReview.overview(null, null, null).rows())
-                .as("the open legs with and without a pick").filteredOn(row -> row.seasonId().equals(fixture.season().getId())).hasSize(2 * matchdays));
+                .as("the open legs with and without a pick and the second leg of a started match")
+                .filteredOn(row -> row.seasonId().equals(fixture.season().getId())).hasSize(3 * matchdays));
         assertConstantStatements("pick review of a season", () -> assertThat(
-                pickReview.overview(fixture.season().getId(), null, null).rows()).hasSize(2 * matchdays));
+                pickReview.overview(fixture.season().getId(), null, null).rows()).hasSize(3 * matchdays));
     }
 
     private void assertConstantStatements(String page, Runnable read) {
@@ -146,7 +147,7 @@ class ListQueryCountIT {
                 .contains(new int[]{20, 17}, new int[]{7, 5});
     }
 
-    /** One leg with results and a guest, one quick score and two open legs of which one has a pick. */
+    /** One leg with results and a guest, its open second leg, one quick score and two open legs of which one has a pick. */
     private void addMatchday() {
         int number = ++matchdays;
         var home = driver("home", number);
@@ -158,9 +159,14 @@ class ListQueryCountIT {
         scored.getResults().add(result(scored, home, 1, 20));
         scored.getResults().add(result(scored, guest, 2, 17));
         races.save(scored);
+        scored.getMatch().setHomeScore(20);
+        scored.getMatch().setAwayScore(17);
+        scored.getMatchday().setPicksOpen(true);
+        withSetup(helper.createRace(scored.getMatchday(), scored.getMatch()), "second leg " + number);
         var quick = leg(number, "quick").getMatch();
         quick.setHomeScore(7);
         quick.setAwayScore(5);
+        quick.getMatchday().setPicksOpen(true);
         leg(number, "open").getMatchday().setPicksOpen(true);
         var picked = leg(number, "picked");
         picks.save(new MatchdayPick(picked, fixture.season(), fixture.homeTeam()));
@@ -169,9 +175,13 @@ class ListQueryCountIT {
     private Race leg(int number, String kind) {
         var matchday = helper.createMatchday(fixture.season(), "T-QC " + kind + " " + number, 10 + number);
         var race = helper.createRace(matchday, helper.createMatch(matchday, fixture.homeTeam(), fixture.awayTeam()));
+        return withSetup(race, kind + " " + number);
+    }
+
+    private Race withSetup(Race race, String name) {
         race.setSettings(helper.completeRaceSettings(race));
-        race.setTrack(tracks.save(new Track("T-QC track " + kind + " " + number)));
-        race.setCar(cars.save(new Car("T-QC", kind + " " + number)));
+        race.setTrack(tracks.save(new Track("T-QC track " + name)));
+        race.setCar(cars.save(new Car("T-QC", name)));
         return races.save(race);
     }
 

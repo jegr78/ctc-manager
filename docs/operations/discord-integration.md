@@ -862,7 +862,7 @@ synthetic fixtures. Do not enable production collection before the rollout check
 ### Management review
 
 Open **Review team picks** from a race or matchday workspace, or use `/admin/matchday-picks`.
-Choose a season, then filter matchday and submission state. A past deadline remains independent
+The page opens with the active season. Choose another season or **All seasons**, then filter matchday and submission state. A past deadline remains independent
 of whether a confirmed submission exists. Detail pages show the exact target, saved versions,
 original authors/timestamps, current return reason and management decision history.
 

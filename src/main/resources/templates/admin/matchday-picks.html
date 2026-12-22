@@ -16,7 +16,7 @@
         </fieldset><button type="submit" class="btn btn-secondary">Choose season</button>
     </form>
     <form th:action="@{/admin/matchday-picks}" method="get" class="card entity-editor-form">
-        <input th:if="${overview.seasonId != null}" type="hidden" name="seasonId" th:value="${overview.seasonId}">
+        <input type="hidden" name="seasonId" th:value="${overview.seasonId}">
         <fieldset><legend>Filter picks</legend>
             <div class="form-group"><label for="review-matchday">Matchday</label>
                 <select id="review-matchday" name="matchdayId"><option value="">All matchdays</option>

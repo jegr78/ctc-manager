@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.MatchdayPickView.*;
 import org.ctc.admin.dto.PickReviewForm;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MatchdayPickAdminService {
     private final SeasonRepository seasons;
     private final MatchdayRepository matchdays;
+    private final MatchRepository matches;
     private final RaceRepository races;
     private final MatchdayPickRepository picks;
     private final MatchdayPickRevisionRepository revisions;
@@ -56,13 +58,27 @@ public class MatchdayPickAdminService {
                 .filter(race -> matchdayId == null || matchdayId.equals(race.getMatchday().getId())).toList();
         var picksByRace = picks.findSnapshotsByRaceIdIn(listedRaces.stream().map(Race::getId).toList()).stream()
                 .collect(Collectors.toMap(pick -> pick.getRace().getId(), Function.identity()));
-        races.findWithResultsByIdIn(listedRaces.stream()
-                .filter(race -> race.getMatchday().isPicksOpen() || picksByRace.containsKey(race.getId())).map(Race::getId).toList());
+        loadEligibilityData(listedRaces.stream()
+                .filter(race -> race.getMatchday().isPicksOpen() || picksByRace.containsKey(race.getId())).toList());
         var rows = listedRaces.stream().map(race -> new Listed(race, picksByRace.get(race.getId())))
                 .filter(listed -> listed.pick() != null || listed.race().getMatchday().isPicksOpen() && targets.isEligible(listed.race()))
                 .map(listed -> row(listed.race(), candidates, listed.pick()))
                 .filter(row -> state == null || row.state() == state).sorted(Comparator.comparing(Row::label).thenComparing(Row::raceId)).toList();
         return new Overview(seasonId, matchdayId, state, seasonChoices, dayChoices, rows);
+    }
+
+    /** The active season, or null when none is active. */
+    @Transactional(readOnly = true)
+    public UUID defaultSeasonId() {
+        return seasons.findByActiveTrue().map(Season::getId).orElse(null);
+    }
+
+    /** Loads the results of the races and of the other legs of their matches, which decide whether a race is finished. */
+    private void loadEligibilityData(List<Race> candidates) {
+        var pairings = candidates.stream().map(Race::getMatch).filter(Objects::nonNull).distinct().toList();
+        matches.findWithRacesByIdIn(pairings.stream().map(Match::getId).toList());
+        races.findWithResultsByIdIn(Stream.concat(candidates.stream(), pairings.stream().flatMap(match -> match.getRaces().stream()))
+                .map(Race::getId).collect(Collectors.toSet()));
     }
 
     @Transactional(readOnly = true)

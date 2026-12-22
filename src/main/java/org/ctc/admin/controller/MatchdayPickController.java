@@ -28,6 +28,12 @@ public class MatchdayPickController {
         model.addAttribute("states", PickState.values()); return "admin/matchday-picks";
     }
 
+    /** Without a season the active one applies; an empty {@code seasonId} means all seasons. */
+    @GetMapping(params = {"!seasonId", "!matchdayId"})
+    public String listActiveSeason(@RequestParam(required = false) PickState state, Model model) {
+        return list(service.defaultSeasonId(), null, state, model);
+    }
+
     @GetMapping("/{raceId}")
     public String detail(@PathVariable UUID raceId, Model model) {
         var detail = service.detail(raceId); model.addAttribute("review", detail); model.addAttribute("selectedSeasonId", detail.row().seasonId());
