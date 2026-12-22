@@ -36,24 +36,20 @@ class DataAuditControllerIT {
     @Autowired private org.ctc.domain.repository.CarRepository cars;
 
     @Test
-    void givenExplicitUnknownYear_whenReadingAudit_thenShowEscapedEligibilityInformation() throws Exception {
+    void givenMarkupInACarName_whenReadingAudit_thenTheFindingIsEscaped() throws Exception {
         // given
-        var car = new org.ctc.domain.model.Car("Test <img src=x onerror='window.injected=1'>", "Unknown year " + UUID.randomUUID());
+        var car = new org.ctc.domain.model.Car("Test <img src=x onerror='window.injected=1'>", "Unreviewed year " + UUID.randomUUID());
         car.setCategory(org.ctc.domain.model.CarCategory.GR_3);
         car.setDrivetrain(org.ctc.domain.model.Drivetrain.MR);
-        car.setModelYearOverride(true);
-        car.setModelYearSource("MANUAL");
-        car.setModelYearEvidence("Deliberately unknown test year");
+        car.setModelYear(2016);
         cars.saveAndFlush(car);
         // when
         var response = mockMvc.perform(get("/admin/data-audit")).andExpect(status().isOk()).andReturn();
         // then
         var page = Jsoup.parse(response.getResponse().getContentAsString());
-        assertThat(page.select("#audit-car_eligibility h2").text()).contains("Car eligibility information");
-        var row = page.select("#audit-car_eligibility tbody tr").stream()
+        var row = page.select("#audit-car_metadata tbody tr").stream()
                 .filter(element -> element.text().contains(car.getId().toString())).findFirst().orElseThrow();
-        assertThat(row.text()).contains(car.getDisplayName(), "model year is unknown", "Unknown values are valid")
-                .doesNotContain("invalid", "corrupt", "fictional");
+        assertThat(row.text()).contains(car.getDisplayName(), "missing review provenance");
         assertThat(page.select("img[src=x], [onerror]")).isEmpty();
     }
 

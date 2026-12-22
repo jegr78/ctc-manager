@@ -4,7 +4,6 @@ import org.ctc.domain.model.TimeProgressionMode;
 
 import static org.ctc.admin.dto.DataAuditFinding.Category.PAIRING;
 import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_METADATA;
-import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_ELIGIBILITY;
 import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_POOL;
 import static org.ctc.admin.dto.DataAuditFinding.Category.PHASE_GROUP;
 import static org.ctc.admin.dto.DataAuditFinding.Category.PLAYOFF;
@@ -138,7 +137,7 @@ public class DataAuditService {
 		auditPlayoffs(matchups, legs, findings.get(PLAYOFF));
 		auditPlayoffTieBreaks(matchups, findings.get(PLAYOFF));
 		auditPublicUrls(findings.get(PUBLIC_URL));
-        auditCarMetadata(findings.get(CAR_METADATA), findings.get(CAR_ELIGIBILITY));
+        auditCarMetadata(findings.get(CAR_METADATA));
         auditCarPools(races, findings.get(CAR_POOL));
         for (var track : trackRepository.findAll()) {
             try {
@@ -241,7 +240,7 @@ public class DataAuditService {
         }
     }
 
-    private void auditCarMetadata(List<DataAuditFinding> findings, List<DataAuditFinding> information) {
+    private void auditCarMetadata(List<DataAuditFinding> findings) {
         for (var car : carRepository.findAll()) {
             Integer year = car.getModelYear();
             Integer proposed = car.getProposedModelYear();
@@ -255,16 +254,6 @@ public class DataAuditService {
                         "Car %s · %s".formatted(car.getDisplayName(), car.getId()),
                         "Accepted year %s, proposed year %s; invalid year or missing review provenance".formatted(year, proposed),
                         "Review the source evidence and save a four-digit accepted year, or explicitly mark it unknown"));
-            }
-            var limits = new ArrayList<String>();
-            if (car.getCategory() == null) limits.add("Category is unknown; no category clause can match.");
-            if (car.getDrivetrain() == null) limits.add("Drivetrain is unknown; clauses with a drivetrain filter do not match.");
-            if (year == null) limits.add("Accepted model year is unknown; exact-year clauses do not match. Without a year filter, other matching metadata still applies.");
-            if (!limits.isEmpty()) {
-                information.add(new DataAuditFinding(CAR_ELIGIBILITY, UNDETERMINABLE,
-                        "Car %s · %s".formatted(car.getDisplayName(), car.getId()),
-                        "Eligibility information for draft and future pools. " + String.join(" ", limits),
-                        "Unknown values are valid. Review source evidence only when needed for future pools; keep accepted decisions and frozen historical memberships unchanged."));
             }
         }
     }
@@ -839,14 +828,19 @@ public class DataAuditService {
 
 	private void auditPublicUrls(List<DataAuditFinding> out) {
 		Map<UUID, String> teams = new LinkedHashMap<>();
-		teamRepository.findAll().forEach(team -> teams.put(team.getId(), team.getShortName()));
+		Map<UUID, UUID> organisations = new HashMap<>();
+		teamRepository.findAll().forEach(team -> {
+			teams.put(team.getId(), team.getShortName());
+			organisations.put(team.getId(), team.getParentOrSelf().getId());
+		});
 		Map<UUID, String> drivers = new LinkedHashMap<>();
 		driverRepository.findAll().forEach(driver -> drivers.put(driver.getId(), driver.getPsnId()));
-		auditPublicUrls(SiteSlugKind.TEAM, teams, out);
-		auditPublicUrls(SiteSlugKind.DRIVER, drivers, out);
+		auditPublicUrls(SiteSlugKind.TEAM, teams, organisations, out);
+		auditPublicUrls(SiteSlugKind.DRIVER, drivers, Map.of(), out);
 	}
 
-	private void auditPublicUrls(SiteSlugKind kind, Map<UUID, String> profiles, List<DataAuditFinding> out) {
+	private void auditPublicUrls(SiteSlugKind kind, Map<UUID, String> profiles, Map<UUID, UUID> organisations,
+			List<DataAuditFinding> out) {
 		List<SiteSlug> stored = siteSlugRepository.findByKind(kind);
 		Set<String> taken = new HashSet<>();
 		Set<UUID> withSlug = new HashSet<>();
@@ -854,6 +848,7 @@ public class DataAuditService {
 			taken.add(slug.getSlug());
 			String subject = "%s URL '%s'".formatted(kind.name().toLowerCase(), slug.getSlug());
 			if (slug.getEntityId() == null) {
+				if (listsOneOrganisation(slug, stored, organisations)) continue;
 				out.add(new DataAuditFinding(PUBLIC_URL, AMBIGUOUS, subject,
 						"Several profiles share this base slug, so the URL lists them instead of leading to one profile",
 						"Keep the listing page, or decide which profile the old URL leads to"));
@@ -883,6 +878,13 @@ public class DataAuditService {
 						"The next site generation numbers them by creation order"));
 			}
 		});
+	}
+
+	/** A parent and its sub-teams may share a short name; their common URL lists them on purpose. */
+	private static boolean listsOneOrganisation(SiteSlug shared, List<SiteSlug> stored, Map<UUID, UUID> organisations) {
+		var listed = stored.stream().filter(slug -> slug.getBaseSlug().equals(shared.getSlug()))
+				.map(SiteSlug::getEntityId).filter(organisations::containsKey).map(organisations::get).toList();
+		return !listed.isEmpty() && new HashSet<>(listed).size() == 1;
 	}
 
 	private static Team leader(PlayoffMatchup matchup) {
