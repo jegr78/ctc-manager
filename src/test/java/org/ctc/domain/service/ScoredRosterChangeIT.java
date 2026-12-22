@@ -1,0 +1,264 @@
+package org.ctc.domain.service;
+
+import jakarta.persistence.EntityManager;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.Match;
+import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseLayout;
+import org.ctc.domain.model.PhaseTeam;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.SeasonPhaseGroup;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.repository.PhaseTeamRepository;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.stats.StatsPeriod;
+import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@CtcDevSpringBootContext
+@Tag("integration")
+@Transactional
+class ScoredRosterChangeIT {
+
+	@Autowired private SeasonPhaseService seasonPhaseService;
+	@Autowired private SeasonManagementService seasonManagementService;
+	@Autowired private StandingsService standingsService;
+	@Autowired private DriverService driverService;
+	@Autowired private DriverStatsService driverStatsService;
+	@Autowired private RaceService raceService;
+	@Autowired private ScoringService scoringService;
+	@Autowired private TestHelper testHelper;
+	@Autowired private SeasonRepository seasonRepository;
+	@Autowired private PhaseTeamRepository phaseTeamRepository;
+	@Autowired private MatchRepository matchRepository;
+	@Autowired private RaceRepository raceRepository;
+	@Autowired private RaceLineupRepository raceLineupRepository;
+	@Autowired private EntityManager entityManager;
+
+	private final String id = UUID.randomUUID().toString().substring(0, 8);
+	private Season season;
+	private SeasonPhase regular;
+	private Matchday matchday;
+	private Team home;
+	private Team away;
+	private Team idle;
+	private Match match;
+	private Race race;
+
+	@BeforeEach
+	void createSeasonWithOneMatch() {
+		season = testHelper.createSeason("Test_ScoredRoster_" + id);
+		home = testHelper.createTeam("Test Scored Roster Home " + id, "Test_SRH_" + id);
+		away = testHelper.createTeam("Test Scored Roster Away " + id, "Test_SRA_" + id);
+		idle = testHelper.createTeam("Test Scored Roster Idle " + id, "Test_SRI_" + id);
+		List.of(home, away, idle).forEach(season::addTeam);
+		season = seasonRepository.save(season);
+		regular = seasonPhaseService.findRegularPhase(season.getId());
+		List.of(home, away, idle).forEach(team -> phaseTeamRepository.save(new PhaseTeam(regular, team)));
+		matchday = testHelper.createMatchdayInRegularPhase(season, "Test_ScoredRoster MD " + id, 1);
+		match = testHelper.createMatch(matchday, home, away);
+		race = testHelper.createRace(matchday, match);
+	}
+
+	@Test
+	void givenAScoredMatch_whenEitherTeamLeavesTheRoster_thenRejectedAndTheStandingsStay() {
+		// given
+		quickScore();
+		var before = table();
+
+		for (var removed : List.of(home, away)) {
+			// when / then
+			assertThatThrownBy(() -> seasonPhaseService.assignTeamsToPhase(regular.getId(), rosterWithout(removed)))
+					.as("removal of %s", removed.getShortName())
+					.isInstanceOf(BusinessRuleException.class)
+					.hasMessage(removed.getShortName() + " has 1 match in this phase, which the standings would lose. "
+							+ "Replace the team in the season, or delete its matches first");
+		}
+		assertThat(table()).as("standings").isEqualTo(before).hasSize(2);
+	}
+
+	@Test
+	void givenATeamWithoutMatches_whenItLeavesTheRoster_thenItsPlaceIsRemoved() {
+		// given
+		quickScore();
+
+		// when
+		seasonPhaseService.assignTeamsToPhase(regular.getId(), rosterWithout(idle));
+
+		// then
+		entityManager.flush();
+		assertThat(phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), idle.getId()))
+				.as("a team without matches can leave").isEmpty();
+	}
+
+	@Test
+	void givenASuccessorOfAScoredTeam_whenItLeavesTheRoster_thenRejected() {
+		// given
+		quickScore();
+		var successor = testHelper.createTeam("Test Scored Roster Next " + id, "Test_SRN_" + id);
+		seasonManagementService.replaceTeam(season.getId(), home.getId(), successor.getId(), LocalDate.of(2026, 6, 1));
+		entityManager.flush();
+		entityManager.clear();
+
+		// when / then
+		assertThatThrownBy(() -> seasonPhaseService.assignTeamsToPhase(regular.getId(), rosterWithout(successor)))
+				.as("the successor's place carries its predecessor's match")
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessageStartingWith(successor.getShortName() + " has 1 match in this phase");
+	}
+
+	@Test
+	void givenAGroupMatch_whenATeamChangesItsGroup_thenRejectedAndItsPlaceStays() {
+		// given
+		var groups = playInGroups();
+
+		// when / then
+		assertThatThrownBy(() -> seasonPhaseService.assignTeamsToPhase(regular.getId(),
+				List.of(place(home, groups.getLast()), place(away, groups.getFirst()))))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessage(home.getShortName() + " has 1 match in group 'Test A', which the standings would lose. "
+						+ "Delete these matches or move them to a matchday of the new group first");
+		assertThat(phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), home.getId()).orElseThrow().getGroup().getId())
+				.as("group of the scored team").isEqualTo(groups.getFirst().getId());
+	}
+
+	@Test
+	void givenATeamOutsideItsMatchesGroup_whenItMovesIntoThatGroup_thenTheRepairIsSaved() {
+		// given
+		var groups = playInGroups();
+		phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), home.getId()).orElseThrow().setGroup(groups.getLast());
+
+		// when
+		seasonPhaseService.assignTeamsToPhase(regular.getId(),
+				List.of(place(home, groups.getFirst()), place(away, groups.getFirst())));
+
+		// then
+		assertThat(phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), home.getId()).orElseThrow().getGroup().getId())
+				.as("the place follows the team's matches").isEqualTo(groups.getFirst().getId());
+	}
+
+	@Test
+	void givenResultsWithoutLineup_whenTheDriverChangesTeams_thenTheScoredRaceKeepsItsTotals() {
+		// given
+		var driver = scoreWithoutLineup();
+		var before = totals();
+
+		// when
+		var message = driverService.assignToSeason(driver.getId(), season.getId(), away.getId());
+
+		// then
+		entityManager.flush();
+		entityManager.clear();
+		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
+		scoringService.recomputeMatchScores(matchRepository.findById(match.getId()).orElseThrow());
+		assertThat(matchRepository.findById(match.getId()).orElseThrow())
+				.extracting(Match::getHomeScore, Match::getAwayScore)
+				.as("the match score after the next recalculation").containsExactly(before.getFirst(), before.getLast());
+		assertThat(message).as("the admin learns which races keep the old team")
+				.endsWith("1 scored race keeps " + home.getShortName());
+	}
+
+	@Test
+	void givenResultsWithoutLineup_whenTheSameTeamIsAssignedAgain_thenNoLineupIsWritten() {
+		// given
+		var driver = scoreWithoutLineup();
+
+		// when
+		driverService.assignToSeason(driver.getId(), season.getId(), home.getId());
+
+		// then
+		assertThat(raceLineupRepository.findByRaceId(race.getId())).as("lineup rows").isEmpty();
+	}
+
+	@Test
+	void givenATransferredDriver_whenHeScoresForTheNewTeamWithoutLineup_thenHisSeasonTeamIsTheNewOne() {
+		// given
+		var driver = scoreWithoutLineup();
+		driverService.assignToSeason(driver.getId(), season.getId(), away.getId());
+		var stored = seasonRepository.findById(season.getId()).orElseThrow();
+		var period = StatsPeriod.of(stored, List.of(stored), false);
+		assertThat(driverStatsService.stats(driver.getPsnId(), period).teams()).as("team before the next race")
+				.containsExactly(home.getName());
+		var later = testHelper.createMatchdayInRegularPhase(stored, "Test_ScoredRoster MD2 " + id, 2);
+		var next = testHelper.createRace(later, testHelper.createMatch(later, home, away));
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		raceService.saveResults(next.getId(), List.of(
+				new RaceService.RaceResultData(driver.getId(), driver.getPsnId(), null, 1, 1, true)));
+
+		// then
+		assertThat(driverStatsService.stats(driver.getPsnId(), period).teams()).as("team after the next race")
+				.containsExactly(away.getName());
+	}
+
+	private void quickScore() {
+		match.setHomeScore(30);
+		match.setAwayScore(10);
+		matchRepository.saveAndFlush(match);
+	}
+
+	private Driver scoreWithoutLineup() {
+		var driver = testHelper.createDriver("Test_SR_" + id + "_H", "Test Scored Roster Driver");
+		var rival = testHelper.createDriver("Test_SR_" + id + "_A", "Test Scored Roster Rival");
+		testHelper.createSeasonDriver(season, driver, home);
+		testHelper.createSeasonDriver(season, rival, away);
+		entityManager.flush();
+		entityManager.clear();
+		raceService.saveResults(race.getId(), List.of(
+				new RaceService.RaceResultData(driver.getId(), driver.getPsnId(), null, 1, 1, true),
+				new RaceService.RaceResultData(rival.getId(), rival.getPsnId(), null, 2, 2, false)));
+		entityManager.flush();
+		entityManager.clear();
+		return driver;
+	}
+
+	private List<Integer> totals() {
+		var scored = scoringService.calculateRaceTotals(raceRepository.findById(race.getId()).orElseThrow(), home.getId());
+		return List.of(scored.home().official(), scored.away().official());
+	}
+
+	private List<SeasonPhaseGroup> playInGroups() {
+		regular.setLayout(PhaseLayout.GROUPS);
+		var first = seasonPhaseService.createGroup(regular.getId(), "Test A", 0);
+		var second = seasonPhaseService.createGroup(regular.getId(), "Test B", 1);
+		matchday.setGroup(first);
+		phaseTeamRepository.findByPhaseId(regular.getId()).forEach(row -> row.setGroup(first));
+		quickScore();
+		return List.of(first, second);
+	}
+
+	private List<SeasonPhaseService.Assignment> rosterWithout(Team removed) {
+		return phaseTeamRepository.findByPhaseId(regular.getId()).stream()
+				.map(row -> new SeasonPhaseService.Assignment(row.getTeam().getId(),
+						!row.getTeam().getId().equals(removed.getId()), null))
+				.toList();
+	}
+
+	private static SeasonPhaseService.Assignment place(Team team, SeasonPhaseGroup group) {
+		return new SeasonPhaseService.Assignment(team.getId(), true, group.getId());
+	}
+
+	private List<String> table() {
+		return standingsService.calculateStandings(regular.getId(), null).stream()
+				.map(row -> row.getTeam().getShortName() + " " + row.getPoints() + " " + row.getPointsRatio()).toList();
+	}
+}

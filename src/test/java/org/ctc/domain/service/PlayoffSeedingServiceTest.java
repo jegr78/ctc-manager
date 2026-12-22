@@ -342,7 +342,7 @@ class PlayoffSeedingServiceTest {
 			when(playoffRepository.findById(playoffId)).thenReturn(Optional.of(playoff));
 			when(seasonPhaseService.findByType(season.getId(), PhaseType.REGULAR))
 					.thenReturn(Optional.of(regularPhase));
-			when(standingsService.calculateStandings(regularPhase.getId(), null))
+			when(standingsService.officialStandings(regularPhase.getId(), null))
 					.thenReturn(standings);
 			when(playoffSeedRepository.findByPlayoffId(playoffId)).thenReturn(List.of());
 			when(phaseTeamRepository.findByPhaseId(playoffPhase.getId())).thenReturn(List.of());
@@ -355,7 +355,7 @@ class PlayoffSeedingServiceTest {
 
 			// then — D-15: Top-4 from standings populates the bracket
 			// Bracket order for 4 teams: matchup 0 → seed1 vs seed4, matchup 1 → seed2 vs seed3
-			verify(standingsService).calculateStandings(regularPhase.getId(), null);
+			verify(standingsService).officialStandings(regularPhase.getId(), null);
 			assertEquals(team1, matchup0.getTeam1(), "Seed 1 in matchup 0 slot 1");
 			assertEquals(team4, matchup0.getTeam2(), "Seed 4 in matchup 0 slot 2");
 			assertEquals(team2, matchup1.getTeam1(), "Seed 2 in matchup 1 slot 1");
@@ -405,7 +405,7 @@ class PlayoffSeedingServiceTest {
 			when(playoffRepository.findById(playoffId)).thenReturn(Optional.of(playoff));
 			when(seasonPhaseService.findByType(season.getId(), PhaseType.REGULAR))
 					.thenReturn(Optional.of(regularPhase));
-			when(standingsService.calculateStandings(regularPhase.getId(), null))
+			when(standingsService.officialStandings(regularPhase.getId(), null))
 					.thenReturn(combined);
 			when(playoffSeedRepository.findByPlayoffId(playoffId)).thenReturn(List.of());
 			when(phaseTeamRepository.findByPhaseId(playoffPhase.getId())).thenReturn(List.of());
@@ -417,8 +417,8 @@ class PlayoffSeedingServiceTest {
 			playoffSeedingService.autoSeedBracket(playoffId);
 
 			// then — D-15: combined-view drives the seed pool, not per-group calls
-			verify(standingsService).calculateStandings(regularPhase.getId(), null);
-			verify(standingsService, never()).calculateStandings(eq(regularPhase.getId()),
+			verify(standingsService).officialStandings(regularPhase.getId(), null);
+			verify(standingsService, never()).officialStandings(eq(regularPhase.getId()),
 					argThat(Objects::nonNull));
 			assertEquals(team1, matchup0.getTeam1());
 			assertEquals(team4, matchup0.getTeam2());
@@ -462,7 +462,7 @@ class PlayoffSeedingServiceTest {
 			when(playoffRepository.findById(playoffId)).thenReturn(Optional.of(playoff));
 			when(seasonPhaseService.findByType(season.getId(), PhaseType.REGULAR))
 					.thenReturn(Optional.of(regularPhase));
-			when(standingsService.calculateStandings(regularPhase.getId(), null))
+			when(standingsService.officialStandings(regularPhase.getId(), null))
 					.thenReturn(List.of(s1, s2, s3, s4));
 			when(playoffSeedRepository.findByPlayoffId(playoffId)).thenReturn(List.of());
 			when(phaseTeamRepository.findByPhaseId(playoffPhase.getId())).thenReturn(List.of());

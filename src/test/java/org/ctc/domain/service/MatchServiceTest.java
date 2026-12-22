@@ -42,6 +42,8 @@ class MatchServiceTest {
 	private RaceRepository raceRepository;
 
 	@Mock private SeasonRepository seasonRepository;
+	@Mock private org.ctc.domain.repository.RaceLineupRepository raceLineupRepository;
+	@Mock private ScoringService scoringService;
     @Mock private EntityManager entityManager;
 
 	@InjectMocks

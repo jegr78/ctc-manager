@@ -1,5 +1,6 @@
 package org.ctc.domain.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Match;
@@ -18,6 +19,15 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
 
 	@EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
 	List<Match> findByMatchdayId(UUID matchdayId);
+
+	@EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
+	List<Match> findByMatchdayIdInAndDiscordChannelIdIsNotNull(Collection<UUID> matchdayIds);
+
+	/** The matchday ID of every match with a walkover, or with a score that no driver results back. */
+	@Query("SELECT m.matchday.id FROM Match m WHERE m.matchday.id IN :matchdayIds AND (m.walkoverTeam IS NOT NULL "
+			+ "OR (m.homeScore IS NOT NULL OR m.awayScore IS NOT NULL) "
+			+ "AND NOT EXISTS (SELECT r.id FROM Race r WHERE r.match = m AND r.results IS NOT EMPTY))")
+	List<UUID> findMatchdayIdsOfMatchesDecidedWithoutResults(Collection<UUID> matchdayIds);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Match m where m.matchday.id = :matchdayId order by m.id")

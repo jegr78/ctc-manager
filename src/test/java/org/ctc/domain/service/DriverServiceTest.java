@@ -39,6 +39,9 @@ class DriverServiceTest {
     @Mock
     private TeamRepository teamRepository;
 
+    @Mock
+    private DriverTransferService transfers;
+
     @InjectMocks
     private DriverService driverService;
 
@@ -390,8 +393,7 @@ class DriverServiceTest {
             var message = driverService.assignToSeason(driverId, seasonId, teamId);
 
             // then
-            assertThat(existingSd.getTeam()).isEqualTo(newTeam);
-            verify(seasonDriverRepository).save(existingSd);
+            verify(transfers).transfer(existingSd, newTeam);
             assertThat(message).contains("PSN1").contains("NT").contains("Season 2026");
         }
     }

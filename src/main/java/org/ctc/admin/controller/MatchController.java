@@ -122,8 +122,24 @@ public class MatchController {
 		form.setStreamer(match.getStreamer());
 		form.setWalkoverTeamId(match.getWalkoverTeam() != null ? match.getWalkoverTeam().getId() : null);
 		model.addAttribute("matchForm", form);
-		model.addAttribute("match", match);
+		addEditContext(model, match);
 		return "admin/match-form-edit";
+	}
+
+	private void addEditContext(Model model, Match match) {
+		model.addAttribute("match", match);
+		model.addAttribute("scoreClearable", matchService.isScoreClearable(match));
+	}
+
+	@PostMapping("/{id}/clear-score")
+	public String clearScore(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			matchService.clearScore(id);
+			redirectAttributes.addFlashAttribute("successMessage", "Score cleared.");
+		} catch (BusinessRuleException e) {
+			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+		}
+		return "redirect:/admin/matches/" + id + "/edit";
 	}
 
 	@PostMapping("/{id}/save-edit")
@@ -133,7 +149,7 @@ public class MatchController {
 	                       Model model,
 	                       RedirectAttributes redirectAttributes) {
 		if (result.hasErrors()) {
-			model.addAttribute("match", matchService.findById(id));
+			addEditContext(model, matchService.findById(id));
 			return "admin/match-form-edit";
 		}
 		try {

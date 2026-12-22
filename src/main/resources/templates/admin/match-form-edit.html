@@ -14,6 +14,7 @@
         <a href="#match-broadcast">Preview &amp; stream</a>
         <a href="#match-roles">Event roles</a>
         <a th:unless="${match.bye}" href="#match-decision">Walkover</a>
+        <a th:if="${scoreClearable}" href="#match-score">Score</a>
     </nav>
     <div class="card">
         <form class="entity-editor-form" th:action="@{/admin/matches/{id}/save-edit(id=${match.id})}" method="post" th:object="${matchForm}">
@@ -76,6 +77,13 @@
                     <a th:href="@{/admin/matches/{id}(id=${match.id})}" class="btn btn-secondary" data-testid="match-edit-cancel">Cancel</a>
                 </div>
             </div>
+        </form>
+    </div>
+    <div th:if="${scoreClearable}" id="match-score" class="card mt-md">
+        <h2>Score</h2>
+        <p id="clear-score-hint" class="text-dim" th:text="|Quick score ${match.homeScore} : ${match.awayScore}. Clearing it makes the match unplayed, so its teams and matchday can change again.|"></p>
+        <form th:action="@{/admin/matches/{id}/clear-score(id=${match.id})}" method="post">
+            <button type="submit" class="btn btn-secondary" aria-describedby="clear-score-hint" data-testid="match-edit-clear-score">Clear score</button>
         </form>
     </div>
 </section>

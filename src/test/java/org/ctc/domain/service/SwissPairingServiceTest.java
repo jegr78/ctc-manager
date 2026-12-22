@@ -98,6 +98,34 @@ class SwissPairingServiceTest {
 	}
 
 	@Test
+	void givenByeOfAReplacedTeam_whenGeneratingTheNextRound_thenItsSuccessorGetsNoSecondBye() {
+		// given
+		addTeams(3);
+		var first = swissPairingService.generateNextRound(regularPhase.getId(), null);
+		var byeMatch = matchRepository.findByMatchdayId(first.getId()).stream().filter(Match::isBye).findFirst().orElseThrow();
+		var played = matchRepository.findByMatchdayId(first.getId()).stream().filter(match -> !match.isBye()).findFirst().orElseThrow();
+		played.setHomeScore(90);
+		played.setAwayScore(90);
+		matchScoring.setPointsDraw(5);
+		var successor = teamRepository.save(new Team("Test Swiss Successor", "TSWS" + UUID.randomUUID().toString().substring(0, 4)));
+		seasonManagementService.replaceTeam(season.getId(), byeMatch.getHomeTeam().getId(), successor.getId(),
+				java.time.LocalDate.of(2026, 6, 1));
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		var second = swissPairingService.generateNextRound(regularPhase.getId(), null);
+
+		// then
+		assertThat(matchRepository.findByMatchdayId(second.getId())).filteredOn(Match::isBye)
+				.as("bye of round 2, with the successor ranked last").singleElement()
+				.satisfies(match -> assertThat(match.getHomeTeam().getId())
+						.as("a team without a bye so far").isNotEqualTo(successor.getId()));
+		assertThat(swissPairingService.getByeTeams(regularPhase.getId(), null))
+				.as("the successor holds its predecessor's bye").contains(successor.getId());
+	}
+
+	@Test
 	void givenOddNumberOfTeams_whenGenerateNextRound_thenOneByeCreated() {
 		// given
 		addTeams(5);

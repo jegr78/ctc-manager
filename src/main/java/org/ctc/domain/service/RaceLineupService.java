@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.SeasonDriver;
@@ -41,6 +42,8 @@ public class RaceLineupService {
 				.filter(Objects::nonNull)
 				.toList();
 
+		var rows = raceLineupRepository.findByRaceId(raceId);
+		var foreignRows = rows.stream().filter(row -> isForeignScorer(race, row)).toList();
 		var teamEntries = new ArrayList<LineupTeamEntry>();
 
 		for (var team : raceTeams) {
@@ -57,24 +60,62 @@ public class RaceLineupService {
 				var drivers = subTeams.stream()
 						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream())
 						.toList();
-				teamEntries.add(new LineupTeamEntry(parent, drivers, subTeams, true));
+				teamEntries.add(new LineupTeamEntry(parent, offered(race, parent, drivers, rows), subTeams, true));
 			} else {
 				var drivers = seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), team.getId());
-				teamEntries.add(new LineupTeamEntry(team, drivers, List.of(), false));
+				teamEntries.add(new LineupTeamEntry(team, offered(race, team, drivers, rows), List.of(), false));
 			}
 		}
 
 		LineupTeamEntry homeEntry = teamEntries.isEmpty() ? null : teamEntries.get(0);
 		LineupTeamEntry awayEntry = teamEntries.size() > 1 ? teamEntries.get(1) : null;
 
-		return new LineupData(race, homeEntry, awayEntry);
+		var registeredTeams = seasonDriverRepository.findBySeasonId(season.getId()).stream()
+				.collect(Collectors.toMap(row -> row.getDriver().getId(), row -> row.getTeam().getShortName()));
+		return new LineupData(race, homeEntry, awayEntry, foreignRows, registeredTeams);
+	}
+
+	/** Whether the team's organisation plays this race; a race without teams accepts any. */
+	private static boolean racesFor(Race race, Team team) {
+		var raceTeams = Stream.of(race.getHomeTeam(), race.getAwayTeam()).filter(Objects::nonNull).toList();
+		return raceTeams.isEmpty() || raceTeams.stream()
+				.anyMatch(raceTeam -> raceTeam.getParentOrSelf().getId().equals(team.getParentOrSelf().getId()));
+	}
+
+	/** A row, guests included, that attributes a result to a team outside the race; without a result it is a leftover. */
+	private static boolean isForeignScorer(Race race, RaceLineup row) {
+		return !racesFor(race, row.getTeam()) && race.getResults().stream()
+				.anyMatch(result -> result.getDriver().getId().equals(row.getDriver().getId()));
+	}
+
+	/**
+	 * The team's registered drivers and the ones it fielded in this race, without those the opponent fielded. Both
+	 * teams offer a driver with a result but no lineup, because his registration may name another team by now.
+	 */
+	private static List<Driver> offered(Race race, Team team, List<SeasonDriver> registered, List<RaceLineup> rows) {
+		var guests = rows.stream().filter(row -> row.isGuest() && racesFor(race, row.getTeam())).map(row -> row.getDriver().getId()).collect(Collectors.toSet());
+		var drivers = new LinkedHashMap<UUID, Driver>();
+		registered.forEach(row -> drivers.put(row.getDriver().getId(), row.getDriver()));
+		race.getResults().stream().filter(result -> !guests.contains(result.getDriver().getId()))
+				.forEach(result -> drivers.putIfAbsent(result.getDriver().getId(), result.getDriver()));
+		for (var row : rows) {
+			if (row.isGuest()) {
+				continue;
+			}
+			if (row.getTeam().getParentOrSelf().getId().equals(team.getParentOrSelf().getId())) {
+				drivers.putIfAbsent(row.getDriver().getId(), row.getDriver());
+			} else if (racesFor(race, row.getTeam())) {
+				drivers.remove(row.getDriver().getId());
+			}
+		}
+		return List.copyOf(drivers.values());
 	}
 
 	public Map<UUID, UUID> getDriverAssignments(UUID raceId) {
 		var existingLineups = raceLineupRepository.findByRaceId(raceId);
 		var assignments = new HashMap<UUID, UUID>();
 		for (var lineup : existingLineups) {
-			if (!lineup.isGuest()) {
+			if (!lineup.isGuest() && racesFor(lineup.getRace(), lineup.getTeam())) {
 				assignments.put(lineup.getDriver().getId(), lineup.getTeam().getId());
 			}
 		}
@@ -92,6 +133,10 @@ public class RaceLineupService {
 		return saveLineup(raceId, rosterAssignments, Map.of());
 	}
 
+	/**
+	 * Replaces the race's lineup. A row that attributes a result to a team outside the race stays until its driver is
+	 * submitted. A guest who is no longer submitted at all loses his result.
+	 */
 	@Transactional
 	public int saveLineup(UUID raceId, Map<UUID, UUID> rosterAssignments, Map<UUID, UUID> guestAssignments) {
         scoreLocks.lockRace(raceId);
@@ -120,16 +165,17 @@ public class RaceLineupService {
 
 		var existing = raceLineupRepository.findByRaceId(raceId);
 		var priorGuestTeams = existing.stream()
-				.filter(RaceLineup::isGuest)
+				.filter(row -> row.isGuest() && !isForeignScorer(race, row))
 				.collect(Collectors.toMap(lineup -> lineup.getDriver().getId(), lineup -> lineup.getTeam().getId()));
 		var droppedGuestDriverIds = priorGuestTeams.keySet().stream()
-				.filter(driverId -> !guestAssignments.containsKey(driverId))
+				.filter(driverId -> !fielded.containsKey(driverId))
 				.toList();
 
         var retainedDrivers = race.getResults().stream().map(r -> r.getDriver().getId())
                 .filter(id -> !droppedGuestDriverIds.contains(id)).collect(Collectors.toSet());
         disqualificationGuard.requireRetainedDrivers(race, retainedDrivers);
-		raceLineupRepository.deleteAll(existing);
+		raceLineupRepository.deleteAll(existing.stream()
+				.filter(row -> fielded.containsKey(row.getDriver().getId()) || !isForeignScorer(race, row)).toList());
 		raceLineupRepository.flush();
 
 		int count = 0;
@@ -190,9 +236,10 @@ public class RaceLineupService {
 		return validIds;
 	}
 
-	public record LineupTeamEntry(Team team, List<SeasonDriver> drivers, List<Team> subTeams, boolean hasSubTeams) {
+	public record LineupTeamEntry(Team team, List<Driver> drivers, List<Team> subTeams, boolean hasSubTeams) {
 	}
 
-	public record LineupData(Race race, LineupTeamEntry homeEntry, LineupTeamEntry awayEntry) {
+	public record LineupData(Race race, LineupTeamEntry homeEntry, LineupTeamEntry awayEntry,
+	                         List<RaceLineup> foreignRows, Map<UUID, String> registeredTeams) {
 	}
 }

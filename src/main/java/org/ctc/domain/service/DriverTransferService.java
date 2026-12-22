@@ -1,0 +1,85 @@
+package org.ctc.domain.service;
+
+import jakarta.persistence.EntityManager;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.SeasonDriver;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.domain.repository.SeasonDriverRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Moves a season driver to another team; races he already scored in keep the old one. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class DriverTransferService {
+
+    private final SeasonRepository seasons;
+    private final RaceRepository races;
+    private final RaceResultRepository results;
+    private final RaceLineupRepository lineups;
+    private final SeasonDriverRepository registrations;
+    private final EntityManager entityManager;
+
+    /**
+     * Results without a lineup row take their team from the registration. If the driver has such results, the
+     * move first stores a row for every result of the season without one, because readers take the stored rows
+     * of a race or season as complete. The caller's transaction must be READ_COMMITTED to see results saved
+     * while it waited for the season lock.
+     *
+     * @return the number of scored races in which the driver received such a row
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int transfer(SeasonDriver registration, Team team) {
+        var seasonId = registration.getSeason().getId();
+        try {
+            seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
+            races.findBySeasonForSelectionUpdate(seasonId);
+        } catch (RuntimeException failure) {
+            throw RaceSelectionConcurrency.translate(failure);
+        }
+        entityManager.refresh(registration);
+        var previous = registration.getTeam();
+        if (previous.getId().equals(team.getId())) {
+            return 0;
+        }
+        var driver = registration.getDriver();
+        int kept = storeAttribution(seasonId, driver.getId());
+        registration.setTeam(team);
+        log.info("Moved driver {} from team {} to {} in season {}, {} scored races keep the old team",
+                driver.getId(), previous.getId(), team.getId(), seasonId, kept);
+        return kept;
+    }
+
+    private int storeAttribution(UUID seasonId, UUID driverId) {
+        var fielded = lineups.findByRaceMatchdaySeasonId(seasonId).stream()
+                .map(row -> new Start(row.getRace().getId(), row.getDriver().getId())).collect(Collectors.toSet());
+        var missing = results.findByRaceMatchdaySeasonId(seasonId).stream()
+                .filter(result -> !fielded.contains(new Start(result.getRace().getId(), result.getDriver().getId()))).toList();
+        int kept = (int) missing.stream().filter(result -> result.getDriver().getId().equals(driverId)).count();
+        if (kept == 0) {
+            return 0;
+        }
+        var teams = registrations.findBySeasonId(seasonId).stream()
+                .collect(Collectors.toMap(row -> row.getDriver().getId(), SeasonDriver::getTeam));
+        for (var result : missing) {
+            var team = teams.get(result.getDriver().getId());
+            if (team != null) {
+                lineups.save(new RaceLineup(result.getRace(), result.getDriver(), team));
+            }
+        }
+        return kept;
+    }
+
+    private record Start(UUID raceId, UUID driverId) {}
+}

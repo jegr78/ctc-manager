@@ -11,7 +11,6 @@ import org.ctc.admin.dto.StandingsView;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
-import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -104,11 +103,9 @@ public class StandingsViewService {
 		boolean groupSelected = group != null;
 		boolean combinedView = isGroupsLayout && !groupSelected;
 		boolean showGroupColumn = combinedView;
-		boolean showBuchholz = resolvedPhase.getFormat() == SeasonFormat.SWISS && (!isGroupsLayout || groupSelected);
+		boolean showBuchholz = StandingsService.ranksByBuchholz(resolvedPhase, group);
 
-		var standings = showBuchholz
-				? standingsService.calculateStandingsWithBuchholz(resolvedPhase.getId(), group)
-				: standingsService.calculateStandings(resolvedPhase.getId(), group);
+		var standings = standingsService.officialStandings(resolvedPhase.getId(), group);
 		var driverRanking = driverRankingService.calculateRankingForPhase(resolvedPhase.getId());
 
 		log.debug("Standings for phase={} group={}: combinedView={} showBuchholz={} showGroupColumn={}",

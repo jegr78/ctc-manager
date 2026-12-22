@@ -8,14 +8,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
@@ -37,7 +41,9 @@ public class MatchdayService {
     private final RaceLineupRepository raceLineupRepository;
     private final SeasonPhaseService seasonPhaseService;
     private final RaceRepository raceRepository;
+    private final MatchRepository matchRepository;
     private final EntityManager entityManager;
+    private final ScoringService scoringService;
 
     public record MatchdayData(UUID id, String label, int sortIndex) {}
 
@@ -97,6 +103,44 @@ public class MatchdayService {
                 RaceCarPresentation.forRaces(matchday.getRaces()));
     }
 
+    /** The confirmation text per matchday: what a deletion removes and what stays behind outside the database. */
+    public Map<UUID, String> deletionWarnings(List<Matchday> matchdays) {
+        var ids = matchdays.stream().map(Matchday::getId).toList();
+        var scoredRaces = raceRepository.countRacesWithResults(ids).stream()
+                .collect(Collectors.toMap(RaceRepository.ScoredRaces::getMatchdayId, RaceRepository.ScoredRaces::getRaces));
+        var decidedMatches = matchRepository.findMatchdayIdsOfMatchesDecidedWithoutResults(ids).stream()
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        var channels = matchRepository.findByMatchdayIdInAndDiscordChannelIdIsNotNull(ids).stream()
+                .collect(Collectors.groupingBy(match -> match.getMatchday().getId(), Collectors.mapping(
+                        match -> match.getHomeTeam().getShortName() + " vs "
+                                + (match.getAwayTeam() == null ? "bye" : match.getAwayTeam().getShortName()), Collectors.toList())));
+        return matchdays.stream().collect(Collectors.toMap(Matchday::getId, matchday ->
+                deletionWarning(scoredRaces.getOrDefault(matchday.getId(), 0L), decidedMatches.getOrDefault(matchday.getId(), 0L),
+                        channels.getOrDefault(matchday.getId(), List.of()))));
+    }
+
+    private static String deletionWarning(long scoredRaces, long decidedMatches, List<String> channels) {
+        var text = new StringBuilder("Really delete this matchday?");
+        if (scoredRaces > 0) {
+            text.append(' ').append(scoredRaces).append(scoredRaces == 1
+                    ? " race with recorded results is deleted with it." : " races with recorded results are deleted with it.");
+        }
+        if (decidedMatches > 0) {
+            text.append(' ').append(decidedMatches).append(decidedMatches == 1
+                    ? " match decided by a quick score or walkover is deleted with it."
+                    : " matches decided by a quick score or walkover are deleted with it.");
+        }
+        if (!channels.isEmpty()) {
+            text.append(channels.size() == 1 ? " The Discord channel of " : " The Discord channels of ")
+                    .append(channels.stream().sorted().collect(Collectors.joining(", ")))
+                    .append(channels.size() == 1 ? " stays." : " stay.");
+        }
+        if (scoredRaces > 0 || decidedMatches > 0 || !channels.isEmpty()) {
+            text.append(" Discord posts and calendar events are not removed.");
+        }
+        return text.toString();
+    }
+
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Matchday saveMatchday(String label, int sortIndex, UUID seasonId, UUID matchdayId) {
         var season = seasonRepository.findByIdForUpdate(seasonId)
@@ -121,7 +165,7 @@ public class MatchdayService {
         return matchday;
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public UUID deleteMatchday(UUID id) {
         var matchday = matchdayRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Matchday", id));
@@ -147,7 +191,13 @@ public class MatchdayService {
         penaltyGuard.requireNoHistory(matchday.getRaces());
         disqualificationGuard.requireNoHistory(matchday.getRaces());
         matchday.getMatches().forEach(incidentGuard::requireMatchDeletion);
+        var races = Stream.concat(matchday.getRaces().stream(),
+                matchday.getMatches().stream().flatMap(match -> match.getRaces().stream())).distinct().toList();
+        raceLineupRepository.deleteAll(raceLineupRepository.findByRaceIdIn(races.stream().map(Race::getId).toList()));
+        var scoredMatchups = ScoringService.scoredMatchups(races);
         matchdayRepository.delete(matchday);
+        matchdayRepository.flush();
+        scoredMatchups.forEach(scoringService::recomputePlayoffMatchupScores);
         log.info("Deleted matchday: {}", matchday.getLabel());
         return seasonId;
     }

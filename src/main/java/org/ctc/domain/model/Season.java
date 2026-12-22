@@ -203,6 +203,14 @@ public class Season extends BaseEntity {
 				.collect(Collectors.toCollection(ArrayList::new));
 	}
 
+	/** The team that holds {@code team}'s results in this season: its final successor, or the team itself. */
+	public Team activeTeam(Team team) {
+		return seasonTeams.stream()
+				.filter(st -> st.isReplaced() && st.getTeam().getId().equals(team.getId()))
+				.map(st -> st.getActiveSeasonTeam().getTeam())
+				.findFirst().orElse(team);
+	}
+
 	/**
 	 * Builds a map from replaced team IDs to their final active successor team ID.
 	 */

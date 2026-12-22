@@ -24,9 +24,11 @@ import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.service.DriverTransferService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -53,6 +55,7 @@ public class DriverSheetImportService {
     private final SeasonManagementService seasonManagementService;
     private final SeasonPhaseService seasonPhaseService;
     private final PhaseTeamRepository phaseTeamRepository;
+    private final DriverTransferService transfers;
 
     /**
      * Builds a preview of all year-numbered tabs in the given Google Sheet.
@@ -100,13 +103,21 @@ public class DriverSheetImportService {
      *                  tabName is the raw sheet-tab name (legacy "2024" or new "2025_S2").
      * @return accumulated result counters
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExecuteResult execute(String sheetUrl, Map<String, String> allParams) throws GoogleApiException {
         log.info("Executing driver sheet import: sheetUrl={}", sanitize(sheetUrl));
         if (allParams == null) {
             allParams = Map.of();
         }
         DriverSheetImportPreview fullPreview = this.preview(sheetUrl);
+
+        // Transfers in several tabs lock their seasons in one order, like every cross-season writer.
+        var seasonIds = new TreeSet<UUID>();
+        for (TabPreview tab : fullPreview.tabPreviews()) {
+            String chosen = allParams.get("seasonId_" + tab.tabName());
+            if (hasText(chosen) && !tab.conflicts().isEmpty()) seasonIds.add(UUID.fromString(chosen));
+        }
+        seasonIds.forEach(seasonRepository::findByIdForUpdate);
 
         ExecuteResult result = new ExecuteResult();
         Map<String, Driver> crossTabCreatedDrivers = new HashMap<>();
@@ -174,8 +185,7 @@ public class DriverSheetImportService {
                                 .orElseThrow(() -> new IllegalArgumentException("Driver not found: " + row.existingDriverId()));
                         assignIfMissing(season, driver, newTeam, result);
                     } else if (!current.get().getTeam().getId().equals(newTeam.getId())) {
-                        current.get().setTeam(newTeam);
-                        seasonDriverRepository.save(current.get());
+                        transfers.transfer(current.get(), newTeam);
                         result.incrementConflictsOverwritten();
                     }
                 }

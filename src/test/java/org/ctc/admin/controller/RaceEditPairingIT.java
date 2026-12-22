@@ -21,6 +21,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.MatchService;
 import org.ctc.domain.service.PlayoffService;
+import org.ctc.domain.service.RaceService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -34,8 +35,13 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -48,12 +54,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Tag("integration")
 class RaceEditPairingIT {
 
+	private static final String WALKOVER_RECORDED = "Teams, matchday and phase cannot change while a walkover is recorded. "
+			+ "Clear the walkover first";
+	private static final String SCORE_RECORDED = "Teams, matchday and phase cannot change after a score was recorded. "
+			+ "Use Clear score on the match edit page first";
 	private static final LocalDateTime NEW_TIME = LocalDateTime.of(2026, 6, 4, 20, 0);
 
 	@Autowired MockMvc mockMvc;
 	@Autowired TestHelper testHelper;
 	@Autowired MatchService matchService;
 	@Autowired PlayoffService playoffService;
+	@Autowired RaceService raceService;
 	@Autowired RaceRepository raceRepository;
 	@Autowired MatchRepository matchRepository;
 	@Autowired SeasonRepository seasonRepository;
@@ -180,6 +191,166 @@ class RaceEditPairingIT {
 	}
 
 	@Test
+	void givenWalkover_whenTheForfeitingTeamIsReplaced_thenRejectedAndNothingChanges() throws Exception {
+		// given
+		matchService.updateWalkover(match.getId(), alpha.getId());
+
+		// when
+		save(leg1.getId(), matchday, charlie, bravo).andExpect(flash().attribute("errorMessage", WALKOVER_RECORDED));
+
+		// then
+		assertPairing(alpha, bravo);
+		assertLegs(alpha, bravo, bravo, alpha);
+	}
+
+	@Test
+	void givenWalkover_whenTheMatchMovesToAnotherMatchday_thenRejected() throws Exception {
+		// given
+		matchService.updateWalkover(match.getId(), alpha.getId());
+		var laterMatchday = testHelper.createMatchdayInRegularPhase(season, "Test_Pairing MD2 " + id, 2);
+
+		// when
+		save(leg1.getId(), laterMatchday, alpha, bravo).andExpect(flash().attribute("errorMessage", WALKOVER_RECORDED));
+
+		// then
+		assertMatchday(matchday);
+	}
+
+	@Test
+	void givenQuickScore_whenATeamIsReplaced_thenRejectedAndNothingChanges() throws Exception {
+		// given
+		raceService.quickScore(leg1.getId(), 80, 60);
+
+		// when
+		save(leg1.getId(), matchday, charlie, bravo).andExpect(flash().attribute("errorMessage", SCORE_RECORDED));
+
+		// then
+		assertPairing(alpha, bravo);
+		assertLegs(alpha, bravo, bravo, alpha);
+	}
+
+	@Test
+	void givenQuickScore_whenTheMatchMovesToAnotherMatchday_thenRejected() throws Exception {
+		// given
+		raceService.quickScore(leg1.getId(), 80, 60);
+		var laterMatchday = testHelper.createMatchdayInRegularPhase(season, "Test_Pairing MD2 " + id, 2);
+
+		// when
+		save(leg1.getId(), laterMatchday, alpha, bravo).andExpect(flash().attribute("errorMessage", SCORE_RECORDED));
+
+		// then
+		assertMatchday(matchday);
+	}
+
+	@Test
+	void givenQuickScore_whenItIsClearedOnTheMatchEditPage_thenThePairingCanChange() throws Exception {
+		// given
+		raceService.quickScore(leg1.getId(), 80, 60);
+		mockMvc.perform(get("/admin/matches/" + match.getId() + "/edit"))
+				.andExpect(content().string(containsString("/admin/matches/" + match.getId() + "/clear-score\"")));
+
+		// when
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/clear-score"))
+				.andExpect(redirectedUrl("/admin/matches/" + match.getId() + "/edit"))
+				.andExpect(flash().attribute("successMessage", "Score cleared."));
+
+		// then
+		assertThat(matchRepository.findById(match.getId()).orElseThrow())
+				.extracting(Match::getHomeScore, Match::getAwayScore).as("cleared scores").containsOnlyNulls();
+		mockMvc.perform(get("/admin/matches/" + match.getId() + "/edit"))
+				.andExpect(content().string(not(containsString("/clear-score"))));
+		save(leg1.getId(), matchday, charlie, bravo).andExpect(flash().attributeExists("successMessage"));
+		assertPairing(charlie, bravo);
+	}
+
+	@Test
+	void givenDriverResults_whenTheScoreIsCleared_thenRejectedAndNotOffered() throws Exception {
+		// given
+		addResult(leg2);
+		transactionTemplate.executeWithoutResult(status -> {
+			var stored = matchRepository.findById(match.getId()).orElseThrow();
+			stored.setHomeScore(20);
+			stored.setAwayScore(0);
+		});
+
+		// when / then
+		mockMvc.perform(get("/admin/matches/" + match.getId() + "/edit"))
+				.andExpect(content().string(not(containsString("/clear-score"))));
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/clear-score"))
+				.andExpect(flash().attribute("errorMessage",
+						"This score comes from driver results. Change them in the race's results editor"));
+		assertThat(matchRepository.findById(match.getId()).orElseThrow().getHomeScore())
+				.as("the score of recorded results stays").isEqualTo(20);
+	}
+
+	@Test
+	void givenWalkover_whenTheScoreIsCleared_thenRejectedAndTheWalkoverStays() throws Exception {
+		// given
+		matchService.updateWalkover(match.getId(), alpha.getId());
+
+		// when / then
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/clear-score"))
+				.andExpect(flash().attribute("errorMessage", "A walkover match has no score"));
+		transactionTemplate.executeWithoutResult(status ->
+				assertThat(matchRepository.findById(match.getId()).orElseThrow().getWalkoverTeam().getId())
+						.as("walkover team").isEqualTo(alpha.getId()));
+	}
+
+	@Test
+	void givenQuickScore_whenOnlyTheDateChanges_thenSavedAndTheScoreStays() throws Exception {
+		// given
+		raceService.quickScore(leg1.getId(), 80, 60);
+
+		// when
+		save(leg1.getId(), matchday, alpha, bravo).andExpect(flash().attributeExists("successMessage"));
+
+		// then
+		var stored = matchRepository.findById(match.getId()).orElseThrow();
+		assertThat(stored).extracting(Match::getHomeScore, Match::getAwayScore)
+				.as("a metadata edit keeps the quick score").containsExactly(80, 60);
+	}
+
+	@Test
+	void givenOneTeamTwice_whenARaceIsCreated_thenRejectedWithoutANewMatch() throws Exception {
+		// given
+		long matchesBefore = matchRepository.count();
+
+		// when
+		save(null, matchday, charlie, charlie)
+				.andExpect(flash().attribute("errorMessage", "A team cannot play against itself"));
+
+		// then
+		assertThat(matchRepository.count()).as("no self-paired match is stored").isEqualTo(matchesBefore);
+	}
+
+	@Test
+	void givenOneTeamTwice_whenAPairingIsEdited_thenRejectedAndNothingChanges() throws Exception {
+		// when
+		save(leg1.getId(), matchday, alpha, alpha)
+				.andExpect(flash().attribute("errorMessage", "A team cannot play against itself"));
+
+		// then
+		assertPairing(alpha, bravo);
+	}
+
+	@Test
+	void givenOneTeamTwice_whenAMatchIsCreated_thenRejectedWithoutANewMatch() throws Exception {
+		// given
+		long matchesBefore = matchRepository.count();
+
+		// when
+		mockMvc.perform(post("/admin/matches/save")
+						.param("matchdayId", matchday.getId().toString())
+						.param("homeTeamId", charlie.getId().toString())
+						.param("awayTeamId", charlie.getId().toString()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", "A team cannot play against itself"));
+
+		// then
+		assertThat(matchRepository.count()).as("no self-paired match is stored").isEqualTo(matchesBefore);
+	}
+
+	@Test
 	void givenPlayoffRace_whenDateEdited_thenNoRegularMatchIsCreated() throws Exception {
 		// given
 		var playoff = playoffService.createPlayoff(season.getId(), "Test Pairing Playoff " + id, 2);
@@ -228,8 +399,11 @@ class RaceEditPairingIT {
 	}
 
 	private ResultActions save(UUID raceId, Matchday targetMatchday, Team home, Team away) throws Exception {
-		return mockMvc.perform(post("/admin/races/save").param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START").param("slipstream", "REAL")
-						.param("id", raceId.toString())
+		var request = post("/admin/races/save").param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START").param("slipstream", "REAL");
+		if (raceId != null) {
+			request.param("id", raceId.toString());
+		}
+		return mockMvc.perform(request
 						.param("matchdayId", targetMatchday.getId().toString())
 						.param("homeTeamId", home.getId().toString())
 						.param("awayTeamId", away.getId().toString())
@@ -243,6 +417,12 @@ class RaceEditPairingIT {
 			var managed = raceRepository.findById(race.getId()).orElseThrow();
 			managed.getResults().add(new RaceResult(managed, driver, 1, 1, false));
 		});
+	}
+
+	private void assertMatchday(Matchday expected) {
+		transactionTemplate.executeWithoutResult(status ->
+				assertThat(matchRepository.findById(match.getId()).orElseThrow().getMatchday().getId())
+						.as("the match keeps its matchday").isEqualTo(expected.getId()));
 	}
 
 	private void assertPairing(Team home, Team away) {

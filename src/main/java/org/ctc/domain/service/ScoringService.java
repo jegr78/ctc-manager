@@ -3,6 +3,7 @@ package org.ctc.domain.service;
 import static org.ctc.util.LogSanitizer.sanitize;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -117,6 +118,13 @@ public class ScoringService {
 		matchup.setHomeScore(home);
 		matchup.setAwayScore(away);
 		playoffMatchupRepository.save(matchup);
+	}
+
+	/** The matchups that lose a scored leg with {@code races}; recompute them once the races are deleted. */
+	static List<PlayoffMatchup> scoredMatchups(Collection<Race> races) {
+		return races.stream()
+				.filter(race -> race.getPlayoffMatchup() != null && !race.getResults().isEmpty())
+				.map(Race::getPlayoffMatchup).distinct().toList();
 	}
 
 	private Team tieBreakWinner(Match match, List<Race> legs, int[] totals) {

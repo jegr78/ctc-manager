@@ -57,6 +57,9 @@ class DriverSheetImportServiceIT {
     @Autowired private TeamRepository teamRepository;
     @Autowired private PhaseTeamRepository phaseTeamRepository;
     @Autowired private SeasonDriverRepository seasonDriverRepository;
+    @Autowired private org.ctc.domain.repository.RaceRepository raceRepository;
+    @Autowired private org.ctc.domain.repository.RaceResultRepository raceResultRepository;
+    @Autowired private org.ctc.domain.repository.RaceLineupRepository raceLineupRepository;
     @Autowired private org.ctc.domain.repository.DriverRepository driverRepository;
 
     // Helpers
@@ -231,6 +234,30 @@ class DriverSheetImportServiceIT {
         assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(chosen.getId(), driver.getId()))
                 .as("the chosen season receives the sheet's team").get()
                 .satisfies(sd -> assertThat(sd.getTeam().getShortName()).isEqualTo("ADR"));
+    }
+
+    @Test
+    void givenDriverWithResultsButNoLineup_whenTheSheetMovesHim_thenTheScoredRaceKeepsItsTeam() throws IOException {
+        // given
+        var season = findSeason(2026, 4);
+        var race = raceRepository.findByMatchdaySeasonId(season.getId()).stream()
+                .filter(row -> row.getHomeTeam() != null && !"ADR".equals(row.getHomeTeam().getShortName()))
+                .findFirst().orElseThrow();
+        var oldTeam = race.getHomeTeam();
+        var driver = driverRepository.save(new org.ctc.domain.model.Driver("Test_Sheet_Transfer", "Test Sheet"));
+        var registration = seasonDriverRepository.save(new SeasonDriver(season, driver, oldTeam));
+        raceResultRepository.saveAndFlush(new org.ctc.domain.model.RaceResult(race, driver, 11, 11, false));
+        setupSheetsStub(Map.of("2026_S4", oneDataRow(driver.getPsnId(), "Test Sheet", "ADR")));
+
+        // when
+        var result = driverSheetImportService.execute(SHEET_URL, Map.of("seasonId_2026_S4", season.getId().toString()));
+
+        // then
+        assertThat(result.getConflictsOverwrittenCount()).as("overwritten assignments").isEqualTo(1);
+        assertThat(seasonDriverRepository.findById(registration.getId()).orElseThrow().getTeam().getShortName())
+                .as("current team").isEqualTo("ADR");
+        assertThat(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), driver.getId())).get()
+                .satisfies(row -> assertThat(row.getTeam().getId()).as("team of the scored race").isEqualTo(oldTeam.getId()));
     }
 
     // 5. Execute against team without PhaseTeam — SeasonDriver written, PhaseTeam still untouched

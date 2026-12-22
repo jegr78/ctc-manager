@@ -12,6 +12,7 @@ import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -254,6 +255,10 @@ public class RaceService {
             var awayTeam = awayTeamId != null ? teamRepository.findById(awayTeamId).orElseThrow() : null;
             boolean bye = race.isBye() || race.getPlayoffMatchup() != null && race.getPlayoffMatchup().isBye();
             if (!bye && awayTeam == null) return new SaveResult(false, "Choose an away team.", id, matchdayId);
+            boolean samePairing = sameTeam(race.getHomeTeam(), homeTeam) && sameTeam(race.getAwayTeam(), awayTeam);
+            if (homeTeamId.equals(awayTeamId) && !samePairing) {
+                return new SaveResult(false, "A team cannot play against itself", id, matchdayId);
+            }
             if (!nativeSelection && (race.getCarPoolEntry() != null
                     || lockedSeason.getCarPoolMode() == CarPoolMode.CATEGORY_POOL && carId != null)) {
                 return new SaveResult(false, "Choose a category pool entry together with its frozen member car.", id, matchdayId);
@@ -369,32 +374,42 @@ public class RaceService {
 				" : " + awayScore + " " + race.getAwayTeam().getShortName();
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public String quickScore(UUID raceId, int homeScore, int awayScore) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
 		if (race.getMatch() != null && race.getMatch().getWalkoverTeam() != null) {
 			throw new BusinessRuleException("A walkover match has no score");
 		}
-        var legs = race.getMatch() == null ? List.of(race) : raceRepository.findByMatchId(race.getMatch().getId());
+		if (race.getMatch() == null || race.getPlayoffMatchup() != null) {
+			throw new BusinessRuleException("A playoff race has no quick score. Enter its driver results");
+		}
+		if (race.getMatch().isBye()) {
+			throw new BusinessRuleException("A bye has no score");
+		}
+		if (homeScore < 0 || awayScore < 0) {
+			throw new BusinessRuleException("Scores must be zero or more");
+		}
+		var legs = raceRepository.findByMatchId(race.getMatch().getId());
         if (legs.stream().anyMatch(penaltyGuard::protects) || legs.stream().anyMatch(disqualificationGuard::protects)) {
             throw new BusinessRuleException("Quick scores cannot replace a match with penalty or DSQ history; enter or correct each leg's driver results");
         }
-		if (race.getMatch() != null && homeScore == awayScore && race.getMatch().getMatchday().getPhase().isTieBreakRaceWinner()) {
+		if (legs.stream().anyMatch(leg -> !leg.getResults().isEmpty())) {
+			throw new BusinessRuleException("This match has driver results. Correct them instead of entering a quick score");
+		}
+		if (homeScore == awayScore && race.getMatch().getMatchday().getPhase().isTieBreakRaceWinner()) {
 			throw new BusinessRuleException("Enter driver results for at least one leg to break the tie");
 		}
-		if (race.getMatch() != null) {
-			race.getMatch().setHomeScore(race.hasTeamOverrides() ? awayScore : homeScore);
-			race.getMatch().setAwayScore(race.hasTeamOverrides() ? homeScore : awayScore);
-			raceRepository.save(race);
-			scoringService.aggregateMatchScores(race);
-		}
+		race.getMatch().setHomeScore(race.hasTeamOverrides() ? awayScore : homeScore);
+		race.getMatch().setAwayScore(race.hasTeamOverrides() ? homeScore : awayScore);
+		raceRepository.save(race);
+		scoringService.aggregateMatchScores(race);
 		log.info("Quick score: {} {} : {} {}",
 				race.getHomeTeam().getShortName(), homeScore, awayScore, race.getAwayTeam().getShortName());
 		return race.getHomeTeam().getShortName() + " " + homeScore + " : " + awayScore + " " + race.getAwayTeam().getShortName();
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public UUID deleteRace(UUID raceId) {
 		var race = raceRepository.findById(raceId).orElseThrow();
         lockSelectionContext(race, race.getMatchday());
@@ -430,7 +445,7 @@ public class RaceService {
 
 	/**
 	 * Rejects a change of the race's effective teams or phase for playoff races, and a change of
-	 * teams, matchday or phase once any leg of the pairing has results; changes nothing.
+	 * teams, matchday or phase once the pairing has results, a walkover or a score; changes nothing.
 	 */
 	private String validatePairingChange(Race race, Matchday matchday, Team homeTeam, Team awayTeam) {
 		if (race.getId() == null) {
@@ -448,6 +463,14 @@ public class RaceService {
 		var legs = race.getMatch() != null ? raceRepository.findByMatchId(race.getMatch().getId()) : List.of(race);
 		if (legs.stream().anyMatch(leg -> !leg.getResults().isEmpty())) {
 			return "Teams, matchday and phase cannot change after results were entered";
+		}
+		Match match = race.getMatch();
+		if (match != null && match.getWalkoverTeam() != null) {
+			return "Teams, matchday and phase cannot change while a walkover is recorded. Clear the walkover first";
+		}
+		if (match != null && (match.getHomeScore() != null || match.getAwayScore() != null)) {
+			return "Teams, matchday and phase cannot change after a score was recorded. "
+					+ "Use Clear score on the match edit page first";
 		}
 		return null;
 	}

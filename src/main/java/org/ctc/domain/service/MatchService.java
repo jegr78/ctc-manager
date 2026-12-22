@@ -37,11 +37,13 @@ import org.ctc.domain.model.RacePenaltyRevision;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
+import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -67,6 +69,7 @@ public class MatchService {
 	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 	private final SeasonRepository seasonRepository;
+	private final RaceLineupRepository raceLineupRepository;
     private final EntityManager entityManager;
 
 	public Match getMatch(UUID matchId) {
@@ -203,6 +206,33 @@ public class MatchService {
 		updateDiscordFields(id, form);
 	}
 
+	/** True for a quick score, which no driver results back. */
+	public boolean isScoreClearable(Match match) {
+		return !match.isBye() && match.getWalkoverTeam() == null
+				&& (match.getHomeScore() != null || match.getAwayScore() != null) && !hasResults(match);
+	}
+
+	/** Makes a quick-scored match unplayed again. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public void clearScore(UUID matchId) {
+		scoreLocks.lockMatch(matchId);
+		var match = findById(matchId);
+		if (match.getWalkoverTeam() != null) {
+			throw new BusinessRuleException("A walkover match has no score");
+		}
+		if (hasResults(match)) {
+			throw new BusinessRuleException("This score comes from driver results. Change them in the race's results editor");
+		}
+		match.setHomeScore(null);
+		match.setAwayScore(null);
+		matchRepository.save(match);
+		log.info("Cleared the score of match {}", matchId);
+	}
+
+	private boolean hasResults(Match match) {
+		return raceRepository.findByMatchId(match.getId()).stream().anyMatch(race -> !race.getResults().isEmpty());
+	}
+
 	@Transactional
 	public void updateWalkover(UUID matchId, UUID walkoverTeamId) {
 		scoreLocks.lockMatch(matchId);
@@ -267,7 +297,8 @@ public class MatchService {
 
 	/**
 	 * Creates a match with automatic first leg (Race) creation.
-	 * Throws IllegalStateException if the matchday already has a match of the two teams, in either orientation.
+	 * Throws IllegalStateException for a team paired with itself and if the matchday already has a match of the
+	 * two teams, in either orientation.
 	 */
 	@Transactional
 	public Match createMatch(UUID matchdayId, UUID homeTeamId, UUID awayTeamId, boolean bye) {
@@ -278,6 +309,9 @@ public class MatchService {
 		var awayTeam = bye ? null : (awayTeamId != null ? teamRepository.findById(awayTeamId).orElse(null) : null);
 
 		if (!bye && awayTeam != null) {
+			if (homeTeamId.equals(awayTeamId)) {
+				throw new IllegalStateException("A team cannot play against itself");
+			}
 			if (matchRepository.existsByMatchdayIdAndHomeTeamIdAndAwayTeamId(matchdayId, homeTeam.getId(), awayTeam.getId())) {
 				throw new IllegalStateException(
 						"Match already exists: " + homeTeam.getShortName() + " vs " + awayTeam.getShortName());
@@ -374,7 +408,7 @@ public class MatchService {
 	/**
 	 * Deletes a match and returns the matchday ID for redirect purposes.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public UUID deleteMatch(UUID matchId) {
 		var match = matchRepository.findById(matchId)
 				.orElseThrow(() -> new EntityNotFoundException("Match", matchId));
@@ -391,7 +425,11 @@ public class MatchService {
         incidentGuard.requireMatchDeletion(match);
         penaltyGuard.requireNoHistory(match.getRaces());
         disqualificationGuard.requireNoHistory(match.getRaces());
+		raceLineupRepository.deleteAll(raceLineupRepository.findByRaceIdIn(match.getRaces().stream().map(Race::getId).toList()));
+		var scoredMatchups = ScoringService.scoredMatchups(match.getRaces());
 		matchRepository.delete(match);
+		matchRepository.flush();
+		scoredMatchups.forEach(scoringService::recomputePlayoffMatchupScores);
 		log.info("Deleted match: {} vs {}", match.getHomeTeam().getShortName(),
 				match.getAwayTeam() != null ? match.getAwayTeam().getShortName() : "bye");
 		return matchdayId;

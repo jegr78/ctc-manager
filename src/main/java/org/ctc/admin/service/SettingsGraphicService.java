@@ -98,7 +98,7 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 		} else {
 			var phase = race.getMatchday().getPhase();
 			var group = race.getMatchday().getGroup();
-			var standings = standingsService.calculateStandings(
+			var standings = standingsService.officialStandings(
 					phase.getId(),
 					group != null ? group.getId() : null);
 			for (int i = 0; i < standings.size(); i++) {

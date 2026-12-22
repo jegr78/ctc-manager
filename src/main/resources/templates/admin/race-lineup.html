@@ -10,6 +10,11 @@
 
     <p class="text-dim workflow-hint">Choose the drivers racing for each team. Guests can be selected from the existing driver directory.</p>
     <nav class="entity-section-nav" aria-label="Lineup teams"><a th:each="entry : ${teamEntries}" th:href="${'#lineup-' + entry.team.id}" th:text="${entry.team.shortName}"></a></nav>
+    <div th:if="${!foreignRows.isEmpty()}" class="card mb-md" data-testid="lineup-foreign-rows">
+        <h2>Stored for another team</h2>
+        <p class="text-dim">These entries name a team that does not race here. They stay until you select the driver for one of the teams below.</p>
+        <ul><li th:each="row : ${foreignRows}" th:text="${row.driver.psnId + ' is stored for ' + row.team.shortName}"></li></ul>
+    </div>
     <form class="entity-editor-form" th:action="@{/admin/races/{id}/lineup(id=${race.id})}" method="post">
 
         <datalist id="guestDriverList">
@@ -28,31 +33,33 @@
                     <tr>
                         <th scope="col">PSN ID</th>
                         <th scope="col">Nickname</th>
+                        <th scope="col">Registered for</th>
                         <th scope="col" th:if="${entry.hasSubTeams}">Sub-Team</th>
                         <th scope="col" th:unless="${entry.hasSubTeams}" class="td-center">In Lineup</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr th:each="sd : ${entry.drivers}">
-                        <td><strong th:text="${sd.driver.psnId}"></strong></td>
-                        <td th:text="${sd.driver.nickname}"></td>
+                    <tr th:each="driver : ${entry.drivers}">
+                        <td><strong th:text="${driver.psnId}"></strong></td>
+                        <td th:text="${driver.nickname}"></td>
+                        <td class="text-dim" data-testid="lineup-registered-team" th:text="${registeredTeams.getOrDefault(driver.id, 'No team')}"></td>
                         <!-- Sub-team: dropdown -->
                         <td th:if="${entry.hasSubTeams}">
-                            <select th:name="'driver_' + ${sd.driver.id}" th:attr="aria-label=${'Sub-team for ' + sd.driver.psnId}">
+                            <select th:name="'driver_' + ${driver.id}" th:attr="aria-label=${'Sub-team for ' + driver.psnId}">
                                 <option value="">-- Not assigned --</option>
                                 <option th:each="sub : ${entry.subTeams}"
                                         th:value="${sub.id}"
                                         th:text="${sub.shortName}"
-                                        th:selected="${driverAssignments.get(sd.driver.id) == sub.id}">
+                                        th:selected="${driverAssignments.get(driver.id) == sub.id}">
                                 </option>
                             </select>
                         </td>
                         <!-- Standalone: checkbox -->
                         <td th:unless="${entry.hasSubTeams}" class="td-center">
                             <input type="checkbox"
-                                   th:name="'driver_' + ${sd.driver.id}"
-                                   th:value="${entry.team.id}"
-                                   th:checked="${driverAssignments.get(sd.driver.id) == entry.team.id}" th:attr="aria-label=${'Include ' + sd.driver.psnId + ' in lineup for ' + entry.team.shortName}">
+                                   th:name="'driver_' + ${driver.id}"
+                                   th:value="${driverAssignments.getOrDefault(driver.id, entry.team.id)}"
+                                   th:checked="${driverAssignments.containsKey(driver.id)}" th:attr="aria-label=${'Include ' + driver.psnId + ' in lineup for ' + entry.team.shortName}">
                         </td>
                     </tr>
                 </tbody>

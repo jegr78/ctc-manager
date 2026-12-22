@@ -233,7 +233,7 @@ public class PlayoffSeedingService {
 		}
 		var regularPhase = regularPhaseOpt.get();
 		// Combined-view (groupId=null) for GROUPS-layout; flat list for LEAGUE.
-		var standings = standingsService.calculateStandings(regularPhase.getId(), null);
+		var standings = standingsService.officialStandings(regularPhase.getId(), null);
 		if (standings.size() < totalTeams) {
 			return null;
 		}

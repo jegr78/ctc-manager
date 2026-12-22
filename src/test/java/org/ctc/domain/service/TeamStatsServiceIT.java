@@ -57,6 +57,7 @@ class TeamStatsServiceIT {
     @Autowired PlayoffRepository playoffs;
     @Autowired PlayoffService playoffService;
     @Autowired PlayoffSeedingService seeding;
+    @Autowired SeasonManagementService seasonManagement;
     final List<UUID> driverIds = new ArrayList<>();
     String suffix;
     TestHelper.SeasonFixture fixture;
@@ -64,6 +65,7 @@ class TeamStatsServiceIT {
     Team parentOnly;
     Team parentSub;
     UUID playoff;
+    final List<UUID> successorIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -122,6 +124,7 @@ class TeamStatsServiceIT {
             helper.deleteSeasonCascade(season);
             seasons.flush();
             drivers.deleteAllById(driverIds);
+            teams.deleteAllById(successorIds);
             teams.deleteAllById(List.of(subTeam.getId(), parentSub.getId()));
             teams.flush();
             teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId(), parentOnly.getId()));
@@ -143,6 +146,76 @@ class TeamStatsServiceIT {
         assertThat(stats.races()).isEqualTo(2);
         assertThat(stats.playoffResult()).as("the winner of the highest round is champion").isEqualTo("Champion");
         assertThat(stats.topDrivers()).containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+    }
+
+    @Test
+    void givenAReplacedTeam_whenReadingTheSuccessorsStats_thenRacesDriversAndPlayoffResultMatchItsStanding() {
+        // given
+        var successor = successor("Next", "_NXT");
+        seasonManagement.replaceTeam(fixture.season().getId(), fixture.homeTeam().getId(), successor.getId(),
+                java.time.LocalDate.of(2026, 6, 1));
+        service.clearCaches();
+        // when
+        var inSeason = service.stats(successor.getId().toString(), period());
+        var alltime = service.stats(successor.getId().toString(), StatsPeriod.of(null, List.of(season()), false));
+        // then
+        assertThat(inSeason.played()).as("inherited matches").isEqualTo(2);
+        assertThat(alltime.played()).as("inherited matches and the playoff matchup").isEqualTo(3);
+        for (var stats : List.of(inSeason, alltime)) {
+            assertThat(stats.races()).as("races of the inherited matches").isEqualTo(2);
+            assertThat(stats.topDrivers()).as("drivers of the inherited races")
+                    .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+        }
+        assertThat(inSeason.playoffResult()).as("inherited playoff result").isEqualTo("Champion");
+        assertThat(alltime.titles()).as("inherited title").isEqualTo(1);
+        assertThat(service.find(fixture.homeTeam().getId(), StatsPeriod.of(null, List.of(season()), false)))
+                .as("the replaced team keeps no alltime row").isEmpty();
+    }
+
+    @Test
+    void givenARaceWithoutLineup_whenReadingTeamStats_thenTheRegisteredTeamCollectsItsPoints() {
+        // given
+        tx.executeWithoutResult(status -> {
+            var season = seasons.findById(fixture.season().getId()).orElseThrow();
+            var leader = drivers.findById(driverIds.getFirst()).orElseThrow();
+            var rival = drivers.findById(driverIds.get(2)).orElseThrow();
+            helper.createSeasonDriver(season, leader, fixture.homeTeam());
+            helper.createSeasonDriver(season, rival, fixture.awayTeam());
+            var day = helper.createMatchday(season, "T-STT" + suffix + " MD4", 4);
+            var race = helper.createRace(day, helper.createMatch(day, fixture.homeTeam(), fixture.awayTeam()));
+            for (var driver : List.of(leader, rival)) {
+                var result = new RaceResult(race, driver, driver == leader ? 1 : 2, 1, false);
+                result.setPointsTotal(driver == leader ? 12 : 9);
+                results.save(result);
+            }
+        });
+        service.clearCaches();
+        // when
+        var home = service.stats(fixture.homeTeam().getId().toString(), period());
+        var away = service.stats(fixture.awayTeam().getId().toString(), period());
+        // then
+        assertThat(home.topDrivers()).as("the leader's points with and without a lineup")
+                .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 55), new TeamStats.TopDriver("TSTB" + suffix, 10));
+        assertThat(away.topDrivers()).as("the rival's points with and without a lineup")
+                .containsExactly(new TeamStats.TopDriver("TSTC" + suffix, 17));
+    }
+
+    @Test
+    void givenATeamReplacedTwice_whenReadingTheLastSuccessorsStats_thenItHoldsTheWholeChain() {
+        // given
+        var middle = successor("Middle", "_MID");
+        var last = successor("Last", "_LST");
+        seasonManagement.replaceTeam(fixture.season().getId(), fixture.homeTeam().getId(), middle.getId(), java.time.LocalDate.of(2026, 6, 1));
+        seasonManagement.replaceTeam(fixture.season().getId(), middle.getId(), last.getId(), java.time.LocalDate.of(2026, 7, 1));
+        service.clearCaches();
+        // when
+        var stats = service.stats(last.getId().toString(), period());
+        // then
+        assertThat(List.of(stats.played(), stats.races())).as("matches and races of the first team").isEqualTo(List.of(2, 2));
+        assertThat(stats.playoffResult()).as("playoff result of the first team").isEqualTo("Champion");
+        assertThat(stats.topDrivers()).as("drivers of the first team")
+                .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+        assertThat(service.find(middle.getId(), period())).as("the team in the middle keeps no row").isEmpty();
     }
 
     @Test
@@ -218,6 +291,12 @@ class TeamStatsServiceIT {
     void givenUnknownTeam_whenReadingStats_thenSayNoTeamFound() {
         // when / then
         assertThatThrownBy(() -> service.stats("T-STT-none" + suffix, period())).isInstanceOf(StatsLookupException.class).hasMessage("No team found");
+    }
+
+    private Team successor(String name, String shortName) {
+        var team = tx.execute(status -> helper.createTeam("T-STT" + suffix + " " + name, "T-STT" + suffix + shortName));
+        successorIds.add(team.getId());
+        return team;
     }
 
     private Season season() { return tx.execute(status -> seasons.findById(fixture.season().getId()).orElseThrow()); }

@@ -87,12 +87,12 @@ class StandingsGraphicServiceContractTest {
 		UUID phaseId = UUID.randomUUID();
 		Season season = seasonMock(UUID.randomUUID());
 		SeasonPhase phase = phaseMock(phaseId, PhaseType.REGULAR, PhaseLayout.LEAGUE);
-		when(standingsService.calculateStandings(phaseId, null)).thenReturn(List.of());
+		when(standingsService.officialStandings(phaseId, null)).thenReturn(List.of());
 
 		List<byte[]> pngs = service.generateStandingsBytes(season, phase);
 
 		assertThat(pngs).hasSize(1);
-		verify(standingsService).calculateStandings(phaseId, null);
+		verify(standingsService).officialStandings(phaseId, null);
 		verifyNoMoreInteractions(standingsService);
 	}
 
@@ -101,12 +101,12 @@ class StandingsGraphicServiceContractTest {
 		UUID phaseId = UUID.randomUUID();
 		Season season = seasonMock(UUID.randomUUID());
 		SeasonPhase phase = phaseMock(phaseId, PhaseType.PLAYOFF, PhaseLayout.BRACKET);
-		when(standingsService.calculateStandings(phaseId, null)).thenReturn(List.of());
+		when(standingsService.officialStandings(phaseId, null)).thenReturn(List.of());
 
 		List<byte[]> pngs = service.generateStandingsBytes(season, phase);
 
 		assertThat(pngs).hasSize(1);
-		verify(standingsService).calculateStandings(phaseId, null);
+		verify(standingsService).officialStandings(phaseId, null);
 	}
 
 	@Test
@@ -119,14 +119,14 @@ class StandingsGraphicServiceContractTest {
 		SeasonPhaseGroup groupB = groupMock(gBId, "Group B", 2);
 		SeasonPhaseGroup groupA = groupMock(gAId, "Group A", 1);
 		when(phase.getGroups()).thenReturn(List.of(groupB, groupA));
-		when(standingsService.calculateStandings(eq(phaseId), any(UUID.class))).thenReturn(List.of());
+		when(standingsService.officialStandings(eq(phaseId), any(UUID.class))).thenReturn(List.of());
 
 		List<byte[]> pngs = service.generateStandingsBytes(season, phase);
 
 		assertThat(pngs).hasSize(2);
 		org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(standingsService);
-		inOrder.verify(standingsService).calculateStandings(phaseId, gAId);
-		inOrder.verify(standingsService).calculateStandings(phaseId, gBId);
+		inOrder.verify(standingsService).officialStandings(phaseId, gAId);
+		inOrder.verify(standingsService).officialStandings(phaseId, gBId);
 	}
 
 	@Test
@@ -134,12 +134,12 @@ class StandingsGraphicServiceContractTest {
 		UUID phaseId = UUID.randomUUID();
 		Season season = seasonMock(UUID.randomUUID());
 		SeasonPhase phase = phaseMock(phaseId, PhaseType.PLACEMENT, PhaseLayout.LEAGUE);
-		when(standingsService.calculateStandings(phaseId, null)).thenReturn(List.of());
+		when(standingsService.officialStandings(phaseId, null)).thenReturn(List.of());
 
 		List<byte[]> pngs = service.generateStandingsBytes(season, phase);
 
 		assertThat(pngs).hasSize(1);
-		verify(standingsService).calculateStandings(eq(phaseId), isNull());
+		verify(standingsService).officialStandings(eq(phaseId), isNull());
 	}
 
 	@Test
@@ -151,7 +151,7 @@ class StandingsGraphicServiceContractTest {
 		List<StandingsService.TeamStanding> combined = java.util.stream.IntStream.rangeClosed(1, 8)
 				.mapToObj(i -> new StandingsService.TeamStanding(new Team("Test Team " + i, "T-" + i)))
 				.toList();
-		when(standingsService.calculateStandings(phaseId, null)).thenReturn(combined);
+		when(standingsService.officialStandings(phaseId, null)).thenReturn(combined);
 		org.mockito.ArgumentCaptor<Context> context = org.mockito.ArgumentCaptor.forClass(Context.class);
 
 		// when
@@ -167,7 +167,7 @@ class StandingsGraphicServiceContractTest {
 				.as("one table of every team of the phase, in the combined order")
 				.containsExactly("T-1", "T-2", "T-3", "T-4", "T-5", "T-6", "T-7", "T-8");
 		assertThat(rows).extracting(StandingsGraphicService.StandingsRow::position).containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
-		verify(standingsService).calculateStandings(eq(phaseId), isNull());
+		verify(standingsService).officialStandings(eq(phaseId), isNull());
 		verifyNoMoreInteractions(standingsService);
 	}
 }

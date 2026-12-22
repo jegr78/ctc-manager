@@ -93,7 +93,8 @@ public class SwissPairingService {
 	}
 
 	/**
-	 * Returns the set of team IDs that have already received a bye in this phase/group.
+	 * Returns the set of team IDs that have already received a bye in this phase/group; a replaced team's
+	 * bye counts for its successor.
 	 *
 	 * <p>Per-group isolation — only byes from races in this group's matchdays are considered.
 	 */
@@ -101,12 +102,13 @@ public class SwissPairingService {
 		var phase = seasonPhaseService.findById(phaseId);
 		validateLayoutAndGroupId(phase, groupId);
 		var matchdays = getMatchdaysForPhaseGroup(phaseId, groupId);
+		var successionMap = phase.getSeason().buildSuccessionMap();
 		Set<UUID> byeTeams = new HashSet<>();
 		for (var md : matchdays) {
 			List<Race> races = raceRepository.findByMatchdayId(md.getId());
 			races.stream()
 					.filter(Race::isBye)
-					.map(r -> r.getHomeTeam().getId())
+					.map(r -> successionMap.getOrDefault(r.getHomeTeam().getId(), r.getHomeTeam().getId()))
 					.forEach(byeTeams::add);
 		}
 		return byeTeams;
@@ -202,16 +204,11 @@ public class SwissPairingService {
 
 	private List<Race> generateSubsequentRoundPairings(Matchday matchday, List<Team> teams,
 	                                                    UUID phaseId, UUID groupId, Season season) {
-		var standings = standingsService.calculateStandings(phaseId, groupId);
-		Map<UUID, Integer> pointsMap = standings.stream()
-				.collect(Collectors.toMap(s -> s.getTeam().getId(), StandingsService.TeamStanding::getPoints));
-
-		// Sort teams by points (descending), then by original order for ties
-		teams.sort((a, b) -> {
-			int pa = pointsMap.getOrDefault(a.getId(), 0);
-			int pb = pointsMap.getOrDefault(b.getId(), 0);
-			return Integer.compare(pb, pa);
-		});
+		var ranking = standingsService.officialStandings(phaseId, groupId).stream()
+				.map(standing -> standing.getTeam().getId()).toList();
+		// The standings leave out teams without a played match, so those rank last.
+		teams.sort(Comparator.comparingInt(team -> ranking.contains(team.getId())
+				? ranking.indexOf(team.getId()) : ranking.size()));
 
 		Map<UUID, UUID> successionMap = season.buildSuccessionMap();
 
