@@ -67,7 +67,7 @@ class TeamRestorerTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void givenTeamsWithAndWithoutParents_whenRestoreCalled_thenTwoBatchUpdatesIssuedInOrder() throws Exception {
+    void givenTeamsWithAndWithoutParents_whenRestoringRowsAndSelfReferences_thenTwoBatchUpdatesIssuedInOrder() throws Exception {
         // given — 3 teams: 2 root-level (parentTeam null) + 1 sub-team (parentTeam set)
         JsonNode rootA = MAPPER.readTree("""
                 {
@@ -112,6 +112,7 @@ class TeamRestorerTest {
 
         // when
         restorer.restore(rows, jdbcTemplate);
+        restorer.restoreSelfReferences(rows, jdbcTemplate);
 
         // then — exactly 2 batchUpdate calls, captured via Mockito captors. InOrder
         // separately verifies Pass-1 (INSERT) precedes Pass-2 (UPDATE).

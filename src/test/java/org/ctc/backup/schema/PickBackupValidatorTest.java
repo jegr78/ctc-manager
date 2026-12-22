@@ -199,6 +199,19 @@ class PickBackupValidatorTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pick");
     }
 
+    @Test
+    void givenManyPublicationAttempts_whenReading_thenStayWithinTheRowBudget() throws Exception {
+        // given
+        var attempt = publicationFixture().get("pick_publication_attempts").getFirst();
+        var validator = new PickBackupValidator(BackupSchema.SCHEMA_VERSION);
+        // when / then
+        assertThatCode(() -> {
+            for (int i = 0; i < 5_000; i++) {
+                validator.accept("pick_publication_attempts", attempt.deepCopy().put("id", new UUID(0, i).toString()));
+            }
+        }).as("an attempt counts as one row, whatever it captured").doesNotThrowAnyException();
+    }
+
     private Map<String, List<ObjectNode>> publicationFixture() throws Exception {
         var rows = fixture();
         var payload = PickPayloadReader.read(LobbyRulesArchive.normalize(7, "matchday_pick_revisions", rows.get("matchday_pick_revisions").getFirst()).get("payload"));

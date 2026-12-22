@@ -763,7 +763,8 @@ before restoring.
 
 Open Discord Config → Private team picks to inspect Gateway health and save an exact binding for
 a season, team and private guild text channel. Saving the same season/team again replaces its
-channel. The bot must currently be able to view it. A shared match channel cannot be bound.
+channel. The bot must currently be able to view it. A shared match channel cannot be bound,
+and a bound private channel cannot be linked to a match.
 Saving reads current Discord permissions and stores the association. It creates no channel or message.
 
 Every member with current access to the bound private channel follows that team's workflow.

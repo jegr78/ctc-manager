@@ -100,7 +100,7 @@ v1.10 introduces a full database backup/restore feature accessible via `/admin/b
 3. Check the **I understand** confirmation and click **Execute Import**. The database is replaced atomically.
 
 > **Schema-Version lock:** The import rejects a backup whose schema version is outside versions 1 through 19 before it
-> writes anything. Schema 4 also validates pool references and limits preflight to 100,000 retained reference rows.
+> writes anything. Schema 4 also validates pool references. Each preflight check retains at most 100,000 rows.
 
 ### Recovery
 

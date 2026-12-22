@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.TeamPickChannelBinding;
@@ -46,7 +47,8 @@ public class PrivatePicksAdminService {
                 seasonChoices, teamChoices, rows);
     }
 
-    @Transactional
+    /** READ_COMMITTED, because the checks after the lock must see a match link committed while this binding waited. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public UUID save(PrivatePickBindingForm form) {
         if (form == null || form.getSeasonId() == null || form.getTeamId() == null || !snowflake(form.getChannelId())) {
             throw new BusinessRuleException("Select a season and team and enter a valid Discord channel ID.");
@@ -54,6 +56,7 @@ public class PrivatePicksAdminService {
         var season = seasons.findByIdForUpdate(form.getSeasonId()).orElseThrow(() -> new BusinessRuleException("The season no longer exists."));
         var team = teams.findById(form.getTeamId()).orElseThrow(() -> new BusinessRuleException("The team no longer exists."));
         var config = configured();
+        configs.findByIdForUpdate(config.getId());
         if (matches.existsByDiscordChannelId(form.getChannelId())) throw new BusinessRuleException("Shared match channels cannot receive private team picks.");
         var conflict = bindings.findBySeasonIdAndGuildIdAndChannelId(season.getId(), config.getGuildId(), form.getChannelId()).orElse(null);
         if (conflict != null && !team.getId().equals(conflict.getTeam().getId())) {

@@ -135,6 +135,7 @@ class TeamRestorerIT {
 
         // when
         restorer.restore(List.of(t1, t2, t3), jdbcTemplate);
+        restorer.restoreSelfReferences(List.of(t2, t3), jdbcTemplate);
 
         // Force the Hibernate L1 cache to re-load — the restorer used raw JDBC.
         // teamRepository.findById() may otherwise return stale managed entities.

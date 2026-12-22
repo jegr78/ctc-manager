@@ -38,7 +38,8 @@ class DiscordChannelServiceLockTest {
     private final DiscordChannelService service = new DiscordChannelService(restClient,
 			configs, mock(DiscordBotIdentityCache.class),
 			mock(MatchRepository.class), mock(ApplicationEventPublisher.class), entityManager, seasons,
-            mock(org.ctc.domain.service.IncidentLifecycleGuard.class), java.time.Clock.systemUTC());
+            mock(org.ctc.domain.service.IncidentLifecycleGuard.class),
+            mock(org.ctc.domain.repository.TeamPickChannelBindingRepository.class), java.time.Clock.systemUTC());
 	private final Match match = new Match();
 
 	@BeforeEach

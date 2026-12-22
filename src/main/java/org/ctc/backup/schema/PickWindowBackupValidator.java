@@ -42,8 +42,7 @@ public final class PickWindowBackupValidator {
             case "races" -> races.add(new Race(reference(row, "matchday"), reference(row, "match"), reference(row, "playoffMatchup")));
             default -> throw new IllegalStateException("Unexpected pick window table");
         }
-        retained += 4;
-        if (retained > 100_000) throw new IllegalArgumentException("Pick window validation exceeds the 100000-reference budget");
+        if (++retained > 100_000) throw new IllegalArgumentException("Pick window validation exceeds the 100000-row budget");
     }
 
     public void validate() {

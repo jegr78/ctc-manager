@@ -859,7 +859,8 @@ public class BackupImportService {
      * Restores a single entity's {@code data/<slug>.json} ZIP entry by streaming the JSON
      * array with a Jackson {@link JsonParser}, accumulating batches of
      * {@link #RESTORE_BATCH_SIZE} rows, and delegating to
-     * {@link EntityRestorer#restore(List, JdbcTemplate)} per batch.
+     * {@link EntityRestorer#restore(List, JdbcTemplate)} per batch. Rows that reference another row
+     * of the same table are completed after the last batch.
      *
      * <p>Takes an open {@link ZipFile} so the caller can resolve the entry by name via
      * the random-access {@link ZipFile#getEntry(String)} lookup, then stream the JSON
@@ -876,9 +877,13 @@ public class BackupImportService {
             return 0;
         }
         List<JsonNode> batch = new ArrayList<>(RESTORE_BATCH_SIZE);
+        List<JsonNode> referencing = new ArrayList<>();
+        String selfReference = restorer.selfReferenceField();
         long[] rowIndex = {0L};
         long totalRows = readRows(zf, entry, inflatedBytes, row -> {
-            batch.add(normalizeRestorableRow(schemaVersion, ref.tableName(), row));
+            JsonNode normalized = normalizeRestorableRow(schemaVersion, ref.tableName(), row);
+            batch.add(normalized);
+            if (selfReference != null && normalized.hasNonNull(selfReference)) referencing.add(normalized);
             rowIndex[0]++;
             if (rowIndex[0] % FAIL_INJECT_INTERVAL == 0) {
                 failureInjector.maybeFailAt(ref.tableName(), (int) rowIndex[0]);
@@ -890,6 +895,9 @@ public class BackupImportService {
         });
         if (!batch.isEmpty()) {
             restorer.restore(batch, jdbcTemplate);
+        }
+        if (!referencing.isEmpty()) {
+            restorer.restoreSelfReferences(referencing, jdbcTemplate);
         }
         return totalRows;
     }

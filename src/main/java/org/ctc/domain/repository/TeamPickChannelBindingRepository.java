@@ -18,6 +18,8 @@ public interface TeamPickChannelBindingRepository extends JpaRepository<TeamPick
     @EntityGraph(attributePaths = {"season", "team"})
     List<TeamPickChannelBinding> findAllByOrderByGuildIdAscChannelIdAsc();
 
+    boolean existsByChannelId(String channelId);
+
     Optional<TeamPickChannelBinding> findBySeasonIdAndTeamIdAndGuildId(UUID seasonId, UUID teamId, String guildId);
     Optional<TeamPickChannelBinding> findBySeasonIdAndGuildIdAndChannelId(UUID seasonId, String guildId, String channelId);
 
