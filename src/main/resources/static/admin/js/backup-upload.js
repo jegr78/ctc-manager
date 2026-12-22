@@ -26,9 +26,10 @@
             return response.text().then(function (text) {
                 if (response.ok) {
                     window.location.assign('/admin/backup/import-preview/' + encodeURIComponent(text));
+                } else if (response.status === 422) {
+                    window.location.assign('/admin/backup');
                 } else {
-                    report(response.status === 422 || response.status === 500 ? text
-                        : 'The upload failed with status ' + response.status + '.', true);
+                    report('The upload failed with status ' + response.status + '.', true);
                 }
             });
         }).catch(function () {

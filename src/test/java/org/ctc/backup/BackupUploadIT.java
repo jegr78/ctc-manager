@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -74,7 +75,8 @@ class BackupUploadIT {
 
 		// when
 		mvc.perform(post("/admin/backup/import-upload").param("name", "large.zip").contentType("application/zip").content(body))
-				.andExpect(status().isUnprocessableContent());
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(flash().attribute("errorMessage", org.hamcrest.Matchers.containsString("safety checks")));
 
 		// then
 		assertThat(staged()).as("staged files").isEqualTo(before);
@@ -89,7 +91,7 @@ class BackupUploadIT {
 
 		// when
 		mvc.perform(post("/admin/backup/import-upload").param("name", "next.zip").contentType("application/zip")
-				.content(Arrays.copyOf(new byte[] {'P', 'K', 3, 4}, 100))).andExpect(status().isOk());
+				.content(Arrays.copyOf(new byte[] {'P', 'K', 3, 4}, 100))).andExpect(status().isUnprocessableContent());
 
 		// then
 		assertThat(old).as("abandoned archive").doesNotExist();
@@ -97,15 +99,24 @@ class BackupUploadIT {
 	}
 
 	@Test
-	void givenBrokenArchive_whenPreviewing_thenItIsDroppedAndTheBackupPageOpens() throws Exception {
+	void givenBrokenArchive_whenUploaded_thenItIsRejectedAndNothingStays() throws Exception {
 		// given
-		var id = mvc.perform(post("/admin/backup/import-upload").param("name", "broken.zip")
-						.contentType("application/zip").content(Arrays.copyOf(new byte[] {'P', 'K', 3, 4}, 100)))
-				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		var before = staged();
 
+		// when
+		mvc.perform(post("/admin/backup/import-upload").param("name", "broken.zip")
+						.contentType("application/zip").content(Arrays.copyOf(new byte[] {'P', 'K', 3, 4}, 100)))
+				.andExpect(status().isUnprocessableContent());
+
+		// then
+		assertThat(staged()).as("staged files").isEqualTo(before);
+	}
+
+	@Test
+	void givenUnknownArchive_whenPreviewing_thenTheBackupPageShowsTheReason() throws Exception {
 		// when / then
-		mvc.perform(get("/admin/backup/import-preview/{id}", UUID.fromString(id))).andExpect(redirectedUrl("/admin/backup"));
-		assertThat(staged()).as("staged files").noneMatch(file -> file.contains(id));
+		mvc.perform(get("/admin/backup/import-preview/{id}", UUID.randomUUID()))
+				.andExpect(redirectedUrl("/admin/backup")).andExpect(flash().attributeExists("errorMessage"));
 	}
 
 	private static List<String> staged() throws IOException {

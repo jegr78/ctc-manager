@@ -395,12 +395,12 @@ public class BackupImportService {
     // =========================================================================
 
     /**
-     * Stores an uploaded archive for {@link #reparse} and holds no database connection while it arrives.
+     * Stores and checks an uploaded archive, and holds no database transaction while it arrives.
      *
      * @param body     the ZIP bytes
      * @param filename the name shown in the preview
      * @return the staging id
-     * @throws BackupArchiveException when the body is no ZIP or larger than {@code app.backup.max-archive-size} allows
+     * @throws BackupArchiveException when the body is too large or no backup this version can import; nothing stays on disk then
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public UUID receive(InputStream body, String filename) throws IOException {
@@ -427,6 +427,7 @@ public class BackupImportService {
                 }
             }
             Files.writeString(stagingDir.resolve("upload-" + stagingId + ".zip.meta"), filename);
+            reparse(stagingId);
             keep = true;
             log.info("Backup upload received: stagingId={}, filename={}", stagingId, sanitize(filename));
             return stagingId;

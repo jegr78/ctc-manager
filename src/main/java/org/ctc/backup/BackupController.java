@@ -86,10 +86,8 @@ public class BackupController {
 			backupArchiveService.requireImportableUploads();
 		} catch (BackupArchiveException ex) {
 			log.error("Backup export refused: {}", ex.getMessage());
-			// Spring keeps flash attributes only for redirect views, not for a ResponseEntity.
-			RequestContextUtils.getOutputFlashMap(request).put("errorMessage",
-					"Backup not created, because it could not be imported again: " + ex.getMessage() + ".");
-			RequestContextUtils.saveOutputFlashMap("/admin/backup", request, response);
+			flashOnBackupPage("Backup not created, because it could not be imported again: " + ex.getMessage() + ".",
+					request, response);
 			return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/admin/backup")).build();
 		}
 		Instant now = Instant.now();
@@ -159,29 +157,35 @@ public class BackupController {
 	 * other uploads and is read only after authentication.
 	 */
 	@PostMapping(value = "/import-upload", consumes = "application/zip")
-	public ResponseEntity<String> importUpload(@RequestParam("name") String name, HttpServletRequest request) {
+	public ResponseEntity<String> importUpload(@RequestParam("name") String name,
+			HttpServletRequest request, HttpServletResponse response) {
 		stagingCleanup.removeAbandoned();
 		try {
 			return ResponseEntity.ok(backupImportService.receive(request.getInputStream(), name).toString());
 		} catch (BackupArchiveException ex) {
-			return ResponseEntity.unprocessableContent().body(mapReason(ex));
+			flashOnBackupPage(mapReason(ex), request, response);
 		} catch (IOException ex) {
 			log.error("IO error on import-upload", ex);
-			return ResponseEntity.internalServerError().body("The archive could not be stored on the server.");
+			flashOnBackupPage("The archive could not be stored or read on the server.", request, response);
 		}
+		return ResponseEntity.unprocessableContent().build();
 	}
 
-	/** Shows the preview of an uploaded archive and drops an archive that fails the checks. */
+	/** Spring keeps flash attributes only for redirect views, not for a ResponseEntity. */
+	private static void flashOnBackupPage(String message, HttpServletRequest request, HttpServletResponse response) {
+		RequestContextUtils.getOutputFlashMap(request).put("errorMessage", message);
+		RequestContextUtils.saveOutputFlashMap("/admin/backup", request, response);
+	}
+
+	/** Shows the preview of an uploaded archive. */
 	@GetMapping("/import-preview/{stagingId}")
 	public String importPreview(@PathVariable UUID stagingId, Model model, RedirectAttributes ra) {
 		try {
 			model.addAttribute("preview", backupImportService.reparse(stagingId));
 			return "admin/backup-preview";
 		} catch (BackupArchiveException ex) {
-			backupImportService.deleteStagingFile(stagingId);
 			ra.addFlashAttribute("errorMessage", mapReason(ex));
 		} catch (IOException ex) {
-			backupImportService.deleteStagingFile(stagingId);
 			log.error("IO error on import-preview: stagingId={}", stagingId, ex);
 			ra.addFlashAttribute("errorMessage",
 					"Backup archive failed safety checks (size or path) and was rejected.");
