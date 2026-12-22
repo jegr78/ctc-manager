@@ -40,6 +40,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** A season scored without lineups, where one driver then moves to the opponent. */
@@ -73,6 +74,7 @@ class DriverTransferPagesIT {
 	private Season season;
 	private Team home;
 	private Team away;
+	private Team third;
 	private Driver moved;
 	private Driver teammate;
 	private Driver laterTeammate;
@@ -85,6 +87,8 @@ class DriverTransferPagesIT {
 		season = testHelper.createSeason("Test_TransferPages_" + id);
 		home = testHelper.createTeam("Test Transfer Pages Home " + id, "Test_TPH_" + id);
 		away = testHelper.createTeam("Test Transfer Pages Away " + id, "Test_TPA_" + id);
+		third = testHelper.createTeam("Test Transfer Pages Third " + id, "Test_TPT_" + id);
+		season.addTeam(third);
 		season.addTeam(home);
 		season.addTeam(away);
 		season = seasonRepository.save(season);
@@ -128,6 +132,75 @@ class DriverTransferPagesIT {
 	}
 
 	@Test
+	void givenAnUncheckedScorer_whenTheEditorIsReopened_thenHeCanBeSelectedForHisOldTeamAgain() throws Exception {
+		// given
+		var before = totals(firstRace);
+		driverService.assignToSeason(moved.getId(), season.getId(), third.getId());
+		reload();
+		var reduced = checked(editor());
+		reduced.remove("driver_" + moved.getId());
+		save(reduced);
+
+		// when
+		var form = editor();
+		var offered = form.select("input[name=driver_" + moved.getId() + "]");
+		var restored = checked(form);
+		restored.put("driver_" + moved.getId(), home.getId().toString());
+		save(restored);
+
+		// then
+		assertThat(offered.eachAttr("value")).as("a scorer without a lineup row can be selected for both teams")
+				.containsExactly(home.getId().toString(), away.getId().toString());
+		assertThat(offered.hasAttr("checked")).as("nobody is preselected").isFalse();
+		assertThat(totals(firstRace)).as("race totals after the repair").isEqualTo(before);
+	}
+
+	@Test
+	void givenAScorerSelectedForBothTeams_whenTheLineupIsSaved_thenRejectedAndNothingChanges() throws Exception {
+		// given
+		var before = totals(firstRace);
+
+		// when
+		mockMvc.perform(post("/admin/races/" + firstRace + "/lineup")
+						.param("driver_" + moved.getId(), home.getId().toString(), away.getId().toString()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", "Select each driver for one team only"));
+
+		// then
+		reload();
+		assertThat(raceLineupRepository.findByRaceId(firstRace)).as("lineup rows").isEmpty();
+		assertThat(totals(firstRace)).as("race totals").isEqualTo(before);
+	}
+
+	@Test
+	void givenARowOfATeamOutsideTheRace_whenTheEditorIsSaved_thenItIsNamedAndKeptUntilATeamIsChosen() throws Exception {
+		// given
+		raceLineupRepository.saveAndFlush(new RaceLineup(raceRepository.findById(firstRace).orElseThrow(),
+				testHelper.createDriver("Test_TP_" + id + "_X", "Test Transfer Pages X"), third));
+		var stored = raceLineupRepository.findByRaceId(firstRace).getFirst().getDriver();
+		testHelper.createSeasonDriver(seasonRepository.findById(season.getId()).orElseThrow(), stored, home);
+		reload();
+
+		// when
+		var form = editor();
+		save(checked(form));
+
+		// then
+		assertThat(form.select("[data-testid=lineup-foreign-rows] li").eachText()).as("stored teams outside this race")
+				.containsExactly(stored.getPsnId() + " is stored for " + third.getShortName());
+		assertThat(form.select("input[name=driver_" + stored.getId() + "][checked]")).as("no other team is shown as his").isEmpty();
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(firstRace, stored.getId())).get()
+				.satisfies(row -> assertThat(row.getTeam().getId()).as("the stored team stays").isEqualTo(third.getId()));
+
+		// when
+		save(Map.of("driver_" + stored.getId(), home.getId().toString()));
+
+		// then
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(firstRace, stored.getId())).get()
+				.satisfies(row -> assertThat(row.getTeam().getId()).as("the chosen team replaces it").isEqualTo(home.getId()));
+	}
+
+	@Test
 	void givenATransferredDriver_whenHisOldTeamIsShown_thenItsOtherDriversStayOnBothPages() throws Exception {
 		// given
 		var before = List.of(totals(firstRace), totals(secondRace));
@@ -148,6 +221,29 @@ class DriverTransferPagesIT {
 				.extracting(row -> row.getDriver().getPsnId() + " " + row.getTeam().getShortName())
 				.containsExactlyInAnyOrder(moved.getPsnId() + " " + home.getShortName(),
 						teammate.getPsnId() + " " + home.getShortName(), rival.getPsnId() + " " + away.getShortName());
+	}
+
+	private org.jsoup.nodes.Document editor() throws Exception {
+		return Jsoup.parse(mockMvc.perform(get("/admin/races/" + firstRace + "/lineup")).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString());
+	}
+
+	private static Map<String, String> checked(org.jsoup.nodes.Document form) {
+		var values = new java.util.HashMap<String, String>();
+		form.select("input[name^=driver_][checked]").forEach(box -> values.put(box.attr("name"), box.attr("value")));
+		return values;
+	}
+
+	private void save(Map<String, String> selection) throws Exception {
+		var submission = post("/admin/races/" + firstRace + "/lineup");
+		selection.forEach(submission::param);
+		mockMvc.perform(submission).andExpect(status().is3xxRedirection());
+		reload();
+	}
+
+	private void reload() {
+		entityManager.flush();
+		entityManager.clear();
 	}
 
 	private List<String> publicDrivers() throws Exception {

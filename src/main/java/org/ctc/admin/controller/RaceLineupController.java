@@ -4,7 +4,6 @@ import static org.springframework.util.StringUtils.hasText;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +11,7 @@ import org.ctc.domain.service.DriverService;
 import org.ctc.domain.service.RaceLineupService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -38,6 +38,7 @@ public class RaceLineupController {
 		model.addAttribute("pageTitle", "Race Lineup");
 		model.addAttribute("race", data.race());
 		model.addAttribute("teamEntries", teamEntries);
+		model.addAttribute("foreignRows", data.foreignRows());
 		model.addAttribute("driverAssignments", raceLineupService.getDriverAssignments(raceId));
 		model.addAttribute("guestLineups", raceLineupService.getGuestLineups(raceId));
 		model.addAttribute("allDrivers", driverService.findAll());
@@ -46,7 +47,7 @@ public class RaceLineupController {
 
 	@PostMapping("/{raceId}/lineup")
 	public String saveLineup(@PathVariable UUID raceId,
-	                         @RequestParam Map<String, String> params,
+	                         @RequestParam MultiValueMap<String, String> params,
 	                         RedirectAttributes redirectAttributes) {
 		var rosterAssignments = new HashMap<UUID, UUID>();
 		var guestAssignments = new HashMap<UUID, UUID>();
@@ -59,7 +60,12 @@ public class RaceLineupController {
 			if (!isRoster && !isGuest) {
 				continue;
 			}
-			if (!hasText(entry.getValue())) {
+			var teams = entry.getValue().stream().filter(value -> hasText(value)).distinct().toList();
+			if (teams.size() > 1) {
+				redirectAttributes.addFlashAttribute("errorMessage", "Select each driver for one team only");
+				return "redirect:/admin/races/" + raceId + "/lineup";
+			}
+			if (teams.isEmpty()) {
 				if (isGuest) {
 					skippedGuests++;
 				}
@@ -68,7 +74,7 @@ public class RaceLineupController {
 			try {
 				var prefix = isRoster ? "driver_" : "guest_";
 				UUID driverId = UUID.fromString(key.substring(prefix.length()));
-				UUID teamId = UUID.fromString(entry.getValue());
+				UUID teamId = UUID.fromString(teams.getFirst());
 				(isRoster ? rosterAssignments : guestAssignments).put(driverId, teamId);
 			} catch (IllegalArgumentException ex) {
 				malformed++;

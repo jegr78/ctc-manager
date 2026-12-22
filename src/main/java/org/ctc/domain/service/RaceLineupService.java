@@ -43,6 +43,7 @@ public class RaceLineupService {
 				.toList();
 
 		var fielded = raceLineupRepository.findByRaceId(raceId).stream().filter(row -> !row.isGuest()).toList();
+		var foreignRows = fielded.stream().filter(row -> !racesFor(race, row.getTeam())).toList();
 		var teamEntries = new ArrayList<LineupTeamEntry>();
 
 		for (var team : raceTeams) {
@@ -59,28 +60,38 @@ public class RaceLineupService {
 				var drivers = subTeams.stream()
 						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream())
 						.toList();
-				teamEntries.add(new LineupTeamEntry(parent, offered(parent, drivers, fielded, raceTeams), subTeams, true));
+				teamEntries.add(new LineupTeamEntry(parent, offered(race, parent, drivers, fielded), subTeams, true));
 			} else {
 				var drivers = seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), team.getId());
-				teamEntries.add(new LineupTeamEntry(team, offered(team, drivers, fielded, raceTeams), List.of(), false));
+				teamEntries.add(new LineupTeamEntry(team, offered(race, team, drivers, fielded), List.of(), false));
 			}
 		}
 
 		LineupTeamEntry homeEntry = teamEntries.isEmpty() ? null : teamEntries.get(0);
 		LineupTeamEntry awayEntry = teamEntries.size() > 1 ? teamEntries.get(1) : null;
 
-		return new LineupData(race, homeEntry, awayEntry);
+		return new LineupData(race, homeEntry, awayEntry, foreignRows);
 	}
 
-	/** The team's registered drivers and the ones it fielded in this race, without those the opponent fielded. */
-	private static List<Driver> offered(Team team, List<SeasonDriver> registered, List<RaceLineup> fielded, List<Team> raceTeams) {
+	/** Whether the team's organisation plays this race; a race without teams accepts any. */
+	private static boolean racesFor(Race race, Team team) {
+		var raceTeams = Stream.of(race.getHomeTeam(), race.getAwayTeam()).filter(Objects::nonNull).toList();
+		return raceTeams.isEmpty() || raceTeams.stream()
+				.anyMatch(raceTeam -> raceTeam.getParentOrSelf().getId().equals(team.getParentOrSelf().getId()));
+	}
+
+	/**
+	 * The team's registered drivers and the ones it fielded in this race, without those the opponent fielded. Both
+	 * teams offer a driver with a result but no lineup, because his registration may name another team by now.
+	 */
+	private static List<Driver> offered(Race race, Team team, List<SeasonDriver> registered, List<RaceLineup> fielded) {
 		var drivers = new LinkedHashMap<UUID, Driver>();
 		registered.forEach(row -> drivers.put(row.getDriver().getId(), row.getDriver()));
+		race.getResults().forEach(result -> drivers.putIfAbsent(result.getDriver().getId(), result.getDriver()));
 		for (var row : fielded) {
-			var organisation = row.getTeam().getParentOrSelf();
-			if (organisation.getId().equals(team.getParentOrSelf().getId())) {
+			if (row.getTeam().getParentOrSelf().getId().equals(team.getParentOrSelf().getId())) {
 				drivers.putIfAbsent(row.getDriver().getId(), row.getDriver());
-			} else if (raceTeams.stream().anyMatch(raceTeam -> raceTeam.getParentOrSelf().getId().equals(organisation.getId()))) {
+			} else if (racesFor(race, row.getTeam())) {
 				drivers.remove(row.getDriver().getId());
 			}
 		}
@@ -91,7 +102,7 @@ public class RaceLineupService {
 		var existingLineups = raceLineupRepository.findByRaceId(raceId);
 		var assignments = new HashMap<UUID, UUID>();
 		for (var lineup : existingLineups) {
-			if (!lineup.isGuest()) {
+			if (!lineup.isGuest() && racesFor(lineup.getRace(), lineup.getTeam())) {
 				assignments.put(lineup.getDriver().getId(), lineup.getTeam().getId());
 			}
 		}
@@ -109,6 +120,7 @@ public class RaceLineupService {
 		return saveLineup(raceId, rosterAssignments, Map.of());
 	}
 
+	/** Replaces the race's lineup; a row of a team outside the race stays until its driver is submitted for another one. */
 	@Transactional
 	public int saveLineup(UUID raceId, Map<UUID, UUID> rosterAssignments, Map<UUID, UUID> guestAssignments) {
         scoreLocks.lockRace(raceId);
@@ -146,7 +158,8 @@ public class RaceLineupService {
         var retainedDrivers = race.getResults().stream().map(r -> r.getDriver().getId())
                 .filter(id -> !droppedGuestDriverIds.contains(id)).collect(Collectors.toSet());
         disqualificationGuard.requireRetainedDrivers(race, retainedDrivers);
-		raceLineupRepository.deleteAll(existing);
+		raceLineupRepository.deleteAll(existing.stream().filter(row -> row.isGuest() || racesFor(race, row.getTeam())
+				|| fielded.containsKey(row.getDriver().getId())).toList());
 		raceLineupRepository.flush();
 
 		int count = 0;
@@ -210,6 +223,7 @@ public class RaceLineupService {
 	public record LineupTeamEntry(Team team, List<Driver> drivers, List<Team> subTeams, boolean hasSubTeams) {
 	}
 
-	public record LineupData(Race race, LineupTeamEntry homeEntry, LineupTeamEntry awayEntry) {
+	public record LineupData(Race race, LineupTeamEntry homeEntry, LineupTeamEntry awayEntry,
+	                         List<RaceLineup> foreignRows) {
 	}
 }

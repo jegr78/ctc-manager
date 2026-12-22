@@ -10,6 +10,11 @@
 
     <p class="text-dim workflow-hint">Choose the drivers racing for each team. Guests can be selected from the existing driver directory.</p>
     <nav class="entity-section-nav" aria-label="Lineup teams"><a th:each="entry : ${teamEntries}" th:href="${'#lineup-' + entry.team.id}" th:text="${entry.team.shortName}"></a></nav>
+    <div th:if="${!foreignRows.isEmpty()}" class="card mb-md" data-testid="lineup-foreign-rows">
+        <h2>Stored for another team</h2>
+        <p class="text-dim">These entries name a team that does not race here. They stay until you select the driver for one of the teams below.</p>
+        <ul><li th:each="row : ${foreignRows}" th:text="${row.driver.psnId + ' is stored for ' + row.team.shortName}"></li></ul>
+    </div>
     <form class="entity-editor-form" th:action="@{/admin/races/{id}/lineup(id=${race.id})}" method="post">
 
         <datalist id="guestDriverList">
