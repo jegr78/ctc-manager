@@ -64,7 +64,7 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 		}
 
 		var rows = matchday.getMatches().stream()
-				.filter(m -> !m.isBye())
+				.filter(Match::hasTwoTeams)
 				.sorted(Comparator.comparing(
 						this::getEarliestDateTime,
 						Comparator.nullsLast(Comparator.naturalOrder())))

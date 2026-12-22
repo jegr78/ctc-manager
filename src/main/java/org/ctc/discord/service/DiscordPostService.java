@@ -95,6 +95,7 @@ public class DiscordPostService {
 
 	private static final String UPLOADS_PREFIX = "/uploads/";
 	private static final int MAX_CONTENT_LENGTH = 2000;
+	private static final String TEAMS_MISSING = "Assign both teams first";
 
 	private final DiscordWebhookClient webhookClient;
 	private final DiscordRestClient restClient;
@@ -278,6 +279,9 @@ public class DiscordPostService {
 	}
 
 	public MatchPreviewPreFlightResult canPostMatchPreview(Match match) {
+		if (!match.hasTwoTeams()) {
+			return new MatchPreviewPreFlightResult(false, TEAMS_MISSING);
+		}
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		if (!hasText(match.getDiscordTeaser())) {
 			return new MatchPreviewPreFlightResult(false, "Add a teaser text on Match-Edit first");
@@ -528,6 +532,9 @@ public class DiscordPostService {
 				.toList();
 		if (nonByeMatches.isEmpty()) {
 			return new MatchPreviewPreFlightResult(false, "Add at least one non-bye match to the matchday first");
+		}
+		if (!nonByeMatches.stream().allMatch(Match::hasTwoTeams)) {
+			return new MatchPreviewPreFlightResult(false, "Assign teams to all matches first");
 		}
 		boolean allMatchesHaveRaceTime = nonByeMatches.stream()
 				.allMatch(m -> firstRaceTime(m).isPresent());
@@ -1186,6 +1193,9 @@ public class DiscordPostService {
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postTeamCards(Match match) throws DiscordApiException {
+		if (!match.hasTwoTeams()) {
+			throw new BusinessRuleException("Cannot post Team Cards: " + TEAMS_MISSING);
+		}
 		SeasonTeam home = resolveSeasonTeam(match, match.getHomeTeam().getId());
 		SeasonTeam away = resolveSeasonTeam(match, match.getAwayTeam().getId());
 		ensureCardOnDisk(home);

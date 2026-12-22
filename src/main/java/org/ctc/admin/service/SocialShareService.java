@@ -49,7 +49,7 @@ public class SocialShareService {
 
     public SocialShareView matchdayAnnouncement(Matchday matchday) {
         var pairings = matchday.getMatches().stream()
-                .filter(match -> !match.isBye())
+                .filter(Match::hasTwoTeams)
                 .sorted(Comparator.comparing(SocialShareService::firstStart, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(SocialShareService::pairing)
                 .toList();
@@ -109,7 +109,7 @@ public class SocialShareService {
 
     private static Result result(Match match) {
         var outcome = match.outcome();
-        if (match.isBye() || outcome == null || match.getOfficialHomeScore() == null || match.getOfficialAwayScore() == null) {
+        if (!match.hasTwoTeams() || outcome == null || match.getOfficialHomeScore() == null || match.getOfficialAwayScore() == null) {
             return null;
         }
         var home = match.getHomeTeam();

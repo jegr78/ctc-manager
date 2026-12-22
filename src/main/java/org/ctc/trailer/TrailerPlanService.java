@@ -83,7 +83,7 @@ public class TrailerPlanService {
             case TrailerScope.MatchdayScope matchday -> {
                 var day = matchdays.findById(matchday.matchdayId())
                         .orElseThrow(() -> new EntityNotFoundException("Matchday", matchday.matchdayId()));
-                var played = day.getMatches().stream().filter(match -> !match.isBye() && match.getWalkoverTeam() == null).toList();
+                var played = day.getMatches().stream().filter(match -> match.hasTwoTeams() && match.getWalkoverTeam() == null).toList();
                 if (full) {
                     overview = matchdayOverview.prepareBaseContext(day);
                     Map<UUID, List<Race>> races = new LinkedHashMap<>();

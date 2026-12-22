@@ -122,6 +122,22 @@ class TrailerPlanServiceTest {
     }
 
     @Test
+    void givenMatchWithoutOpponent_whenChecklist_thenOnlyCompletePairingsAreChecked() {
+        // given
+        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        var open = match("LON", "NONE");
+        open.setAwayTeam(null);
+        race(open, spa, gtr, "S01");
+
+        // when
+        var checklist = service.checklist(new TrailerScope.MatchdayScope(matchday.getId()));
+
+        // then
+        assertThat(checklist.races()).as("the pairing without an opponent has no scene").hasSize(1);
+        assertThat(checklist.blockers()).as("and no checklist item").isEmpty();
+    }
+
+    @Test
     void givenOnlyByes_whenPlan_thenBlocker() {
         // given
         var bye = match("BYE", "NONE");

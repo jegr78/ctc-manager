@@ -89,6 +89,30 @@ class SocialShareServiceTest {
 	}
 
 	@Test
+	void givenPairingWithoutOpponent_whenAnnouncing_thenOnlyCompletePairingsAreListed() {
+		// given
+		when(seasons.counted()).thenReturn(List.of());
+		match("Test Alpha", "T-ALF", "Test Bravo", "T-BRV", null);
+		matchday.getMatches().add(withoutOpponent());
+
+		// when
+		var view = service.matchdayAnnouncement(matchday);
+
+		// then
+		assertThat(view.captions().shortText()).as("the pairing without an opponent is left out")
+				.startsWith("Matchday 4 pairings are set: T-ALF vs T-BRV\n");
+	}
+
+	@Test
+	void givenOnlyAPairingWithoutOpponent_whenAnnouncing_thenNothingToShare() {
+		// given
+		matchday.getMatches().add(withoutOpponent());
+
+		// when / then
+		assertThat(service.matchdayAnnouncement(matchday).available()).as("no complete pairing").isFalse();
+	}
+
+	@Test
 	void givenPlayedAndOpenPairings_whenSummarisingResults_thenOnlyPlayedOnesAreListed() {
 		// given
 		when(seasons.counted()).thenReturn(List.of(season));
@@ -223,6 +247,10 @@ class SocialShareServiceTest {
 		var team = new Team(name, shortName);
 		team.setId(UUID.randomUUID());
 		return team;
+	}
+
+	private Match withoutOpponent() {
+		return new Match(matchday, team("Test Lone", "T-LON"), null);
 	}
 
 	private Match bye() {
