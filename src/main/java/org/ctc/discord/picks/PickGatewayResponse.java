@@ -11,6 +11,8 @@ public interface PickGatewayResponse {
     interface Continuation {
         void replyPrivate(String message);
         default void replyPrivate(PickGatewayMessage message) { throw new UnsupportedOperationException("Interactive replies are unavailable"); }
+        /** Sends a private hint and leaves the dialog message with its controls as it is. */
+        default void notice(String message) { replyPrivate(message); }
         /** Posts a message visible to the whole channel, still without mentions; send a private reply first. */
         default void postVisible(PickGatewayMessage message) { throw new UnsupportedOperationException("Visible posts are unavailable"); }
     }

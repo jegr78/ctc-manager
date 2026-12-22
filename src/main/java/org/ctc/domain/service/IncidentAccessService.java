@@ -5,6 +5,7 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.incidents.*;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
@@ -53,7 +54,7 @@ public class IncidentAccessService {
                 party = new IncidentParty(IncidentPartyType.TEAM, team.getId(), team.getName(), ours ? home : away);
             }
             return new AuthorizedIncidentActor(context.getId(), guild, channel, user, party);
-        } catch (IncidentAccessDeniedException denied) { throw denied; }
+        } catch (IncidentAccessDeniedException | RetryLaterException denied) { throw denied; }
         catch (RuntimeException denied) { throw unavailable(); }
     }
 

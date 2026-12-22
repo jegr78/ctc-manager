@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.LongSupplier;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.model.PickPayload;
 import org.ctc.domain.model.LobbyRulesProfile;
 import org.ctc.domain.picks.HomeRaceTarget;
@@ -32,9 +33,9 @@ public final class PickDraftSessionStore {
     synchronized Session create(PickGatewayInteraction event) {
         sessions.values().removeIf(session -> !live(session) || java.util.Objects.equals(session.user, event.userId())
                 && java.util.Objects.equals(session.guild, event.guildId()) && java.util.Objects.equals(session.channel, event.channelId()));
-        if (sessions.values().stream().filter(session -> java.util.Objects.equals(session.user, event.userId())).count() >= PER_USER)
-            throw new BusinessRuleException("Finish one of your open dialogs in another channel first.");
-        if (sessions.size() >= capacity) throw new BusinessRuleException("Picks are busy. Try again shortly.");
+        if (openDialogs(event.userId()) >= PER_USER || sessions.size() >= capacity) sessions.values().removeIf(session -> session.submitted);
+        if (openDialogs(event.userId()) >= PER_USER) throw new RetryLaterException("Finish one of your open dialogs in another channel first.");
+        if (sessions.size() >= capacity) throw new RetryLaterException("Picks are busy. Try again shortly.");
         var session = new Session(event.guildId(), event.channelId(), event.userId(), epoch.getAsLong(), clock.instant().plusSeconds(1800));
         sessions.put(session.id, session);
         return session;
@@ -48,7 +49,7 @@ public final class PickDraftSessionStore {
             synchronized (this) { session = sessions.get(UUID.fromString(parts[1])); }
         } catch (IllegalArgumentException invalid) { throw expired(); }
         if (session == null) throw expired();
-        if (!session.lock.tryLock()) throw new BusinessRuleException("This dialog is busy. Check its current submission shortly.");
+        if (!session.lock.tryLock()) throw new RetryLaterException("This dialog is busy. Check its current submission shortly.");
         try {
             var action = session.actions.get(parts[2]);
             if (!live(session) || !Objects.equals(session.guild, event.guildId()) || !Objects.equals(session.channel, event.channelId())
@@ -57,6 +58,7 @@ public final class PickDraftSessionStore {
         } finally { session.lock.unlock(); }
     }
 
+    private long openDialogs(String user) { return sessions.values().stream().filter(session -> Objects.equals(session.user, user)).count(); }
     private boolean live(Session session) { return session.generation == epoch.getAsLong() && clock.instant().isBefore(session.expires); }
     private static BusinessRuleException expired() { return new BusinessRuleException("This dialog expired or was reset. Use /picks to start again."); }
 
@@ -71,6 +73,8 @@ public final class PickDraftSessionStore {
         final Instant expires;
         final Map<String, Action> actions = new HashMap<>();
         final Map<String, List<String>> fields = new HashMap<>();
+        /** A submitted dialog still answers a repeated confirmation but gives way to a new dialog. */
+        volatile boolean submitted;
         UUID raceId;
         long version;
         String label;
@@ -87,6 +91,11 @@ public final class PickDraftSessionStore {
             if (actions.size() >= 12) throw new IllegalStateException("Too many active dialog actions");
             String nonce = UUID.randomUUID().toString(); actions.put(nonce, action);
             return "ctc-picks:" + id + ":" + nonce;
+        }
+        /** Opening a modal keeps the message's controls, because Discord does not report a closed modal. */
+        String modalAction(String name) {
+            actions.values().removeIf(action -> action.kind() == PickGatewayInteraction.Kind.MODAL);
+            return action(name, PickGatewayInteraction.Kind.MODAL);
         }
         void clearActions() { actions.clear(); }
         @Override public String toString() { return "PickDraftSession[transient]"; }

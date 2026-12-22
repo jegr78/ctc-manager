@@ -32,6 +32,20 @@ class SimulationGatewayResponseTest {
     }
 
     @Test
+    void whenSendingANotice_thenTheDialogMessageStaysAndTheNextReplyReplacesIt() {
+        // given
+        var response = new SimulationGatewayResponse("i4", true, Duration.ofSeconds(3), sent::add);
+
+        // when
+        var continuation = response.deferPrivate().toCompletableFuture().join();
+        continuation.notice("busy");
+        continuation.replyPrivate("next");
+
+        // then
+        assertThat(sent).extracting(SimulationGatewayResponse.Followup::replaces).containsExactly(false, true);
+    }
+
+    @Test
     void whenOpeningModal_thenFirstReplyIsTheModal() {
         // given
         var response = new SimulationGatewayResponse("i2", false, Duration.ofSeconds(3), sent::add);

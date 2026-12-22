@@ -3,6 +3,7 @@ package org.ctc.discord.picks;
 import java.util.ArrayList;
 import java.util.List;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.picks.ChannelPickActor;
 import org.ctc.domain.picks.HomeRaceTarget;
 import org.ctc.domain.picks.PickTeamView;
@@ -35,13 +36,14 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
                 boolean opened = sessions.withAction(event, (session, action) -> {
                     if (!action.name().startsWith("open-")) return false;
                     String stage = action.name().substring(5);
-                    session.clearActions();
-                    reply.openModal(modal(session.action(stage, MODAL), stage, session.lobbyRulesProfile,
+                    reply.openModal(modal(session.modalAction(stage), stage, session.lobbyRulesProfile,
                             session.car != null && session.car.oneMake(), session.fields,
                             session.track == null ? List.of() : session.track.timeOfDayOptions()));
                     return true;
                 });
                 if (opened) return;
+            } catch (RetryLaterException busy) {
+                reply.replyPrivate(busy.getMessage()); return;
             } catch (BusinessRuleException expired) {
                 reply.replyPrivate("This dialog expired or was reset. Use /picks to start again."); return;
             }
@@ -61,6 +63,8 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
                 }
             } catch (org.ctc.domain.picks.TeamRoleRequiredException missingRole) {
                 continuation.replyPrivate(missingRole.getMessage() + ".");
+            } catch (RetryLaterException later) {
+                continuation.notice(later.getMessage());
             } catch (BusinessRuleException denied) {
                 continuation.replyPrivate("Picks changed or are unavailable. Use /picks to reload the current submission.");
             }
@@ -87,6 +91,7 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
                 throw new BusinessRuleException("This dialog was reset");
             }
             var receipt = submissions.submit(session.raceId, session.version, session.request, actor, session.payload);
+            session.submitted = true;
             send(reply, escape(session.label) + "\nSaved " + receipt(receipt) + "\nUse /picks to retrieve the authoritative current submission.", List.of(), null);
             return;
         }

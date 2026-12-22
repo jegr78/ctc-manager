@@ -13,6 +13,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
 import java.util.function.LongSupplier;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.lineups.LineupChoice;
 import org.ctc.domain.lineups.LineupTarget;
 import org.ctc.domain.model.LineupPayload;
@@ -24,7 +25,7 @@ public final class LineupSessionStore {
     private final LongSupplier epoch;
     private static final int PER_USER = 3;
     private final int capacity;
-    private final Map<UUID, Session> sessions = new HashMap<>();
+    private final Map<UUID, Session> sessions = new LinkedHashMap<>();
 
     public LineupSessionStore(Clock clock, LongSupplier epoch, int capacity) {
         if (capacity < 1) throw new IllegalArgumentException("Session capacity must be positive");
@@ -36,9 +37,9 @@ public final class LineupSessionStore {
     synchronized Session create(PickGatewayInteraction event) {
         sessions.values().removeIf(session -> !live(session) || java.util.Objects.equals(session.user, event.userId())
                 && java.util.Objects.equals(session.guild, event.guildId()) && java.util.Objects.equals(session.channel, event.channelId()));
-        if (sessions.values().stream().filter(session -> java.util.Objects.equals(session.user, event.userId())).count() >= PER_USER)
-            throw new BusinessRuleException("Finish one of your open dialogs in another channel first.");
-        if (sessions.size() >= capacity) throw new BusinessRuleException("Lineups are busy. Try again shortly.");
+        var own = sessions.values().stream().filter(session -> Objects.equals(session.user, event.userId())).toList();
+        if (own.size() >= PER_USER) sessions.remove(own.getFirst().id);
+        if (sessions.size() >= capacity) throw new RetryLaterException("Lineups are busy. Try again shortly.");
         var session = new Session(event.guildId(), event.channelId(), event.userId(), epoch.getAsLong(), clock.instant().plusSeconds(1800));
         sessions.put(session.id, session);
         return session;
@@ -52,7 +53,7 @@ public final class LineupSessionStore {
             synchronized (this) { session = sessions.get(UUID.fromString(parts[1])); }
         } catch (IllegalArgumentException invalid) { throw expired(); }
         if (session == null) throw expired();
-        if (!session.lock.tryLock()) throw new BusinessRuleException("This dialog is busy. Try again shortly.");
+        if (!session.lock.tryLock()) throw new RetryLaterException("This dialog is busy. Try again shortly.");
         try {
             var action = session.actions.get(parts[2]);
             if (!live(session) || !Objects.equals(session.guild, event.guildId()) || !Objects.equals(session.channel, event.channelId())
@@ -94,6 +95,12 @@ public final class LineupSessionStore {
             String nonce = UUID.randomUUID().toString();
             actions.put(nonce, action);
             return PREFIX + ":" + id + ":" + nonce;
+        }
+
+        /** Opening a modal keeps the message's controls, because Discord does not report a closed modal. */
+        String modalAction(String name) {
+            actions.values().removeIf(action -> action.kind() == PickGatewayInteraction.Kind.MODAL);
+            return action(name, PickGatewayInteraction.Kind.MODAL);
         }
 
         void clearActions() { actions.clear(); }

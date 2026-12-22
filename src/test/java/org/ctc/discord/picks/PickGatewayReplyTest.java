@@ -58,6 +58,22 @@ class PickGatewayReplyTest {
     }
 
     @Test
+    void givenNotice_whenLiveThenExpiredOrReset_thenForwardItAsNoticeAndReplaceTheDialogOnlyAfterAReset() {
+        // given
+        when(raw.deferPrivate()).thenReturn(acknowledged);
+        var saved = new AtomicReference<PickGatewayResponse.Continuation>();
+        reply.deferPrivate(saved::set); acknowledged.complete(continuation);
+        // when / then
+        saved.get().notice("Test hint"); verify(continuation).notice("Test hint");
+        verify(continuation, never()).replyPrivate(anyString());
+        clearInvocations(continuation);
+        clock.now = NOW.plusSeconds(900); saved.get().notice("Test hint"); verifyNoInteractions(continuation);
+        clock.now = NOW.plusSeconds(1); epoch.incrementAndGet(); saved.get().notice("Test hint");
+        verify(continuation).replyPrivate("This interaction was reset. Start again.");
+        verify(continuation, never()).notice(anyString());
+    }
+
+    @Test
     void givenFinishCallback_whenWorkRunsOrIsSkipped_thenRunItExactlyOnce() {
         // given
         var finished = new java.util.concurrent.atomic.AtomicInteger();
@@ -198,7 +214,7 @@ class PickGatewayReplyTest {
         acknowledged.complete(continuation);
         // then
         assertThat(worked).isFalse();
-        verify(continuation).replyPrivate("The bot is busy. Try again shortly.");
+        verify(continuation).notice("The bot is busy. Try again shortly.");
         verify(raw, never()).replyPrivate(anyString());
     }
 
@@ -210,7 +226,7 @@ class PickGatewayReplyTest {
         // when
         acknowledged.complete(continuation);
         // then
-        verify(continuation).replyPrivate("This request could not be completed. Check your current submission before retrying.");
+        verify(continuation).notice("This request could not be completed. Check your current submission before retrying.");
         verify(raw, never()).replyPrivate(anyString());
     }
 

@@ -115,7 +115,7 @@ class PickDraftSessionStoreTest {
             // when
             var second = executor.submit(() -> {
                 try { store.withAction(event, (s, a) -> true); return "accepted"; }
-                catch (org.ctc.domain.exception.BusinessRuleException busy) { return "rejected"; }
+                catch (org.ctc.domain.exception.RetryLaterException busy) { return "rejected"; }
             });
             String result;
             try { result = second.get(200, java.util.concurrent.TimeUnit.MILLISECONDS); }

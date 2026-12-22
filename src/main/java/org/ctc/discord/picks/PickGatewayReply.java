@@ -50,6 +50,15 @@ public final class PickGatewayReply {
                     @Override public void replyPrivate(String message) {
                         if (continuationValid()) safelyReply(continuation, currentGeneration() ? message : RESET);
                     }
+                    @Override public void notice(String message) {
+                        if (!continuationValid()) return;
+                        if (!currentGeneration()) { safelyReply(continuation, RESET); return; }
+                        try {
+                            continuation.notice(message);
+                        } catch (RuntimeException unavailable) {
+                            // A lost hint changes nothing; the dialog stays usable.
+                        }
+                    }
                     @Override public void replyPrivate(PickGatewayMessage message) {
                         if (!continuationValid()) return;
                         if (!currentGeneration()) { safelyReply(continuation, RESET); return; }
@@ -77,13 +86,13 @@ public final class PickGatewayReply {
                             if (!currentGeneration()) { guarded.replyPrivate(RESET); return; }
                             operation.accept(guarded);
                         } catch (RuntimeException failure) {
-                            guarded.replyPrivate(FAILED);
+                            guarded.notice(FAILED);
                         } finally {
                             finish.run();
                         }
                     });
                 } catch (RejectedExecutionException saturated) {
-                    guarded.replyPrivate(BUSY);
+                    guarded.notice(BUSY);
                     finish.run();
                 }
             }).exceptionally(failure -> { finish.run(); return null; });

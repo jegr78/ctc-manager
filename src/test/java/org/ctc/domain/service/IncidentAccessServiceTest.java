@@ -47,6 +47,16 @@ class IncidentAccessServiceTest {
     }
 
     @Test
+    void givenDiscordDoesNotAnswer_whenAuthorizing_thenKeepTheReason() {
+        // given
+        when(source.currentRoles(IncidentUnitFixture.GUILD, IncidentUnitFixture.CHANNEL, USER))
+                .thenThrow(new org.ctc.domain.exception.RetryLaterException("Discord did not answer"));
+        // when / then
+        assertThatThrownBy(() -> access.authorizeChannel(IncidentUnitFixture.GUILD, IncidentUnitFixture.CHANNEL, USER))
+                .isInstanceOf(org.ctc.domain.exception.RetryLaterException.class).hasMessage("Discord did not answer");
+    }
+
+    @Test
     void givenInheritedParticipantRole_whenAuthorizing_thenKeepTheSubteamIdentity() {
         var parent = parent("Test organization", ROLE); f.home.setParentTeam(parent); f.home.setDiscordRoleId(null);
         var actor = assertDoesNotThrowAccess();

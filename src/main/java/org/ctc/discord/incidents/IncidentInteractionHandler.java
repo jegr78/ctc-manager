@@ -7,6 +7,7 @@ import org.ctc.discord.picks.*;
 import org.ctc.discord.incidents.IncidentDraftSessionStore.Action;
 import org.ctc.discord.incidents.IncidentDraftSessionStore.Session;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.incidents.*;
 import org.ctc.domain.model.IncidentEventKind;
 import org.ctc.domain.service.*;
@@ -33,10 +34,10 @@ public class IncidentInteractionHandler implements PickGatewayInteractionHandler
             try {
                 var modal = sessions.withAction(event, (session, action) -> {
                     if (!action.name().equals("open-report")) return null;
-                    session.clearActions(); return form(session.action("fields", MODAL), session.payload, session.driverChoices, session.selectedDrivers);
+                    return form(session.modalAction("fields"), session.payload, session.driverChoices, session.selectedDrivers);
                 });
                 if (modal != null) { reply.openModal(modal); return; }
-            } catch (IncidentLineupException unavailable) { reply.replyPrivate(unavailable.getMessage()); return; }
+            } catch (IncidentLineupException | RetryLaterException unavailable) { reply.replyPrivate(unavailable.getMessage()); return; }
             catch (BusinessRuleException unavailable) { reply.replyPrivate(UNAVAILABLE); return; }
         }
         long generation = epoch.getAsLong();
@@ -52,7 +53,8 @@ public class IncidentInteractionHandler implements PickGatewayInteractionHandler
                     handle(event, session, action, actor, view, prepared); return true;
                 });
                 prepared.forwardTo(continuation);
-            } catch (IncidentLineupException unavailable) { continuation.replyPrivate(unavailable.getMessage()); }
+            } catch (RetryLaterException later) { continuation.notice(later.getMessage()); }
+            catch (IncidentLineupException unavailable) { continuation.replyPrivate(unavailable.getMessage()); }
             catch (IncidentAccessDeniedException denied) { continuation.replyPrivate(denied.getMessage()); }
             catch (BusinessRuleException | IllegalArgumentException unavailable) { continuation.replyPrivate(UNAVAILABLE); }
             finally { imports.exitWriter(); }

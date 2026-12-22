@@ -94,6 +94,16 @@ class DiscordPickChannelPermissionSourceTest {
     }
 
     @Test
+    void givenDiscordDoesNotAnswer_whenChecking_thenAskToRetryInsteadOfDenying() throws Exception {
+        // given
+        when(discord.fetchAccessMember(GUILD, USER)).thenThrow(new org.ctc.discord.exception.DiscordTransientException("private callback token", null, true));
+        // when / then
+        assertThatThrownBy(() -> source.currentPrivateRoles(GUILD, CHANNEL, USER))
+                .isInstanceOf(org.ctc.domain.exception.RetryLaterException.class)
+                .hasMessageContaining("Discord did not answer").hasMessageNotContaining("token");
+    }
+
+    @Test
     void givenVisiblePrivateChannel_whenReadingRoles_thenReturnTheMembersCurrentRoles() throws Exception {
         // given
         when(discord.fetchAccessMember(GUILD, USER)).thenReturn(member(List.of(TEAM_ROLE)), member(List.of(PARENT_ROLE)));

@@ -6,6 +6,7 @@ import java.util.concurrent.CompletableFuture;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.discord.picks.*;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.incidents.*;
 import org.ctc.domain.model.*;
 import org.ctc.domain.service.*;
@@ -310,6 +311,51 @@ class IncidentInteractionHandlerTest {
         };
         click("New report"); if (kind.equals("modal")) click("Enter report");
         assertThat(checked).isTrue(); assertThat(failure.get()).as("published controls must already be usable by the next interaction").isNull();
+    }
+
+    @Test
+    void givenClosedReportForm_whenUsingTheSameMessageAgain_thenReopenItAndAcceptTheReport() {
+        // given
+        command(); click("New report");
+        // when
+        for (int attempt = 0; attempt < 20; attempt++) {
+            response.modal = null;
+            click("Enter report");
+            assertThat(response.modal).as("opening %d after a closed form", attempt + 1).isNotNull();
+        }
+        dispatch(PickGatewayInteraction.Kind.MODAL, response.modal.id(), fields("Test guest", "00:00", "Test private marker", ""));
+        // then
+        assertThat(last().content()).contains("Review incident report");
+    }
+
+    @Test
+    void givenDiscordDoesNotAnswer_whenConfirming_thenSayWhyAndAcceptTheSameButtonLater() {
+        // given
+        complete(fields("Test guest", "00:00", "Test private marker", ""));
+        when(access.authorizeChannel(GUILD, CHANNEL, USER)).thenThrow(new RetryLaterException("Discord did not answer")).thenReturn(actor);
+        // when
+        click("Confirm report");
+        // then
+        assertThat(response.text).isEqualTo("Discord did not answer");
+        verifyNoInteractions(reports);
+        click("Confirm report");
+        assertThat(last().content()).contains("Stored");
+    }
+
+    @Test
+    void givenThreeDialogs_whenOpeningAFourthChannel_thenReplaceOnlyTheOldest() {
+        // given
+        when(access.authorizeChannel(eq(GUILD), anyString(), eq(USER))).thenReturn(actor);
+        var buttons = new ArrayList<String>();
+        // when
+        for (String opened : List.of("201", "202", "203", "204")) { eventChannel = opened; command(); buttons.add(button("My reports")); }
+        // then
+        for (int index = 0; index < 4; index++) {
+            eventChannel = "20" + (index + 1);
+            int before = response.messages.size();
+            dispatch(PickGatewayInteraction.Kind.BUTTON, buttons.get(index), Map.of());
+            assertThat(response.messages).as("dialog %d", index + 1).hasSize(index == 0 ? before : before + 1);
+        }
     }
 
     void ownCase() {

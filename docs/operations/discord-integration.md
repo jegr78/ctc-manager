@@ -809,7 +809,9 @@ Tests use local fakes; this implementation does not register a live command or s
 
 Backup schema 6 retains channel bindings, including exact IDs. Schemas 1 through 5 remain supported
 and restore without bindings. A committed restore invalidates pending interaction generations.
-Start the interaction again after restore, permission revocation, an expired callback or a busy queue.
+Start the interaction again after restore, permission revocation or an expired callback. When the bot is
+busy or Discord does not answer a permission check, the dialog stays usable: a private hint names the
+reason and the same button works again shortly.
 Settings-bearing publication uses the confirmed-content rules below; existing URLs and controls remain available.
 
 ### Private entry and recovery
@@ -833,6 +835,9 @@ Review the complete setup, then select **Confirm submission**. Only a committed 
 a saved receipt. A newer team revision rejects an older draft instead of overwriting it.
 
 An unfinished draft belongs to its invoking user and channel and expires 30 minutes after entry.
+Closing a form without submitting it keeps the draft and every control of its message. A member may
+have three unfinished `/picks` dialogs in different channels; confirmed ones do not count. A fourth
+`/lineup` or `/incidents` dialog replaces the member's oldest one.
 Restart and restore discard it. Draft expiry does not extend the race deadline. Other authorized
 members retrieve the latest confirmed submission, never another member's unfinished draft.
 After a lost reply, use `/picks` to check that saved state before starting another entry.

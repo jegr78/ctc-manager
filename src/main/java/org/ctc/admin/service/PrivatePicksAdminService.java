@@ -63,6 +63,8 @@ public class PrivatePicksAdminService {
         boolean allowed;
         try {
             allowed = permissions.hasCurrentPrivateAccess(config.getGuildId(), form.getChannelId(), bot.id());
+        } catch (org.ctc.domain.exception.RetryLaterException unanswered) {
+            throw unanswered;
         } catch (RuntimeException unavailable) {
             allowed = false;
         }
