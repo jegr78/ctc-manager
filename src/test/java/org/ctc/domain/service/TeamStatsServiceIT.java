@@ -173,6 +173,34 @@ class TeamStatsServiceIT {
     }
 
     @Test
+    void givenARaceWithoutLineup_whenReadingTeamStats_thenTheRegisteredTeamCollectsItsPoints() {
+        // given
+        tx.executeWithoutResult(status -> {
+            var season = seasons.findById(fixture.season().getId()).orElseThrow();
+            var leader = drivers.findById(driverIds.getFirst()).orElseThrow();
+            var rival = drivers.findById(driverIds.get(2)).orElseThrow();
+            helper.createSeasonDriver(season, leader, fixture.homeTeam());
+            helper.createSeasonDriver(season, rival, fixture.awayTeam());
+            var day = helper.createMatchday(season, "T-STT" + suffix + " MD4", 4);
+            var race = helper.createRace(day, helper.createMatch(day, fixture.homeTeam(), fixture.awayTeam()));
+            for (var driver : List.of(leader, rival)) {
+                var result = new RaceResult(race, driver, driver == leader ? 1 : 2, 1, false);
+                result.setPointsTotal(driver == leader ? 12 : 9);
+                results.save(result);
+            }
+        });
+        service.clearCaches();
+        // when
+        var home = service.stats(fixture.homeTeam().getId().toString(), period());
+        var away = service.stats(fixture.awayTeam().getId().toString(), period());
+        // then
+        assertThat(home.topDrivers()).as("the leader's points with and without a lineup")
+                .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 55), new TeamStats.TopDriver("TSTB" + suffix, 10));
+        assertThat(away.topDrivers()).as("the rival's points with and without a lineup")
+                .containsExactly(new TeamStats.TopDriver("TSTC" + suffix, 17));
+    }
+
+    @Test
     void givenATeamReplacedTwice_whenReadingTheLastSuccessorsStats_thenItHoldsTheWholeChain() {
         // given
         var middle = successor("Middle", "_MID");

@@ -1,6 +1,5 @@
 package org.ctc.domain.service;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -14,7 +13,6 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Race;
-import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.WalkoverScoring;
@@ -22,6 +20,8 @@ import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.stats.StatsCandidates;
@@ -51,6 +51,8 @@ public class TeamStatsService {
     private final PlayoffRepository playoffs;
     private final RaceRepository races;
     private final RaceLineupRepository lineups;
+    private final RaceResultRepository results;
+    private final SeasonDriverRepository registrations;
     private final StatsCandidates candidates = new StatsCandidates();
 
     public TeamStats stats(String nameOption, StatsScope scope, String seasonOption) {
@@ -218,20 +220,21 @@ public class TeamStatsService {
         return count;
     }
 
-    /** The three drivers with the most counted points while fielded for the team. */
+    /** The three drivers with the most counted points for the team that fielded them, or without a lineup row registered them. */
     private List<TeamStats.TopDriver> topDrivers(Map<UUID, Predicate<Team>> ownBySeason) {
         var points = new HashMap<String, Integer>();
         for (var season : ownBySeason.entrySet()) {
-            Map<UUID, List<RaceLineup>> byRace = new HashMap<>();
+            Map<UUID, Map<UUID, Team>> fielded = new HashMap<>();
             for (var row : lineups.findByRaceMatchdaySeasonId(season.getKey())) {
-                if (season.getValue().test(row.getTeam())) byRace.computeIfAbsent(row.getRace().getId(), id -> new ArrayList<>()).add(row);
+                fielded.computeIfAbsent(row.getRace().getId(), id -> new HashMap<>()).put(row.getDriver().getId(), row.getTeam());
             }
-            for (var entry : byRace.values()) {
-                var race = entry.getFirst().getRace();
-                if (WalkoverScoring.isWalkover(race)) continue;
-                var fielded = entry.stream().map(row -> row.getDriver().getId()).toList();
-                race.getResults().stream().filter(result -> fielded.contains(result.getDriver().getId()))
-                        .forEach(result -> points.merge(result.getDriver().getPsnId(), result.getPointsTotal(), Integer::sum));
+            Map<UUID, Team> registered = new HashMap<>();
+            for (var row : registrations.findBySeasonId(season.getKey())) registered.put(row.getDriver().getId(), row.getTeam());
+            for (var result : results.findByRaceMatchdaySeasonId(season.getKey())) {
+                if (WalkoverScoring.isWalkover(result.getRace())) continue;
+                UUID driverId = result.getDriver().getId();
+                var team = fielded.getOrDefault(result.getRace().getId(), Map.of()).getOrDefault(driverId, registered.get(driverId));
+                if (season.getValue().test(team)) points.merge(result.getDriver().getPsnId(), result.getPointsTotal(), Integer::sum);
             }
         }
         return points.entrySet().stream()
