@@ -38,6 +38,7 @@
             <button type="submit" class="btn btn-secondary">Import Backup</button>
             <p id="backup-upload-status" class="text-dim" role="status"></p>
         </form>
+        <form id="backup-preview" th:action="@{/admin/backup/import-preview}" method="post" hidden></form>
         <script defer th:src="@{/admin/js/backup-upload.js}"></script>
     </div>
     </div>

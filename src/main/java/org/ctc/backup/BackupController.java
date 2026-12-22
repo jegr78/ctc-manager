@@ -178,7 +178,7 @@ public class BackupController {
 	}
 
 	/** Shows the preview of an uploaded archive. */
-	@GetMapping("/import-preview/{stagingId}")
+	@PostMapping("/import-preview/{stagingId}")
 	public String importPreview(@PathVariable UUID stagingId, Model model, RedirectAttributes ra) {
 		try {
 			model.addAttribute("preview", backupImportService.reparse(stagingId));

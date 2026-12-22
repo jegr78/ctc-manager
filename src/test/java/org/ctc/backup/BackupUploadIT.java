@@ -1,7 +1,6 @@
 package org.ctc.backup;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
@@ -61,7 +60,7 @@ class BackupUploadIT {
 				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
 		// then
-		mvc.perform(get("/admin/backup/import-preview/{id}", id))
+		mvc.perform(post("/admin/backup/import-preview/{id}", id))
 				.andExpect(view().name("admin/backup-preview"))
 				.andExpect(content().string(org.hamcrest.Matchers.containsString("league.zip")));
 	}
@@ -115,7 +114,7 @@ class BackupUploadIT {
 	@Test
 	void givenUnknownArchive_whenPreviewing_thenTheBackupPageShowsTheReason() throws Exception {
 		// when / then
-		mvc.perform(get("/admin/backup/import-preview/{id}", UUID.randomUUID()))
+		mvc.perform(post("/admin/backup/import-preview/{id}", UUID.randomUUID()))
 				.andExpect(redirectedUrl("/admin/backup")).andExpect(flash().attributeExists("errorMessage"));
 	}
 

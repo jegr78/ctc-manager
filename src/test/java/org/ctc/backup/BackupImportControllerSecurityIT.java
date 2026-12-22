@@ -114,6 +114,13 @@ class BackupImportControllerSecurityIT {
 					.andExpect(status().isForbidden());
 		}
 
+		@Test
+		@WithMockUser
+		void givenAuthenticatedNoCsrf_whenPostUploadedPreview_thenForbidden() throws Exception {
+			mockMvc.perform(post("/admin/backup/import-preview/00000000-0000-0000-0000-000000000001"))
+					.andExpect(status().isForbidden());
+		}
+
 		// -----------------------------------------------------------------------
 		// POST /admin/backup/import-confirm
 		// -----------------------------------------------------------------------

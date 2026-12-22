@@ -4,6 +4,7 @@
     var input = document.getElementById('backupZip');
     var button = form.querySelector('button[type="submit"]');
     var status = document.getElementById('backup-upload-status');
+    var preview = document.getElementById('backup-preview');
 
     function report(message, failed) {
         status.textContent = message;
@@ -25,7 +26,8 @@
         }).then(function (response) {
             return response.text().then(function (text) {
                 if (response.ok) {
-                    window.location.assign('/admin/backup/import-preview/' + encodeURIComponent(text));
+                    preview.action = '/admin/backup/import-preview/' + encodeURIComponent(text);
+                    preview.submit();
                 } else if (response.status === 422) {
                     window.location.assign('/admin/backup');
                 } else {
