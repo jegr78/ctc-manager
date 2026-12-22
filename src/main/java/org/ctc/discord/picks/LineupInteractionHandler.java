@@ -186,9 +186,18 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         receipt.warnings().forEach(warning -> text.append("\nNote: ").append(escape(warning)));
         text.append("\nUse /lineup to retrieve the current submission.");
         var buttons = new ArrayList<PickGatewayMessage.Button>();
-        if (targets.nextLeg(channel, session.raceId, session.teamId).isPresent()) buttons.add(button(session, "next-leg", "Use this lineup for the next leg"));
+        if (hasNextLeg(session, channel)) buttons.add(button(session, "next-leg", "Use this lineup for the next leg"));
         buttons.add(button(session, "targets", "Choose another leg"));
         send(reply, text.toString(), buttons, null);
+    }
+
+    /** The lineup is already saved here, so a failed lookup only costs the button. */
+    private boolean hasNextLeg(Session session, ChannelPickActor channel) {
+        try {
+            return targets.nextLeg(channel, session.raceId, session.teamId).isPresent();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private void showStatus(Session session, LineupView view, PickGatewayResponse.Continuation reply) {

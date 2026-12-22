@@ -157,6 +157,21 @@ class LineupInteractionHandlerTest {
     }
 
     @Test
+    void givenDiscordDoesNotAnswerAfterSaving_whenConfirming_thenReportTheSavedRevisionWithoutTheNextLegButton() {
+        // given
+        when(targets.nextLeg(channel, race, team)).thenThrow(new RetryLaterException("Discord did not answer. Nothing was changed."));
+        command(); chooseTarget(); click("Enter lineup");
+        selectDrivers(roster.subList(0, 6));
+        click("Review lineup");
+        // when
+        click("Confirm lineup");
+        // then
+        assertThat(response.notices).as("nothing may deny the saved lineup").isEmpty();
+        assertThat(response.last().content()).contains("Saved revision 1");
+        assertThat(response.last().buttons()).extracting(PickGatewayMessage.Button::label).containsExactly("Choose another leg");
+    }
+
+    @Test
     void givenRestoredGeneration_whenUsingOldDialog_thenExpire() {
         // given
         command();
