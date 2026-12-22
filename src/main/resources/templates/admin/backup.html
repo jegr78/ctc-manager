@@ -25,16 +25,20 @@
             Restores the league database from a previously exported ZIP archive.
             Choose a file to review its contents, then proceed to confirmation.
             Restoring a backup replaces the current operational data and uploaded files.
-            The upload is limited to 100 MB.
+            The archive may have up to <span th:text="${maxArchiveMegabytes}">4096</span> MB.
+            <noscript>Without JavaScript the upload is limited to 100 MB.</noscript>
         </p>
-        <form th:action="@{/admin/backup/import-preview}" method="post" enctype="multipart/form-data">
+        <form id="backup-upload" th:action="@{/admin/backup/import-preview}" method="post" enctype="multipart/form-data"
+              th:data-max-bytes="${maxUploadBytes}">
             <div class="form-group">
                 <label for="backupZip">Backup ZIP file</label>
                 <input type="file" id="backupZip" name="file" accept=".zip" required
                        aria-describedby="backupZipHelp">
             </div>
             <button type="submit" class="btn btn-secondary">Import Backup</button>
+            <p id="backup-upload-status" class="text-dim" role="status"></p>
         </form>
+        <script defer th:src="@{/admin/js/backup-upload.js}"></script>
     </div>
     </div>
 </section>

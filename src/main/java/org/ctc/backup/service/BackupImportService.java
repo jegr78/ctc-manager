@@ -395,6 +395,49 @@ public class BackupImportService {
     // =========================================================================
 
     /**
+     * Stores an uploaded archive for {@link #reparse} and holds no database connection while it arrives.
+     *
+     * @param body     the ZIP bytes
+     * @param filename the name shown in the preview
+     * @return the staging id
+     * @throws BackupArchiveException when the body is no ZIP or larger than {@code app.backup.max-archive-size} allows
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public UUID receive(InputStream body, String filename) throws IOException {
+        Files.createDirectories(stagingDir);
+        byte[] header = body.readNBytes(ZIP_MAGIC.length);
+        if (!Arrays.equals(header, ZIP_MAGIC)) {
+            throw new BackupArchiveException(Reason.NOT_A_ZIP, "File does not look like a ZIP archive (bad magic bytes)");
+        }
+        UUID stagingId = UUID.randomUUID();
+        Path staged = stagingDir.resolve("upload-" + stagingId + ".zip");
+        boolean keep = false;
+        try {
+            try (OutputStream out = Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW)) {
+                out.write(header);
+                long received = header.length;
+                byte[] buffer = new byte[1 << 16];
+                for (int read = body.read(buffer); read >= 0; read = body.read(buffer)) {
+                    received += read;
+                    if (received > backupArchive.maxUploadBytes()) {
+                        throw new BackupArchiveException(Reason.TOTAL_TOO_LARGE,
+                                "exceeded " + backupArchive.maxUploadBytes() + " uploaded bytes");
+                    }
+                    out.write(buffer, 0, read);
+                }
+            }
+            Files.writeString(stagingDir.resolve("upload-" + stagingId + ".zip.meta"), filename);
+            keep = true;
+            log.info("Backup upload received: stagingId={}, filename={}", stagingId, sanitize(filename));
+            return stagingId;
+        } finally {
+            if (!keep) {
+                deleteStagingFile(stagingId);
+            }
+        }
+    }
+
+    /**
      * Stages a {@link MultipartFile} ZIP upload and returns a preview of its content.
      *
      * <p>Flow:
@@ -785,9 +828,9 @@ public class BackupImportService {
                 }
                 long restored = restoreOneTable(zf, ref, restorer, inflatedBytes, schemaVersion);
                 restoredCounts.put(table, restored);
-                if (inflatedBytes[0] > BackupImportLimits.MAX_TOTAL_BYTES) {
+                if (inflatedBytes[0] > backupArchive.maxTotalBytes()) {
                     throw new BackupArchiveException(Reason.TOTAL_TOO_LARGE,
-                            "exceeded " + BackupImportLimits.MAX_TOTAL_BYTES + " bytes");
+                            "exceeded " + backupArchive.maxTotalBytes() + " bytes");
                 }
             }
         }

@@ -164,6 +164,11 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 		return Files.exists(uploadDir.resolve(CUSTOM_TEMPLATE_FILE));
 	}
 
+	@Override
+	public String customTemplateFile() {
+		return CUSTOM_TEMPLATE_FILE;
+	}
+
 	List<DriverResultRow> buildResultRows(Race race) {
         if (WalkoverScoring.isWalkover(race)) return List.of();
 		var homeTeamId = race.getHomeTeam().getId();

@@ -12,11 +12,6 @@ class BackupImportLimitsTest {
     }
 
     @Test
-    void givenMaxTotalBytes_whenRead_thenEquals524288000() {
-        assertThat(BackupImportLimits.MAX_TOTAL_BYTES).isEqualTo(524_288_000L);
-    }
-
-    @Test
     void givenMaxEntries_whenRead_thenEquals50000() {
         assertThat(BackupImportLimits.MAX_ENTRIES).isEqualTo(50_000);
     }

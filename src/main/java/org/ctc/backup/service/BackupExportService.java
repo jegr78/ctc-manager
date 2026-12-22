@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.service.TemplateManageable;
 import org.ctc.backup.schema.BackupSchema;
 import org.ctc.backup.schema.EntityRef;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -18,6 +19,7 @@ import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.model.*;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.repository.*;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
@@ -117,6 +119,7 @@ public class BackupExportService {
 	private final String uploadDirRaw;
 
 	private Map<Class<?>, JpaRepository<?, ?>> repositoriesByEntityClass;
+	private final ObjectProvider<TemplateManageable> graphicTemplates;
 	private Path uploadRoot;
 
 	public BackupExportService(
@@ -175,9 +178,11 @@ public class BackupExportService {
             org.ctc.domain.repository.MusicTrackRepository musicTracks,
             org.ctc.domain.repository.InfoGraphicRepository infoGraphics,
             FileStorageService files,
+			ObjectProvider<TemplateManageable> graphicTemplates,
 			@Value("${app.upload-dir:data/dev/uploads}") String uploadDirRaw
 	) {
 		this.backupSchema = backupSchema;
+		this.graphicTemplates = graphicTemplates;
 		this.carRepository = carRepository;
 		this.trackRepository = trackRepository;
 		this.raceScoringRepository = raceScoringRepository;
@@ -349,7 +354,8 @@ public class BackupExportService {
 	 * <p>Order of traversal: {@code Team.logoUrl} → {@code SeasonTeam.logoUrl} →
 	 * {@code Car.imageUrl} → {@code Track.imageUrl} → {@code RaceAttachment.url}
 	 * (only entries with {@code type=FILE} — {@code LINK} attachments hold absolute
-	 * URLs that have nothing to do with the local upload directory).
+	 * URLs that have nothing to do with the local upload directory), then the custom graphic
+	 * templates, which no table references.
 	 *
 	 * <p>Returns an immutable-in-spirit, insertion-ordered list of {@link UploadEntry}
 	 * records. Each record carries both the absolute filesystem path (for the writer)
@@ -373,6 +379,7 @@ public class BackupExportService {
 		});
 
 		List<UploadEntry> entries = new ArrayList<>();
+		int orphans = 0;
 		for (String relative : relativePaths) {
 			Path absolute = uploadRoot.resolve(relative).toAbsolutePath().normalize();
 			// Defense-in-depth: the resolved path MUST stay within uploadRoot.
@@ -387,12 +394,17 @@ public class BackupExportService {
 			if (!Files.exists(absolute)) {
 				log.warn("Skipping orphan upload reference: {} (resolved to {})",
 						sanitizeForLog(relative), absolute);
+				orphans++;
 				continue;
 			}
 			entries.add(new UploadEntry(absolute, relative));
 		}
+		graphicTemplates.orderedStream().map(TemplateManageable::customTemplateFile)
+				.map(file -> new UploadEntry(uploadRoot.resolve(file), file))
+				.filter(template -> Files.exists(template.absolutePath()))
+				.forEach(entries::add);
 		log.debug("enumerateReferencedUploads found {} unique on-disk uploads (skipped {} orphans)",
-				entries.size(), relativePaths.size() - entries.size());
+				entries.size(), orphans);
 		return entries;
 	}
 

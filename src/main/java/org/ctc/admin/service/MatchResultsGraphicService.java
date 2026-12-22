@@ -183,6 +183,11 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		return Files.exists(uploadDir.resolve(CUSTOM_TEMPLATE_FILE));
 	}
 
+	@Override
+	public String customTemplateFile() {
+		return CUSTOM_TEMPLATE_FILE;
+	}
+
 	public record RaceResultRow(String label, int homePoints, int awayPoints) {
 	}
 }

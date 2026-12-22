@@ -260,6 +260,11 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		return Files.exists(uploadDir.resolve(CUSTOM_TEMPLATE_FILE));
 	}
 
+	@Override
+	public String customTemplateFile() {
+		return CUSTOM_TEMPLATE_FILE;
+	}
+
 	public record ProvisionalRow(String driverName, int position, int qualiPosition, boolean fastestLap,
 	                              int ptsRace, int ptsQuali, int ptsFl, int total, boolean isGuest, boolean disqualified) {
         public ProvisionalRow(String driverName, int position, int qualiPosition, boolean fastestLap, int ptsRace,

@@ -174,4 +174,9 @@ public abstract class AbstractPlayoffRoundGraphicService extends AbstractGraphic
 	public boolean hasCustomTemplate() {
 		return Files.exists(uploadDir.resolve(getTemplateFileName()));
 	}
+
+	@Override
+	public String customTemplateFile() {
+		return getTemplateFileName();
+	}
 }

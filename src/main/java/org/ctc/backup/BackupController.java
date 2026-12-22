@@ -1,8 +1,13 @@
 package org.ctc.backup;
 
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.util.unit.DataSize;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -22,6 +27,7 @@ import org.ctc.backup.lock.ImportLockService;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.service.BackupImportCoordinator;
 import org.ctc.backup.service.BackupImportService;
+import org.ctc.backup.service.BackupStagingCleanup;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -39,6 +45,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.RequestContextUtils;
 import org.springframework.web.servlet.view.RedirectView;
 
 /**
@@ -62,15 +69,29 @@ public class BackupController {
 	private final BackupImportService backupImportService;
 	private final BackupImportCoordinator backupImportCoordinator;
 	private final ImportLockService importLockService;
+	private final BackupStagingCleanup stagingCleanup;
 
 	@GetMapping
 	public String showForm(Model model) {
 		model.addAttribute("title", "Backup");
+		model.addAttribute("maxUploadBytes", backupArchiveService.maxUploadBytes());
+		model.addAttribute("maxArchiveMegabytes", DataSize.ofBytes(backupArchiveService.maxTotalBytes()).toMegabytes());
 		return "admin/backup";
 	}
 
 	@PostMapping("/export")
-	public ResponseEntity<StreamingResponseBody> export() {
+	public ResponseEntity<StreamingResponseBody> export(HttpServletRequest request, HttpServletResponse response)
+			throws IOException {
+		try {
+			backupArchiveService.requireImportableUploads();
+		} catch (BackupArchiveException ex) {
+			log.error("Backup export refused: {}", ex.getMessage());
+			// Spring keeps flash attributes only for redirect views, not for a ResponseEntity.
+			RequestContextUtils.getOutputFlashMap(request).put("errorMessage",
+					"Backup not created, because it could not be imported again: " + ex.getMessage() + ".");
+			RequestContextUtils.saveOutputFlashMap("/admin/backup", request, response);
+			return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/admin/backup")).build();
+		}
 		Instant now = Instant.now();
 		String filename = "ctc-backup-" + isoSafeFilename(now) + ".zip";
 		log.info("Backup export requested: filename={}", filename);
@@ -131,6 +152,41 @@ public class BackupController {
 					"Backup archive failed safety checks (size or path) and was rejected.");
 			return "redirect:/admin/backup";
 		}
+	}
+
+	/**
+	 * Receives the archive as the raw request body, so that it may exceed the multipart limit of the
+	 * other uploads and is read only after authentication.
+	 */
+	@PostMapping(value = "/import-upload", consumes = "application/zip")
+	public ResponseEntity<String> importUpload(@RequestParam("name") String name, HttpServletRequest request) {
+		stagingCleanup.removeAbandoned();
+		try {
+			return ResponseEntity.ok(backupImportService.receive(request.getInputStream(), name).toString());
+		} catch (BackupArchiveException ex) {
+			return ResponseEntity.unprocessableContent().body(mapReason(ex));
+		} catch (IOException ex) {
+			log.error("IO error on import-upload", ex);
+			return ResponseEntity.internalServerError().body("The archive could not be stored on the server.");
+		}
+	}
+
+	/** Shows the preview of an uploaded archive and drops an archive that fails the checks. */
+	@GetMapping("/import-preview/{stagingId}")
+	public String importPreview(@PathVariable UUID stagingId, Model model, RedirectAttributes ra) {
+		try {
+			model.addAttribute("preview", backupImportService.reparse(stagingId));
+			return "admin/backup-preview";
+		} catch (BackupArchiveException ex) {
+			backupImportService.deleteStagingFile(stagingId);
+			ra.addFlashAttribute("errorMessage", mapReason(ex));
+		} catch (IOException ex) {
+			backupImportService.deleteStagingFile(stagingId);
+			log.error("IO error on import-preview: stagingId={}", stagingId, ex);
+			ra.addFlashAttribute("errorMessage",
+					"Backup archive failed safety checks (size or path) and was rejected.");
+		}
+		return "redirect:/admin/backup";
 	}
 
 	/**
@@ -235,8 +291,9 @@ public class BackupController {
 				log.error("Pre-import auto-backup failed for stagingId={}, auditUuid={}",
 						form.getStagingId(), ex.getAuditUuid(), ex);
 				ra.addFlashAttribute("errorMessage",
-						String.format("Import aborted — pre-import auto-backup failed. "
-								+ "No database changes. Audit-id: %s.", auditIdText(ex)));
+						String.format("Import aborted — pre-import auto-backup failed%s. "
+								+ "No database changes. Audit-id: %s.",
+								ex.getCause() instanceof BackupArchiveException cause ? ": " + cause.getMessage() : "", auditIdText(ex)));
 				return new ModelAndView("redirect:/admin/backup");
 			} catch (BackupImportException ex) {
 				// Surface BackupArchiveException cause detail when present (e.g. SCHEMA_MISMATCH).

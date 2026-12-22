@@ -90,6 +90,19 @@ class BackupControllerTest {
 		verify(backupArchiveService).writeZip(any(OutputStream.class), any(Instant.class));
 	}
 
+	@Test
+	void givenUploadsAboveTheLimit_whenPostExport_thenNoDownloadStartsAndTheReasonIsShown() throws Exception {
+		// given
+		doThrow(new BackupArchiveException(BackupArchiveException.Reason.TOTAL_TOO_LARGE, "the stored files are too large"))
+				.when(backupArchiveService).requireImportableUploads();
+
+		// when / then
+		mockMvc.perform(post("/admin/backup/export"))
+				.andExpect(redirectedUrl("/admin/backup"))
+				.andExpect(flash().attribute("errorMessage", Matchers.containsString("the stored files are too large")));
+		verify(backupArchiveService, never()).writeZip(any(OutputStream.class), any(Instant.class));
+	}
+
 	private MvcResult requestExport() throws Exception {
 		CountDownLatch initialDispatchCompleted = new CountDownLatch(1);
 		// MockMvc headers must not be committed by the streaming thread during the initial dispatch.

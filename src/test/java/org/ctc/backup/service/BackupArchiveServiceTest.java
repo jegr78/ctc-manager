@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import org.ctc.backup.exception.BackupArchiveException;
+import org.springframework.util.unit.DataSize;
 import org.ctc.backup.schema.BackupSchema;
 import org.ctc.backup.schema.EntityRef;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +41,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class BackupArchiveServiceTest {
 
+	private static final long MAX_ARCHIVE_BYTES = 4096;
+
 	@Mock private BackupExportService backupExportService;
 	@Mock private BackupSchema backupSchema;
 
@@ -47,7 +52,7 @@ class BackupArchiveServiceTest {
 	@BeforeEach
 	void setUp() {
 		mapper = new ObjectMapper().registerModule(new JavaTimeModule());
-		archiveService = new BackupArchiveService(backupExportService, backupSchema, mapper, "1.6.0");
+		archiveService = new BackupArchiveService(backupExportService, backupSchema, mapper, "1.6.0", DataSize.ofBytes(MAX_ARCHIVE_BYTES));
 	}
 
 	@Test
@@ -119,6 +124,29 @@ class BackupArchiveServiceTest {
 		assertThat(entryNames).containsExactly(
 				"manifest.json", "data/cars.json", "uploads/teams/alf/logo.png"
 		);
+	}
+
+	@Test
+	void givenUploadsAboveTheImportLimit_whenWriteZip_thenItFailsInsteadOfWritingAnUnimportableArchive(
+			@org.junit.jupiter.api.io.TempDir Path tempDir) throws Exception {
+		// given
+		Path first = Files.write(tempDir.resolve("first.png"), new byte[3000]);
+		Path second = Files.write(tempDir.resolve("second.png"), new byte[3000]);
+		when(backupSchema.getExportOrder()).thenReturn(List.of());
+		when(backupExportService.countRowsPerTable()).thenReturn(Map.of());
+		when(backupExportService.enumerateReferencedUploads()).thenReturn(List.of(
+				new UploadEntry(first, "first.png"), new UploadEntry(second, "second.png")));
+
+		// when / then
+		var written = new ByteArrayOutputStream();
+		assertThatThrownBy(() -> archiveService.writeZip(written, Instant.now()))
+				.isInstanceOfSatisfying(BackupArchiveException.class, failure ->
+						assertThat(failure.reason()).as("reason").isEqualTo(BackupArchiveException.Reason.TOTAL_TOO_LARGE));
+		Path partial = Files.write(tempDir.resolve("partial.zip"), written.toByteArray());
+		assertThatThrownBy(() -> new java.util.zip.ZipFile(partial.toFile()).close()).as("partial archive")
+				.isInstanceOf(java.util.zip.ZipException.class);
+		assertThatThrownBy(archiveService::requireImportableUploads).as("check before the download")
+				.isInstanceOf(BackupArchiveException.class).hasMessageContaining("4096");
 	}
 
 	@Test

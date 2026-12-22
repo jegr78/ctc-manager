@@ -11,4 +11,7 @@ public interface TemplateManageable {
 	void resetTemplate() throws IOException;
 
 	boolean hasCustomTemplate();
+
+	/** The file below the uploads root that holds the custom template, which the backup includes. */
+	String customTemplateFile();
 }

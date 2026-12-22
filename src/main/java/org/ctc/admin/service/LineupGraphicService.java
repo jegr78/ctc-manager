@@ -197,6 +197,11 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 		return Files.exists(uploadDir.resolve(CUSTOM_TEMPLATE_FILE));
 	}
 
+	@Override
+	public String customTemplateFile() {
+		return CUSTOM_TEMPLATE_FILE;
+	}
+
 	public record DriverPairing(String homeDriver, String homeNickname, String awayDriver, String awayNickname,
 	                            boolean homeIsGuest, boolean awayIsGuest) {
 	}
