@@ -10,6 +10,7 @@ import java.nio.file.Paths;
 import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.integration.ImageDownloadClient;
 import org.ctc.integration.OutboundPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,21 +95,21 @@ public class FileStorageService {
 
 	private void validate(MultipartFile file) {
 		if (file.isEmpty()) {
-			throw new IllegalArgumentException("File is empty");
+			throw new BusinessRuleException("File is empty");
 		}
 		if (file.getSize() > MAX_FILE_SIZE) {
-			throw new IllegalArgumentException("File too large (max 10 MB)");
+			throw new BusinessRuleException("File too large (max 10 MB)");
 		}
 		if (!ALLOWED_CONTENT_TYPES.contains(file.getContentType())) {
-			throw new IllegalArgumentException("File type not allowed. Allowed: PNG, JPG, GIF, WebP, PDF");
+			throw new BusinessRuleException("File type not allowed. Allowed: PNG, JPG, GIF, WebP, PDF");
 		}
 		String name = file.getOriginalFilename();
 		if (!hasText(name)) {
-			throw new IllegalArgumentException("Filename is required");
+			throw new BusinessRuleException("Filename is required");
 		}
 		String ext = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase() : "";
 		if (!ALLOWED_EXTENSIONS.contains(ext)) {
-			throw new IllegalArgumentException("File extension not allowed. Allowed: PNG, JPG, GIF, WebP, PDF");
+			throw new BusinessRuleException("File extension not allowed. Allowed: PNG, JPG, GIF, WebP, PDF");
 		}
 	}
 
@@ -228,7 +229,7 @@ public class FileStorageService {
 	private void validateNoPathTraversal(String filename) {
 		if (filename != null && (filename.contains("..") || filename.startsWith("/"))) {
 			log.warn("Attempted path traversal in filename: {}", sanitize(filename));
-			throw new IllegalArgumentException("Path traversal detected in filename: " + filename);
+			throw new BusinessRuleException("Path traversal detected in filename: " + filename);
 		}
 	}
 }

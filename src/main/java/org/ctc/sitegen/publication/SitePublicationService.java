@@ -3,6 +3,7 @@ package org.ctc.sitegen.publication;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -29,11 +30,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 import org.ctc.integration.OutboundPolicy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 public class SitePublicationService {
     private static final Pattern FONT_URL = Pattern.compile("url\\(\\s*(['\"]?)([^()'\"?\\r\\n]+\\.(?:woff2?|ttf))(?:\\?v=[0-9a-f]{10})?\\1\\s*\\)", Pattern.CASE_INSENSITIVE);
@@ -70,6 +73,7 @@ public class SitePublicationService {
         }
         ensureDirectory(root);
         Path snapshots = ensureDirectory(root.resolve("snapshots"));
+        deleteLeftovers(snapshots);
         String id = UUID.randomUUID().toString();
         Path partial = Files.createDirectory(snapshots.resolve(".partial-" + id));
         privateDirectory(partial);
@@ -110,14 +114,25 @@ public class SitePublicationService {
             var manifest = new Manifest(1, id, Instant.now().toString(), version, files);
             write(partial.resolve("manifest.json"), manifest);
             move(partial, snapshots.resolve(id));
-            pruneSnapshots();
-            return snapshot(id);
+            var captured = snapshot(id);
+            pruneSnapshots(snapshots);
+            return captured;
         } finally {
             if (Files.exists(partial, LinkOption.NOFOLLOW_LINKS)) deletePartial(partial);
         }
     }
 
-    private void pruneSnapshots() throws IOException {
+    /** Removes the directories an interrupted capture or deletion left behind. */
+    private static void deleteLeftovers(Path snapshots) {
+        try (var paths = Files.list(snapshots)) {
+            for (Path path : paths.filter(path -> name(path).startsWith(".")).toList()) deleteOrWarn(path);
+        } catch (IOException | UncheckedIOException error) {
+            log.warn("Could not list leftovers in {}", snapshots, error);
+        }
+    }
+
+    /** Keeps the three newest snapshots and the requested one; a failure never affects the finished capture. */
+    private void pruneSnapshots(Path snapshots) {
         Request current;
         try {
             current = request();
@@ -125,17 +140,43 @@ public class SitePublicationService {
             return;
         }
         var candidates = new java.util.ArrayList<Snapshot>();
-        try (var paths = Files.list(root.resolve("snapshots"))) {
-            for (Path path : paths.toList()) {
-                String id = Objects.requireNonNull(path.getFileName()).toString();
-                if (!id.startsWith(".")) candidates.add(snapshot(id));
+        try (var paths = Files.list(snapshots)) {
+            for (Path path : paths.filter(path -> !name(path).startsWith(".")).toList()) {
+                try {
+                    candidates.add(snapshot(name(path)));
+                } catch (IOException | RuntimeException unreadable) {
+                    log.warn("Skipping unreadable site snapshot {}", path, unreadable);
+                }
             }
+        } catch (IOException | UncheckedIOException error) {
+            log.warn("Could not list site snapshots in {}", snapshots, error);
+            return;
         }
         candidates.sort(java.util.Comparator.comparing(Snapshot::createdAt).reversed());
-        for (int index = 3; index < candidates.size(); index++) {
-            Snapshot candidate = candidates.get(index);
-            if (current == null || !candidate.id().equals(current.snapshotId())) deletePartial(snapshotPath(candidate.id()));
+        for (Snapshot candidate : candidates.stream().skip(3).toList()) {
+            if (current != null && candidate.id().equals(current.snapshotId())) continue;
+            // The dot name marks a deletion as started, so an interrupted one is never read as a snapshot.
+            Path deleted = snapshots.resolve(".deleted-" + candidate.id());
+            try {
+                move(snapshots.resolve(candidate.id()), deleted);
+            } catch (IOException error) {
+                log.warn("Could not retire site snapshot {}", candidate.id(), error);
+                continue;
+            }
+            deleteOrWarn(deleted);
         }
+    }
+
+    private static void deleteOrWarn(Path path) {
+        try {
+            deletePartial(path);
+        } catch (IOException error) {
+            log.warn("Could not delete {}", path, error);
+        }
+    }
+
+    private static String name(Path path) {
+        return Objects.requireNonNull(path.getFileName()).toString();
     }
 
     public synchronized Snapshot snapshot(String id) throws IOException {

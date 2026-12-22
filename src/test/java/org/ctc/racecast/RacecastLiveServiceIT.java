@@ -380,6 +380,23 @@ class RacecastLiveServiceIT {
     }
 
     @Test
+    void givenQualifyingOrder_whenLaterPostMatchesNobody_thenOrderKept() {
+        // given
+        live.live(state("qualifying", null, row(1, "a1", "Test_RcLive_A1"), row(2, "h1", "Test_RcLive_H1"),
+                row(3, "h2", "Test_RcLive_H2"), row(4, "a2", "Test_RcLive_A2")));
+
+        // when
+        var afterEmpty = live.live(state("qualifying", null));
+        var afterUnmatched = live.live(state("qualifying", null, row(1, "x", "Test_RcLive_Unknown")));
+
+        // then
+        assertThat(score(afterEmpty.widgets().get("live-score"))).as("an empty post keeps the qualifying order")
+                .containsExactly("Test_RcLive_HOM=3", "Test_RcLive_AWY=3");
+        assertThat(score(afterUnmatched.widgets().get("live-score"))).as("so does a post without a known driver")
+                .containsExactly("Test_RcLive_HOM=3", "Test_RcLive_AWY=3");
+    }
+
+    @Test
     void givenUnmatchedFuzzyAndOutsideDrivers_whenScoringLive_thenTheyCountForNobodyAndNothingIsWritten() {
         // given
         long driverCount = drivers.count();

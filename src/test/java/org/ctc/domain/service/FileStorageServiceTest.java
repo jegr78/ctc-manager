@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -66,7 +67,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", "empty.png", "image/png", new byte[0]);
 
 		// when / then
-		assertThrows(IllegalArgumentException.class,
+		assertThrows(BusinessRuleException.class,
 				() -> fileStorageService.store(UUID.randomUUID(), file));
 	}
 
@@ -77,7 +78,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", "big.png", "image/png", bigContent);
 
 		// when / then
-		var ex = assertThrows(IllegalArgumentException.class,
+		var ex = assertThrows(BusinessRuleException.class,
 				() -> fileStorageService.store(UUID.randomUUID(), file));
 		assertTrue(ex.getMessage().contains("max 10 MB"));
 	}
@@ -88,7 +89,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", "script.js", "application/javascript", new byte[]{1});
 
 		// when / then
-		var ex = assertThrows(IllegalArgumentException.class,
+		var ex = assertThrows(BusinessRuleException.class,
 				() -> fileStorageService.store(UUID.randomUUID(), file));
 		assertTrue(ex.getMessage().contains("not allowed"));
 	}
@@ -100,7 +101,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", "malicious.exe", "image/png", new byte[]{1});
 
 		// when / then
-		var ex = assertThrows(IllegalArgumentException.class,
+		var ex = assertThrows(BusinessRuleException.class,
 				() -> fileStorageService.store(UUID.randomUUID(), file));
 		assertTrue(ex.getMessage().contains("extension not allowed"));
 	}
@@ -181,7 +182,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", null, "image/png", new byte[]{1});
 
 		// when / then
-		assertThrows(IllegalArgumentException.class,
+		assertThrows(BusinessRuleException.class,
 				() -> fileStorageService.store(UUID.randomUUID(), file));
 	}
 
@@ -191,7 +192,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", "   ", "image/png", new byte[]{1});
 
 		// when / then
-		var ex = assertThrows(IllegalArgumentException.class,
+		var ex = assertThrows(BusinessRuleException.class,
 				() -> fileStorageService.store(UUID.randomUUID(), file));
 		assertTrue(ex.getMessage().contains("Filename is required"));
 	}
@@ -202,7 +203,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", "testfile", "image/png", new byte[]{1});
 
 		// when / then
-		var ex = assertThrows(IllegalArgumentException.class,
+		var ex = assertThrows(BusinessRuleException.class,
 				() -> fileStorageService.store(UUID.randomUUID(), file));
 		assertTrue(ex.getMessage().contains("extension not allowed"));
 	}
@@ -358,35 +359,35 @@ class FileStorageServiceTest {
 	}
 
 	@Test
-	void givenPathTraversalFilename_whenStore_thenThrowsIllegalArgument() {
+	void givenPathTraversalFilename_whenStore_thenThrowsBusinessRule() {
 		// given
 		var file = new MockMultipartFile("file", "../../../etc/passwd.png", "image/png", new byte[]{1});
 
 		// when / then
 		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), file))
-				.isInstanceOf(IllegalArgumentException.class)
+				.isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("Path traversal detected");
 	}
 
 	@Test
-	void givenPathTraversalFilename_whenStoreImage_thenThrowsIllegalArgument() {
+	void givenPathTraversalFilename_whenStoreImage_thenThrowsBusinessRule() {
 		// given
 		var file = new MockMultipartFile("file", "../../../etc/passwd.png", "image/png", new byte[]{1});
 
 		// when / then
 		assertThatThrownBy(() -> fileStorageService.storeImage("cars", UUID.randomUUID(), file))
-				.isInstanceOf(IllegalArgumentException.class)
+				.isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("Path traversal detected");
 	}
 
 	@Test
-	void givenAbsolutePathFilename_whenStore_thenThrowsIllegalArgument() {
+	void givenAbsolutePathFilename_whenStore_thenThrowsBusinessRule() {
 		// given
 		var file = new MockMultipartFile("file", "/etc/passwd.png", "image/png", new byte[]{1});
 
 		// when / then
 		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), file))
-				.isInstanceOf(IllegalArgumentException.class)
+				.isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("Path traversal detected");
 	}
 

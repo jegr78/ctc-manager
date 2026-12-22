@@ -1,17 +1,20 @@
 package org.ctc.admin.controller;
 
+import org.ctc.TestHelper;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -46,6 +49,12 @@ class TeamControllerTest {
 
 	@Autowired
 	private SeasonPhaseRepository seasonPhaseRepository;
+
+	@Autowired
+	private SeasonTeamRepository seasonTeamRepository;
+
+	@Autowired
+	private TestHelper testHelper;
 
 	@Test
 	void whenGetTeams_thenReturnsTeamsView() throws Exception {
@@ -317,5 +326,64 @@ class TeamControllerTest {
 
 		// then
 		assertFalse(teamRepository.findById(team.getId()).isPresent());
+	}
+
+	@Test
+	void givenRejectedLogo_whenUploading_thenRedirectsWithReason() throws Exception {
+		// given
+		var team = teamRepository.save(new Team("Test Logo Rejected", "T-LGR"));
+
+		try {
+			// when / then
+			mockMvc.perform(multipart("/admin/teams/" + team.getId() + "/logo").file(new MockMultipartFile("logo", "big.png",
+							"image/png", new byte[10 * 1024 * 1024 + 1])))
+					.andExpect(redirectedUrl("/admin/teams/" + team.getId() + "/edit"))
+					.andExpect(flash().attribute("errorMessage", "File too large (max 10 MB)"));
+			mockMvc.perform(multipart("/admin/teams/" + team.getId() + "/logo").file(new MockMultipartFile("logo", "logo.svg",
+							"image/svg+xml", new byte[]{1})))
+					.andExpect(flash().attributeExists("errorMessage"));
+		} finally {
+			teamRepository.deleteById(team.getId());
+		}
+	}
+
+	@Test
+	void givenSubTeamInSeason_whenRemoveSubTeam_thenRedirectsWithErrorAndKeepsIt() throws Exception {
+		// given
+		var parent = teamRepository.save(new Team("Test Sub Used Parent", "T-SUP"));
+		var sub = teamRepository.save(new Team("Test Sub Used A", "T-SUP A", parent));
+		var season = testHelper.createSeason("Test Season Sub Used");
+		var place = seasonTeamRepository.saveAndFlush(new org.ctc.domain.model.SeasonTeam(season, sub));
+
+		try {
+			// when / then
+			mockMvc.perform(post("/admin/teams/" + parent.getId() + "/remove-sub-team").param("subTeamId", sub.getId().toString()))
+					.andExpect(redirectedUrl("/admin/teams/" + parent.getId() + "/edit"))
+					.andExpect(flash().attribute("errorMessage",
+							"Cannot delete team 'T-SUP A' because it is still referenced by other entities."));
+			assertTrue(teamRepository.findById(sub.getId()).isPresent());
+		} finally {
+			seasonTeamRepository.deleteById(place.getId());
+			testHelper.deleteSeasonCascade(season);
+			teamRepository.deleteById(sub.getId());
+			teamRepository.deleteById(parent.getId());
+		}
+	}
+
+	@Test
+	void givenTeamOfAnotherParent_whenRemoveSubTeam_thenRedirectsWithErrorAndKeepsIt() throws Exception {
+		// given
+		var parent = teamRepository.save(new Team("Test Sub Foreign Parent", "T-SFP"));
+		var stranger = teamRepository.save(new Team("Test Sub Stranger", "T-SFS"));
+
+		try {
+			// when / then
+			mockMvc.perform(post("/admin/teams/" + parent.getId() + "/remove-sub-team").param("subTeamId", stranger.getId().toString()))
+					.andExpect(flash().attribute("errorMessage", "The team is not a sub-team of this team"));
+			assertTrue(teamRepository.findById(stranger.getId()).isPresent());
+		} finally {
+			teamRepository.deleteById(stranger.getId());
+			teamRepository.deleteById(parent.getId());
+		}
 	}
 }

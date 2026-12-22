@@ -83,15 +83,22 @@ public class DriverController {
             return "admin/driver-form";
         }
 
-        var aliasErrors = driverService.validateAliases(driverForm.getId(), driverForm.getAliases());
-        if (!aliasErrors.isEmpty()) {
-            aliasErrors.forEach(error -> result.rejectValue("aliases", "alias.conflict", error));
+        driverService.validatePsnId(driverForm.getId(), driverForm.getPsnId())
+                .ifPresent(error -> result.rejectValue("psnId", "psnId.conflict", error));
+        driverService.validateAliases(driverForm.getId(), driverForm.getPsnId(), driverForm.getAliases())
+                .forEach(error -> result.rejectValue("aliases", "alias.conflict", error));
+        if (!result.hasErrors()) {
+            try {
+                driverService.save(driverForm.getId(), driverForm.getPsnId(), driverForm.getNickname(),
+                        driverForm.isActive(), driverForm.getAliases());
+            } catch (BusinessRuleException e) {
+                result.rejectValue("psnId", "psnId.conflict", e.getMessage());
+            }
+        }
+        if (result.hasErrors()) {
             prepareEditor(driverForm, model);
             return "admin/driver-form";
         }
-
-        driverService.save(driverForm.getId(), driverForm.getPsnId(), driverForm.getNickname(),
-                driverForm.isActive(), driverForm.getAliases());
         log.info("Saved driver: {}", sanitize(driverForm.getPsnId()));
         redirectAttributes.addFlashAttribute("successMessage", "Driver saved: " + driverForm.getPsnId());
         return "redirect:/admin/drivers";

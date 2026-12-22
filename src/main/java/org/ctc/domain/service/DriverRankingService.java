@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.*;
@@ -47,13 +48,14 @@ public class DriverRankingService {
 			}
 		}
 
+		var playedRaces = playedRaces(all.stream());
 		// Accumulate per driver
 		Map<UUID, DriverRanking> rankingMap = new LinkedHashMap<>();
 		for (RaceResult result : all) {
             if (!WalkoverScoring.countsForDriverStatistics(result)) continue;
 			UUID driverId = result.getDriver().getId();
 			DriverRanking ranking = rankingMap.computeIfAbsent(driverId, id -> {
-				Team team = resolveAttributedTeam(result.getDriver(), seasonId, result.getRace().getId());
+				Team team = resolveAttributedTeam(result.getDriver(), seasonId, result.getRace().getId(), playedRaces);
 				return new DriverRanking(result.getDriver(), team);
 			});
 			ranking.addResult(result);
@@ -77,11 +79,14 @@ public class DriverRankingService {
 	@Transactional(readOnly = true)
 	public List<DriverRanking> aggregateAcrossPhases(List<UUID> phaseIds, UUID seasonId) {
 		Map<UUID, DriverRanking> rankingMap = new LinkedHashMap<>();
-		for (UUID phaseId : phaseIds) {
-			for (DriverRanking phaseRanking : calculateRankingForPhase(phaseId)) {
+		var phaseRankings = phaseIds.stream().map(this::calculateRankingForPhase).toList();
+		var playedRaces = playedRaces(phaseRankings.stream().flatMap(List::stream)
+				.flatMap(ranking -> ranking.getRaceResults().stream()));
+		for (var rankingsOfPhase : phaseRankings) {
+			for (DriverRanking phaseRanking : rankingsOfPhase) {
 				UUID driverId = phaseRanking.getDriver().getId();
 				rankingMap.computeIfAbsent(driverId, id -> {
-					Team team = resolveAttributedTeam(phaseRanking.getDriver(), seasonId, null);
+					Team team = resolveAttributedTeam(phaseRanking.getDriver(), seasonId, null, playedRaces);
 					return new DriverRanking(phaseRanking.getDriver(), team);
 				});
 				// Merge phase results into season-wide ranking
@@ -178,7 +183,8 @@ public class DriverRankingService {
 	 * <ul>
 	 *   <li>A rostered driver is attributed to their {@code SeasonDriver} team (home-first).</li>
 	 *   <li>A pure guest (no {@code SeasonDriver}) is attributed to the fielding {@code RaceLineup}
-	 *       team — the specific race when {@code raceId} is given, otherwise any season lineup.</li>
+	 *       team — the specific race when {@code raceId} is given, otherwise any lineup of
+	 *       {@code playedRaces}, because lineups of races without a result are private.</li>
 	 * </ul>
 	 *
 	 * <p>Sub-teams always roll up to their parent via {@link Team#getParentOrSelf()}.
@@ -187,7 +193,7 @@ public class DriverRankingService {
 	 *               season-scoped lookup used by {@link #aggregateAcrossPhases}
 	 * @return the attributed parent team, or {@code null} if no roster or lineup exists
 	 */
-	private Team resolveAttributedTeam(Driver driver, UUID seasonId, UUID raceId) {
+	private Team resolveAttributedTeam(Driver driver, UUID seasonId, UUID raceId, Set<UUID> playedRaces) {
 		Optional<SeasonDriver> rostered = seasonDriverRepository.findBySeasonIdAndDriverId(seasonId, driver.getId());
 		if (rostered.isPresent()) {
 			return rostered.get().getTeam().getParentOrSelf();
@@ -199,9 +205,14 @@ public class DriverRankingService {
 			}
 		}
 		return raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), seasonId).stream()
+				.filter(rl -> playedRaces.contains(rl.getRace().getId()))
 				.map(rl -> rl.getTeam().getParentOrSelf())
 				.min(Comparator.comparing(Team::getId))
 				.orElse(null);
+	}
+
+	private static Set<UUID> playedRaces(Stream<RaceResult> results) {
+		return results.map(result -> result.getRace().getId()).collect(Collectors.toSet());
 	}
 
 	private void sortRankings(List<DriverRanking> rankings) {

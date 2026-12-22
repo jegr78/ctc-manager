@@ -59,7 +59,7 @@
                 </thead>
                 <tbody>
                     <tr th:each="row : ${seasonRows}">
-                        <td><a class="entity-link font-bold" th:href="${row.url}" th:text="${row.season}"></a></td>
+                        <td><a class="entity-link font-bold" th:href="${row.url}" th:text="${row.season}"></a><span class="text-dim" th:if="${row.subTeam != null}" th:text="' · ' + ${row.subTeam}"></span></td>
                         <td class="text-right font-bold text-white" th:text="${row.matchPoints}"></td>
                         <td class="text-right" th:text="${row.rank} + ' / ' + ${row.ranked} + ${row.group != null ? ' · ' + row.group : ''}"></td>
                         <td class="text-right" th:text="${row.played}"></td>

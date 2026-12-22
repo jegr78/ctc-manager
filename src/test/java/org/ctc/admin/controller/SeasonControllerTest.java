@@ -7,6 +7,7 @@ import org.ctc.domain.model.Track;
 import org.ctc.domain.repository.CarRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonPhaseRepository;
+import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.repository.TrackRepository;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -43,11 +45,15 @@ class SeasonControllerTest {
 	@Autowired
 	private TeamRepository teamRepository;
 	@Autowired
+	private SeasonTeamRepository seasonTeamRepository;
+	@Autowired
 	private CarRepository carRepository;
 	@Autowired
 	private TrackRepository trackRepository;
 	@Autowired
 	private TestHelper testHelper;
+	@Autowired
+	private jakarta.persistence.EntityManager entityManager;
 
     @Test
     void givenLineupSize_whenSavingSeason_thenStoreItAndRejectOutOfRangeValues() throws Exception {
@@ -434,4 +440,56 @@ class SeasonControllerTest {
 				.andExpect(content().string(org.hamcrest.Matchers.not(containsString("Pairings have not been generated yet."))));
 	}
 
+	@Test
+	void givenOversizedLogo_whenUpdatingSeasonTeam_thenRedirectsWithReason() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test Season Logo Rejected");
+		var team = teamRepository.save(new Team("Test Season Logo Team", "T-SLT"));
+		var place = seasonTeamRepository.saveAndFlush(new org.ctc.domain.model.SeasonTeam(season, team));
+
+		// when / then
+		mockMvc.perform(multipart("/admin/seasons/" + season.getId() + "/update-season-team")
+						.file(new org.springframework.mock.web.MockMultipartFile("logoOverride", "big.png", "image/png",
+								new byte[10 * 1024 * 1024 + 1]))
+						.param("seasonTeamId", place.getId().toString()).param("rating", "90"))
+				.andExpect(redirectedUrl("/admin/seasons/" + season.getId()))
+				.andExpect(flash().attribute("errorMessage", "Team not updated. File too large (max 10 MB)"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"cars/add", "cars/remove", "tracks/add", "tracks/remove"})
+	void givenNothingSelected_whenChangingCatalog_thenRedirectsWithHint(String action) throws Exception {
+		// given
+		var season = testHelper.createSeason("Test Season Nothing Selected");
+		var kind = action.startsWith("cars") ? "car" : "track";
+
+		// when / then
+		mockMvc.perform(post("/admin/seasons/" + season.getId() + "/" + action))
+				.andExpect(redirectedUrl("/admin/seasons/" + season.getId() + "/edit#" + kind + "Pool"))
+				.andExpect(flash().attribute("errorMessage", "Select at least one " + kind + " first."));
+	}
+
+	@Test
+	void givenMalformedId_whenOpeningSeason_thenBadRequestPage() throws Exception {
+		// when / then
+		mockMvc.perform(get("/admin/seasons/not-an-id"))
+				.andExpect(status().isBadRequest())
+				.andExpect(view().name("admin/error"));
+	}
+
+	@Test
+	void givenUnplayedPairing_whenGetSwissRoundsPage_thenBothQuickScoresAreRequired() throws Exception {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("Test_SwissBlank");
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		var html = mockMvc.perform(get("/admin/seasons/" + fixture.season().getId() + "/swiss"))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+		// then
+		assertThat(org.jsoup.Jsoup.parse(html).select(".quick-score-form input[type=number][required]"))
+				.as("the browser refuses an empty score").hasSize(2);
+	}
 }

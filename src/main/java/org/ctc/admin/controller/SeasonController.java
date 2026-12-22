@@ -255,6 +255,8 @@ public class SeasonController {
 			redirectAttributes.addFlashAttribute("successMessage", "Updated: " + teamName);
 		} catch (IOException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Logo upload failed: " + e.getMessage());
+		} catch (BusinessRuleException e) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Team not updated. " + e.getMessage());
 		}
 		return "redirect:/admin/seasons/" + id;
 	}
@@ -416,35 +418,44 @@ public class SeasonController {
         return poolRedirect(id);
     }
 
+    private static String nothingSelected(UUID id, String kind, RedirectAttributes redirect) {
+        redirect.addFlashAttribute("errorMessage", "Select at least one " + kind + " first.");
+        return "redirect:/admin/seasons/" + id + "/edit#" + kind + "Pool";
+    }
+
     private static String poolRedirect(UUID id) { return "redirect:/admin/seasons/" + id + "/edit#carPool"; }
 
 	@PostMapping("/{id}/cars/add")
-	public String addCars(@PathVariable UUID id, @RequestParam List<UUID> carIds,
+	public String addCars(@PathVariable UUID id, @RequestParam(required = false) List<UUID> carIds,
 	                      RedirectAttributes redirectAttributes) {
+		if (carIds == null) return nothingSelected(id, "car", redirectAttributes);
 		int added = seasonManagementService.addCarsToSeason(id, carIds);
 		redirectAttributes.addFlashAttribute("successMessage", added + " car(s) added to pool");
 		return "redirect:/admin/seasons/" + id + "/edit#carPool";
 	}
 
 	@PostMapping("/{id}/cars/remove")
-	public String removeCars(@PathVariable UUID id, @RequestParam List<UUID> carIds,
+	public String removeCars(@PathVariable UUID id, @RequestParam(required = false) List<UUID> carIds,
 	                         RedirectAttributes redirectAttributes) {
+		if (carIds == null) return nothingSelected(id, "car", redirectAttributes);
 		int removed = seasonManagementService.removeCarsFromSeason(id, carIds);
 		redirectAttributes.addFlashAttribute("successMessage", removed + " car(s) removed from pool");
 		return "redirect:/admin/seasons/" + id + "/edit#carPool";
 	}
 
 	@PostMapping("/{id}/tracks/add")
-	public String addTracks(@PathVariable UUID id, @RequestParam List<UUID> trackIds,
+	public String addTracks(@PathVariable UUID id, @RequestParam(required = false) List<UUID> trackIds,
 	                        RedirectAttributes redirectAttributes) {
+		if (trackIds == null) return nothingSelected(id, "track", redirectAttributes);
 		int added = seasonManagementService.addTracksToSeason(id, trackIds);
 		redirectAttributes.addFlashAttribute("successMessage", added + " track(s) added to pool");
 		return "redirect:/admin/seasons/" + id + "/edit#trackPool";
 	}
 
 	@PostMapping("/{id}/tracks/remove")
-	public String removeTracks(@PathVariable UUID id, @RequestParam List<UUID> trackIds,
+	public String removeTracks(@PathVariable UUID id, @RequestParam(required = false) List<UUID> trackIds,
 	                           RedirectAttributes redirectAttributes) {
+		if (trackIds == null) return nothingSelected(id, "track", redirectAttributes);
 		int removed = seasonManagementService.removeTracksFromSeason(id, trackIds);
 		redirectAttributes.addFlashAttribute("successMessage", removed + " track(s) removed from pool");
 		return "redirect:/admin/seasons/" + id + "/edit#trackPool";

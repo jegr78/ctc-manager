@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.ReducedMotion;
@@ -21,8 +22,11 @@ import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.live.LiveEntryService;
+import org.ctc.live.LiveEntryService.LiveEntryRow;
+import org.ctc.live.LiveMode;
 import org.ctc.live.LiveTelemetryMemory;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,6 +97,65 @@ class LiveEntryE2ETest extends PlaywrightConfig {
             assertThat(live.locator("tr[data-driver-id='" + driverIds.get(0) + "'] [data-live='shift']")).hasText("");
         } finally {
             entries.clear(raceId);
+            tx.executeWithoutResult(status -> {
+                helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
+                seasons.flush();
+                drivers.deleteAllById(driverIds);
+                teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId()));
+            });
+        }
+    }
+
+    @Test
+    void givenManualModeWithTelemetry_whenSelectingTelemetry_thenOnlyRowsWithoutSenderStayEditable() {
+        // given
+        var prefix = "Test_LiveMode" + UUID.randomUUID().toString().substring(0, 6);
+        var fixture = tx.execute(status -> helper.createFullSeasonFixture(prefix));
+        var raceId = fixture.race().getId();
+        var driverIds = tx.execute(status -> {
+            var race = races.findById(raceId).orElseThrow();
+            var home = helper.createDriver(prefix + "_H", "Home");
+            var away = helper.createDriver(prefix + "_A", "Away");
+            lineups.saveAllAndFlush(List.of(new RaceLineup(race, home, race.getHomeTeam()),
+                    new RaceLineup(race, away, race.getAwayTeam())));
+            return List.of(home.getId(), away.getId());
+        });
+        entries.save(raceId, 0, LiveMode.MANUAL, List.of(new LiveEntryRow(driverIds.get(1), 2, null, false)));
+        telemetry.remember(raceId, Map.of(driverIds.get(0), 1), Set.of(), false, null);
+        try (var context = browser.newContext()) {
+            var live = context.newPage();
+            live.navigate(url("/admin/races/" + raceId + "/live"));
+            var sending = live.getByLabel("Race position of " + prefix + "_H");
+            var withoutSender = live.getByLabel("Race position of " + prefix + "_A");
+            assertThat(sending).isEditable();
+
+            // when
+            live.getByLabel("Telemetry", new Page.GetByLabelOptions().setExact(true)).check();
+
+            // then
+            assertThat(sending).not().isEditable();
+            assertThat(withoutSender).isEditable();
+
+            // when
+            live.getByLabel("Manual", new Page.GetByLabelOptions().setExact(true)).check();
+
+            // then
+            assertThat(sending).isEditable();
+
+            // when
+            live.route("**/state.json", route -> route.fulfill(new Route.FulfillOptions().setStatus(502)));
+
+            // then
+            assertThat(live.locator("#live-poll-note")).isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(12_000));
+
+            // when
+            live.unroute("**/state.json");
+
+            // then
+            assertThat(live.locator("#live-poll-note")).isHidden(new LocatorAssertions.IsHiddenOptions().setTimeout(12_000));
+        } finally {
+            entries.clear(raceId);
+            telemetry.forget(raceId);
             tx.executeWithoutResult(status -> {
                 helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
                 seasons.flush();

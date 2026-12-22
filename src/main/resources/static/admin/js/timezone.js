@@ -1,6 +1,6 @@
 /**
  * Race start times are stored in UTC. This script shows them in the browser's
- * time zone and converts datetime-local inputs back to UTC before submission.
+ * time zone and submits datetime-local inputs as UTC, leaving the visible value untouched.
  */
 (function() {
     function pad(value) {
@@ -36,13 +36,13 @@
         var inputs = form.querySelectorAll('.utc-time-input');
         if (inputs.length === 0) return;
 
-        form.addEventListener('submit', function() {
+        form.addEventListener('formdata', function(event) {
             inputs.forEach(function(input) {
                 if (!input.value) return;
                 var localDate = new Date(input.value);
                 // Keep rejected text intact so the server can report it without inventing a date.
                 if (Number.isNaN(localDate.getTime())) return;
-                input.value = toUtcValue(localDate);
+                event.formData.set(input.name, toUtcValue(localDate));
             });
         });
     });

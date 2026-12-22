@@ -266,6 +266,40 @@ class CategoryRaceSelectionE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenLocalStartTime_whenSubmittingTheFormTwice_thenEveryRequestCarriesTheSameUtcTime() {
+        // given
+        try (var localContext = browser.newContext(new Browser.NewContextOptions().setTimezoneId("Europe/Berlin"))) {
+            var editor = localContext.newPage();
+            var posted = new java.util.concurrent.CopyOnWriteArrayList<String>();
+            editor.route("**/admin/races/save", route -> {
+                posted.add(java.net.URLDecoder.decode(route.request().postData(), java.nio.charset.StandardCharsets.UTF_8));
+                route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(204));
+            });
+            editor.navigate(url("/admin/races/" + fixture.race().getId() + "/edit"));
+            editor.locator("#dateTime").fill("2026-07-01T20:00");
+            var save = editor.locator(".entity-editor-actions button");
+
+            // when
+            editor.waitForRequest("**/admin/races/save", save::click);
+            editor.waitForRequest("**/admin/races/save", save::click);
+
+            // then
+            org.assertj.core.api.Assertions.assertThat(posted).hasSize(2)
+                    .as("20:00 in Berlin is 18:00 UTC however often the form is sent")
+                    .allMatch(body -> body.contains("dateTime=2026-07-01T18:00"));
+            assertThat(editor.locator("#dateTime")).hasValue("2026-07-01T20:00");
+
+            // when
+            editor.waitForRequest("**/admin/races/save", () -> save.dblclick(
+                    new com.microsoft.playwright.Locator.DblclickOptions().setDelay(150)));
+            editor.waitForTimeout(500);
+
+            // then
+            org.assertj.core.api.Assertions.assertThat(posted).as("a double click sends one request").hasSize(3);
+        }
+    }
+
+    @Test
     void givenOwnCombinedSelection_whenSwitchingToAnotherEntry_thenSaveItsMemberAndReleaseTheOldEntry() {
         // given
         nativeSelect(fixture.race().getId(), fixture.homeTeam().getId(), fixture.awayTeam().getId());

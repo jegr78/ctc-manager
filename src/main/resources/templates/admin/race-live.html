@@ -22,6 +22,7 @@
             <span class="live-chat__status" id="live-copy-status" role="status"></span>
         </div>
         <p class="live-revision" id="live-revision-note" role="status" hidden>The live positions were saved elsewhere. Reload before saving.</p>
+        <p class="live-revision" id="live-poll-note" role="status" hidden>Connection lost, retrying. The scores may be out of date.</p>
     </div>
 
     <ul class="live-warnings alert alert-warning" id="live-warnings" th:hidden="${live.warnings.isEmpty()}">
@@ -56,7 +57,7 @@
                 <table class="live-table" id="live-table">
                     <thead><tr><th>Pos</th><th>Driver</th><th>Team</th><th>Source</th><th>Race entry</th><th>Quali</th><th>Quali entry</th><th>FL</th><th>Pts</th></tr></thead>
                     <tbody>
-                    <tr th:each="row, iter : ${live.rows}" th:data-driver-id="${row.driverId}">
+                    <tr th:each="row, iter : ${live.rows}" th:data-driver-id="${row.driverId}" th:data-race-editable="${row.raceEditable}">
                         <td data-label="Pos" data-live="position" th:text="${row.position}"></td>
                         <td class="live-driver" data-label="Driver" th:text="${row.psnId}"></td>
                         <td data-label="Team" th:text="${row.teamShortName}"></td>
@@ -67,7 +68,7 @@
                             <label class="sr-only" th:for="'race-position-' + ${row.driverId}" th:text="'Race position of ' + ${row.psnId}"></label>
                             <input type="number" min="1" max="12" class="results-pos-input live-input" data-live-input="race"
                                    th:id="'race-position-' + ${row.driverId}" th:field="*{rows[__${iter.index}__].racePosition}"
-                                   th:readonly="${!row.raceEditable}">
+                                   th:readonly="${!row.raceEditable and liveForm.mode?.name() != 'MANUAL'}">
                         </td>
                         <td data-label="Quali" data-live="quali" th:text="${row.qualiPosition}"></td>
                         <td data-label="Quali entry">

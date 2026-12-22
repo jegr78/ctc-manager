@@ -270,6 +270,9 @@ class SiteGeneratorPhaseAwarenessIT {
         assertThat(rowCount)
                 .as("Empty-phase fixture seeds 4 teams — all must appear in standings table")
                 .isGreaterThanOrEqualTo(4);
+        var profiles = doc.select("a[href^=team/]");
+        assertThat(profiles).as("every team links its profile in the table and the mobile cards").hasSize(2 * rowCount);
+        assertThat(profiles).allSatisfy(link -> assertThat(generated.resolveSibling(link.attr("href"))).exists());
     }
 
     /**

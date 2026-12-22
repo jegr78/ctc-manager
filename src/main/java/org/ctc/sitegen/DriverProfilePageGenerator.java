@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
@@ -62,13 +63,16 @@ public class DriverProfilePageGenerator {
                 seasonPhaseService.findAllPhases(season.getId()).size() >= 2;
 
         // Season lineups (team eager-loaded via @EntityGraph) are fetched once and reused for both
-        // the guest team resolution and the per-race guest marker lookup (no per-result query).
-        var seasonLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId());
-        Map<String, RaceLineup> guestLookup = new LinkedHashMap<>();
+        // the guest team resolution and the per-race fielding team lookup (no per-result query).
+        // Lineups of races without a result stay private.
+        var playedRaces = raceResultRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
+                .filter(org.ctc.domain.model.WalkoverScoring::countsForDriverStatistics)
+                .map(r -> r.getRace().getId()).collect(Collectors.toSet());
+        var seasonLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
+                .filter(rl -> playedRaces.contains(rl.getRace().getId())).toList();
+        Map<String, RaceLineup> lineupLookup = new LinkedHashMap<>();
         for (var rl : seasonLineups) {
-            if (rl.isGuest()) {
-                guestLookup.put(rl.getRace().getId() + ":" + rl.getDriver().getId(), rl);
-            }
+            lineupLookup.put(rl.getRace().getId() + ":" + rl.getDriver().getId(), rl);
         }
 
         for (var sd : seasonDrivers) {
@@ -76,7 +80,7 @@ public class DriverProfilePageGenerator {
 			if (!generatedDriverIds.add(driver.getId())) {
 				continue;
 			}
-            writeDriverProfile(ctx, season, driver, sd.getTeam(), seasonHasMultiplePhases, guestLookup, result);
+            writeDriverProfile(ctx, season, driver, sd.getTeam(), seasonHasMultiplePhases, lineupLookup, result);
             generatedNames.put(driver.getId(), driver.getPsnId());
         }
 
@@ -96,7 +100,7 @@ public class DriverProfilePageGenerator {
             if (team == null) {
                 continue;
             }
-            writeDriverProfile(ctx, season, driver, team, seasonHasMultiplePhases, guestLookup, result);
+            writeDriverProfile(ctx, season, driver, team, seasonHasMultiplePhases, lineupLookup, result);
             generatedNames.put(driver.getId(), driver.getPsnId());
         }
 
@@ -107,7 +111,7 @@ public class DriverProfilePageGenerator {
 
     private void writeDriverProfile(GenerationContext ctx, Season season, Driver driver, Team team,
                                     boolean seasonHasMultiplePhases,
-                                    Map<String, RaceLineup> guestLookup,
+                                    Map<String, RaceLineup> lineupLookup,
                                     SiteGeneratorService.GenerationResult result) throws IOException {
         var results = raceResultRepository.findByDriverId(driver.getId()).stream()
                 .filter(org.ctc.domain.model.WalkoverScoring::countsForDriverStatistics)
@@ -115,13 +119,12 @@ public class DriverProfilePageGenerator {
                 .toList();
 
         // Phase-participation detection runs against RaceLineup, not RaceResult: a driver can have
-        // a lineup in a phase without any result row yet, so a RaceResult-only check would miss it.
+        // a lineup in a played race without a result row of his own.
         boolean showPhaseBreakdown = seasonHasMultiplePhases;
         LinkedHashMap<PhaseType, List<RaceResult>> resultsByPhase = new LinkedHashMap<>();
         if (showPhaseBreakdown) {
-            Set<PhaseType> participatedPhases = raceLineupRepository
-                    .findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), season.getId()).stream()
-                    .filter(rl -> !org.ctc.domain.model.WalkoverScoring.isWalkover(rl.getRace()))
+            Set<PhaseType> participatedPhases = lineupLookup.values().stream()
+                    .filter(rl -> rl.getDriver().getId().equals(driver.getId()))
                     .map(rl -> rl.getRace().getMatchday().getPhase().getPhaseType())
                     .collect(Collectors.toCollection(HashSet::new));
             for (PhaseType pt : PHASE_ORDER) {
@@ -146,7 +149,7 @@ public class DriverProfilePageGenerator {
         context.setVariable("season", season);
         context.setVariable("driver", driver);
         context.setVariable("team", team);
-        context.setVariable("profileRows", results.stream().map(r -> toProfileRow(r, guestLookup)).toList());
+        context.setVariable("profileRows", results.stream().map(r -> toProfileRow(r, team, lineupLookup)).toList());
         int total = results.stream().mapToInt(RaceResult::getPointsTotal).sum();
         context.setVariable("totalRaces", results.size());
         context.setVariable("totalPoints", total);
@@ -164,7 +167,7 @@ public class DriverProfilePageGenerator {
         context.setVariable("showPhaseBreakdown", showPhaseBreakdown);
         LinkedHashMap<PhaseType, List<DriverProfileRow>> profileRowsByPhase = new LinkedHashMap<>();
         resultsByPhase.forEach((pt, list) ->
-                profileRowsByPhase.put(pt, list.stream().map(r -> toProfileRow(r, guestLookup)).toList()));
+                profileRowsByPhase.put(pt, list.stream().map(r -> toProfileRow(r, team, lineupLookup)).toList()));
         context.setVariable("profileRowsByPhase", profileRowsByPhase);
         context.setVariable("phaseHeadings", PHASE_HEADINGS);
 
@@ -175,15 +178,35 @@ public class DriverProfilePageGenerator {
         result.incrementPages();
     }
 
-    private DriverProfileRow toProfileRow(RaceResult result, Map<String, RaceLineup> guestLookup) {
-        RaceLineup lineup = guestLookup.get(result.getRace().getId() + ":" + result.getDriver().getId());
+    private DriverProfileRow toProfileRow(RaceResult result, Team profileTeam, Map<String, RaceLineup> lineupLookup) {
+        RaceLineup lineup = lineupLookup.get(result.getRace().getId() + ":" + result.getDriver().getId());
         String matchdayUrl = "../matchday/" + siteSlugger.matchdayFile(result.getRace().getMatchday());
         var trackName = disclosure.forPublic(result.getRace().getId()).trackName();
-        return lineup != null
-                ? new DriverProfileRow(result, true, lineup.getTeam().getShortName(), matchdayUrl, trackName)
-                : new DriverProfileRow(result, false, null, matchdayUrl, trackName);
+        boolean guest = lineup != null && lineup.isGuest();
+        return new DriverProfileRow(result, guest, guest ? lineup.getTeam().getShortName() : null,
+                opponent(result.getRace(), lineup != null ? lineup.getTeam() : profileTeam),
+                siteSlugger.matchdayTitle(result.getRace().getMatchday()), matchdayUrl, trackName);
     }
 
-    public record DriverProfileRow(RaceResult result, boolean guest, String fieldingTeamName, String matchdayUrl, String trackName) {
+    /** The side the driver did not race for; both sides when his team cannot be told from them. */
+    private static String opponent(Race race, Team own) {
+        Team home = race.getHomeTeam();
+        Team away = race.getAwayTeam();
+        if (away == null) return "Bye";
+        if (home == null) return away.getShortName();
+        if (same(home, own)) return away.getShortName();
+        if (same(away, own)) return home.getShortName();
+        boolean homeOrganisation = same(home.getParentOrSelf(), own.getParentOrSelf());
+        boolean awayOrganisation = same(away.getParentOrSelf(), own.getParentOrSelf());
+        if (homeOrganisation == awayOrganisation) return home.getShortName() + " vs " + away.getShortName();
+        return homeOrganisation ? away.getShortName() : home.getShortName();
+    }
+
+    private static boolean same(Team first, Team second) {
+        return first.getId().equals(second.getId());
+    }
+
+    public record DriverProfileRow(RaceResult result, boolean guest, String fieldingTeamName, String opponent,
+                                   String matchdayTitle, String matchdayUrl, String trackName) {
     }
 }

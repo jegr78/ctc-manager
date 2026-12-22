@@ -55,11 +55,11 @@
                                 <input type="hidden" name="returnUrl" th:value="@{/admin/seasons/{id}/swiss(id=${season.id})}">
                                 <div class="swiss-team">
                                     <label th:for="|swiss-home-${match.id}|" th:text="|${match.homeTeam.shortName} score|"></label>
-                                    <input th:id="|swiss-home-${match.id}|" type="number" name="homeScore" min="0" class="quick-score-input" placeholder="0">
+                                    <input th:id="|swiss-home-${match.id}|" type="number" name="homeScore" min="0" required class="quick-score-input" placeholder="0">
                                 </div>
                                 <div class="swiss-team">
                                     <label th:for="|swiss-away-${match.id}|" th:text="|${match.awayTeam.shortName} score|"></label>
-                                    <input th:id="|swiss-away-${match.id}|" type="number" name="awayScore" min="0" class="quick-score-input" placeholder="0">
+                                    <input th:id="|swiss-away-${match.id}|" type="number" name="awayScore" min="0" required class="quick-score-input" placeholder="0">
                                 </div>
                                 <button type="submit" class="quick-score-btn" th:attr="aria-label=|Save scores for ${match.homeTeam.shortName} vs ${match.awayTeam.shortName}|">Save</button>
                             </form>

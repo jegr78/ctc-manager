@@ -168,6 +168,18 @@ class CarControllerTest {
 
 
 	@Test
+	void givenOversizedImage_whenUploadCarImage_thenRedirectsWithReason() throws Exception {
+		// given
+		var imageFile = new org.springframework.mock.web.MockMultipartFile(
+				"image", "big.png", "image/png", new byte[10 * 1024 * 1024 + 1]);
+
+		// when / then
+		mockMvc.perform(multipart("/admin/cars/" + car.getId() + "/image").file(imageFile))
+				.andExpect(redirectedUrl("/admin/cars/" + car.getId() + "/edit"))
+				.andExpect(flash().attribute("errorMessage", "File too large (max 10 MB)"));
+	}
+
+	@Test
 	void givenImageFile_whenUploadCarImage_thenRedirectsAndSetsImageUrl() throws Exception {
 		var imageFile = new org.springframework.mock.web.MockMultipartFile(
 				"image", "car.png", "image/png", new byte[]{1, 2, 3});

@@ -76,6 +76,13 @@ public class TeamStatsService {
         return teams.findById(teamId).map(team -> figures(team, period));
     }
 
+    /** A season's figures of every standings row of the team's organisation, its sub-teams as rows of their own. */
+    public List<TeamStats> seasonEntries(UUID organisationId, StatsPeriod season) {
+        return regularStandings(season.season().id()).stream().map(StandingsService.TeamStanding::getTeam)
+                .filter(team -> team.getParentOrSelf().getId().equals(organisationId))
+                .map(team -> season(team, season)).toList();
+    }
+
     private TeamStats figures(Team team, StatsPeriod period) {
         return period.alltime() ? alltime(team, period) : season(team, period);
     }

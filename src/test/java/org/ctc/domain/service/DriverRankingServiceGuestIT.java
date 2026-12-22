@@ -33,6 +33,8 @@ class DriverRankingServiceGuestIT {
 	@Autowired private RaceResultRepository raceResultRepository;
 	@Autowired private DriverRepository driverRepository;
 	@Autowired private EntityManager entityManager;
+	@Autowired private DriverStatsService driverStatsService;
+	@Autowired private org.ctc.TestHelper testHelper;
 
 	@Test
 	void givenGuestResultInRace_whenAggregateMatchScores_thenCountsForFieldingTeamScore() {
@@ -185,5 +187,33 @@ class DriverRankingServiceGuestIT {
 
 	private UUID regularPhaseId(UUID seasonId) {
 		return seasonPhaseService.findByType(seasonId, PhaseType.REGULAR).orElseThrow().getId();
+	}
+
+	@Test
+	void givenGuestLineupForAnUpcomingRace_whenAttributingHisTeam_thenRankingAndStatsKeepThePlayedTeam() {
+		// given
+		var season = testSeason();
+		var phaseId = regularPhaseId(season.getId());
+		var guest = driverRepository.findByPsnId("Test_Guest_1").orElseThrow();
+		var played = raceLineupRepository.findByDriverId(guest.getId()).getFirst();
+		var parent = played.getTeam().getParentOrSelf();
+		var upcomingTeam = testHelper.createTeam("Test Upcoming Team", "T-UPC");
+		// The ranking picks the smallest team ID, so the private lineup has to win there.
+		while (upcomingTeam.getId().compareTo(parent.getId()) >= 0) {
+			upcomingTeam = testHelper.createTeam("Test Upcoming Team", "T-UPC");
+		}
+		var matchday = testHelper.createMatchdayInRegularPhase(season, "Test Upcoming", 90);
+		var race = testHelper.createRace(matchday, testHelper.createMatch(matchday, upcomingTeam, parent));
+		raceLineupRepository.saveAndFlush(new org.ctc.domain.model.RaceLineup(race, guest, upcomingTeam));
+
+		// when
+		var ranking = driverRankingService.aggregateAcrossPhases(List.of(phaseId), season.getId());
+		var stats = driverStatsService.ranked(org.ctc.domain.stats.StatsPeriod.of(season, List.of(season), false)).get(guest.getId());
+
+		// then
+		assertThat(ranking).filteredOn(row -> row.getDriver().getId().equals(guest.getId()))
+				.extracting(row -> row.getTeam().getShortName()).containsExactly(parent.getShortName());
+		assertThat(stats.teams()).as("the career page and /stats name the team he raced for")
+				.containsExactly(played.getTeam().getName());
 	}
 }

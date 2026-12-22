@@ -48,7 +48,7 @@ class DriverServiceTest {
         @Test
         void givenNewDriver_whenSave_thenDriverPersisted() {
             // given
-            when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(driverRepository.saveAndFlush(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
             var result = driverService.save(null, "NewDriver_PSN", "New Driver", true, List.of());
@@ -67,7 +67,7 @@ class DriverServiceTest {
             existing.setId(id);
 
             when(driverRepository.findById(id)).thenReturn(Optional.of(existing));
-            when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(driverRepository.saveAndFlush(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
             var result = driverService.save(id, "NewPsn", "New Nick", false, List.of());
@@ -87,7 +87,7 @@ class DriverServiceTest {
             existing.setAliases(new ArrayList<>());
 
             when(driverRepository.findById(id)).thenReturn(Optional.of(existing));
-            when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(driverRepository.saveAndFlush(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
             var result = driverService.save(id, "Driver1", "Driver One", true, List.of("OldPsn1", "OldPsn2"));
@@ -110,7 +110,7 @@ class DriverServiceTest {
             existing.setAliases(aliasesList);
 
             when(driverRepository.findById(id)).thenReturn(Optional.of(existing));
-            when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(driverRepository.saveAndFlush(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
             var result = driverService.save(id, "Driver1", "Driver One", true, List.of("OldPsn1"));
@@ -123,7 +123,7 @@ class DriverServiceTest {
         @Test
         void givenEmptyAliasStrings_whenSave_thenBlankAliasesIgnored() {
             // given
-            when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(driverRepository.saveAndFlush(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
             var result = driverService.save(null, "Driver1", "Driver One", true, List.of("ValidAlias", "", "  "));
@@ -132,6 +132,17 @@ class DriverServiceTest {
             assertThat(result.getAliases()).hasSize(1);
             assertThat(result.getAliases().getFirst().getAlias()).isEqualTo("ValidAlias");
         }
+    }
+
+    @Test
+    void givenPsnIdTakenMeanwhile_whenSave_thenBusinessRuleExceptionWithoutSql() {
+        // given
+        when(driverRepository.saveAndFlush(any(Driver.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("unique constraint"));
+
+        // when / then
+        assertThatThrownBy(() -> driverService.save(null, "Test_Taken", "Taken", true, List.of()))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Test_Taken").hasMessageNotContaining("constraint");
     }
 
     @Nested
@@ -147,7 +158,7 @@ class DriverServiceTest {
             when(driverRepository.findByPsnIdIgnoreCase("ConflictPsn")).thenReturn(Optional.of(otherDriver));
 
             // when
-            var errors = driverService.validateAliases(UUID.randomUUID(), List.of("ConflictPsn"));
+            var errors = driverService.validateAliases(UUID.randomUUID(), "Submitted_PSN", List.of("ConflictPsn"));
 
             // then
             assertThat(errors).hasSize(1);
@@ -161,10 +172,8 @@ class DriverServiceTest {
             var driver = new Driver("MyPsn", "Me");
             driver.setId(driverId);
 
-            when(driverRepository.findByPsnIdIgnoreCase("MyPsn")).thenReturn(Optional.of(driver));
-
             // when
-            var errors = driverService.validateAliases(driverId, List.of("MyPsn"));
+            var errors = driverService.validateAliases(driverId, "MyPsn", List.of("MyPsn"));
 
             // then
             assertThat(errors).hasSize(1);
@@ -183,7 +192,7 @@ class DriverServiceTest {
             when(psnAliasRepository.findByAliasIgnoreCase("TakenAlias")).thenReturn(Optional.of(existingAlias));
 
             // when
-            var errors = driverService.validateAliases(UUID.randomUUID(), List.of("TakenAlias"));
+            var errors = driverService.validateAliases(UUID.randomUUID(), "Submitted_PSN", List.of("TakenAlias"));
 
             // then
             assertThat(errors).hasSize(1);
@@ -203,7 +212,7 @@ class DriverServiceTest {
             when(psnAliasRepository.findByAliasIgnoreCase("MyOldPsn")).thenReturn(Optional.of(ownAlias));
 
             // when
-            var errors = driverService.validateAliases(driverId, List.of("MyOldPsn"));
+            var errors = driverService.validateAliases(driverId, "Submitted_PSN", List.of("MyOldPsn"));
 
             // then
             assertThat(errors).isEmpty();
@@ -216,7 +225,7 @@ class DriverServiceTest {
             when(psnAliasRepository.findByAliasIgnoreCase("DupAlias")).thenReturn(Optional.empty());
 
             // when
-            var errors = driverService.validateAliases(UUID.randomUUID(), List.of("DupAlias", "DupAlias"));
+            var errors = driverService.validateAliases(UUID.randomUUID(), "Submitted_PSN", List.of("DupAlias", "DupAlias"));
 
             // then
             assertThat(errors).hasSize(1);
@@ -232,7 +241,7 @@ class DriverServiceTest {
             when(psnAliasRepository.findByAliasIgnoreCase("Alias2")).thenReturn(Optional.empty());
 
             // when
-            var errors = driverService.validateAliases(UUID.randomUUID(), List.of("Alias1", "Alias2"));
+            var errors = driverService.validateAliases(UUID.randomUUID(), "Submitted_PSN", List.of("Alias1", "Alias2"));
 
             // then
             assertThat(errors).isEmpty();

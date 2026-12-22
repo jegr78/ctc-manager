@@ -101,7 +101,13 @@
         document.getElementById('live-notice').textContent = text;
     };
 
+    const retryAfterMs = (response) => {
+        const seconds = Number(response.headers.get('Retry-After'));
+        return seconds > 0 ? seconds * 1000 : 0;
+    };
+
     const poll = async () => {
+        let delay = POLL_MS;
         try {
             const response = await fetch(stateUrl, { cache: 'no-store', credentials: 'omit' });
             if (response.status === 404) {
@@ -111,11 +117,16 @@
             if (response.ok) {
                 render(await response.json());
                 notice('');
+            } else if (response.status === 429) {
+                delay = Math.max(POLL_MS, retryAfterMs(response));
+                notice('Too many requests, retrying shortly.');
+            } else {
+                notice('Connection lost, retrying.');
             }
         } catch (ignored) {
             notice('Connection lost, retrying.');
         }
-        window.setTimeout(poll, POLL_MS);
+        window.setTimeout(poll, delay);
     };
 
     renderTime(document.getElementById('live-updated').getAttribute('datetime'));

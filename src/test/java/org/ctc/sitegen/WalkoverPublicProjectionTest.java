@@ -47,6 +47,7 @@ class WalkoverPublicProjectionTest {
         legitimate = new RaceResult(played, driver, 2, 2, false); legitimate.setPointsTotal(13); played.getResults().add(legitimate);
         when(roster.findBySeasonId(season.getId())).thenReturn(List.of(new SeasonDriver(season, driver, home)));
         when(results.findByDriverId(driver.getId())).thenReturn(List.of(retained, legitimate));
+        when(results.findByRaceMatchdaySeasonId(season.getId())).thenReturn(List.of(retained, legitimate));
         when(phases.findAllPhases(season.getId())).thenReturn(List.of(phase));
     }
 

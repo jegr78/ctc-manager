@@ -253,4 +253,66 @@ class SitePublicationServiceTest {
         assertThatThrownBy(() -> service.previewAsset(snapshot.id(), "assets/site.css")).isInstanceOf(java.io.IOException.class);
     }
 
+    @Test
+    void givenSnapshotWithoutManifest_whenCaptured_thenCaptureSucceedsAndPruningContinues() throws Exception {
+        // given
+        service.capture(source);
+        var broken = directory.resolve("snapshots").resolve(java.util.UUID.randomUUID().toString());
+        Files.createDirectories(broken.resolve("site"));
+        Files.writeString(broken.resolve("site/index.html"), "half deleted");
+
+        // when
+        for (int i = 0; i < 4; i++) assertThat(service.capture(source)).isNotNull();
+
+        // then
+        assertThat(snapshotNames()).as("three readable snapshots stay next to the skipped one").hasSize(4)
+                .contains(broken.getFileName().toString());
+    }
+
+    @Test
+    void givenLeftoversOfInterruptedRuns_whenCaptured_thenTheyAreRemoved() throws Exception {
+        // given
+        for (String name : java.util.List.of(".partial-", ".deleted-")) {
+            var leftover = directory.resolve("snapshots").resolve(name + java.util.UUID.randomUUID()).resolve("site");
+            Files.createDirectories(leftover);
+            Files.writeString(leftover.resolve("index.html"), "leftover");
+        }
+
+        // when
+        var snapshot = service.capture(source);
+
+        // then
+        assertThat(snapshotNames()).as("only the new snapshot remains").containsExactly(snapshot.id());
+    }
+
+    @Test
+    void givenOldSnapshotThatCannotBeDeleted_whenCaptured_thenCaptureSucceedsAndItIsNoSnapshotAnymore() throws Exception {
+        // given
+        var oldest = service.capture(source);
+        var locked = directory.resolve("snapshots").resolve(oldest.id()).resolve("site");
+        for (int i = 0; i < 2; i++) service.capture(source);
+        Files.setPosixFilePermissions(locked, java.nio.file.attribute.PosixFilePermissions.fromString("r-x------"));
+
+        // when
+        var newest = service.capture(source);
+
+        // then
+        var retired = directory.resolve("snapshots").resolve(".deleted-" + oldest.id());
+        assertThat(service.snapshot(newest.id())).isEqualTo(newest);
+        assertThat(retired).as("the interrupted deletion left a dot directory").exists();
+        assertThat(directory.resolve("snapshots").resolve(oldest.id())).doesNotExist();
+
+        // when
+        Files.setPosixFilePermissions(retired.resolve("site"), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+        service.capture(source);
+
+        // then
+        assertThat(retired).as("the next capture finishes the deletion").doesNotExist();
+    }
+
+    private java.util.List<String> snapshotNames() throws java.io.IOException {
+        try (var paths = Files.list(directory.resolve("snapshots"))) {
+            return paths.map(path -> path.getFileName().toString()).toList();
+        }
+    }
 }

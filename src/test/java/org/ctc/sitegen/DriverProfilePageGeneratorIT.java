@@ -70,6 +70,9 @@ class DriverProfilePageGeneratorIT {
     @Autowired private SiteSlugService siteSlugService;
     @Autowired private DriverRepository driverRepository;
     @Autowired private RaceLineupRepository raceLineupRepository;
+    @Autowired private org.ctc.TestHelper testHelper;
+    @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
+    @Autowired private org.ctc.domain.repository.MatchdayRepository matchdays;
     @Autowired private org.ctc.domain.repository.RaceResultRepository raceResults;
     @Autowired private org.ctc.domain.repository.TrackRepository tracks;
 
@@ -118,11 +121,25 @@ class DriverProfilePageGeneratorIT {
                 .migrate();
 
         testDataService.seed();
+        saveResultInFirstPlayoffLeg();
         try {
             siteGeneratorService.generate();
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    /** The seed only fields drivers in the playoffs, and lineups without a result stay private. */
+    private void saveResultInFirstPlayoffLeg() {
+        transactions.executeWithoutResult(status -> {
+            var season = seasonRepository.findByYearAndNumber(2023, 1).getFirst();
+            var driver = driverRepository.findByPsnId("ADR_Driver01").orElseThrow();
+            var race = raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), season.getId()).stream()
+                    .map(RaceLineup::getRace)
+                    .filter(leg -> leg.getMatchday().getPhase().getPhaseType() == org.ctc.domain.model.PhaseType.PLAYOFF)
+                    .findFirst().orElseThrow();
+            raceResults.save(new org.ctc.domain.model.RaceResult(race, driver, 1, 1, false));
+        });
     }
 
     /**
@@ -288,5 +305,79 @@ class DriverProfilePageGeneratorIT {
                 .toList();
         // Expected order: REGULAR before PLAYOFF (2023 has no PLACEMENT)
         assertThat(perPhaseHeadings).containsExactly("Regular Season Results", "Playoff Results");
+    }
+
+    @Test
+    @Transactional(readOnly = true)
+    void givenGuestStarts_whenGenerate_thenOpponentIsOnlyTheOtherTeam() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2026, 99).getFirst();
+        var slug = siteSlugger.slugify(season.getDisplayLabel());
+        var output = SitegenTestDir.create("guest-opponents");
+        var context = new GenerationContext(output, season, slug, season.getName(), false, null, siteSlugService.allocate());
+
+        // when
+        driverProfilePageGenerator.generate(context, new SiteGeneratorService.GenerationResult());
+
+        // then
+        for (String psnId : List.of("Test_Guest_1", "Test_DualRole_1")) {
+            var document = Jsoup.parse(Files.readString(output.resolve("season").resolve(slug).resolve("driver")
+                    .resolve(siteSlugger.slugify(psnId) + ".html")));
+            assertThat(document.select(".history-opponent").eachText())
+                    .as(psnId + " started for a Bravo sub-team against Alpha").containsExactly("T-ALF");
+            assertThat(document.select(".history-full-table tbody td:nth-child(2)").eachText()).containsExactly("T-ALF");
+        }
+    }
+
+    @Test
+    @Transactional
+    void givenGuestFieldedOnlyForAnUpcomingRace_whenGenerate_thenNoProfileRevealsHim() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2026, 4).getFirst();
+        var guest = driverRepository.findByPsnId("Test_Guest_1").orElseThrow();
+        fieldForUpcomingRace(testHelper.createMatchdayInRegularPhase(season, "Test Upcoming", 90), guest);
+
+        // when
+        var drivers = generate(season, "upcoming-guest");
+
+        // then
+        assertThat(drivers.resolve(siteSlugService.allocate().driver(guest.getId()) + ".html")).doesNotExist();
+    }
+
+    @Test
+    @Transactional
+    void givenLineupForAnUpcomingPlayoffRace_whenGenerate_thenProfileShowsNoPlayoffSection() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2023, 1).getFirst();
+        var playoff = season.getPhases().stream()
+                .filter(phase -> phase.getPhaseType() == org.ctc.domain.model.PhaseType.PLAYOFF).findFirst().orElseThrow();
+        var lineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId());
+        var fieldedInPlayoff = lineups.stream().filter(row -> row.getRace().getMatchday().getPhase().getId().equals(playoff.getId()))
+                .map(row -> row.getDriver().getId()).toList();
+        var driver = lineups.stream().map(RaceLineup::getDriver)
+                .filter(row -> !fieldedInPlayoff.contains(row.getId())).findFirst().orElseThrow();
+        fieldForUpcomingRace(matchdays.save(new org.ctc.domain.model.Matchday(playoff, "Test Upcoming Final", 90)), driver);
+
+        // when
+        var drivers = generate(season, "upcoming-playoff");
+
+        // then
+        assertThat(Files.readString(drivers.resolve(siteSlugService.allocate().driver(driver.getId()) + ".html")))
+                .as("the playoff lineup stays private").doesNotContain("Playoff Results");
+    }
+
+    private void fieldForUpcomingRace(org.ctc.domain.model.Matchday matchday, org.ctc.domain.model.Driver driver) {
+        var teams = raceLineupRepository.findByRaceMatchdaySeasonId(matchday.getSeason().getId()).stream()
+                .map(RaceLineup::getTeam).distinct().limit(2).toList();
+        var race = testHelper.createRace(matchday, testHelper.createMatch(matchday, teams.get(0), teams.get(1)));
+        raceLineupRepository.saveAndFlush(new RaceLineup(race, driver, teams.get(0), true));
+    }
+
+    private Path generate(org.ctc.domain.model.Season season, String folder) throws IOException {
+        var slug = siteSlugger.slugify(season.getDisplayLabel());
+        var output = SitegenTestDir.create(folder);
+        driverProfilePageGenerator.generate(new GenerationContext(output, season, slug, season.getName(), false, null,
+                siteSlugService.allocate()), new SiteGeneratorService.GenerationResult());
+        return output.resolve("season").resolve(slug).resolve("driver");
     }
 }
