@@ -247,6 +247,46 @@ class DriverTransferPagesIT {
 	}
 
 	@Test
+	void givenAGuestOfAFormerOpponentWhoScored_whenTheEditorIsSaved_thenHisResultAndRowStayUntilHeIsSelected() throws Exception {
+		// given
+		var guest = driver("G", third);
+		var raceId = race(3);
+		reload();
+		mockMvc.perform(post("/admin/races/" + raceId + "/lineup").param("guest_" + guest.getId(), away.getId().toString()))
+				.andExpect(status().is3xxRedirection());
+		reload();
+		var matchdayId = raceRepository.findById(raceId).orElseThrow().getMatchday().getId();
+		mockMvc.perform(post("/admin/races/save").param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START")
+						.param("slipstream", "REAL").param("id", raceId.toString()).param("matchdayId", matchdayId.toString())
+						.param("homeTeamId", home.getId().toString()).param("awayTeamId", third.getId().toString()))
+				.andExpect(flash().attributeExists("successMessage"));
+		reload();
+		results(raceId, moved, guest);
+		var before = totals(raceId);
+
+		// when
+		var form = editor(raceId);
+		save(raceId, checked(form));
+
+		// then
+		assertThat(raceResultRepository.findByRaceIdAndDriverId(raceId, guest.getId())).as("his result").isPresent();
+		assertThat(form.select("[data-testid=lineup-foreign-rows] li").eachText()).as("the stored guest is named")
+				.containsExactly(guest.getPsnId() + " is stored for " + away.getShortName());
+		assertThat(form.select("[name=driver_" + guest.getId() + "]")).as("he can be selected for a team of this race").isNotEmpty();
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(raceId, guest.getId())).get()
+				.satisfies(row -> assertThat(row.getTeam().getId()).as("the stored team").isEqualTo(away.getId()));
+		assertThat(totals(raceId)).as("race totals").isEqualTo(before);
+
+		// when
+		save(raceId, Map.of("driver_" + guest.getId(), third.getId().toString()));
+
+		// then
+		assertThat(raceResultRepository.findByRaceIdAndDriverId(raceId, guest.getId())).as("his result after the selection").isPresent();
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(raceId, guest.getId())).get()
+				.satisfies(row -> assertThat(row.getTeam().getId()).as("the selected team").isEqualTo(third.getId()));
+	}
+
+	@Test
 	void givenAScoredRaceWithoutLineup_whenTheEditorIsOpened_thenEveryEntryNamesTheRegisteredTeam() throws Exception {
 		// when
 		var rows = editor().select("tr:has(input[name=driver_" + moved.getId() + "])");
@@ -287,7 +327,11 @@ class DriverTransferPagesIT {
 	}
 
 	private org.jsoup.nodes.Document editor() throws Exception {
-		return Jsoup.parse(mockMvc.perform(get("/admin/races/" + firstRace + "/lineup")).andExpect(status().isOk())
+		return editor(firstRace);
+	}
+
+	private org.jsoup.nodes.Document editor(UUID raceId) throws Exception {
+		return Jsoup.parse(mockMvc.perform(get("/admin/races/" + raceId + "/lineup")).andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString());
 	}
 
@@ -298,7 +342,11 @@ class DriverTransferPagesIT {
 	}
 
 	private void save(Map<String, String> selection) throws Exception {
-		var submission = post("/admin/races/" + firstRace + "/lineup");
+		save(firstRace, selection);
+	}
+
+	private void save(UUID raceId, Map<String, String> selection) throws Exception {
+		var submission = post("/admin/races/" + raceId + "/lineup");
 		selection.forEach(submission::param);
 		mockMvc.perform(submission).andExpect(status().is3xxRedirection());
 		reload();

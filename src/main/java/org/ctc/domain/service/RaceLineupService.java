@@ -82,9 +82,9 @@ public class RaceLineupService {
 				.anyMatch(raceTeam -> raceTeam.getParentOrSelf().getId().equals(team.getParentOrSelf().getId()));
 	}
 
-	/** A roster row that attributes a result to a team outside the race; without a result such a row is a leftover. */
+	/** A row, guests included, that attributes a result to a team outside the race; without a result it is a leftover. */
 	private static boolean isForeignScorer(Race race, RaceLineup row) {
-		return !row.isGuest() && !racesFor(race, row.getTeam()) && race.getResults().stream()
+		return !racesFor(race, row.getTeam()) && race.getResults().stream()
 				.anyMatch(result -> result.getDriver().getId().equals(row.getDriver().getId()));
 	}
 
@@ -93,7 +93,7 @@ public class RaceLineupService {
 	 * teams offer a driver with a result but no lineup, because his registration may name another team by now.
 	 */
 	private static List<Driver> offered(Race race, Team team, List<SeasonDriver> registered, List<RaceLineup> rows) {
-		var guests = rows.stream().filter(RaceLineup::isGuest).map(row -> row.getDriver().getId()).collect(Collectors.toSet());
+		var guests = rows.stream().filter(row -> row.isGuest() && racesFor(race, row.getTeam())).map(row -> row.getDriver().getId()).collect(Collectors.toSet());
 		var drivers = new LinkedHashMap<UUID, Driver>();
 		registered.forEach(row -> drivers.put(row.getDriver().getId(), row.getDriver()));
 		race.getResults().stream().filter(result -> !guests.contains(result.getDriver().getId()))
@@ -165,7 +165,7 @@ public class RaceLineupService {
 
 		var existing = raceLineupRepository.findByRaceId(raceId);
 		var priorGuestTeams = existing.stream()
-				.filter(RaceLineup::isGuest)
+				.filter(row -> row.isGuest() && !isForeignScorer(race, row))
 				.collect(Collectors.toMap(lineup -> lineup.getDriver().getId(), lineup -> lineup.getTeam().getId()));
 		var droppedGuestDriverIds = priorGuestTeams.keySet().stream()
 				.filter(driverId -> !fielded.containsKey(driverId))
