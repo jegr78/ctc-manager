@@ -235,6 +235,7 @@ class Publisher:
         except (ValueError, OSError, KeyError, subprocess.TimeoutExpired) as error:
             state['resumeStage'] = state['stage']
             state['stage'] = 'failed'
+            state['attempt'] = request['attempt']
             state['detail'] = 'Publication stopped. Review the pull request and deployment before retrying this snapshot.'
             self.save(state)
             self.acknowledge(request, state)

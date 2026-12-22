@@ -105,7 +105,7 @@ class BackupLenientV1AcceptanceIT {
     }
 
     @Test
-    void givenV1ManifestZip_whenStage_thenAcceptedAndSchemaMatchesIsTrue() throws Exception {
+    void givenV1ManifestZip_whenStage_thenAcceptedAsAnOlderSchema() throws Exception {
         // given
         MockMultipartFile file = wrapAsMultipart(buildSyntheticZip(1, V1_TABLES_24));
 
@@ -116,8 +116,8 @@ class BackupLenientV1AcceptanceIT {
         assertThat(preview.schemaVersion()).isEqualTo(1);
         assertThat(preview.currentSchemaVersion()).isEqualTo(BackupSchema.SCHEMA_VERSION);
         assertThat(preview.schemaMatches())
-                .as("v1 backup must be accepted by SUPPORTED_SCHEMA_VERSIONS contains check")
-                .isTrue();
+                .as("an accepted v1 backup is not the current schema")
+                .isFalse();
     }
 
     @Test
@@ -191,7 +191,7 @@ class BackupLenientV1AcceptanceIT {
         }).as("import of a v2 backup without site_slugs").doesNotThrowAnyException();
 
         // then
-        assertThat(preview[0].schemaMatches()).as("v2 backup accepted").isTrue();
+        assertThat(preview[0].schemaMatches()).as("an accepted v2 backup is not the current schema").isFalse();
         assertThat(siteSlugRepository.count()).as("site_slugs after a v2 import").isZero();
     }
 

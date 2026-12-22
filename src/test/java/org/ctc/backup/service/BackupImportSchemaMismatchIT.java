@@ -173,8 +173,7 @@ class BackupImportSchemaMismatchIT {
      *
      * <p>Entry #0 is a valid {@code manifest.json} for {@code backupObjectMapper}
      * (FAIL_ON_UNKNOWN_PROPERTIES=true; snake_case keys per {@link org.ctc.backup.schema.BackupManifest}).
-     * Entries #1..#24 are empty JSON arrays at the paths expected by
-     * {@code BackupArchiveService.countDataEntries} — so the schema gate is the only
+     * The other entries are empty JSON arrays per {@code EntityRef.fileName()}, so the schema gate is the only
      * rejection trigger, not the manifest parse or data-file shape.
      */
     private static byte[] forgedManifestZip(int forgedSchemaVersion, BackupSchema schema)

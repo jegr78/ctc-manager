@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import tarfile
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
@@ -196,6 +197,34 @@ class IdleWorkerTest(unittest.TestCase):
         publisher.github = Mock()
         publisher.tick()
         publisher.github.api.assert_not_called()
+
+
+class ExplicitRetryTest(unittest.TestCase):
+    def test_failed_first_prepare_waits_for_an_explicit_retry(self):
+        from unittest.mock import Mock
+        request = dict(format=1, id='30abccf2-0e8d-4f65-bd03-5db05d539b08', snapshotId='30abccf2-0e8d-4f65-bd03-5db05d539b08',
+                       manifestSha256='0' * 64, attempt=1, approved=True)
+        marker = dict(format=1, enabled=True, startedAt='2026-11-01T10:01:00Z')
+        with tempfile.TemporaryDirectory() as directory:
+            publisher = object.__new__(publication.Publisher)
+            publisher.runtime = Mock(config={'outboundPaused': False})
+            publisher.runtime.container.return_value = {'State': {'Health': {'Status': 'healthy'}, 'StartedAt': '2026-11-01T10:00:00Z'}}
+            publisher.metadata = lambda name: marker if name == 'runtime.json' else dict(request)
+            publisher.state_path = Path(directory) / 'worker.json'
+            publisher.acknowledge = Mock()
+            publisher.prepare = Mock(side_effect=ValueError('push failed'))
+            with self.assertRaises(ValueError):
+                publisher.tick()
+            publisher.tick()
+            publisher.tick()
+            state = json.loads(publisher.state_path.read_text())
+            self.assertEqual(state['stage'], 'failed', 'the approved attempt 1 already failed')
+            self.assertEqual(publisher.prepare.call_count, 1)
+            request['attempt'] = 2
+            publisher.prepare.side_effect = None
+            publisher.tick()
+            publisher.tick()
+            self.assertEqual(publisher.prepare.call_count, 2, 'attempt 2 resumes the preparation')
 
 
 class HelperLogTest(unittest.TestCase):

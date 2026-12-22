@@ -1,8 +1,6 @@
 package org.ctc.backup.service;
 
 import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -72,21 +70,18 @@ import static org.ctc.util.LogSanitizer.sanitize;
  * {@code LazyInitializationException} the moment Jackson reaches the {@code seasons.json}
  * array.
  *
- * <h2>Reader methods — manifest, counting, uploads extraction</h2>
+ * <h2>Reader methods — manifest, upload count, uploads extraction</h2>
  *
- * <p>Three streaming reader methods complement the write path:
+ * <p>These streaming reader methods complement the write path:
  * <ul>
  *   <li>{@link #readManifest(Path)} — opens an export ZIP, asserts the first entry is
  *       literally {@code manifest.json}, and deserializes it via the qualified
  *       {@code backupObjectMapper}.</li>
- *   <li>{@link #countDataEntries(Path)} — walks every {@code data/<slug>.json} entry via a
- *       Jackson {@code JsonParser} token-loop (no full-document buffering) and returns a
- *       per-table row-count map.</li>
  *   <li>{@link #countUploadFiles(Path)} — counts every non-directory entry under
  *       {@code uploads/} by draining each entry through a discard buffer.</li>
  * </ul>
  *
- * <p>All three methods route every ZIP entry through a single hardened helper
+ * <p>They route every ZIP entry through a single hardened helper
  * {@link #assertEntrySafe(ZipEntry, Path, int, long)} that enforces ZIP-Slip defense,
  * per-entry inflate-size cap (50 MB), total inflate-size cap ({@code app.backup.max-archive-size}), and maximum entry
  * count (50 000). The reader does not extract anything to disk — it is a pure counting and
@@ -406,88 +401,6 @@ public class BackupArchiveService {
 	}
 
 	/**
-	 * Walks every {@code data/<slug>.json} entry in the ZIP and returns a per-table row-count
-	 * map, derived via a streaming Jackson {@link JsonParser} token-loop (no full-document
-	 * buffering).
-	 *
-	 * <p><b>Contract:</b> the map keys are table-name slugs derived from the entry name by
-	 * inverting the {@code EntityRef} slug rule: {@code data/season-phases.json} →
-	 * {@code season_phases}. Iteration order is insertion order (ZIP entry order) via
-	 * {@link LinkedHashMap}.
-	 *
-	 * <p><b>Hardening invariants (per entry):</b> same as {@link #readManifest(Path)}.
-	 *
-	 * @param zipPath path to the backup ZIP file to read
-	 * @return per-table row counts in ZIP entry order; never {@code null}
-	 * @throws BackupArchiveException with {@code Reason.MANIFEST_INVALID} when a
-	 *                                {@code data/*.json} entry is not a JSON array; bomb/traversal
-	 *                                reasons per the hardening invariants
-	 */
-	public Map<String, Long> countDataEntries(Path zipPath) throws BackupArchiveException {
-		Path stagingRoot = resolveStagingRoot(zipPath);
-		long[] inflatedAcc = new long[]{0L};
-		int entryCount = 0;
-		LinkedHashMap<String, Long> result = new LinkedHashMap<>();
-
-		try (ZipInputStream zis = openZipInputStream(zipPath)) {
-			ZipEntry entry;
-			while ((entry = zis.getNextEntry()) != null) {
-				String name = entry.getName();
-				entryCount++;
-
-				if (name.startsWith("data/") && name.endsWith(".json") && !entry.isDirectory()) {
-					final String entryName = name;
-					// Wrap zis in a non-closing view so that limited.close() does not cascade
-					// to ZipInputStream.close() (which would prevent the next getNextEntry()).
-					LimitedInputStream limited = new LimitedInputStream(
-							nonClosingView(zis), MAX_ENTRY_BYTES,
-							finalBytes -> {
-								inflatedAcc[0] += finalBytes;
-								if (finalBytes >= MAX_ENTRY_BYTES) {
-									log.warn("Backup ZIP entry exceeds limit: name={}, limit={} bytes",
-											entryName, MAX_ENTRY_BYTES);
-								}
-							});
-
-					JsonParser parser = backupObjectMapper.getFactory().createParser(limited);
-					parser.disable(JsonParser.Feature.AUTO_CLOSE_SOURCE);
-					try {
-						JsonToken firstToken = parser.nextToken();
-						if (firstToken != JsonToken.START_ARRAY) {
-							throw new BackupArchiveException(Reason.MANIFEST_INVALID,
-									"data file is not a JSON array: " + name);
-						}
-						long rowCount = 0;
-						JsonToken tok;
-						while ((tok = parser.nextToken()) != null && tok != JsonToken.END_ARRAY) {
-							if (tok == JsonToken.START_OBJECT) {
-								rowCount++;
-								parser.skipChildren();
-							}
-						}
-						String tableName = name.substring("data/".length(),
-								name.length() - ".json".length()).replace('-', '_');
-						result.put(tableName, rowCount);
-					} finally {
-						// Closing limited fires the LongConsumer (updating inflatedAcc[0]).
-						// The non-closing view ensures the ZipInputStream is NOT closed here.
-						limited.close();
-						parser.close();
-					}
-				}
-
-				assertEntrySafe(entry, stagingRoot, entryCount, inflatedAcc[0]);
-			}
-		} catch (IOException ex) {
-			throw new BackupArchiveException(Reason.MANIFEST_INVALID, "ZIP read failure", ex);
-		}
-
-		log.info("Backup data counts read: entries={}, totalRows={}", result.size(),
-				result.values().stream().mapToLong(Long::longValue).sum());
-		return result;
-	}
-
-	/**
 	 * Counts all non-directory entries under {@code uploads/} in the ZIP by draining each
 	 * entry through a discard buffer (counting only is insufficient because
 	 * {@link ZipEntry#getSize()} reflects the central-directory value, which a malicious
@@ -607,8 +520,7 @@ public class BackupArchiveService {
 	 * <p>Skips directory entries silently (parent directories are materialized on demand via
 	 * {@link Files#createDirectories(Path, java.nio.file.attribute.FileAttribute[])}). Entries
 	 * outside the {@code uploads/} prefix are also skipped — manifest and {@code data/*.json}
-	 * entries are out of scope here; those are read by {@link #readManifest(Path)} /
-	 * {@code countDataEntries(...)}.
+	 * entries are out of scope here; {@link #readManifest(Path)} and {@code BackupImportService} read those.
 	 *
 	 * @param zipPath path to the staged backup ZIP file
 	 * @param destDir destination directory under which the {@code uploads/}-rooted tree is

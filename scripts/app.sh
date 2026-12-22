@@ -66,7 +66,10 @@ start() {
   echo "Started with PID $pid (profile: $profile, pid-file: $pid_file)."
 }
 
+stop_failed=0
+
 # Stop a single profile instance. Returns 0 if anything was killed, 1 otherwise.
+# Sets stop_failed when a process on the port could not be stopped.
 stop_one() {
   local profile="$1"
   local pid_file
@@ -96,29 +99,29 @@ stop_one() {
     rm -f "$pid_file"
   fi
 
-  # lsof fallback: in case the PID file was wiped (e.g. ./mvnw clean) the port-bound
-  # JVM survives the script-tracked Maven PID — find and kill it via port.
+  # In case the PID file was wiped (e.g. ./mvnw clean) the port-bound JVM survives the
+  # script-tracked Maven PID. Only listeners count: a connected browser holds the port number too.
+  local port_pids=""
   if command -v lsof &> /dev/null; then
-    local port_pid
-    port_pid=$(lsof -t -i ":$port" 2>/dev/null || true)
-    if [ -n "$port_pid" ] && { [ "$pid" != "$port_pid" ] || [ -z "$pid" ]; }; then
-      echo "Found orphan process on port $port (PID $port_pid). Killing..."
-      kill "$port_pid" 2>/dev/null || true
-      sleep 1
-      if kill -0 "$port_pid" 2>/dev/null; then
-        kill -9 "$port_pid" 2>/dev/null || true
-      fi
-      killed=1
-    fi
+    port_pids=$(lsof -t -i ":$port" -sTCP:LISTEN 2>/dev/null || true)
   elif command -v fuser &> /dev/null; then
-    local port_pid
-    port_pid=$(fuser "$port/tcp" 2>/dev/null | awk '{print $1}' || true)
-    if [ -n "$port_pid" ] && { [ "$pid" != "$port_pid" ] || [ -z "$pid" ]; }; then
-      echo "Found orphan process on port $port (PID $port_pid). Killing..."
-      fuser -k "$port/tcp" 2>/dev/null || true
-      killed=1
-    fi
+    port_pids=$(fuser "$port/tcp" 2>/dev/null || true)
   fi
+  local port_pid
+  for port_pid in $port_pids; do
+    [ "$port_pid" != "$pid" ] || continue
+    echo "Found orphan process on port $port (PID $port_pid). Killing..."
+    if ! kill "$port_pid" 2>/dev/null; then
+      echo "Could not stop PID $port_pid on port $port." >&2
+      stop_failed=1
+      continue
+    fi
+    sleep 1
+    if kill -0 "$port_pid" 2>/dev/null; then
+      kill -9 "$port_pid" 2>/dev/null || true
+    fi
+    killed=1
+  done
 
   return $((1 - killed))
 }
@@ -135,6 +138,7 @@ stop() {
       p=${p#app-}
       if stop_one "$p"; then any_killed=1; fi
     done
+    [ $stop_failed -eq 0 ] || exit 1
     if [ $any_killed -eq 1 ]; then
       echo "Stopped (all)."
     else
@@ -143,7 +147,10 @@ stop() {
     return
   fi
 
-  if stop_one "$arg"; then
+  local stopped=1
+  stop_one "$arg" || stopped=0
+  [ $stop_failed -eq 0 ] || exit 1
+  if [ $stopped -eq 1 ]; then
     echo "Stopped (profile $arg)."
   else
     echo "No running app found for profile '$arg'."

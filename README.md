@@ -43,7 +43,7 @@ The active season is unique. Deactivate the current season before activating ano
 - **Race Attachments** — Upload files or link external resources to races
 - **Docker** — Local development and production deployment with MariaDB
 - **Season car pools** — Keep fixed car choices or build named category entries from local metadata. Combine alternative category/drivetrain/year clauses, preview eligible cars and overlaps, then freeze exact membership. Catalog changes preserve frozen choices; used pools cannot be reopened. Race setup selects an entry and one concrete frozen member. Saving consumes the whole entry for the effective home team that season. Native forms retain invalid inputs, concurrent selections serialize through the season, and unambiguous CSV/Sheets overwrites preserve configured race identities. Admin race summaries, public matchdays and settings graphics show the concrete car with its saved pool-entry label. Custom settings templates keep `carName` and can use optional `poolEntryLabel`.
-- **Backup & Restore** — Export a full ZIP backup of all 55 entity tables, including exact seasonal pool snapshots, Discord state and public URL slugs; restore via a preview-and-confirm import flow that accepts schema versions 1 through 16, so older backups remain restorable
+- **Backup & Restore** — Export a full ZIP backup of all 55 entity tables, including exact seasonal pool snapshots, Discord state and public URL slugs; restore via a preview-and-confirm import flow that accepts every schema version since 1, so older backups remain restorable
 - **Channel Archive Dialog** — Labeled destination categories with channel counts, disabled full categories, keyboard focus and Escape/cancel support. A native inline form remains available without JavaScript.
 - **Backup Workspace** — Separate export and restore panels, labeled current and backup row counts, a neutral archive preview and a clear replacement confirmation.
 - **Data Audit** — Read-only check at `/admin/data-audit` for historical aggregates, pairings, phases, succession, playoffs, public URLs, race settings and seasonal pool references. Separate eligibility information explains unknown car metadata and exact-year exclusions. Unknown years remain valid; opening the audit changes no record. See the [Data Audit wiki page](../../wiki/Data-Audit).
@@ -96,10 +96,10 @@ v1.10 introduces a full database backup/restore feature accessible via `/admin/b
 ### Import
 
 1. Navigate to `/admin/backup` and upload a ZIP via **Import Backup**.
-2. Review the preview: per-table row counts (current vs. backup) and schema-version match indicator.
+2. Review the preview: per-table row counts (current vs. backup) and whether the archive has the current schema version or an older supported one.
 3. Check the **I understand** confirmation and click **Execute Import**. The database is replaced atomically.
 
-> **Schema-Version lock:** The import rejects a backup whose schema version is outside versions 1 through 19 before it
+> **Schema-Version lock:** The import rejects a backup whose schema version is unknown to the running application before it
 > writes anything. Schema 4 also validates pool references. Each preflight check retains at most 100,000 rows.
 
 ### Recovery
@@ -289,7 +289,7 @@ Run all deployment fixtures with `bash deploy/tests/acceptance.sh`.
 Use [the host setup guide](deploy/guides/host.md) to provision the dedicated CachyOS account,
 rootless startup and private Tailnet HTTPS on 9443. Setup checks existing ownership, subordinate
 IDs, memory support, backup-device identity and port conflicts before changing CTC resources.
-It preserves every unrelated Serve/Funnel route. Port 443 carries only CTC's public `/live` Funnel route once courtside UAT has left it; see `deploy/guides/host.md`.
+It preserves every unrelated Serve/Funnel route. Port 443 carries only CTC's public `/live` Funnel route; `deploy/guides/host.md` lists every port.
 
 The versioned production recipe in [deploy/README.md](deploy/README.md) runs an authenticated
 CTC app and MariaDB under a dedicated rootless Docker user. It pins images by digest, binds

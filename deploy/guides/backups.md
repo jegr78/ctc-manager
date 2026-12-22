@@ -24,7 +24,14 @@ Pruning keeps the newest unit, the newest unit on each of two distinct Berlin da
 
 ## timer
 
-`deploy` installs `ctc-manager-backup.service` and `ctc-manager-backup.timer` from the running release. Check them with:
+`deploy` installs `ctc-manager-backup.service` and `ctc-manager-backup.timer` from the running release, but it does not enable the timer. Enable it once as the dedicated user:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now ctc-manager-backup.timer
+```
+
+Check the timer and the last run with:
 
 ```sh
 systemctl --user list-timers ctc-manager-backup.timer

@@ -1162,7 +1162,7 @@ public class BackupImportService {
         long totalImportedRows = entityCounts.stream()
                 .mapToLong(EntityRowCount::importedRows)
                 .sum();
-        boolean schemaMatches = SUPPORTED_SCHEMA_VERSIONS.contains(backupVersion);
+        boolean schemaMatches = backupVersion == currentVersion;
 
         log.info("Backup import staged successfully: stagingId={}, schemaVersion={}, " +
                 "entityCount={}, uploadFileCount={}, totalImportedRows={}",

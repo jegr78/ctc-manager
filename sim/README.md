@@ -12,10 +12,12 @@ sim/ctc-sim.sh up            # build the local checkout, start ctc-sim, wait for
 sim/ctc-sim.sh status
 sim/ctc-sim.sh password      # admin password, kept in ~/.ctc-sim/secrets/
 sim/ctc-sim.sh seed-catalog  # replaces the instance's data: imports the GT7 catalog, exports ~/.ctc-sim/catalog-seed.zip
-sim/ctc-sim.sh down          # stop, keep data
+sim/ctc-sim.sh down          # stop, keep the database and uploads, lose the stand-in state
 sim/ctc-sim.sh reset         # stop and drop the database, uploads and stand-in state
 ```
 
+- The stand-in keeps its guild in memory. After `down` its channels, webhooks and messages are gone, while CTC still
+  stores their ids and gets 404 for them. Run `reset` before the next `up` for a consistent instance.
 - CTC: http://127.0.0.1:9096 (user `admin`), profiles `docker,sim`.
 - `seed-catalog` needs no input and reaches GT7: it resets the instance, starts it with `docker,sim,demo` so CTC's demo
   profile imports every GT7 car and track with images, exports the backup and refuses an export without cars, tracks or
