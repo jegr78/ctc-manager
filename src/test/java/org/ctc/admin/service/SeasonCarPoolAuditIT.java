@@ -178,7 +178,7 @@ class SeasonCarPoolAuditIT {
     }
 
     @Test
-    void givenUsedFrozenMemberYearCleared_whenAudited_thenExplainFutureEligibilityWithoutInvalidatingHistory() {
+    void givenUsedFrozenMemberYearCleared_whenAudited_thenTheFrozenHistoryStaysValid() {
         // given
         var fixture = nativeFixture(false);
         var car = cars.findById(fixture.car()).orElseThrow();
@@ -193,10 +193,6 @@ class SeasonCarPoolAuditIT {
         // then
         assertThat(report.findings(org.ctc.admin.dto.DataAuditFinding.Category.CAR_POOL))
                 .noneMatch(finding -> finding.subject().contains(fixture.race().toString()) || finding.subject().contains(fixture.season().toString()));
-        assertThat(report.findings(org.ctc.admin.dto.DataAuditFinding.Category.CAR_ELIGIBILITY)).anySatisfy(finding -> {
-            assertThat(finding.subject()).contains(fixture.car().toString());
-            assertThat(finding.evidence()).contains("draft and future pools", "model year is unknown");
-        });
         em.flush();
         assertThat(jdbc.queryForMap("SELECT * FROM cars WHERE id=?", fixture.car())).isEqualTo(before);
         var frozen = entries.findById(fixture.entry()).orElseThrow();

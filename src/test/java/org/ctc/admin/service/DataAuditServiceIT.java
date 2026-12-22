@@ -508,7 +508,7 @@ class DataAuditServiceIT {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"category", "drivetrain", "model year", "explicit unknown year"})
-    void givenUnknownCarMetadata_whenAuditing_thenExplainEligibilityAsInformationWithoutRepair(String missing) {
+    void givenUnknownCarMetadata_whenAuditing_thenReportsNothing(String missing) {
         // given
         var car = new org.ctc.domain.model.Car("Test_Audit_Eligibility_" + id, missing);
         car.setCategory(org.ctc.domain.model.CarCategory.GR_3);
@@ -532,38 +532,10 @@ class DataAuditServiceIT {
         // when
         var report = dataAuditService.audit();
         // then
-        var information = report.sections().stream()
-                .filter(section -> section.category().name().equals("CAR_ELIGIBILITY"))
-                .flatMap(section -> section.findings().stream()).toList();
-        assertThat(information).anySatisfy(finding -> {
-            assertThat(finding.subject()).contains(car.getId().toString());
-            assertThat(finding.evidence()).contains("unknown", missing.contains("year") ? "model year" : missing)
-                    .doesNotContain("invalid", "corrupt", "fictional");
-            assertThat(finding.resolution()).isEqualTo(UNDETERMINABLE);
-            assertThat(finding.correction()).contains("Unknown values are valid");
-        });
-        assertThat(report.findings(Category.CAR_METADATA)).noneMatch(finding -> finding.subject().contains(car.getId().toString()));
+        assertThat(report.sections().stream().flatMap(section -> section.findings().stream()))
+                .as("unknown values are valid").noneMatch(finding -> finding.subject().contains(car.getId().toString()));
         entityManager.flush();
         assertThat(jdbcTemplate.queryForMap("SELECT * FROM cars WHERE id = ?", car.getId())).isEqualTo(before);
-    }
-
-    @Test
-    void givenCompleteReviewedMetadata_whenAuditing_thenDoNotReportAnEligibilityLimitation() {
-        // given
-        var car = new org.ctc.domain.model.Car("Test_Audit_Complete_" + id, "Reviewed MR");
-        car.setCategory(org.ctc.domain.model.CarCategory.GR_3);
-        car.setDrivetrain(org.ctc.domain.model.Drivetrain.MR);
-        car.setModelYear(2016);
-        car.setModelYearSource("Test accepted source");
-        car.setModelYearEvidence("Test source review");
-        entityManager.persist(car);
-        entityManager.flush();
-        // when
-        var information = dataAuditService.audit().sections().stream()
-                .filter(section -> section.category().name().equals("CAR_ELIGIBILITY"))
-                .flatMap(section -> section.findings().stream()).toList();
-        // then
-        assertThat(information).noneMatch(finding -> finding.subject().contains(car.getId().toString()));
     }
 
     @Test
@@ -1002,11 +974,32 @@ class DataAuditServiceIT {
 		assertThat(findings).as("findings for a consistent decided matchup").isEmpty();
 	}
 
-	@Test
-	void givenReservedSharedSlug_whenAudited_thenAmbiguous() {
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+	void givenSharedTeamSlug_whenAudited_thenOnlyTeamsOfDifferentOrganisationsAreReported(boolean sameOrganisation) {
+		// given
+		String slug = "test-audit-org-" + id;
+		var first = testHelper.createTeam("Test_Audit_Org_" + id, "TAO" + id);
+		var second = testHelper.createSubTeam("Test_Audit_Org_Sub_" + id, "TAS" + id, first);
+		if (!sameOrganisation) second.setParentTeam(null);
+		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug, slug, null));
+		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug + "-2", slug, first.getId()));
+		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug + "-3", slug, second.getId()));
+		flushAndClear();
+
+		// when
+		var findings = findings(PUBLIC_URL, "'" + slug + "'");
+
+		// then
+		assertThat(findings).hasSize(sameOrganisation ? 0 : 1);
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.EnumSource(SiteSlugKind.class)
+	void givenReservedSharedSlug_whenAudited_thenAmbiguous(SiteSlugKind kind) {
 		// given
 		String slug = "test-audit-shared-" + id;
-		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug, slug, null));
+		siteSlugRepository.save(new SiteSlug(kind, slug, slug, null));
 		flushAndClear();
 
 		// when
