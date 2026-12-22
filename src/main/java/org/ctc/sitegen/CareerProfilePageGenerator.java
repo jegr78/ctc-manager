@@ -26,7 +26,7 @@ import org.thymeleaf.context.Context;
 
 /**
  * Writes the alltime career pages {@code driver/<slug>.html} and {@code team/<slug>.html} with the figures behind the
- * public /stats command, one row per season linking to that season's profile.
+ * public /stats command, with rows per season linking to that season's profile, one for each sub-team that played.
  */
 @Service
 @RequiredArgsConstructor
@@ -86,9 +86,12 @@ public class CareerProfilePageGenerator {
             String slug = slugs.team(teamId);
             var rows = new ArrayList<TeamSeasonRow>();
             for (var season : seasons.reversed()) {
-                teamStats.find(teamId, StatsPeriod.of(season, seasons, false)).ifPresent(figures -> rows.add(new TeamSeasonRow(
-                        StatsPeriod.StatsSeason.title(season), seasonUrl(season, "team", slug), figures.rank(), figures.ranked(), figures.group(),
-                        figures.played(), figures.wins(), figures.draws(), figures.losses(), figures.matchPoints(), figures.playoffResult())));
+                for (var figures : teamStats.seasonEntries(teamId, StatsPeriod.of(season, seasons, false))) {
+                    boolean subTeam = !figures.teamId().equals(teamId);
+                    rows.add(new TeamSeasonRow(StatsPeriod.StatsSeason.title(season), subTeam ? figures.name() : null,
+                            seasonUrl(season, "team", slugs.team(figures.teamId())), figures.rank(), figures.ranked(), figures.group(),
+                            figures.played(), figures.wins(), figures.draws(), figures.losses(), figures.matchPoints(), figures.playoffResult()));
+                }
             }
             var team = teams.findById(teamId).orElseThrow();
             var context = page(team.getShortName(), "teams");
@@ -121,6 +124,7 @@ public class CareerProfilePageGenerator {
     public record DriverSeasonRow(String season, String url, String team, int rank, int ranked, int races, int points, int wins,
                                   int podiums, int best) { }
 
-    public record TeamSeasonRow(String season, String url, int rank, int ranked, String group, int played, int wins, int draws,
+    /** {@code subTeam} names the sub-team the row belongs to, null for the team itself. */
+    public record TeamSeasonRow(String season, String subTeam, String url, int rank, int ranked, String group, int played, int wins, int draws,
                                 int losses, int matchPoints, String playoffResult) { }
 }

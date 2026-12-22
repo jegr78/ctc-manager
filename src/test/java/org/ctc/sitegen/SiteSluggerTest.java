@@ -52,4 +52,24 @@ class SiteSluggerTest {
         assertThat(slugger.matchdayFile(grouped)).isEqualTo("group-a-matchday-1.html");
         assertThat(slugger.matchdayFile(playoff)).isEqualTo("2023-playoffs.html");
     }
+
+    @Test
+    void givenGroupNameInsideAnotherWord_whenNamingPages_thenGroupIsStillAdded() {
+        // given
+        var regular = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.GROUPS, 0);
+
+        // when / then
+        assertThat(slugger.matchdayFile(grouped(regular, "Matchday 1", "A"))).isEqualTo("matchday-1-a.html");
+        assertThat(slugger.matchdayFile(grouped(regular, "Matchday 1", "C"))).isEqualTo("matchday-1-c.html");
+        assertThat(slugger.matchdayFile(grouped(regular, "MD 12", "1"))).isEqualTo("md-12-1.html");
+        assertThat(slugger.matchdayFile(grouped(regular, "MD 12", "2"))).isEqualTo("md-12-2.html");
+        assertThat(slugger.matchdayFile(grouped(regular, "A Matchday 1", "A"))).as("a whole word names the group")
+                .isEqualTo("a-matchday-1.html");
+    }
+
+    private static Matchday grouped(SeasonPhase phase, String label, String group) {
+        var matchday = new Matchday(phase, label, 1);
+        matchday.setGroup(new SeasonPhaseGroup(phase, group, 0));
+        return matchday;
+    }
 }

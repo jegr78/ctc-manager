@@ -289,4 +289,26 @@ class DriverProfilePageGeneratorIT {
         // Expected order: REGULAR before PLAYOFF (2023 has no PLACEMENT)
         assertThat(perPhaseHeadings).containsExactly("Regular Season Results", "Playoff Results");
     }
+
+    @Test
+    @Transactional(readOnly = true)
+    void givenGuestStarts_whenGenerate_thenOpponentIsOnlyTheOtherTeam() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2026, 99).getFirst();
+        var slug = siteSlugger.slugify(season.getDisplayLabel());
+        var output = SitegenTestDir.create("guest-opponents");
+        var context = new GenerationContext(output, season, slug, season.getName(), false, null, siteSlugService.allocate());
+
+        // when
+        driverProfilePageGenerator.generate(context, new SiteGeneratorService.GenerationResult());
+
+        // then
+        for (String psnId : List.of("Test_Guest_1", "Test_DualRole_1")) {
+            var document = Jsoup.parse(Files.readString(output.resolve("season").resolve(slug).resolve("driver")
+                    .resolve(siteSlugger.slugify(psnId) + ".html")));
+            assertThat(document.select(".history-opponent").eachText())
+                    .as(psnId + " started for a Bravo sub-team against Alpha").containsExactly("T-ALF");
+            assertThat(document.select(".history-full-table tbody td:nth-child(2)").eachText()).containsExactly("T-ALF");
+        }
+    }
 }

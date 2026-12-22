@@ -1,10 +1,5 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"><body>
-<th:block th:fragment="opponent" th:with="driverTeamId=${team != null ? team.id : null}">
-    <span th:if="${row.result.race.homeTeam != null and row.result.race.homeTeam.id != driverTeamId}" th:text="${row.result.race.homeTeam.shortName}"></span>
-    <span th:if="${row.result.race.awayTeam != null and row.result.race.awayTeam.id != driverTeamId}" th:text="${row.result.race.awayTeam.shortName}"></span>
-    <span th:if="${row.result.race.awayTeam == null}">Bye</span>
-</th:block>
 <div th:fragment="history" class="section profile-history">
     <h2 class="section-title" th:text="${heading}"></h2>
     <p class="text-dim" th:if="${rows.isEmpty()}">No driver results recorded.</p>
@@ -16,7 +11,7 @@
                 <span><span class="history-points" th:text="${row.result.pointsTotal}"></span><span class="sr-only"> points</span></span>
                 <span class="result-chevron" aria-hidden="true">⌄</span></summary>
             <div class="history-details"><dl>
-                <div><dt>Opponent</dt><dd class="history-opponent"><th:block th:replace="~{site/fragments/driver-history :: opponent}"></th:block></dd></div>
+                <div><dt>Opponent</dt><dd class="history-opponent" th:text="${row.opponent}"></dd></div>
                 <div><dt>Track</dt><dd class="history-track" th:text="${row.trackName ?: '-'}"></dd></div>
                 <div><dt>Qualifying position</dt><dd class="history-quali" th:text="${row.result.qualiPosition}"></dd></div>
                 <div><dt>Fastest lap</dt><dd class="history-fastest-lap" th:text="${row.result.fastestLap ? 'Yes' : 'No'}"></dd></div>
@@ -33,7 +28,7 @@
                 <td><a class="entity-link" th:href="${row.matchdayUrl}" th:text="${row.result.race.matchday.label}"></a>
                     <span class="guest-marker" th:if="${row.guest}" aria-label="Guest driver">&#x2605;</span>
                     <span class="guest-label" th:if="${row.guest}">as guest for <span th:text="${row.fieldingTeamName}"></span></span></td>
-                <td><th:block th:replace="~{site/fragments/driver-history :: opponent}"></th:block></td>
+                <td th:text="${row.opponent}"></td>
                 <td class="text-dim" th:text="${row.trackName ?: '-'}"></td>
                 <td class="text-center" th:text="${row.result.classificationLabel}"></td><td class="text-center" th:text="${row.result.qualiPosition}"></td>
                 <td class="text-center" th:text="${row.result.fastestLap ? 'FL' : ''}"></td><td class="text-right font-bold" th:text="${row.result.pointsTotal}"></td>

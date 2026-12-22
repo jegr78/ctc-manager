@@ -74,9 +74,16 @@ public class TeamProfilePageGenerator {
             }
         }
 
+        var profileStandings = new ArrayList<>(standings);
+        for (SeasonPhase p : allPhases) {
+            if (p.getPhaseType() == PhaseType.PLAYOFF) continue;
+            var phaseStandings = p.getId().equals(regularPhase.getId()) ? standings : phaseStandingsMap.get(p.getId());
+            profileStandings.addAll(unplayedRoster(p, phaseStandings));
+        }
+
         var generatedNames = new java.util.HashMap<java.util.UUID, String>();
         for (var team : teams) {
-            var teamStanding = standings.stream()
+            var teamStanding = profileStandings.stream()
                     .filter(s -> s.getTeam().getId().equals(team.getId()))
                     .findFirst().orElse(null);
 
@@ -167,11 +174,20 @@ public class TeamProfilePageGenerator {
                             .toList()
                     : lineupDrivers;
 
+            // With lineups, only races the driver started for this team or its sub-teams count.
+            var startedRaces = allLineups.stream()
+                    .filter(rl -> rl.getTeam().getId().equals(team.getId())
+                            || rl.getTeam().getParentOrSelf().getId().equals(team.getId()))
+                    .collect(java.util.stream.Collectors.groupingBy(rl -> rl.getDriver().getId(),
+                            java.util.stream.Collectors.mapping(rl -> rl.getRace().getId(), java.util.stream.Collectors.toSet())));
+
             var driverEntries = driversToShow.stream()
                     .map(driver -> {
                         var driverResults = raceResultRepository.findByDriverId(driver.getId()).stream()
                 .filter(org.ctc.domain.model.WalkoverScoring::countsForDriverStatistics)
                                 .filter(r -> r.getRace().getMatchday().getSeason().getId().equals(season.getId()))
+                                .filter(r -> startedRaces.isEmpty()
+                                        || startedRaces.get(driver.getId()).contains(r.getRace().getId()))
                                 .toList();
                         int totalPoints = driverResults.stream().mapToInt(RaceResult::getPointsTotal).sum();
                         String driverProfileUrl = "../driver/" + ctx.slugs().driver(driver.getId()) + ".html";
@@ -206,6 +222,18 @@ public class TeamProfilePageGenerator {
         sharedProfilePageGenerator.generate(ctx, SiteSlugKind.TEAM,
                 outPath.resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("team"),
                 generatedNames, result);
+    }
+
+    /** The teams the standings pages list at zero points because their phase or group has no result yet. */
+    private List<StandingsService.TeamStanding> unplayedRoster(SeasonPhase phase, List<StandingsService.TeamStanding> played) {
+        var playedGroups = played.stream().map(standing -> groupId(standing.getGroup())).toList();
+        return phaseTeamRepository.findByPhaseId(phase.getId()).stream()
+                .filter(row -> !playedGroups.contains(groupId(row.getGroup())))
+                .map(row -> new StandingsService.TeamStanding(row.getTeam())).toList();
+    }
+
+    private static java.util.UUID groupId(SeasonPhaseGroup group) {
+        return group == null ? null : group.getId();
     }
 
     private static String ordinalSuffix(int n) {

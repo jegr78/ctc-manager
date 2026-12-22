@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.TeamStatsService;
 import org.ctc.domain.stats.StatsPeriod;
@@ -35,6 +36,7 @@ class CareerProfilePageGeneratorIT {
     @Autowired SiteSlugger slugger;
     @Autowired DriverStatsService driverStats;
     @Autowired TeamStatsService teamStats;
+    @Autowired TeamRepository teamRows;
 
     @Test
     void givenSeasonWithResults_whenGeneratingCareers_thenWriteTheStatsFiguresAndLinkEachSeasonProfile() throws IOException {
@@ -76,5 +78,37 @@ class CareerProfilePageGeneratorIT {
             assertThat(links).as(page + " links career pages").isNotEmpty();
             links.forEach(link -> assertThat(siteDir.resolve(link.attr("href"))).as(page + " -> " + link.attr("href")).exists());
         }
+        try (var pages = Files.list(siteDir.resolve("team"))) {
+            for (var page : pages.toList()) {
+                for (var link : Jsoup.parse(Files.readString(page)).select(".career-seasons a")) {
+                    assertThat(page.resolveSibling(link.attr("href")).normalize()).as(page + " -> " + link.attr("href")).exists();
+                }
+            }
+        }
+    }
+
+    @Test
+    void givenSeasonPlayedBySubTeams_whenGeneratingCareers_thenParentListsEachSubTeam() throws IOException {
+        // given
+        var season = seasons.findByYearAndNumber(2026, 4).getFirst();
+        var parent = teamRows.findAllByShortName("VRX").stream().filter(team -> team.getParentTeam() == null).findFirst().orElseThrow();
+        var out = SitegenTestDir.create("career-sub-teams");
+        var slugs = slugService.allocate();
+
+        // when
+        careers.generateTeams(out, List.of(season), slugs, team -> null, "", "", new SiteGeneratorService.GenerationResult());
+
+        // then
+        var page = Jsoup.parse(Files.readString(out.resolve("team").resolve(slugs.team(parent.getId()) + ".html")));
+        var rows = page.select(".career-seasons tbody tr");
+        assertThat(rows).as("VRX A and VRX B each have a row").hasSize(2);
+        assertThat(rows.select("a").eachAttr("href")).allMatch(href -> href.startsWith("../season/2026-4-regular-season/team/vrx-"))
+                .doesNotHaveDuplicates();
+        var names = teamRows.findAll().stream().filter(team -> team.getParentTeam() != null
+                && team.getParentTeam().getId().equals(parent.getId())).map(org.ctc.domain.model.Team::getName).toList();
+        assertThat(rows.eachText()).as("each row names its sub-team").allMatch(text -> names.stream().anyMatch(text::contains));
+        int played = rows.stream().mapToInt(row -> Integer.parseInt(row.child(3).text())).sum();
+        assertThat(played).as("the rows add up to the career's matches")
+                .isEqualTo(teamStats.find(parent.getId(), StatsPeriod.of(null, List.of(season), false)).orElseThrow().played());
     }
 }

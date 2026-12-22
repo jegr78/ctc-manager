@@ -1,14 +1,25 @@
 package org.ctc.sitegen;
 
 import org.ctc.sitegen.util.BaselineHtml;
+import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.sql.DataSource;
 import org.ctc.admin.TestDataService;
+import org.ctc.domain.model.PhaseTeam;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonPhaseGroup;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
+import org.ctc.sitegen.model.GenerationContext;
 import org.flywaydb.core.Flyway;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -22,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -46,6 +58,13 @@ class TeamProfilePageGeneratorTest {
     @Autowired private StandingsService standingsService;
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
+    @Autowired private TeamProfilePageGenerator teamProfilePageGenerator;
+    @Autowired private SiteSlugger siteSlugger;
+    @Autowired private SiteSlugService siteSlugService;
+    @Autowired private TeamRepository teamRepository;
+    @Autowired private RaceLineupRepository raceLineupRepository;
+    @Autowired private RaceResultRepository raceResultRepository;
+    @Autowired private EntityManager entityManager;
 
     @MockitoBean private YouTubeScraperService youTubeScraperService;
 
@@ -165,5 +184,70 @@ class TeamProfilePageGeneratorTest {
         assertThat(teamDir.resolve("adr-placement.html")).doesNotExist();
 
         assertThat(teamDir.resolve("adr.html")).exists();
+    }
+
+    @Test
+    @Transactional
+    void givenGuestStart_whenGenerate_thenEachTeamCountsOnlyItsOwnPoints() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2026, 4).getFirst();
+        var lineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId());
+        var regular = lineups.stream().filter(row -> "ADR".equals(row.getTeam().getShortName())).findFirst().orElseThrow();
+        var driver = regular.getDriver();
+        int ownPoints = raceResultRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
+                .filter(row -> row.getDriver().getId().equals(driver.getId())).mapToInt(RaceResult::getPointsTotal).sum();
+        var foreign = raceResultRepository.findByRaceMatchdaySeasonId(season.getId()).stream().map(RaceResult::getRace)
+                .filter(race -> lineups.stream().filter(row -> row.getRace().getId().equals(race.getId()))
+                        .noneMatch(row -> row.getDriver().getId().equals(driver.getId()))).findFirst().orElseThrow();
+        var host = lineups.stream().filter(row -> row.getRace().getId().equals(foreign.getId())).findFirst().orElseThrow().getTeam();
+        raceLineupRepository.saveAndFlush(new RaceLineup(foreign, driver, host, true));
+        var start = new RaceResult(foreign, driver, 12, 12, false);
+        start.setPointsTotal(10);
+        raceResultRepository.saveAndFlush(start);
+
+        // when
+        var profiles = generate(season, "guest-points");
+
+        // then
+        assertThat(ownPoints).isPositive();
+        assertThat(points(profiles, host, driver.getPsnId())).as("the guest team counts the guest start").isEqualTo("10");
+        assertThat(points(profiles, regular.getTeam(), driver.getPsnId())).as("the home team counts only its own races")
+                .isEqualTo(String.valueOf(ownPoints));
+    }
+
+    @Test
+    @Transactional
+    void givenGroupWithoutResultInPlayedPhase_whenGenerate_thenItsTeamsStillGetProfiles() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2023, 1).getFirst();
+        var phase = seasonPhaseService.findRegularPhase(season.getId());
+        var group = new SeasonPhaseGroup(phase, "Test Group Unplayed", 9);
+        entityManager.persist(group);
+        var team = teamRepository.findAll().stream().filter(row -> "T-ALF".equals(row.getShortName())).findFirst().orElseThrow();
+        var place = new PhaseTeam(phase, team);
+        place.setGroup(group);
+        entityManager.persist(place);
+        entityManager.flush();
+
+        // when
+        var profiles = generate(season, "unplayed-group");
+
+        // then
+        assertThat(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html"))
+                .as("the group's standings page links this profile").exists();
+    }
+
+    private Path generate(Season season, String folder) throws IOException {
+        var output = SitegenTestDir.create(folder);
+        var slug = siteSlugger.slugify(season.getDisplayLabel());
+        teamProfilePageGenerator.generate(new GenerationContext(output, season, slug, season.getName(), false, null,
+                siteSlugService.allocate()), new SiteGeneratorService.GenerationResult());
+        return output.resolve("season").resolve(slug).resolve("team");
+    }
+
+    private String points(Path profiles, Team team, String psnId) throws IOException {
+        var page = Jsoup.parse(Files.readString(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html")));
+        return page.select(".profile-roster tbody tr").stream()
+                .filter(row -> row.child(0).text().equals(psnId)).findFirst().orElseThrow().child(1).text();
     }
 }

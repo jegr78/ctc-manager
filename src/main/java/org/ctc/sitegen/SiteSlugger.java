@@ -19,20 +19,19 @@ public class SiteSlugger {
     /**
      * The file name of a matchday page below {@code season/<season>/matchday/}. Generated matchdays repeat
      * labels per group and phase, so the group and a non-regular phase type are added unless the label names them.
+     * The group must appear as whole words, because a group "A" is part of every "Matchday".
      */
     public String matchdayFile(Matchday matchday) {
         var name = slugify(matchday.getLabel());
         if (matchday.getGroup() != null) {
-            name = withPart(name, slugify(matchday.getGroup().getName()));
+            var group = slugify(matchday.getGroup().getName());
+            if (!group.isEmpty() && !("-" + name + "-").contains("-" + group + "-")) name += "-" + group;
         }
         var phase = matchday.getPhase();
         if (phase != null && phase.getPhaseType() != PhaseType.REGULAR) {
-            name = withPart(name, phase.getPhaseType().name().toLowerCase(Locale.ROOT));
+            var type = phase.getPhaseType().name().toLowerCase(Locale.ROOT);
+            if (!name.contains(type)) name += "-" + type;
         }
         return name + ".html";
-    }
-
-    private static String withPart(String name, String part) {
-        return part.isEmpty() || name.contains(part) ? name : name + "-" + part;
     }
 }
