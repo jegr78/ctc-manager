@@ -4,7 +4,9 @@ import static org.ctc.util.LogSanitizer.sanitize;
 
 import java.time.LocalDate;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -399,6 +401,7 @@ public class SeasonPhaseService {
      *
      * <p>Compares the submitted {@link Assignment} list against the current {@link PhaseTeam} rows
      * and applies minimal inserts, updates (group change), and deletes in a single transaction.
+     * Rejects a removal or group change that would take matches of the team out of the standings.
      */
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void assignTeamsToPhase(UUID phaseId, List<Assignment> assignments) {
@@ -409,6 +412,10 @@ public class SeasonPhaseService {
         var existing = phaseTeamRepository.findByPhaseId(phaseId);
         var existingByTeamId = existing.stream()
                 .collect(Collectors.toMap(pt -> pt.getTeam().getId(), pt -> pt));
+
+        var requested = assignments.stream().filter(Assignment::included)
+                .collect(Collectors.toMap(Assignment::teamId, Function.identity(), (first, last) -> last));
+        existing.forEach(place -> requireMatchesKept(place, requested.get(place.getTeam().getId())));
 
         Set<UUID> includedTeamIds = new HashSet<>();
         for (var a : assignments) {
@@ -443,6 +450,41 @@ public class SeasonPhaseService {
             }
         }
         log.info("Assigned {} teams to phase {} (existing: {})", includedTeamIds.size(), phaseId, existing.size());
+    }
+
+    private void requireMatchesKept(PhaseTeam place, Assignment requested) {
+        var group = place.getGroup();
+        boolean regrouped = requested != null && group != null && !group.getId().equals(requested.groupId());
+        if (requested != null && !regrouped) {
+            return;
+        }
+        var counted = countedMatches(place).stream()
+                .filter(match -> !regrouped || match.getMatchday().getGroup() != null
+                        && match.getMatchday().getGroup().getId().equals(group.getId()))
+                .count();
+        if (counted == 0) {
+            return;
+        }
+        String matches = place.getTeam().getShortName() + " has " + counted + (counted == 1 ? " match" : " matches");
+        throw new BusinessRuleException(regrouped
+                ? matches + " in group '" + group.getName() + "', which the standings would lose. "
+                        + "Delete these matches or move them to a matchday of the new group first"
+                : matches + " in this phase, which the standings would lose. "
+                        + "Replace the team in the season, or delete its matches first");
+    }
+
+    /** The team's own matches and those of the teams it replaced; a bracket phase has no standings table. */
+    private List<Match> countedMatches(PhaseTeam place) {
+        var phase = place.getPhase();
+        if (phase.getPhaseType() == PhaseType.PLAYOFF) {
+            return List.of();
+        }
+        var successors = phase.getSeason().buildSuccessionMap();
+        UUID teamId = place.getTeam().getId();
+        return matchRepository.findByMatchdayPhaseId(phase.getId()).stream()
+                .filter(match -> Stream.of(match.getHomeTeam(), match.getAwayTeam()).filter(Objects::nonNull)
+                        .anyMatch(team -> successors.getOrDefault(team.getId(), team.getId()).equals(teamId)))
+                .toList();
     }
 
     private SeasonPhaseGroup groupOfPhase(SeasonPhase phase, UUID groupId) {

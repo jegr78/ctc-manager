@@ -16,6 +16,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -28,6 +29,7 @@ public class DriverService {
     private final SeasonDriverRepository seasonDriverRepository;
     private final SeasonRepository seasonRepository;
     private final TeamRepository teamRepository;
+    private final DriverTransferService transfers;
 
     /**
      * Return value for driver edit form data.
@@ -73,7 +75,8 @@ public class DriverService {
         return new DriverEditData(driver, seasonDrivers, allSeasons, allTeams);
     }
 
-    @Transactional
+    /** Assigns the driver to the season's team; races he already scored in keep their team. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String assignToSeason(UUID driverId, UUID seasonId, UUID teamId) {
         var driver = findById(driverId);
         var season = seasonRepository.findById(seasonId)
@@ -82,15 +85,15 @@ public class DriverService {
                 .orElseThrow(() -> new EntityNotFoundException("Team", teamId));
 
         var existing = seasonDriverRepository.findBySeasonIdAndDriverId(seasonId, driverId);
-        if (existing.isPresent()) {
-            var sd = existing.get();
-            sd.setTeam(team);
-            seasonDriverRepository.save(sd);
-        } else {
+        String message = driver.getPsnId() + " assigned to " + team.getShortName() + " in " + season.getName();
+        if (existing.isEmpty()) {
             seasonDriverRepository.save(new SeasonDriver(season, driver, team));
+            return message;
         }
-
-        return driver.getPsnId() + " assigned to " + team.getShortName() + " in " + season.getName();
+        var previous = existing.get().getTeam();
+        int kept = transfers.transfer(existing.get(), team);
+        return kept == 0 ? message : message + ". " + kept + (kept == 1 ? " scored race keeps " : " scored races keep ")
+                + previous.getShortName();
     }
 
     @Transactional

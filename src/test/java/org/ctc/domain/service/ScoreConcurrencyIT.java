@@ -5,6 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
@@ -21,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
@@ -29,6 +31,7 @@ import static org.mockito.Mockito.doAnswer;
 class ScoreConcurrencyIT {
     @Autowired TestHelper helper;
     @Autowired RaceService raceService;
+    @Autowired DriverService driverService;
     @Autowired RaceRepository races;
     @Autowired MatchRepository matches;
     @Autowired SeasonRepository seasons;
@@ -132,6 +135,43 @@ class ScoreConcurrencyIT {
             assertThat(stored.getHomeScore()).isEqualTo(expectedHome);
             assertThat(stored.getAwayScore()).isEqualTo(expectedAway);
         });
+    }
+
+    @Test
+    void givenResultsSavedWhileADriverIsTransferred_whenBothCommit_thenTheRaceKeepsTheOldTeam() throws Exception {
+        // given
+        tx.executeWithoutResult(status -> {
+            var season = seasons.findById(graph.season().getId()).orElseThrow();
+            helper.createSeasonDriver(season, drivers.findById(homeDriver).orElseThrow(), graph.homeTeam());
+            raceService.saveResults(secondRace, List.of());
+            lineups.deleteAll(lineups.findByRaceId(secondRace));
+        });
+        var resultsSaved = new CountDownLatch(1);
+        var releaseResults = new CountDownLatch(1);
+        // when
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var results = workers.submit(() -> tx.execute(status -> {
+                raceService.saveResults(secondRace, result(3, 4));
+                resultsSaved.countDown();
+                await(releaseResults);
+                return true;
+            }));
+            try {
+                assertThat(resultsSaved.await(10, TimeUnit.SECONDS)).isTrue();
+                var transfer = workers.submit(() -> driverService.assignToSeason(homeDriver, graph.season().getId(), graph.awayTeam().getId()));
+                assertThatThrownBy(() -> transfer.get(300, TimeUnit.MILLISECONDS))
+                        .as("the transfer waits for the results").isInstanceOf(TimeoutException.class);
+                releaseResults.countDown();
+                assertThat(results.get(15, TimeUnit.SECONDS)).isTrue();
+                transfer.get(15, TimeUnit.SECONDS);
+            } finally {
+                releaseResults.countDown();
+            }
+        }
+        // then
+        tx.executeWithoutResult(status -> assertThat(lineups.findByRaceIdAndDriverId(secondRace, homeDriver)).get()
+                .satisfies(row -> assertThat(row.getTeam().getId()).as("team of the race scored before the transfer")
+                        .isEqualTo(graph.homeTeam().getId())));
     }
 
     private List<RaceService.RaceResultData> result(int home, int away) {
