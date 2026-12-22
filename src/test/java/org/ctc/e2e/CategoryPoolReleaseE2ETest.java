@@ -237,9 +237,8 @@ class CategoryPoolReleaseE2ETest extends PlaywrightConfig {
         page.navigate(url("/admin/races/" + fixed.race().getId()));
         assertThat(page.locator(".pool-entry-label")).hasCount(0);
         page.navigate(url("/admin/data-audit"));
-        var information = page.locator("#audit-car_eligibility tbody tr").filter(new com.microsoft.playwright.Locator.FilterOptions().setHasText(unknown.toString()));
-        assertThat(information).containsText("model year is unknown");
-        assertThat(information).containsText("Unknown values are valid");
+        assertThat(page.locator("#audit-car_metadata")).isVisible();
+        assertThat(page.locator("tbody tr").filter(new com.microsoft.playwright.Locator.FilterOptions().setHasText(unknown.toString()))).hasCount(0);
         assertThat(page.locator("img[src=x], [onerror]")).hasCount(0);
         checkWidths();
         org.assertj.core.api.Assertions.assertThat(errors).isEmpty();
