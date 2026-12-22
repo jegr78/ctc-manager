@@ -32,6 +32,7 @@ class ScoreConcurrencyIT {
     @Autowired TestHelper helper;
     @Autowired RaceService raceService;
     @Autowired DriverService driverService;
+    @Autowired MatchService matchService;
     @Autowired RaceRepository races;
     @Autowired MatchRepository matches;
     @Autowired SeasonRepository seasons;
@@ -172,6 +173,54 @@ class ScoreConcurrencyIT {
         tx.executeWithoutResult(status -> assertThat(lineups.findByRaceIdAndDriverId(secondRace, homeDriver)).get()
                 .satisfies(row -> assertThat(row.getTeam().getId()).as("team of the race scored before the transfer")
                         .isEqualTo(graph.homeTeam().getId())));
+    }
+
+    @Test
+    void givenResultsEqualToTheQuickScoreSavedMeanwhile_whenTheScoreIsCleared_thenItSeesThemAndRejects() throws Exception {
+        assertRejectedAfterEqualResults(() -> matchService.clearScore(graph.match().getId()), "This score comes from driver results");
+    }
+
+    @Test
+    void givenResultsEqualToTheQuickScoreSavedMeanwhile_whenAnotherQuickScoreIsEntered_thenItSeesThemAndRejects() throws Exception {
+        assertRejectedAfterEqualResults(() -> raceService.quickScore(graph.race().getId(), 99, 1), "This match has driver results");
+    }
+
+    /** Equal totals leave the match row untouched, so only the new result rows tell the waiting writer. */
+    private void assertRejectedAfterEqualResults(Runnable write, String reason) throws Exception {
+        // given
+        var score = tx.execute(status -> {
+            raceService.saveResults(secondRace, List.of());
+            var match = matches.findById(graph.match().getId()).orElseThrow();
+            return List.of(match.getHomeScore(), match.getAwayScore());
+        });
+        tx.executeWithoutResult(status -> raceService.saveResults(graph.race().getId(), List.of()));
+        raceService.quickScore(graph.race().getId(), score.getFirst(), score.getLast());
+        var resultsSaved = new CountDownLatch(1);
+        var releaseResults = new CountDownLatch(1);
+        // when
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var results = workers.submit(() -> tx.execute(status -> {
+                raceService.saveResults(graph.race().getId(), result(1, 2));
+                resultsSaved.countDown();
+                await(releaseResults);
+                return true;
+            }));
+            try {
+                assertThat(resultsSaved.await(10, TimeUnit.SECONDS)).isTrue();
+                var writer = workers.submit(write);
+                assertThatThrownBy(() -> writer.get(300, TimeUnit.MILLISECONDS))
+                        .as("the writer waits for the results").isInstanceOf(TimeoutException.class);
+                releaseResults.countDown();
+                assertThat(results.get(15, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> writer.get(15, TimeUnit.SECONDS)).as("the waiting write")
+                        .hasCauseInstanceOf(BusinessRuleException.class).hasMessageContaining(reason);
+            } finally {
+                releaseResults.countDown();
+            }
+        }
+        // then
+        var stored = matches.findById(graph.match().getId()).orElseThrow();
+        assertThat(List.of(stored.getHomeScore(), stored.getAwayScore())).as("the score of the recorded results").isEqualTo(score);
     }
 
     private List<RaceService.RaceResultData> result(int home, int away) {

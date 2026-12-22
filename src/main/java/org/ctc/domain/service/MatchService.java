@@ -43,6 +43,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -212,7 +213,7 @@ public class MatchService {
 	}
 
 	/** Makes a quick-scored match unplayed again. */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void clearScore(UUID matchId) {
 		scoreLocks.lockMatch(matchId);
 		var match = findById(matchId);

@@ -12,6 +12,7 @@ import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -373,7 +374,7 @@ public class RaceService {
 				" : " + awayScore + " " + race.getAwayTeam().getShortName();
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public String quickScore(UUID raceId, int homeScore, int awayScore) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
