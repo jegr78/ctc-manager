@@ -116,9 +116,12 @@ def prune(runtime, destination, *, dry_run=False, now=None):
     if not dry_run:
         if retention_plan(runtime, destination, evidence(runtime.root), timestamp) != plan:
             raise ValueError('retention plan changed before deletion')
+        # An interrupted deletion must not leave a damaged unit, which would block pruning.
         for path in plan:
-            # An interrupted deletion must not leave a damaged unit, which would block pruning.
-            shutil.rmtree(path.rename(path.with_name(PARTIAL_PREFIX + path.name)))
+            path.rename(path.with_name(PARTIAL_PREFIX + path.name))
+        # The installation lock admits no running capture, so every partial directory is a leftover.
+        for path in sorted(destination.glob(PARTIAL_PREFIX + '*')):
+            shutil.rmtree(path)
     return plan
 
 

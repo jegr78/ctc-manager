@@ -200,6 +200,7 @@ class MaintenanceTest(unittest.TestCase):
                                prove_unit=lambda *a: self.proof(newest), now=self.now)
         # then
         self.assertFalse(old.exists(), 'retention still prunes')
+        self.assertFalse(leftover.exists(), 'copied secrets of a killed capture go with the next complete backup')
         maintenance.set_pin(self.runtime, self.units, newest.name, True, now=self.now)
 
     def test_backup_after_a_failed_capture_prunes_again(self):
@@ -220,7 +221,7 @@ class MaintenanceTest(unittest.TestCase):
     def test_interrupted_prune_does_not_block_the_next_one(self):
         # given
         old = self.unit('2026-10-01T03:00:00Z')
-        self.unit('2026-11-29T03:00:00Z')
+        yesterday = self.unit('2026-11-29T03:00:00Z')
         newest = self.unit()
         self.state(newest)
         def interrupted(path, **options):
@@ -233,6 +234,7 @@ class MaintenanceTest(unittest.TestCase):
         # then
         self.assertEqual([], plan, 'a half-deleted unit is no unit any more')
         self.assertFalse(old.exists())
+        self.assertEqual({newest, yesterday}, set(self.units.iterdir()), 'the half-deleted unit is gone')
 
     def test_interruption_cannot_leave_previous_success_as_current_attempt(self):
         unit = self.unit()

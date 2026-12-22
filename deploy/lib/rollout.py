@@ -11,7 +11,7 @@ import sys
 import uuid
 
 from config import atomic_json, private_path
-from recovery import (NativeRuntime, admit_recovery_image, capture, flush_directory, installed_release, read_json,
+from recovery import (NativeRuntime, admit_recovery_image, capture, finish, flush_directory, installed_release, read_json,
                       select_recovery_release, sha256, validate_unit)
 from release import MAX_ARCHIVE, verify
 
@@ -155,7 +155,7 @@ class DeployFailed(RuntimeError):
         elif state == 'rolled back':
             outcome = 'rolled back to the previous release; integrations stay paused until resume-integrations'
         elif unit is None:
-            outcome = 'restarting the app failed: ' + str(rollback_error) + '; the database is unchanged, start it with ctc-manager up'
+            outcome = 'restarting the app failed: ' + (str(rollback_error) or type(rollback_error).__name__) + '; the database is unchanged, start it with ctc-manager up'
         else:
             outcome = 'rollback failed: ' + str(rollback_error) + '; the app is stopped, recover with ' + str(unit)
         super().__init__('deploy failed at ' + step + ': ' + str(cause or type(cause).__name__) + '; ' + outcome)
@@ -298,9 +298,10 @@ def deploy(root, version, allow_database_upgrade=False, drill=False, runtime_for
             unit = unit.rename(unit.with_name('recovery-update-' + unit.name.removeprefix('recovery-')))
         except BaseException as error:
             try:
-                old.start_app()
-            except Exception as failure:
-                raise DeployFailed(step, error, 'stopped', None, failure) from error
+                finish(old.start_app)
+            except BaseException as failure:
+                if not isinstance(failure, KeyboardInterrupt) or not old.is_app_running():
+                    raise DeployFailed(step, error, 'stopped', None, failure) from error
             raise DeployFailed(step, error, 'restarted') from error
         started, installed = False, None
         current = None

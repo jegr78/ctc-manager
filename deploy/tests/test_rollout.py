@@ -412,6 +412,25 @@ class DeployTest(RolloutCase):
                 self.assertEqual(paused, self.config_now()['outboundPaused'])
                 self.assertEqual('1.51.0', self.current())
 
+    def test_interrupted_restart_after_a_failed_update_unit_is_repeated(self):
+        self.release('1.52.0', app='b')
+        self.failing.add('capture')
+        for second_start_works in [True, False]:
+            with self.subTest(second_start_works=second_start_works):
+                starts = []
+                def start(runtime):
+                    starts.append(runtime.version)
+                    if len(starts) == 1:
+                        raise KeyboardInterrupt()
+                    if not second_start_works:
+                        raise ValueError('start failed')
+                with patch.object(FakeRuntime, 'start_app', start), \
+                        patch.object(FakeRuntime, 'is_app_running', lambda runtime: second_start_works), \
+                        self.assertRaises(rollout.DeployFailed) as caught:
+                    self.deploy('1.52.0')
+                self.assertEqual(['1.51.0', '1.51.0'], starts, 'a signal during the restart must not leave the app down')
+                self.assertEqual(second_start_works, caught.exception.rolled_back, str(caught.exception))
+
     def test_failed_rollback_leaves_the_app_stopped(self):
         self.release('1.52.0', app='b')
         self.failing.update({('compose', '1.52.0'), ('compose', '1.51.0')})
