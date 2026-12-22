@@ -309,6 +309,47 @@ class LineupGraphicServiceTest {
 	}
 
 	@Test
+	void givenPlayoffWalkoverLegWithoutLineup_whenGenerateLineup_thenTheForfeitIsShown() throws Exception {
+		// given
+		var templateEngine = mock(TemplateEngine.class);
+		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
+		var service = new LineupGraphicService(templateEngine, mock(StandingsService.class), mock(RaceLineupRepository.class),
+				mock(PlayoffSeedRepository.class), tempDir.toString()) {
+			@Override
+			protected void renderScreenshot(String html, Path outputFile) {
+			}
+		};
+		var season = new Season("Test", 2026, 1);
+		season.setId(UUID.randomUUID());
+		var home = new Team("H", "H"); home.setId(UUID.randomUUID());
+		var away = new Team("A", "A"); away.setId(UUID.randomUUID());
+		var phase = PhaseTestFixtures.playoffPhase(season, "Test Playoffs", null, null);
+		var matchup = new PlayoffMatchup();
+		matchup.setRound(new PlayoffRound(new Playoff(phase, "Test Playoffs"), "Final", 0));
+		matchup.setTeam1(home);
+		matchup.setTeam2(away);
+		matchup.setWalkoverTeam(away);
+		var race = new Race();
+		race.setId(UUID.randomUUID());
+		race.setMatchday(new Matchday(phase, "Final - Leg 1", 0));
+		race.setPlayoffMatchup(matchup);
+		Path cardDir = tempDir.resolve("team-cards").resolve(season.getId().toString());
+		Files.createDirectories(cardDir);
+		var img = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		ImageIO.write(img, "png", cardDir.resolve("H.png").toFile());
+		ImageIO.write(img, "png", cardDir.resolve("A.png").toFile());
+
+		// when
+		service.generateLineup(race);
+
+		// then
+		var context = org.mockito.ArgumentCaptor.forClass(Context.class);
+		verify(templateEngine).process(anyString(), context.capture());
+		assertThat(context.getValue().getVariable("awayIsWalkover")).as("the forfeiting side").isEqualTo(true);
+		assertThat(context.getValue().getVariable("homeIsWalkover")).as("the other side").isEqualTo(false);
+	}
+
+	@Test
 	void givenNoCustomTemplate_whenHasCustomTemplate_thenReturnsFalse() throws IOException {
 		// given
 		var service = createService();

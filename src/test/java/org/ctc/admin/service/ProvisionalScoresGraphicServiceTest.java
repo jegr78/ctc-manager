@@ -314,6 +314,34 @@ class ProvisionalScoresGraphicServiceTest {
 	}
 
 	@Test
+	void givenSecondLegOfPlayoffMatchup_whenRendering_thenRaceLabelNamesTheLeg() throws IOException {
+		// given
+		var service = createService();
+		var seasonId = UUID.randomUUID();
+		var home = team("Home Team", "HOM");
+		var away = team("Away Team", "AWY");
+		var race = createSingleRaceMatch(seasonId, home, away);
+		race.setMatch(null);
+		race.setDateTime(java.time.Instant.parse("2026-12-06T20:00:00Z"));
+		var first = new Race();
+		first.setId(UUID.randomUUID());
+		first.setDateTime(java.time.Instant.parse("2026-12-05T20:00:00Z"));
+		var matchup = new org.ctc.domain.model.PlayoffMatchup();
+		matchup.getRaces().addAll(List.of(first, race));
+		race.setPlayoffMatchup(matchup);
+		race.setHomeTeamOverride(home);
+		race.setAwayTeamOverride(away);
+
+		// when
+		service.draftHtml(race, race.getResults());
+
+		// then
+		ArgumentCaptor<Context> captor = ArgumentCaptor.forClass(Context.class);
+		verify(templateEngine).process(anyString(), captor.capture());
+		assertThat(captor.getValue().getVariable("raceLabel")).as("leg of the playoff matchup").isEqualTo("Race 2");
+	}
+
+	@Test
 	void givenSingleRaceMatch_whenBuildContext_thenRaceLabelIsNull() throws IOException {
 		// given
 		var service = createService();

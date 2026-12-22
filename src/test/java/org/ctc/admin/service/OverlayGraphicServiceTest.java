@@ -146,6 +146,47 @@ class OverlayGraphicServiceTest {
 	}
 
 	@Test
+	void givenPlayoffRace_whenGenerateOverlay_thenRegularSeasonRecordsAreShown() throws Exception {
+		// given
+		var standingsService = mock(StandingsService.class);
+		var seasonTeamRepository = mock(SeasonTeamRepository.class);
+		var templateEngine = mock(TemplateEngine.class);
+		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
+		var service = createServiceWithoutBrowser(templateEngine, standingsService, seasonTeamRepository);
+
+		var season = new Season("Test", 2026, 1);
+		season.setId(UUID.randomUUID());
+		var home = new Team("H", "H"); home.setId(UUID.randomUUID());
+		var away = new Team("A", "A"); away.setId(UUID.randomUUID());
+		var regular = PhaseTestFixtures.groupsRegularPhase(season, null, null, "Group A", "Group B");
+		var playoff = PhaseTestFixtures.playoffPhase(season, "Test Playoffs", null, null);
+		season.getPhases().addAll(List.of(regular, playoff));
+		var matchup = new PlayoffMatchup();
+		matchup.setTeam1(home);
+		matchup.setTeam2(away);
+		var race = new Race();
+		race.setId(UUID.randomUUID());
+		race.setMatchday(new Matchday(playoff, "Final - Leg 1", 0));
+		race.setPlayoffMatchup(matchup);
+		var homeRecord = new StandingsService.TeamStanding(home);
+		homeRecord.addWin();
+		homeRecord.addWin();
+		homeRecord.addLoss();
+		var awayRecord = new StandingsService.TeamStanding(away);
+		awayRecord.addDraw();
+		when(standingsService.calculateStandings(regular.getId(), null)).thenReturn(List.of(homeRecord, awayRecord));
+
+		// when
+		service.generateOverlay(race);
+
+		// then
+		var context = org.mockito.ArgumentCaptor.forClass(Context.class);
+		verify(templateEngine).process(anyString(), context.capture());
+		assertThat(context.getValue().getVariable("homeRecord")).as("regular season record").isEqualTo("2-1-0");
+		assertThat(context.getValue().getVariable("awayRecord")).as("regular season record").isEqualTo("0-0-1");
+	}
+
+	@Test
 	void givenGroupsLayoutRace_whenGenerateOverlay_thenStandingsCalledWithPhaseAndMatchdayGroup() throws Exception {
 		// given
 		var standingsService = mock(StandingsService.class);

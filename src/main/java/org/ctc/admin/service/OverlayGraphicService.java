@@ -6,9 +6,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
@@ -51,19 +54,14 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		var homeTeam = race.getHomeTeam();
 		var awayTeam = race.getAwayTeam();
 		var season = race.getMatchday().getSeason();
-		var phase = race.getMatchday().getPhase();
-		var group = race.getMatchday().getGroup();
 
 		Map<UUID, SeasonTeam> seasonTeamMap = new HashMap<>();
 		for (var st : seasonTeamRepository.findBySeasonId(season.getId())) {
 			seasonTeamMap.put(st.getTeam().getId(), st);
 		}
 
-		var standings = standingsService.calculateStandings(
-				phase.getId(),
-				group != null ? group.getId() : null);
 		Map<UUID, TeamStanding> standingMap = new HashMap<>();
-		for (var standing : standings) {
+		for (var standing : recordStandings(race.getMatchday())) {
 			standingMap.put(standing.getTeam().getId(), standing);
 		}
 
@@ -102,6 +100,20 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 
 		log.info("Generated overlay graphic: {}", outputFile);
 		return "/uploads/races/" + race.getId() + "/overlay.png";
+	}
+
+	/** The table the records come from; a playoff race shows the regular season records. */
+	private List<TeamStanding> recordStandings(Matchday matchday) {
+		var phase = matchday.getPhase();
+		if (phase.getPhaseType() != PhaseType.PLAYOFF) {
+			var group = matchday.getGroup();
+			return standingsService.calculateStandings(phase.getId(), group != null ? group.getId() : null);
+		}
+		return phase.getSeason().getPhases().stream()
+				.filter(candidate -> candidate.getPhaseType() == PhaseType.REGULAR)
+				.findFirst()
+				.map(regular -> standingsService.calculateStandings(regular.getId(), null))
+				.orElse(List.of());
 	}
 
 	private String encodeLogoBase64(Team team, SeasonTeam seasonTeam) {

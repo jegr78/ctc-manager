@@ -38,6 +38,7 @@ class RaceServiceTest {
     @Mock private TrackRepository trackRepository;
     @Mock private SeasonTeamRepository seasonTeamRepository;
     @Mock private ScoringService scoringService;
+    @Mock private org.ctc.admin.service.TeamCardService teamCardService;
     @Mock private RaceCalendarService raceCalendarService;
     @Mock private ApplicationEventPublisher eventPublisher;
 
@@ -698,6 +699,49 @@ class RaceServiceTest {
         // then
         assertThat(data.canGenerateLobbySettings()).isFalse();
         assertThat(data.lobbySettingsMissing()).isFalse();
+    }
+
+    @Test
+    void givenPlayoffLegWithoutMatch_whenGetRaceDetailData_thenItsGraphicsAreAvailable() {
+        // given
+        var homeTeam = createTeam("HOM", "Home");
+        var awayTeam = createTeam("AWY", "Away");
+        var season = new Season("Test Season 2026");
+        season.setId(UUID.randomUUID());
+        var matchup = new PlayoffMatchup();
+        matchup.setTeam1(homeTeam);
+        matchup.setTeam2(awayTeam);
+        var race = new Race();
+        race.setId(UUID.randomUUID());
+        race.setMatchday(new Matchday(PhaseTestFixtures.playoffPhase(season, "Test Playoffs", null, null), "Final - Leg 1", 0));
+        race.setPlayoffMatchup(matchup);
+        race.setTrack(new Track("Test Track"));
+        race.setCar(new Car("Test", "Car"));
+        completeSettings(race);
+        var driver = new Driver("Test_Playoff_Driver", "Test");
+        driver.setId(UUID.randomUUID());
+        race.getResults().add(new RaceResult(race, driver, 1, 1, false));
+        var lineup = new RaceLineup(race, driver, homeTeam);
+        when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
+        when(scoringService.calculateRaceTotals(race, homeTeam.getId())).thenReturn(RacePenaltyTotals.calculate(20, 0, 0, 0));
+        when(raceLineupRepository.findByRaceId(race.getId())).thenReturn(List.of(lineup));
+        when(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), driver.getId())).thenReturn(Optional.of(lineup));
+        lenient().when(seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), homeTeam.getId()))
+                .thenReturn(Optional.of(new SeasonTeam(season, homeTeam)));
+        lenient().when(seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), awayTeam.getId()))
+                .thenReturn(Optional.of(new SeasonTeam(season, awayTeam)));
+        lenient().when(teamCardService.cardExists(any())).thenReturn(true);
+
+        // when
+        var data = service.getRaceDetailData(race.getId());
+
+        // then
+        assertThat(data.canGenerateLineup()).as("lineup graphic").isTrue();
+        assertThat(data.canGenerateResults()).as("results graphic").isTrue();
+        assertThat(data.canGenerateProvisional()).as("provisional graphic").isTrue();
+        assertThat(data.canGenerateSettings()).as("settings graphic").isTrue();
+        assertThat(data.canGenerateOverlay()).as("overlay graphic").isTrue();
+        assertThat(data.cardsMissing()).as("both cards exist").isFalse();
     }
 
     private void completeSettings(Race race) {

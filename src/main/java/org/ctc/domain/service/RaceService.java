@@ -118,7 +118,8 @@ public class RaceService {
 		boolean hasLineup = !lineups.isEmpty();
 		boolean hasHomeCard = false;
 		boolean hasAwayCard = false;
-		if (race.getMatch() != null && race.getHomeTeam() != null && race.getAwayTeam() != null) {
+		boolean teamsPresent = race.getHomeTeam() != null && race.getAwayTeam() != null;
+		if (teamsPresent) {
 			var season = race.getMatchday().getSeason();
 			hasHomeCard = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), race.getHomeTeam().getId())
 					.map(st -> teamCardService.cardExists(st)).orElse(false);
@@ -140,11 +141,9 @@ public class RaceService {
 		boolean lobbySettingsGraphicExists = race.getAttachments().stream()
 				.anyMatch(a -> a.getType() == AttachmentType.FILE && a.getUrl().endsWith("/lobby-settings.png"));
 		boolean lobbySettingsReady = race.hasAllSettings() && race.getTrack() != null;
-		boolean lobbyTeamsPresent = race.getHomeTeam() != null && race.getAwayTeam() != null;
 
 		boolean overlayExists = race.getAttachments().stream()
 				.anyMatch(a -> a.getType() == AttachmentType.FILE && a.getUrl().endsWith("/overlay.png"));
-		boolean hasMatch = race.getMatch() != null && race.getHomeTeam() != null && race.getAwayTeam() != null;
 
 		boolean calendarAvailable = raceCalendarService.isCalendarAvailable();
 		boolean hasCalendarEvent = race.hasCalendarEvent();
@@ -164,9 +163,9 @@ public class RaceService {
 				hasResults && hasHomeCard && hasAwayCard, provisionalGraphicExists,
 				hasAllSettings && hasHomeCard && hasAwayCard && !settingsGraphicExists,
 				!hasAllSettings, settingsGraphicExists,
-				hasMatch && !overlayExists, overlayExists,
+				teamsPresent && !overlayExists, overlayExists,
 				calendarAvailable, hasCalendarEvent, canCreateCalendarEvent,
-				lobbySettingsReady && lobbyTeamsPresent && !lobbySettingsGraphicExists,
+				lobbySettingsReady && teamsPresent && !lobbySettingsGraphicExists,
 				!lobbySettingsReady, lobbySettingsGraphicExists, RaceCarPresentation.from(race), penaltyTotals,
 				homeTieBreakWinner, awayTieBreakWinner);
 	}
