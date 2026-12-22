@@ -45,6 +45,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -94,6 +95,9 @@ class DiscordPostServiceMatchPreviewIT {
 
 	@Autowired
 	DiscordGlobalConfigService globalConfigService;
+
+	@MockitoSpyBean
+	org.ctc.discord.DiscordEmojiCache emojiCache;
 
 	@MockitoBean
 	SettingsGraphicService settingsGraphicService;
@@ -266,6 +270,33 @@ class DiscordPostServiceMatchPreviewIT {
 				.isInstanceOf(DiscordApiException.class)
 				.satisfies(ex -> assertThat(((DiscordApiException) ex).category())
 						.isIn(Category.MISSING_PERMISSIONS, Category.AUTH));
+	}
+
+	private void expiredEmojiCacheAndGuildWithEmoji() {
+		org.mockito.Mockito.doReturn(false).when(emojiCache).isFresh();
+		DiscordGlobalConfig cfg = globalConfigService.getOrInitialize();
+		cfg.setGuildId("100000000000000557");
+		cfg.setVsEmojiName("TESTVS");
+		globalConfigRepository.save(cfg);
+		wm.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlPathEqualTo("/api/v10/guilds/100000000000000557/emojis"))
+				.willReturn(okJson("[{\"id\":\"42\",\"name\":\"TESTVS\",\"animated\":false}]")));
+	}
+
+	@Test
+	void givenExpiredEmojiCache_whenPostMatchPreview_thenSendTheLoadedEmoji() throws Exception {
+		// given
+		String webhookPath = "/webhooks/939/tok-prev-emoji";
+		setAnnouncementWebhook(wm.baseUrl() + webhookPath);
+		expiredEmojiCacheAndGuildWithEmoji();
+		Match match = seedFullMatchWith2Races("PE", "Teaser", "https://x.tv");
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-emoji\",\"channel_id\":\"939\"}")));
+
+		// when
+		service.postMatchPreview(match);
+
+		// then
+		wm.verify(1, postRequestedFor(urlPathEqualTo(webhookPath))
+				.withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("<:TESTVS:42>")));
 	}
 
 	@Test
