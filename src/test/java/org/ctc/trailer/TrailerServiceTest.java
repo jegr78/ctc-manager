@@ -107,7 +107,10 @@ class TrailerServiceTest {
         var job = ArgumentCaptor.forClass(MediaJob.class);
         verify(jobs).submit(any(), any(), job.capture());
         var folder = uploads.resolve("trailers/matchday");
-        when(plans.checklist(scope)).thenThrow(new EntityNotFoundException("Matchday", scope.matchdayId()));
+        when(plans.checklist(scope)).thenAnswer(call -> {
+            assertThat(folder.resolve(scope.matchdayId().toString())).as("a deletion after the check finds the stored trailer").exists();
+            throw new EntityNotFoundException("Matchday", scope.matchdayId());
+        });
 
         // when / then
         assertThatThrownBy(() -> job.getValue().run(mock(MediaJobContext.class))).isInstanceOf(EntityNotFoundException.class);
