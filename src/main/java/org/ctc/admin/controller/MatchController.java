@@ -317,6 +317,9 @@ public class MatchController {
 	public String refreshTeamCards(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
 		try {
 			Match match = matchService.findById(id);
+			if (!match.hasTwoTeams()) {
+				throw new BusinessRuleException("Assign both teams first");
+			}
 			SeasonTeam home = resolveSeasonTeam(match, match.getHomeTeam().getId());
 			SeasonTeam away = resolveSeasonTeam(match, match.getAwayTeam().getId());
 			teamCardService.generateCard(home);

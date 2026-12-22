@@ -103,6 +103,39 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
         assertThat(page.locator("#automatic-seeding")).hasCount(0);
     }
     @Test
+    void givenBracket_whenUsedWithoutAMouse_thenMatchupsAreLinksAndLegsAreSavedExplicitly() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test Bracket Access " + UUID.randomUUID().toString().substring(0, 8));
+        var playoff = helper.createPlayoffInPhase(fixture.season(), "Test Bracket Access", 4);
+        var round = playoff.getRounds().getFirst();
+        var path = "/admin/playoffs?seasonId=" + fixture.season().getId();
+        page.navigate(url(path));
+
+        // then
+        var bracket = page.getByRole(com.microsoft.playwright.options.AriaRole.REGION,
+                new com.microsoft.playwright.Page.GetByRoleOptions().setName("Playoff bracket"));
+        assertThat(bracket.getByRole(com.microsoft.playwright.options.AriaRole.LINK)).hasCount(3);
+
+        // when
+        var legs = page.getByLabel("Legs in " + round.getLabel(), new com.microsoft.playwright.Page.GetByLabelOptions().setExact(true));
+        legs.selectOption("2");
+        page.navigate(url(path));
+
+        // then
+        assertThat(legs).hasValue("1");
+
+        // when
+        legs.selectOption("2");
+        page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
+                new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save legs in " + round.getLabel()).setExact(true)).click();
+        page.navigate(url(path));
+
+        // then
+        assertThat(legs).hasValue("2");
+        helper.deleteSeasonCascade(fixture.season());
+    }
+
+    @Test
     void givenReadyMatchup_whenAddingLegWithoutJavaScript_thenRaceIsCreatedAndLinkedForConfiguration() {
         var fixture = helper.createFullSeasonFixture("Test Leg Editor " + UUID.randomUUID().toString().substring(0, 8));
         var playoff = helper.createPlayoffInPhase(fixture.season(), "Test Leg Preparation", 4);

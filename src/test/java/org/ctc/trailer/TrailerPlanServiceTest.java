@@ -122,6 +122,60 @@ class TrailerPlanServiceTest {
     }
 
     @Test
+    void givenMatchWithoutOpponent_whenChecklist_thenTheTrailerWaitsForIt() {
+        // given
+        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        var open = match("LON", "NONE");
+        open.setAwayTeam(null);
+        race(open, spa, gtr, "S01");
+
+        // when
+        var checklist = service.checklist(new TrailerScope.MatchdayScope(matchday.getId()));
+
+        // then
+        assertThat(checklist.races()).as("the pairing without an opponent has no scene").hasSize(1);
+        assertThat(checklist.blockers()).as("the trailer waits for every pairing")
+                .containsExactly(new TrailerChecklistItem("Opponent of LON is not set", "/admin/matches/" + open.getId()));
+    }
+
+    @Test
+    void givenPairingWithoutRaces_whenChecklist_thenTheTrailerWaitsForIt() {
+        // given
+        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        match("TWO", "THR");
+
+        // when
+        var checklist = service.checklist(new TrailerScope.MatchdayScope(matchday.getId()));
+
+        // then
+        assertThat(checklist.blockers()).extracting(TrailerChecklistItem::message).containsExactly("TWO vs THR has no races");
+    }
+
+    @Test
+    void givenPlayoffRoundWaitingForTeams_whenChecklist_thenEveryOpenPairingBlocks() {
+        // given
+        var playoff = new org.ctc.domain.model.Playoff();
+        playoff.setId(UUID.randomUUID());
+        var round = new org.ctc.domain.model.PlayoffRound();
+        round.setId(UUID.randomUUID());
+        round.setPlayoff(playoff);
+        var half = new org.ctc.domain.model.PlayoffMatchup();
+        half.setTeam2(new Team("Test_LON", "LON"));
+        var bye = new org.ctc.domain.model.PlayoffMatchup();
+        bye.setBye(true);
+        round.getMatchups().addAll(List.of(half, new org.ctc.domain.model.PlayoffMatchup(), bye));
+        when(rounds.findById(round.getId())).thenReturn(Optional.of(round));
+
+        // when
+        var checklist = service.checklist(new TrailerScope.PlayoffRoundScope(round.getId()));
+
+        // then
+        String fix = "/admin/playoffs/" + playoff.getId();
+        assertThat(checklist.blockers()).containsExactly(new TrailerChecklistItem("Opponent of LON is not set", fix),
+                new TrailerChecklistItem("A pairing has no teams yet", fix));
+    }
+
+    @Test
     void givenOnlyByes_whenPlan_thenBlocker() {
         // given
         var bye = match("BYE", "NONE");

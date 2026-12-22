@@ -112,8 +112,7 @@ public class RaceController {
 		model.addAttribute("liveAvailable", liveLinks.available(id));
 		populateRaceForumPostModel(model, data.race());
 		model.addAttribute("pageTitle",
-				"Race: " + data.race().getHomeTeam().getShortName() + " vs "
-						+ (data.race().getAwayTeam() != null ? data.race().getAwayTeam().getShortName() : "Bye"));
+				"Race: " + data.race().getHomeTeam().getShortName() + " vs " + data.race().awayLabel());
 		return "admin/race-detail";
 	}
 

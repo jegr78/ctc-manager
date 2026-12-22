@@ -23,6 +23,7 @@ class ManagementListsE2ETest extends PlaywrightConfig {
     @Autowired TestHelper helper;
     @Autowired DriverRepository driverRepository;
     @Autowired SeasonRepository seasonRepository;
+    @Autowired org.ctc.domain.repository.RaceRepository races;
     @Autowired TeamRepository teamRepository;
 
     private final List<Driver> drivers = new ArrayList<>();
@@ -84,6 +85,53 @@ class ManagementListsE2ETest extends PlaywrightConfig {
         search.fill(prefix);
         assertThat(page.locator(".driver-row:visible").first()).containsText(prefix + "_26");
         assertThat(page.locator("th[data-col='1']")).hasAttribute("aria-sort", "ascending");
+    }
+
+    @Test
+    void givenRacesInTwoMonths_whenSortedByDateWithTheKeyboard_thenTheyRunChronologically() {
+        // given
+        var suffix = UUID.randomUUID().toString().substring(0, 8);
+        var season = helper.createSeason("Test-Directory Races " + suffix);
+        seasons.add(season);
+        var matchday = helper.createMatchdayInRegularPhase(season, "Test-Directory Matchday", 1);
+        var early = race(matchday, "T-DIR-E-" + suffix, "2026-11-20T20:00:00Z");
+        var late = race(matchday, "T-DIR-L-" + suffix, "2026-12-05T20:00:00Z");
+        page.navigate(url("/admin/races?seasonId=" + season.getId()));
+
+        // when
+        page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
+                new com.microsoft.playwright.Page.GetByRoleOptions().setName("Sort by Date")).focus();
+        page.keyboard().press("Enter");
+
+        // then
+        var rows = page.locator("#racesTable tbody tr");
+        assertThat(page.locator("#racesTable th[aria-sort='ascending']")).hasText("Date");
+        assertThat(rows.nth(0)).containsText(early);
+        assertThat(rows.nth(1)).containsText(late);
+
+        // when
+        page.keyboard().press("Enter");
+
+        // then
+        assertThat(rows.nth(0)).containsText(late);
+
+        // when
+        page.locator("#raceFilter").fill(early.toLowerCase());
+
+        // then
+        assertThat(page.locator("#racesTable tbody tr:visible")).hasCount(1);
+        assertThat(page.locator("[data-list-count]")).hasText("1 race");
+    }
+
+    private String race(org.ctc.domain.model.Matchday matchday, String homeShort, String start) {
+        var home = helper.createTeam("Test Directory " + homeShort, homeShort);
+        var away = helper.createTeam("Test Directory Away " + homeShort, homeShort + "-A");
+        teams.add(home);
+        teams.add(away);
+        var race = helper.createRace(matchday, helper.createMatch(matchday, home, away));
+        race.setDateTime(java.time.Instant.parse(start));
+        races.save(race);
+        return homeShort;
     }
 
     @Test

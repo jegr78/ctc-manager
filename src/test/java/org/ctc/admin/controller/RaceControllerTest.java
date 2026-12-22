@@ -71,6 +71,15 @@ class RaceControllerTest {
 	private SeasonPhaseRepository seasonPhaseRepository;
 
 	@Autowired
+	private RaceLineupRepository raceLineupRepository;
+
+	@Autowired
+	private org.ctc.domain.service.PlayoffService playoffService;
+
+	@Autowired
+	private org.ctc.domain.service.PlayoffSeedingService playoffSeedingService;
+
+	@Autowired
 	private TestHelper testHelper;
 
 	@Value("${app.upload-dir:uploads}")
@@ -718,6 +727,41 @@ class RaceControllerTest {
 				.andExpect(model().attribute("overlayExists", false));
 	}
 
+
+	@Test
+	void givenPlayoffLegWithLineupSettingsAndCards_whenGetRaceDetail_thenGraphicButtonsSubmit() throws Exception {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("Test_PlayoffGraphics");
+		var playoff = testHelper.createPlayoffInPhase(fixture.season(), "Test Playoff Graphics", 4);
+		var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+		playoffSeedingService.seedTeam(matchup.getId(), fixture.homeTeam().getId(), 1);
+		playoffSeedingService.seedTeam(matchup.getId(), fixture.awayTeam().getId(), 2);
+		var leg = playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
+		leg.setTrack(trackRepository.save(new Track("Test Playoff Graphics Track")));
+		leg.setCar(carRepository.save(new Car("Test", "Playoff Graphics Car")));
+		leg.setSettings(testHelper.completeRaceSettings(leg));
+		raceLineupRepository.save(new RaceLineup(leg, testHelper.createDriver("Test_Playoff_Graphics", "Test"), fixture.homeTeam()));
+		Path cards = Paths.get(uploadDir).toAbsolutePath().normalize().resolve("team-cards").resolve(fixture.season().getId().toString());
+		var files = java.util.List.of(cards.resolve(fixture.homeTeam().getShortName() + ".png"),
+				cards.resolve(fixture.awayTeam().getShortName() + ".png"));
+		try {
+			Files.createDirectories(cards);
+			for (Path file : files) Files.write(file, new byte[]{1});
+
+			// when
+			var html = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/races/" + leg.getId()))
+					.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+			// then
+			for (String graphic : new String[]{"lineup", "settings", "overlay"}) {
+				assertEquals(1, html.select("form[action$=/generate-" + graphic + "] button:not([disabled])").size(),
+						graphic + " graphic can be generated");
+			}
+		} finally {
+			for (Path file : files) Files.deleteIfExists(file);
+			Files.deleteIfExists(cards);
+		}
+	}
 
 	@Test
 	void givenMatchWithScores_whenGetRaces_thenReturnsRaceScoresInModel() throws Exception {

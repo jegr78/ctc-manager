@@ -26,7 +26,7 @@
         <div class="card" th:id="|swiss-round-${md.id}|">
             <div class="toolbar"><h2 th:text="${md.label}"></h2><a class="btn btn-secondary btn-sm" th:href="@{/admin/swiss-rounds/edit(phaseId=${swissPhaseId},matchdayId=${md.id})}">Edit pairings</a><a th:href="@{/admin/matchdays/{id}(id=${md.id})}" class="btn btn-secondary btn-sm">Open Matchday</a></div>
             <div th:if="${!md.matches.isEmpty()}" class="swiss-grid">
-                <th:block th:each="pairing : ${pairings[md.id]}" th:with="match=${pairing.match}">
+                <th:block th:each="pairing : ${pairings[md.id]}" th:with="match=${pairing.match},awayName=${pairing.match.awayTeam?.shortName ?: 'TBD'}">
                     <div th:if="${!match.bye}" class="swiss-matchup">
                         <th:block th:if="${match.walkoverTeam != null}">
                             <div class="swiss-team">
@@ -66,14 +66,14 @@
                         </th:block>
                         <th:block th:if="${match.walkoverTeam == null and match.officialHomeScore == null and pairing.quickScoreRaceId == null}">
                             <div class="swiss-team" th:text="${match.homeTeam.shortName}"></div>
-                            <div class="swiss-team" th:text="${match.awayTeam.shortName}"></div>
+                            <div class="swiss-team" th:text="${awayName}"></div>
                         </th:block>
                         <p class="text-dim" th:if="${pairing.resultEntryRequired and match.officialHomeScore == null}">Enter each leg's driver results to retain its team penalty points.</p>
                         <div th:if="${pairing.dateTime != null}" class="text-dim swiss-pairing-date">
                             <span th:data-utc-time="${pairing.dateTime}"
                                   th:text="${#temporals.format(pairing.dateTime, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></span>
                         </div>
-                        <div class="swiss-pairing-actions"><a th:href="@{/admin/matches/{id}(id=${match.id})}" class="detail-link" th:attr="aria-label=|Open match ${match.homeTeam.shortName} vs ${match.awayTeam.shortName}|">Open Match</a></div>
+                        <div class="swiss-pairing-actions"><a th:href="@{/admin/matches/{id}(id=${match.id})}" class="detail-link" th:attr="aria-label=|Open match ${match.homeTeam.shortName} vs ${awayName}|">Open Match</a></div>
                     </div>
                     <div th:if="${match.bye}" class="swiss-matchup bye">
                         <div class="swiss-team winner">

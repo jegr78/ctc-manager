@@ -50,13 +50,12 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 
 		var season = race.getMatchday().getSeason();
 
-		var match = race.getMatch();
-		boolean homeIsWalkover = match != null && match.isWalkoverFor(homeTeam);
-		boolean awayIsWalkover = match != null && match.isWalkoverFor(awayTeam);
-		boolean isWalkover = match != null && match.getWalkoverTeam() != null;
+		var forfeiter = WalkoverScoring.forfeitingTeam(race);
+		boolean homeIsWalkover = forfeiter != null && homeTeam.getId().equals(forfeiter.getId());
+		boolean awayIsWalkover = forfeiter != null && awayTeam.getId().equals(forfeiter.getId());
 
 		var lineups = raceLineupRepository.findByRaceId(race.getId());
-		if (lineups.isEmpty() && !isWalkover) {
+		if (lineups.isEmpty() && forfeiter == null) {
 			throw new IllegalStateException("No lineup entries for this race");
 		}
 		var pairings = buildPairings(lineups, homeTeam, awayTeam, teamDrivers(race));

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashSet;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -114,14 +115,17 @@ public class TeamCardController {
 	public ResponseEntity<byte[]> downloadAll(@RequestParam UUID seasonId) throws IOException {
 		var seasonTeams = teamManagementService.findSeasonTeamsBySeasonId(seasonId);
 		var baos = new ByteArrayOutputStream();
+		// A parent and its sub-team may share a short name and with it one card file.
+		var written = new HashSet<String>();
 
 		try (var zip = new ZipOutputStream(baos)) {
 			for (var st : seasonTeams) {
 				String cardPath = teamCardService.getCardPath(st);
 				Path file = Paths.get(uploadDir).toAbsolutePath().normalize()
 						.resolve(cardPath.substring("/uploads/".length()));
-				if (Files.exists(file)) {
-					zip.putNextEntry(new ZipEntry(st.getTeam().getShortName() + "-card.png"));
+				String entryName = st.getTeam().getShortName() + "-card.png";
+				if (Files.exists(file) && written.add(entryName)) {
+					zip.putNextEntry(new ZipEntry(entryName));
 					Files.copy(file, zip);
 					zip.closeEntry();
 				}

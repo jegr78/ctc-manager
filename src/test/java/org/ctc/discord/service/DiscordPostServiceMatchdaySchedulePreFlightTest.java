@@ -29,6 +29,7 @@ import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,7 +74,7 @@ class DiscordPostServiceMatchdaySchedulePreFlightTest {
 		md.setLabel("Match Day 1");
 		List<Match> matches = new ArrayList<>();
 		for (int i = 0; i < 3; i++) {
-			Match m = new Match();
+			Match m = new Match(md, new Team("Test Home " + i, "T-H" + i), new Team("Test Away " + i, "T-A" + i));
 			m.setId(UUID.randomUUID());
 			Race r = new Race();
 			r.setId(UUID.randomUUID());

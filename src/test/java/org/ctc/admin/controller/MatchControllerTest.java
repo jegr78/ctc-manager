@@ -37,6 +37,9 @@ class MatchControllerTest {
 	@Autowired
 	private RaceRepository raceRepository;
 
+	@Autowired
+	private jakarta.persistence.EntityManager entityManager;
+
 	private SeasonFixture fixture;
 
 	@BeforeEach
@@ -101,6 +104,73 @@ class MatchControllerTest {
 				.filter(r -> r.getMatch() != null && r.getMatch().getId().equals(created.get().getId()))
 				.toList();
 		assertEquals(1, races.size());
+	}
+
+	@Test
+	void givenMatchSavedWithoutAwayTeam_whenOpeningItsPages_thenTheOpenPairingIsShown() throws Exception {
+		// given
+		var home = testHelper.createTeam("Test_Match Lone Home", "Test_MLH");
+		fixture.season().addTeam(home);
+		mockMvc.perform(post("/admin/matches/save")
+						.param("matchdayId", fixture.matchday().getId().toString())
+						.param("homeTeamId", home.getId().toString()))
+				.andExpect(redirectedUrl("/admin/matchdays/" + fixture.matchday().getId()));
+		entityManager.flush();
+		entityManager.clear();
+		var match = matchRepository.findByMatchdayId(fixture.matchday().getId()).stream()
+				.filter(m -> m.getHomeTeam().getId().equals(home.getId())).findFirst().orElseThrow();
+
+		// when
+		var matchdayPage = page("/admin/matchdays/" + fixture.matchday().getId());
+		var swissPage = page("/admin/seasons/" + fixture.season().getId() + "/swiss");
+		var matchPage = page("/admin/matches/" + match.getId());
+		page("/admin/matches/" + match.getId() + "/edit");
+
+		// then
+		assertEquals("TBD", matchdayPage.select(".match-row[data-teams~=Test_MLH] .match-team-name").last().text(),
+				"the matchday page names the missing opponent");
+		var pairing = swissPage.select(".swiss-matchup:contains(Test_MLH)");
+		assertTrue(pairing.text().contains("TBD"), "the Swiss page names the missing opponent");
+		assertTrue(pairing.select(".quick-score-form").isEmpty(), "a pairing without an opponent takes no score");
+		assertEquals("Test_MLH vs TBD", matchPage.select("h1").text(), "the match page does not call it a bye");
+		var race = match.getRaces().getFirst();
+		for (String path : new String[]{"", "/results", "/lineup"}) {
+			var heading = page("/admin/races/" + race.getId() + path).select("h1").text();
+			assertTrue(heading.endsWith("Test_MLH vs TBD"), "the race page " + path + " does not call it a bye: " + heading);
+		}
+		assertTrue(page("/admin/races/" + race.getId()).title().contains("Test_MLH vs TBD"), "nor does its page title");
+		assertTrue(org.ctc.discord.service.DiscordPostListService.matchLabels(java.util.List.of(match)).get(match.getId())
+				.endsWith("Test_MLH vs. TBD"), "nor does the Discord post list");
+	}
+
+	@Test
+	void givenMatchWithoutOpponent_whenPostingAScore_thenRedirectsWithReason() throws Exception {
+		// given
+		var match = testHelper.createMatch(fixture.matchday(), fixture.homeTeam(), null);
+		var race = testHelper.createRace(fixture.matchday(), match);
+
+		// when / then
+		mockMvc.perform(post("/admin/races/" + race.getId() + "/results"))
+				.andExpect(redirectedUrl("/admin/races/" + race.getId() + "/results"))
+				.andExpect(flash().attribute("errorMessage", "Set both teams before entering a score"));
+		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score").param("homeScore", "10").param("awayScore", "5"))
+				.andExpect(flash().attribute("errorMessage", "Set both teams before entering a score"));
+	}
+
+	private org.jsoup.nodes.Document page(String path) throws Exception {
+		return org.jsoup.Jsoup.parse(mockMvc.perform(get(path)).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString());
+	}
+
+	@Test
+	void givenMatchWithoutOpponent_whenRefreshingTeamCards_thenRedirectsWithReason() throws Exception {
+		// given
+		var match = testHelper.createMatch(fixture.matchday(), fixture.homeTeam(), null);
+
+		// when / then
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/refresh-team-cards"))
+				.andExpect(redirectedUrl("/admin/matches/" + match.getId()))
+				.andExpect(flash().attributeExists("errorMessage"));
 	}
 
 	@Test

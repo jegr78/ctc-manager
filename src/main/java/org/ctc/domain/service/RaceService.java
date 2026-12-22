@@ -118,7 +118,8 @@ public class RaceService {
 		boolean hasLineup = !lineups.isEmpty();
 		boolean hasHomeCard = false;
 		boolean hasAwayCard = false;
-		if (race.getMatch() != null && race.getHomeTeam() != null && race.getAwayTeam() != null) {
+		boolean teamsPresent = race.getHomeTeam() != null && race.getAwayTeam() != null;
+		if (teamsPresent) {
 			var season = race.getMatchday().getSeason();
 			hasHomeCard = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), race.getHomeTeam().getId())
 					.map(st -> teamCardService.cardExists(st)).orElse(false);
@@ -140,11 +141,9 @@ public class RaceService {
 		boolean lobbySettingsGraphicExists = race.getAttachments().stream()
 				.anyMatch(a -> a.getType() == AttachmentType.FILE && a.getUrl().endsWith("/lobby-settings.png"));
 		boolean lobbySettingsReady = race.hasAllSettings() && race.getTrack() != null;
-		boolean lobbyTeamsPresent = race.getHomeTeam() != null && race.getAwayTeam() != null;
 
 		boolean overlayExists = race.getAttachments().stream()
 				.anyMatch(a -> a.getType() == AttachmentType.FILE && a.getUrl().endsWith("/overlay.png"));
-		boolean hasMatch = race.getMatch() != null && race.getHomeTeam() != null && race.getAwayTeam() != null;
 
 		boolean calendarAvailable = raceCalendarService.isCalendarAvailable();
 		boolean hasCalendarEvent = race.hasCalendarEvent();
@@ -164,9 +163,9 @@ public class RaceService {
 				hasResults && hasHomeCard && hasAwayCard, provisionalGraphicExists,
 				hasAllSettings && hasHomeCard && hasAwayCard && !settingsGraphicExists,
 				!hasAllSettings, settingsGraphicExists,
-				hasMatch && !overlayExists, overlayExists,
+				teamsPresent && !overlayExists, overlayExists,
 				calendarAvailable, hasCalendarEvent, canCreateCalendarEvent,
-				lobbySettingsReady && lobbyTeamsPresent && !lobbySettingsGraphicExists,
+				lobbySettingsReady && teamsPresent && !lobbySettingsGraphicExists,
 				!lobbySettingsReady, lobbySettingsGraphicExists, RaceCarPresentation.from(race), penaltyTotals,
 				homeTieBreakWinner, awayTieBreakWinner);
 	}
@@ -322,6 +321,7 @@ public class RaceService {
 	public String saveResults(UUID raceId, List<RaceResultData> results) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
+		requireBothTeams(race);
 		PlayoffDecisionGuard.requireOpen(race);
 		if (race.getMatchday().getPhase().getRaceScoring() == null && results.stream().anyMatch(r -> r.driverId() != null)) {
 			throw new BusinessRuleException(NO_RACE_SCORING);
@@ -384,9 +384,7 @@ public class RaceService {
 		if (race.getMatch() == null || race.getPlayoffMatchup() != null) {
 			throw new BusinessRuleException("A playoff race has no quick score. Enter its driver results");
 		}
-		if (race.getMatch().isBye()) {
-			throw new BusinessRuleException("A bye has no score");
-		}
+		requireBothTeams(race);
 		if (homeScore < 0 || awayScore < 0) {
 			throw new BusinessRuleException("Scores must be zero or more");
 		}
@@ -407,6 +405,15 @@ public class RaceService {
 		log.info("Quick score: {} {} : {} {}",
 				race.getHomeTeam().getShortName(), homeScore, awayScore, race.getAwayTeam().getShortName());
 		return race.getHomeTeam().getShortName() + " " + homeScore + " : " + awayScore + " " + race.getAwayTeam().getShortName();
+	}
+
+	private static void requireBothTeams(Race race) {
+		if (race.getMatch() != null && race.getMatch().isBye()) {
+			throw new BusinessRuleException("A bye has no score");
+		}
+		if (race.getHomeTeam() == null || race.getAwayTeam() == null) {
+			throw new BusinessRuleException("Set both teams before entering a score");
+		}
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)

@@ -98,6 +98,16 @@ public class Match extends BaseEntity {
 		return walkoverTeam != null && team != null && walkoverTeam.getId().equals(team.getId());
 	}
 
+	/** False for a bye and while the opponent is not yet known. */
+	public boolean hasTwoTeams() {
+		return !bye && homeTeam != null && awayTeam != null;
+	}
+
+	/** Short name of the away team, "Bye" without an opponent, or "TBD" while it is not yet known. */
+	public String awayLabel() {
+		return awayTeam != null ? awayTeam.getShortName() : bye ? "Bye" : "TBD";
+	}
+
     /** Drops a tie-break winner that a walkover, a changed score or a replaced team has made invalid. */
     @PrePersist
     @PreUpdate

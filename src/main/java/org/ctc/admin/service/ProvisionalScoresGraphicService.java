@@ -14,6 +14,7 @@ import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.service.ScoringService;
 import org.springframework.beans.factory.annotation.Value;
@@ -70,18 +71,15 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		return "/uploads/races/" + race.getId() + "/provisional.png";
 	}
 
-	private int resolveRaceIndex(Race race) {
-		var match = race.getMatch();
-		if (match == null || match.getRaces() == null) {
-			return 1;
+	private static List<Race> pairingLegs(Race race) {
+		if (race.getPlayoffMatchup() != null) {
+			return race.getPlayoffMatchup().getRaces();
 		}
-		var races = match.getRaces();
-		for (int i = 0; i < races.size(); i++) {
-			if (race.getId() != null && race.getId().equals(races.get(i).getId())) {
-				return i + 1;
-			}
-		}
-		return 1;
+		return race.getMatch() == null ? List.of() : race.getMatch().getRaces();
+	}
+
+	private static int resolveRaceIndex(Race race) {
+		return Math.max(1, TieBreakRule.legNumber(pairingLegs(race), race));
 	}
 
 	public byte[] generateProvisional(Race race, int raceIndex) throws IOException {
@@ -177,9 +175,7 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("seasonName", season.getName());
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
-		int totalRaces = (race.getMatch() != null && race.getMatch().getRaces() != null)
-				? race.getMatch().getRaces().size() : 0;
-		ctx.setVariable("raceLabel", totalRaces > 1 ? "Race " + raceIndex : null);
+		ctx.setVariable("raceLabel", pairingLegs(race).size() > 1 ? "Race " + raceIndex : null);
 		ctx.setVariable("homeTeamName", homeTeam.getName());
 		ctx.setVariable("awayTeamName", awayTeam.getName());
 		ctx.setVariable("homeCardBase64", homeCardBase64);

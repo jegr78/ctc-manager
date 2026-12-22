@@ -92,7 +92,7 @@
                             <span class="match-bye">Bye</span>
                         </div>
                         <div th:unless="${match.bye}" class="match-team-name">
-                            <span th:text="${match.awayTeam?.shortName}"></span>
+                            <span th:text="${match.awayTeam?.shortName ?: 'TBD'}"></span>
                             <span th:if="${match.walkoverTeam != null and match.awayTeam != null and match.walkoverTeam.id.equals(match.awayTeam.id)}" class="match-wo">w/o</span>
                         </div>
                         <div th:if="${match.bye}" class="flex-spacer"></div>

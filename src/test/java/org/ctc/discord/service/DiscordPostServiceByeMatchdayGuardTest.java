@@ -1,6 +1,7 @@
 package org.ctc.discord.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.RETURNS_SMART_NULLS;
 import static org.mockito.Mockito.mock;
 
@@ -144,6 +145,47 @@ class DiscordPostServiceByeMatchdayGuardTest {
 		// then
 		assertThat(result.canPost()).isFalse();
 		assertThat(result.disabledReason()).isEqualTo(NO_NON_BYE_MATCH_REASON);
+	}
+
+	@Test
+	void givenScheduledMatchWithoutOpponent_whenCanPostMatchdaySchedule_thenAsksForTeams() {
+		// given
+		Matchday md = baseMatchday();
+		Match open = regularMatchWithRaceTime(md, "T-ALF", "T-BRV");
+		open.setAwayTeam(null);
+		md.getMatches().add(open);
+
+		// when
+		MatchPreviewPreFlightResult result = service.canPostMatchdaySchedule(md, configWithWebhook());
+
+		// then
+		assertThat(result.disabledReason()).as("the graphic would leave the pairing out")
+				.isEqualTo("Assign teams to all matches first");
+	}
+
+	@Test
+	void givenMatchWithoutOpponent_whenCanPostMatchPreview_thenAsksForTeams() {
+		// given
+		Match open = regularMatchWithRaceTime(baseMatchday(), "T-ALF", "T-BRV");
+		open.setAwayTeam(null);
+
+		// when
+		MatchPreviewPreFlightResult result = service.canPostMatchPreview(open);
+
+		// then
+		assertThat(result.disabledReason()).as("a preview names both teams").isEqualTo("Assign both teams first");
+	}
+
+	@Test
+	void givenMatchWithoutOpponent_whenPostTeamCards_thenRejectedWithReason() {
+		// given
+		Match open = regularMatchWithRaceTime(baseMatchday(), "T-ALF", "T-BRV");
+		open.setAwayTeam(null);
+
+		// when / then
+		assertThatThrownBy(() -> service.postTeamCards(open)).as("there is only one card")
+				.isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class)
+				.hasMessageContaining("Assign both teams first");
 	}
 
 	@Test

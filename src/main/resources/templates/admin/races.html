@@ -2,43 +2,42 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{admin/layout :: layout('Races', ~{::section})}">
 <body>
-<section>
+<section class="admin-list" data-admin-list data-unit="race" data-plural="races">
     <div class="toolbar">
         <h1>
             <span th:if="${matchday != null}" th:text="'Races — ' + ${matchday.label} + ' (' + ${matchday.season.displayLabel} + ')'">Races</span>
             <span th:if="${matchday == null}">Races</span>
         </h1>
         <a th:if="${matchday != null}" th:href="@{/admin/races/new(matchdayId=${matchday.id})}" class="btn btn-primary">+ New Race</a>
+        <a th:if="${matchday == null}" th:href="@{/admin/races}" class="btn btn-secondary">All seasons</a>
     </div>
 
-    <!-- Filter Bar -->
-    <div th:if="${matchday == null}" class="card filter-bar">
-        <a th:href="@{/admin/races}" class="btn btn-secondary btn-sm">All seasons</a>
-        <label for="raceFilter" class="sr-only">Filter races by team, track or car</label>
-        <input type="search" id="raceFilter" placeholder="Filter by team, track, car..."
-               style="width:240px; padding:6px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-input); color:var(--white); font-size:13px;">
-    </div>
-
-    <div class="card">
+    <div class="card admin-list-card">
+        <div class="admin-list-controls" data-list-tools hidden>
+            <label for="raceFilter"><span>Search</span><input type="search" id="raceFilter" data-list-search placeholder="Team, track or car" autocomplete="off"></label>
+            <button type="button" class="btn btn-secondary" data-list-reset disabled>Reset filters</button>
+            <p class="admin-list-count text-dim" data-list-count role="status"></p>
+        </div>
         <div class="table-scroll" role="region" aria-label="Race list" tabindex="0">
-        <table th:if="${!races.isEmpty()}" id="racesTable" class="race-summary-table">
+        <table th:if="${!races.isEmpty()}" id="racesTable" class="race-summary-table" data-list-table>
             <thead>
                 <tr>
-                    <th class="sortable" data-col="0">Season</th>
-                    <th class="sortable" data-col="1">Matchday</th>
-                    <th class="sortable" data-col="2">Date</th>
-                    <th class="sortable" data-col="3">Home</th>
+                    <th scope="col" class="sortable" data-col="0" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Season" disabled>Season</button></th>
+                    <th scope="col" class="sortable" data-col="1" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Matchday" disabled>Matchday</button></th>
+                    <th scope="col" class="sortable" data-col="2" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Date" disabled>Date</button></th>
+                    <th scope="col" class="sortable" data-col="3" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Home" disabled>Home</button></th>
                     <th></th>
-                    <th class="sortable" data-col="5">Away</th>
-                    <th class="sortable" data-col="6">Track</th>
-                    <th class="sortable" data-col="7">Car</th>
-                    <th>Context</th>
-                    <th class="td-center">Score</th>
-                    <th>Actions</th>
+                    <th scope="col" class="sortable" data-col="5" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Away" disabled>Away</button></th>
+                    <th scope="col" class="sortable" data-col="6" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Track" disabled>Track</button></th>
+                    <th scope="col" class="sortable" data-col="7" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Car" disabled>Car</button></th>
+                    <th scope="col">Context</th>
+                    <th scope="col" class="td-center">Score</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
-                <tr th:each="race : ${races}">
+                <tr th:each="race : ${races}" data-list-entry
+                    th:data-search="${race.matchday.season.displayLabel + ' ' + race.matchday.label + ' ' + (race.homeTeam?.shortName ?: '') + ' ' + (race.awayTeam?.shortName ?: '') + ' ' + (race.track?.name ?: '') + ' ' + (race.car?.displayName ?: '') + ' ' + (raceCarPresentations?.get(race.id)?.poolEntryLabel ?: '')}">
                     <td class="text-dim text-sm">
                         <a th:href="@{/admin/seasons/{id}(id=${race.matchday.season.id})}" class="detail-link"
                            th:text="${race.matchday.season.displayLabel}"></a>
@@ -48,7 +47,7 @@
                            th:text="${race.matchday.label}"></a>
                     </td>
                     <td class="text-dim text-sm text-nowrap"
-                        th:data-utc-time="${race.dateTime}"
+                        th:data-utc-time="${race.dateTime}" th:data-sort-value="${race.dateTime}"
                         th:text="${race.dateTime != null ? #temporals.format(race.dateTime, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC' : '-'}"></td>
                     <td>
                         <a th:href="@{/admin/races/{id}(id=${race.id})}" class="detail-link">
@@ -58,7 +57,7 @@
                     <td style="text-align:center; color:var(--text-dim);">vs</td>
                     <td>
                         <a th:href="@{/admin/races/{id}(id=${race.id})}" class="detail-link">
-                            <strong th:text="${race.awayTeam?.shortName ?: (race.isBye() ? 'Bye' : '-')}"></strong>
+                            <strong th:text="${race.awayLabel()}"></strong>
                         </a>
                     </td>
                     <td th:text="${race.track?.name ?: '-'}" class="text-dim"></td>
@@ -86,47 +85,11 @@
             </tbody>
         </table>
         </div>
-        <div th:if="${races.isEmpty()}" class="empty-state"><p>No races found.</p></div>
+        <div data-list-empty hidden class="empty-state"><p>No matching races. Try another search or reset the filters.</p></div>
+        <div th:if="${races.isEmpty()}" class="empty-state" data-list-initial-empty><p>No races found.</p></div>
     </div>
 
-    <script>
-    (function() {
-        // Client-side text filter
-        var filterInput = document.getElementById('raceFilter');
-        if (filterInput) {
-            filterInput.addEventListener('input', function() {
-                var q = this.value.toLowerCase();
-                var rows = document.querySelectorAll('#racesTable tbody tr');
-                rows.forEach(function(row) {
-                    row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
-                });
-            });
-        }
-
-        // Client-side column sorting
-        document.querySelectorAll('#racesTable th.sortable').forEach(function(th) {
-            th.addEventListener('click', function() {
-                var table = document.getElementById('racesTable');
-                var tbody = table.querySelector('tbody');
-                var rows = Array.from(tbody.querySelectorAll('tr'));
-                var col = parseInt(this.dataset.col);
-                var asc = this.dataset.sort !== 'asc';
-
-                // Reset all headers
-                table.querySelectorAll('th.sortable').forEach(function(h) { h.removeAttribute('data-sort'); });
-                this.dataset.sort = asc ? 'asc' : 'desc';
-
-                rows.sort(function(a, b) {
-                    var aText = (a.children[col]?.textContent || '').trim().toLowerCase();
-                    var bText = (b.children[col]?.textContent || '').trim().toLowerCase();
-                    return asc ? aText.localeCompare(bText) : bText.localeCompare(aText);
-                });
-
-                rows.forEach(function(row) { tbody.appendChild(row); });
-            });
-        });
-    })();
-    </script>
+    <script defer th:src="@{/admin/js/management-list.js}"></script>
 </section>
 </body>
 </html>

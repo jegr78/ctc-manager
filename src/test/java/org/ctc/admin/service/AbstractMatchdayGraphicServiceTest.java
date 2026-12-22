@@ -123,6 +123,23 @@ class AbstractMatchdayGraphicServiceTest {
 	}
 
 	@Test
+	void givenMatchWithoutOpponent_whenPrepareBaseContext_thenOnlyCompletePairingsAreRows() {
+		// given
+		var season = createSeason();
+		var homeTeam = createTeam("Team A", "TA", "#fff", "#000", "#f00");
+		var awayTeam = createTeam("Team B", "TB", "#00f", "#333", "#0f0");
+		var matchday = createMatchdayWithMatches(season, homeTeam, awayTeam);
+		matchday.getMatches().add(new Match(matchday, createTeam("Team C", "TC", "#0f0", "#111", "#ff0"), null));
+
+		// when
+		var data = service.prepareBaseContext(matchday);
+
+		// then
+		assertThat(data.matches()).as("the pairing without an opponent is left out")
+				.extracting(row -> row.homeTeamShortName()).containsExactly("TA");
+	}
+
+	@Test
 	void givenStandings_whenPrepareBaseContext_thenSeedAndRecordPopulated() {
 		// given
 		var season = createSeason();

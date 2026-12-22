@@ -124,6 +124,11 @@ public class Race extends BaseEntity {
 		return homeTeamOverride != null || awayTeamOverride != null;
 	}
 
+	/** Short name of the away team, "Bye" without an opponent, or "TBD" while it is not yet known. */
+	public String awayLabel() {
+		return getAwayTeam() != null ? getAwayTeam().getShortName() : isBye() ? "Bye" : "TBD";
+	}
+
 	public boolean isBye() {
 		return match != null && match.isBye();
 	}
