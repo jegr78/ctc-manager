@@ -274,6 +274,16 @@ public class DiscordPostService {
 				.min(Comparator.naturalOrder());
 	}
 
+	/** The saved result post of a race in the configured results forum; empty without a forum webhook. */
+	public Optional<DiscordPost> findRaceResultForumPost(Race race, DiscordGlobalConfig config) {
+		String webhookUrl = config == null ? null : config.getRaceResultsForumWebhookUrl();
+		if (!hasText(webhookUrl)) {
+			return Optional.empty();
+		}
+		return discordPostRepository.findByChannelIdAndPostTypeAndRaceId(
+				resolveAnnouncementChannelId(webhookUrl), DiscordPostType.RACE_RESULTS, race.getId());
+	}
+
 	public String resolveAnnouncementChannelId(String webhookUrl) {
 		return parseWebhookUrl(webhookUrl).id();
 	}

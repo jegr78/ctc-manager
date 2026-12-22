@@ -17,8 +17,8 @@ import org.ctc.discord.service.DiscordPostService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.SeasonTeam;
-import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.MatchService;
+import org.ctc.domain.service.TeamManagementService;
 import org.ctc.racecast.RacecastEventService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -46,7 +46,7 @@ public class MatchController {
 	private final DiscordChannelService discordChannelService;
 	private final DiscordPostService discordPostService;
 	private final TeamCardService teamCardService;
-	private final SeasonTeamRepository seasonTeamRepository;
+	private final TeamManagementService teamManagementService;
 	private final RacecastEventService racecastEvents;
 	private final SocialShareService socialShares;
 	private final LiveLinkAdminService liveLinks;
@@ -362,11 +362,7 @@ public class MatchController {
 	}
 
 	private SeasonTeam resolveSeasonTeam(Match match, UUID teamId) {
-		return seasonTeamRepository
-				.findBySeasonIdAndTeamId(match.getMatchday().getSeason().getId(), teamId)
-				.orElseThrow(() -> new IllegalStateException(
-						"SeasonTeam missing for season " + match.getMatchday().getSeason().getId()
-								+ " and team " + teamId));
+		return teamManagementService.requireSeasonTeam(match.getMatchday().getSeason().getId(), teamId);
 	}
 
 	private static String consumeAutoPostError() {

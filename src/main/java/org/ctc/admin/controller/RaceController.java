@@ -3,8 +3,6 @@ package org.ctc.admin.controller;
 import org.springframework.validation.BindingResult;
 import jakarta.validation.Valid;
 
-import static org.springframework.util.StringUtils.hasText;
-
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -24,9 +22,6 @@ import org.ctc.dataimport.exception.PermissionGoogleApiException;
 import org.ctc.dataimport.exception.TransientGoogleApiException;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.model.DiscordGlobalConfig;
-import org.ctc.discord.model.DiscordPost;
-import org.ctc.discord.model.DiscordPostType;
-import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -57,7 +52,6 @@ public class RaceController {
 	private final RaceGraphicService raceGraphicService;
 	private final DiscordPostService discordPostService;
 	private final DiscordGlobalConfigService discordGlobalConfigService;
-	private final DiscordPostRepository discordPostRepository;
 	private final RacecastResultService racecastResults;
 	private final RacecastReviewService racecastReviews;
 	private final LiveResultPrefillService liveResultPrefill;
@@ -119,17 +113,9 @@ public class RaceController {
 	private void populateRaceForumPostModel(Model model, Race race) {
 		DiscordGlobalConfig config = discordGlobalConfigService.getOrInitialize();
 		MatchPreviewPreFlightResult preFlight = discordPostService.canPostRaceResultToForum(race, config);
-		DiscordPost existingPost = null;
-		String webhookUrl = config != null ? config.getRaceResultsForumWebhookUrl() : null;
-		if (hasText(webhookUrl)) {
-			String channelId = discordPostService.resolveAnnouncementChannelId(webhookUrl);
-			existingPost = discordPostRepository
-					.findByChannelIdAndPostTypeAndRaceId(channelId, DiscordPostType.RACE_RESULTS, race.getId())
-					.orElse(null);
-		}
 		model.addAttribute("canPostRaceResultToForum", preFlight.canPost());
 		model.addAttribute("forumPostDisabledReason", preFlight.disabledReason());
-		model.addAttribute("raceResultsForumPost", existingPost);
+		model.addAttribute("raceResultsForumPost", discordPostService.findRaceResultForumPost(race, config).orElse(null));
 	}
 
 	@PostMapping("/{id}/post-race-result-to-forum")

@@ -122,6 +122,13 @@ public class TeamManagementService {
 		return new TeamDetailData(team, seasons, allGroups, seasonsWithoutDrivers);
 	}
 
+	/** Throws IllegalStateException when the team takes no part in the season. */
+	@Transactional(readOnly = true)
+	public SeasonTeam requireSeasonTeam(UUID seasonId, UUID teamId) {
+		return seasonTeamRepository.findBySeasonIdAndTeamId(seasonId, teamId)
+				.orElseThrow(() -> new IllegalStateException("SeasonTeam missing for season " + seasonId + " and team " + teamId));
+	}
+
 	/**
 	 * Propagates primary/secondary/accent colors from a parent team to its sub-teams
 	 * where the sub-team value is null.

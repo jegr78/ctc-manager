@@ -42,7 +42,7 @@ class MatchControllerMoveToArchiveErrorCategoryTest {
 		MatchController controller = new MatchController(matchService, channelService,
 				mock(org.ctc.discord.service.DiscordPostService.class),
 				mock(org.ctc.admin.service.TeamCardService.class),
-				mock(org.ctc.domain.repository.SeasonTeamRepository.class),
+				mock(org.ctc.domain.service.TeamManagementService.class),
 				mock(org.ctc.racecast.RacecastEventService.class),
 				mock(org.ctc.admin.service.SocialShareService.class),
 				mock(org.ctc.admin.service.LiveLinkAdminService.class));
@@ -80,7 +80,7 @@ class MatchControllerMoveToArchiveErrorCategoryTest {
 		MatchController controller = new MatchController(matchService, channelService,
 				mock(org.ctc.discord.service.DiscordPostService.class),
 				mock(org.ctc.admin.service.TeamCardService.class),
-				mock(org.ctc.domain.repository.SeasonTeamRepository.class),
+				mock(org.ctc.domain.service.TeamManagementService.class),
 				mock(org.ctc.racecast.RacecastEventService.class),
 				mock(org.ctc.admin.service.SocialShareService.class),
 				mock(org.ctc.admin.service.LiveLinkAdminService.class));
