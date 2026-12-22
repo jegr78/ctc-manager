@@ -132,6 +132,8 @@ public class TrailerService {
             Files.createDirectories(staged);
             for (String name : new String[] {MP4, ZIP, TEXT, META}) Files.copy(work.resolve(name), staged.resolve(name));
             ctx.checkNotAbandoned();
+            // A deletion during the render has already removed the output folder, so nothing would remove a new one.
+            plans.checklist(scope);
             replace(target, staged);
             ctx.progress(1, 1, "Trailer ready.");
             log.info("Rendered trailer for {}", scope.key());

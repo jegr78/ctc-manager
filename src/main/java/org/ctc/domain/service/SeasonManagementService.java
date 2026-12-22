@@ -14,6 +14,7 @@ import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.util.HexColor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -43,6 +44,7 @@ public class SeasonManagementService {
     private final SeasonDriverRepository seasonDriverRepository;
     private final SeasonPhaseRepository seasonPhaseRepository;
     private final InfoGraphicRepository infoGraphicRepository;
+    private final ApplicationEventPublisher events;
 
     public record SeasonEditFormData(Season season, List<Team> allTeams, List<Car> allCars,
                                      List<Track> allTracks, List<RaceScoring> allRaceScorings,
@@ -293,7 +295,9 @@ public class SeasonManagementService {
             throw new BusinessRuleException(
                     "Season has active phases — clear matches/teams before deleting");
         }
-        infoGraphicRepository.deleteAll(infoGraphicRepository.findBySeasonIdOrderBySortIndexAscIdAsc(id));
+        var graphics = infoGraphicRepository.findBySeasonIdOrderBySortIndexAscIdAsc(id);
+        infoGraphicRepository.deleteAll(graphics);
+        graphics.forEach(graphic -> events.publishEvent(new InfoGraphicDeletedEvent(graphic.getId())));
         seasonRepository.delete(season);
         log.info("Deleted season: {}", season.getName());
         return season.getName();

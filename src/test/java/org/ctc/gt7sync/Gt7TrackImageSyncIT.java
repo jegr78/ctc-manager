@@ -122,7 +122,7 @@ class Gt7TrackImageSyncIT {
         });
         // then
         assertThat(tracks.findById(id).orElseThrow().getImageUrl()).isNull();
-        verify(storage).delete("/uploads/tracks/test-sugo.png");
+        verify(storage).deleteOnRollback("/uploads/tracks/test-sugo.png");
     }
 
     @Test

@@ -83,9 +83,7 @@ public class TrackService {
 			throw new BusinessRuleException("Cannot delete: track is in a season pool");
 		}
 
-		if (track.getImageUrl() != null) {
-			fileStorageService.delete(track.getImageUrl());
-		}
+		fileStorageService.deleteAfterCommit(track.getImageUrl());
 
 		gallery.deleteAllForTrack(id);
 		trackRepository.delete(track);

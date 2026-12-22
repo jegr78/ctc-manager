@@ -1,6 +1,7 @@
 package org.ctc.domain.model;
 
 import jakarta.persistence.*;
+import org.ctc.domain.service.StoredFileCleanup;
 import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import lombok.Setter;
 import lombok.ToString;
 
 @Entity
+@EntityListeners(StoredFileCleanup.class)
 @Table(name = "matchdays")
 @Getter
 @Setter

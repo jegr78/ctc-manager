@@ -16,6 +16,7 @@ import org.ctc.integration.OutboundPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.FileSystemUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -194,17 +195,38 @@ public class FileStorageService {
     }
 
     public void deleteAfterCommit(String url) {
-        if (url == null) return;
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    delete(url);
-                }
-            });
-        } else {
-            delete(url);
+        if (url != null) afterCommit(() -> delete(url));
+    }
+
+    /** Removes a folder below the upload directory, such as {@code races/<id>}, once the current transaction committed. */
+    public void deleteFolderAfterCommit(String folder) {
+        afterCommit(() -> deleteFolder(folder));
+    }
+
+    private void deleteFolder(String folder) {
+        Path dir = uploadDir.resolve(folder).normalize();
+        if (!dir.startsWith(uploadDir) || dir.equals(uploadDir)) {
+            log.warn("Attempted path traversal in folder delete: {}", folder);
+            return;
         }
+        try {
+            if (FileSystemUtils.deleteRecursively(dir)) log.info("Deleted folder: {}", dir);
+        } catch (IOException e) {
+            log.warn("Failed to delete folder: {}", dir, e);
+        }
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
 	private String sanitizeFilename(String filename) {

@@ -2,21 +2,33 @@ package org.ctc.trailer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.MusicTrack;
 import org.ctc.domain.service.CarCutoutService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.MusicLibraryService;
 import org.ctc.media.cutout.CutoutModel;
+import org.ctc.media.job.MediaJob;
+import org.ctc.media.job.MediaJobContext;
 import org.ctc.media.job.MediaJobExecutor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 
 class TrailerServiceTest {
 
@@ -69,6 +81,46 @@ class TrailerServiceTest {
         // then
         assertThat(parent.resolve(id).resolve("trailer.mp4")).hasContent("current");
         assertThat(old).doesNotExist();
+    }
+
+    @Test
+    void givenMatchdayDeletedDuringTheRender_whenTheJobEnds_thenNoTrailerIsStored(@TempDir Path uploads) throws Exception {
+        // given
+        var scope = new TrailerScope.MatchdayScope(UUID.randomUUID());
+        var files = mock(FileStorageService.class);
+        when(files.resolve(anyString())).thenAnswer(call -> uploads.resolve(call.<String>getArgument(0).substring("/uploads/".length())));
+        var plans = mock(TrailerPlanService.class);
+        when(plans.plan(scope)).thenReturn(new TrailerPlan(scope, "Test MD1", "Test-Season 2026", null, List.of(), List.of(), Set.of()));
+        var song = new MusicTrack();
+        song.setTitle("Test song");
+        song.setArtist("Test artist");
+        var music = mock(MusicLibraryService.class);
+        when(music.pick(any(), any())).thenReturn(Optional.of(song));
+        when(music.resolveFile(song)).thenReturn(Files.writeString(uploads.resolve("song.mp3"), "music"));
+        var composer = mock(TrailerVideoComposer.class);
+        when(composer.compose(any(), any(), any(), any(), any()))
+                .thenAnswer(call -> Files.writeString(call.getArgument(2), "video"));
+        var jobs = mock(MediaJobExecutor.class);
+        var service = new TrailerService(plans, mock(TrailerSceneRenderer.class), composer, mock(CarCutoutService.class),
+                mock(CutoutModel.class), music, jobs, files, Clock.systemUTC());
+        service.start(scope, null);
+        var job = ArgumentCaptor.forClass(MediaJob.class);
+        verify(jobs).submit(any(), any(), job.capture());
+        var folder = uploads.resolve("trailers/matchday");
+        when(plans.checklist(scope)).thenThrow(new EntityNotFoundException("Matchday", scope.matchdayId()));
+
+        // when / then
+        assertThatThrownBy(() -> job.getValue().run(mock(MediaJobContext.class))).isInstanceOf(EntityNotFoundException.class);
+        assertThat(folder).as("nothing would delete a trailer stored after its matchday").isEmptyDirectory();
+
+        // given
+        doReturn(null).when(plans).checklist(scope);
+
+        // when
+        job.getValue().run(mock(MediaJobContext.class));
+
+        // then
+        assertThat(service.latest(scope)).as("the trailer of an existing matchday").isPresent();
     }
 
     private static TrailerService service(FileStorageService files) {

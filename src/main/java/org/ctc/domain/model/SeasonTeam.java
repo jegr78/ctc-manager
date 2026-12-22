@@ -1,6 +1,7 @@
 package org.ctc.domain.model;
 
 import jakarta.persistence.*;
+import org.ctc.domain.service.StoredFileCleanup;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.Getter;
@@ -8,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
+@EntityListeners(StoredFileCleanup.class)
 @Table(name = "season_teams")
 @Getter
 @Setter
