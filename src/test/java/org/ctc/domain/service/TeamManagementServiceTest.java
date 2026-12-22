@@ -112,7 +112,7 @@ class TeamManagementServiceTest {
 			parent.setSubTeams(List.of(sub));
 
 			// when
-			service.propagateLogoToSubTeams(parent, "/uploads/teams/logo.png");
+			service.propagateLogoToSubTeams(parent, null, "/uploads/teams/logo.png");
 
 			// then
 			assertThat(sub.getLogoUrl()).isEqualTo("/uploads/teams/logo.png");
@@ -129,7 +129,7 @@ class TeamManagementServiceTest {
 			parent.setSubTeams(List.of(sub));
 
 			// when
-			service.propagateLogoToSubTeams(parent, "/uploads/teams/logo.png");
+			service.propagateLogoToSubTeams(parent, null, "/uploads/teams/logo.png");
 
 			// then
 			assertThat(sub.getLogoUrl()).isEqualTo("/uploads/teams/existing.png");

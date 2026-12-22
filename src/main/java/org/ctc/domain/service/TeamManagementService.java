@@ -13,6 +13,7 @@ import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.util.HexColor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -151,15 +152,16 @@ public class TeamManagementService {
 	}
 
 	/**
-	 * Propagates a logo URL from a parent team to its sub-teams where the sub-team logo is null.
+	 * Propagates a logo URL from a parent team to its sub-teams that have no logo or still show the
+	 * parent's previous one.
 	 */
 	@Transactional
-	public void propagateLogoToSubTeams(Team parent, String logoUrl) {
+	public void propagateLogoToSubTeams(Team parent, @Nullable String previousUrl, String logoUrl) {
 		if (!parent.hasSubTeams()) {
 			return;
 		}
 		for (var sub : parent.getSubTeams()) {
-			if (sub.getLogoUrl() == null) {
+			if (sub.getLogoUrl() == null || sub.getLogoUrl().equals(previousUrl)) {
 				sub.setLogoUrl(logoUrl);
 				teamRepository.save(sub);
 				log.info("Propagated logo from {} to {}", parent.getShortName(), sub.getShortName());
@@ -254,7 +256,8 @@ public class TeamManagementService {
 	}
 
 	/**
-	 * Uploads a team logo and propagates it to sub-teams.
+	 * Uploads a team logo and propagates it to sub-teams. The previous file is deleted only when no
+	 * team shows it any more, because a parent and its sub-teams can share one file.
 	 */
 	@Transactional
 	public void uploadLogo(UUID id, MultipartFile logo) {
@@ -262,10 +265,12 @@ public class TeamManagementService {
 		try {
             String previousUrl = team.getLogoUrl();
             var newUrl = fileStorageService.storeImage("teams", id, logo);
-            fileStorageService.deleteAfterCommit(previousUrl);
 			team.setLogoUrl(newUrl);
 			teamRepository.save(team);
-			propagateLogoToSubTeams(team, newUrl);
+			propagateLogoToSubTeams(team, previousUrl, newUrl);
+			if (previousUrl != null && !teamRepository.existsByLogoUrl(previousUrl)) {
+				fileStorageService.deleteAfterCommit(previousUrl);
+			}
 		} catch (IOException e) {
 			throw new BusinessRuleException("Logo upload failed: " + e.getMessage());
 		}

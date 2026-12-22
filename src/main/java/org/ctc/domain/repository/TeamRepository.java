@@ -19,6 +19,8 @@ public interface TeamRepository extends JpaRepository<Team, UUID> {
 
 	Optional<Team> findByShortNameIgnoreCase(String shortName);
 
+	boolean existsByLogoUrl(String logoUrl);
+
 	/**
 	 * List finder for the parent + sub-team collision case. Returns all teams matching
 	 * the given shortName (parent and any sub-teams). Callers apply parent-precedence
