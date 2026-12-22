@@ -289,7 +289,7 @@ URL: `/admin/discord-config`.
 | **Announcement Webhook URL** | League-wide announcement webhook (matchday previews + standings) | `https://discord.com/api/webhooks/…` or empty |
 | **Race-Results Forum Channel ID** | Snowflake of the forum channel where race-result threads land | snowflake or empty |
 | **Standings Forum Channel ID** | Snowflake of the forum channel for season-standings threads | snowflake or empty |
-| **VS Emoji Name** | Short-name of the custom guild emoji used between team names in match previews (e.g. `CTC`, `VS`, `vs`) — resolved at post-time via `DiscordEmojiCache` | `@NotBlank @Size(max=50)`, defaults to `CTC` |
+| **VS Emoji Name** | Short-name of the custom guild emoji used between team names in match previews (e.g. `CTC`, `VS`, `vs`) — resolved at post-time via `DiscordEmojiCache`, which loads the guild's emoji itself before a post when the last load is an hour old | `@NotBlank @Size(max=50)`, defaults to `CTC` |
 
 Empty fields show a small `.badge-warning` "not configured" badge so the
 operator sees at a glance what is left to fill in.
@@ -304,7 +304,7 @@ when their prerequisite field is empty.
 | **Test Connection** | `GET /users/@me` (bot itself) | `DISCORD_BOT_TOKEN` env-var | `Connected as <username>` |
 | **Test Announcement-Webhook** | `POST <webhook-url>` (1 line test message) | `announcementWebhookUrl` non-empty | `Webhook test posted to <channel-name>` |
 | **Refresh Server-Roles Cache** | `GET /guilds/{guildId}/roles` | `guildId` non-empty | `Server roles refreshed (N entries).` |
-| **Refresh Emoji Cache** | `GET /guilds/{guildId}/emojis` | `guildId` non-empty | `Emoji cache refreshed (N entries).` |
+| **Refresh Emoji Cache** | `GET /guilds/{guildId}/emojis` | `guildId` non-empty | `Emoji cache refreshed (N entries).` Only needed right after you added or renamed an emoji. |
 
 All buttons share the same typed-exception → flash-badge wiring described in
 section 3.

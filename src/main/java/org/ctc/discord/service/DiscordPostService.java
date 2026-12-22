@@ -312,6 +312,7 @@ public class DiscordPostService {
     }
 
     public DiscordPost postMatchPreview(Match match, Principal principal) throws DiscordApiException {
+        loadExpiredEmojis();
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		MatchPreviewPreFlightResult pre = canPostMatchPreview(match);
 		if (!pre.canPost()) {
@@ -349,6 +350,7 @@ public class DiscordPostService {
 		if (firstRaceTime.isEmpty()) {
 			return;
 		}
+		loadExpiredEmojis();
 		String content = buildMatchPreviewMarkdown(match, config, firstRaceTime.get());
 		if (excessCharacters(content) > 0) {
 			throw new DiscordTransientException("The changed preview is longer than " + MAX_CONTENT_LENGTH
@@ -364,6 +366,22 @@ public class DiscordPostService {
 				DiscordPostRef.match(match),
 				null,
 				false);
+	}
+
+	/** Runs before a message is built for sending, never for viewing a page; a failed read keeps the known emoji. */
+	private void loadExpiredEmojis() {
+		if (emojiCache.isFresh()) {
+			return;
+		}
+		String guildId = globalConfigService.getOrInitialize().getGuildId();
+		if (!hasText(guildId)) {
+			return;
+		}
+		try {
+			emojiCache.refresh(restClient.fetchGuildEmojis(guildId));
+		} catch (DiscordApiException | RuntimeException unavailable) {
+			log.warn("Discord emoji could not be loaded: {}", unavailable.getClass().getSimpleName());
+		}
 	}
 
 	private String buildMatchPreviewMarkdown(Match match, DiscordGlobalConfig config, Instant firstRaceTime) {
@@ -477,6 +495,7 @@ public class DiscordPostService {
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postMatchdayPairings(Matchday matchday) throws DiscordApiException {
+		loadExpiredEmojis();
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		MatchPreviewPreFlightResult pre = canPostMatchdayPairings(matchday, config);
 		if (!pre.canPost()) {
@@ -768,10 +787,10 @@ public class DiscordPostService {
 		try {
 			int raceNumber = 0;
 			for (Race race : match.getRaces()) {
+				raceNumber++;
 				if (race.getResults().isEmpty()) {
 					continue;
 				}
-				raceNumber++;
 				byte[] png = provisionalScoresGraphicService.generateProvisional(race, raceNumber);
 				attachments.add(new NamedAttachment("provisional-race-" + raceNumber + ".png", png));
 			}

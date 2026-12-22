@@ -84,11 +84,12 @@ class DiscordRestClientIT {
 	@Test
 	void given200_whenFetchGuildEmojis_thenReturnsLongFormMap() throws Exception {
 		wm.stubFor(get(urlPathEqualTo("/api/v10/guilds/g1/emojis"))
-				.willReturn(okJson("[{\"id\":\"100\",\"name\":\"flag_de\"},{\"id\":\"101\",\"name\":\"trophy\"}]")));
+				.willReturn(okJson("[{\"id\":\"100\",\"name\":\"flag_de\",\"animated\":false},{\"id\":\"101\",\"name\":\"trophy\"},{\"id\":\"102\",\"name\":\"spin\",\"animated\":true}]")));
 
 		var emojis = client.fetchGuildEmojis("g1");
 
-		assertThat(emojis).containsEntry("flag_de", "<:flag_de:100>").containsEntry("trophy", "<:trophy:101>");
+		assertThat(emojis).containsEntry("flag_de", "<:flag_de:100>").containsEntry("trophy", "<:trophy:101>")
+				.as("animated emoji need their own form").containsEntry("spin", "<a:spin:102>");
 	}
 
 	@Test

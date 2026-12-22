@@ -1,5 +1,6 @@
 package org.ctc.discord.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -46,6 +47,12 @@ class DiscordPostServiceRefBranchesTest {
 	private DiscordPostRepository repository;
 	private DiscordPostService service;
 
+	private final DiscordRestClient restClient = mock(DiscordRestClient.class);
+	private final DiscordGlobalConfigService configs = mock(DiscordGlobalConfigService.class);
+	private final org.ctc.admin.service.BroadcastGraphicService graphics = mock(org.ctc.admin.service.BroadcastGraphicService.class);
+	private final Clock emojiClock = mock(Clock.class);
+	private final org.ctc.discord.DiscordEmojiCache emojis = new org.ctc.discord.DiscordEmojiCache(emojiClock);
+
 	@BeforeEach
 	void setUp() throws Exception {
 		TransactionSynchronizationManager.initSynchronization();
@@ -54,10 +61,10 @@ class DiscordPostServiceRefBranchesTest {
 		DiscordHostValidator hostValidator = mock(DiscordHostValidator.class);
 		service = new DiscordPostService(
 				webhookClient,
-				mock(DiscordRestClient.class),
+				restClient,
 				repository,
 				hostValidator,
-				mock(DiscordGlobalConfigService.class),
+				configs,
 				Clock.systemUTC(),
 				mock(TeamCardService.class),
 				mock(SeasonTeamRepository.class),
@@ -68,11 +75,11 @@ class DiscordPostServiceRefBranchesTest {
 				mock(MatchResultsGraphicService.class),
 				mock(ResultsGraphicService.class),
 				mock(ProvisionalScoresGraphicService.class),
-				mock(DiscordTimestamps.class),
-				mock(org.ctc.discord.DiscordEmojiCache.class),
+				mock(DiscordTimestamps.class, org.mockito.Mockito.RETURNS_SMART_NULLS),
+				emojis,
 				mock(org.ctc.admin.service.MatchdayResultsGraphicService.class),
 				mock(org.ctc.admin.service.PowerRankingsGraphicService.class),
-				mock(org.ctc.admin.service.BroadcastGraphicService.class),
+				graphics,
                 mock(org.ctc.domain.service.PickPublicationService.class),
                 mock(org.ctc.domain.repository.RaceRepository.class),
                 mock(org.springframework.core.env.Environment.class), new com.fasterxml.jackson.databind.ObjectMapper(),
@@ -102,6 +109,50 @@ class DiscordPostServiceRefBranchesTest {
 				.hasMessage(DiscordApiExceptionMapper.UNCONFIRMED_CREATION_MESSAGE).hasMessageContaining("may have accepted");
 		assertThatThrownBy(() -> service.postOrEdit(CHANNEL_ID, WEBHOOK_URL, DiscordPostType.SCHEDULE, WebhookPayload.empty(), List.of(), ref))
 				.hasMessage("rejected content");
+	}
+
+	@Test
+	void givenExpiredEmojiCache_whenPosting_thenLoadTheGuildEmojiAndKeepTheOldTagWhenThatFails() throws Exception {
+		// given
+		var config = new org.ctc.discord.model.DiscordGlobalConfig();
+		config.setGuildId("100000000000000557");
+		config.setAnnouncementWebhookUrl("https://discord.com/api/webhooks/900000000000000557/test-token");
+		config.setVsEmojiName("CTC");
+		config.setMatchdayPairingsTemplate("Game On! {{ctcEmoji}}");
+		when(configs.getOrInitialize()).thenReturn(config);
+		when(graphics.matchdayPairings(any())).thenReturn(new byte[] {1});
+		when(webhookClient.executeMultipart(any(), any(), any(), any())).thenReturn(new WebhookMessage("msg-emoji", CHANNEL_ID));
+		var start = java.time.Instant.parse("2026-05-21T10:00:00Z");
+		when(emojiClock.instant()).thenReturn(start);
+		when(restClient.fetchGuildEmojis("100000000000000557")).thenReturn(java.util.Map.of("CTC", "<:CTC:42>"))
+				.thenThrow(new DiscordTransientException("down", null));
+		var matchday = matchday();
+
+		// when / then
+		assertThat(service.canPostMatchdayPairings(matchday, config).canPost()).isTrue();
+		verify(restClient, org.mockito.Mockito.never().description("viewing the page must not call Discord")).fetchGuildEmojis(any());
+		service.postMatchdayPairings(matchday);
+		service.postMatchdayPairings(matchday);
+		verify(restClient, org.mockito.Mockito.times(1).description("one read within the hour")).fetchGuildEmojis(any());
+		when(emojiClock.instant()).thenReturn(start.plusSeconds(3600));
+		service.postMatchdayPairings(matchday);
+		verify(restClient, org.mockito.Mockito.times(2)).fetchGuildEmojis(any());
+		var sent = org.mockito.ArgumentCaptor.forClass(WebhookPayload.class);
+		verify(webhookClient, org.mockito.Mockito.times(3)).executeMultipart(any(), sent.capture(), any(), any());
+		assertThat(sent.getAllValues()).extracting(WebhookPayload::content).containsOnly("Game On! <:CTC:42>");
+	}
+
+	private static org.ctc.domain.model.Matchday matchday() {
+		var match = new org.ctc.domain.model.Match();
+		match.setHomeTeam(new org.ctc.domain.model.Team());
+		match.setAwayTeam(new org.ctc.domain.model.Team());
+		var matchday = new org.ctc.domain.model.Matchday();
+		matchday.setId(UUID.randomUUID());
+		matchday.setLabel("Match Day 1");
+		matchday.setPickDeadline(java.time.LocalDateTime.of(2026, 5, 20, 20, 0));
+		matchday.setScheduledWeekend("22-24 May");
+		matchday.setMatches(List.of(match));
+		return matchday;
 	}
 
 	@Test

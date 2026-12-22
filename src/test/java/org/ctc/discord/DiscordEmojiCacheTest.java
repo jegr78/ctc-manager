@@ -8,16 +8,6 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/**
- * Unit tests for DiscordEmojiCache. RED phase: fails to compile until Task 6
- * lands DiscordEmojiCache and DiscordConfig @Bean Clock.
- *
- * Contract:
- * - emojiFor(known) returns long-form &lt;:name:id&gt; while inside the 60-min TTL.
- * - emojiFor(unknown) returns fallback literal :name: — never throws.
- * - Clock advanced past TTL boundary triggers fallback.
- * - refresh(Map) atomically replaces all entries and returns the size.
- */
 class DiscordEmojiCacheTest {
 
 	private static final Instant T0 = Instant.parse("2026-05-21T10:00:00Z");
@@ -48,17 +38,19 @@ class DiscordEmojiCacheTest {
 	}
 
 	@Test
-	void givenClockAdvanced61Min_whenEmojiFor_thenReturnsFallback() {
-		// given — populate at T0, advance Clock past the 60-min TTL
+	void givenOneHourPassed_whenEmojiFor_thenKeepTheTagAndAskForAReload() {
+		// given
 		MutableClock clock = new MutableClock(T0);
 		DiscordEmojiCache cache = new DiscordEmojiCache(clock);
+		assertThat(cache.isFresh()).as("never loaded").isFalse();
 		cache.refresh(Map.of("flag_de", "<:flag_de:123>"));
 
-		// when — Clock jumps 61 minutes forward; entry should be expired
-		clock.set(T0.plusSeconds(61L * 60L));
-
-		// then
-		assertThat(cache.emojiFor("flag_de")).isEqualTo(":flag_de:");
+		// when / then
+		clock.set(T0.plusSeconds(60L * 60L - 1));
+		assertThat(cache.isFresh()).as("within the hour").isTrue();
+		clock.set(T0.plusSeconds(60L * 60L));
+		assertThat(cache.isFresh()).as("after one hour").isFalse();
+		assertThat(cache.emojiFor("flag_de")).as("the old tag still works in Discord").isEqualTo("<:flag_de:123>");
 	}
 
 	@Test
@@ -74,20 +66,6 @@ class DiscordEmojiCacheTest {
 		assertThat(count).isEqualTo(1);
 		assertThat(cache.emojiFor("a")).isEqualTo(":a:"); // removed by refresh
 		assertThat(cache.emojiFor("c")).isEqualTo("<:c:3>");
-	}
-
-	@Test
-	void givenClockAtTtlBoundary_whenEmojiFor_thenTreatsAsExpired() {
-		// given — populate at T0; at exactly +60min, expiresAt == now → isBefore == false
-		MutableClock clock = new MutableClock(T0);
-		DiscordEmojiCache cache = new DiscordEmojiCache(clock);
-		cache.refresh(Map.of("x", "<:x:9>"));
-
-		// when — advance to exactly the TTL boundary
-		clock.set(T0.plusSeconds(60L * 60L));
-
-		// then — boundary treated as expired (Clock.instant().isBefore(expiresAt) is false)
-		assertThat(cache.emojiFor("x")).isEqualTo(":x:");
 	}
 
 	private static final class MutableClock extends Clock {
