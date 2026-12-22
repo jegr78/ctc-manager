@@ -28,7 +28,9 @@ paths:
 * `deploy/lib/rollout.py` holds `deploy`, `restore`, `backup` and the host-file install. A deploy
   stops the app, writes an update unit and rolls back by itself on any later failure: a changed `flyway_schema_history` or database image restores the unit in place, otherwise it
   switches back. Integrations stay paused while the release starts and after any rollback or
-  restore. `restore` compares the unit's `installationId` with the configured one and makes the app
+  restore; a failed update unit only restarts the previous release and changes no setting.
+  `SIGTERM` raises `KeyboardInterrupt` in every operation, so cleanup belongs in `finally`; wrap a
+  repeatable Docker step of a cleanup in `recovery.finish`, because the signal also kills its client. `restore` compares the unit's `installationId` with the configured one and makes the app
   and database images local before its first deletion; a local image needs no registry, so a
   rollback works offline. Run `bash deploy/tests/rollout.sh`. See `docs/adr/0001-in-place-deploy.md`.
 * **Container Paths:** `docker` and `prod` set all four paths below the `ctc-data` volume (`/app/data/{uploads,site,backup-staging,import-backups}`). The uploads directory must not be a mount root and must share a volume with the recovery archives, because restore renames it; no backup directory may lie inside the served upload tree. `ContainerStoragePathsTest` enforces all three.

@@ -1,6 +1,6 @@
 [Unit]
 Description=CTC Manager backup
-After=ctc-manager-site-publisher.service
+After=docker.service ctc-manager-site-publisher.service
 
 [Service]
 Type=oneshot
@@ -9,3 +9,4 @@ ExecStart=/srv/ctc-manager/current/ctc-manager --directory /srv/ctc-manager back
 UMask=0077
 NoNewPrivileges=true
 TimeoutStartSec=2h
+TimeoutStopSec=10min

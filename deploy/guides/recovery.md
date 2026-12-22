@@ -6,7 +6,7 @@ A recovery unit contains the application database, all of `/app/data`, the insta
 
 Nightly `backup` writes `recovery-*` units with an isolated restore proof. `deploy` writes `recovery-update-*` units right before it switches releases; those carry no proof. Both live under `/mnt/backup/ctc-manager/units` and use the same format.
 
-Capture refuses a missing or different backup device and needs 3 GiB free. It stops the app, waits for a clean exit, checks the selected database, storage and image identities and rejects other containers on the database network or volumes. MariaDB keeps running. The dump includes application tables, routines, events and triggers, without system users. Every artifact is private and checksummed. A unit appears only after a validated, flushed staging directory is renamed; `.partial-*` directories never count.
+Capture refuses a missing or different backup device and needs 3 GiB free. It stops the app, waits for a clean exit, checks the selected database, storage and image identities and rejects other containers on the database network or volumes. MariaDB keeps running. The dump includes application tables, routines, events and triggers, without system users. Every artifact is private and checksummed. A unit appears only after a validated, flushed staging directory is renamed. A failed or interrupted capture removes its staging directory.
 
 ## restore
 
@@ -34,6 +34,8 @@ The installation ID is in `/srv/ctc-manager/config/installation.json`.
 
 ## failures
 
-A terminated command leaves its lock for inspection. Check the lock owner, child processes and container state before removing it. Do not remove a lock based only on a PID that could have been reused. A failed capture leaves no completed unit and restores the prior app state. Diagnostics stay under `state/`.
+`SIGTERM`, for example from `systemctl --user stop ctc-manager-backup.service`, interrupts `backup` and `restore` in order. An interrupted `backup` starts the app again, removes the proof containers and volumes, records the attempt as `interrupted` and starts phpMyAdmin again. An interrupted `restore` can leave the stack stopped with empty volumes; run it again.
+
+A command that was killed leaves its lock for inspection. Check the lock owner, child processes and container state before removing it. Do not remove a lock based only on a PID that could have been reused. A failed capture leaves no unit and restores the prior app state. Only a killed process can leave a `.partial-*` directory below `units/`. Retention, pins and `doctor` ignore it, but it can hold copied secrets and dump data, so delete it once no `ctc-manager` command runs. Diagnostics stay under `state/`.
 
 Checksums prove integrity and release provenance, not who sent a unit. Accept units only from owner-controlled backup storage.

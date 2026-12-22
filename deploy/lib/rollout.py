@@ -39,9 +39,9 @@ def phpmyadmin_stopped(run=systemctl):
     state = run(['systemctl', '--user', 'show', PHPMYADMIN, '--property=ActiveState', '--value'],
                 capture_output=True, text=True, check=False).stdout.strip()
     active = state in ('active', 'activating', 'reloading')
-    if active:
-        run(['systemctl', '--user', 'stop', PHPMYADMIN], check=True)
     try:
+        if active:
+            run(['systemctl', '--user', 'stop', PHPMYADMIN], check=True)
         yield
     except BaseException as error:
         if active:
@@ -144,6 +144,8 @@ class DeployFailed(RuntimeError):
         self.step, self.cause, self.rolled_back = step, cause, state != 'stopped'
         if state == 'unchanged':
             outcome = 'nothing was changed'
+        elif state == 'restarted':
+            outcome = 'the previous release runs again, integrations unchanged'
         elif state == 'rolled back' and rollback_error is not None:
             outcome = 'rolled back to the previous release, but its host files were not reinstalled: ' + str(rollback_error)
         elif state == 'drilled':
@@ -297,7 +299,7 @@ def deploy(root, version, allow_database_upgrade=False, drill=False, runtime_for
                 old.start_app()
             except Exception as failure:
                 raise DeployFailed(step, error, 'stopped', None, failure) from error
-            raise DeployFailed(step, error, 'rolled back') from error
+            raise DeployFailed(step, error, 'restarted') from error
         started, installed = False, None
         current = None
         try:
@@ -538,6 +540,16 @@ def diagnosed(root, deploy_root):
 
 
 def main(argv=None):
+    import signal
+    handlers = signal.signal(signal.SIGHUP, signal.SIG_IGN), signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        operate(argv)
+    finally:
+        signal.signal(signal.SIGHUP, handlers[0])
+        signal.signal(signal.SIGTERM, handlers[1])
+
+
+def operate(argv):
     import argparse
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('--directory', required=True)
@@ -550,19 +562,13 @@ def main(argv=None):
     if private_path(lock / 'owner').read_text().strip() != str(os.getppid()):
         raise ValueError(arguments.operation + ' requires its launcher-owned installation lock')
     if arguments.operation == 'deploy':
-        import signal
         options = argparse.ArgumentParser(prog='ctc-manager deploy', allow_abbrev=False)
         options.add_argument('version', nargs='?', default='latest')
         options.add_argument('--allow-database-upgrade', action='store_true')
         options.add_argument('--drill-rollback', action='store_true')
         chosen = options.parse_args(remaining)
-        handlers = signal.signal(signal.SIGHUP, signal.SIG_IGN), signal.signal(signal.SIGTERM, signal.default_int_handler)
-        try:
-            print(json.dumps(deploy(root, chosen.version, chosen.allow_database_upgrade, chosen.drill_rollback,
-                                    runtime_for=diagnosed)))
-        finally:
-            signal.signal(signal.SIGHUP, handlers[0])
-            signal.signal(signal.SIGTERM, handlers[1])
+        print(json.dumps(deploy(root, chosen.version, chosen.allow_database_upgrade, chosen.drill_rollback,
+                                runtime_for=diagnosed)))
     elif arguments.operation == 'backup':
         print(json.dumps(backup(root, runtime_for=diagnosed)))
     elif arguments.operation == 'restore':
@@ -582,3 +588,5 @@ if __name__ == '__main__':
         rollout.main()
     except (ValueError, RuntimeError, OSError, KeyError, TypeError, json.JSONDecodeError, subprocess.CalledProcessError) as error:
         sys.exit('CTC: ' + str(error))
+    except KeyboardInterrupt:
+        sys.exit('CTC: interrupted')

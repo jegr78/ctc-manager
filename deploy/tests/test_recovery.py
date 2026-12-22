@@ -288,7 +288,63 @@ class CaptureTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'dump failed'):
             recovery.capture(self.runtime, self.destination)
         self.assertTrue(self.runtime.running)
-        self.assertFalse(any(p.name.startswith('recovery-') for p in self.destination.iterdir()))
+        self.assertEqual([], list(self.destination.iterdir()), 'a failed capture leaves neither a unit nor copied secrets')
+
+    def test_interrupted_capture_restores_app_and_removes_the_partial_unit(self):
+        # given
+        def interrupted(staging):
+            (staging / 'app.env').write_text('secret')
+            raise KeyboardInterrupt()
+        self.runtime.export = interrupted
+        # when
+        with self.assertRaises(KeyboardInterrupt):
+            recovery.capture(self.runtime, self.destination)
+        # then
+        self.assertTrue(self.runtime.running)
+        self.assertEqual([], list(self.destination.iterdir()))
+
+    def test_failed_restart_still_removes_the_partial_unit(self):
+        # given
+        self.runtime.failure = 'dump'
+        def failed():
+            raise ValueError('start failed')
+        self.runtime.start_app = failed
+        # when
+        with self.assertRaisesRegex(ValueError, 'start failed'):
+            recovery.capture(self.runtime, self.destination)
+        # then
+        self.assertEqual([], list(self.destination.iterdir()))
+
+    def test_interrupted_stop_is_finished_before_the_app_restarts(self):
+        # given
+        calls = []
+        def stop():
+            calls.append('stop')
+            if len(calls) == 1:
+                raise KeyboardInterrupt()
+            self.runtime.running = False
+        self.runtime.stop_app = stop
+        # when
+        with self.assertRaises(KeyboardInterrupt):
+            recovery.capture(self.runtime, self.destination)
+        # then
+        self.assertEqual(['stop', 'stop'], calls)
+        self.assertEqual(1, self.runtime.starts, 'an app the daemon still stops counts as running and would stay down')
+
+    def test_interrupted_restart_is_repeated(self):
+        # given
+        start, attempts = self.runtime.start_app, []
+        def interrupted():
+            attempts.append('start')
+            if len(attempts) == 1:
+                raise KeyboardInterrupt()
+            start()
+        self.runtime.start_app = interrupted
+        # when
+        with self.assertRaises(KeyboardInterrupt):
+            recovery.capture(self.runtime, self.destination)
+        # then
+        self.assertTrue(self.runtime.running, 'a signal during the restart must not leave the app down')
 
     def test_hold_stopped_mode_never_restarts_between_capture_and_update(self):
         recovery.capture(self.runtime, self.destination, hold_stopped=True)
@@ -638,6 +694,25 @@ class ProbeCleanupFailureTest(unittest.TestCase):
             probe.run()
         result = json.loads((probe.directory / 'result.json').read_text())
         self.assertEqual('failed', result['status'])
+
+    def test_interrupted_cleanup_is_repeated(self):
+        from unittest.mock import Mock
+        # given
+        fixture = RecoveryUnitTest()
+        fixture.setUp()
+        self.addCleanup(fixture.temp.cleanup)
+        runtime = Mock()
+        runtime.root = fixture.unit.parent / 'interrupted'
+        runtime.root.mkdir(mode=0o700)
+        fixture.private_write('app.env', b'SPRING_SECURITY_USER_NAME=owner\nSPRING_SECURITY_USER_PASSWORD=secret\n')
+        probe = recovery.Probe(runtime, fixture.unit, fixture.manifest, 'app', 'db')
+        probe.create_resources = Mock(side_effect=ValueError('create failed'))
+        probe.cleanup = Mock(side_effect=[KeyboardInterrupt(), None])
+        # when
+        with self.assertRaises(KeyboardInterrupt):
+            probe.run()
+        # then
+        self.assertEqual(2, probe.cleanup.call_count, 'a signal during the cleanup must not leave production data in probe volumes')
 
 
 class DataTarStreamTest(unittest.TestCase):

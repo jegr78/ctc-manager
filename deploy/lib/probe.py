@@ -292,7 +292,7 @@ class Probe:
             raise ValueError('probe cleanup incomplete: ' + '; '.join(errors))
 
     def run(self):
-        from recovery import probe_environment, sha256
+        from recovery import finish, probe_environment, sha256
         environment = probe_environment(self.unit / 'app.env', (self.unit / 'db-password').read_text().rstrip('\n'))
         try:
             self.create_resources()
@@ -325,7 +325,7 @@ class Probe:
             raise
         finally:
             try:
-                self.cleanup()
+                finish(self.cleanup)
             except Exception:
                 atomic_json(self.directory / 'result.json', {'format': 1, 'run': self.id, 'status': 'failed', 'stage': 'cleanup'})
                 raise

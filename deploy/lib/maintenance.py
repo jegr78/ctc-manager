@@ -17,6 +17,7 @@ from recovery import NativeRuntime, capture, read_json, restore_check, sha256, v
 UNIT_ROOT = Path('/mnt/backup/ctc-manager/units')
 UPDATE_PREFIX = 'recovery-update-'
 UPDATE_UNITS_KEPT = 3
+PARTIAL_PREFIX = '.partial-'
 
 
 def evidence(root):
@@ -64,6 +65,8 @@ def unit_inventory(runtime, destination):
     private_path(destination, directory=True)
     units = {}
     for path in destination.iterdir():
+        if path.name.startswith(PARTIAL_PREFIX):
+            continue
         if not re.fullmatch(r'recovery-[a-zA-Z0-9-]+', path.name):
             raise ValueError('unknown backup entry; reconcile before pruning')
         manifest = validate_unit(path)
@@ -114,7 +117,8 @@ def prune(runtime, destination, *, dry_run=False, now=None):
         if retention_plan(runtime, destination, evidence(runtime.root), timestamp) != plan:
             raise ValueError('retention plan changed before deletion')
         for path in plan:
-            shutil.rmtree(path)
+            # An interrupted deletion must not leave a damaged unit, which would block pruning.
+            shutil.rmtree(path.rename(path.with_name(PARTIAL_PREFIX + path.name)))
     return plan
 
 
@@ -160,6 +164,10 @@ def run_backup(runtime, destination, *, capture_unit=capture, prove_unit=restore
         stage = 'retention-failed'
         prune(runtime, destination, now=stamp())
         return state
+    except KeyboardInterrupt:
+        state['lastAttempt'] = {'stage': 'interrupted', 'time': stamp()}
+        save(runtime.root, state)
+        raise
     except Exception:
         state['lastAttempt'] = {'stage': stage, 'time': stamp()}
         save(runtime.root, state)

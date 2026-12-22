@@ -34,7 +34,7 @@ The command holds the installation lock and waits up to 16 minutes for a running
 
 The previous release stays available for an immediate rollback without a registry pull. Restoring an older recovery unit can require pulling its pinned image again; `restore` does that before it deletes anything. Image cleanup does not remove release records, recovery units, volumes, build cache or unrelated daemon resources.
 
-A failure in steps 1 or 2 changes nothing. From step 3 on the command rolls back by itself. If the Flyway history or the database image changed, it restores the update unit in place, otherwise it starts the previous release on the unchanged database. Host files installed in step 5 return to their previous content. Integrations stay paused after a rollback until `resume-integrations`.
+A failure in steps 1 or 2 changes nothing. If the update unit in step 3 cannot be written, the command starts the previous release again and leaves the integrations as they were. From step 4 on it rolls back by itself. If the Flyway history or the database image changed, it restores the update unit in place, otherwise it starts the previous release on the unchanged database. Host files installed in step 5 return to their previous content. Integrations stay paused after a rollback until `resume-integrations`.
 
 If the rollback fails too, the app stays stopped and the error names the recovery command:
 

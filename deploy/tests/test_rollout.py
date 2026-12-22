@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -34,6 +35,17 @@ class PhpMyAdminTest(unittest.TestCase):
                     with rollout.phpmyadmin_stopped(run):
                         raise RuntimeError('body')
                 self.assertEqual(expected, calls)
+
+    def test_interrupted_stop_starts_phpmyadmin_again(self):
+        calls, run = self.fake('active')
+        def interrupted(command, **kwargs):
+            result = run(command, **kwargs)
+            if command[2] == 'stop':
+                raise KeyboardInterrupt()
+            return result
+        with self.assertRaises(KeyboardInterrupt), rollout.phpmyadmin_stopped(interrupted):
+            self.fail('the body must not run')
+        self.assertEqual(['show', 'stop', 'start'], calls)
 
     def test_failed_start_after_a_failure_keeps_the_original_error(self):
         calls, run = self.fake('active', fail_start=True)
@@ -384,6 +396,20 @@ class DeployTest(RolloutCase):
         self.assertEqual('1.51.0', self.current())
         self.assertNotIn(('docker', '1.51.0', 'exec', '-i'), self.log)
 
+    def test_failed_update_unit_reports_unchanged_integrations(self):
+        self.release('1.52.0', app='b')
+        self.failing.add('capture')
+        for paused in [False, True]:
+            with self.subTest(outboundPaused=paused):
+                rollout.switch_release(self.root, self.old, outbound_paused=paused)
+                with self.assertRaises(rollout.DeployFailed) as caught:
+                    self.deploy('1.52.0')
+                self.assertIn('the previous release runs again, integrations unchanged', str(caught.exception))
+                self.assertNotIn('resume-integrations', str(caught.exception))
+                self.assertTrue(caught.exception.rolled_back)
+                self.assertEqual(paused, self.config_now()['outboundPaused'])
+                self.assertEqual('1.51.0', self.current())
+
     def test_failed_rollback_leaves_the_app_stopped(self):
         self.release('1.52.0', app='b')
         self.failing.update({('compose', '1.52.0'), ('compose', '1.51.0')})
@@ -685,6 +711,54 @@ class MainTest(RolloutCase):
         with patch.object(rollout, 'phpmyadmin_stopped', lambda *a, **k: contextlib.nullcontext()), \
                 patch('builtins.print'):
             rollout.main(['--directory', str(self.root), '--deploy-root', str(self.old), operation, *arguments])
+
+    def test_sigterm_interrupts_every_operation_and_the_handler_returns_afterwards(self):
+        for operation, arguments in [('deploy', []), ('restore', ['--unit', 'u']), ('backup', [])]:
+            seen = []
+            before = signal.getsignal(signal.SIGTERM)
+            def record(*args, **kwargs):
+                seen.append(signal.getsignal(signal.SIGTERM))
+                return {}
+            with self.subTest(operation), patch.object(rollout, operation, record):
+                self.run_main(operation, *arguments)
+                shutil.rmtree(self.root / '.ctc-manager.lock')
+                self.assertEqual([signal.default_int_handler], seen, 'SIGTERM must run the cleanup of ' + operation)
+                self.assertEqual(before, signal.getsignal(signal.SIGTERM))
+
+    def test_sigterm_during_the_capture_restarts_the_app(self):
+        # given
+        lock = self.root / '.ctc-manager.lock'
+        lock.mkdir(mode=0o700)
+        (lock / 'owner').write_text(str(os.getpid()) + '\n')
+        (lock / 'owner').chmod(0o600)
+        units = self.base / 'units'
+        units.mkdir(mode=0o700)
+        script = '''
+import sys, time
+sys.path[:0] = sys.argv[1:3]
+import recovery, rollout, test_recovery
+class Fake(test_recovery.CaptureRuntime):
+    def start_app(self):
+        super().start_app()
+        print('started', flush=True)
+    def export(self, staging):
+        print('stopped' if not self.running else 'running', flush=True)
+        time.sleep(60)
+rollout.backup = lambda root, runtime_for: recovery.capture(Fake(None), sys.argv[3])
+rollout.main(sys.argv[4:])
+'''
+        process = subprocess.Popen([sys.executable, '-c', script, str(ROOT / 'deploy/lib'), str(ROOT / 'deploy/tests'), str(units),
+                                    '--directory', str(self.root), '--deploy-root', str(self.old), 'backup'],
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(process.kill)
+        self.assertEqual('stopped', process.stdout.readline().strip())
+        # when
+        process.terminate()
+        output, _ = process.communicate(timeout=30)
+        # then
+        self.assertEqual('started', output.strip(), 'SIGTERM must bring the stopped app back')
+        self.assertNotEqual(0, process.returncode)
+        self.assertEqual([], list(units.iterdir()))
 
     def test_restore_and_backup_write_docker_diagnostics(self):
         for operation, function, arguments in [('restore', 'restore', ['--unit', 'u']), ('backup', 'backup', [])]:

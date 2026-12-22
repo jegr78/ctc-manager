@@ -247,9 +247,22 @@ def select_recovery_release(installation, expected):
     return directory
 
 
+def finish(action):
+    """Run a repeatable Docker step again when a signal cuts it off, then pass the interruption on."""
+    from contextlib import suppress
+    try:
+        action()
+    except KeyboardInterrupt:
+        # The daemon may still be stopping a container whose Docker client was killed.
+        with suppress(Exception):
+            action()
+        raise
+
+
 def capture(runtime, destination, hold_stopped=False):
     import datetime
     import os
+    import shutil
     import tempfile
     from config import atomic_json
     destination = private_path(Path(destination), directory=True)
@@ -259,7 +272,7 @@ def capture(runtime, destination, hold_stopped=False):
     staging = Path(tempfile.mkdtemp(prefix='.partial-', dir=destination))
     try:
         if was_running:
-            runtime.stop_app()
+            finish(runtime.stop_app)
         metadata = runtime.export(staging)
         manifest = {**metadata, 'format': 1, 'id': str(uuid.uuid4()),
                     'createdAt': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
@@ -276,8 +289,14 @@ def capture(runtime, destination, hold_stopped=False):
         flush_directory(destination)
         return completed
     finally:
-        if was_running and not hold_stopped and not runtime.is_app_running():
-            runtime.start_app()
+        def restart():
+            if not runtime.is_app_running():
+                runtime.start_app()
+        try:
+            if was_running and not hold_stopped:
+                finish(restart)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
 
 
 class NativeRuntime:
