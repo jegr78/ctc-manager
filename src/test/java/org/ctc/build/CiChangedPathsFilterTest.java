@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -59,6 +60,24 @@ class CiChangedPathsFilterTest {
 		assertThat((String) firstStep.get("if")).as("%s first step rejects a failed path check", job)
 				.contains("needs.changes.result != 'success'");
 		assertThat((String) firstStep.get("run")).as("%s first step fails", job).contains("exit 1");
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void givenPushToMaster_whenChangesAreDetected_thenTheyAreComparedWithTheLastRelease() throws IOException {
+		// given
+		var steps = (List<Map<String, Object>>) ((Map<String, Object>) jobs().get("changes")).get("steps");
+		var checkout = (Map<String, Object>) steps.getFirst().get("with");
+		var base = steps.stream().filter(step -> "base".equals(step.get("id"))).findFirst().orElseThrow();
+		var filter = steps.stream().filter(step -> "filter".equals(step.get("id"))).findFirst().orElseThrow();
+
+		// when / then
+		assertThat(checkout).as("the release tags are fetched").containsEntry("fetch-depth", 0);
+		assertThat(base).as("base step").containsEntry("if", "github.event_name != 'pull_request'")
+				.containsEntry("run", "bash scripts/ci/change-base.sh");
+		assertThat((Map<String, Object>) filter.get("with")).as("path filter")
+				.containsEntry("base", "${{ steps.base.outputs.base }}");
+		assertThat(steps.indexOf(base)).as("the base is known before the filter runs").isLessThan(steps.indexOf(filter));
 	}
 
 	static List<String> buildInputs() throws IOException {

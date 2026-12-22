@@ -491,6 +491,94 @@ class ReleaseScriptsTest {
 	}
 
 	@Nested
+	class ChangeBase {
+
+		@Test
+		void givenDocsCommitAfterUnreleasedCode_whenBaseDetermined_thenTheDiffContainsTheCode() throws Exception {
+			// given
+			String released = git("rev-parse", "HEAD").output().strip();
+			commitFile("src/App.java", "feat: code whose CI was cancelled");
+			commitFile("docs/notes.md", "docs: notes");
+			push();
+
+			// when
+			var run = script("change-base.sh", Map.of());
+
+			// then
+			assertThat(run.exit()).as("change base exit code: %s", run.output()).isZero();
+			assertThat(run.outputs()).as("base is the last released commit").containsEntry("base", released);
+			assertThat(git("diff", "--name-only", run.outputs().get("base"), "HEAD").output().lines())
+					.as("paths the CI filter classifies").contains("src/App.java", "docs/notes.md");
+		}
+
+		@Test
+		void givenDocsCommitDirectlyAfterARelease_whenBaseDetermined_thenTheDiffContainsOnlyDocs() throws Exception {
+			// given
+			String released = commitFile("src/App.java", "feat: released code");
+			git("tag", "-a", "v1.3.0", "-m", "Release v1.3.0");
+			commitFile("docs/notes.md", "docs: notes");
+			push();
+
+			// when
+			var run = script("change-base.sh", Map.of());
+
+			// then
+			assertThat(run.outputs()).as("base is the new release").containsEntry("base", released);
+		}
+
+		@Test
+		void givenTheRevisionItselfIsReleased_whenItsCiIsRerun_thenBaseIsTheReleaseBefore() throws Exception {
+			// given
+			String previous = git("rev-parse", "HEAD").output().strip();
+			commitFile("src/App.java", "feat: released code");
+			git("tag", "-a", "v1.3.0", "-m", "Release v1.3.0");
+
+			// when
+			var run = script("change-base.sh", Map.of());
+
+			// then
+			assertThat(run.outputs()).as("a rerun still classifies the released code").containsEntry("base", previous);
+		}
+
+		@Test
+		void givenReleaseCandidateTag_whenBaseDetermined_thenItIsIgnored() throws Exception {
+			// given
+			String released = git("rev-parse", "HEAD").output().strip();
+			commitFile("src/App.java", "feat: code");
+			git("tag", "-a", "v1.3.0-rc1", "-m", "Release candidate");
+			commitFile("docs/notes.md", "docs: notes");
+
+			// when
+			var run = script("change-base.sh", Map.of());
+
+			// then
+			assertThat(run.outputs()).as("only full releases count").containsEntry("base", released);
+		}
+
+		@Test
+		void givenNoReleaseTag_whenBaseDetermined_thenTheScriptFails() throws Exception {
+			// given
+			git("tag", "-d", "v1.2.3");
+			commitFile("docs/notes.md", "docs: notes");
+
+			// when
+			var run = script("change-base.sh", Map.of());
+
+			// then
+			assertThat(run.exit()).as("a missing tag must not skip the build").isNotZero();
+			assertThat(run.outputs()).as("no base is reported").doesNotContainKey("base");
+		}
+
+		private String commitFile(String path, String message) throws Exception {
+			Path file = work.resolve(path);
+			Files.createDirectories(file.getParent());
+			Files.writeString(file, message);
+			git("add", path);
+			return commit(message);
+		}
+	}
+
+	@Nested
 	class Workflow {
 
 		@Test
