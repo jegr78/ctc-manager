@@ -162,6 +162,25 @@ class DiscordPostServiceMatchPreviewIT {
 	}
 
 	@Test
+	void givenTheLastLegStartsFirst_whenPostMatchPreview_thenItIsLegOne() throws Exception {
+		// given
+		String webhookPath = "/webhooks/939/tok-order";
+		setAnnouncementWebhook(wm.baseUrl() + webhookPath);
+		Match match = seedFullMatchWith2Races("PO", "Teaser", "https://twitch.tv/foo");
+		Race first = match.getRaces().getLast();
+		first.setDateTime(Instant.parse("2026-06-01T19:30:00Z"));
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-order\",\"channel_id\":\"939\"}")));
+
+		// when
+		service.postMatchPreview(match);
+
+		// then
+		var order = org.mockito.Mockito.inOrder(lineupGraphicService);
+		order.verify(lineupGraphicService).generateLineup(first);
+		order.verify(lineupGraphicService).generateLineup(match.getRaces().getFirst());
+	}
+
+	@Test
 	void givenCompleteMatch_whenPostMatchPreview_thenMultipartPostAndRowPersisted() throws Exception {
 		String webhookPath = "/webhooks/930/tok-prev1";
 		String webhookUrl = wm.baseUrl() + webhookPath;

@@ -43,7 +43,8 @@ class RaceCategorySaveTest {
     void setUp() {
         org.springframework.test.util.ReflectionTestUtils.setField(service, "pickGuard",
                 new PickLifecycleGuard(org.mockito.Mockito.mock(MatchdayPickRepository.class), org.mockito.Mockito.mock(org.ctc.domain.repository.LineupSubmissionRepository.class), org.mockito.Mockito.mock(org.ctc.domain.repository.LineupWindowEventRepository.class)));
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "reservations", org.mockito.Mockito.mock(PickReservationService.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "trackSelections",
+                new RaceTrackSelectionService(raceRepository, org.mockito.Mockito.mock(PickReservationService.class)));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "settingsApplication",
                 new RaceSettingsApplicationService(carRepository, trackRepository, null));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "carSelections",

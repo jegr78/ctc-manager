@@ -50,6 +50,16 @@ class IncidentPrivateReadServiceTest {
     }
 
     @Test
+    void givenALegOfALaterMatchdayThatStartsFirst_whenListingRaces_thenItIsLegOne() {
+        var earlier = new org.ctc.domain.model.Race(); earlier.setId(UUID.randomUUID()); earlier.setMatch(f.match);
+        earlier.setMatchday(new org.ctc.domain.model.Matchday(f.phase, "Test later matchday", 9));
+        earlier.setDateTime(java.time.Instant.parse("2030-01-01T00:00:00Z")); f.match.getRaces().add(earlier);
+        when(contexts.resolve(f.reference())).thenReturn(f.target());
+        assertThat(reads.home(actor).races()).as("leg choices").extracting(choice -> choice.label().split(" ")[1] + " " + choice.label().contains("Test later matchday"))
+                .containsExactly("1 true", "2 false");
+    }
+
+    @Test
     void givenOwnConfirmedCase_whenReading_thenRecheckOriginalPartyAndReturnTheCompleteSavedRevision() {
         var detail = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> reads.load(actor, report.getId()));
         assertThat(detail.payload()).isSameAs(payload); assertThat(detail.summary().party()).isEqualTo(f.party().getLabel());

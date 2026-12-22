@@ -100,6 +100,10 @@ public class DriverSheetImportController {
                     .append(result.getConflictsSkippedCount()).append(" conflicts skipped, ")
                     .append(result.getUnchangedCount()).append(" unchanged, ")
                     .append(result.getErrorCount()).append(" errors.");
+            if (!result.getConflictsNotApplied().isEmpty()) {
+                msg.append(' ').append(result.getConflictsNotApplied().size()).append(result.getConflictsNotApplied().size() == 1 ? " conflict not applied: " : " conflicts not applied: ")
+                        .append(String.join("; ", result.getConflictsNotApplied())).append('.');
+            }
             if (result.hasSkippedTabs()) {
                 msg.append(" Skipped tabs: ").append(result.getSkippedTabNames())
                    .append(" (no season selected).");

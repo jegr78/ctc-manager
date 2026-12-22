@@ -76,6 +76,30 @@ class TieBreakRuleTest {
     }
 
     @Test
+    void givenUndatedPlayoffLegs_whenOrdering_thenTheMatchdayDecidesBeforeTheRaceId() {
+        // given
+        var second = onMatchday(leg(null), 102, "00000000-0000-0000-0000-000000000001");
+        var first = onMatchday(leg(null), 101, "00000000-0000-0000-0000-000000000002");
+        // when / then
+        assertThat(TieBreakRule.ordered(List.of(second, first))).as("undated legs").containsExactly(first, second);
+    }
+
+    @Test
+    void givenALaterMatchdayWithAnEarlierStart_whenOrdering_thenTheStartTimeDecides() {
+        // given
+        var late = onMatchday(leg(Instant.parse("2026-10-24T21:00:00Z")), 101, "00000000-0000-0000-0000-000000000001");
+        var early = onMatchday(leg(Instant.parse("2026-10-24T20:00:00Z")), 102, "00000000-0000-0000-0000-000000000002");
+        // when / then
+        assertThat(TieBreakRule.ordered(List.of(late, early))).as("dated legs").containsExactly(early, late);
+    }
+
+    private static Race onMatchday(Race leg, int sortIndex, String id) {
+        leg.setId(UUID.fromString(id));
+        leg.setMatchday(new Matchday(new SeasonPhase(), "Test leg day " + sortIndex, sortIndex));
+        return leg;
+    }
+
+    @Test
     void givenNoResults_whenDecide_thenEmpty() {
         // when
         var decision = TieBreakRule.decide(List.of(leg(Instant.parse("2026-10-24T20:00:00Z"))), home);

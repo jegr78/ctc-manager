@@ -186,11 +186,13 @@ public class RaceController {
 						 @RequestParam(required = false) Boolean live, Model model) {
 		var data = raceFormDataService.getResultsFormData(id);
 		var form = toRaceForm(data.data());
+		var rejected = model.getAttribute("raceForm") instanceof RaceForm submitted ? submitted : null;
 		if (draft != null) {
 			var prefill = racecastReviews.prefill(id, draft, form.getResults());
 			prefill.ifPresent(open -> {
 				form.setResults(new ArrayList<>(open.rows()));
 				model.addAttribute("racecastReview", open.review());
+				if (rejected == null) model.addAttribute("racecastRevision", open.review().revision());
 				model.addAttribute("racecastNotes", open.notes());
 			});
 			if (prefill.isEmpty()) model.addAttribute("errorMessage", "This racecast draft is no longer open.");
@@ -204,7 +206,7 @@ public class RaceController {
 			if (prefill.isEmpty()) model.addAttribute("errorMessage", "There are no live positions for this race.");
 		}
 		model.addAttribute("resultStatuses", data.resultStatuses());
-		model.addAttribute("raceForm", form);
+		model.addAttribute("raceForm", rejected == null ? form : rejected);
 		model.addAttribute("race", data.race());
         model.addAttribute("carPresentation", data.carPresentation());
 		model.addAttribute("raceScoring", data.raceScoring());
@@ -256,7 +258,7 @@ public class RaceController {
     }
 
 	@PostMapping("/{id}/results")
-	public String saveResults(@PathVariable UUID id, @ModelAttribute RaceForm form,
+	public String saveResults(@PathVariable UUID id, @ModelAttribute RaceForm form, BindingResult binding,
 	                          @RequestParam(required = false) UUID racecastDraft,
 	                          @RequestParam(required = false) Integer racecastRevision,
 	                          RedirectAttributes redirectAttributes) {
@@ -266,12 +268,17 @@ public class RaceController {
 						rf.getPosition(), rf.getQualiPosition(), rf.isFastestLap()))
 				.toList();
 		try {
+			if (binding.hasErrors()) throw new BusinessRuleException("Enter a number for every position");
 			redirectAttributes.addFlashAttribute("successMessage", racecastDraft == null
 					? raceService.saveResults(id, resultData)
 					: racecastResults.confirm(id, racecastDraft, racecastRevision == null ? -1 : racecastRevision, resultData));
 		} catch (BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
-			if (racecastDraft != null) return "redirect:/admin/races/" + id + "/results?draft=" + racecastDraft;
+			redirectAttributes.addFlashAttribute("raceForm", form);
+			if (racecastDraft != null) {
+				redirectAttributes.addFlashAttribute("racecastRevision", racecastRevision);
+				return "redirect:/admin/races/" + id + "/results?draft=" + racecastDraft;
+			}
 		}
 		return "redirect:/admin/races/" + id + "/results";
 	}

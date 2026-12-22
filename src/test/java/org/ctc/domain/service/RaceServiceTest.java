@@ -50,7 +50,8 @@ class RaceServiceTest {
     void setUpSelectionPolicy() {
         org.springframework.test.util.ReflectionTestUtils.setField(service, "pickGuard",
                 new PickLifecycleGuard(org.mockito.Mockito.mock(MatchdayPickRepository.class), org.mockito.Mockito.mock(org.ctc.domain.repository.LineupSubmissionRepository.class), org.mockito.Mockito.mock(org.ctc.domain.repository.LineupWindowEventRepository.class)));
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "reservations", org.mockito.Mockito.mock(PickReservationService.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "trackSelections",
+                new RaceTrackSelectionService(raceRepository, org.mockito.Mockito.mock(PickReservationService.class)));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "settingsApplication",
                 new RaceSettingsApplicationService(carRepository, trackRepository, null));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "carSelections",
@@ -319,6 +320,44 @@ class RaceServiceTest {
         verify(scoringService).calculatePoints(eq(race.getResults()), eq(race.getMatchday().getPhase().getRaceScoring()));
         verify(scoringService).aggregateMatchScores(race);
         verify(eventPublisher).publishEvent(new RaceResultsSavedEvent(raceId));
+    }
+
+    @Test
+    void givenAStoredSharedQualifyingPosition_whenSavedUnchanged_thenRejected() {
+        // given
+        var race = createRaceWithScoring();
+        race.setId(UUID.randomUUID());
+        when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
+        for (int position = 1; position <= 2; position++) {
+            var driver = new Driver("Test_shared_" + position, "Test Shared");
+            driver.setId(UUID.randomUUID());
+            race.getResults().add(new RaceResult(race, driver, position, 1, false));
+        }
+        var rows = race.getResults().stream().map(result -> new RaceService.RaceResultData(result.getDriver().getId(),
+                result.getDriver().getPsnId(), null, result.getPosition(), result.getQualiPosition(), false)).toList();
+
+        // when / then
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveResults(race.getId(), rows)).as("a stored shared position is no exception")
+                .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class).hasMessage("Results require unique qualifying positions");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "1, false, Results require unique qualifying positions",
+            "2, true, Only one driver can hold the fastest lap"})
+    void givenTwoDriversWithOneBonus_whenSaveResults_thenRejectedWithoutChanges(int secondQuali, boolean secondFastest, String message) {
+        // given
+        var race = createRaceWithScoring();
+        race.setId(UUID.randomUUID());
+        when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
+        var rows = List.of(new RaceService.RaceResultData(UUID.randomUUID(), "Test_first", null, 1, 1, true),
+                new RaceService.RaceResultData(UUID.randomUUID(), "Test_second", null, 2, secondQuali, secondFastest));
+
+        // when / then
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveResults(race.getId(), rows)).as("both drivers would get the bonus")
+                .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class).hasMessage(message);
+        assertThat(race.getResults()).as("results").isEmpty();
+        verify(raceRepository, never()).saveAndFlush(any());
     }
 
     @Test

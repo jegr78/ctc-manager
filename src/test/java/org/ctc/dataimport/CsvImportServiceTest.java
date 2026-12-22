@@ -1089,6 +1089,20 @@ class CsvImportServiceTest {
 	}
 
 	@Test
+	void givenBlankPsnId_whenParseAndPreview_thenTheRowIsNamedAsAnError() throws IOException {
+		// given
+		var csv = "Team,PSN ID,Position,Quali,FL\nBRV,driver1,1,1,false\nCRL, ,2,2,false".getBytes();
+
+		// when
+		var preview = csvImportService.parseAndPreview(new ByteArrayInputStream(csv),
+				new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId()));
+
+		// then
+		assertThat(preview.getErrors()).as("blank PSN ID").containsExactly("Row 3: PSN ID is empty");
+		assertThat(preview.getRows()).as("importable rows").hasSize(1);
+	}
+
+	@Test
 	void givenInvalidPositionValue_whenParseAndPreview_thenAddsErrorAndSkipsRow() throws IOException {
 	    // given
 		// Test NumberFormatException handling for invalid position
@@ -1187,7 +1201,7 @@ class CsvImportServiceTest {
 	}
 
 	@org.junit.jupiter.params.ParameterizedTest
-	@org.junit.jupiter.params.provider.ValueSource(strings = {"single", "three", "duplicatePosition", "duplicateDriver", "outOfRange", "twoFastestLaps"})
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"single", "three", "duplicatePosition", "duplicateQuali", "duplicateDriver", "outOfRange", "twoFastestLaps"})
 	void givenInvalidScorecard_whenImporting_thenRejectBeforeAnyWrite(String kind) {
 		// given
 		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
@@ -1196,12 +1210,14 @@ class CsvImportServiceTest {
 		var preview = new CsvImportService.ImportPreview(metadata);
 		preview.addRow(row("BRV", "a", 1, 1, kind.equals("twoFastestLaps")));
 		if (!kind.equals("single")) preview.addRow(row("CRL", kind.equals("duplicateDriver") ? "A" : "b",
-				kind.equals("duplicatePosition") ? 1 : kind.equals("outOfRange") ? 13 : 2, 2, kind.equals("twoFastestLaps")));
+				kind.equals("duplicatePosition") ? 1 : kind.equals("outOfRange") ? 13 : 2,
+				kind.equals("duplicateQuali") ? 1 : 2, kind.equals("twoFastestLaps")));
 		if (kind.equals("three")) preview.addRow(row("CRLX", "c", 3, 3, false));
 		String expected = switch (kind) {
 			case "single" -> "A scorecard needs exactly two teams, found 1: BRV";
 			case "three" -> "A scorecard needs exactly two teams, found 3: BRV, CRL, CRLX";
 			case "duplicatePosition" -> "Finishing position 1 appears twice";
+			case "duplicateQuali" -> "Qualifying position 1 appears twice";
 			case "duplicateDriver" -> "Driver appears twice: A";
 			case "outOfRange" -> "Positions must be between 1 and 12: b";
 			default -> "More than one driver has the fastest lap";
@@ -1218,6 +1234,11 @@ class CsvImportServiceTest {
 	void givenScheduledLegsWithDistinctHomes_whenOverwriting_thenReuseLegsAndKeepTheirSetup() {
 		// given
 		setupCommonMocks();
+		when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> {
+			Driver created = inv.getArgument(0);
+			created.setId(UUID.randomUUID());
+			return created;
+		});
 		when(raceLineupRepository.findByRaceIdAndDriverId(any(), any())).thenReturn(Optional.empty());
 		var existingMatch = new Match(matchday, standaloneTeam1, standaloneTeam2);
 		existingMatch.setId(UUID.randomUUID());

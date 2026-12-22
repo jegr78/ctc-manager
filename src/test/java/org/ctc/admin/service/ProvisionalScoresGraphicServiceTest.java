@@ -293,6 +293,22 @@ class ProvisionalScoresGraphicServiceTest {
 	}
 
 	@Test
+	void givenALegThatStartsAfterItsSuccessorInTheList_whenTheFileIsGenerated_thenItsLabelFollowsTheSharedLegOrder() throws IOException {
+		// given
+		var service = createService();
+		Race race = createValidRace(UUID.randomUUID(), team("Home", "HOM"), team("Away", "AWY"), 1, 1);
+		race.getMatch().getRaces().getLast().setDateTime(java.time.Instant.parse("2035-01-10T20:00:00Z"));
+
+		// when
+		service.generateProvisionalFile(race);
+
+		// then
+		ArgumentCaptor<Context> captor = ArgumentCaptor.forClass(Context.class);
+		verify(templateEngine).process(eq("admin/provisional-scores-render"), captor.capture());
+		assertThat(captor.getValue().getVariable("raceLabel")).as("undated race after the dated one").isEqualTo("Race 2");
+	}
+
+	@Test
 	void givenSameRaceTwice_whenGenerateProvisionalWithSameIndex_thenSameRaceLabel() throws IOException {
 		// given
 		var service = createService();

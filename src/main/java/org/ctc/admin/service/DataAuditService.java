@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -39,9 +40,11 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SiteSlug;
@@ -124,6 +127,12 @@ public class DataAuditService {
         }
 		auditLegs(races, findings);
 		auditPhaseGroups(matches, phaseTeams, findings.get(PHASE_GROUP));
+		seasonRepository.findAll().stream().flatMap(season -> season.getPhases().stream())
+				.filter(phase -> phase.getLayout() == PhaseLayout.BRACKET && phase.getPhaseType() != PhaseType.PLAYOFF)
+				.forEach(phase -> findings.get(PHASE_GROUP).add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS,
+						"Phase %s · %s".formatted(phaseName(phase), phase.getId()), "A phase that is no playoff has the BRACKET layout",
+						"Choose the layout its matchdays were played in")));
+		auditHomeTracks(races, findings.get(RACE_SETTINGS));
         findings.get(Category.SEASON_CONFIGURATION).addAll(auditActiveSeasons(seasonRepository.findAll()));
 		auditSuccession(seasonTeamRepository.findAllForBackup(), phaseTeams, findings.get(SUCCESSION));
 		auditPlayoffs(matchups, legs, findings.get(PLAYOFF));
@@ -163,6 +172,7 @@ public class DataAuditService {
                         "Review the original results and walkover decision. Preserve historical evidence; do not create substitute driver results."));
                 continue;
             }
+            auditSharedBonuses(race, findings);
             var scoring = race.getMatchday().getPhase().getRaceScoring();
             for (var result : race.getResults()) {
                 var expected = new org.ctc.domain.model.RaceResult(race, result.getDriver(), result.getPosition(),
@@ -178,6 +188,17 @@ public class DataAuditService {
                         "Review the historical scoring before correcting points. Reopen a decided playoff before changing its results."));
             }
         }
+    }
+
+    private static void auditSharedBonuses(Race race, List<DataAuditFinding> findings) {
+        var problems = new ArrayList<String>();
+        race.getResults().stream().collect(Collectors.groupingBy(org.ctc.domain.model.RaceResult::getQualiPosition, TreeMap::new, Collectors.counting()))
+                .forEach((position, drivers) -> { if (drivers > 1) problems.add(drivers + " drivers share qualifying position " + position); });
+        long fastest = race.getResults().stream().filter(org.ctc.domain.model.RaceResult::isFastestLap).count();
+        if (fastest > 1) problems.add(fastest + " drivers hold the fastest lap");
+        if (!problems.isEmpty()) findings.add(new DataAuditFinding(Category.RESULT_POINTS, AMBIGUOUS,
+                "Race " + race.getId(), String.join("; ", problems) + ".",
+                "Review the original classification and correct the race in the results editor, which rejects both."));
     }
 
     private void auditCarPools(List<Race> races, List<DataAuditFinding> findings) {
@@ -364,6 +385,8 @@ public class DataAuditService {
 
 	private void auditPairings(List<Match> matches, List<DataAuditFinding> out) {
 		Map<String, List<Match>> byPairing = new LinkedHashMap<>();
+		Set<String> byes = new HashSet<>();
+		Set<String> open = new HashSet<>();
 		for (Match match : matches) {
             if (!org.ctc.domain.model.MatchWalkoverRules.valid(
                     match.getWalkoverTeam() == null ? null : match.getWalkoverTeam().getId(),
@@ -373,6 +396,18 @@ public class DataAuditService {
                         "The match walkover is a bye or does not identify one of its direct participants",
                         "Review the original forfeiture decision and correct the marker explicitly. Do not infer a team."));
             }
+			if (match.isBye() && match.getHomeTeam() != null && match.getMatchday().getPhase().getFormat() != SeasonFormat.SWISS
+					&& !byes.add(match.getMatchday().getId() + "|" + match.getHomeTeam().getId())) {
+				out.add(new DataAuditFinding(PAIRING, AMBIGUOUS, describe(match),
+						match.getHomeTeam().getShortName() + " has more than one bye on this matchday",
+						"Keep one bye and delete the other; each one counts as a win in the standings"));
+			}
+			if (!match.isBye() && match.getHomeTeam() != null && match.getAwayTeam() == null
+					&& !open.add(match.getMatchday().getId() + "|" + match.getHomeTeam().getId())) {
+				out.add(new DataAuditFinding(PAIRING, AMBIGUOUS, describe(match),
+						match.getHomeTeam().getShortName() + " has more than one match without an opponent on this matchday",
+						"Keep one match and delete the other, or enter the opponents"));
+			}
 			if (match.getHomeTeam() == null || match.getAwayTeam() == null) {
 				continue;
 			}
@@ -414,9 +449,10 @@ public class DataAuditService {
 						"Review the matchup and reopen it to decide again."));
 				continue;
 			}
-			var expected = scoringService.tieBreakDecision(raceRepository.findByPlayoffMatchupId(matchup.getId()), matchup.getTeam1().getId())
-					.map(decision -> decision.side() == TieBreakRule.Side.HOME ? matchup.getTeam1() : matchup.getTeam2());
-			if (expected.isPresent() && !expected.get().getId().equals(winner.getId())) {
+			var possible = TieBreakRule.possibleDecidingLegs(raceRepository.findByPlayoffMatchupId(matchup.getId())).stream()
+					.flatMap(leg -> scoringService.tieBreakDecision(List.of(leg), matchup.getTeam1().getId()).stream())
+					.map(decision -> decision.side() == TieBreakRule.Side.HOME ? matchup.getTeam1() : matchup.getTeam2()).toList();
+			if (!possible.isEmpty() && possible.stream().noneMatch(team -> team.getId().equals(winner.getId()))) {
 				out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, describe(matchup),
 						"The tie-break winner differs from the race winner of the deciding leg",
 						"Reopen the matchup and determine the winner again."));
@@ -476,6 +512,22 @@ public class DataAuditService {
                         "Review the actual historical round in Swiss round maintenance. Preserve results and permanent history."));
         }
     }
+
+	private static void auditHomeTracks(List<Race> races, List<DataAuditFinding> out) {
+		Map<String, Race> used = new HashMap<>();
+		for (Race race : races) {
+			if (race.getTrack() == null || race.getHomeTeam() == null || race.isBye()
+					|| race.getPlayoffMatchup() != null && race.getPlayoffMatchup().isBye()) continue;
+			Race earlier = used.putIfAbsent(race.getMatchday().getSeason().getId() + "|" + race.getHomeTeam().getId() + "|"
+					+ race.getTrack().getId(), race);
+			if (earlier != null) {
+				out.add(new DataAuditFinding(RACE_SETTINGS, AMBIGUOUS, describe(race),
+						"%s uses %s at home more than once this season, also in leg %s".formatted(team(race.getHomeTeam()),
+								race.getTrack().getName(), earlier.getId()),
+						"Review the original track choices of both legs"));
+			}
+		}
+	}
 
 	private static void auditLegs(List<Race> races, Map<Category, List<DataAuditFinding>> out) {
 		for (Race race : races) {
@@ -687,10 +739,27 @@ public class DataAuditService {
 			auditDecision(matchup, legs, out);
 			auditAdvancement(matchup, out);
 		}
+		auditFirstRoundSlots(matchups, out);
 		byPosition.values().stream().filter(same -> same.size() > 1).forEach(same -> out.add(new DataAuditFinding(
 				PLAYOFF, AMBIGUOUS, describe(same.getFirst()),
 				"%d matchups share this bracket position: %s".formatted(same.size(), ids(same, PlayoffMatchup::getId)),
 				"Decide which matchup holds the position")));
+	}
+
+	private static void auditFirstRoundSlots(List<PlayoffMatchup> matchups, List<DataAuditFinding> out) {
+		Map<String, PlayoffMatchup> seated = new HashMap<>();
+		for (PlayoffMatchup matchup : matchups) {
+			if (matchup.getRound().getRoundIndex() != 0) continue;
+			for (Team team : java.util.Arrays.asList(matchup.getTeam1(), matchup.getTeam2())) {
+				if (team == null) continue;
+				PlayoffMatchup earlier = seated.putIfAbsent(matchup.getRound().getPlayoff().getId() + "|" + team.getId(), matchup);
+				if (earlier != null) {
+					out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, describe(matchup),
+							"%s holds more than one first-round slot, the other in matchup %s".formatted(team(team), earlier.getId()),
+							"Decide which slot the team holds and seed the missing team"));
+				}
+			}
+		}
 	}
 
 	private static void auditDecision(PlayoffMatchup matchup, Legs legs, List<DataAuditFinding> out) {

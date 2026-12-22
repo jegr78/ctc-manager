@@ -19,6 +19,7 @@ import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.Track;
 import org.ctc.domain.model.TrackImageKind;
 import org.ctc.domain.repository.CarRepository;
@@ -91,11 +92,11 @@ public class TrailerPlanService {
                 if (full) {
                     overview = matchdayOverview.prepareBaseContext(day);
                     Map<UUID, List<Race>> races = new LinkedHashMap<>();
-                    played.forEach(match -> races.put(match.getId(), match.getRaces()));
+                    played.forEach(match -> races.put(match.getId(), TieBreakRule.ordered(match.getRaces())));
                     addRows(overview, races, pairings);
                 } else {
                     played.forEach(match -> pairings.add(light(match.getHomeTeam().getShortName(), match.getAwayTeam().getShortName(),
-                            match.getRaces())));
+                            TieBreakRule.ordered(match.getRaces()))));
                 }
                 title = day.getLabel();
                 seasonLabel = day.getSeason().getName();
@@ -113,11 +114,11 @@ public class TrailerPlanService {
                 if (full) {
                     overview = roundOverview.prepareBaseContext(playoffRound);
                     Map<UUID, List<Race>> races = new LinkedHashMap<>();
-                    played.forEach(matchup -> races.put(matchup.getId(), matchup.getRaces()));
+                    played.forEach(matchup -> races.put(matchup.getId(), TieBreakRule.ordered(matchup.getRaces())));
                     addRows(overview, races, pairings);
                 } else {
                     played.forEach(matchup -> pairings.add(light(matchup.getTeam1().getShortName(), matchup.getTeam2().getShortName(),
-                            matchup.getRaces())));
+                            TieBreakRule.ordered(matchup.getRaces()))));
                 }
                 title = playoffRound.getLabel();
                 seasonLabel = playoffRound.getPlayoff().getName();

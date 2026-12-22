@@ -69,6 +69,7 @@ public class MatchdayController {
         model.addAttribute("deletionWarning", matchdayService.deletionWarnings(java.util.List.of(matchday)).get(id));
         model.addAttribute("lineupsByTeam", data.lineupsByTeam());
         model.addAttribute("raceCarPresentations", data.carPresentations());
+        model.addAttribute("legsByMatch", data.legsByMatch());
         model.addAttribute("hasMatches", data.hasMatches());
         model.addAttribute("hasSchedule", data.hasSchedule());
         model.addAttribute("scheduleMissingCount", data.scheduleMissingCount());

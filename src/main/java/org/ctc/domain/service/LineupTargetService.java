@@ -20,6 +20,7 @@ import org.ctc.domain.model.LineupWindowKind;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.picks.ChannelPickActor;
 import org.ctc.domain.repository.LineupSubmissionRepository;
 import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
@@ -150,8 +151,7 @@ public class LineupTargetService {
     public static List<Race> legs(Race race) {
         var rows = race.getPlayoffMatchup() != null ? race.getPlayoffMatchup().getRaces()
                 : race.getMatch() != null ? race.getMatch().getRaces() : List.of(race);
-        return rows.stream().sorted(Comparator.comparingInt((Race other) -> other.getMatchday().getSortIndex())
-                .thenComparing(Race::getDateTime, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Race::getId)).toList();
+        return TieBreakRule.ordered(rows);
     }
 
     private static List<Team> participants(Race race) {

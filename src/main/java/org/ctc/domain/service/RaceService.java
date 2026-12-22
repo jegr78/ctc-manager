@@ -2,7 +2,6 @@ package org.ctc.domain.service;
 
 import java.time.Instant;
 import java.util.*;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.TeamCardService;
@@ -44,7 +43,7 @@ public class RaceService {
     private final IncidentLifecycleGuard incidentGuard;
     private final RacePenaltyLifecycleGuard penaltyGuard;
     private final RaceDisqualificationLifecycleGuard disqualificationGuard;
-    private final PickReservationService reservations;
+    private final RaceTrackSelectionService trackSelections;
 
 	public RaceListData getRaceListData(UUID matchdayId, UUID seasonId) {
 		List<Race> races;
@@ -171,7 +170,7 @@ public class RaceService {
 				homeTieBreakWinner, awayTieBreakWinner);
 	}
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
                                UUID trackId, UUID carId, Instant dateTime, Integer numberOfLaps,
                                Integer tyreWearMultiplier, Integer fuelConsumptionMultiplier, Integer refuelingSpeed,
@@ -187,7 +186,7 @@ public class RaceService {
                 availableTyres, mandatoryTyres, carPoolEntryId, true, capturedProfile, startType, slipstream);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
                                UUID trackId, UUID carId, Instant dateTime,
                                Integer numberOfLaps, Integer tyreWearMultiplier,
@@ -203,7 +202,7 @@ public class RaceService {
                 weather, timeOfDay, availableTyres, mandatoryTyres, carPoolEntryId, true, LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL);
     }
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
 	                           UUID trackId, UUID carId, Instant dateTime,
 	                           Integer numberOfLaps, Integer tyreWearMultiplier,
@@ -219,7 +218,7 @@ public class RaceService {
                 timeProgressionMultiplier, weather, timeOfDay, availableTyres, mandatoryTyres, null, false, LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL);
     }
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
 	                           UUID trackId, UUID carId, Instant dateTime,
 	                           Integer numberOfLaps, Integer tyreWearMultiplier,
@@ -289,7 +288,8 @@ public class RaceService {
             var submittedSettings = new RaceSettingsValues(numberOfLaps, tyreWearMultiplier, fuelConsumptionMultiplier,
                     refuelingSpeed, initialFuel, numberOfRequiredPitStops, timeProgressionMode, timeProgressionMultiplier,
                     weather, timeOfDay, tyreInputs.available(), tyreInputs.mandatory(), startType, slipstream);
-            rejection = validatePlannedTracks(lockedSeason, planned);
+            rejection = trackSelections.rejection(lockedSeason, planned.stream()
+                    .map(plan -> new RaceTrackSelectionService.Assignment(plan.race().getId(), plan.home(), plan.track())).toList());
             if (rejection != null) return new SaveResult(false, rejection, id, matchdayId);
             var selectedEntry = carPoolEntryId == null ? null : lockedSeason.getCarPoolEntries().stream()
                     .filter(entry -> carPoolEntryId.equals(entry.getId())).findFirst().orElseThrow();
@@ -331,12 +331,16 @@ public class RaceService {
         var supplied = results.stream().filter(r -> r.driverId() != null).toList();
         var driverIds = new java.util.HashSet<UUID>();
         var positions = new java.util.HashSet<Integer>();
+        var qualiPositions = new java.util.HashSet<Integer>();
         for (var row : supplied) {
             if (!driverIds.add(row.driverId())) throw new BusinessRuleException("A driver may appear only once in a race");
             if (row.position() < 1 || row.position() > 12 || row.qualiPosition() < 1 || row.qualiPosition() > 12)
                 throw new BusinessRuleException("Result positions must be between 1 and 12");
             if (!positions.add(row.position())) throw new BusinessRuleException("Results require unique finishing positions");
+            if (!qualiPositions.add(row.qualiPosition())) throw new BusinessRuleException("Results require unique qualifying positions");
         }
+        if (supplied.stream().filter(RaceResultData::fastestLap).count() > 1)
+            throw new BusinessRuleException("Only one driver can hold the fastest lap");
         disqualificationGuard.requireRetainedDrivers(race, driverIds);
         var existing = race.getResults().stream().collect(java.util.stream.Collectors.toMap(r -> r.getDriver().getId(), r -> r));
         // Resolve every incoming driver before mutating the retained result collection.
@@ -588,30 +592,6 @@ public class RaceService {
                 leg == edited ? home : leg.hasTeamOverrides() ? regularAway : regularHome,
                 leg == edited ? away : leg.hasTeamOverrides() ? regularHome : regularAway,
                 leg == edited ? track : leg.getTrack())).toList();
-    }
-
-    private String validatePlannedTracks(Season season, List<PlannedRace> planned) {
-        var changed = planned.stream().map(p -> p.race().getId()).filter(Objects::nonNull).collect(Collectors.toSet());
-        var remaining = raceRepository.findBySeasonForSelectionUpdate(season.getId()).stream()
-                .filter(r -> !changed.contains(r.getId())).filter(r -> !r.isBye())
-                .filter(r -> r.getPlayoffMatchup() == null || !r.getPlayoffMatchup().isBye()).toList();
-        var selections = new HashSet<List<UUID>>();
-        for (var plan : planned) {
-            if (plan.track() == null) continue;
-            if (season.getTracks().stream().noneMatch(t -> t.getId().equals(plan.track().getId()))) {
-                return "Track is not in this season's pool";
-            }
-            boolean taken = remaining.stream().anyMatch(r -> r.getHomeTeam() != null && r.getTrack() != null
-                    && plan.home().getId().equals(r.getHomeTeam().getId()) && plan.track().getId().equals(r.getTrack().getId()));
-            boolean reserved = reservations.pending(season.getId(), true).stream()
-                    .anyMatch(pending -> !pending.raceId().equals(plan.race().getId())
-                            && pending.teamId().equals(plan.home().getId()) && pending.trackId().equals(plan.track().getId()));
-            if (reserved) return "This track is reserved by another pending pick for this home team";
-            if (taken || !selections.add(List.of(plan.home().getId(), plan.track().getId()))) {
-                return plan.home().getShortName() + " has already used " + plan.track().getName() + " this season";
-            }
-        }
-        return null;
     }
 
     private static UUID entryId(Race race) { return race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(); }

@@ -206,7 +206,7 @@ public class DiscordPostService {
 		if (!matchCanRenderResults(match)) {
 			throw new BusinessRuleException("Match results require at least one race result.");
 		}
-		List<Race> races = match.getRaces();
+		List<Race> races = org.ctc.domain.model.TieBreakRule.ordered(match.getRaces());
 		List<NamedAttachment> attachments = new ArrayList<>(races.size() + 1);
 		try {
 			byte[] overviewPng = matchResultsGraphicService.generateMatchResults(match);
@@ -708,7 +708,7 @@ public class DiscordPostService {
     }
 
     private List<NamedAttachment> buildMatchPreviewAttachments(Match match, boolean explicit) throws DiscordApiException {
-		List<Race> races = explicit ? match.getRaces() : pickPublications.lockForAutomatic(match.getId());
+		List<Race> races = org.ctc.domain.model.TieBreakRule.ordered(explicit ? match.getRaces() : pickPublications.lockForAutomatic(match.getId()));
 		List<NamedAttachment> attachments = new ArrayList<>(races.size() * 2);
 		try {
 			for (int i = 0; i < races.size(); i++) {
@@ -794,7 +794,7 @@ public class DiscordPostService {
 		List<NamedAttachment> attachments = new ArrayList<>();
 		try {
 			int raceNumber = 0;
-			for (Race race : match.getRaces()) {
+			for (Race race : org.ctc.domain.model.TieBreakRule.ordered(match.getRaces())) {
 				raceNumber++;
 				if (race.getResults().isEmpty()) {
 					continue;
@@ -966,7 +966,7 @@ public class DiscordPostService {
 	private DiscordPost postRaceBundle(
 			Match match, DiscordPostType type, String filenamePrefix, RaceGraphicLoader loader)
 			throws DiscordApiException {
-		List<Race> races = match.getRaces();
+		List<Race> races = org.ctc.domain.model.TieBreakRule.ordered(match.getRaces());
 		List<NamedAttachment> attachments = new ArrayList<>(races.size());
 		try {
 			for (int i = 0; i < races.size(); i++) {
@@ -1170,7 +1170,7 @@ public class DiscordPostService {
 		try {
 			byte[] png = resultsGraphicService.generateResultsBytes(race);
 			int legNumber = race.getMatch() != null
-					? race.getMatch().getRaces().indexOf(race) + 1
+					? org.ctc.domain.model.TieBreakRule.legNumber(race.getMatch().getRaces(), race)
 					: 1;
 			String matchSlug = teamSlugOrFallback(race.getMatch());
 			String filename = "race-result-" + race.getMatchday().getLabel()

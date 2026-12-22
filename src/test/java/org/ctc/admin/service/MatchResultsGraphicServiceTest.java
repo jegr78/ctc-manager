@@ -25,9 +25,11 @@ class MatchResultsGraphicServiceTest {
 		return new MatchResultsGraphicService(null, scoringService, tempDir.toString());
 	}
 
+	private long createdRaces;
+
 	private Race createRaceWithResults(Match match, Matchday matchday, Team homeTeam, int homePoints, int awayPoints) {
 		var race = new Race();
-		race.setId(UUID.randomUUID());
+		race.setId(new UUID(0, ++createdRaces));
 		race.setMatchday(matchday);
 		race.setMatch(match);
 
@@ -138,7 +140,7 @@ class MatchResultsGraphicServiceTest {
 
 		var race1 = createRaceWithResults(match, matchday, homeTeam, 120, 98);
 		var race2 = createRaceWithResults(match, matchday, homeTeam, 105, 112);
-		match.getRaces().addAll(List.of(race1, race2));
+		match.getRaces().addAll(List.of(race2, race1));
 
 		// when
 		var rows = service.buildRaceRows(match);

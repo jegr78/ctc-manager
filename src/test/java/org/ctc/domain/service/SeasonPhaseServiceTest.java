@@ -48,6 +48,18 @@ class SeasonPhaseServiceTest {
     @InjectMocks
     private SeasonPhaseService seasonPhaseService;
 
+    @Test
+    void givenPlacementPhaseWithBracketLayout_whenCreating_thenRejectedWithoutSaving() {
+        // given
+        var seasonId = UUID.randomUUID();
+
+        // when / then
+        assertThatThrownBy(() -> seasonPhaseService.create(seasonId, PhaseType.PLACEMENT, PhaseLayout.BRACKET, 5, null, null,
+                null, SeasonFormat.LEAGUE, null, null, null, 1, null)).as("bracket outside a playoff")
+                .isInstanceOf(BusinessRuleException.class).hasMessage("BRACKET layout is only valid for PLAYOFF phases.");
+        verify(seasonPhaseRepository, never()).save(any());
+    }
+
     // findRegularPhase
 
     @Test

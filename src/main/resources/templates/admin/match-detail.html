@@ -29,7 +29,7 @@
             <p>No races yet.</p>
         </div>
         <ul th:if="${!match.races.isEmpty()}" class="match-races-list">
-            <li th:each="race, iter : ${match.races}" class="match-race-entry">
+            <li th:each="race, iter : ${legs}" class="match-race-entry">
                 <a th:href="@{/admin/races/{id}(id=${race.id})}" class="detail-link"
                    th:text="'Leg ' + ${iter.count} + ' · ' + ${race.track?.name ?: '—'}"></a>
                 <div th:with="carPresentation=${raceCarPresentations?.get(race.id)}">

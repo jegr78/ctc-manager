@@ -43,6 +43,7 @@ class DriverMergeServiceTest {
 
 	@org.mockito.Mock private org.ctc.domain.repository.RaceDisqualificationRevisionRepository disqualifications;
 	@Mock private RacePenaltyLifecycleGuard penaltyGuard;
+	@Mock private DriverTransferService transfers;
     @InjectMocks
 	private DriverMergeService driverMergeService;
 
@@ -70,6 +71,7 @@ class DriverMergeServiceTest {
 	private SeasonDriver createSeasonDriver(Driver driver) {
 		var sd = new SeasonDriver();
 		sd.setDriver(driver);
+		sd.setTeam(createTeam());
 		sd.setSeason(createSeason(UUID.randomUUID(), "Season"));
 		return sd;
 	}
@@ -92,6 +94,12 @@ class DriverMergeServiceTest {
 		return new PsnAlias(driver, alias);
 	}
 
+	private static org.ctc.domain.model.Team createTeam() {
+		var team = new org.ctc.domain.model.Team("Test Merge Team", "Test_MT");
+		team.setId(UUID.randomUUID());
+		return team;
+	}
+
 	private Season createSeason(UUID id, String name) {
 		var season = new Season();
 		season.setId(id);
@@ -109,6 +117,7 @@ class DriverMergeServiceTest {
 	private SeasonDriver createSeasonDriverWithSeason(Driver driver, Season season) {
 		var sd = new SeasonDriver();
 		sd.setDriver(driver);
+		sd.setTeam(createTeam());
 		sd.setSeason(season);
 		return sd;
 	}
@@ -581,9 +590,9 @@ class DriverMergeServiceTest {
 					.thenReturn(Optional.empty());
 
 			when(raceLineupRepository.findByDriverId(sourceId)).thenReturn(List.of(sourceRL1, sourceRL2));
-			when(raceLineupRepository.findByRaceIdAndDriverId(raceConflict.getId(), targetId))
+			lenient().when(raceLineupRepository.findByRaceIdAndDriverId(raceConflict.getId(), targetId))
 					.thenReturn(Optional.of(targetRL1));
-			when(raceLineupRepository.findByRaceIdAndDriverId(raceNoConflict.getId(), targetId))
+			lenient().when(raceLineupRepository.findByRaceIdAndDriverId(raceNoConflict.getId(), targetId))
 					.thenReturn(Optional.empty());
 
 			when(raceResultRepository.findByDriverId(sourceId)).thenReturn(List.of(sourceRR1, sourceRR2, sourceRR3));

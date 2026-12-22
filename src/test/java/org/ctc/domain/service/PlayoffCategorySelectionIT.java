@@ -39,6 +39,7 @@ class PlayoffCategorySelectionIT {
     @Autowired PlayoffSeedingService seeding;
     @Autowired MatchService matchService;
     @Autowired MatchRepository matches;
+    @Autowired org.ctc.domain.repository.TrackRepository tracks;
     @Autowired ScoringService scoring;
     TestHelper.SeasonFixture graph;
     List<UUID> teamIds = new ArrayList<>();
@@ -119,6 +120,32 @@ class PlayoffCategorySelectionIT {
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("already");
         assertHome(first, teamIds.get(0));
         assertSelection(selected, teamIds.get(0));
+    }
+
+    @Test
+    void givenALegWithATrack_whenSeedingOrAdvancingAHomeThatUsedIt_thenRejectWithoutChanges() {
+        // given
+        var track = tracks.save(new Track("Test playoff track " + playoffId));
+        try {
+            UUID seeded = playoffService.addRaceToMatchup(first, null, null, null).getId();
+            configureRegular(2);
+            tx.executeWithoutResult(status -> {
+                seasons.findById(graph.season().getId()).orElseThrow().getTracks().add(tracks.findById(track.getId()).orElseThrow());
+                races.findById(seeded).orElseThrow().setTrack(track);
+                races.findByMatchdaySeasonId(graph.season().getId()).stream().filter(race -> race.getCarPoolEntry() != null)
+                        .forEach(race -> race.setTrack(track));
+            });
+            // when / then
+            assertThatThrownBy(() -> seeding.seedTeam(first, teamIds.get(2), 1)).as("C already used the track at home")
+                    .isInstanceOf(BusinessRuleException.class).hasMessageContaining("has already used Test playoff track");
+            assertHome(first, teamIds.get(0));
+        } finally {
+            tx.executeWithoutResult(status -> {
+                races.findByMatchdaySeasonId(graph.season().getId()).forEach(race -> race.setTrack(null));
+                seasons.findById(graph.season().getId()).orElseThrow().getTracks().clear();
+            });
+            tracks.deleteById(track.getId());
+        }
     }
 
     @Test

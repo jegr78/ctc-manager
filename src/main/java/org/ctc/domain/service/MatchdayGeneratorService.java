@@ -12,6 +12,7 @@ import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.SeasonPhaseGroupRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -37,8 +38,10 @@ public class MatchdayGeneratorService {
 	 *
 	 * <p>Teams are sourced from {@link PhaseTeamRepository} (not {@code season.getEligibleTeams()}).
 	 * Generated matchdays are linked to both {@code phase} and, for GROUPS layout, to the {@code group}.
+	 *
+	 * <p>Runs READ_COMMITTED to see matchdays that a parallel call created while this one waited for the season lock.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void generate(UUID phaseId, UUID groupId, int numberOfRounds, boolean homeAndAway) {
 		var phase = seasonPhaseService.findById(phaseId);
 		seasonRepository.findByIdForUpdate(phase.getSeason().getId())

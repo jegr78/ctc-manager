@@ -51,6 +51,7 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
                         </div>
                     </div>
                     <p class="text-dim form-hint--sm" th:if="${phaseTypeReadonly}">Phase type is fixed after creation.</p>
+                    <p class="text-dim form-hint--sm" th:unless="${phaseTypeReadonly}">A new playoff phase always gets the bracket layout.</p>
                     <div class="form-row">
                         <div class="form-group">
                             <label for="label">Label (optional)</label>

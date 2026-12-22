@@ -54,14 +54,21 @@ public class DriverTransferService {
             return 0;
         }
         var driver = registration.getDriver();
-        int kept = storeAttribution(seasonId, driver.getId());
+        int kept = keepAttribution(seasonId, driver.getId());
         registration.setTeam(team);
         log.info("Moved driver {} from team {} to {} in season {}, {} scored races keep the old team",
                 driver.getId(), previous.getId(), team.getId(), seasonId, kept);
         return kept;
     }
 
-    private int storeAttribution(UUID seasonId, UUID driverId) {
+    /**
+     * Stores the attributed team of every result of the season without a lineup row, if the driver has such results.
+     * Call it under the season lock and before the driver's registration changes or disappears.
+     *
+     * @return the number of the driver's races that received a row
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int keepAttribution(UUID seasonId, UUID driverId) {
         var fielded = lineups.findByRaceMatchdaySeasonId(seasonId).stream()
                 .map(row -> new Start(row.getRace().getId(), row.getDriver().getId())).collect(Collectors.toSet());
         var missing = results.findByRaceMatchdaySeasonId(seasonId).stream()

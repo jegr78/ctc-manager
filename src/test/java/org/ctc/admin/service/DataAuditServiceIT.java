@@ -12,6 +12,7 @@ import static org.ctc.admin.dto.DataAuditFinding.Resolution.RECONSTRUCTIBLE;
 import static org.ctc.admin.dto.DataAuditFinding.Resolution.UNDETERMINABLE;
 
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -130,6 +131,33 @@ class DataAuditServiceIT {
     }
 
     @Test
+    void givenLineupRowOfASisterTeam_whenAuditing_thenReportItWithoutChangingTheRow() {
+        // given
+        var season = testHelper.createSeason("Test_Sister_Audit_" + id);
+        var org = testHelper.createTeam("Test sister org " + id, "TSO" + id);
+        var racing = testHelper.createSubTeam("Test sister one " + id, "TS1" + id, org);
+        var sister = testHelper.createSubTeam("Test sister two " + id, "TS2" + id, org);
+        var other = testHelper.createTeam("Test sister other " + id, "TSX" + id);
+        var day = testHelper.createMatchday(season, "Test sister MD " + id, 1);
+        var race = testHelper.createRace(day, testHelper.createMatch(day, racing, other));
+        var stored = raceLineupRepository.save(new RaceLineup(race, testHelper.createDriver("Test_Sister_" + id, "Sister"), sister));
+        raceLineupRepository.save(new RaceLineup(race, testHelper.createDriver("Test_Racing_" + id, "Racing"), racing));
+        race.getResults().add(new org.ctc.domain.model.RaceResult(race, stored.getDriver(), 1, 1, false));
+        raceLineupRepository.save(new RaceLineup(race, testHelper.createDriver("Test_Leftover_" + id, "Leftover"), sister));
+        entityManager.flush(); entityManager.clear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.LINEUPS);
+        // then
+        assertThat(findings).as("row of a team outside the race").anySatisfy(finding -> {
+            assertThat(finding.subject()).isEqualTo("Driver Test_Sister_" + id + " in race " + race.getId());
+            assertThat(finding.evidence()).contains("TS2" + id + ", which does not race in this leg");
+        });
+        assertThat(findings).as("row without a result").noneMatch(finding -> finding.subject().contains("Test_Leftover_" + id));
+        assertThat(findings).as("row of a racing team").noneMatch(finding -> finding.subject().contains("Test_Racing_" + id));
+        assertThat(raceLineupRepository.findById(stored.getId()).orElseThrow().getTeam().getId()).as("stored team").isEqualTo(sister.getId());
+    }
+
+    @Test
     void givenDriverFieldedForTwoSubTeamsOnOneMatchday_whenAuditing_thenReportOverlapWithoutChangingLineups() {
         // given
         var season = testHelper.createSeason("Test_Lineup_Audit_" + id);
@@ -213,6 +241,39 @@ class DataAuditServiceIT {
             assertThat(f.subject()).contains(matchup.getId().toString());
             assertThat(f.evidence()).contains("tie-break decision breaks the rule");
         });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"undated,true,false", "equal,true,false", "ordered,true,true", "undated,false,true"})
+    void givenAPlayoffTieBreakWinner_whenAuditing_thenOnlyADifferenceInEveryPossibleLegOrderIsReported(
+            String starts, boolean awayWinsLegTwo, boolean reported) {
+        // given
+        var fixture = testHelper.createFullSeasonFixture("TTbPoOrd" + id);
+        var playoff = testHelper.createPlayoffInPhase(fixture.season(), "Test tie-break order " + id, 2);
+        playoff.getPhase().setTieBreakRaceWinner(true);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        matchup.setTeam1(fixture.homeTeam()); matchup.setTeam2(fixture.awayTeam());
+        matchup.setHomeScore(30); matchup.setAwayScore(30); matchup.setWinner(fixture.awayTeam());
+        matchup.setDecidedByTieBreak(true); matchup.setDecisionHistory("2026-11-21T20:00:00Z DECIDED " + fixture.awayTeam().getShortName());
+        var homeDriver = testHelper.createDriver("Test_TBO_home_" + id, "TBO home");
+        var awayDriver = testHelper.createDriver("Test_TBO_away_" + id, "TBO away");
+        for (int leg = 1; leg <= 2; leg++) {
+            var day = testHelper.createMatchday(fixture.season(), "Test TBO leg " + leg + id, 50 + leg);
+            var race = testHelper.createRace(day, null);
+            race.setPlayoffMatchup(matchup);
+            if (!starts.equals("undated")) race.setDateTime(Instant.parse("2026-11-20T20:00:00Z").plusSeconds(starts.equals("ordered") ? leg * 3600L : 0));
+            entityManager.persist(new RaceLineup(race, homeDriver, fixture.homeTeam()));
+            entityManager.persist(new RaceLineup(race, awayDriver, fixture.awayTeam()));
+            boolean awayWins = leg == 2 && awayWinsLegTwo;
+            race.getResults().add(new org.ctc.domain.model.RaceResult(race, homeDriver, awayWins ? 2 : 1, 1, false));
+            race.getResults().add(new org.ctc.domain.model.RaceResult(race, awayDriver, awayWins ? 1 : 2, 2, false));
+        }
+        entityManager.flush(); entityManager.clear();
+        // when
+        var findings = dataAuditService.audit().findings(PLAYOFF).stream()
+                .filter(finding -> finding.evidence().contains("differs from the race winner")).toList();
+        // then
+        assertThat(findings).as("advice to reopen the matchup").hasSize(reported ? 1 : 0);
     }
 
     @Test void givenTieBreakWinnerBreakingInvariant_whenAuditing_thenReport() {
@@ -389,6 +450,26 @@ class DataAuditServiceIT {
         // then
         assertThat(findings).anySatisfy(finding -> assertThat(finding.subject()).contains(result.getId().toString()));
         assertThat(result.getPointsTotal()).isEqualTo(999);
+    }
+
+    @Test
+    void givenHistoricalSharedQualifyingPositionAndFastestLap_whenAudited_thenReportWithoutRepairing() {
+        // given
+        var graph = testHelper.createFullSeasonFixture("TSQ" + id);
+        var race = graph.race();
+        for (int position = 1; position <= 2; position++) {
+            var driver = testHelper.createDriver("TSQ_D" + position + "_" + id, "Test shared bonus driver");
+            race.getResults().add(new org.ctc.domain.model.RaceResult(race, driver, position, 1, true));
+        }
+        raceRepository.saveAndFlush(race);
+        // when
+        var findings = dataAuditService.audit().findings(Category.RESULT_POINTS);
+        // then
+        assertThat(findings).as("shared bonuses of the race").anySatisfy(finding -> {
+            assertThat(finding.subject()).isEqualTo("Race " + race.getId());
+            assertThat(finding.evidence()).isEqualTo("2 drivers share qualifying position 1; 2 drivers hold the fastest lap.");
+        });
+        assertThat(race.getResults()).as("stored rows").allSatisfy(result -> assertThat(result.isFastestLap()).isTrue());
     }
 
 	@BeforeEach
@@ -835,6 +916,74 @@ class DataAuditServiceIT {
 
 		// then
 		assertThat(findings).as("findings for a pre-seeded slot").isEmpty();
+	}
+
+	@Test
+	void givenOneTeamInTwoFirstRoundSlots_whenAudited_thenAmbiguousNamingTheOtherMatchup() {
+		// given
+		List<PlayoffMatchup> bracket = bracket();
+		bracket.get(0).setTeam1(charlie);
+		flushAndClear();
+
+		// when
+		var findings = dataAuditService.audit().findings(PLAYOFF).stream()
+				.filter(finding -> finding.subject().contains("Test_Audit Playoff " + id)).toList();
+
+		// then
+		assertThat(findings).as("team seated twice").singleElement().satisfies(finding -> assertThat(finding.evidence())
+				.startsWith(charlie.getShortName() + " holds more than one first-round slot"));
+	}
+
+	@Test
+	void givenAPlacementPhaseWithBracketLayout_whenAudited_thenAmbiguousWithoutRepair() {
+		// given
+		var phase = new SeasonPhase(season, org.ctc.domain.model.PhaseType.PLACEMENT, org.ctc.domain.model.PhaseLayout.BRACKET, 50);
+		entityManager.persist(phase);
+		flushAndClear();
+
+		// when
+		var findings = findings(PHASE_GROUP, phase.getId());
+
+		// then
+		assertThat(findings).as("bracket outside a playoff").singleElement().satisfies(finding ->
+				assertThat(finding.evidence()).isEqualTo("A phase that is no playoff has the BRACKET layout"));
+		assertThat(entityManager.find(SeasonPhase.class, phase.getId()).getLayout()).as("stored layout")
+				.isEqualTo(org.ctc.domain.model.PhaseLayout.BRACKET);
+	}
+
+	@Test
+	void givenOneTrackUsedTwiceAtHome_whenAudited_thenAmbiguousNamingBothLegs() {
+		// given
+		var track = new org.ctc.domain.model.Track("Test Audit Track " + id);
+		entityManager.persist(track);
+		var first = testHelper.createRace(matchday, testHelper.createMatch(matchday, alpha, bravo));
+		var second = testHelper.createRace(matchday, testHelper.createMatch(matchday, alpha, charlie));
+		var away = testHelper.createRace(matchday, testHelper.createMatch(matchday, bravo, charlie));
+		List.of(first, second, away).forEach(race -> race.setTrack(track));
+		flushAndClear();
+
+		// when
+		var findings = dataAuditService.audit().findings(Category.RACE_SETTINGS).stream()
+				.filter(finding -> finding.evidence().contains(track.getName())).toList();
+
+		// then
+		assertThat(findings).as("track used twice by one home team").singleElement().satisfies(finding -> assertThat(
+				finding.subject() + finding.evidence()).contains(first.getId().toString(), second.getId().toString()));
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.CsvSource({"true, bye", "false, match without an opponent"})
+	void givenTwoByesOrOpenMatchesOfOneTeam_whenAudited_thenAmbiguous(boolean bye, String kind) {
+		// given
+		for (int count = 0; count < 2; count++) testHelper.createMatch(matchday, alpha, null).setBye(bye);
+		flushAndClear();
+
+		// when
+		var findings = dataAuditService.audit().findings(PAIRING).stream()
+				.filter(finding -> finding.evidence().startsWith(alpha.getShortName() + " has more than one " + kind)).toList();
+
+		// then
+		assertThat(findings).as("second " + kind).hasSize(1);
 	}
 
 	@Test

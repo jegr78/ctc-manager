@@ -135,6 +135,25 @@ class DiscordPostServiceLineupsBundleIT {
 	}
 
 	@Test
+	void givenTheLastRaceStartsFirst_whenPostLineups_thenTheAttachmentsFollowTheLegOrder() throws Exception {
+		// given
+		String webhookPath = "/webhooks/812/tok-lb3";
+		Match match = seedMatchWith2Races("L3", wm.baseUrl() + webhookPath, true);
+		var undated = match.getRaces().getFirst();
+		var dated = match.getRaces().getLast();
+		dated.setDateTime(java.time.Instant.parse("2035-01-10T20:00:00Z"));
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-order\",\"channel_id\":\"chan-order\"}")));
+
+		// when
+		service.postLineups(match);
+
+		// then
+		var order = org.mockito.Mockito.inOrder(lineupGraphicService);
+		order.verify(lineupGraphicService).generateLineup(dated);
+		order.verify(lineupGraphicService).generateLineup(undated);
+	}
+
+	@Test
 	void givenOneRaceMissingLineup_whenPostLineups_thenBusinessRuleException() {
 		Match match = seedMatchWith2Races("L2", wm.baseUrl() + "/webhooks/811/tok-lb2", false);
 

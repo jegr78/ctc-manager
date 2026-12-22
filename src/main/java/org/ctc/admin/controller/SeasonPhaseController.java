@@ -336,7 +336,9 @@ public class SeasonPhaseController {
         model.addAttribute("matchScorings", matchScoringService.findAll());
 
         model.addAttribute("phaseTypes", PhaseType.values());
-        model.addAttribute("phaseLayouts", PhaseLayout.values());
+        boolean bracketAllowed = form.getId() != null && form.getPhaseType() == PhaseType.PLAYOFF;
+        model.addAttribute("phaseLayouts", java.util.Arrays.stream(PhaseLayout.values())
+                .filter(layout -> bracketAllowed || layout != PhaseLayout.BRACKET).toList());
         model.addAttribute("seasonFormats", SeasonFormat.values());
         model.addAttribute("phaseTypeLabels", Map.of(
                 PhaseType.REGULAR, "Regular Season",
