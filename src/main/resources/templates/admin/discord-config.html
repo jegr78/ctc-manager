@@ -132,6 +132,7 @@
                           rows="8" cols="80" class="form-control"
                           data-testid="matchday-pairings-template"
                           placeholder="Leave empty to use the built-in default."></textarea>
+                <span th:errors="*{matchdayPairingsTemplate}" class="field-error" role="alert"></span>
                 <small class="text-dim">
                     Markdown body for Matchday Pairings posts. Placeholders:
                     <code>{{matchdayNumber}}</code>, <code>{{deadline}}</code>

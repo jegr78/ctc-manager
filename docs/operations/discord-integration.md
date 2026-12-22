@@ -289,7 +289,7 @@ URL: `/admin/discord-config`.
 | **Announcement Webhook URL** | League-wide announcement webhook (matchday previews + standings) | `https://discord.com/api/webhooks/…` or empty |
 | **Race-Results Forum Channel ID** | Snowflake of the forum channel where race-result threads land | snowflake or empty |
 | **Standings Forum Channel ID** | Snowflake of the forum channel for season-standings threads | snowflake or empty |
-| **VS Emoji Name** | Short-name of the custom guild emoji used between team names in match previews (e.g. `CTC`, `VS`, `vs`) — resolved at post-time via `DiscordEmojiCache` | `@NotBlank @Size(max=50)`, defaults to `CTC` |
+| **VS Emoji Name** | Short-name of the custom guild emoji used between team names in match previews (e.g. `CTC`, `VS`, `vs`) — resolved at post-time via `DiscordEmojiCache`, which loads the guild's emoji itself before a post when the last load is an hour old | `@NotBlank @Size(max=50)`, defaults to `CTC` |
 
 Empty fields show a small `.badge-warning` "not configured" badge so the
 operator sees at a glance what is left to fill in.
@@ -304,7 +304,7 @@ when their prerequisite field is empty.
 | **Test Connection** | `GET /users/@me` (bot itself) | `DISCORD_BOT_TOKEN` env-var | `Connected as <username>` |
 | **Test Announcement-Webhook** | `POST <webhook-url>` (1 line test message) | `announcementWebhookUrl` non-empty | `Webhook test posted to <channel-name>` |
 | **Refresh Server-Roles Cache** | `GET /guilds/{guildId}/roles` | `guildId` non-empty | `Server roles refreshed (N entries).` |
-| **Refresh Emoji Cache** | `GET /guilds/{guildId}/emojis` | `guildId` non-empty | `Emoji cache refreshed (N entries).` |
+| **Refresh Emoji Cache** | `GET /guilds/{guildId}/emojis` | `guildId` non-empty | `Emoji cache refreshed (N entries).` Only needed right after you added or renamed an emoji. |
 
 All buttons share the same typed-exception → flash-badge wiring described in
 section 3.
@@ -402,13 +402,13 @@ hierarchy:
 
 | Category | Sealed Permit | User-Visible Message | Typical HTTP Status | Operator Action |
 |----------|---------------|---------------------|---------------------|-----------------|
-| `auth` | `DiscordAuthException` | `Authentication failed. Verify DISCORD_BOT_TOKEN is set in the environment.` | 401, 403 (token-related) | Re-check env-var; reset token in Developer Portal if compromised. |
-| `transient` | `DiscordTransientException` | `Discord is temporarily unavailable. Please retry.` | 5xx on a create or post (not retried, the outcome is unknown), 5xx after retry exhaustion on reads, or network failure | Wait 30s and retry. If repeating, check [Discord Status](https://discordstatus.com). |
-| `not-found` | `DiscordNotFoundException` | `Discord resource not found. Verify the configured ID is correct.` | 404 | Re-verify the snowflake; confirm bot is a member of the guild. |
-| `category-full` | `DiscordCategoryFullException` | `Discord category is full (50/50 channels). Create a new archive category and retry.` | 400 with body `{"code": 30013}` | Only surfaces from the match-channel archive flow — not from the discord-config test buttons. |
+| `auth` | `DiscordAuthException` | `Discord authentication problem — check bot token`, or the reason of a failed channel permission audit | 401, 403 (token-related) | Re-check env-var; reset token in Developer Portal if compromised. |
+| `transient` | `DiscordTransientException` | `Discord connection problem — retry` for reads and edits. `Discord may have accepted this. Check Discord for the new message or channel before you retry.` for a first post or a new channel without a confirmed answer. `Discord rejected the request — check its content before you retry` for other 4xx answers | 5xx on a create or post (not retried, the outcome is unknown), 5xx after retry exhaustion on reads, or network failure | Follow the message. If the message or channel exists although the app does not know it, delete it in Discord and post again. If repeating, check [Discord Status](https://discordstatus.com). |
+| `not-found` | `DiscordNotFoundException` | `Discord resource not found — verify guild/channel/webhook ID` | 404 | Re-verify the snowflake; confirm bot is a member of the guild. |
+| `category-full` | `DiscordCategoryFullException` | `Discord archive category is full (50 channels). Create a new archive category.` | 400 with body `{"code": 30013}` | Only surfaces from the match-channel archive flow — not from the discord-config test buttons. |
 
-The mapper deliberately never echoes `e.getMessage()` from the underlying
-RestClient exception — that would risk leaking the bot token in a stacktrace
+The page shows the text of the `DiscordApiException`. The mapper writes that text itself and
+never echoes `e.getMessage()` from the underlying RestClient exception — that would risk leaking the bot token in a stacktrace
 fragment (T-91-02-IL invariant + T-93-01 mitigation surface c').
 
 ---
@@ -644,7 +644,14 @@ post still fails:
 2. Confirm `seasons.discord_race_results_thread_id` matches a thread that
    still exists in Discord (operator may have manually deleted it).
 3. If the thread was deleted, create a new one and re-link it via
-   `/admin/seasons/{id}/edit` → **Link existing Thread…**.
+   `/admin/seasons/{id}/edit` → **Link existing Thread…**. Posting a result again then creates a
+   new message in the linked thread.
+
+#### A posted message was deleted in Discord
+
+Click the post button again. The app notices that the message is gone and sends a new one. An
+automatic update after an edit in the admin does not send a new message; it only forgets the
+deleted one, and the button reads **Post …** again.
 
 #### Match-Preview button disabled with `Configure announcement webhook` tooltip
 
@@ -660,7 +667,8 @@ Fill it in and **Save**; the button enables on reload.
 
 The linked Discord thread was deleted (operator-side). Re-link a fresh
 thread via `/admin/seasons/{id}/edit` → **Link existing Thread…**, or
-create a new thread first via Discord (see § 1.9 step 4) and link it.
+create a new thread first via Discord (see § 1.9 step 4) and link it. Then post again: results,
+rankings and standings that were posted in the old thread get a new message in the new one.
 
 ## Minimum Bot Permissions
 
@@ -809,7 +817,9 @@ Tests use local fakes; this implementation does not register a live command or s
 
 Backup schema 6 retains channel bindings, including exact IDs. Schemas 1 through 5 remain supported
 and restore without bindings. A committed restore invalidates pending interaction generations.
-Start the interaction again after restore, permission revocation, an expired callback or a busy queue.
+Start the interaction again after restore, permission revocation or an expired callback. When the bot is
+busy or Discord does not answer a permission check, the dialog stays usable: a private hint names the
+reason and the same button works again shortly.
 Settings-bearing publication uses the confirmed-content rules below; existing URLs and controls remain available.
 
 ### Private entry and recovery
@@ -833,6 +843,9 @@ Review the complete setup, then select **Confirm submission**. Only a committed 
 a saved receipt. A newer team revision rejects an older draft instead of overwriting it.
 
 An unfinished draft belongs to its invoking user and channel and expires 30 minutes after entry.
+Closing a form without submitting it keeps the draft and every control of its message. A member may
+have three unfinished `/picks` dialogs in different channels; confirmed ones do not count. A fourth
+`/lineup` or `/incidents` dialog replaces the member's oldest one.
 Restart and restore discard it. Draft expiry does not extend the race deadline. Other authorized
 members retrieve the latest confirmed submission, never another member's unfinished draft.
 After a lost reply, use `/picks` to check that saved state before starting another entry.
@@ -1019,6 +1032,10 @@ and do not ask the team to repeat a confirmation without checking its current re
 Webhook and bot REST requests use the configured 5-second connect and 30-second read bounds.
 Queue saturation and transport faults return private failures without inventing a saved receipt.
 The Gateway SDK reports reconnect state; avoid launching a second consumer to work around it.
+When the first connection fails, for example because the host has no uplink yet after a reboot, the
+application tries again after 1, 2 and 4 minutes and then every 5 minutes. `FAILED` with the log line
+`will not retry` means that Discord rejected `DISCORD_BOT_TOKEN` or that external integrations are
+switched off. Saving the Discord configuration also starts a connection that is `FAILED` or `STOPPED`.
 Uncertain public delivery must follow the reconciliation procedure above before another send.
 
 During restore, new Gateway writes are refused privately and already admitted transactions drain

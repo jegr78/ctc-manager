@@ -136,7 +136,8 @@ class DiscordChannelServiceCleanupFailIT {
 		// when / then
 		assertThatThrownBy(() -> service.createMatchChannel(match))
 				.isInstanceOf(DiscordAuthException.class)
-				.hasMessageContaining("Cleanup failed: please manually delete channel c1 via Discord.");
+				.hasMessageContaining("Cleanup failed: please manually delete channel c1 via Discord.")
+				.hasMessageNotContaining("Channel was deleted");
 
 		// and — WARN log captured with channel ID, no webhook secret echo
 		assertThat(output.getOut()).contains("Audit-fail cleanup DELETE failed for channel c1:");

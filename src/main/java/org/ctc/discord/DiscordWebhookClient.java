@@ -28,6 +28,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriBuilder;
 
@@ -64,12 +65,8 @@ public class DiscordWebhookClient {
     public org.ctc.discord.dto.WebhookMessageEvidence getMessageEvidence(String webhookUrl, String messageId) throws DiscordApiException {
         if (messageId == null || !messageId.matches("[0-9]{1,20}")) throw new org.ctc.domain.exception.BusinessRuleException("A Discord message ID is required");
         hostValidator.requireAllowed(webhookUrl);
-        try {
-            return execute(() -> forWebhookUrl(webhookUrl).get().uri("/messages/{messageId}", messageId)
-                    .retrieve().body(org.ctc.discord.dto.WebhookMessageEvidence.class));
-        } catch (org.springframework.web.client.RestClientException malformedResponse) {
-            throw new DiscordTransientException("Discord message verification did not complete", null);
-        }
+        return execute(() -> forWebhookUrl(webhookUrl).get().uri("/messages/{messageId}", messageId)
+                .retrieve().body(org.ctc.discord.dto.WebhookMessageEvidence.class));
     }
 
     public byte[] downloadAttachment(String url, int expectedBytes) throws DiscordApiException {
@@ -281,6 +278,8 @@ public class DiscordWebhookClient {
 			throw DiscordApiExceptionMapper.from(e);
 		} catch (ResourceAccessException e) {
 			throw unwrapInterceptorException(e);
+		} catch (RestClientException e) {
+			throw DiscordApiExceptionMapper.fromUnreadableAnswer(e);
 		}
 	}
 
@@ -292,7 +291,8 @@ public class DiscordWebhookClient {
 		if (cause instanceof DiscordApiException dae) {
 			return dae;
 		}
-		return new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+		// The outer exception's text contains the webhook URL with its token.
+		return new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, cause);
 	}
 
 	@FunctionalInterface

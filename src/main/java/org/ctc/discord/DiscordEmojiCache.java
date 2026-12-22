@@ -2,11 +2,10 @@ package org.ctc.discord;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.util.HashMap;
+import java.time.Instant;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.discord.util.CachedEntry;
 import org.springframework.stereotype.Component;
 
 @Slf4j
@@ -16,24 +15,25 @@ public class DiscordEmojiCache {
 
 	private static final Duration TTL = Duration.ofMinutes(60);
 
-	private volatile Map<String, CachedEntry<String>> store = Map.of();
+	private volatile Map<String, String> tags = Map.of();
+	private volatile Instant expiresAt = Instant.MIN;
 	private final Clock clock;
 
+	/** The last loaded tag, also after the cache expired, or {@code :name:} for an unknown emoji. */
 	public String emojiFor(String shortName) {
-		CachedEntry<String> entry = store.get(shortName);
-		if (entry != null && entry.isValid(clock)) {
-			return entry.value();
-		}
-		return ":" + shortName + ":";
+		String tag = tags.get(shortName);
+		return tag != null ? tag : ":" + shortName + ":";
+	}
+
+	/** Whether the emoji were loaded within the last hour. */
+	public boolean isFresh() {
+		return clock.instant().isBefore(expiresAt);
 	}
 
 	public int refresh(Map<String, String> shortNameToTag) {
-		Map<String, CachedEntry<String>> next = new HashMap<>(shortNameToTag.size());
-		for (Map.Entry<String, String> e : shortNameToTag.entrySet()) {
-			next.put(e.getKey(), new CachedEntry<>(e.getValue(), clock.instant().plus(TTL)));
-		}
-		this.store = Map.copyOf(next);
-		log.debug("Discord emoji cache refreshed with {} entries", next.size());
-		return next.size();
+		tags = Map.copyOf(shortNameToTag);
+		expiresAt = clock.instant().plus(TTL);
+		log.debug("Discord emoji cache refreshed with {} entries", shortNameToTag.size());
+		return shortNameToTag.size();
 	}
 }

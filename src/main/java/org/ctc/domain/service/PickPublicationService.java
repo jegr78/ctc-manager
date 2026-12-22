@@ -71,7 +71,7 @@ public class PickPublicationService {
             try {
                 messageId = captured.bundle().delivery().send();
             } catch (IOException failure) {
-                boolean known = failure instanceof DiscordApiException api && api.category() != DiscordApiException.Category.TRANSIENT;
+                boolean known = failure instanceof DiscordApiException api && api.isConfirmedRejection();
                 recordFailure(captured.ids(), known, known ? "REMOTE_REJECTED" : "UNKNOWN_REMOTE_OUTCOME", null);
                 throw failure;
             } catch (RuntimeException failure) {

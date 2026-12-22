@@ -36,6 +36,7 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
     @Override
     public CompletionStage<Continuation> deferPrivate() {
         var result = new CompletableFuture<Continuation>();
+        boolean editsSource = reusePrivateMessage && privateSource() && callback instanceof IMessageEditCallback;
         Consumer<InteractionHook> accepted = hook -> {
             hook.setEphemeral(true);
             var first = new AtomicBoolean(true);
@@ -47,6 +48,13 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
                         hook.sendMessage(message).setEphemeral(true).setAllowedMentions(List.of()).queue(sent -> { }, failure -> { });
                     }
                 }
+                @Override public void notice(String message) {
+                    if (editsSource) {
+                        hook.sendMessage(message).setEphemeral(true).setAllowedMentions(List.of()).queue(sent -> { }, failure -> { });
+                    } else {
+                        replyPrivate(message);
+                    }
+                }
                 @Override public void replyPrivate(PickGatewayMessage message) {
                     sendInteractive(hook, message, reusePrivateMessage && first.getAndSet(false));
                 }
@@ -56,7 +64,7 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
             });
         };
         Consumer<Throwable> rejected = failure -> result.completeExceptionally(new IllegalStateException("Private acknowledgement failed"));
-        if (reusePrivateMessage && privateSource() && callback instanceof IMessageEditCallback editable) {
+        if (editsSource && callback instanceof IMessageEditCallback editable) {
             editable.deferEdit().queue(accepted, rejected);
         } else {
             callback.deferReply(true).queue(accepted, rejected);

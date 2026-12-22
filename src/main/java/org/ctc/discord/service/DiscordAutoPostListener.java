@@ -90,8 +90,8 @@ public class DiscordAutoPostListener {
 		try {
 			discordPostService.autoEditMatchPreviewIfNeeded(match);
 		} catch (DiscordApiException e) {
-			log.warn("Auto-edit MATCH_PREVIEW failed for match {}: category={}",
-					event.matchId(), e.category().name());
+			log.warn("Auto-edit MATCH_PREVIEW failed for match {}: category={}, message={}",
+					event.matchId(), e.category().name(), e.getMessage());
 			recordRequestAttribute(AUTO_EDIT_ERROR_ATTRIBUTE, e.category().name().toLowerCase().replace('_', '-'));
 		} catch (RuntimeException e) {
 			log.warn("Auto-edit MATCH_PREVIEW failed for match {}: {}", event.matchId(), e.toString());

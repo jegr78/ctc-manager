@@ -10,6 +10,7 @@ public final class DiscordTransientException extends DiscordApiException {
     public DiscordTransientException(String message, Throwable cause, boolean confirmedRejection) {
         super(message, cause); this.confirmedRejection = confirmedRejection;
     }
+    @Override
     public boolean isConfirmedRejection() { return confirmedRejection; }
 
 	@Override

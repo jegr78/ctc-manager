@@ -2,6 +2,7 @@ package org.ctc.discord.service;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.aMultipart;
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
@@ -216,6 +217,54 @@ class DiscordPostServiceForumThreadIT {
 		wm.verify(patchRequestedFor(urlPathEqualTo(webhookPath + "/messages/msg-forum-4"))
 				.withQueryParam("thread_id", equalTo(THREAD_ID))
 				.withRequestBodyPart(aMultipart("files[0]").build()));
+	}
+
+	@Test
+	void givenAnotherThreadIsLinked_whenPostRaceResultToForumThread_thenPostIntoTheNewThread() throws Exception {
+		// given
+		String webhookPath = "/webhooks/707/abc";
+		Race race = seedRaceWithResults("H", webhookPath);
+		for (String thread : new String[] {THREAD_ID, "999000111222333444"}) {
+			wm.stubFor(get(urlPathEqualTo("/api/v10/channels/" + thread))
+					.willReturn(okJson("{\"id\":\"" + thread + "\",\"name\":\"t\",\"type\":11,"
+							+ "\"thread_metadata\":{\"archived\":false}}")));
+		}
+		wm.stubFor(post(urlPathEqualTo(webhookPath))
+				.willReturn(okJson("{\"id\":\"msg-old-thread\",\"channel_id\":\"707\"}")));
+		service.postRaceResultToForumThread(race);
+		race.getMatchday().getSeason().setDiscordRaceResultsThreadId("999000111222333444");
+		wm.stubFor(patch(urlPathEqualTo(webhookPath + "/messages/msg-old-thread")).willReturn(aResponse().withStatus(404)
+				.withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).withQueryParam("thread_id", equalTo("999000111222333444"))
+				.willReturn(okJson("{\"id\":\"msg-new-thread\",\"channel_id\":\"707\"}")));
+
+		// when
+		DiscordPost reposted = service.postRaceResultToForumThread(race);
+
+		// then
+		assertThat(reposted.getMessageId()).isEqualTo("msg-new-thread");
+		assertThat(discordPostRepository.findAll()).extracting(DiscordPost::getMessageId).containsExactly("msg-new-thread");
+	}
+
+	@Test
+	void givenWebhookWasDeleted_whenPostRaceResultToForumThread_thenKeepTheStoredPost() throws Exception {
+		// given
+		String webhookPath = "/webhooks/708/abc";
+		Race race = seedRaceWithResults("I", webhookPath);
+		wm.stubFor(get(urlPathEqualTo("/api/v10/channels/" + THREAD_ID))
+				.willReturn(okJson("{\"id\":\"" + THREAD_ID + "\",\"name\":\"t\",\"type\":11,"
+						+ "\"thread_metadata\":{\"archived\":false}}")));
+		wm.stubFor(post(urlPathEqualTo(webhookPath))
+				.willReturn(okJson("{\"id\":\"msg-kept\",\"channel_id\":\"708\"}")));
+		service.postRaceResultToForumThread(race);
+		wm.stubFor(patch(urlPathEqualTo(webhookPath + "/messages/msg-kept")).willReturn(aResponse().withStatus(404)
+				.withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Webhook\",\"code\":10015}")));
+
+		// when / then
+		assertThatThrownBy(() -> service.postRaceResultToForumThread(race))
+				.isInstanceOf(org.ctc.discord.exception.DiscordNotFoundException.class);
+		wm.verify(1, postRequestedFor(urlPathEqualTo(webhookPath)));
+		assertThat(discordPostRepository.findAll()).extracting(DiscordPost::getMessageId).containsExactly("msg-kept");
 	}
 
 	@Test

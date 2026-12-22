@@ -23,7 +23,7 @@
                     <div class="form-group">
                         <label for="discordTeaser">Discord teaser</label>
                         <textarea id="discordTeaser" th:field="*{discordTeaser}" rows="6" maxlength="2000" th:attr="aria-invalid=${#fields.hasErrors('discordTeaser')},aria-describedby=${#fields.hasErrors('discordTeaser') ? 'discordTeaser-error' : 'discordTeaser-hint'}"></textarea>
-                        <p id="discordTeaser-hint" class="text-dim form-hint--sm">Optional preview text. Markdown is supported, up to 2,000 characters.</p>
+                        <p id="discordTeaser-hint" class="text-dim form-hint--sm">Optional preview text. Markdown is supported. The whole preview with season, teams, date and stream link may have 2,000 characters.</p>
                         <p id="discordTeaser-error" class="field-error" th:if="${#fields.hasErrors('discordTeaser')}" th:errors="*{discordTeaser}"></p>
                     </div>
                     <div class="form-group">

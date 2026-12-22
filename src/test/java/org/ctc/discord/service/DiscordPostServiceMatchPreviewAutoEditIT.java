@@ -44,6 +44,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -93,6 +94,9 @@ class DiscordPostServiceMatchPreviewAutoEditIT {
 
 	@Autowired
 	DiscordGlobalConfigService globalConfigService;
+
+	@MockitoSpyBean
+	org.ctc.discord.DiscordEmojiCache emojiCache;
 
 	@MockitoBean
 	SettingsGraphicService settingsGraphicService;
@@ -249,6 +253,55 @@ class DiscordPostServiceMatchPreviewAutoEditIT {
 		service.autoEditMatchPreviewIfNeeded(match);
 
 		wm.verify(exactly(1), patchRequestedFor(urlPathEqualTo(webhookPath + "/messages/msg-ae1")));
+	}
+
+	private void expiredEmojiCacheAndGuildWithEmoji() {
+		org.mockito.Mockito.doReturn(false).when(emojiCache).isFresh();
+		DiscordGlobalConfig cfg = globalConfigService.getOrInitialize();
+		cfg.setGuildId("100000000000000557");
+		cfg.setVsEmojiName("TESTVS");
+		globalConfigRepository.save(cfg);
+		wm.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlPathEqualTo("/api/v10/guilds/100000000000000557/emojis"))
+				.willReturn(okJson("[{\"id\":\"42\",\"name\":\"TESTVS\",\"animated\":false}]")));
+	}
+
+	@Test
+	void givenExpiredEmojiCache_whenAutoEdit_thenKeepTheEmojiOfThePostedPreview() throws Exception {
+		// given
+		String webhookPath = "/webhooks/940/tok-ae-emoji";
+		setAnnouncementWebhook(wm.baseUrl() + webhookPath);
+		expiredEmojiCacheAndGuildWithEmoji();
+		Match match = seedMatchWithRace("Emo", "Changed teaser", null);
+		seedExistingPreviewPost(match, "940", "msg-ae-emoji");
+		wm.stubFor(patch(urlPathEqualTo(webhookPath + "/messages/msg-ae-emoji"))
+				.willReturn(okJson("{\"id\":\"msg-ae-emoji\",\"channel_id\":\"940\"}")));
+
+		// when
+		service.autoEditMatchPreviewIfNeeded(match);
+
+		// then
+		wm.verify(1, patchRequestedFor(urlPathEqualTo(webhookPath + "/messages/msg-ae-emoji"))
+				.withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("<:TESTVS:42>")));
+	}
+
+	@Test
+	void givenPreviewDeletedInDiscord_whenAutoEdit_thenForgetItWithoutPostingAgain() throws Exception {
+		// given
+		String webhookPath = "/webhooks/940/tok-gone";
+		setAnnouncementWebhook(wm.baseUrl() + webhookPath);
+		Match match = seedMatchWithRace("Gone", "Updated teaser", null);
+		DiscordPost stored = seedExistingPreviewPost(match, "940", "msg-gone");
+		wm.stubFor(patch(urlPathEqualTo(webhookPath + "/messages/msg-gone"))
+				.willReturn(com.github.tomakehurst.wiremock.client.WireMock.aResponse().withStatus(404)
+						.withHeader("Content-Type", "application/json")
+						.withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
+
+		// when
+		service.autoEditMatchPreviewIfNeeded(match);
+
+		// then
+		assertThat(discordPostRepository.findById(stored.getId())).isEmpty();
+		wm.verify(0, com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor(urlPathEqualTo(webhookPath)));
 	}
 
 	@Test

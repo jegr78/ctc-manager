@@ -13,6 +13,7 @@ import org.ctc.discord.DiscordTimestamps;
 import org.ctc.discord.picks.LineupSessionStore.Action;
 import org.ctc.discord.picks.LineupSessionStore.Session;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.lineups.LineupReceipt;
 import org.ctc.domain.lineups.LineupTarget;
 import org.ctc.domain.lineups.LineupView;
@@ -40,13 +41,15 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
             try {
                 boolean opened = sessions.withAction(event, (session, action) -> {
                     if (!action.name().equals("open-new")) return false;
-                    session.clearActions();
-                    reply.openModal(new PickGatewayModal(session.action("new", MODAL), "New driver", List.of(
+                    reply.openModal(new PickGatewayModal(session.modalAction("new"), "New driver", List.of(
                             new PickGatewayModal.Text("psn", "PSN ID", false, "", 3, 16, true),
                             new PickGatewayModal.Text("name", "Display name (optional)", false, "", 0, LineupPayload.MAX_NAME, false))));
                     return true;
                 });
                 if (opened) return;
+            } catch (RetryLaterException busy) {
+                reply.replyPrivate(busy.getMessage());
+                return;
             } catch (BusinessRuleException expired) {
                 reply.replyPrivate("This dialog expired or was reset. Use /lineup to start again.");
                 return;
@@ -64,6 +67,8 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 }
             } catch (org.ctc.domain.picks.TeamRoleRequiredException missingRole) {
                 continuation.replyPrivate(missingRole.getMessage() + ".");
+            } catch (RetryLaterException later) {
+                continuation.notice(later.getMessage());
             } catch (BusinessRuleException denied) {
                 continuation.replyPrivate("Lineups changed or are unavailable. Use /lineup to reload the current submission.");
             }
@@ -181,9 +186,18 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         receipt.warnings().forEach(warning -> text.append("\nNote: ").append(escape(warning)));
         text.append("\nUse /lineup to retrieve the current submission.");
         var buttons = new ArrayList<PickGatewayMessage.Button>();
-        if (targets.nextLeg(channel, session.raceId, session.teamId).isPresent()) buttons.add(button(session, "next-leg", "Use this lineup for the next leg"));
+        if (hasNextLeg(session, channel)) buttons.add(button(session, "next-leg", "Use this lineup for the next leg"));
         buttons.add(button(session, "targets", "Choose another leg"));
         send(reply, text.toString(), buttons, null);
+    }
+
+    /** The lineup is already saved here, so a failed lookup only costs the button. */
+    private boolean hasNextLeg(Session session, ChannelPickActor channel) {
+        try {
+            return targets.nextLeg(channel, session.raceId, session.teamId).isPresent();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private void showStatus(Session session, LineupView view, PickGatewayResponse.Continuation reply) {

@@ -184,7 +184,8 @@ public class MatchService {
 
 		boolean scheduleFieldsChanged = !Objects.equals(beforeLobbyHost, form.getLobbyHost())
 				|| !Objects.equals(beforeRaceDirector, form.getRaceDirector())
-				|| !Objects.equals(beforeStreamer, form.getStreamer());
+				|| !Objects.equals(beforeStreamer, form.getStreamer())
+				|| !Objects.equals(beforeStreamLink, form.getStreamLink());
 		if (scheduleFieldsChanged) {
 			eventPublisher.publishEvent(new MatchScheduleFieldsChangedEvent(saved.getId()));
 		}

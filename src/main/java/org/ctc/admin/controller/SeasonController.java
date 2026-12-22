@@ -18,7 +18,6 @@ import org.ctc.admin.dto.SeasonPoolEntryForm;
 import org.ctc.admin.dto.SeasonPoolModeForm;
 import org.ctc.admin.service.DiscordSeasonViewService;
 import org.ctc.discord.exception.DiscordApiException;
-import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.PhaseType;
@@ -146,17 +145,9 @@ public class SeasonController {
 	}
 
 	private void applyStandingsErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-		String message = switch (e.category()) {
-			case TRANSIENT -> DiscordApiExceptionMapper.TRANSIENT_MESSAGE;
-			case DISABLED -> DiscordApiExceptionMapper.DISABLED_MESSAGE;
-			case AUTH -> DiscordApiExceptionMapper.AUTH_MESSAGE;
-			case MISSING_PERMISSIONS -> DiscordApiExceptionMapper.MISSING_PERMISSIONS_MESSAGE;
-			case NOT_FOUND -> DiscordApiExceptionMapper.NOT_FOUND_MESSAGE;
-			case CATEGORY_FULL -> DiscordApiExceptionMapper.CATEGORY_FULL_MESSAGE;
-		};
 		String category = e.category().name().toLowerCase().replace('_', '-');
 		log.warn("{} failed: category={}, exception={}", action, category, e.getClass().getSimpleName());
-		ra.addFlashAttribute("errorMessage", message);
+		ra.addFlashAttribute("errorMessage", e.getMessage());
 		ra.addFlashAttribute("errorCategory", category);
 	}
 

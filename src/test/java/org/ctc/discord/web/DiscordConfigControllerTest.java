@@ -98,6 +98,7 @@ class DiscordConfigControllerTest {
 
 		controller.testConnection(ra);
 
+		assertThat(flash(ra, "errorMessage")).as("the reason reaches the admin").isEqualTo("t");
 		assertThat(flash(ra, "errorCategory")).isEqualTo("transient");
 	}
 

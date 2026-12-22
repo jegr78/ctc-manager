@@ -7,9 +7,12 @@ import java.util.List;
 import java.util.Set;
 import org.ctc.discord.dto.PermissionOverwrite;
 import org.ctc.discord.exception.DiscordApiException;
+import org.ctc.domain.exception.RetryLaterException;
 
 public final class DiscordChannelMemberAccess {
     private DiscordChannelMemberAccess() { }
+
+    /** The member's current view of the channel, or null without access; {@link RetryLaterException} when Discord did not answer. */
     public static Snapshot current(DiscordRestClient discord, String guildId, String channelId, String userId) {
         if (!snowflake(guildId) || !snowflake(channelId) || !snowflake(userId)) return null;
         try {
@@ -52,7 +55,12 @@ public final class DiscordChannelMemberAccess {
                 }
             }
             return effective.testBit(10) ? new Snapshot(Set.copyOf(member.roles()), privateChannel) : null;
-        } catch (DiscordApiException | RuntimeException unavailable) {
+        } catch (DiscordApiException failure) {
+            if (failure.category() == DiscordApiException.Category.TRANSIENT) {
+                throw new RetryLaterException("Discord did not answer. Nothing was changed. Try the same step again shortly.");
+            }
+            return null;
+        } catch (RuntimeException unavailable) {
             return null;
         }
     }

@@ -175,6 +175,24 @@ class MatchControllerPostMatchPreviewIT {
 	}
 
 	@Test
+	void givenLostAnswer_whenPostMatchPreview_thenTellTheAdminToReconcileInsteadOfRetrying() throws Exception {
+		// given
+		String webhookPath = "/webhooks/957/tok-ctrl-lost";
+		configureAnnouncementWebhook(wm.baseUrl() + webhookPath);
+		Match match = seedCompleteMatch("CL", "Teaser", "https://twitch.tv/foo");
+		wm.stubFor(WireMock.post(WireMock.urlPathEqualTo(webhookPath)).willReturn(aResponse().withStatus(502)));
+
+		// when
+		mockMvc.perform(MockMvcRequestBuilders.post("/admin/matches/" + match.getId() + "/post-match-preview")
+						.with(csrf()))
+				// then
+				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", org.hamcrest.Matchers.anyOf(
+						org.hamcrest.Matchers.containsString("reconcile"),
+						org.hamcrest.Matchers.containsString("may have accepted"))));
+	}
+
+	@Test
 	void givenWireMock429_whenPostMatchPreview_thenTransientFlash() throws Exception {
 		String webhookPath = "/webhooks/951/tok-ctrl2";
 		String webhookUrl = wm.baseUrl() + webhookPath;

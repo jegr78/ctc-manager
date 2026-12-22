@@ -115,39 +115,30 @@ public class DiscordChannelService {
 
 		ChannelCreateRequest req = new ChannelCreateRequest(
 				name, CHANNEL_TYPE_TEXT, cfg.getCurrentMatchCategoryId(), List.copyOf(overwrites));
-		Channel channel = restClient.createChannel(guildId, req);
+		Channel channel;
+		try {
+			channel = restClient.createChannel(guildId, req);
+			if (channel == null || !hasText(channel.id())) {
+				throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, null);
+			}
+		} catch (DiscordTransientException failure) {
+			throw DiscordApiExceptionMapper.fromCreation(failure);
+		}
 		Webhook webhook;
 		try {
 			webhook = restClient.createWebhook(channel.id(), WEBHOOK_NAME, WEBHOOK_AVATAR);
-		} catch (DiscordApiException webhookEx) {
-			try {
-				restClient.deleteChannel(channel.id());
-			} catch (DiscordApiException cleanupEx) {
-				log.warn("Webhook-fail cleanup DELETE failed for channel {}: {}",
-						channel.id(), cleanupEx.toString());
-				throw new DiscordTransientException(
-						DiscordApiExceptionMapper.TRANSIENT_MESSAGE
-								+ " Cleanup failed: please manually delete channel "
-								+ channel.id() + " via Discord.",
-						webhookEx);
+			if (webhook == null || !hasText(webhook.url())) {
+				throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, null);
 			}
+		} catch (DiscordApiException | RuntimeException webhookEx) {
+			deleteUnusableChannel(channel.id(), "Webhook-fail", webhookEx);
 			throw webhookEx;
 		}
 
 		try {
 			assertPermissionAudit(channel.id(), teamRoleIds, botUserId);
-		} catch (DiscordAuthException auditEx) {
-			try {
-				restClient.deleteChannel(channel.id());
-			} catch (DiscordApiException cleanupEx) {
-				log.warn("Audit-fail cleanup DELETE failed for channel {}: {}",
-						channel.id(), cleanupEx.toString());
-				throw new DiscordAuthException(
-						DiscordApiExceptionMapper.AUDIT_FAIL_MESSAGE
-								+ " Cleanup failed: please manually delete channel "
-								+ channel.id() + " via Discord.",
-						auditEx);
-			}
+		} catch (DiscordApiException | RuntimeException auditEx) {
+			deleteUnusableChannel(channel.id(), "Audit-fail", auditEx);
 			throw auditEx;
 		}
 
@@ -159,6 +150,19 @@ public class DiscordChannelService {
 
 		eventPublisher.publishEvent(new ChannelCreatedEvent(match.getId()));
 		return true;
+	}
+
+	private void deleteUnusableChannel(String channelId, String step, Exception failure) throws DiscordApiException {
+		try {
+			restClient.deleteChannel(channelId);
+		} catch (DiscordApiException | RuntimeException cleanupEx) {
+			log.warn("{} cleanup DELETE failed for channel {}: {}", step, channelId, cleanupEx.toString());
+			String hint = " Cleanup failed: please manually delete channel " + channelId + " via Discord.";
+			if (DiscordApiExceptionMapper.AUDIT_FAIL_MESSAGE.equals(failure.getMessage())) {
+				throw new DiscordAuthException(DiscordApiExceptionMapper.AUDIT_MISMATCH_MESSAGE + hint, failure);
+			}
+			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE + hint, failure);
+		}
 	}
 
 	@Transactional
@@ -307,6 +311,9 @@ public class DiscordChannelService {
 			throws DiscordApiException {
 		int expectedSize = 2 + expectedTeamRoleIds.size();
 		Channel back = restClient.fetchChannel(channelId);
+		if (back == null) {
+			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, null);
+		}
 		List<PermissionOverwrite> overwrites = back.permissionOverwrites();
 		if (overwrites == null || overwrites.size() != expectedSize) {
 			throw new DiscordAuthException(DiscordApiExceptionMapper.AUDIT_FAIL_MESSAGE, null);

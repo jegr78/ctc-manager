@@ -111,6 +111,45 @@ class PickPrivateMessageReuseTest {
     }
 
     @Test
+    void givenDialogMessage_whenSendingANotice_thenLeaveItsControlsAndStillEditItAfterwards() {
+        // given
+        var event = event("button", true);
+        when(((IMessageEditCallback) event).deferEdit()).thenReturn(update);
+        when(hook.editOriginal(anyString())).thenReturn(edit);
+        var followup = mock(WebhookMessageCreateAction.class, RETURNS_SELF);
+        when(hook.sendMessage(anyString())).thenReturn(followup);
+        var pending = new JdaPickGatewayResponse(event, true).deferPrivate().toCompletableFuture();
+        var accepted = ArgumentCaptor.forClass(Consumer.class);
+        verify(update).queue(accepted.capture(), any());
+        accepted.getValue().accept(hook);
+        // when
+        pending.join().notice("The bot is busy.");
+        // then
+        verify(hook, never()).editOriginal(anyString());
+        verify(hook).sendMessage("The bot is busy.");
+        verify(followup).setEphemeral(true);
+        pending.join().replyPrivate(new PickGatewayMessage("Next step", List.of(), null));
+        verify(hook).editOriginal("Next step");
+    }
+
+    @Test
+    void givenSlashCommand_whenSendingANotice_thenFillThePendingReply() {
+        // given
+        var event = mock(SlashCommandInteractionEvent.class);
+        when(event.deferReply(true)).thenReturn(reply);
+        when(hook.editOriginal(anyString())).thenReturn(edit);
+        var pending = new JdaPickGatewayResponse(event, true).deferPrivate().toCompletableFuture();
+        var accepted = ArgumentCaptor.forClass(Consumer.class);
+        verify(reply).queue(accepted.capture(), any());
+        accepted.getValue().accept(hook);
+        // when
+        pending.join().notice("Finish another dialog first.");
+        // then
+        verify(hook).editOriginal("Finish another dialog first.");
+        verify(hook, never()).sendMessage(anyString());
+    }
+
+    @Test
     void givenLongOutput_whenRenderingAllChunks_thenRetainCompleteTextAndOnlyPutControlsOnFinalChunk() {
         var event = mock(SlashCommandInteractionEvent.class);
         when(event.deferReply(true)).thenReturn(reply);

@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.lineups.LineupChoice;
 import org.ctc.domain.lineups.LineupReceipt;
 import org.ctc.domain.lineups.LineupTarget;
@@ -46,6 +47,7 @@ class LineupInteractionHandlerTest {
     final LineupTarget target = new LineupTarget(race, team, "MD1 | ORG1 vs OPP (home) | Leg 1/2 | 2035-01-10 20:00 Berlin", LineupStatus.MISSING, 0,
             true, "Open until the deadline", Instant.parse("2035-01-10T18:00:00Z"), Instant.parse("2035-01-10T19:00:00Z"));
     PickInteractionHandlerTest.Response response;
+    String eventChannel = "200";
 
     @BeforeEach
     void setUp() {
@@ -155,6 +157,21 @@ class LineupInteractionHandlerTest {
     }
 
     @Test
+    void givenDiscordDoesNotAnswerAfterSaving_whenConfirming_thenReportTheSavedRevisionWithoutTheNextLegButton() {
+        // given
+        when(targets.nextLeg(channel, race, team)).thenThrow(new RetryLaterException("Discord did not answer. Nothing was changed."));
+        command(); chooseTarget(); click("Enter lineup");
+        selectDrivers(roster.subList(0, 6));
+        click("Review lineup");
+        // when
+        click("Confirm lineup");
+        // then
+        assertThat(response.notices).as("nothing may deny the saved lineup").isEmpty();
+        assertThat(response.last().content()).contains("Saved revision 1");
+        assertThat(response.last().buttons()).extracting(PickGatewayMessage.Button::label).containsExactly("Choose another leg");
+    }
+
+    @Test
     void givenRestoredGeneration_whenUsingOldDialog_thenExpire() {
         // given
         command();
@@ -165,6 +182,55 @@ class LineupInteractionHandlerTest {
         // then
         assertThat(response.allText()).as("a restore invalidates the dialog").contains("Use /lineup to reload");
         verify(targets, never()).load(any(), any(), any());
+    }
+
+    @Test
+    void givenClosedNewDriverForm_whenUsingTheSameMessageAgain_thenReopenItAndKeepTheDriverMenu() {
+        // given
+        command(); chooseTarget(); click("Enter lineup");
+        var message = response.last();
+        String newDriver = message.buttons().stream().filter(b -> b.label().equals("New driver")).findFirst().orElseThrow().id();
+        // when
+        for (int attempt = 0; attempt < 20; attempt++) {
+            dispatch(PickGatewayInteraction.Kind.BUTTON, newDriver, Map.of());
+            assertThat(response.modal).as("opening %d after a closed form", attempt + 1).isNotNull();
+        }
+        dispatch(PickGatewayInteraction.Kind.SELECT, message.selection().id(),
+                Map.of("selection", List.of(roster.getFirst().driverId().toString())));
+        // then
+        assertThat(response.last().content()).as("the driver menu of the same message still works").contains("Selected 1/6");
+    }
+
+    @Test
+    void givenDiscordDoesNotAnswer_whenReviewing_thenKeepTheMessageAndAcceptTheSameButtonLater() {
+        // given
+        command(); chooseTarget(); click("Enter lineup"); selectDrivers(roster.subList(0, 6));
+        String review = response.last().buttons().stream().filter(b -> b.label().equals("Review lineup")).findFirst().orElseThrow().id();
+        when(access.authorizeChannel("100", "200", "300")).thenThrow(new RetryLaterException("Discord did not answer")).thenReturn(channel);
+        // when
+        dispatch(PickGatewayInteraction.Kind.BUTTON, review, Map.of());
+        // then
+        assertThat(response.notices).containsExactly("Discord did not answer");
+        assertThat(response.text).as("a text reply would remove the controls").isEmpty();
+        dispatch(PickGatewayInteraction.Kind.BUTTON, review, Map.of());
+        assertThat(response.last().buttons()).extracting(PickGatewayMessage.Button::label).contains("Confirm lineup");
+    }
+
+    @Test
+    void givenThreeDialogs_whenOpeningAFourthChannel_thenReplaceOnlyTheOldest() {
+        // given
+        when(access.authorizeChannel(eq("100"), anyString(), eq("300"))).thenReturn(channel);
+        var menus = new ArrayList<String>();
+        // when
+        for (String opened : List.of("201", "202", "203", "204")) { eventChannel = opened; command(); menus.add(response.last().selection().id()); }
+        // then
+        var leg = Map.of("selection", List.of(race + ":" + team));
+        eventChannel = "201"; dispatch(PickGatewayInteraction.Kind.SELECT, menus.get(0), leg);
+        assertThat(response.messages).as("the oldest dialog gave way").isEmpty();
+        for (int kept = 1; kept < 4; kept++) {
+            eventChannel = "20" + (kept + 1); dispatch(PickGatewayInteraction.Kind.SELECT, menus.get(kept), leg);
+            assertThat(response.messages).as("dialog %d stays usable", kept + 1).hasSize(1);
+        }
     }
 
     void command() { dispatch(PickGatewayInteraction.Kind.COMMAND, "lineup", Map.of()); }
@@ -181,7 +247,7 @@ class LineupInteractionHandlerTest {
         var previous = response;
         response = new PickInteractionHandlerTest.Response();
         if (previous != null && kind == PickGatewayInteraction.Kind.MODAL) response.modal = previous.modal;
-        var event = new PickGatewayInteraction("1000", "100", "200", "300", kind, action, values, clock.instant(), response);
+        var event = new PickGatewayInteraction("1000", "100", eventChannel, "300", kind, action, values, clock.instant(), response);
         handler.onInteraction(event, new PickGatewayReply(response, clock, clock.instant(), epoch::get, Runnable::run));
     }
 }

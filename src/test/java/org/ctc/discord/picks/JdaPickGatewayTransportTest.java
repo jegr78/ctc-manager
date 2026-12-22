@@ -96,6 +96,20 @@ class JdaPickGatewayTransportTest {
     }
 
     @Test
+    void givenRejectedTokenOrMissingUplink_whenConnecting_thenOnlyTheTokenIsFinal() {
+        // given
+        when(builder.build()).thenThrow(new net.dv8tion.jda.api.exceptions.InvalidTokenException()).thenThrow(new IllegalStateException("no uplink"));
+        try (var factory = mockStatic(JDABuilder.class)) {
+            factory.when(() -> JDABuilder.createLight(anyString(), any(java.util.Collection.class))).thenReturn(builder);
+            // when / then
+            assertThatThrownBy(() -> transport.connect("test-token", "100", receiver))
+                    .isInstanceOf(PickGatewayTransport.NotRetryableException.class).hasMessage("Discord rejected the bot token");
+            assertThatThrownBy(() -> transport.connect("test-token", "100", receiver))
+                    .as("a missing uplink may pass").isNotInstanceOf(PickGatewayTransport.NotRetryableException.class);
+        }
+    }
+
+    @Test
     void givenRecoveryOutboundDisabled_whenConnecting_thenRejectBeforeCreatingSdk() throws Exception {
         // given
         doThrow(new org.ctc.integration.ExternalIntegrationDisabledException()).when(outbound).requireEnabled();

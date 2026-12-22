@@ -69,7 +69,7 @@ class MatchServicePreviewDiffPublishTest {
 	}
 
 	@Test
-	void givenStreamLinkChangeOnly_whenUpdateDiscordFields_thenPreviewEventPublishedOnce() {
+	void givenStreamLinkChangeOnly_whenUpdateDiscordFields_thenPreviewAndScheduleEventPublishedOnce() {
 		// given
 		MatchForm form = formCopy(existing);
 		form.setStreamLink("https://twitch.tv/new");
@@ -79,7 +79,7 @@ class MatchServicePreviewDiffPublishTest {
 
 		// then
 		verify(eventPublisher, times(1)).publishEvent(any(MatchPreviewFieldsChangedEvent.class));
-		verify(eventPublisher, never()).publishEvent(any(MatchScheduleFieldsChangedEvent.class));
+		verify(eventPublisher, times(1)).publishEvent(any(MatchScheduleFieldsChangedEvent.class));
 	}
 
 	@Test

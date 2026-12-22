@@ -47,6 +47,10 @@ public class SimulationGatewayResponse implements PickGatewayResponse {
                 replyPrivate(text(message));
             }
 
+            @Override public void notice(String message) {
+                follow(new Followup(interactionId, "private", false, text(message)));
+            }
+
             @Override public void replyPrivate(PickGatewayMessage message) {
                 follow(new Followup(interactionId, "private", reusesPrivateMessage && unused.getAndSet(false), message));
             }

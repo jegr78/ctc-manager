@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.picks.*;
 import org.ctc.domain.repository.*;
 
@@ -33,6 +34,8 @@ public class PickAccessService {
         java.util.Set<String> roles;
         try {
             roles = permissions.currentPrivateRoles(guildId, channelId, userId);
+        } catch (RetryLaterException unanswered) {
+            throw unanswered;
         } catch (RuntimeException failure) {
             throw unavailable();
         }

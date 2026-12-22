@@ -22,6 +22,7 @@ import org.ctc.admin.service.LobbySettingsGraphicService;
 import org.ctc.admin.service.LineupGraphicService;
 import org.ctc.discord.DiscordWebhookClient;
 import org.ctc.discord.dto.WebhookPayload;
+import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordAuthException;
 import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -207,6 +208,62 @@ class PickPublicationDiscordIT {
         assertThat(disclosure.forPublic(fixture.race().getId()).carName()).contains("Test private publication");
         assertThat(wm.getAllServeEvents().getFirst().getRequest().getBodyAsString()).contains(payload.weather(), "settings-race-1.png");
         tx.executeWithoutResult(status -> assertThat(snapshots.findByAttemptRaceIdOrderByAttemptContentVersionDescConfirmedAtDesc(fixture.race().getId())).hasSize(1));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {400, 413, 429})
+    void givenDiscordRejectsTheMessage_whenPosting_thenRecordAFailureAndAllowTheNextAttempt(int status) {
+        // given
+        approve();
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true"))
+                .willReturn(aResponse().withStatus(status).withHeader("Content-Type", "application/json").withHeader("Retry-After", "0")
+                        .withBody("{\"message\":\"Invalid Form Body\",\"code\":50035}")));
+        // when / then
+        assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(DiscordTransientException.class)
+                .hasMessage(status == 429 ? DiscordApiExceptionMapper.TRANSIENT_MESSAGE : DiscordApiExceptionMapper.REJECTED_MESSAGE);
+        tx.executeWithoutResult(ignored -> {
+            assertThat(attempts.findByActiveRaceId(fixture.race().getId())).as("nothing blocks the next attempt").isEmpty();
+            assertThat(attempts.findFirstByRaceIdOrderByContentVersionDescCapturedAtDesc(fixture.race().getId()).orElseThrow().getState())
+                    .isEqualTo(PickPublicationState.FAILED);
+        });
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true"))
+                .willReturn(okJson("{\"id\":\"" + MESSAGE + "\",\"channel_id\":\"" + CHANNEL + "\"}")));
+        assertThat(assertDoesNotThrow(() -> posts.postSettings(match())).getMessageId()).isEqualTo(MESSAGE);
+    }
+
+    @Test
+    void givenSettingsMessageDeletedInDiscord_whenPostingAgain_thenOneNewMessageReplacesIt() {
+        // given
+        approve(); assertDoesNotThrow(() -> posts.postSettings(match()));
+        wm.stubFor(patch(urlPathEqualTo(WEBHOOK + "/messages/" + MESSAGE)).willReturn(aResponse().withStatus(404)
+                .withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true"))
+                .willReturn(okJson("{\"id\":\"234567890123456790\",\"channel_id\":\"" + CHANNEL + "\"}")));
+        // when
+        var reposted = assertDoesNotThrow(() -> posts.postSettings(match()));
+        // then
+        assertThat(reposted.getMessageId()).isEqualTo("234567890123456790");
+        tx.executeWithoutResult(status -> {
+            assertThat(postRecords.findAll().stream().filter(row -> fixture.match().getId().equals(row.getMatchId())))
+                    .extracting(org.ctc.discord.model.DiscordPost::getMessageId).containsExactly("234567890123456790");
+            assertThat(attempts.findAll().stream().filter(attempt -> attempt.getSeasonId().equals(fixture.season().getId())))
+                    .extracting(PickPublicationAttempt::getState)
+                    .as("the edit of the deleted message is a recorded failure")
+                    .containsExactlyInAnyOrder(PickPublicationState.SUCCEEDED, PickPublicationState.FAILED, PickPublicationState.SUCCEEDED);
+        });
+    }
+
+    @Test
+    void givenDeletedWebhook_whenPostingAgain_thenKeepTheMappingAndSendNothingElse() {
+        // given
+        approve(); assertDoesNotThrow(() -> posts.postSettings(match()));
+        wm.stubFor(patch(urlPathEqualTo(WEBHOOK + "/messages/" + MESSAGE)).willReturn(aResponse().withStatus(404)
+                .withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Webhook\",\"code\":10015}")));
+        // when / then
+        assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(org.ctc.discord.exception.DiscordNotFoundException.class);
+        wm.verify(1, postRequestedFor(urlPathEqualTo(WEBHOOK)));
+        tx.executeWithoutResult(status -> assertThat(postRecords.findAll().stream().filter(row -> fixture.match().getId().equals(row.getMatchId())))
+                .extracting(org.ctc.discord.model.DiscordPost::getMessageId).containsExactly(MESSAGE));
     }
 
     @Test

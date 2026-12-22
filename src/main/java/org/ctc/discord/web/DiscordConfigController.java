@@ -16,7 +16,6 @@ import org.ctc.discord.DiscordWebhookClient;
 import org.ctc.discord.dto.DiscordConfigForm;
 import org.ctc.discord.dto.WebhookPayload;
 import org.ctc.discord.exception.DiscordApiException;
-import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.springframework.stereotype.Controller;
@@ -140,20 +139,12 @@ public class DiscordConfigController {
 	}
 
 	private void applyErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-		String message = switch (e.category()) {
-			case TRANSIENT -> DiscordApiExceptionMapper.TRANSIENT_MESSAGE;
-			case DISABLED -> DiscordApiExceptionMapper.DISABLED_MESSAGE;
-			case AUTH -> DiscordApiExceptionMapper.AUTH_MESSAGE;
-			case MISSING_PERMISSIONS -> DiscordApiExceptionMapper.MISSING_PERMISSIONS_MESSAGE;
-			case NOT_FOUND -> DiscordApiExceptionMapper.NOT_FOUND_MESSAGE;
-			case CATEGORY_FULL -> DiscordApiExceptionMapper.CATEGORY_FULL_MESSAGE;
-		};
 		String category = e.category().name().toLowerCase().replace('_', '-');
 		Throwable cause = e.getCause();
 		log.warn("{} failed: category={}, exception={}, cause={}",
 				action, category, e.getClass().getSimpleName(),
-				cause != null ? cause.toString() : "none");
-		ra.addFlashAttribute("errorMessage", message);
+				cause != null ? cause.getClass().getSimpleName() : "none");
+		ra.addFlashAttribute("errorMessage", e.getMessage());
 		ra.addFlashAttribute("errorCategory", category);
 	}
 

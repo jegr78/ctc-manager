@@ -113,7 +113,7 @@ class PickGatewayDispatcherTest {
         doAnswer(invocation -> {
             if ("The bot is busy. Try again shortly.".equals(invocation.getArgument(0))) busy.countDown();
             return null;
-        }).when(continuation).replyPrivate(anyString());
+        }).when(continuation).notice(anyString());
         doAnswer(invocation -> {
             ((PickGatewayReply) invocation.getArgument(1)).deferPrivate(result -> {
                 entered.countDown();

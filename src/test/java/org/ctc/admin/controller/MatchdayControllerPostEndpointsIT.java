@@ -147,6 +147,7 @@ class MatchdayControllerPostEndpointsIT {
 		mockMvc.perform(MockMvcRequestBuilders.post("/admin/matchdays/" + md.getId() + "/post-matchday-results")
 						.with(csrf()))
 				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", "boom"))
 				.andExpect(flash().attribute("errorCategory", "transient"));
 	}
 

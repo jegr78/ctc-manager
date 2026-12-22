@@ -67,6 +67,15 @@ class PickAccessServiceTest {
     }
 
     @Test
+    void givenDiscordDoesNotAnswer_whenAuthorizingChannel_thenKeepTheReason() {
+        // given
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenThrow(new org.ctc.domain.exception.RetryLaterException("Discord did not answer"));
+        // when / then
+        assertThatThrownBy(() -> service.authorizeChannel(GUILD, CHANNEL, USER))
+                .isInstanceOf(org.ctc.domain.exception.RetryLaterException.class).hasMessage("Discord did not answer");
+    }
+
+    @Test
     void givenChannelMemberWithoutTheTeamRole_whenAuthorizingChannel_thenDenyWithTheRoleRequirement() {
         // given
         when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenReturn(Set.of("400000000000000099"));

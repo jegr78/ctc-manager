@@ -171,6 +171,26 @@ class DiscordPostServiceProvisionalScoresIT {
 	}
 
 	@Test
+	void givenOnlyTheSecondRaceHasResults_whenPostProvisionalScores_thenCallItRace2() throws Exception {
+		// given
+		String webhookPath = "/webhooks/916/tok-ps6";
+		Match match = seedMatchWith3Races("PS6", wm.baseUrl() + webhookPath, 0);
+		Race second = match.getRaces().get(1);
+		RaceResult result = new RaceResult(second, helper.createDriver("PSN-PS-6b", "Driver PS-6b"), 1, 1, false);
+		raceResultRepository.save(result);
+		second.getResults().add(result);
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-ps6\",\"channel_id\":\"chan-ps-PS6\"}")));
+
+		// when
+		service.postProvisionalScores(match);
+
+		// then
+		wm.verify(postRequestedFor(urlPathEqualTo(webhookPath)).withRequestBodyPart(aMultipart("files[0]")
+				.withHeader("Content-Disposition", containing("provisional-race-2.png")).build()));
+		verify(provisionalScoresGraphicService).generateProvisional(second, 2);
+	}
+
+	@Test
 	void givenExistingPostRow_whenPostProvisionalScores_thenMultipartPatchAndStampsAttachmentsReplacedAt()
 			throws Exception {
 		String webhookPath = "/webhooks/912/tok-ps2";

@@ -26,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Slf4j
@@ -259,7 +260,7 @@ public class DiscordRestClient {
 		}
 		Map<String, String> out = new HashMap<>(emojis.size());
 		for (Emoji e : emojis) {
-			out.put(e.name(), "<:" + e.name() + ":" + e.id() + ">");
+			out.put(e.name(), (Boolean.TRUE.equals(e.animated()) ? "<a:" : "<:") + e.name() + ":" + e.id() + ">");
 		}
 		return out;
 	}
@@ -349,6 +350,8 @@ public class DiscordRestClient {
 			throw DiscordApiExceptionMapper.from(e);
 		} catch (ResourceAccessException e) {
 			throw unwrapInterceptorException(e);
+		} catch (RestClientException e) {
+			throw DiscordApiExceptionMapper.fromUnreadableAnswer(e);
 		}
 	}
 
@@ -373,7 +376,7 @@ public class DiscordRestClient {
 	}
 
 	@JsonIgnoreProperties(ignoreUnknown = true)
-	private record Emoji(String id, String name) {
+	private record Emoji(String id, String name, Boolean animated) {
 	}
 
 	@JsonIgnoreProperties(ignoreUnknown = true)

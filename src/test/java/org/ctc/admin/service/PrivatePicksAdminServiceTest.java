@@ -73,6 +73,15 @@ class PrivatePicksAdminServiceTest {
     }
 
     @Test
+    void givenDiscordDoesNotAnswer_whenSaving_thenKeepTheReasonAndPersistNothing() {
+        // given
+        when(permissions.hasCurrentPrivateAccess("100", "200", "900")).thenThrow(new org.ctc.domain.exception.RetryLaterException("Discord did not answer"));
+        // when / then
+        assertThatThrownBy(() -> service.save(form())).hasMessage("Discord did not answer");
+        verify(bindings, never()).saveAndFlush(any());
+    }
+
+    @Test
     void givenExistingTeamBinding_whenSavingNewChannel_thenReplaceOnlyThatExactBinding() {
         // given
         var existing = new TeamPickChannelBinding(season, team, "100", "199"); existing.setId(UUID.randomUUID());

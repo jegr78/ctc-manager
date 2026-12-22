@@ -3,6 +3,7 @@ package org.ctc.discord.picks;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.picks.*;
 import org.ctc.domain.service.*;
@@ -18,6 +19,65 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class PickInteractionHandlerTest {
+    @Test
+    void givenClosedModal_whenUsingTheSameMessageAgain_thenReopenItRepeatedlyAndKeepTheOtherControls() {
+        // given
+        command(); choose(); click("Enter picks");
+        var message = response.last();
+        String search = button("Search track catalog");
+        // when
+        for (int attempt = 0; attempt < 20; attempt++) {
+            dispatch(PickGatewayInteraction.Kind.BUTTON, search, Map.of());
+            assertThat(response.modal).as("opening %d after a closed modal", attempt + 1).isNotNull();
+        }
+        dispatch(PickGatewayInteraction.Kind.SELECT, message.selection().id(), fields("selection", track.toString()));
+        // then
+        assertThat(response.last().content()).as("the track menu of the same message still works").contains("Choose car");
+    }
+
+    @Test
+    void givenDiscordDoesNotAnswer_whenConfirming_thenKeepTheMessageAndAcceptTheSameButtonLater() {
+        // given
+        complete("equal");
+        String confirm = button("Confirm submission");
+        when(access.authorizeChannel(anyString(), anyString(), anyString()))
+                .thenThrow(new RetryLaterException("Discord did not answer")).thenReturn(channel);
+        // when
+        dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
+        // then
+        assertThat(response.notices).containsExactly("Discord did not answer");
+        assertThat(response.text).as("a text reply would remove the controls").isEmpty();
+        verifyNoInteractions(submissions);
+        dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
+        assertThat(response.last().content()).contains("Saved revision 1");
+    }
+
+    @Test
+    void givenThreeConfirmedDialogs_whenOpeningAFourthChannel_thenOfferItsRaces() {
+        // given
+        for (String finished : List.of("201", "202", "203")) {
+            eventChannel = finished;
+            complete("equal"); click("Confirm submission");
+        }
+        eventChannel = "204";
+        // when
+        command();
+        // then
+        assertThat(response.notices).isEmpty();
+        assertThat(response.last().selection().options()).as("confirmed dialogs do not count").hasSize(1);
+    }
+
+    @Test
+    void givenThreeUnfinishedDialogs_whenOpeningAFourthChannel_thenSayWhichStepHelps() {
+        // given
+        for (String open : List.of("201", "202", "203")) { eventChannel = open; command(); }
+        eventChannel = "204";
+        // when
+        command();
+        // then
+        assertThat(response.notices).containsExactly("Finish one of your open dialogs in another channel first.");
+    }
+
     @Test
     void givenEightSlotDraft_whenReducingCountThenReusingAnOldMenu_thenKeepSixPositionsAndRejectTheRetiredNonce() {
         // given
@@ -668,9 +728,10 @@ class PickInteractionHandlerTest {
         return values;
     }
     static final class Response implements PickGatewayResponse, PickGatewayResponse.Continuation {
-        final List<String> text = new ArrayList<>(); final List<PickGatewayMessage> messages = new ArrayList<>(); PickGatewayModal modal;
+        final List<String> text = new ArrayList<>(), notices = new ArrayList<>(); final List<PickGatewayMessage> messages = new ArrayList<>(); PickGatewayModal modal;
         @Override public java.util.concurrent.CompletionStage<Continuation> deferPrivate() { return CompletableFuture.completedFuture(this); }
         @Override public void replyPrivate(String message) { text.add(message); }
+        @Override public void notice(String message) { notices.add(message); }
         @Override public void replyPrivate(PickGatewayMessage message) { messages.add(message); }
         @Override public void openModal(PickGatewayModal value) { modal = value; }
         PickGatewayMessage last() { return messages.getLast(); }

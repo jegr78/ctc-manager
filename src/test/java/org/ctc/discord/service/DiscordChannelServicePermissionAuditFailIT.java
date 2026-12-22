@@ -15,6 +15,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.ctc.TestHelper;
 import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordAuthException;
+import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.Match;
@@ -27,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -115,6 +118,76 @@ class DiscordChannelServicePermissionAuditFailIT {
 								+ "\"url\":\"https://discord.com/api/webhooks/w1/tok-abc\",\"channel_id\":\"c1\"}")));
 		wm.stubFor(delete(urlPathEqualTo("/api/v10/channels/c1"))
 				.willReturn(aResponse().withStatus(204)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"unavailable", "malformed"})
+	void givenAuditReadFails_whenCreateMatchChannel_thenTheChannelIsDeletedAndNothingIsLinked(String failure) {
+		// given
+		seedConfig();
+		Match match = seedMatch("R" + failure.charAt(0));
+		stubHappyPathCreate();
+		wm.stubFor(get(urlPathEqualTo("/api/v10/channels/c1")).willReturn(failure.equals("unavailable")
+				? aResponse().withStatus(500) : okJson("{\"permission_overwrites\":\"none\"}")));
+
+		// when / then
+		assertThatThrownBy(() -> service.createMatchChannel(match)).isInstanceOf(Exception.class);
+		wm.verify(1, deleteRequestedFor(urlPathEqualTo("/api/v10/channels/c1")));
+		assertThat(matchRepository.findById(match.getId()).orElseThrow().getDiscordChannelId()).isNull();
+	}
+
+	@Test
+	void givenAuditReadAndCleanupFail_whenCreateMatchChannel_thenNameTheChannelWithoutBlamingRoles() {
+		// given
+		seedConfig();
+		Match match = seedMatch("RC");
+		stubHappyPathCreate();
+		wm.stubFor(get(urlPathEqualTo("/api/v10/channels/c1")).willReturn(aResponse().withStatus(500)));
+		wm.stubFor(delete(urlPathEqualTo("/api/v10/channels/c1")).willReturn(aResponse().withStatus(500)));
+
+		// when / then
+		assertThatThrownBy(() -> service.createMatchChannel(match))
+				.hasMessageContaining("please manually delete channel c1").hasMessageNotContaining("role");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "{}", "{\"id\":", "<html>ok</html>"})
+	void givenCreatedChannelWithUnreadableAnswer_whenCreateMatchChannel_thenAskToCheckDiscordFirst(String body) {
+		// given
+		seedConfig();
+		Match match = seedMatch("RU");
+		wm.stubFor(post(urlPathEqualTo("/api/v10/guilds/g1/channels")).willReturn(aResponse().withStatus(201)
+				.withHeader("Content-Type", body.startsWith("<") ? "text/html" : "application/json").withBody(body)));
+
+		// when / then
+		assertThatThrownBy(() -> service.createMatchChannel(match))
+				.hasMessage(DiscordApiExceptionMapper.UNCONFIRMED_CREATION_MESSAGE);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "{}"})
+	void givenWebhookAnswerWithoutUrl_whenCreateMatchChannel_thenTheChannelIsDeleted(String body) {
+		// given
+		seedConfig();
+		Match match = seedMatch("RW");
+		stubHappyPathCreate();
+		wm.stubFor(post(urlPathEqualTo("/api/v10/channels/c1/webhooks")).willReturn(okJson(body)));
+
+		// when / then
+		assertThatThrownBy(() -> service.createMatchChannel(match)).isInstanceOf(DiscordTransientException.class);
+		wm.verify(1, deleteRequestedFor(urlPathEqualTo("/api/v10/channels/c1")));
+	}
+
+	@Test
+	void givenChannelCreationLosesItsAnswer_whenCreateMatchChannel_thenAskToCheckDiscordFirst() {
+		// given
+		seedConfig();
+		Match match = seedMatch("RL");
+		wm.stubFor(post(urlPathEqualTo("/api/v10/guilds/g1/channels")).willReturn(aResponse().withStatus(502)));
+
+		// when / then
+		assertThatThrownBy(() -> service.createMatchChannel(match))
+				.hasMessage(DiscordApiExceptionMapper.UNCONFIRMED_CREATION_MESSAGE);
 	}
 
 	@Test

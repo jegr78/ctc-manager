@@ -12,21 +12,26 @@ public final class DiscordApiExceptionMapper {
 
 	public static final String DISABLED_MESSAGE = ExternalIntegrationDisabledException.MESSAGE;
 	public static final String TRANSIENT_MESSAGE = "Discord connection problem — retry";
+	public static final String REJECTED_MESSAGE = "Discord rejected the request — check its content before you retry";
+	public static final String UNCONFIRMED_CREATION_MESSAGE =
+			"Discord may have accepted this. Check Discord for the new message or channel before you retry.";
 	public static final String AUTH_MESSAGE = "Discord authentication problem — check bot token";
 	public static final String MISSING_PERMISSIONS_MESSAGE =
 			"Discord bot is missing one or more permissions in the guild or target category."
 					+ " Check the bot role's permissions (not the token); in Community-mode guilds the"
 					+ " bot role must sit above auto-generated onboarding roles and explicitly hold every"
 					+ " permission referenced in channel PermissionOverwrites.";
+	public static final String AUDIT_MISMATCH_MESSAGE =
+			"Channel permission audit failed - an unexpected role had View permission.";
 	public static final String AUDIT_FAIL_MESSAGE =
-			"Channel permission audit failed - an unexpected role had View permission."
-					+ " Channel was deleted; verify Discord server-role setup and retry.";
+			AUDIT_MISMATCH_MESSAGE + " Channel was deleted; verify Discord server-role setup and retry.";
 	public static final String NOT_FOUND_MESSAGE = "Discord resource not found — verify guild/channel/webhook ID";
 	public static final String CATEGORY_FULL_MESSAGE =
 			"Discord archive category is full (50 channels). Create a new archive category.";
 
 	private static final int CATEGORY_FULL_CODE = 30013;
 	private static final int MISSING_PERMISSIONS_CODE = 50013;
+	private static final int UNKNOWN_MESSAGE_CODE = 10008;
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	private DiscordApiExceptionMapper() {
@@ -37,10 +42,13 @@ public final class DiscordApiExceptionMapper {
 		return switch (status) {
 			case 401 -> new DiscordAuthException(AUTH_MESSAGE, e);
 			case 403 -> from403(e);
-			case 404 -> new DiscordNotFoundException(NOT_FOUND_MESSAGE, e);
+			case 404 -> new DiscordNotFoundException(NOT_FOUND_MESSAGE, e,
+					Integer.valueOf(UNKNOWN_MESSAGE_CODE).equals(parseDiscordErrorCode(e.getResponseBodyAsString())));
             case 429 -> new DiscordTransientException(TRANSIENT_MESSAGE, e, true);
 			case 400 -> from400(e);
-			default -> new DiscordTransientException(TRANSIENT_MESSAGE, e);
+			default -> status >= 400 && status < 500 && status != 408
+					? new DiscordTransientException(REJECTED_MESSAGE, e, true)
+					: new DiscordTransientException(TRANSIENT_MESSAGE, e);
 		};
 	}
 
@@ -49,6 +57,17 @@ public final class DiscordApiExceptionMapper {
 			return dae;
 		}
 		return new DiscordTransientException(TRANSIENT_MESSAGE, e);
+	}
+
+	/** For an answer without a readable body: the request may have been carried out. The cause keeps no body text, which can hold tokens. */
+	public static DiscordTransientException fromUnreadableAnswer(RuntimeException e) {
+		return new DiscordTransientException(TRANSIENT_MESSAGE,
+				new IOException("Unreadable Discord answer: " + e.getClass().getSimpleName()));
+	}
+
+	/** Tells the admin to look before repeating a creation whose outcome is unknown; a confirmed rejection stays as it is. */
+	public static DiscordTransientException fromCreation(DiscordTransientException e) {
+		return e.isConfirmedRejection() ? e : new DiscordTransientException(UNCONFIRMED_CREATION_MESSAGE, e);
 	}
 
 	private static DiscordApiException from403(RestClientResponseException e) {
@@ -64,7 +83,7 @@ public final class DiscordApiExceptionMapper {
 		if (code != null && code == CATEGORY_FULL_CODE) {
 			return new DiscordCategoryFullException(CATEGORY_FULL_MESSAGE, e);
 		}
-		return new DiscordTransientException(TRANSIENT_MESSAGE, e);
+		return new DiscordTransientException(REJECTED_MESSAGE, e, true);
 	}
 
 	private static Integer parseDiscordErrorCode(String body) {

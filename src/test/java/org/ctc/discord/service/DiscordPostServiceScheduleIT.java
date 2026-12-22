@@ -115,6 +115,43 @@ class DiscordPostServiceScheduleIT {
 		wm.verify(postRequestedFor(urlPathEqualTo(webhookPath)));
 	}
 
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"", "{}", "{\"id\":", "<html>ok</html>"})
+	void givenAcceptedPostWithUnreadableAnswer_whenPostSchedule_thenAskToCheckDiscordFirst(String body) {
+		// given
+		String webhookPath = "/webhooks/920/tok-sc-unreadable";
+		Match match = seedMatchWithRace("SU", wm.baseUrl() + webhookPath,
+				Instant.parse("2026-06-01T20:30:00Z"), "Alice", "Bob", "Charlie");
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(com.github.tomakehurst.wiremock.client.WireMock.aResponse()
+				.withHeader("Content-Type", body.startsWith("<") ? "text/html" : "application/json").withBody(body)));
+
+		// when / then
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.postSchedule(match))
+				.hasMessage(org.ctc.discord.exception.DiscordApiExceptionMapper.UNCONFIRMED_CREATION_MESSAGE);
+	}
+
+	@Test
+	void givenScheduleDeletedInDiscord_whenAutoEdit_thenForgetItAndLetTheButtonPostAgain() throws Exception {
+		// given
+		String webhookPath = "/webhooks/919/tok-sc-gone";
+		Match match = seedMatchWithRace("SG", wm.baseUrl() + webhookPath,
+				Instant.parse("2026-06-01T20:30:00Z"), "Alice", "Bob", "Charlie");
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-gone\",\"channel_id\":\"chan-sc-SG\"}")));
+		service.postSchedule(match);
+		wm.stubFor(com.github.tomakehurst.wiremock.client.WireMock.patch(urlPathEqualTo(webhookPath + "/messages/msg-gone"))
+				.willReturn(com.github.tomakehurst.wiremock.client.WireMock.aResponse().withStatus(404)
+						.withHeader("Content-Type", "application/json")
+						.withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
+
+		// when
+		service.autoEditScheduleIfNeeded(match);
+
+		// then
+		wm.verify(1, postRequestedFor(urlPathEqualTo(webhookPath)));
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-again\",\"channel_id\":\"chan-sc-SG\"}")));
+		assertThat(service.postSchedule(match).getMessageId()).isEqualTo("msg-again");
+	}
+
 	@Test
 	void givenNullLobbyHost_whenPostSchedule_thenRendersTbdPlaceholder() throws Exception {
 		String webhookPath = "/webhooks/911/tok-sc2";
