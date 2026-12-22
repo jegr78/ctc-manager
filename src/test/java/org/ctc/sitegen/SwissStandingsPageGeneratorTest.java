@@ -47,7 +47,7 @@ class SwissStandingsPageGeneratorTest {
         var team = new Team("Test Swiss team", "TSW");
         team.setId(UUID.randomUUID());
         var expected = List.of(new StandingsService.TeamStanding(team));
-        when(standings.calculateStandingsWithBuchholz(phase.getId(), null)).thenReturn(expected);
+        when(standings.officialStandings(phase.getId(), null)).thenReturn(expected);
         var context = new GenerationContext(output, season, "", "", false, null,
                 new SiteSlugs(Map.of(team.getId(), "test-swiss-team"), Map.of(), List.of()));
         // when

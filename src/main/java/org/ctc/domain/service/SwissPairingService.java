@@ -202,16 +202,11 @@ public class SwissPairingService {
 
 	private List<Race> generateSubsequentRoundPairings(Matchday matchday, List<Team> teams,
 	                                                    UUID phaseId, UUID groupId, Season season) {
-		var standings = standingsService.calculateStandings(phaseId, groupId);
-		Map<UUID, Integer> pointsMap = standings.stream()
-				.collect(Collectors.toMap(s -> s.getTeam().getId(), StandingsService.TeamStanding::getPoints));
-
-		// Sort teams by points (descending), then by original order for ties
-		teams.sort((a, b) -> {
-			int pa = pointsMap.getOrDefault(a.getId(), 0);
-			int pb = pointsMap.getOrDefault(b.getId(), 0);
-			return Integer.compare(pb, pa);
-		});
+		var ranking = standingsService.officialStandings(phaseId, groupId).stream()
+				.map(standing -> standing.getTeam().getId()).toList();
+		// The standings leave out teams without a played match, so those rank last.
+		teams.sort(Comparator.comparingInt(team -> ranking.contains(team.getId())
+				? ranking.indexOf(team.getId()) : ranking.size()));
 
 		Map<UUID, UUID> successionMap = season.buildSuccessionMap();
 

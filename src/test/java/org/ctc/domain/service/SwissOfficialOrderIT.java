@@ -1,0 +1,151 @@
+package org.ctc.domain.service;
+
+import jakarta.persistence.EntityManager;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.admin.service.MatchdayOverviewGraphicService;
+import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseTeam;
+import org.ctc.domain.model.PlayoffSeed;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonFormat;
+import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.repository.PhaseTeamRepository;
+import org.ctc.domain.repository.PlayoffSeedRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.stats.StatsPeriod;
+import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Three teams on three points: Buchholz ranks Charlie, Alpha, Bravo, the point difference ranks Bravo first. */
+@CtcDevSpringBootContext
+@Tag("integration")
+@Transactional
+class SwissOfficialOrderIT {
+
+	@Autowired private StandingsService standingsService;
+	@Autowired private SeasonPhaseService seasonPhaseService;
+	@Autowired private PlayoffService playoffService;
+	@Autowired private PlayoffSeedingService playoffSeedingService;
+	@Autowired private SwissPairingService swissPairingService;
+	@Autowired private TeamStatsService teamStatsService;
+	@Autowired private MatchdayOverviewGraphicService graphicService;
+	@Autowired private TestHelper testHelper;
+	@Autowired private SeasonRepository seasonRepository;
+	@Autowired private MatchRepository matchRepository;
+	@Autowired private PhaseTeamRepository phaseTeamRepository;
+	@Autowired private PlayoffSeedRepository playoffSeedRepository;
+	@Autowired private EntityManager entityManager;
+
+	private final String id = UUID.randomUUID().toString().substring(0, 8);
+	private Season season;
+	private SeasonPhase regular;
+	private Matchday matchday;
+	private Team alpha;
+	private Team bravo;
+	private Team charlie;
+	private Team delta;
+
+	@BeforeEach
+	void playSwissRound() {
+		season = testHelper.createSeason("Test_SwissOrder_" + id);
+		alpha = testHelper.createTeam("Test Swiss Order Alpha " + id, "Test_SOA_" + id);
+		bravo = testHelper.createTeam("Test Swiss Order Bravo " + id, "Test_SOB_" + id);
+		charlie = testHelper.createTeam("Test Swiss Order Charlie " + id, "Test_SOC_" + id);
+		delta = testHelper.createTeam("Test Swiss Order Delta " + id, "Test_SOD_" + id);
+		List.of(alpha, bravo, charlie, delta).forEach(season::addTeam);
+		seasonRepository.save(season);
+		regular = seasonPhaseService.findRegularPhase(season.getId());
+		regular.setFormat(SeasonFormat.SWISS);
+		List.of(alpha, bravo, charlie, delta).forEach(team -> phaseTeamRepository.save(new PhaseTeam(regular, team)));
+		matchday = testHelper.createMatchdayInRegularPhase(season, "Test_SwissOrder MD " + id, 1);
+		play(alpha, charlie, 21, 20);
+		play(charlie, delta, 30, 10);
+		play(bravo, delta, 60, 10);
+		entityManager.flush();
+		entityManager.clear();
+	}
+
+	@Test
+	void givenBuchholzDecidesATie_whenAutoSeeding_thenTheSeedsFollowThePublishedOrder() {
+		// given
+		var playoff = playoffService.createPlayoff(season.getId(), "Test_SwissOrder PO " + id, 2);
+
+		// when
+		playoffSeedingService.autoSeedBracket(playoff.getId());
+
+		// then
+		entityManager.flush();
+		assertThat(playoffSeedRepository.findByPlayoffId(playoff.getId()).stream()
+				.sorted(Comparator.comparingInt(PlayoffSeed::getSeed))
+				.map(seed -> seed.getTeam().getShortName()))
+				.as("seeds in the order of the standings page")
+				.containsExactly(charlie.getShortName(), alpha.getShortName());
+	}
+
+	@Test
+	void givenBuchholzDecidesATie_whenTheNextRoundIsGenerated_thenItPairsInThePublishedOrder() {
+		// when
+		var next = swissPairingService.generateNextRound(regular.getId(), null);
+
+		// then
+		assertThat(matchRepository.findByMatchdayId(next.getId()))
+				.as("the leader meets the best team it has not played yet")
+				.extracting(match -> match.getHomeTeam().getShortName() + " vs " + match.getAwayTeam().getShortName())
+				.containsExactlyInAnyOrder(charlie.getShortName() + " vs " + bravo.getShortName(),
+						alpha.getShortName() + " vs " + delta.getShortName());
+	}
+
+	@Test
+	void givenBuchholzDecidesATie_whenBuildingAMatchdayGraphic_thenItsPositionsFollowThePublishedOrder() {
+		// given
+		var played = entityManager.find(Matchday.class, matchday.getId());
+
+		// when
+		var data = graphicService.prepareBaseContext(played);
+
+		// then
+		assertThat(data.matches()).as("position of each match's home and away team")
+				.extracting(row -> row.homeSeed() + "-" + row.awaySeed())
+				.containsExactlyInAnyOrder("2-1", "1-4", "3-4");
+	}
+
+	@Test
+	void givenBuchholzDecidesATie_whenReadingTeamStats_thenTheRankIsTheOneOfTheStandingsPage() {
+		// given
+		var stored = seasonRepository.findById(season.getId()).orElseThrow();
+		var period = StatsPeriod.of(stored, List.of(stored), false);
+
+		// when
+		var ranks = List.of(charlie, alpha, bravo, delta).stream()
+				.map(team -> teamStatsService.find(team.getId(), period).orElseThrow().rank()).toList();
+
+		// then
+		assertThat(ranks).as("season ranks of Charlie, Alpha, Bravo, Delta").containsExactly(1, 2, 3, 4);
+	}
+
+	@Test
+	void givenSwissLeague_whenReadingOfficialStandings_thenBuchholzBreaksTheTie() {
+		assertThat(standingsService.officialStandings(regular.getId(), null)).as("official order")
+				.extracting(standing -> standing.getTeam().getShortName())
+				.containsExactly(charlie.getShortName(), alpha.getShortName(), bravo.getShortName(), delta.getShortName());
+	}
+
+	private void play(Team home, Team away, int homeScore, int awayScore) {
+		var match = testHelper.createMatch(matchday, home, away);
+		match.setHomeScore(homeScore);
+		match.setAwayScore(awayScore);
+		matchRepository.save(match);
+		testHelper.createRace(matchday, match);
+	}
+}

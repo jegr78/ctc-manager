@@ -243,6 +243,19 @@ public class StandingsService {
 		return standings;
 	}
 
+	/** Swiss league tables and single Swiss groups rank by Buchholz; a combined groups table cannot compare opponents. */
+	public static boolean ranksByBuchholz(SeasonPhase phase, UUID groupId) {
+		return phase.getFormat() == SeasonFormat.SWISS && (phase.getLayout() != PhaseLayout.GROUPS || groupId != null);
+	}
+
+	/** The published order of a phase or group; use it wherever a team's position matters. */
+	@Transactional(readOnly = true)
+	public List<TeamStanding> officialStandings(UUID phaseId, UUID groupId) {
+		return ranksByBuchholz(seasonPhaseService.findById(phaseId), groupId)
+				? calculateStandingsWithBuchholz(phaseId, groupId)
+				: calculateStandings(phaseId, groupId);
+	}
+
 	@Transactional(readOnly = true)
 	public List<TeamStanding> calculateAlltimeStandings() {
 		return calculateAlltimeStandings(seasonRepository.findAll());

@@ -58,7 +58,7 @@ public class TeamProfilePageGenerator {
         // Phase-aware standings (REGULAR phase combined-view).
         var allPhases = seasonPhaseService.findAllPhases(season.getId());
         var regularPhase = seasonPhaseService.findRegularPhase(season.getId());
-        var standings = standingsService.calculateStandings(regularPhase.getId(), null);
+        var standings = standingsService.officialStandings(regularPhase.getId(), null);
 
         // Pre-fetch results, lineup entries and season drivers for the season to avoid N+1 queries
         var seasonResults = raceResultRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
@@ -71,7 +71,7 @@ public class TeamProfilePageGenerator {
         playedLineups.forEach(rl -> fieldedTeams.put(raceDriver(rl.getRace(), rl.getDriver()), rl.getTeam()));
         var allSeasonDrivers = seasonDriverRepository.findBySeasonId(season.getId());
 
-        // Pre-compute per-phase standings lists once per season (avoids N x M calculateStandings
+        // Pre-compute per-phase standings lists once per season (avoids N x M officialStandings
         // calls when there are many teams). The map is keyed by phase id; each value is the
         // standings list for that phase's combined view (groupId=null).
         boolean seasonHasMultiplePhases = allPhases.size() >= 2;
@@ -80,7 +80,7 @@ public class TeamProfilePageGenerator {
         if (seasonHasMultiplePhases) {
             for (SeasonPhase p : allPhases) {
                 phaseStandingsMap.put(p.getId(),
-                        standingsService.calculateStandings(p.getId(), null));
+                        standingsService.officialStandings(p.getId(), null));
             }
         }
 

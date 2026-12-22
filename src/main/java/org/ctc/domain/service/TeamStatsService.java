@@ -182,7 +182,7 @@ public class TeamStatsService {
     }
 
     private List<StandingsService.TeamStanding> regularStandings(UUID seasonId) {
-        return phases.findByType(seasonId, PhaseType.REGULAR).map(regular -> standings.calculateStandings(regular.getId(), null)).orElse(List.of());
+        return phases.findByType(seasonId, PhaseType.REGULAR).map(regular -> standings.officialStandings(regular.getId(), null)).orElse(List.of());
     }
 
     /** "Champion" for the winner of the highest round, otherwise the label of the last round the team played; null without a matchup. */

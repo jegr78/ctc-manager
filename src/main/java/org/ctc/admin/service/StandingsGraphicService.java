@@ -85,7 +85,7 @@ public class StandingsGraphicService extends AbstractGraphicService {
 	}
 
 	private List<StandingsRow> rows(Season season, SeasonPhase phase, @Nullable UUID groupId) {
-		List<TeamStanding> standings = standingsService.calculateStandings(phase.getId(), groupId);
+		List<TeamStanding> standings = standingsService.officialStandings(phase.getId(), groupId);
 		Map<UUID, SeasonTeam> seasonTeamsByTeamId = seasonTeamRepository.findBySeasonId(season.getId()).stream()
 				.collect(Collectors.toMap(st -> st.getTeam().getId(), st -> st, (a, b) -> a));
 

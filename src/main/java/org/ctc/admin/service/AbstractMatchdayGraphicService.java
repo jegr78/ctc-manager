@@ -46,7 +46,7 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 		var season = matchday.getSeason();
 		var phase = matchday.getPhase();
 		var group = matchday.getGroup();
-		var standings = standingsService.calculateStandings(
+		var standings = standingsService.officialStandings(
 				phase.getId(),
 				group != null ? group.getId() : null);
 

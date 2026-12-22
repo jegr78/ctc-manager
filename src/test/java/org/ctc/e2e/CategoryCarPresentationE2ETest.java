@@ -210,7 +210,7 @@ class CategoryCarPresentationE2ETest extends PlaywrightConfig {
     void givenLongCategoryContext_whenGeneratingRealSettingsPng_thenKeepBothNamesAndAllRowsInsideTheGraphic() throws Exception {
         // given
         var standings = mock(StandingsService.class);
-        when(standings.calculateStandings(any(), any())).thenReturn(List.of());
+        when(standings.officialStandings(any(), any())).thenReturn(List.of());
         var graphic = new InspectableSettings(engine, standings, mock(PlayoffSeedRepository.class), graphicRoot.toString());
         Path cards = graphicRoot.resolve("team-cards").resolve(fixture.season().getId().toString());
         Files.createDirectories(cards);

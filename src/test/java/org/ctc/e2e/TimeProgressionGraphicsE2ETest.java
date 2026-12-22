@@ -30,7 +30,7 @@ class TimeProgressionGraphicsE2ETest extends PlaywrightConfig {
         // given
         Path output = Path.of(".screenshots/time-progression-graphics");
         var standings = mock(StandingsService.class);
-        when(standings.calculateStandings(any(), any())).thenReturn(List.of());
+        when(standings.officialStandings(any(), any())).thenReturn(List.of());
         var settingsService = new SettingsGraphicService(engine, standings, mock(PlayoffSeedRepository.class), output.toString());
         var lobbyService = new LobbySettingsGraphicService(engine, output.toString());
         var season = new Season("Test Time", 2026, 1);

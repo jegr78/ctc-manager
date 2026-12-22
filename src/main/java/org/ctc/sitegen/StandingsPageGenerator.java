@@ -104,12 +104,8 @@ public class StandingsPageGenerator {
         var seasonSlug = siteSlugger.slugify(season.getDisplayLabel());
         boolean isGroupsLayout = phase.getLayout() == PhaseLayout.GROUPS;
         boolean isCombinedView = groupId == null;
-        boolean useBuchholz = phase.getFormat() == SeasonFormat.SWISS && (!isGroupsLayout || !isCombinedView);
-
-        // A combined view across groups cannot compare opponent strength.
-        List<StandingsService.TeamStanding> standings = useBuchholz
-                ? standingsService.calculateStandingsWithBuchholz(phase.getId(), groupId)
-                : standingsService.calculateStandings(phase.getId(), groupId);
+        boolean useBuchholz = StandingsService.ranksByBuchholz(phase, groupId);
+        List<StandingsService.TeamStanding> standings = standingsService.officialStandings(phase.getId(), groupId);
 
         // empty-state: build 0-point roster from PhaseTeam rows when standings list is empty
         boolean emptyState = standings.isEmpty();
