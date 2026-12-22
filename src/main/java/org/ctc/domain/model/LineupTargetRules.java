@@ -19,6 +19,11 @@ public final class LineupTargetRules {
         return team.getId().equals(home.getId()) || team.getId().equals(away.getId());
     }
 
+    /** A playoff leg may lose a participant again while the matchup that feeds it is reopened. */
+    public static boolean hasBothParticipants(Race race) {
+        return race.getHomeTeam() != null && race.getAwayTeam() != null;
+    }
+
     public static boolean sameOrganisation(Team first, Team second) {
         return first != null && second != null && Objects.equals(first.getParentOrSelf().getId(), second.getParentOrSelf().getId());
     }

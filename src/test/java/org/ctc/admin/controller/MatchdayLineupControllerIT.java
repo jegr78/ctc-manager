@@ -2,18 +2,22 @@ package org.ctc.admin.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.LineupStatus;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.PickSessionEpoch;
+import org.ctc.domain.service.PlayoffSeedingService;
+import org.ctc.domain.service.PlayoffService;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +44,13 @@ class MatchdayLineupControllerIT {
     @Autowired org.ctc.domain.service.LineupSubmissionService lineupSubmissions;
     @Autowired LineupSubmissionRevisionRepository revisions;
     TestHelper.SeasonFixture fixture;
+    @Autowired PlayoffRepository playoffs;
+    @Autowired PlayoffMatchupRepository matchups;
+    @Autowired LineupWindowEventRepository windows;
+    @Autowired PlayoffService playoffService;
+    @Autowired PlayoffSeedingService seeding;
     final List<UUID> driverIds = new ArrayList<>();
+    final List<UUID> extraTeams = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -63,6 +73,7 @@ class MatchdayLineupControllerIT {
             helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
             seasons.flush();
             drivers.deleteAllById(driverIds);
+            teams.deleteAllById(extraTeams);
             teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId()));
         });
     }
@@ -128,6 +139,46 @@ class MatchdayLineupControllerIT {
         mvc.perform(post(detail + "/window").param("kind", "CLOSE").param("expectedSequence", "0")
                         .param("expectedGeneration", epoch.managementGeneration()).param("reason", "Stale form"))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("The lineup window changed; reload before deciding")));
+    }
+
+    @Test
+    void givenLegWaitingForItsFirstTeam_whenDecidingTheWindow_thenRejectAndLetTheSemiFinalAdvance() throws Exception {
+        // given
+        var home = fixture.homeTeam().getId();
+        var away = fixture.awayTeam().getId();
+        UUID finalist = tx.execute(status -> {
+            var team = helper.createTeam("Test lineup finalist " + fixture.homeTeam().getShortName(), "TLF" + UUID.randomUUID().toString().substring(0, 6));
+            seasons.findById(fixture.season().getId()).orElseThrow().addTeam(team);
+            return team.getId();
+        });
+        extraTeams.add(finalist);
+        var playoff = playoffService.createPlayoff(fixture.season().getId(), "Test lineup playoff", 4).getId();
+        List<UUID> bracket = tx.execute(status -> playoffs.findById(playoff).orElseThrow().getRounds().stream()
+                .sorted(Comparator.comparingInt(round -> round.getRoundIndex()))
+                .flatMap(round -> round.getMatchups().stream().sorted(Comparator.comparingInt(matchup -> matchup.getBracketPosition())))
+                .map(matchup -> matchup.getId()).toList());
+        UUID semiFinal = bracket.get(0);
+        UUID finale = bracket.get(2);
+        seeding.seedTeam(semiFinal, home, 1);
+        seeding.seedTeam(semiFinal, away, 2);
+        seeding.seedTeam(bracket.get(1), finalist, 1);
+        playoffService.declareBye(bracket.get(1));
+        playoffService.declareWalkover(semiFinal, away, "Did not start");
+        UUID leg = playoffService.addRaceToMatchup(finale, null, null, Instant.parse("2035-03-01T19:00:00Z")).getId();
+        String detail = "/admin/matchday-lineups/" + leg + "/" + finalist;
+        mvc.perform(get(detail)).andExpect(status().isOk()).andExpect(content().string(containsString("Save window decision")));
+        playoffService.reopen(semiFinal, "Wrong team recorded");
+        // when / then
+        mvc.perform(get(detail)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("vs TBD (away)")))
+                .andExpect(content().string(not(containsString("Save window decision"))));
+        mvc.perform(post(detail + "/window").param("kind", "OPEN").param("expectedSequence", "0")
+                        .param("expectedGeneration", epoch.managementGeneration()).param("reason", "Open early"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("This leg still waits for a team")));
+        assertThat(windows.existsByRaceId(leg)).as("no permanent decision protects the incomplete leg").isFalse();
+        playoffService.declareWalkover(semiFinal, away, "Did not start");
+        assertThat(tx.<UUID>execute(status -> matchups.findById(finale).orElseThrow().getTeam1().getId()))
+                .as("the semi-final advances its winner again").isEqualTo(home);
     }
 
     @Test

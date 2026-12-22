@@ -104,6 +104,9 @@ public class LineupSubmissionService {
         writes.executeReadCommitted(() -> {
             requireGeneration(actor);
             var race = lock(raceId);
+            if (!LineupTargetRules.hasBothParticipants(race)) {
+                throw new BusinessRuleException("This leg still waits for a team; decide the lineup window once both teams are known");
+            }
             int current = windows.findFirstByRaceIdOrderBySequenceNumberDesc(raceId).map(LineupWindowEvent::getSequenceNumber).orElse(0);
             if (current != expectedSequence) throw new BusinessRuleException("The lineup window changed; reload before deciding");
             windows.save(new LineupWindowEvent(race, current + 1, kind, why, actorId, clock.instant()));
