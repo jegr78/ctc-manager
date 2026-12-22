@@ -18,6 +18,7 @@ import org.ctc.domain.model.Car;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.model.Track;
 import org.ctc.domain.model.TrackImageKind;
 import org.ctc.domain.repository.CarRepository;
@@ -79,11 +80,14 @@ public class TrailerPlanService {
         String title;
         String seasonLabel;
         var pairings = new ArrayList<Pairing>();
+        var blockers = new ArrayList<TrailerChecklistItem>();
         switch (scope) {
             case TrailerScope.MatchdayScope matchday -> {
                 var day = matchdays.findById(matchday.matchdayId())
                         .orElseThrow(() -> new EntityNotFoundException("Matchday", matchday.matchdayId()));
                 var played = day.getMatches().stream().filter(match -> match.hasTwoTeams() && match.getWalkoverTeam() == null).toList();
+                day.getMatches().stream().filter(match -> !match.isBye() && !match.hasTwoTeams())
+                        .forEach(match -> blockers.add(openPairing(match.getHomeTeam(), match.getAwayTeam(), "/admin/matches/" + match.getId())));
                 if (full) {
                     overview = matchdayOverview.prepareBaseContext(day);
                     Map<UUID, List<Race>> races = new LinkedHashMap<>();
@@ -102,6 +106,10 @@ public class TrailerPlanService {
                 var played = playoffRound.getMatchups().stream()
                         .filter(matchup -> matchup.getTeam1() != null && matchup.getTeam2() != null && matchup.getWalkoverTeam() == null)
                         .toList();
+                playoffRound.getMatchups().stream()
+                        .filter(matchup -> !matchup.isBye() && (matchup.getTeam1() == null || matchup.getTeam2() == null))
+                        .forEach(matchup -> blockers.add(openPairing(matchup.getTeam1(), matchup.getTeam2(),
+                                "/admin/playoffs/" + playoffRound.getPlayoff().getId())));
                 if (full) {
                     overview = roundOverview.prepareBaseContext(playoffRound);
                     Map<UUID, List<Race>> races = new LinkedHashMap<>();
@@ -119,7 +127,6 @@ public class TrailerPlanService {
             title = overview.matchdayLabel();
             seasonLabel = overview.seasonName();
         }
-        var blockers = new ArrayList<TrailerChecklistItem>();
         var scenes = new ArrayList<TrailerRaceScene>();
         Set<UUID> needingCutout = new LinkedHashSet<>();
         Set<UUID> checkedTracks = new LinkedHashSet<>();
@@ -127,6 +134,7 @@ public class TrailerPlanService {
         for (var row : pairings) {
             var races = row.races();
             String pairing = row.homeShort() + " vs " + row.awayShort();
+            if (races.isEmpty()) blockers.add(new TrailerChecklistItem(pairing + " has no races", null));
             TrailerRaceScene previous = null;
             for (int i = 0; i < races.size(); i++) {
                 var race = races.get(i);
@@ -183,6 +191,11 @@ public class TrailerPlanService {
                     row.homeLogoBase64(), row.awayLogoBase64(), standing(row.homeSeed(), row.homeRecord()),
                     standing(row.awaySeed(), row.awayRecord()), legs));
         }
+    }
+
+    private static TrailerChecklistItem openPairing(Team first, Team second, String url) {
+        var known = first != null ? first : second;
+        return new TrailerChecklistItem(known == null ? "A pairing has no teams yet" : "Opponent of " + known.getShortName() + " is not set", url);
     }
 
     private static Pairing light(String homeShort, String awayShort, List<Race> races) {
