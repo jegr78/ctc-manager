@@ -1,6 +1,7 @@
 package org.ctc.domain.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Race;
@@ -34,6 +35,16 @@ public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelection
 	List<Race> findByCalendarEventIdIsNotNull();
 
 	List<Race> findByMatchId(UUID matchId);
+
+	@Query("SELECT r.matchday.id AS matchdayId, COUNT(r) AS races FROM Race r "
+			+ "WHERE r.matchday.id IN :matchdayIds AND r.results IS NOT EMPTY GROUP BY r.matchday.id")
+	List<ScoredRaces> countRacesWithResults(Collection<UUID> matchdayIds);
+
+	interface ScoredRaces {
+		UUID getMatchdayId();
+
+		long getRaces();
+	}
 
 	@EntityGraph(attributePaths = {"match", "playoffMatchup"})
 	List<Race> findByDateTimeBetween(Instant from, Instant to);

@@ -1,5 +1,6 @@
 package org.ctc.domain.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Match;
@@ -18,6 +19,9 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
 
 	@EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
 	List<Match> findByMatchdayId(UUID matchdayId);
+
+	@EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
+	List<Match> findByMatchdayIdInAndDiscordChannelIdIsNotNull(Collection<UUID> matchdayIds);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Match m where m.matchday.id = :matchdayId order by m.id")

@@ -52,6 +52,7 @@ public class MatchdayController {
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
         var data = matchdayService.getMatchdayList(seasonId);
         model.addAttribute("matchdays", data.matchdays());
+        model.addAttribute("deletionWarnings", matchdayService.deletionWarnings(data.matchdays()));
         if (data.selectedSeasonId() != null) {
             model.addAttribute("selectedSeasonId", data.selectedSeasonId());
         }
@@ -64,6 +65,7 @@ public class MatchdayController {
         var data = matchdayService.getMatchdayDetail(id);
         var matchday = data.matchday();
         model.addAttribute("matchday", matchday);
+        model.addAttribute("deletionWarning", matchdayService.deletionWarnings(java.util.List.of(matchday)).get(id));
         model.addAttribute("lineupsByTeam", data.lineupsByTeam());
         model.addAttribute("raceCarPresentations", data.carPresentations());
         model.addAttribute("hasMatches", data.hasMatches());

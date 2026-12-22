@@ -408,7 +408,7 @@ public class MatchService {
 	/**
 	 * Deletes a match and returns the matchday ID for redirect purposes.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public UUID deleteMatch(UUID matchId) {
 		var match = matchRepository.findById(matchId)
 				.orElseThrow(() -> new EntityNotFoundException("Match", matchId));

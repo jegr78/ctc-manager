@@ -409,7 +409,7 @@ public class RaceService {
 		return race.getHomeTeam().getShortName() + " " + homeScore + " : " + awayScore + " " + race.getAwayTeam().getShortName();
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public UUID deleteRace(UUID raceId) {
 		var race = raceRepository.findById(raceId).orElseThrow();
         lockSelectionContext(race, race.getMatchday());
