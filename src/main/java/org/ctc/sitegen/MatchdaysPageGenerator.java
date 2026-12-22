@@ -103,7 +103,9 @@ public class MatchdaysPageGenerator {
                 : List.of();
 
         var matchdayLinkMap = new LinkedHashMap<UUID, String>();
+        var matchdayTitles = new HashMap<UUID, String>();
         for (var md : matchdays) {
+            matchdayTitles.put(md.getId(), siteSlugger.matchdayTitle(md));
             matchdayLinkMap.put(md.getId(), "matchday/" + siteSlugger.matchdayFile(md));
         }
 
@@ -111,6 +113,7 @@ public class MatchdaysPageGenerator {
         tplCtx.setVariable("season", season);
         tplCtx.setVariable("matchdays", matchdays);
         tplCtx.setVariable("matchdayLinkMap", matchdayLinkMap);
+        tplCtx.setVariable("matchdayTitles", matchdayTitles);
         tplCtx.setVariable("currentPage", "matchdays");
         tplCtx.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
         tplCtx.setVariable("seasonName", season.getName());
@@ -190,6 +193,8 @@ public class MatchdaysPageGenerator {
             var context = new Context(Locale.ENGLISH);
             context.setVariable("season", season);
             context.setVariable("matchday", matchday);
+            var title = siteSlugger.matchdayTitle(matchday);
+            context.setVariable("matchdayTitle", title);
             context.setVariable("matchdaysIndexHref", matchdaysIndexHref(matchday));
             var walkoverPairings = new java.util.HashSet<java.util.UUID>();
             var sourceRaces = raceRepository.findByMatchdayId(matchday.getId());
@@ -215,8 +220,8 @@ public class MatchdaysPageGenerator {
             context.setVariable("seasonName", season.getName());
             context.setVariable("hasPlayoff", ctx.hasPlayoff());
             context.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
-            context.setVariable("breadcrumbCurrent", matchday.getLabel());
-            context.setVariable("pageTitle", matchday.getLabel());
+            context.setVariable("breadcrumbCurrent", title);
+            context.setVariable("pageTitle", title);
 
             var dir = ctx.outPath().resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("matchday");
             Files.createDirectories(dir);

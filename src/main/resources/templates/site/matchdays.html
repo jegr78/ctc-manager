@@ -30,7 +30,7 @@
         <div th:if="${matchdays != null and !matchdays.isEmpty()}" class="matchday-index">
             <a th:each="md : ${matchdays}" class="matchday-link"
                th:href="${matchdayLinkMap.get(md.id)}">
-                <span><strong th:text="${md.label}"></strong><span class="matchday-link-caption">Races and driver results</span></span>
+                <span><strong th:text="${matchdayTitles.get(md.id)}"></strong><span class="matchday-link-caption">Races and driver results</span></span>
                 <span aria-hidden="true">→</span>
             </a>
         </div>

@@ -6,8 +6,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.*;
@@ -57,8 +60,15 @@ public class TeamProfilePageGenerator {
         var regularPhase = seasonPhaseService.findRegularPhase(season.getId());
         var standings = standingsService.calculateStandings(regularPhase.getId(), null);
 
-        // Pre-fetch all lineup entries and season drivers for the season to avoid N+1 queries
-        var allLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId());
+        // Pre-fetch results, lineup entries and season drivers for the season to avoid N+1 queries
+        var seasonResults = raceResultRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
+                .filter(WalkoverScoring::countsForDriverStatistics).toList();
+        var playedRaces = seasonResults.stream().map(r -> r.getRace().getId()).collect(Collectors.toSet());
+        // Lineups of races without a result stay private.
+        var playedLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
+                .filter(rl -> playedRaces.contains(rl.getRace().getId())).toList();
+        var fieldedTeams = new HashMap<String, Team>();
+        playedLineups.forEach(rl -> fieldedTeams.put(raceDriver(rl.getRace(), rl.getDriver()), rl.getTeam()));
         var allSeasonDrivers = seasonDriverRepository.findBySeasonId(season.getId());
 
         // Pre-compute per-phase standings lists once per season (avoids N x M calculateStandings
@@ -151,45 +161,23 @@ public class TeamProfilePageGenerator {
             context.setVariable("showPhaseBreakdown", showPhaseBreakdown);
             context.setVariable("phaseBreakdown", phaseBreakdown);
 
-            // Load team drivers for Drivers section via RaceLineup (source of truth per CLAUDE.md).
-            // A driver belongs to this team if their lineup entry references the team directly
-            // or references a sub-team whose parent is this team.
-            // Fall back to SeasonDriver only when no lineup entries exist for the season.
-            var lineupDrivers = allLineups.stream()
-                    .filter(rl -> {
-                        var rlTeam = rl.getTeam();
-                        return rlTeam.getId().equals(team.getId())
-                                || (rlTeam.getParentTeam() != null
-                                    && rlTeam.getParentTeam().getId().equals(team.getId()));
-                    })
-                    .map(RaceLineup::getDriver)
-                    .distinct()
-                    .toList();
-
-            var driversToShow = lineupDrivers.isEmpty()
-                    ? allSeasonDrivers.stream()
-                            .filter(sd -> sd.getTeam().getId().equals(team.getId()))
-                            .map(SeasonDriver::getDriver)
-                            .distinct()
-                            .toList()
-                    : lineupDrivers;
-
-            // With lineups, only races the driver started for this team or its sub-teams count.
-            var startedRaces = allLineups.stream()
-                    .filter(rl -> rl.getTeam().getId().equals(team.getId())
-                            || rl.getTeam().getParentOrSelf().getId().equals(team.getId()))
-                    .collect(java.util.stream.Collectors.groupingBy(rl -> rl.getDriver().getId(),
-                            java.util.stream.Collectors.mapping(rl -> rl.getRace().getId(), java.util.stream.Collectors.toSet())));
+            // A result counts for the team that fielded the driver, without a lineup row for his registered team.
+            var registered = allSeasonDrivers.stream().filter(sd -> belongsTo(sd.getTeam(), team))
+                    .map(SeasonDriver::getDriver).distinct().toList();
+            var registeredIds = registered.stream().map(Driver::getId).collect(Collectors.toSet());
+            var teamResults = seasonResults.stream().filter(r -> {
+                var fielded = fieldedTeams.get(raceDriver(r.getRace(), r.getDriver()));
+                return fielded != null ? belongsTo(fielded, team) : registeredIds.contains(r.getDriver().getId());
+            }).toList();
+            var fieldedDrivers = playedLineups.stream().filter(rl -> belongsTo(rl.getTeam(), team))
+                    .map(RaceLineup::getDriver).distinct().toList();
+            var driversToShow = fieldedDrivers.isEmpty() ? registered
+                    : Stream.concat(fieldedDrivers.stream(), teamResults.stream().map(RaceResult::getDriver)).distinct().toList();
 
             var driverEntries = driversToShow.stream()
                     .map(driver -> {
-                        var driverResults = raceResultRepository.findByDriverId(driver.getId()).stream()
-                .filter(org.ctc.domain.model.WalkoverScoring::countsForDriverStatistics)
-                                .filter(r -> r.getRace().getMatchday().getSeason().getId().equals(season.getId()))
-                                .filter(r -> startedRaces.isEmpty()
-                                        || startedRaces.get(driver.getId()).contains(r.getRace().getId()))
-                                .toList();
-                        int totalPoints = driverResults.stream().mapToInt(RaceResult::getPointsTotal).sum();
+                        int totalPoints = teamResults.stream().filter(r -> r.getDriver().getId().equals(driver.getId()))
+                                .mapToInt(RaceResult::getPointsTotal).sum();
                         String driverProfileUrl = "../driver/" + ctx.slugs().driver(driver.getId()) + ".html";
                         return new SiteGeneratorService.DriverEntry(driver.getPsnId(), driverProfileUrl, totalPoints);
                     })
@@ -230,6 +218,14 @@ public class TeamProfilePageGenerator {
         return phaseTeamRepository.findByPhaseId(phase.getId()).stream()
                 .filter(row -> !playedGroups.contains(groupId(row.getGroup())))
                 .map(row -> new StandingsService.TeamStanding(row.getTeam())).toList();
+    }
+
+    private static boolean belongsTo(Team candidate, Team team) {
+        return candidate.getId().equals(team.getId()) || candidate.getParentOrSelf().getId().equals(team.getId());
+    }
+
+    private static String raceDriver(Race race, Driver driver) {
+        return race.getId() + ":" + driver.getId();
     }
 
     private static java.util.UUID groupId(SeasonPhaseGroup group) {

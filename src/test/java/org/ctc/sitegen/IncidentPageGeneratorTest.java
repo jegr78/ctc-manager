@@ -51,7 +51,7 @@ class IncidentPageGeneratorTest {
         var rendered = ArgumentCaptor.forClass(Context.class);
         verify(writer).write(eq("site/incidents"), rendered.capture(), eq(out.resolve("season/2027-1-test-publication/incidents.html")), eq(out), eq("active"), eq("Active season"));
         var groups = (List<IncidentPageGenerator.MatchdayCases>) rendered.getValue().getVariable("incidentGroups");
-        assertThat(groups).extracting(IncidentPageGenerator.MatchdayCases::label).containsExactly("Round 1", "Round 2");
+        assertThat(groups).extracting(IncidentPageGenerator.MatchdayCases::label).containsExactly("Round 1 · Group A", "Round 2");
         assertThat(groups.getFirst().cases()).hasSize(2);
         assertThat(groups.getFirst().href()).as("grouped matchdays link to their group page").isEqualTo("matchday/round-1-group-a.html");
         assertThat(rendered.getValue().getVariable("caseCount")).isEqualTo(3);

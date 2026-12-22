@@ -5,14 +5,18 @@ import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import javax.sql.DataSource;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonRepository;
@@ -65,6 +69,8 @@ class TeamProfilePageGeneratorTest {
     @Autowired private RaceLineupRepository raceLineupRepository;
     @Autowired private RaceResultRepository raceResultRepository;
     @Autowired private EntityManager entityManager;
+    @Autowired private DriverRepository driverRepository;
+    @Autowired private TestHelper testHelper;
 
     @MockitoBean private YouTubeScraperService youTubeScraperService;
 
@@ -249,5 +255,81 @@ class TeamProfilePageGeneratorTest {
         var page = Jsoup.parse(Files.readString(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html")));
         return page.select(".profile-roster tbody tr").stream()
                 .filter(row -> row.child(0).text().equals(psnId)).findFirst().orElseThrow().child(1).text();
+    }
+
+    @Test
+    @Transactional
+    void givenUnplayedSeasonWithSavedLineup_whenGenerate_thenProfileListsTheRegisteredRoster() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2024, 3).getFirst();
+        var team = adr();
+        var chosen = driverRepository.findByPsnId("ADR_Driver01").orElseThrow();
+        var other = driverRepository.findByPsnId("ADR_Driver02").orElseThrow();
+        testHelper.createSeasonDriver(season, chosen, team);
+        testHelper.createSeasonDriver(season, other, team);
+        fieldForUpcomingRace(season, chosen, team);
+
+        // when
+        var profiles = generate(season, "unplayed-lineup");
+
+        // then
+        assertThat(rosterOf(profiles, team)).as("the saved lineup stays private")
+                .containsExactlyInAnyOrder(chosen.getPsnId(), other.getPsnId());
+    }
+
+    @Test
+    @Transactional
+    void givenPlayedSeasonWithLineupForTheNextRace_whenGenerate_thenNewDriverStaysPrivate() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2026, 4).getFirst();
+        var team = adr();
+        var before = rosterOf(generate(season, "before-lineup"), team);
+        var newDriver = driverRepository.findByPsnId("Test_Guest_1").orElseThrow();
+        fieldForUpcomingRace(season, newDriver, team);
+
+        // when
+        var profiles = generate(season, "upcoming-lineup");
+
+        // then
+        assertThat(rosterOf(profiles, team)).as("the lineup of the next race stays private")
+                .containsExactlyElementsOf(before).doesNotContain(newDriver.getPsnId());
+    }
+
+    @Test
+    @Transactional
+    void givenOneRaceWithoutLineupRow_whenGenerate_thenProfileTotalEqualsTheStandings() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2026, 4).getFirst();
+        var team = adr();
+        var row = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
+                .filter(lineup -> lineup.getTeam().getId().equals(team.getId())).findFirst().orElseThrow();
+        raceLineupRepository.delete(row);
+        raceLineupRepository.flush();
+
+        // when
+        var profiles = generate(season, "missing-row");
+
+        // then
+        var page = Jsoup.parse(Files.readString(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html")));
+        int total = page.select(".profile-roster tbody tr").stream().mapToInt(line -> Integer.parseInt(line.child(1).text())).sum();
+        var standing = standingsService.calculateStandings(seasonPhaseService.findRegularPhase(season.getId()).getId(), null)
+                .stream().filter(entry -> entry.getTeam().getId().equals(team.getId())).findFirst().orElseThrow();
+        assertThat(total).as("a result without a lineup row counts by registration").isEqualTo(standing.getPointsFor());
+    }
+
+    private Team adr() {
+        return teamRepository.findAll().stream().filter(row -> "ADR".equals(row.getShortName())).findFirst().orElseThrow();
+    }
+
+    private void fieldForUpcomingRace(Season season, Driver driver, Team team) {
+        var matchday = testHelper.createMatchdayInRegularPhase(season, "Test Upcoming", 90);
+        var opponent = teamRepository.findAll().stream().filter(row -> "ICL".equals(row.getShortName())).findFirst().orElseThrow();
+        var race = testHelper.createRace(matchday, testHelper.createMatch(matchday, team, opponent));
+        raceLineupRepository.saveAndFlush(new RaceLineup(race, driver, team));
+    }
+
+    private List<String> rosterOf(Path profiles, Team team) throws IOException {
+        var page = Jsoup.parse(Files.readString(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html")));
+        return page.select(".profile-roster tbody td:first-child").eachText();
     }
 }

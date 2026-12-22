@@ -5,7 +5,7 @@
     <p class="text-dim" th:if="${rows.isEmpty()}">No driver results recorded.</p>
     <div class="mobile-profile-history">
         <details th:each="row : ${rows}" class="history-entry">
-            <summary><span class="history-identity"><span class="history-matchday" th:text="${row.result.race.matchday.label}"></span>
+            <summary><span class="history-identity"><span class="history-matchday" th:text="${row.matchdayTitle}"></span>
                     <span class="guest-label" th:if="${row.guest}"><span class="guest-marker" aria-label="Guest driver">&#x2605;</span> as guest for <span th:text="${row.fieldingTeamName}"></span></span></span>
                 <span class="history-position" th:text="${row.result.disqualified ? 'DSQ' : 'P' + row.result.classificationPosition}"></span>
                 <span><span class="history-points" th:text="${row.result.pointsTotal}"></span><span class="sr-only"> points</span></span>
@@ -25,7 +25,7 @@
                 <th scope="col" class="text-center">Pos</th><th scope="col" class="text-center">Quali</th>
                 <th scope="col" class="text-center"><abbr title="Fastest lap">FL</abbr></th><th scope="col" class="text-right">Points</th></tr></thead>
             <tbody><tr th:each="row : ${rows}">
-                <td><a class="entity-link" th:href="${row.matchdayUrl}" th:text="${row.result.race.matchday.label}"></a>
+                <td><a class="entity-link" th:href="${row.matchdayUrl}" th:text="${row.matchdayTitle}"></a>
                     <span class="guest-marker" th:if="${row.guest}" aria-label="Guest driver">&#x2605;</span>
                     <span class="guest-label" th:if="${row.guest}">as guest for <span th:text="${row.fieldingTeamName}"></span></span></td>
                 <td th:text="${row.opponent}"></td>

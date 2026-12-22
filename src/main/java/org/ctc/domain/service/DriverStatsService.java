@@ -127,7 +127,8 @@ public class DriverStatsService {
         var seasonLineups = new java.util.HashMap<UUID, List<RaceLineup>>();
         var guestRaces = new HashSet<UUID>();
         for (UUID seasonId : raced) {
-            var rows = lineups.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), seasonId);
+            var rows = lineups.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), seasonId).stream()
+                    .filter(row -> !row.getRace().getResults().isEmpty()).toList();
             seasonLineups.put(seasonId, rows);
             rows.stream().filter(RaceLineup::isGuest).forEach(row -> guestRaces.add(row.getRace().getId()));
         }
