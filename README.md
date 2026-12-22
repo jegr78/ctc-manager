@@ -289,7 +289,7 @@ Run all deployment fixtures with `bash deploy/tests/acceptance.sh`.
 Use [the host setup guide](deploy/guides/host.md) to provision the dedicated CachyOS account,
 rootless startup and private Tailnet HTTPS on 9443. Setup checks existing ownership, subordinate
 IDs, memory support, backup-device identity and port conflicts before changing CTC resources.
-It preserves every unrelated Serve/Funnel route. Port 443 carries only CTC's public `/live` Funnel route; `deploy/guides/host.md` lists every port.
+It preserves every unrelated Serve/Funnel route. Port 443 carries only CTC's public `/live` Funnel route; `deploy/guides/host.md` lists the ports this project uses or depends on.
 
 The versioned production recipe in [deploy/README.md](deploy/README.md) runs an authenticated
 CTC app and MariaDB under a dedicated rootless Docker user. It pins images by digest, binds

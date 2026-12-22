@@ -201,6 +201,11 @@ class IdleWorkerTest(unittest.TestCase):
 
 class ExplicitRetryTest(unittest.TestCase):
     def test_failed_first_prepare_waits_for_an_explicit_retry(self):
+        for failure in [ValueError('push failed'), tarfile.ReadError('truncated'), TypeError('wrong shape')]:
+            with self.subTest(failure=type(failure).__name__):
+                self.check(failure)
+
+    def check(self, failure):
         from unittest.mock import Mock
         request = dict(format=1, id='30abccf2-0e8d-4f65-bd03-5db05d539b08', snapshotId='30abccf2-0e8d-4f65-bd03-5db05d539b08',
                        manifestSha256='0' * 64, attempt=1, approved=True)
@@ -212,7 +217,7 @@ class ExplicitRetryTest(unittest.TestCase):
             publisher.metadata = lambda name: marker if name == 'runtime.json' else dict(request)
             publisher.state_path = Path(directory) / 'worker.json'
             publisher.acknowledge = Mock()
-            publisher.prepare = Mock(side_effect=ValueError('push failed'))
+            publisher.prepare = Mock(side_effect=failure)
             with self.assertRaises(ValueError):
                 publisher.tick()
             publisher.tick()

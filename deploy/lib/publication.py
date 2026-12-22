@@ -232,7 +232,7 @@ class Publisher:
                 if request['attempt'] > state.get('attempt', 0):
                     state['stage'] = state.get('resumeStage', 'preparing')
                     state['detail'] = 'Explicit retry accepted. Rechecking the same remote request.'
-        except (ValueError, OSError, KeyError, subprocess.TimeoutExpired) as error:
+        except (ValueError, TypeError, OSError, KeyError, tarfile.TarError, subprocess.TimeoutExpired) as error:
             state['resumeStage'] = state['stage']
             state['stage'] = 'failed'
             state['attempt'] = request['attempt']

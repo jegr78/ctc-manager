@@ -112,6 +112,8 @@ stop_one() {
     [ "$port_pid" != "$pid" ] || continue
     echo "Found orphan process on port $port (PID $port_pid). Killing..."
     if ! kill "$port_pid" 2>/dev/null; then
+      # A child may have ended together with its parent.
+      ps -p "$port_pid" &> /dev/null || continue
       echo "Could not stop PID $port_pid on port $port." >&2
       stop_failed=1
       continue

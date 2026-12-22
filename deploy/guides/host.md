@@ -29,7 +29,7 @@ Verify the Tailnet HTTPS health endpoint and authenticated admin page after star
 
 ## Public live route
 
-Port plan:
+Ports this project uses or depends on. Other projects on the host publish further ports; leave those alone.
 
 | Port | Use | Exposure |
 |---|---|---|
@@ -39,8 +39,9 @@ Port plan:
 | 8445 | courtside UAT | Serve only, never Funnel |
 | 8446 | Mailpit | Serve only, never Funnel |
 | 9443 | CTC admin | Serve only, never Funnel |
+| 9444 | CTC phpMyAdmin, proxying 127.0.0.1:9093 | Serve only, never Funnel |
 
-Funnel publishes every path of a port, so 443 must carry no route besides `/live`. courtside owns the routes on 8445, 8446 and 10000; CTC tooling does not set them. `deploy/lib/host.py` guards only 9443 and does not change 443.
+Funnel publishes every path of a port, so 443 must carry no route besides `/live`. CTC tooling sets none of the routes on 8445, 8446, 9444 and 10000. `deploy/lib/host.py` guards only 9443 and does not change 443.
 
 Enable: `sudo tailscale funnel --bg --https=443 --set-path=/live http://127.0.0.1:9092/live`
 
