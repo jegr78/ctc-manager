@@ -12,6 +12,10 @@ runs:
         java-version: '25'
         distribution: temurin
         cache: maven
+        cache-dependency-path: |
+          pom.xml
+          .mvn/wrapper/maven-wrapper.properties
+          scripts/ci/warm-maven-cache.sh
     - uses: actions/download-artifact@v8
       with:
         name: compiled-test-source-${{ github.run_attempt }}

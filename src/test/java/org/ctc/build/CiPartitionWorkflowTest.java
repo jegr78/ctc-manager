@@ -62,6 +62,35 @@ class CiPartitionWorkflowTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void givenMavenCache_whenComparingItsUsers_thenTheFirstJobFillsItForAllPhasesUnderOneKey() throws Exception {
+        // given
+        Map<String, Object> workflow = new Yaml().load(Files.readString(Path.of(".github/workflows/ci.yml")));
+        var jobs = (Map<String, Map<String, Object>>) workflow.get("jobs");
+        Map<String, Object> action = new Yaml().load(Files.readString(Path.of(".github/actions/test-partition/action.yml")));
+
+        // when
+        var prepare = (List<Map<String, Object>>) jobs.get("prepare-tests").get("steps");
+        var partition = (List<Map<String, Object>>) ((Map<String, Object>) action.get("runs")).get("steps");
+        var aggregate = (List<Map<String, Object>>) jobs.get("build-and-test").get("steps");
+
+        // then
+        assertThat(cacheInputs(prepare)).as("cache inputs").contains("scripts/ci/warm-maven-cache.sh")
+                .isEqualTo(cacheInputs(partition)).isEqualTo(cacheInputs(aggregate));
+        assertThat(prepare).as("warm-up after a cache miss").anySatisfy(step -> {
+            assertThat(step.get("run")).isEqualTo("bash scripts/ci/warm-maven-cache.sh");
+            assertThat(step.get("if")).isEqualTo("steps.java.outputs.cache-hit != 'true'");
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String cacheInputs(List<Map<String, Object>> steps) {
+        return steps.stream().filter(step -> String.valueOf(step.get("uses")).startsWith("actions/setup-java"))
+                .map(step -> ((Map<String, String>) step.get("with")).get("cache-dependency-path"))
+                .findFirst().orElseThrow();
+    }
+
+    @Test
     void givenBrowserPartition_whenMergingItsIncludes_thenOnlyTheGeneratedFileDefinesBrowserSelection() throws Exception {
         // given
         var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();

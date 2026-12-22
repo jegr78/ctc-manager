@@ -72,10 +72,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
+        id: java
         with:
           java-version: '25'
           distribution: temurin
           cache: maven
+          cache-dependency-path: |
+            pom.xml
+            .mvn/wrapper/maven-wrapper.properties
+            scripts/ci/warm-maven-cache.sh
+      - name: Load the plugins of all phases into a new Maven cache
+        if: steps.java.outputs.cache-hit != 'true'
+        run: bash scripts/ci/warm-maven-cache.sh
       - name: Compile shared source and discover the complete test inventory
         run: |
           ./mvnw clean test-compile org.apache.maven.plugins:maven-dependency-plugin:build-classpath -DincludeScope=test -Dmdep.outputFile=target/ci-classpath.txt --no-transfer-progress
@@ -155,6 +163,10 @@ jobs:
           java-version: '25'
           distribution: temurin
           cache: maven
+          cache-dependency-path: |
+            pom.xml
+            .mvn/wrapper/maven-wrapper.properties
+            scripts/ci/warm-maven-cache.sh
       - uses: actions/download-artifact@v8
         if: needs.changes.outputs.code == 'true'
         with:
