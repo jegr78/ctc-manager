@@ -51,6 +51,23 @@ class MatchdayDeletionWarningIT {
 		assertThat(confirmation(list, empty.getId())).as("empty matchday").isEqualTo("Really delete this matchday?");
 	}
 
+	@Test
+	void givenAQuickScoreAndAWalkover_whenTheDeletionIsOffered_thenTheConfirmationCountsBothMatches() throws Exception {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("T-DEL" + id);
+		fixture.match().setHomeScore(30);
+		fixture.match().setAwayScore(10);
+		var walkover = testHelper.createMatch(fixture.matchday(), fixture.awayTeam(), fixture.homeTeam());
+		walkover.setWalkoverTeam(fixture.homeTeam());
+		raceRepository.flush();
+
+		// when / then
+		assertThat(confirmation("/admin/matchdays/" + fixture.matchday().getId(), fixture.matchday().getId()))
+				.as("decided matches without driver results").isEqualTo("Really delete this matchday? "
+						+ "2 matches decided by a quick score or walkover are deleted with it. "
+						+ "Discord posts and calendar events are not removed.");
+	}
+
 	private String confirmation(String page, UUID matchdayId) throws Exception {
 		var form = Jsoup.parse(mockMvc.perform(get(page)).andReturn().getResponse().getContentAsString())
 				.selectFirst("form[action$=/admin/matchdays/" + matchdayId + "/delete]");

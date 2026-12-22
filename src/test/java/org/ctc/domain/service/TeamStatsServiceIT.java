@@ -65,7 +65,7 @@ class TeamStatsServiceIT {
     Team parentOnly;
     Team parentSub;
     UUID playoff;
-    Team successor;
+    final List<UUID> successorIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -124,7 +124,7 @@ class TeamStatsServiceIT {
             helper.deleteSeasonCascade(season);
             seasons.flush();
             drivers.deleteAllById(driverIds);
-            if (successor != null) teams.deleteById(successor.getId());
+            teams.deleteAllById(successorIds);
             teams.deleteAllById(List.of(subTeam.getId(), parentSub.getId()));
             teams.flush();
             teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId(), parentOnly.getId()));
@@ -151,7 +151,7 @@ class TeamStatsServiceIT {
     @Test
     void givenAReplacedTeam_whenReadingTheSuccessorsStats_thenRacesDriversAndPlayoffResultMatchItsStanding() {
         // given
-        successor = tx.execute(status -> helper.createTeam("T-STT" + suffix + " Next", "T-STT" + suffix + "_NXT"));
+        var successor = successor("Next", "_NXT");
         seasonManagement.replaceTeam(fixture.season().getId(), fixture.homeTeam().getId(), successor.getId(),
                 java.time.LocalDate.of(2026, 6, 1));
         service.clearCaches();
@@ -170,6 +170,24 @@ class TeamStatsServiceIT {
         assertThat(alltime.titles()).as("inherited title").isEqualTo(1);
         assertThat(service.find(fixture.homeTeam().getId(), StatsPeriod.of(null, List.of(season()), false)))
                 .as("the replaced team keeps no alltime row").isEmpty();
+    }
+
+    @Test
+    void givenATeamReplacedTwice_whenReadingTheLastSuccessorsStats_thenItHoldsTheWholeChain() {
+        // given
+        var middle = successor("Middle", "_MID");
+        var last = successor("Last", "_LST");
+        seasonManagement.replaceTeam(fixture.season().getId(), fixture.homeTeam().getId(), middle.getId(), java.time.LocalDate.of(2026, 6, 1));
+        seasonManagement.replaceTeam(fixture.season().getId(), middle.getId(), last.getId(), java.time.LocalDate.of(2026, 7, 1));
+        service.clearCaches();
+        // when
+        var stats = service.stats(last.getId().toString(), period());
+        // then
+        assertThat(List.of(stats.played(), stats.races())).as("matches and races of the first team").isEqualTo(List.of(2, 2));
+        assertThat(stats.playoffResult()).as("playoff result of the first team").isEqualTo("Champion");
+        assertThat(stats.topDrivers()).as("drivers of the first team")
+                .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+        assertThat(service.find(middle.getId(), period())).as("the team in the middle keeps no row").isEmpty();
     }
 
     @Test
@@ -245,6 +263,12 @@ class TeamStatsServiceIT {
     void givenUnknownTeam_whenReadingStats_thenSayNoTeamFound() {
         // when / then
         assertThatThrownBy(() -> service.stats("T-STT-none" + suffix, period())).isInstanceOf(StatsLookupException.class).hasMessage("No team found");
+    }
+
+    private Team successor(String name, String shortName) {
+        var team = tx.execute(status -> helper.createTeam("T-STT" + suffix + " " + name, "T-STT" + suffix + shortName));
+        successorIds.add(team.getId());
+        return team;
     }
 
     private Season season() { return tx.execute(status -> seasons.findById(fixture.season().getId()).orElseThrow()); }

@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -107,26 +108,34 @@ public class MatchdayService {
         var ids = matchdays.stream().map(Matchday::getId).toList();
         var scoredRaces = raceRepository.countRacesWithResults(ids).stream()
                 .collect(Collectors.toMap(RaceRepository.ScoredRaces::getMatchdayId, RaceRepository.ScoredRaces::getRaces));
+        var decidedMatches = matchRepository.findMatchdayIdsOfMatchesDecidedWithoutResults(ids).stream()
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
         var channels = matchRepository.findByMatchdayIdInAndDiscordChannelIdIsNotNull(ids).stream()
                 .collect(Collectors.groupingBy(match -> match.getMatchday().getId(), Collectors.mapping(
                         match -> match.getHomeTeam().getShortName() + " vs "
                                 + (match.getAwayTeam() == null ? "bye" : match.getAwayTeam().getShortName()), Collectors.toList())));
         return matchdays.stream().collect(Collectors.toMap(Matchday::getId, matchday ->
-                deletionWarning(scoredRaces.getOrDefault(matchday.getId(), 0L), channels.getOrDefault(matchday.getId(), List.of()))));
+                deletionWarning(scoredRaces.getOrDefault(matchday.getId(), 0L), decidedMatches.getOrDefault(matchday.getId(), 0L),
+                        channels.getOrDefault(matchday.getId(), List.of()))));
     }
 
-    private static String deletionWarning(long scoredRaces, List<String> channels) {
+    private static String deletionWarning(long scoredRaces, long decidedMatches, List<String> channels) {
         var text = new StringBuilder("Really delete this matchday?");
         if (scoredRaces > 0) {
             text.append(' ').append(scoredRaces).append(scoredRaces == 1
                     ? " race with recorded results is deleted with it." : " races with recorded results are deleted with it.");
+        }
+        if (decidedMatches > 0) {
+            text.append(' ').append(decidedMatches).append(decidedMatches == 1
+                    ? " match decided by a quick score or walkover is deleted with it."
+                    : " matches decided by a quick score or walkover are deleted with it.");
         }
         if (!channels.isEmpty()) {
             text.append(channels.size() == 1 ? " The Discord channel of " : " The Discord channels of ")
                     .append(channels.stream().sorted().collect(Collectors.joining(", ")))
                     .append(channels.size() == 1 ? " stays." : " stay.");
         }
-        if (scoredRaces > 0 || !channels.isEmpty()) {
+        if (scoredRaces > 0 || decidedMatches > 0 || !channels.isEmpty()) {
             text.append(" Discord posts and calendar events are not removed.");
         }
         return text.toString();
