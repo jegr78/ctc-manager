@@ -378,7 +378,6 @@ public class RaceService {
 	public String quickScore(UUID raceId, int homeScore, int awayScore) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
-		requireBothTeams(race);
 		if (race.getMatch() != null && race.getMatch().getWalkoverTeam() != null) {
 			throw new BusinessRuleException("A walkover match has no score");
 		}
@@ -388,6 +387,7 @@ public class RaceService {
 		if (race.getMatch().isBye()) {
 			throw new BusinessRuleException("A bye has no score");
 		}
+		requireBothTeams(race);
 		if (homeScore < 0 || awayScore < 0) {
 			throw new BusinessRuleException("Scores must be zero or more");
 		}
