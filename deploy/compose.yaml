@@ -15,6 +15,7 @@ services:
       - ${CTC_DB_PASSWORD_FILE:?Missing DB secret}:/run/secrets/db-password:ro
       - ${CTC_DB_ROOT_PASSWORD_FILE:?Missing DB root secret}:/run/secrets/db-root-password:ro
     networks: [database]
+    stop_grace_period: 2m
     healthcheck:
       test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
       interval: 10s
