@@ -1,5 +1,6 @@
 package org.ctc.backup.service;
 
+import db.migration.V56__DistinctPlayoffLegLabels;
 import static org.ctc.util.LogSanitizer.sanitize;
 
 import com.fasterxml.jackson.core.JsonParser;
@@ -60,6 +61,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.GenericTypeResolver;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -789,6 +791,10 @@ public class BackupImportService {
                 }
             }
         }
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            V56__DistinctPlayoffLegLabels.relabel(connection);
+            return null;
+        });
         log.info("Restore completed: {} tables, total rows restored={}", restoredCounts.size(),
                 restoredCounts.values().stream().mapToLong(Long::longValue).sum());
     }

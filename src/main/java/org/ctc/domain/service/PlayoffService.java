@@ -33,6 +33,8 @@ public class PlayoffService {
 			4, List.of("Semifinal", "Final"),
 			8, List.of("Quarterfinal", "Semifinal", "Final")
 	);
+	private static final Pattern LEG_NUMBER = Pattern.compile("- Leg (\\d{1,3})$");
+
 	private final PlayoffRepository playoffRepository;
     private final PickWindowService pickWindows;
 	private final PlayoffRoundRepository playoffRoundRepository;
@@ -554,21 +556,14 @@ public class PlayoffService {
 			throw new IllegalStateException("Both teams must be set");
 		}
 
-		int existingLegs = raceRepository.findByPlayoffMatchupId(matchupId).size();
+		var legs = raceRepository.findByPlayoffMatchupId(matchupId);
 		int maxLegs = matchup.getRound().getBestOfLegs();
-		if (existingLegs >= maxLegs) {
+		if (legs.size() >= maxLegs) {
 			throw new IllegalStateException("Maximum number of legs reached (" + maxLegs + ")");
 		}
 
-		// Auto-create matchday for this playoff leg
-		var playoff = matchup.getRound().getPlayoff();
-		int legNumber = existingLegs + 1;
-		String label = matchup.getRound().getLabel() + " - Leg " + legNumber;
-		// Link matchday to PLAYOFF phase, NOT REGULAR — otherwise playoff race results
-		// are misattributed to REGULAR by DriverRankingService.calculateRankingForPhase.
-		var matchday = new Matchday(playoff.getPhase(), label,
-				100 + matchup.getRound().getRoundIndex() * 10 + legNumber);
-		matchday = matchdayRepository.save(matchday);
+		int legNumber = nextLegNumber(legs);
+		var matchday = legMatchday(matchup, legNumber);
 
 		var race = new Race();
 		race.setMatchday(matchday);
@@ -579,6 +574,53 @@ public class PlayoffService {
 		log.info("Added leg {} to matchup {} (round: {})", legNumber, matchupId,
 				sanitize(matchup.getRound().getLabel()));
 		return race;
+	}
+
+	/** The first number no leg names; a leg whose label names none takes the first free one. */
+	private static int nextLegNumber(List<Race> legs) {
+		var named = new HashSet<Integer>();
+		int unnamed = 0;
+		for (var leg : legs) {
+			var number = LEG_NUMBER.matcher(leg.getMatchday().getLabel());
+			if (number.find()) {
+				named.add(Integer.parseInt(number.group(1)));
+			} else {
+				unnamed++;
+			}
+		}
+		int next = 1;
+		while (named.contains(next) || unnamed-- > 0) {
+			next++;
+		}
+		return next;
+	}
+
+	/** Names the bracket position when the round has several matchups, because each leg is a matchday with its own page. */
+	private static String legLabel(PlayoffMatchup matchup, int legNumber) {
+		var round = matchup.getRound();
+		String position = round.getMatchups().size() > 1 ? " " + (matchup.getBracketPosition() + 1) : "";
+		return round.getLabel() + position + " - Leg " + legNumber;
+	}
+
+	/** Reuses the matchday that a deleted leg left empty, otherwise creates one in the PLAYOFF phase. */
+	private Matchday legMatchday(PlayoffMatchup matchup, int legNumber) {
+		var round = matchup.getRound();
+		var phase = round.getPlayoff().getPhase();
+		String label = legLabel(matchup, legNumber);
+		return matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
+				.filter(day -> day.getLabel().equals(label) && !raceRepository.existsByMatchdayId(day.getId()))
+				.findFirst()
+				.map(PlayoffService::withoutPickWindow)
+				.orElseGet(() -> matchdayRepository.save(
+						new Matchday(phase, label, 100 + round.getRoundIndex() * 10 + legNumber)));
+	}
+
+	private static Matchday withoutPickWindow(Matchday matchday) {
+		matchday.setPicksOpen(false);
+		matchday.setPickDeadline(null);
+		matchday.setScheduledWeekend(null);
+		matchday.setPickWindowVersion(matchday.getPickWindowVersion() + 1);
+		return matchday;
 	}
 
 	public UUID getSeasonIdForPlayoff(UUID playoffId) {

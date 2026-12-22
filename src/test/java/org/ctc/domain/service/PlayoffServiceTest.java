@@ -27,6 +27,8 @@ class PlayoffServiceTest {
 	@Autowired
 	private PlayoffService playoffService;
 	@Autowired
+	private RaceService raceService;
+	@Autowired
 	private PlayoffBracketViewService playoffBracketViewService;
 	@Autowired
 	private PlayoffSeedingService playoffSeedingService;
@@ -485,6 +487,68 @@ class PlayoffServiceTest {
 			assertNotNull(race.getMatchday());
 			assertEquals(matchup.getId(), race.getPlayoffMatchup().getId());
 			assertTrue(race.getMatchday().getLabel().contains("Leg 1"));
+		}
+
+		@Test
+		void givenTwoSemifinals_whenEachGetsItsFirstLeg_thenTheirMatchdaysAndPagesAreDistinct() {
+			// given
+			var round = playoffService.createPlayoff(season.getId(), "Leg Pages Test", 4).getRounds().get(0);
+			for (int i = 0; i < 2; i++) {
+				var matchup = round.getMatchups().get(i);
+				playoffSeedingService.seedTeam(matchup.getId(), teams.get(i * 2).getId(), 1);
+				playoffSeedingService.seedTeam(matchup.getId(), teams.get(i * 2 + 1).getId(), 2);
+			}
+
+			// when
+			var first = playoffService.addRaceToMatchup(round.getMatchups().get(0).getId(), null, null, null).getMatchday();
+			var second = playoffService.addRaceToMatchup(round.getMatchups().get(1).getId(), null, null, null).getMatchday();
+
+			// then
+			assertEquals(round.getLabel() + " 1 - Leg 1", first.getLabel());
+			assertEquals(round.getLabel() + " 2 - Leg 1", second.getLabel());
+			var slugger = new org.ctc.sitegen.SiteSlugger();
+			assertNotEquals(slugger.matchdayFile(first), slugger.matchdayFile(second));
+		}
+
+		@org.junit.jupiter.params.ParameterizedTest
+		@org.junit.jupiter.params.provider.ValueSource(strings = {"Semifinal - Leg 1", "Renamed by hand"})
+		void givenFirstLegWithAnotherLabel_whenALegIsAdded_thenItIsTheSecond(String label) {
+			// given
+			var round = playoffService.createPlayoff(season.getId(), "Leg Label Test", 4).getRounds().get(0);
+			playoffService.setRoundLegs(round.getId(), 2);
+			var matchup = round.getMatchups().get(1);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(0).getId(), 1);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(1).getId(), 2);
+			playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday().setLabel(label);
+
+			// when
+			var second = playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
+
+			// then
+			assertEquals(round.getLabel() + " 2 - Leg 2", second.getMatchday().getLabel());
+		}
+
+		@Test
+		void givenDeletedFirstLeg_whenALegIsAdded_thenItTakesTheFreeNumberAndTheEmptyMatchday() {
+			// given
+			var round = playoffService.createPlayoff(season.getId(), "Leg Again Test", 2).getRounds().get(0);
+			playoffService.setRoundLegs(round.getId(), 2);
+			var matchup = round.getMatchups().get(0);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(0).getId(), 1);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(1).getId(), 2);
+			var first = playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
+			var firstDay = first.getMatchday().getId();
+			playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
+			first.getMatchday().setPickDeadline(java.time.LocalDateTime.parse("2026-01-01T12:00"));
+			raceService.deleteRace(first.getId());
+
+			// when
+			var again = playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
+
+			// then
+			assertEquals(round.getLabel() + " - Leg 1", again.getMatchday().getLabel());
+			assertEquals(firstDay, again.getMatchday().getId());
+			assertNull(again.getMatchday().getPickDeadline());
 		}
 
 		@Test

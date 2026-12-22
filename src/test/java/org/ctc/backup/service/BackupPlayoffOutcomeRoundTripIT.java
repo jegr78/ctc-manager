@@ -5,10 +5,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.ctc.admin.TestDataService;
+import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
+import org.ctc.domain.repository.RaceRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -52,6 +58,8 @@ class BackupPlayoffOutcomeRoundTripIT {
     @Autowired private BackupArchiveService backupArchiveService;
     @Autowired private BackupImportService backupImportService;
     @Autowired private PlayoffMatchupRepository playoffMatchupRepository;
+    @Autowired private MatchdayRepository matchdayRepository;
+    @Autowired private RaceRepository raceRepository;
     @Autowired private TransactionTemplate transactionTemplate;
 
     @BeforeEach
@@ -105,6 +113,51 @@ class BackupPlayoffOutcomeRoundTripIT {
             return walkoverTeam == null ? null : walkoverTeam.getId();
         });
         assertThat(restored).as("forfeiting team after restore").isEqualTo(forfeiter[0]);
+    }
+
+    @Test
+    void givenArchiveWithTwoLegsSharingALabel_whenImported_thenTheirLabelsAreDistinct() throws Exception {
+        // given
+        var matchups = new ArrayList<UUID>();
+        var races = new ArrayList<Race>();
+        transactionTemplate.executeWithoutResult(status -> {
+            var round = playoffMatchupRepository.findAll().getFirst().getRound();
+            for (int position : new int[] {7, 8}) {
+                var matchup = new PlayoffMatchup();
+                matchup.setRound(round);
+                matchup.setBracketPosition(position);
+                matchups.add(playoffMatchupRepository.save(matchup).getId());
+                races.add(legWithSharedLabel(matchup));
+            }
+        });
+        var days = races.stream().map(race -> race.getMatchday().getId()).toList();
+
+        // when
+        List<String> labels;
+        try {
+            runFullBackupRoundTrip();
+            labels = days.stream().map(id -> matchdayRepository.findById(id).orElseThrow().getLabel()).toList();
+        } finally {
+            transactionTemplate.executeWithoutResult(status -> {
+                raceRepository.deleteAllById(races.stream().map(Race::getId).toList());
+                raceRepository.flush();
+                matchdayRepository.deleteAllById(days);
+                playoffMatchupRepository.deleteAllById(matchups);
+            });
+        }
+
+        // then
+        assertThat(labels).as("labels after restore").satisfiesExactly(
+                first -> assertThat(first).endsWith(" 8 - Leg 9"), second -> assertThat(second).endsWith(" 9 - Leg 9"));
+    }
+
+    private Race legWithSharedLabel(PlayoffMatchup matchup) {
+        var round = matchup.getRound();
+        var day = matchdayRepository.save(new Matchday(round.getPlayoff().getPhase(), round.getLabel() + " - Leg 9", 109));
+        var race = new Race();
+        race.setMatchday(day);
+        race.setPlayoffMatchup(matchup);
+        return raceRepository.save(race);
     }
 
     private UUID mutateFirstMatchupWithTeams(java.util.function.Consumer<PlayoffMatchup> mutator) {
