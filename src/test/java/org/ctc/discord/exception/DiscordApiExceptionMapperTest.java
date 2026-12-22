@@ -133,6 +133,8 @@ class DiscordApiExceptionMapperTest {
 
 		// then
 		assertThat(actual.isConfirmedRejection()).as("HTTP %d", status).isEqualTo(confirmed);
+		assertThat(DiscordApiExceptionMapper.transientMessage(actual)).as("message for HTTP %d", status)
+				.isEqualTo(confirmed && status != 429 ? DiscordApiExceptionMapper.REJECTED_MESSAGE : DiscordApiExceptionMapper.TRANSIENT_MESSAGE);
 	}
 
 	@Test

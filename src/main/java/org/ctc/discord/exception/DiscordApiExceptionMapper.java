@@ -54,6 +54,11 @@ public final class DiscordApiExceptionMapper {
 		return new DiscordTransientException(TRANSIENT_MESSAGE, e);
 	}
 
+	/** A confirmed rejection names its own reason, any other failure may be a connection problem. */
+	public static String transientMessage(DiscordApiException failure) {
+		return failure.isConfirmedRejection() ? failure.getMessage() : TRANSIENT_MESSAGE;
+	}
+
 	private static DiscordApiException from403(RestClientResponseException e) {
 		Integer code = parseDiscordErrorCode(e.getResponseBodyAsString());
 		if (code != null && code == MISSING_PERMISSIONS_CODE) {

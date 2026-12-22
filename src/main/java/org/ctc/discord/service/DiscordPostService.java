@@ -822,7 +822,7 @@ public class DiscordPostService {
             });
         } catch (UncheckedIOException failure) { throw DiscordApiExceptionMapper.from(failure.getCause()); }
         catch (IOException failure) {
-            if (failure instanceof DiscordApiException api && api.category() != DiscordApiException.Category.TRANSIENT) throw api;
+            if (failure instanceof DiscordApiException api && api.isConfirmedRejection()) throw api;
             throw new DiscordTransientException("Publication delivery is unconfirmed; reconcile the pending output before sending again", null);
         }
     }

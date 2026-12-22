@@ -22,6 +22,7 @@ import org.ctc.admin.service.LobbySettingsGraphicService;
 import org.ctc.admin.service.LineupGraphicService;
 import org.ctc.discord.DiscordWebhookClient;
 import org.ctc.discord.dto.WebhookPayload;
+import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordAuthException;
 import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -218,7 +219,8 @@ class PickPublicationDiscordIT {
                 .willReturn(aResponse().withStatus(status).withHeader("Content-Type", "application/json").withHeader("Retry-After", "0")
                         .withBody("{\"message\":\"Invalid Form Body\",\"code\":50035}")));
         // when / then
-        assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(DiscordTransientException.class);
+        assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(DiscordTransientException.class)
+                .hasMessage(status == 429 ? DiscordApiExceptionMapper.TRANSIENT_MESSAGE : DiscordApiExceptionMapper.REJECTED_MESSAGE);
         tx.executeWithoutResult(ignored -> {
             assertThat(attempts.findByActiveRaceId(fixture.race().getId())).as("nothing blocks the next attempt").isEmpty();
             assertThat(attempts.findFirstByRaceIdOrderByContentVersionDescCapturedAtDesc(fixture.race().getId()).orElseThrow().getState())

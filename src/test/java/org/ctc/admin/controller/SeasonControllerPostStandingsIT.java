@@ -126,6 +126,21 @@ class SeasonControllerPostStandingsIT {
 	}
 
 	@Test
+	void givenConfirmedRejection_whenPostStandings_thenTheFlashNamesItsReason() throws Exception {
+		// given
+		Season season = seedSeason("V9", "https://discord.com/api/webhooks/709/tok-st-v9");
+		SeasonPhase phase = season.getPhases().get(0);
+		doThrow(new DiscordTransientException("Discord rejected the test request", new RuntimeException(), true))
+				.when(discordPostService).postStandings(any(Season.class), any(SeasonPhase.class));
+
+		// when / then
+		mockMvc.perform(MockMvcRequestBuilders.post("/admin/seasons/" + season.getId() + "/post-standings")
+						.param("phaseId", phase.getId().toString())
+						.with(csrf()))
+				.andExpect(flash().attribute("errorMessage", "Discord rejected the test request"));
+	}
+
+	@Test
 	void givenAuthException_whenPostStandings_thenAuthFlash() throws Exception {
 		Season season = seedSeason("V4", "https://discord.com/api/webhooks/703/tok-st-v4");
 		SeasonPhase phase = season.getPhases().get(0);
