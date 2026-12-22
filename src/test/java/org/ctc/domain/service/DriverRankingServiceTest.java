@@ -107,8 +107,8 @@ class DriverRankingServiceTest {
 		race.setId(UUID.randomUUID());
 		var levitiusRow = createResult(race, levitius, 25, 1);
 		var panicpotatoRow = createResult(race, panicpotato, 25, 1);
-		var home = new SeasonDriver(season, panicpotato, tnr);
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(any(), any())).thenReturn(java.util.Optional.of(home));
+		when(seasonDriverRepository.findBySeasonId(any())).thenReturn(
+				List.of(new SeasonDriver(season, panicpotato, tnr), new SeasonDriver(season, levitius, tnr)));
 
 		for (var rows : List.of(List.of(levitiusRow, panicpotatoRow), List.of(panicpotatoRow, levitiusRow))) {
 			setupSingleRegularPhase(rows);
