@@ -57,9 +57,9 @@ public class LineupTargetService {
                 for (var team : participants(race)) {
                     if (!LineupTargetRules.serves(binding.teamId(), team)) continue;
                     var submission = submissions.findByRaceIdAndTeamId(race.getId(), team.getId()).orElse(null);
+                    if (submission == null && !LineupTargetRules.isOpenTarget(race, team)) continue;
                     var target = target(race, team, submission);
                     if (!target.editable() && submission == null) continue;
-                    if (!LineupTargetRules.isOpenTarget(race, team) && submission == null) continue;
                     result.putIfAbsent(race.getId() + ":" + team.getId(), target);
                 }
             }
@@ -133,11 +133,12 @@ public class LineupTargetService {
 
     /** Names matchday, fielding team, opponent, leg and start so sub-teams sharing a channel stay distinguishable. */
     public static String label(Race race, Team team) {
-        var opponent = team.getId().equals(race.getHomeTeam().getId()) ? race.getAwayTeam() : race.getHomeTeam();
+        boolean home = race.getHomeTeam() != null && team.getId().equals(race.getHomeTeam().getId());
+        var opponent = home ? race.getAwayTeam() : race.getHomeTeam();
         var parts = new ArrayList<String>();
         parts.add(race.getMatchday().getLabel());
-        parts.add(team.getShortName() + " vs " + (opponent == null ? "Bye" : opponent.getShortName())
-                + (team.getId().equals(race.getHomeTeam().getId()) ? " (home)" : " (away)"));
+        parts.add(team.getShortName() + " vs " + (opponent != null ? opponent.getShortName() : race.isBye() ? "Bye" : "TBD")
+                + (home ? " (home)" : " (away)"));
         var legs = legs(race);
         if (legs.size() > 1) parts.add("Leg " + (legs.indexOf(race) + 1) + "/" + legs.size());
         parts.add(start(race.getDateTime()));

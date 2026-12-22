@@ -11,7 +11,7 @@ import org.ctc.domain.model.IncidentPayload;
 import org.ctc.domain.service.IncidentThreadProjection;
 
 public final class IncidentBackupValidator {
-    private static final int MAX_VALUES = 100000;
+    private static final int MAX_ROWS = 100000;
     private static final Set<String> INCIDENT_TABLES = Set.of("incident_match_contexts", "incident_report_windows", "incident_reports", "incident_report_revisions", "incident_report_events", "incident_deliveries", "incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications");
     private static final Map<String, Set<String>> FIELDS = Map.ofEntries(
             Map.entry("incident_ruling_publications", Set.of("id", "revision", "threadPublication", "guildId", "channelId", "content", "previousContent", "previousRevisionNumber", "previousMessageId", "nonce", "requestedBy", "requestedAt", "state", "version", "attempts", "claimToken", "claimGeneration", "leaseUntil", "nextAttemptAt", "completedAt", "messageId", "failureCode", "reconciledBy", "reconciliationReason", "createdAt", "updatedAt")),
@@ -71,20 +71,18 @@ public final class IncidentBackupValidator {
         for (String field : FIELDS.get(table)) {
             var value = row.get(field);
             if (value == null) continue;
-            if (field.equals("payload")) { validatePayload(value);projected.set(field,value.deepCopy());retained+=4;continue; }
+            if (field.equals("payload")) { validatePayload(value);projected.set(field,value.deepCopy());continue; }
             if (field.equals("party")) {
                 if (!value.isObject() || value.size() != 4) fail("Invalid incident reporting-party snapshot");
                 for (String key : List.of("type", "id", "label", "roleId")) if (!value.has(key)) fail("Incomplete incident reporting-party snapshot");
                 text(value, "type", 16); uuid(value, "id"); text(value, "label", 255); snowflake(value, "roleId");
-                retained += value.size();
             } else if (!value.isNull() && !(value.isBoolean() || value.isIntegralNumber()
                     || value.isTextual() && value.textValue().length() <= (table.equals("incident_ruling_publications") && Set.of("content", "previousContent").contains(field) ? 2000 : table.equals("incident_ruling_revisions") && field.equals("text") ? 1800 : table.equals("incident_thread_publications") && Set.of("staffRoleIds","privateMessageIds","publicMessageIds").contains(field)?2000:1000))) {
                 fail("Invalid incident retained scalar " + field);
             }
             projected.set(field, value.deepCopy());
         }
-        retained += projected.size();
-        if (retained > MAX_VALUES) fail("Incident validation exceeds the 100000-reference budget");
+        if (++retained > MAX_ROWS) fail("Incident validation exceeds the 100000-row budget");
         if (index(table).putIfAbsent(uuid(row, "id"), projected) != null) fail("Duplicate incident reference identity in " + table);
     }
 

@@ -24,11 +24,9 @@ public final class PickTargetRules {
     public static boolean isUnfinishedTarget(Race race, Team home, Team away) {
         if (race.getMatchday() == null || race.getMatchday().getSeason() == null
                 || home == null || away == null || race.isBye()
-                || !race.getResults().isEmpty() || race.getMatch() == null && race.getPlayoffMatchup() == null) return false;
+                || race.getMatch() == null && race.getPlayoffMatchup() == null || isFinished(race)) return false;
         if (home.getId() == null || home.getId().equals(away.getId())) return false;
-        if (race.getMatch() != null && (race.getMatch().getWalkoverTeam() != null
-                || race.getMatch().getHomeScore() != null || race.getMatch().getAwayScore() != null)) return false;
-        return race.getPlayoffMatchup() == null
-                || !race.getPlayoffMatchup().isBye() && !race.getPlayoffMatchup().isComplete();
+        if (race.getMatch() != null && race.getMatch().getWalkoverTeam() != null) return false;
+        return race.getPlayoffMatchup() == null || !race.getPlayoffMatchup().isBye();
     }
 }

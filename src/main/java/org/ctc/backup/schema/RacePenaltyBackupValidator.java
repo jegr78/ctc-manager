@@ -7,7 +7,7 @@ import java.util.*;
 import org.ctc.domain.model.RacePenaltyHistory;
 
 public final class RacePenaltyBackupValidator {
-    private static final int MAX_VALUES = 100_000;
+    private static final int MAX_ROWS = 100_000;
     private static final String HISTORY = "race_penalty_revisions";
     private static final Map<String, Set<String>> FIELDS = Map.ofEntries(
             Map.entry("seasons", Set.of("id")), Map.entry("teams", Set.of("id", "parentTeam")),
@@ -45,8 +45,7 @@ public final class RacePenaltyBackupValidator {
                     || value.isTextual() && value.textValue().length() <= 2000)) fail("Invalid team penalty scalar " + field);
             projected.set(field, value.deepCopy());
         }
-        retained += projected.size();
-        if (retained > MAX_VALUES) fail("Team penalty validation exceeds the 100000-reference budget");
+        if (++retained > MAX_ROWS) fail("Team penalty validation exceeds the 100000-row budget");
         if (index(table).putIfAbsent(uuid(row, "id"), projected) != null) fail("Duplicate team penalty reference identity");
     }
 

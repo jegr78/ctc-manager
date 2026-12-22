@@ -115,7 +115,8 @@ public class MatchdayLineupAdminService {
                 race.getMatchday().getSeason().getLineupSize(), submission == null ? null : submission.getId(),
                 submission == null ? 0 : submission.getVersion(), submission == null ? null : submission.getLatestRevisionNumber(),
                 revisionViews, proposals, !race.getResults().isEmpty(), choices, current,
-                events.isEmpty() ? 0 : events.getFirst().getSequenceNumber(), eventViews, conflicts, warnings, epoch.managementGeneration());
+                events.isEmpty() ? 0 : events.getFirst().getSequenceNumber(), eventViews, conflicts, warnings, epoch.managementGeneration(),
+                LineupTargetRules.hasBothParticipants(race));
     }
 
     public LineupApplyForm applyForm(Detail detail) {
@@ -246,5 +247,5 @@ public class MatchdayLineupAdminService {
     public record Detail(Row row, UUID seasonId, UUID matchdayId, int lineupSize, UUID submissionId, long version, Integer latestRevision,
                          List<RevisionView> revisions, List<Proposal> proposals, boolean hasResults, List<LineupChoice> choices,
                          List<UUID> currentDrivers, int windowSequence, List<WindowEventView> windowEvents, List<String> conflicts,
-                         List<String> warnings, String generation) { }
+                         List<String> warnings, String generation, boolean participantsKnown) { }
 }

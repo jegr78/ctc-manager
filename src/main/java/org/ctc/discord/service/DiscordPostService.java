@@ -79,6 +79,7 @@ import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.util.ServerTime;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -928,9 +929,9 @@ public class DiscordPostService {
                 throw new BusinessRuleException("Publication mapping changed while sending; reconciliation is required");
             }
             var row = current == null ? new DiscordPost() : current;
-            if (current == null) row.setPostedAt(LocalDateTime.now(clock));
+            if (current == null) row.setPostedAt(ServerTime.now(clock));
             row.setChannelId(channelId); row.setMessageId(messageId); row.setWebhookId(credentials.id()); row.setWebhookToken(credentials.token());
-            row.setPostType(type); row.setMatchId(expectedMatchId); row.setAttachmentsReplacedAt(LocalDateTime.now(clock));
+            row.setPostType(type); row.setMatchId(expectedMatchId); row.setAttachmentsReplacedAt(ServerTime.now(clock));
             return discordPostRepository.saveAndFlush(row);
         });
     }
@@ -1044,7 +1045,7 @@ public class DiscordPostService {
 			case DiscordPostRef.InfoGraphicRef g ->
 					discordPostRepository.findByChannelIdAndPostTypeAndInfoGraphicId(channelId, type, g.id());
 		};
-		LocalDateTime now = LocalDateTime.now(clock);
+		LocalDateTime now = ServerTime.now(clock);
 
 		if (existing.isPresent()) {
 			DiscordPost row = existing.get();
@@ -1099,7 +1100,7 @@ public class DiscordPostService {
 		} catch (DiscordTransientException failure) {
 			throw DiscordApiExceptionMapper.fromCreation(failure);
 		}
-		LocalDateTime now = LocalDateTime.now(clock);
+		LocalDateTime now = ServerTime.now(clock);
 		DiscordPost row = new DiscordPost();
 		row.setChannelId(channelId);
 		row.setMessageId(msg.id());

@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.ctc.domain.model.MatchWalkoverRules;
 
 public final class MatchWalkoverBackupValidator {
-    private static final int MAX_VALUES = 100_000;
+    private static final int MAX_ROWS = 100_000;
     private final HashSet<UUID> teams = new HashSet<>();
     private final ArrayList<Walkover> walkovers = new ArrayList<>();
     private int retained;
@@ -25,9 +25,9 @@ public final class MatchWalkoverBackupValidator {
             walkovers.add(new Walkover(MatchWalkoverReference.requiredId(row.get("id")),
                     MatchWalkoverReference.requiredId(row.get("homeTeam")),
                     MatchWalkoverReference.requiredId(row.get("awayTeam")), forfeiting, row.path("bye").booleanValue()));
-            retained += 4;
+            retained++;
         }
-        if (retained > MAX_VALUES) throw new IllegalArgumentException("Match walkover validation exceeds the 100000-reference budget");
+        if (retained > MAX_ROWS) throw new IllegalArgumentException("Match walkover validation exceeds the 100000-row budget");
     }
 
     public void validate() {

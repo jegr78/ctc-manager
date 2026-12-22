@@ -61,7 +61,6 @@ public final class PickBackupValidator {
             }
             if (publication) {
                 for (String field : FIELDS.get(table)) if (!row.has(field)) fail("Missing publication field " + field);
-                retainedValues += row.size();
             }
             var projected = JsonNodeFactory.instance.objectNode();
             for (String field : FIELDS.get(table)) {
@@ -69,10 +68,8 @@ public final class PickBackupValidator {
                 if (value == null) continue;
                 if (publication && field.equals("content")) {
                     PickPublicationContentReader.read(value);
-                    retainedValues += value.size();
                 } else if (publication && field.equals("requestManifest")) {
                     text(row, field, 16000);
-                    retainedValues += value.textValue().length() / 1000;
                 } else if (field.equals("payload") || field.equals("correctionPayload")) {
                     if (!value.isNull()) PickPayloadReader.read(value);
                 } else if (field.equals("cars") || field.equals("tracks")) {

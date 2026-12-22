@@ -78,8 +78,11 @@
     <div class="card" id="lineup-window">
         <h2>Lineup window for this leg</h2>
         <p class="text-dim mb-md">Lineups open for both teams when the settings of this leg are published. Opening here replaces that condition; closing stops team submissions. The deadline one hour before the start always applies to teams.</p>
-        <form th:object="${windowForm}" th:action="@{/admin/matchday-lineups/{race}/{team}/window(race=${lineup.row.raceId},team=${lineup.row.teamId})}" method="post" class="entity-editor-form">
+        <div th:object="${windowForm}">
             <div th:if="${#fields.hasErrors('*')}" class="field-error" role="alert"><p>The window decision was not saved.</p><ul><li th:each="error : ${#fields.errors('*')}" th:text="${error}"></li></ul></div>
+        </div>
+        <p th:unless="${lineup.participantsKnown}" class="text-dim">This leg waits for a team. The window can be decided once both teams are known.</p>
+        <form th:if="${lineup.participantsKnown}" th:object="${windowForm}" th:action="@{/admin/matchday-lineups/{race}/{team}/window(race=${lineup.row.raceId},team=${lineup.row.teamId})}" method="post" class="entity-editor-form">
             <input type="hidden" th:field="*{expectedSequence}"><input type="hidden" th:field="*{expectedGeneration}">
             <fieldset><legend>Decision</legend>
                 <div class="form-group"><label for="window-kind">Decision</label>

@@ -13,10 +13,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.discord.model.DiscordPost;
 import org.ctc.admin.service.SettingsGraphicService;
 import org.ctc.admin.service.LobbySettingsGraphicService;
 import org.ctc.admin.service.LineupGraphicService;
@@ -200,9 +203,10 @@ class PickPublicationDiscordIT {
         // given
         approve(); outsideNetwork();
         // when
-        var result = assertDoesNotThrow(() -> posts.postSettings(match()));
+        var result = assertDoesNotThrow(() -> onTokyoServer(() -> posts.postSettings(match())));
         // then
         assertThat(result.getMessageId()).isEqualTo(MESSAGE);
+        assertThat(result.getPostedAt()).as("the post time uses the zone of the audit columns").isCloseTo(tokyoNow(), within(5, ChronoUnit.MINUTES));
         assertThat(disclosure.forPublic(fixture.race().getId()).settings()).isNotNull();
         assertThat(disclosure.forPublic(fixture.race().getId()).settings().weather()).isEqualTo(payload.weather());
         assertThat(disclosure.forPublic(fixture.race().getId()).carName()).contains("Test private publication");
@@ -376,7 +380,7 @@ class PickPublicationDiscordIT {
         // given
         approve(); byte[] capturedImage = graphic(match().getRaces().getFirst(), false).png();
         doThrow(new DataIntegrityViolationException("Test local confirmation failed")).when(postRecords).saveAndFlush(any());
-        assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(BusinessRuleException.class).hasMessageContaining("reconciliation");
+        assertThatThrownBy(() -> onTokyoServer(() -> posts.postSettings(match()))).isInstanceOf(BusinessRuleException.class).hasMessageContaining("reconciliation");
         reset(postRecords);
         UUID batch = tx.execute(status -> attempts.findByActiveRaceId(fixture.race().getId()).orElseThrow().getBatchId());
         corrections.record(fixture.race().getId(), 2, new ManagementPickActor("test-admin"), "Test newer setup remains private during reconciliation", corrected());
@@ -392,11 +396,15 @@ class PickPublicationDiscordIT {
         org.assertj.core.api.ThrowableAssert.ThrowingCallable verify = () -> publications.reconcile(batch, publications.reconciliationFingerprint(batch),
                 "Test checked exact stored output", new ManagementPickActor("test-reviewer", epoch.managementGeneration()), rows -> reconciliation.prepare(rows, MESSAGE));
         if (tampered) {
-            assertThatThrownBy(verify).isInstanceOf(BusinessRuleException.class).hasMessageContaining("does not prove");
+            onTokyoServer(() -> assertThatThrownBy(verify).isInstanceOf(BusinessRuleException.class).hasMessageContaining("does not prove"));
             assertThat(disclosure.forPublic(fixture.race().getId()).settings()).isNull();
             tx.executeWithoutResult(status -> assertThat(attempts.findByActiveRaceId(fixture.race().getId())).isPresent());
         } else {
-            assertThatCode(verify).doesNotThrowAnyException();
+            onTokyoServer(() -> { assertThatCode(verify).doesNotThrowAnyException(); return null; });
+            var saved = org.mockito.ArgumentCaptor.forClass(DiscordPost.class);
+            verify(postRecords).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getPostedAt()).as("the reconciled post uses the zone of the audit columns")
+                    .isCloseTo(tokyoNow(), within(5, ChronoUnit.MINUTES));
             assertThat(disclosure.forPublic(fixture.race().getId()).settings().weather()).isEqualTo(payload.weather());
             tx.executeWithoutResult(status -> {
                 assertThat(attempts.findByActiveRaceId(fixture.race().getId())).isEmpty();
@@ -456,6 +464,14 @@ class PickPublicationDiscordIT {
         wm.verify(1, postRequestedFor(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true")));
     }
 
+    private static LocalDateTime tokyoNow() { return LocalDateTime.now(java.time.ZoneId.of("Asia/Tokyo")); }
+    private static <T> T onTokyoServer(java.util.concurrent.Callable<T> action) throws Exception {
+        var original = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
+            return action.call();
+        } finally { TimeZone.setDefault(original); }
+    }
     private void approve() {
         submissions.submit(fixture.race().getId(), 0, UUID.randomUUID(), new AuthorizedPickActor(fixture.race().getId(), fixture.season().getId(),
                 fixture.homeTeam().getId(), "12345"), payload);

@@ -285,7 +285,7 @@ public class MatchService {
         entityManager.refresh(match, LockModeType.PESSIMISTIC_WRITE);
         if (!seasonId.equals(match.getMatchday().getSeason().getId())) throw new BusinessRuleException("The pairing moved; reload before archiving");
         incidentGuard.requireChannelArchival(match);
-        match.setDiscordChannelArchivedAt(LocalDateTime.now(clock));
+        match.setDiscordChannelArchivedAt(org.ctc.util.ServerTime.now(clock));
         matchRepository.save(match);
     }
 

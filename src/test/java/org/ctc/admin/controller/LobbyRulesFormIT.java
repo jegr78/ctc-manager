@@ -192,6 +192,44 @@ class LobbyRulesFormIT {
         tx.executeWithoutResult(status -> assertThat(races.findById(fixture.race().getId()).orElseThrow().getSettings()).isNull());
     }
 
+    @ParameterizedTest
+    @CsvSource({"initialFuel,100", "weather,255", "timeOfDay,255"})
+    void givenTextLongerThanItsColumn_whenSaving_thenShowFieldErrorAndKeepTheInput(String field, int limit) throws Exception {
+        // given
+        String tooLong = "x".repeat(limit + 1);
+        // when
+        var posted = mvc.perform(raceSave().param(field, tooLong)).andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("errorMessage")).andReturn();
+        var response = mvc.perform(get("/admin/races/{id}/edit", fixture.race().getId()).flashAttrs(posted.getFlashMap()))
+                .andExpect(status().isOk()).andReturn();
+        // then
+        var input = Jsoup.parse(response.getResponse().getContentAsString()).getElementById(field);
+        assertThat(input.val()).as("the submitted text stays editable").isEqualTo(tooLong);
+        assertThat(input.parent().select(".field-error").text()).as("the field names its limit").isEqualTo("Use at most " + limit + " characters.");
+        tx.executeWithoutResult(status -> assertThat(races.findById(fixture.race().getId()).orElseThrow().getSettings()).isNull());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"initialFuel,100", "weather,255", "timeOfDay,255"})
+    void givenTextOfFullColumnLength_whenSaving_thenStoreIt(String field, int limit) throws Exception {
+        // given
+        String longest = "x".repeat(limit);
+        // when
+        mvc.perform(raceSave().param(field, longest)).andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+        // then
+        tx.executeWithoutResult(status -> assertThat(races.findById(fixture.race().getId()).orElseThrow().getSettings())
+                .as("the column holds the longest accepted text").hasFieldOrPropertyWithValue(field, longest));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder raceSave() {
+        return post("/admin/races/save").param("id", fixture.race().getId().toString())
+                .param("matchdayId", fixture.matchday().getId().toString())
+                .param("homeTeamId", fixture.homeTeam().getId().toString()).param("awayTeamId", fixture.awayTeam().getId().toString())
+                .param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START").param("slipstream", "REAL")
+                .param("timeProgressionMode", "MULTIPLIER").param("timeProgressionMultiplier", "0");
+    }
+
     void select2027() throws Exception {
         mvc.perform(post("/admin/seasons/{id}/lobby-rules", fixture.season().getId())
                         .param("expectedProfile", "LEGACY").param("lobbyRulesProfile", "CTC_2027"))

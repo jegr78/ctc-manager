@@ -1,7 +1,6 @@
 package org.ctc.discord.service;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +12,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.PickPublicationAttempt;
 import org.ctc.domain.model.PickPublicationOutput;
 import org.ctc.domain.picks.PreparedPickReconciliation;
+import org.ctc.util.ServerTime;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -55,9 +55,9 @@ public class DiscordPickReconciliationService {
             var current = posts.findByChannelIdAndPostTypeAndMatchId(channel, type, matchId).orElse(null);
             if (previousId == null ? current != null : current == null || !previousId.equals(current.getId()) || !Objects.equals(previousMessage, current.getMessageId())) throw changed();
             var row = current == null ? new DiscordPost() : current;
-            if (current == null) row.setPostedAt(LocalDateTime.now(clock));
+            if (current == null) row.setPostedAt(ServerTime.now(clock));
             row.setChannelId(channel); row.setWebhookId(webhook); row.setWebhookToken(credentials.token());
-            row.setMessageId(message); row.setMatchId(matchId); row.setPostType(type); row.setAttachmentsReplacedAt(LocalDateTime.now(clock));
+            row.setMessageId(message); row.setMatchId(matchId); row.setPostType(type); row.setAttachmentsReplacedAt(ServerTime.now(clock));
             return posts.saveAndFlush(row);
         });
     }

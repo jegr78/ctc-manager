@@ -66,21 +66,23 @@ public class TeamRestorer implements EntityRestorer {
                     ps.setTimestamp(9, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
                     ps.setTimestamp(10, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
                 });
+        log.debug("TeamRestorer: rows={}", rows.size());
+    }
 
-        // Pass 2: UPDATE parent_team_id for the subset of rows with a non-null parentTeam.
-        List<JsonNode> withParent = rows.stream()
-                .filter(r -> r.get("parentTeam") != null && !r.get("parentTeam").isNull())
-                .toList();
+    @Override
+    public String selfReferenceField() {
+        return "parentTeam";
+    }
 
-        if (!withParent.isEmpty()) {
-            jdbcTemplate.batchUpdate(UPDATE_SQL_PASS2, withParent, 500,
-                    (ps, row) -> {
-                        ps.setObject(1, UUID.fromString(row.get("parentTeam").asText()));
-                        ps.setObject(2, UUID.fromString(row.get("id").asText()));
-                    });
-        }
-
-        log.debug("TeamRestorer: pass1Rows={}, pass2Rows={}", rows.size(), withParent.size());
+    @Override
+    public void restoreSelfReferences(List<JsonNode> rows, JdbcTemplate jdbcTemplate) {
+        List<JsonNode> referencing = rows.stream().filter(row -> row.hasNonNull(selfReferenceField())).toList();
+        if (referencing.isEmpty()) return;
+        jdbcTemplate.batchUpdate(UPDATE_SQL_PASS2, referencing, 500, (ps, row) -> {
+            ps.setObject(1, UUID.fromString(row.get(selfReferenceField()).asText()));
+            ps.setObject(2, UUID.fromString(row.get("id").asText()));
+        });
+        log.debug("TeamRestorer: self references={}", referencing.size());
     }
 
     private static String nullableString(JsonNode row, String field) {

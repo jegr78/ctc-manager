@@ -143,12 +143,12 @@ class DiscordChannelArchiveServiceWireMockIT {
 
 	@Test
 	void givenCategoryFullResponseFromDiscord_whenMoveToArchive_thenDiscordCategoryFullExceptionMapped() throws Exception {
-		// given — Discord sentinel code 30013 = max channels in category reached
+		// given
 		Match match = seedMatchWithChannel("F");
 		wm.stubFor(patch(urlPathEqualTo("/api/v10/channels/c1"))
 				.willReturn(aResponse().withStatus(400)
 						.withHeader("Content-Type", "application/json")
-						.withBody("{\"code\":30013,\"message\":\"Max channels reached\"}")));
+						.withBody("{\"message\":\"Invalid Form Body\",\"code\":50035,\"errors\":{\"parent_id\":{\"_errors\":[{\"code\":\"CHANNEL_PARENT_MAX_CHANNELS\",\"message\":\"Maximum number of channels in category reached (50)\"}]}}}")));
 
 		// when / then
 		mockMvc.perform(post("/admin/matches/" + match.getId() + "/move-to-archive")

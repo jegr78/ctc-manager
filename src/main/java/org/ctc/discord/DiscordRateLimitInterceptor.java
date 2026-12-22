@@ -5,13 +5,10 @@ import static org.springframework.util.StringUtils.hasText;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordTransientException;
-import org.ctc.discord.util.BucketState;
 import org.ctc.integration.OutboundPolicy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -40,7 +37,6 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
 	private final long jitterMaxMs;
 	private final long[] fiveXxBackoffMs;
 	private final long maxRetryAfterMs;
-	private final ConcurrentMap<String, BucketState> buckets = new ConcurrentHashMap<>();
 
 	public DiscordRateLimitInterceptor(
 			Clock clock,
@@ -71,7 +67,6 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
             }
 			ClientHttpResponse response = execution.execute(request, body);
 			int status = response.getStatusCode().value();
-			updateBucket(response.getHeaders());
             if ((status == 429 || status >= 500 && status < 600) && Boolean.TRUE.equals(request.getAttributes().get(FAIL_FAST))) {
                 response.close();
                 throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE,
@@ -125,43 +120,6 @@ public class DiscordRateLimitInterceptor implements ClientHttpRequestInterceptor
                         new IOException("The request did not establish a confirmed remote outcome"));
             }
 			return response;
-		}
-	}
-
-	public BucketState bucketState(String bucketName) {
-		return buckets.get(bucketName);
-	}
-
-	private void updateBucket(HttpHeaders headers) {
-		String bucket = headers.getFirst("X-RateLimit-Bucket");
-		if (!hasText(bucket)) {
-			return;
-		}
-		int remaining = parseIntSafe(headers.getFirst("X-RateLimit-Remaining"), 0);
-		double resetAfter = parseDoubleSafe(headers.getFirst("X-RateLimit-Reset-After"), 0.0);
-		long resetAtMillis = clock.instant().toEpochMilli() + Math.round(resetAfter * 1000.0);
-		buckets.put(bucket, new BucketState(remaining, Instant.ofEpochMilli(resetAtMillis)));
-	}
-
-	private static int parseIntSafe(String value, int defaultValue) {
-		if (!hasText(value)) {
-			return defaultValue;
-		}
-		try {
-			return Integer.parseInt(value.trim());
-		} catch (NumberFormatException _) {
-			return defaultValue;
-		}
-	}
-
-	private static double parseDoubleSafe(String value, double defaultValue) {
-		if (!hasText(value)) {
-			return defaultValue;
-		}
-		try {
-			return Double.parseDouble(value.trim());
-		} catch (NumberFormatException _) {
-			return defaultValue;
 		}
 	}
 

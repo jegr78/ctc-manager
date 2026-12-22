@@ -44,7 +44,7 @@ class PlayoffMatchupRestorerTest {
     }
 
     @Test
-    void givenMatchupsWithAndWithoutNextRefs_whenRestoreCalled_thenTwoBatchUpdatesIssuedInOrder()
+    void givenMatchupsWithAndWithoutNextRefs_whenRestoringRowsAndSelfReferences_thenTwoBatchUpdatesIssuedInOrder()
             throws Exception {
         // given — one matchup with nextMatchup, one leaf without
         String jsonA = """
@@ -81,6 +81,7 @@ class PlayoffMatchupRestorerTest {
 
         // when
         restorer.restore(rows, jdbc);
+        restorer.restoreSelfReferences(rows, jdbc);
 
         // then — capture both batchUpdate calls; verify order via InOrder + the captured SQL
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
@@ -232,6 +233,7 @@ class PlayoffMatchupRestorerTest {
 
         // when
         restorer.restore(List.of(row), jdbc);
+        restorer.restoreSelfReferences(List.of(row), jdbc);
 
         // then — capture both setters; the second one is the Pass-2 UPDATE setter
         @SuppressWarnings("unchecked")

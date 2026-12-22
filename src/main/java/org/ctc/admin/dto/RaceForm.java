@@ -44,11 +44,14 @@ public class RaceForm {
 	private Integer tyreWearMultiplier;
 	private Integer fuelConsumptionMultiplier;
 	private Integer refuelingSpeed;
+	@Size(max = 100, message = "Use at most {max} characters.")
 	private String initialFuel;
 	private Integer numberOfRequiredPitStops;
 	private TimeProgressionMode timeProgressionMode = TimeProgressionMode.MULTIPLIER;
     private Integer timeProgressionMultiplier;
+	@Size(max = 255, message = "Use at most {max} characters.")
 	private String weather;
+	@Size(max = 255, message = "Use at most {max} characters.")
 	private String timeOfDay;
     @Size(max = 255) private String availableTyres;
     @Size(max = 255) private String mandatoryTyres;

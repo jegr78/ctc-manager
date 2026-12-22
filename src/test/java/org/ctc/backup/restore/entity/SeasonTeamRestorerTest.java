@@ -69,7 +69,7 @@ class SeasonTeamRestorerTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void givenSeasonTeamsWithAndWithoutSuccessor_whenRestoreCalled_thenTwoBatchUpdatesIssuedInOrder() throws Exception {
+    void givenSeasonTeamsWithAndWithoutSuccessor_whenRestoringRowsAndSelfReferences_thenTwoBatchUpdatesIssuedInOrder() throws Exception {
         // given — 3 SeasonTeams: 2 without successor + 1 with successor (replaced mid-season)
         JsonNode originalA = MAPPER.readTree("""
                 {
@@ -120,6 +120,7 @@ class SeasonTeamRestorerTest {
 
         // when
         restorer.restore(rows, jdbcTemplate);
+        restorer.restoreSelfReferences(rows, jdbcTemplate);
 
         // then — exactly 2 batchUpdate calls, captured via Mockito captors. InOrder
         // separately verifies Pass-1 (INSERT) precedes Pass-2 (UPDATE).

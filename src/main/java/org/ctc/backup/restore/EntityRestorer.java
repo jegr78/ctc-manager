@@ -15,12 +15,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * keyed by {@link #tableName()}, and invokes {@link #restore(List, JdbcTemplate)} per entity
  * batch.
  *
- * <p>The interface is intentionally collapsed to a single {@code restore(rows, jdbcTemplate)}
- * method. The original three-method shape ({@code tableName()} + {@code insertSql()} +
- * {@code setter()}) cannot model the 2-pass {@code TeamRestorer}, which needs two SQL strings
- * and two setters to break the {@code parent_team_id} self-FK cycle. Hiding the
- * per-implementation discipline behind a single {@code restore} call keeps the orchestrator
- * generic; per-{@code Restorer} unit tests assert on the emitted SQL via a spy
+ * <p>The interface is intentionally collapsed to one {@code restore(rows, jdbcTemplate)}
+ * method per batch, plus {@link #restoreSelfReferences} for a self-FK such as
+ * {@code parent_team_id}, whose target may only arrive with a later batch. Per-{@code Restorer} unit tests assert on the emitted SQL via a spy
  * {@link JdbcTemplate}.
  *
  * <p>The {@code JdbcTemplate} parameter (not a field) lets the orchestrator pass the
@@ -56,9 +53,8 @@ public interface EntityRestorer {
      * (?, ?, ...)} template as a {@code private static final} constant inside the implementation
      * and call {@link JdbcTemplate#batchUpdate(String, java.util.List, int,
      * org.springframework.jdbc.core.ParameterizedPreparedStatementSetter)} (batch size = 500).
-     * {@code TeamRestorer} is the only 2-pass implementation: pass-1 inserts every row with
-     * {@code parent_team_id = NULL}; pass-2 issues {@code UPDATE teams SET parent_team_id = ?
-     * WHERE id = ?} for every row whose source JSON had a non-null {@code parent_team_id}.
+     * A table with a self-FK inserts {@code NULL} here and names the field in
+     * {@link #selfReferenceField()}.
      *
      * @param rows         the JSON rows to restore, in source-file order (never {@code null};
      *                     may be empty)
@@ -66,4 +62,13 @@ public interface EntityRestorer {
      *                     {@code null}
      */
     void restore(List<JsonNode> rows, JdbcTemplate jdbcTemplate);
+
+    /** The JSON field that names another row of the same table, or {@code null}. {@link #restore} leaves its column empty. */
+    default String selfReferenceField() {
+        return null;
+    }
+
+    /** Sets the self reference of the given rows; called once after the last batch of the table, when every target exists. */
+    default void restoreSelfReferences(List<JsonNode> rows, JdbcTemplate jdbcTemplate) {
+    }
 }

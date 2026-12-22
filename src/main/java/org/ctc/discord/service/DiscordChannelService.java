@@ -52,6 +52,7 @@ import org.ctc.domain.repository.MatchRepository;
 import org.hibernate.exception.LockAcquisitionException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -75,6 +76,7 @@ public class DiscordChannelService {
 	private final EntityManager entityManager;
     private final org.ctc.domain.repository.SeasonRepository seasons;
     private final org.ctc.domain.service.IncidentLifecycleGuard incidents;
+    private final org.ctc.domain.repository.TeamPickChannelBindingRepository bindings;
     private final java.time.Clock clock;
 
 	/**
@@ -165,7 +167,8 @@ public class DiscordChannelService {
 		}
 	}
 
-	@Transactional
+	/** READ_COMMITTED, because the checks after the lock must see a binding committed while this link waited. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void linkExistingChannel(Match requested, String channelId) throws DiscordApiException {
 		Match match = lockForChannelChange(requested);
 		if (match.getDiscordChannelId() != null) {
@@ -173,6 +176,10 @@ public class DiscordChannelService {
 					"Match already has a Discord channel linked: " + match.getDiscordChannelId());
 		}
 		incidents.requireChannelLink(match, channelId);
+		if (bindings.existsByChannelId(channelId)) {
+			throw new BusinessRuleException(
+					"This is the private channel of a team. Link a different channel or remove its binding first.");
+		}
 		restClient.fetchChannel(channelId);
 
 		List<Webhook> existing = restClient.listWebhooks(channelId);
@@ -203,7 +210,7 @@ public class DiscordChannelService {
         if (!hasText(match.getDiscordChannelId())) throw new BusinessRuleException("Match has no Discord channel to archive.");
         incidents.requireChannelArchival(match);
         restClient.modifyChannel(match.getDiscordChannelId(), new org.ctc.discord.dto.ChannelModifyRequest(null, categoryId));
-        match.setDiscordChannelArchivedAt(java.time.LocalDateTime.now(clock));
+        match.setDiscordChannelArchivedAt(org.ctc.util.ServerTime.now(clock));
         matchRepository.save(match);
     }
 

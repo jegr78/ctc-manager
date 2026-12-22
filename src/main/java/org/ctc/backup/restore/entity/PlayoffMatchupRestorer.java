@@ -102,18 +102,23 @@ public class PlayoffMatchupRestorer implements EntityRestorer {
             ps.setLong(16, row.path("pickWindowVersion").asLong(0));
             ps.setBoolean(17, row.path("decidedByTieBreak").asBoolean(false));
         });
+        log.debug("PlayoffMatchupRestorer: rows={}", rows.size());
+    }
 
-        // Pass 2: UPDATE next_matchup_id for the subset with a non-null nextMatchup reference
-        List<JsonNode> withNext = rows.stream()
-                .filter(r -> r.get("nextMatchup") != null && !r.get("nextMatchup").isNull())
-                .toList();
-        if (!withNext.isEmpty()) {
-            jdbcTemplate.batchUpdate(UPDATE_SQL_PASS2, withNext, BATCH_SIZE, (ps, row) -> {
-                ps.setObject(1, UUID.fromString(row.get("nextMatchup").asText()));
-                ps.setObject(2, UUID.fromString(row.get("id").asText()));
-            });
-        }
-        log.debug("PlayoffMatchupRestorer: pass1Rows={}, pass2Rows={}", rows.size(), withNext.size());
+    @Override
+    public String selfReferenceField() {
+        return "nextMatchup";
+    }
+
+    @Override
+    public void restoreSelfReferences(List<JsonNode> rows, JdbcTemplate jdbcTemplate) {
+        List<JsonNode> referencing = rows.stream().filter(row -> row.hasNonNull(selfReferenceField())).toList();
+        if (referencing.isEmpty()) return;
+        jdbcTemplate.batchUpdate(UPDATE_SQL_PASS2, referencing, BATCH_SIZE, (ps, row) -> {
+            ps.setObject(1, UUID.fromString(row.get(selfReferenceField()).asText()));
+            ps.setObject(2, UUID.fromString(row.get("id").asText()));
+        });
+        log.debug("PlayoffMatchupRestorer: self references={}", referencing.size());
     }
 
     /**

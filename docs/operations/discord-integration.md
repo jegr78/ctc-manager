@@ -405,7 +405,7 @@ hierarchy:
 | `auth` | `DiscordAuthException` | `Discord authentication problem — check bot token`, or the reason of a failed channel permission audit | 401, 403 (token-related) | Re-check env-var; reset token in Developer Portal if compromised. |
 | `transient` | `DiscordTransientException` | `Discord connection problem — retry` for reads and edits. `Discord may have accepted this. Check Discord for the new message or channel before you retry.` for a first post or a new channel without a confirmed answer. `Discord rejected the request — check its content before you retry` for other 4xx answers | 5xx on a create or post (not retried, the outcome is unknown), 5xx after retry exhaustion on reads, or network failure | Follow the message. If the message or channel exists although the app does not know it, delete it in Discord and post again. If repeating, check [Discord Status](https://discordstatus.com). |
 | `not-found` | `DiscordNotFoundException` | `Discord resource not found — verify guild/channel/webhook ID` | 404 | Re-verify the snowflake; confirm bot is a member of the guild. |
-| `category-full` | `DiscordCategoryFullException` | `Discord archive category is full (50 channels). Create a new archive category.` | 400 with body `{"code": 30013}` | Only surfaces from the match-channel archive flow — not from the discord-config test buttons. |
+| `category-full` | `DiscordCategoryFullException` | `The Discord category is full (50 channels). Choose or create another category.` | 400 with `CHANNEL_PARENT_MAX_CHANNELS` in the `errors` tree | Surfaces when a match channel is created in or moved to a full category. Pick or create another category. |
 
 The page shows the text of the `DiscordApiException`. The mapper writes that text itself and
 never echoes `e.getMessage()` from the underlying RestClient exception — that would risk leaking the bot token in a stacktrace
@@ -634,6 +634,9 @@ The configured "Current Match Category" already holds 50 channels (Discord
 hard limit). Create a new category in Discord (e.g. `Current Matches 2`)
 or archive completed matches via **Move to Archive** to free slots.
 
+If the message says that the server has reached its limit of 500 channels, another category does
+not help. Delete channels that are no longer needed.
+
 #### `Post Race Result` returns `not-found` after the forum thread was archived
 
 Expected behaviour is auto-unarchive (requires `MANAGE_THREADS`). If the
@@ -763,7 +766,8 @@ before restoring.
 
 Open Discord Config → Private team picks to inspect Gateway health and save an exact binding for
 a season, team and private guild text channel. Saving the same season/team again replaces its
-channel. The bot must currently be able to view it. A shared match channel cannot be bound.
+channel. The bot must currently be able to view it. A shared match channel cannot be bound,
+and a bound private channel cannot be linked to a match.
 Saving reads current Discord permissions and stores the association. It creates no channel or message.
 
 Every member with current access to the bound private channel follows that team's workflow.

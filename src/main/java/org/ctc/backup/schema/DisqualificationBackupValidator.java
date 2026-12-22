@@ -8,7 +8,7 @@ import org.ctc.domain.model.RaceDisqualificationHistory;
 
 public final class DisqualificationBackupValidator {
     private static final String HISTORY = "race_disqualification_revisions";
-    private static final int MAX_VALUES = 100_000;
+    private static final int MAX_ROWS = 100_000;
     private static final Set<String> HISTORY_FIELDS = Set.of("id", "result", "race", "driver", "season", "phase", "matchday", "match",
             "playoffMatchup", "homeTeam", "awayTeam", "revisionNumber", "previousDisqualified", "disqualified", "recordedPosition",
             "reason", "actorId", "resultFingerprint", "createdAt", "updatedAt");
@@ -29,7 +29,7 @@ public final class DisqualificationBackupValidator {
             catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("Invalid DSQ context: " + invalid.getMessage()); }
         }
         if (table.equals("drivers")) {
-            retain(1); if (!drivers.add(uuid(row, "id"))) fail("Duplicate DSQ driver reference"); return;
+            retain(); if (!drivers.add(uuid(row, "id"))) fail("Duplicate DSQ driver reference"); return;
         }
         if (!table.equals(HISTORY) && !table.equals("race_results")) return;
         if (row == null || !row.isObject()) fail("Invalid DSQ archive row");
@@ -46,7 +46,7 @@ public final class DisqualificationBackupValidator {
                     || value.isTextual() && value.textValue().length() <= 2000)) fail("Invalid DSQ scalar " + field);
             projected.set(field, value.deepCopy());
         }
-        retain(projected.size());
+        retain();
         var index = table.equals(HISTORY) ? history : results;
         if (index.putIfAbsent(uuid(row, "id"), projected) != null) fail("Duplicate DSQ archive identity");
     }
@@ -97,7 +97,7 @@ public final class DisqualificationBackupValidator {
         }
     }
 
-    private void retain(int count) { retained += count; if (retained > MAX_VALUES) fail("DSQ validation exceeds the 100000-reference budget"); }
+    private void retain() { if (++retained > MAX_ROWS) fail("DSQ validation exceeds the 100000-row budget"); }
     private static UUID optionalUuid(JsonNode row, String field) { return row.hasNonNull(field) ? uuid(row, field) : null; }
     private static UUID uuid(JsonNode row, String field) {
         var value = text(row, field, 36);

@@ -19,6 +19,11 @@ public final class LineupTargetRules {
         return team.getId().equals(home.getId()) || team.getId().equals(away.getId());
     }
 
+    /** A playoff leg may lose a participant again while the matchup that feeds it is reopened. */
+    public static boolean hasBothParticipants(Race race) {
+        return race.getHomeTeam() != null && race.getAwayTeam() != null;
+    }
+
     public static boolean sameOrganisation(Team first, Team second) {
         return first != null && second != null && Objects.equals(first.getParentOrSelf().getId(), second.getParentOrSelf().getId());
     }
@@ -36,7 +41,7 @@ public final class LineupTargetRules {
      */
     public static boolean fieldingSide(RaceLineup row, Race race, Team fielding) {
         if (row.getTeam().getId().equals(fielding.getId())) return true;
-        var opponent = fielding.getId().equals(race.getHomeTeam().getId()) ? race.getAwayTeam() : race.getHomeTeam();
+        var opponent = race.getHomeTeam() != null && fielding.getId().equals(race.getHomeTeam().getId()) ? race.getAwayTeam() : race.getHomeTeam();
         return !sameOrganisation(opponent, fielding) && sameOrganisation(row.getTeam(), fielding);
     }
 }
