@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Car;
 import org.ctc.domain.repository.CarRepository;
 import org.ctc.testsupport.CtcDevSpringBootContext;
@@ -53,7 +54,7 @@ class FileReplacementIT {
         // when / then
         assertThatThrownBy(() -> cars.uploadImage(id,
                 new MockMultipartFile("image", "bad.txt", "text/plain", new byte[]{1})))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BusinessRuleException.class);
         assertThat(path(original)).exists();
         assertThat(rows.findById(id).orElseThrow().getImageUrl()).isEqualTo(original);
     }

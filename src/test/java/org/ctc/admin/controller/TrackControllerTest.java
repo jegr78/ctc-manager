@@ -195,6 +195,18 @@ class TrackControllerTest {
 
 
 	@Test
+	void givenOversizedImage_whenUploadTrackImage_thenRedirectsWithReason() throws Exception {
+		// given
+		var imageFile = new org.springframework.mock.web.MockMultipartFile(
+				"image", "big.png", "image/png", new byte[10 * 1024 * 1024 + 1]);
+
+		// when / then
+		mockMvc.perform(multipart("/admin/tracks/" + track.getId() + "/image").file(imageFile))
+				.andExpect(redirectedUrl("/admin/tracks/" + track.getId() + "/edit"))
+				.andExpect(flash().attribute("errorMessage", "File too large (max 10 MB)"));
+	}
+
+	@Test
 	void givenImageFile_whenUploadTrackImage_thenRedirectsAndSetsImageUrl() throws Exception {
 		var imageFile = new org.springframework.mock.web.MockMultipartFile(
 				"image", "track.png", "image/png", new byte[]{1, 2, 3});

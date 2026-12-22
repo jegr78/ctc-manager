@@ -289,6 +289,16 @@ class RaceControllerTest {
 	}
 
 	@Test
+	void givenBlankScore_whenQuickScore_thenBadRequestPage() throws Exception {
+		// when / then
+		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score")
+						.param("homeScore", "")
+						.param("awayScore", "3"))
+				.andExpect(status().isBadRequest())
+				.andExpect(view().name("admin/error"));
+	}
+
+	@Test
 	void givenAbsoluteReturnUrl_whenQuickScore_thenFallsBackToRacesList() throws Exception {
 		// when
 		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score")

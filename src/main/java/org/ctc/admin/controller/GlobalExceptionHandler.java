@@ -1,5 +1,7 @@
 package org.ctc.admin.controller;
 
+import static org.ctc.util.LogSanitizer.sanitize;
+
 import java.util.NoSuchElementException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -8,8 +10,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BindException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -62,8 +68,23 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(Exception.class)
 	public ModelAndView handleGeneral(Exception ex) {
+		var clientError = clientError(ex);
+		if (clientError != null) {
+			log.warn("Rejected request ({}): {}", clientError.value(), sanitize(ex.getMessage()));
+			return buildErrorView(clientError, clientError.getReasonPhrase(), ex);
+		}
 		log.error("Unhandled exception", ex);
 		return buildErrorView(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Error", ex);
+	}
+
+	/** The 4xx status of a request Spring could not map or bind, null for any other failure. */
+	private static HttpStatus clientError(Exception ex) {
+		if (ex instanceof ErrorResponse response) {
+			var status = HttpStatus.resolve(response.getStatusCode().value());
+			return status != null && status.is4xxClientError() ? status : null;
+		}
+		return ex instanceof MethodArgumentTypeMismatchException || ex instanceof BindException
+				|| ex instanceof HttpMessageNotReadableException ? HttpStatus.BAD_REQUEST : null;
 	}
 
 	private ModelAndView buildErrorView(HttpStatus status, String title, Exception ex) {

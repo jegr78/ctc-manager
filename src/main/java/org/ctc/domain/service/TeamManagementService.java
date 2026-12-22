@@ -288,12 +288,15 @@ public class TeamManagementService {
 	}
 
 	/**
-	 * Removes a sub-team by ID.
+	 * Removes a sub-team of the given parent. Throws BusinessRuleException if it belongs elsewhere or is referenced.
 	 */
 	@Transactional
-	public void removeSubTeam(UUID subTeamId) {
-		var subTeam = findById(subTeamId);
-		teamRepository.delete(subTeam);
+	public void removeSubTeam(UUID parentId, UUID subTeamId) {
+		var parent = findById(subTeamId).getParentTeam();
+		if (parent == null || !parent.getId().equals(parentId)) {
+			throw new BusinessRuleException("The team is not a sub-team of this team");
+		}
+		delete(subTeamId);
 	}
 
 	/**

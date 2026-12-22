@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.PsnAlias;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
@@ -104,8 +105,10 @@ public class DriverService {
         }
     }
 
+    /** Throws BusinessRuleException when a unique PSN ID or alias is taken. */
     @Transactional
     public Driver save(UUID id, String psnId, String nickname, boolean active, List<String> aliases) {
+        psnId = psnId.trim();
         Driver driver;
         if (id != null) {
             driver = driverRepository.findById(id)
@@ -120,19 +123,35 @@ public class DriverService {
 
         syncAliases(driver, aliases);
 
-        return driverRepository.save(driver);
+        try {
+            return driverRepository.saveAndFlush(driver);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessRuleException("PSN ID '" + psnId + "' or one of the aliases is already in use");
+        }
     }
 
-    public List<String> validateAliases(UUID driverId, List<String> aliases) {
+    /** The reason another driver blocks the PSN ID, empty when it is free. */
+    public Optional<String> validatePsnId(UUID driverId, String psnId) {
+        String wanted = psnId.trim();
+        return driverRepository.findByPsnIdIgnoreCase(wanted).filter(other -> !other.getId().equals(driverId))
+                .map(other -> "PSN ID '" + wanted + "' is already used by " + other.getPsnId())
+                .or(() -> psnAliasRepository.findByAliasIgnoreCase(wanted).map(PsnAlias::getDriver)
+                        .filter(other -> !other.getId().equals(driverId))
+                        .map(other -> "PSN ID '" + wanted + "' is already an alias of " + other.getPsnId()));
+    }
+
+    /** Checks aliases against the PSN ID submitted with them, so a renamed driver may keep his old ID as alias. */
+    public List<String> validateAliases(UUID driverId, String psnId, List<String> aliases) {
         var errors = new ArrayList<String>();
         var seen = new HashSet<String>();
 
-        for (String alias : aliases) {
-			if (!hasText(alias)) {
+        for (String submitted : aliases) {
+			if (!hasText(submitted)) {
 				continue;
 			}
 
-            String normalized = alias.trim().toLowerCase();
+            String alias = submitted.trim();
+            String normalized = alias.toLowerCase();
 
             // Duplicate within form
             if (!seen.add(normalized)) {
@@ -140,8 +159,13 @@ public class DriverService {
                 continue;
             }
 
-            // Conflicts with existing PSN ID
-            var psnMatch = driverRepository.findByPsnIdIgnoreCase(alias);
+            if (alias.equalsIgnoreCase(psnId.trim())) {
+                errors.add("Alias '" + alias + "' is already used as PSN ID by " + psnId.trim());
+                continue;
+            }
+
+            // Conflicts with another driver's PSN ID
+            var psnMatch = driverRepository.findByPsnIdIgnoreCase(alias).filter(other -> !other.getId().equals(driverId));
             if (psnMatch.isPresent()) {
                 errors.add("Alias '" + alias + "' is already used as PSN ID by " + psnMatch.get().getPsnId());
                 continue;

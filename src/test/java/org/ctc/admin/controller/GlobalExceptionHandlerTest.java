@@ -12,6 +12,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.BindException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -161,5 +165,21 @@ class GlobalExceptionHandlerTest {
 		// then
 		assertThat(mav.getModel().get("showDetails")).isEqualTo(false);
 		assertThat(mav.getModel()).doesNotContainKey("exceptionType");
+	}
+
+	@Test
+	void givenRequestSpringRejects_whenHandled_thenKeepsItsClientStatus() {
+		// given
+		var missing = new MissingServletRequestParameterException("carIds", "List");
+		var method = new HttpRequestMethodNotSupportedException("POST");
+		var tooLarge = new MaxUploadSizeExceededException(1);
+		var binding = new BindException(new Object(), "form");
+
+		// when / then
+		assertThat(handler.handleGeneral(missing).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(handler.handleGeneral(method).getStatus()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+		assertThat(handler.handleGeneral(tooLarge).getStatus()).isEqualTo(HttpStatus.valueOf(413));
+		assertThat(handler.handleGeneral(binding).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(handler.handleGeneral(missing).getModel().get("error")).isEqualTo("Bad Request");
 	}
 }

@@ -412,11 +412,14 @@ class TeamManagementServiceTest {
 		void givenSubTeam_whenRemoveSubTeam_thenDeletesSubTeam() {
 			// given
 			var subId = UUID.randomUUID();
+			var parent = createTeam("PAR", "Parent Team");
+			parent.setId(UUID.randomUUID());
 			var sub = createTeam("SUB", "Sub Team");
+			sub.setParentTeam(parent);
 			when(teamRepository.findById(subId)).thenReturn(Optional.of(sub));
 
 			// when
-			service.removeSubTeam(subId);
+			service.removeSubTeam(parent.getId(), subId);
 
 			// then
 			verify(teamRepository).delete(sub);

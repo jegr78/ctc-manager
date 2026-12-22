@@ -119,8 +119,12 @@ public class TeamController {
 	public String removeSubTeam(@PathVariable UUID id,
 	                            @RequestParam UUID subTeamId,
 	                            RedirectAttributes redirectAttributes) {
-		teamManagementService.removeSubTeam(subTeamId);
-		redirectAttributes.addFlashAttribute("successMessage", "Sub-team removed");
+		try {
+			teamManagementService.removeSubTeam(id, subTeamId);
+			redirectAttributes.addFlashAttribute("successMessage", "Sub-team removed");
+		} catch (BusinessRuleException e) {
+			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+		}
 		return "redirect:/admin/teams/" + id + "/edit";
 	}
 

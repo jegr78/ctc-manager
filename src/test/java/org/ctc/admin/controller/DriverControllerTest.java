@@ -331,4 +331,70 @@ class DriverControllerTest {
 				.andExpect(redirectedUrl("/admin/drivers/" + source.getId() + "/merge"))
 				.andExpect(flash().attributeExists("errorMessage"));
 	}
+
+	@Test
+	void givenTakenPsnId_whenSavingNewDriver_thenFormKeepsInputWithFieldError() throws Exception {
+		// given
+		driverRepository.saveAndFlush(new Driver("Test_Taken_Psn", "Taken"));
+
+		// when / then
+		mockMvc.perform(post("/admin/drivers/save")
+						.param("psnId", " test_taken_psn")
+						.param("nickname", "Second Taken"))
+				.andExpect(status().isOk())
+				.andExpect(view().name("admin/driver-form"))
+				.andExpect(model().attributeHasFieldErrors("driverForm", "psnId"))
+				.andExpect(content().string(containsString("is already used by Test_Taken_Psn")))
+				.andExpect(content().string(containsString("Second Taken")));
+	}
+
+	@Test
+	void givenPsnIdOfAnotherDriversAlias_whenRenaming_thenFieldError() throws Exception {
+		// given
+		var other = new Driver("Test_Alias_Owner", "Owner");
+		other.addAlias("Test_Owned_Alias");
+		driverRepository.saveAndFlush(other);
+		var driver = driverRepository.saveAndFlush(new Driver("Test_Renamed_Psn", "Renamed"));
+
+		// when / then
+		mockMvc.perform(post("/admin/drivers/save")
+						.param("id", driver.getId().toString())
+						.param("psnId", "Test_Owned_Alias")
+						.param("nickname", "Renamed"))
+				.andExpect(status().isOk())
+				.andExpect(model().attributeHasFieldErrors("driverForm", "psnId"));
+	}
+
+	@Test
+	void givenRename_whenKeepingTheOldPsnIdAsAlias_thenBothAreSaved() throws Exception {
+		// given
+		var driver = driverRepository.saveAndFlush(new Driver("Test_Old_Psn", "Renamed"));
+
+		// when
+		mockMvc.perform(post("/admin/drivers/save")
+						.param("id", driver.getId().toString())
+						.param("psnId", "Test_New_Psn")
+						.param("nickname", "Renamed")
+						.param("aliases[0]", "Test_Old_Psn"))
+				.andExpect(status().is3xxRedirection());
+
+		// then
+		var saved = driverRepository.findById(driver.getId()).orElseThrow();
+		assertEquals("Test_New_Psn", saved.getPsnId());
+		assertEquals(List.of("Test_Old_Psn"), saved.getAliases().stream().map(org.ctc.domain.model.PsnAlias::getAlias).toList());
+	}
+
+	@Test
+	void givenPaddedAliasOfAnotherPsnId_whenSaving_thenAliasRejected() throws Exception {
+		// given
+		driverRepository.saveAndFlush(new Driver("Test_Padded_Psn", "Padded"));
+
+		// when / then
+		mockMvc.perform(post("/admin/drivers/save")
+						.param("psnId", "Test_Padding_Driver")
+						.param("nickname", "Padding")
+						.param("aliases[0]", " Test_Padded_Psn "))
+				.andExpect(status().isOk())
+				.andExpect(model().attributeHasFieldErrors("driverForm", "aliases"));
+	}
 }
