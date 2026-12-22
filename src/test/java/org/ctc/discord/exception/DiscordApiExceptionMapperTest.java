@@ -13,21 +13,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClientResponseException;
 
-/**
- * Unit tests for DiscordApiExceptionMapper. RED phase: this class fails to
- * compile until Task 4 lands the sealed DiscordApiException hierarchy + the
- * 4 permits + DiscordApiExceptionMapper.
- *
- * Mapping table mirrored from 93-RESEARCH.md § Sealed Exception Hierarchy:
- *   401            -> DiscordAuthException
- *   403            -> DiscordAuthException
- *   404            -> DiscordNotFoundException
- *   400 + 30013    -> DiscordCategoryFullException
- *   400 + other    -> DiscordTransientException
- *   500            -> DiscordTransientException
- *   non-RCRE IOE   -> DiscordTransientException
- *   already-mapped -> same instance returned (idempotent)
- */
 class DiscordApiExceptionMapperTest {
 
 	@Test
@@ -99,9 +84,9 @@ class DiscordApiExceptionMapperTest {
 	}
 
 	@Test
-	void givenStatus400WithCode30013_whenFrom_thenReturnsDiscordCategoryFullException() {
-		// given — Discord JSON error code 30013 == "Maximum number of channels in category reached"
-		var rcre = mockRcre(400, "{\"code\":30013,\"message\":\"Maximum number of channels in category reached\"}");
+	void givenFullCategoryInTheErrorTree_whenFrom_thenReturnsDiscordCategoryFullException() {
+		// given
+		var rcre = mockRcre(400, "{\"message\":\"Invalid Form Body\",\"code\":50035,\"errors\":{\"parent_id\":{\"_errors\":[{\"code\":\"CHANNEL_PARENT_MAX_CHANNELS\",\"message\":\"Maximum number of channels in category reached (50)\"}]}}}");
 
 		// when
 		DiscordApiException actual = DiscordApiExceptionMapper.from(rcre);
@@ -113,7 +98,34 @@ class DiscordApiExceptionMapperTest {
 	}
 
 	@Test
-	void givenStatus400WithoutCode30013_whenFrom_thenReturnsDiscordTransientException() {
+	void givenOtherInvalidField_whenFrom_thenReturnsAConfirmedRejection() {
+		// given
+		var rcre = mockRcre(400, "{\"message\":\"Invalid Form Body\",\"code\":50035,\"errors\":{\"name\":{\"_errors\":[{\"code\":\"BASE_TYPE_BAD_LENGTH\",\"message\":\"Must be between 1 and 100 in length.\"}]}}}");
+
+		// when
+		DiscordApiException actual = DiscordApiExceptionMapper.from(rcre);
+
+		// then
+		assertThat(actual.category()).as("another invalid field is no full category").isEqualTo(Category.TRANSIENT);
+		assertThat(actual.getMessage()).isEqualTo(DiscordApiExceptionMapper.REJECTED_MESSAGE);
+	}
+
+	@Test
+	void givenServerChannelLimit_whenFrom_thenDoNotAdviseAnotherCategory() {
+		// given
+		var rcre = mockRcre(400, "{\"message\":\"Maximum number of guild channels reached (500)\",\"code\":30013}");
+
+		// when
+		DiscordApiException actual = DiscordApiExceptionMapper.from(rcre);
+
+		// then
+		assertThat(actual.category()).as("a new category does not help a full server").isEqualTo(Category.TRANSIENT);
+		assertThat(actual.isConfirmedRejection()).isTrue();
+		assertThat(actual.getMessage()).isEqualTo(DiscordApiExceptionMapper.SERVER_FULL_MESSAGE).contains("500 channels");
+	}
+
+	@Test
+	void givenStatus400WithOtherCode_whenFrom_thenReturnsDiscordTransientException() {
 		// given — any other 400 body falls back to TRANSIENT
 		var rcre = mockRcre(400, "{\"code\":50001,\"message\":\"Missing Access\"}");
 

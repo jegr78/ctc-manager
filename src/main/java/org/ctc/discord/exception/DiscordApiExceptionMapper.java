@@ -4,6 +4,7 @@ import static org.springframework.util.StringUtils.hasText;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import java.io.IOException;
 import org.ctc.integration.ExternalIntegrationDisabledException;
 import org.springframework.web.client.RestClientResponseException;
@@ -27,9 +28,12 @@ public final class DiscordApiExceptionMapper {
 			AUDIT_MISMATCH_MESSAGE + " Channel was deleted; verify Discord server-role setup and retry.";
 	public static final String NOT_FOUND_MESSAGE = "Discord resource not found — verify guild/channel/webhook ID";
 	public static final String CATEGORY_FULL_MESSAGE =
-			"Discord archive category is full (50 channels). Create a new archive category.";
+			"The Discord category is full (50 channels). Choose or create another category.";
+	public static final String SERVER_FULL_MESSAGE =
+			"The Discord server has reached its limit of 500 channels. Delete channels you no longer need.";
 
-	private static final int CATEGORY_FULL_CODE = 30013;
+	private static final int SERVER_FULL_CODE = 30013;
+	private static final String CATEGORY_FULL_ERROR = "CHANNEL_PARENT_MAX_CHANNELS";
 	private static final int MISSING_PERMISSIONS_CODE = 50013;
 	private static final int UNKNOWN_MESSAGE_CODE = 10008;
 	private static final ObjectMapper JSON = new ObjectMapper();
@@ -79,26 +83,29 @@ public final class DiscordApiExceptionMapper {
 	}
 
 	private static DiscordApiException from400(RestClientResponseException e) {
-		Integer code = parseDiscordErrorCode(e.getResponseBodyAsString());
-		if (code != null && code == CATEGORY_FULL_CODE) {
+		JsonNode body = parseBody(e.getResponseBodyAsString());
+		if (body.path("errors").findValuesAsText("code").contains(CATEGORY_FULL_ERROR)) {
 			return new DiscordCategoryFullException(CATEGORY_FULL_MESSAGE, e);
+		}
+		if (body.path("code").asInt() == SERVER_FULL_CODE) {
+			return new DiscordTransientException(SERVER_FULL_MESSAGE, e, true);
 		}
 		return new DiscordTransientException(REJECTED_MESSAGE, e, true);
 	}
 
 	private static Integer parseDiscordErrorCode(String body) {
-		if (!hasText(body)) {
-			return null;
-		}
-		try {
-			JsonNode root = JSON.readTree(body);
-			JsonNode codeNode = root.get("code");
-			if (codeNode != null && codeNode.isInt()) {
-				return codeNode.asInt();
+		JsonNode code = parseBody(body).path("code");
+		return code.isInt() ? code.asInt() : null;
+	}
+
+	private static JsonNode parseBody(String body) {
+		if (hasText(body)) {
+			try {
+				return JSON.readTree(body);
+			} catch (IOException _) {
+				// no JSON body — caller treats as no-code
 			}
-		} catch (IOException _) {
-			// no JSON body — caller treats as no-code
 		}
-		return null;
+		return MissingNode.getInstance();
 	}
 }

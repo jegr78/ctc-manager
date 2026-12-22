@@ -167,11 +167,11 @@ class DiscordRestClientIT {
 	}
 
 	@Test
-	void given400Code30013_whenCreateChannel_thenThrowsDiscordCategoryFullException() {
+	void givenFullCategory_whenCreateChannel_thenThrowsDiscordCategoryFullException() {
 		wm.stubFor(post(urlPathEqualTo("/api/v10/guilds/gFull/channels"))
 				.willReturn(aResponse().withStatus(400)
 						.withHeader("Content-Type", "application/json")
-						.withBody("{\"message\":\"Maximum number of channels in category reached\",\"code\":30013}")));
+						.withBody("{\"message\":\"Invalid Form Body\",\"code\":50035,\"errors\":{\"parent_id\":{\"_errors\":[{\"code\":\"CHANNEL_PARENT_MAX_CHANNELS\",\"message\":\"Maximum number of channels in category reached (50)\"}]}}}")));
 
 		assertThatThrownBy(() -> client.createChannel("gFull", new ChannelCreateRequest("x", 0, "cat1")))
 				.isInstanceOf(DiscordCategoryFullException.class);

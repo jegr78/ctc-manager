@@ -1,5 +1,6 @@
 package org.ctc.discord.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,7 +40,7 @@ class DiscordChannelServiceLockTest {
 			configs, mock(DiscordBotIdentityCache.class),
 			mock(MatchRepository.class), mock(ApplicationEventPublisher.class), entityManager, seasons,
             mock(org.ctc.domain.service.IncidentLifecycleGuard.class),
-            mock(org.ctc.domain.repository.TeamPickChannelBindingRepository.class), java.time.Clock.systemUTC());
+            mock(org.ctc.domain.repository.TeamPickChannelBindingRepository.class), java.time.Clock.fixed(java.time.Instant.parse("2026-07-01T18:00:00Z"), java.time.ZoneOffset.UTC));
 	private final Match match = new Match();
 
 	@BeforeEach
@@ -90,6 +91,24 @@ class DiscordChannelServiceLockTest {
 				.isInstanceOf(DiscordChannelBusyException.class)
 				.hasMessage(BUSY);
 		verifyNoInteractions(restClient);
+	}
+
+	@Test
+	void givenBerlinServer_whenChannelArchived_thenStoreServerTimeLikeTheAuditColumns() throws Exception {
+		// given
+		match.setDiscordChannelId("c1");
+		var original = java.util.TimeZone.getDefault();
+		try {
+			java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Berlin"));
+
+			// when
+			service.moveToArchive(match.getId(), "cat-archive");
+
+			// then
+			assertThat(match.getDiscordChannelArchivedAt()).as("18:00Z in summer").isEqualTo(java.time.LocalDateTime.of(2026, 7, 1, 20, 0));
+		} finally {
+			java.util.TimeZone.setDefault(original);
+		}
 	}
 
 	@Test

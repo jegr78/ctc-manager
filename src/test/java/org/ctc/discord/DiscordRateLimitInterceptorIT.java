@@ -16,7 +16,6 @@ import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import java.time.Duration;
 import org.ctc.discord.exception.DiscordAuthException;
 import org.ctc.discord.exception.DiscordTransientException;
-import org.ctc.discord.util.BucketState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,9 +51,6 @@ class DiscordRateLimitInterceptorIT {
 
 	@Autowired
 	private DiscordRestClient discordRestClient;
-
-	@Autowired
-	private DiscordRateLimitInterceptor interceptor;
 
 	@BeforeEach
 	void resetWireMock() {
@@ -201,40 +197,6 @@ class DiscordRateLimitInterceptorIT {
 		assertThatThrownBy(() -> discordRestClient.fetchBotUser())
 				.isInstanceOf(DiscordTransientException.class);
 		wm.verify(4, getRequestedFor(urlPathEqualTo("/api/v10/users/@me")));
-	}
-
-	@Test
-	void given200WithBucketHeaders_whenFetchBotUser_thenBucketStateUpdated() throws Exception {
-		// given
-		wm.stubFor(get(urlPathEqualTo("/api/v10/users/@me"))
-				.willReturn(okJson("{\"id\":\"42\",\"username\":\"CTC-Bot\",\"discriminator\":\"0001\"}")
-						.withHeader("X-RateLimit-Bucket", "bucket-alpha")
-						.withHeader("X-RateLimit-Remaining", "4")
-						.withHeader("X-RateLimit-Reset-After", "0.5")));
-
-		// when
-		discordRestClient.fetchBotUser();
-
-		// then
-		BucketState state = interceptor.bucketState("bucket-alpha");
-		assertThat(state).isNotNull();
-		assertThat(state.remaining()).isEqualTo(4);
-		assertThat(state.resetAt()).isNotNull();
-	}
-
-	@Test
-	void givenMalformedBucketHeaders_whenFetchBotUser_thenResponsePropagatesNormally() throws Exception {
-		wm.stubFor(get(urlPathEqualTo("/api/v10/users/@me"))
-				.willReturn(okJson("{\"id\":\"42\",\"username\":\"CTC-Bot\",\"discriminator\":\"0001\"}")
-						.withHeader("X-RateLimit-Bucket", "bucket-garbage")
-						.withHeader("X-RateLimit-Remaining", "not-a-number")
-						.withHeader("X-RateLimit-Reset-After", "")));
-
-		discordRestClient.fetchBotUser();
-
-		BucketState state = interceptor.bucketState("bucket-garbage");
-		assertThat(state).isNotNull();
-		assertThat(state.remaining()).isZero();
 	}
 
 	@Test

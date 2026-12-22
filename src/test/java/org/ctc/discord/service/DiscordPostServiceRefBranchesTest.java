@@ -9,8 +9,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.TimeZone;
 import java.util.UUID;
 import org.ctc.admin.service.LineupGraphicService;
 import org.ctc.admin.service.LobbySettingsGraphicService;
@@ -65,7 +69,7 @@ class DiscordPostServiceRefBranchesTest {
 				repository,
 				hostValidator,
 				configs,
-				Clock.systemUTC(),
+				Clock.fixed(Instant.parse("2026-07-01T18:00:00Z"), ZoneOffset.UTC),
 				mock(TeamCardService.class),
 				mock(SeasonTeamRepository.class),
 				mock(SettingsGraphicService.class),
@@ -93,6 +97,25 @@ class DiscordPostServiceRefBranchesTest {
 	@AfterEach
 	void endTransaction() {
 		TransactionSynchronizationManager.clearSynchronization();
+	}
+
+	@Test
+	void givenBerlinServer_whenPosting_thenStoreThePostTimeAsServerTimeLikeTheAuditColumns() throws Exception {
+		// given
+		var ref = new DiscordPostRef.MatchRef(UUID.randomUUID());
+		when(repository.findByChannelIdAndPostTypeAndMatchId(any(), any(), any())).thenReturn(Optional.empty());
+		var original = TimeZone.getDefault();
+		try {
+			TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"));
+
+			// when
+			var post = service.postOrEdit(CHANNEL_ID, WEBHOOK_URL, DiscordPostType.SCHEDULE, WebhookPayload.empty(), List.of(), ref);
+
+			// then
+			assertThat(post.getPostedAt()).as("18:00Z in summer").isEqualTo(LocalDateTime.of(2026, 7, 1, 20, 0));
+		} finally {
+			TimeZone.setDefault(original);
+		}
 	}
 
 	@Test

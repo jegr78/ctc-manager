@@ -210,7 +210,7 @@ public class DiscordChannelService {
         if (!hasText(match.getDiscordChannelId())) throw new BusinessRuleException("Match has no Discord channel to archive.");
         incidents.requireChannelArchival(match);
         restClient.modifyChannel(match.getDiscordChannelId(), new org.ctc.discord.dto.ChannelModifyRequest(null, categoryId));
-        match.setDiscordChannelArchivedAt(java.time.LocalDateTime.now(clock));
+        match.setDiscordChannelArchivedAt(org.ctc.util.ServerTime.now(clock));
         matchRepository.save(match);
     }
 
