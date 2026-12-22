@@ -8,7 +8,7 @@
             <a th:href="@{/admin/races(matchdayId=${race.matchday.id})}" class="back-link">&larr; Back to Races</a>
             <h1>
                 <span th:text="${race.homeTeam.shortName}"></span> vs
-                <span th:text="${race.awayTeam?.shortName ?: 'Bye'}"></span>
+                <span th:text="${race.awayLabel()}"></span>
             </h1>
         </div>
         <div class="actions">

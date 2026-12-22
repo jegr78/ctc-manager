@@ -103,6 +103,11 @@ public class Match extends BaseEntity {
 		return !bye && homeTeam != null && awayTeam != null;
 	}
 
+	/** Short name of the away team, "Bye" without an opponent, or "TBD" while it is not yet known. */
+	public String awayLabel() {
+		return awayTeam != null ? awayTeam.getShortName() : bye ? "Bye" : "TBD";
+	}
+
     /** Drops a tie-break winner that a walkover, a changed score or a replaced team has made invalid. */
     @PrePersist
     @PreUpdate

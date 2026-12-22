@@ -57,7 +57,7 @@
                     <td style="text-align:center; color:var(--text-dim);">vs</td>
                     <td>
                         <a th:href="@{/admin/races/{id}(id=${race.id})}" class="detail-link">
-                            <strong th:text="${race.awayTeam?.shortName ?: (race.isBye() ? 'Bye' : '-')}"></strong>
+                            <strong th:text="${race.awayLabel()}"></strong>
                         </a>
                     </td>
                     <td th:text="${race.track?.name ?: '-'}" class="text-dim"></td>

@@ -87,9 +87,8 @@ public class DiscordPostListService {
 	}
 
 	private static String matchLabel(Match m) {
-		String awayShort = m.getAwayTeam() != null ? m.getAwayTeam().getShortName() : "Bye";
 		return m.getMatchday().getSeason().getYear() + " | " + m.getMatchday().getLabel()
-				+ " | " + m.getHomeTeam().getShortName() + " vs. " + awayShort;
+				+ " | " + m.getHomeTeam().getShortName() + " vs. " + m.awayLabel();
 	}
 
 	private static Specification<DiscordPost> spec(DiscordPostFilterForm filter) {

@@ -97,6 +97,27 @@ class WalkoverPublicProjectionTest {
         });
         assertThat(walkover.getResults()).containsExactly(retained);
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true, Bye", "false, TBD"})
+    void givenRaceWithoutOpponent_whenGeneratingMatchday_thenOnlyAByeIsCalledBye(boolean bye, String expected) throws Exception {
+        // given
+        var days = mock(MatchdayRepository.class); var races = mock(RaceRepository.class);
+        var open = new Match(day, home, null); open.setId(UUID.randomUUID()); open.setBye(bye);
+        var race = new Race(); race.setId(UUID.randomUUID()); race.setMatchday(day); race.setMatch(open);
+        when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(day));
+        when(races.findByMatchdayId(day.getId())).thenReturn(List.of(race));
+
+        // when
+        new MatchdaysPageGenerator(writer, slugger, days, races, lineups, phases, mock(SeasonPhaseGroupRepository.class), disclosure,
+                mock(ScoringService.class)).generateDetails(context(), new SiteGeneratorService.GenerationResult());
+
+        // then
+        var rendered = ArgumentCaptor.forClass(Context.class);
+        verify(writer).write(eq("site/matchday"), rendered.capture(), any(), eq(out), anyString(), anyString());
+        assertThat(rendered.getValue().getVariable("races")).asList().singleElement().isInstanceOfSatisfying(RaceView.class,
+                row -> assertThat(row.awayTeamShortName()).as("the public name of the missing opponent").isEqualTo(expected));
+    }
+
     @Test void givenWalkoverWithoutLegs_whenPublishingMatchday_thenIncludeTeamResult() throws Exception {
         var days = mock(MatchdayRepository.class); var races = mock(RaceRepository.class);
         day.getMatches().add(match);

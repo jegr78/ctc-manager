@@ -322,6 +322,27 @@ class RaceServiceTest {
     }
 
     @Test
+    void givenMatchWithoutOpponent_whenSavingAScore_thenRejectedWithReason() {
+        // given
+        var raceId = UUID.randomUUID();
+        var race = createRaceWithScoring();
+        race.setId(raceId);
+        race.getMatch().setAwayTeam(null);
+        when(raceRepository.findById(raceId)).thenReturn(Optional.of(race));
+        var row = new RaceService.RaceResultData(UUID.randomUUID(), "TestPSN", "HOM", 1, 1, true);
+
+        // when / then
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable save : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                () -> service.saveResults(raceId, List.of(row)), () -> service.quickScore(raceId, 10, 5))) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(save).as("there is no opponent to score against")
+                    .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class)
+                    .hasMessage("Set both teams before entering a score");
+        }
+        verify(raceRepository, never()).saveAndFlush(any());
+        verify(raceRepository, never()).save(any());
+    }
+
+    @Test
     void givenNullDriverId_whenSaveResults_thenDriverLookupSkipped() {
         // given
         var raceId = UUID.randomUUID();

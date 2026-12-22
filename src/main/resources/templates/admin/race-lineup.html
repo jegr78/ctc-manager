@@ -4,7 +4,7 @@
 <body>
 <section class="entity-editor lineup-editor">
     <div class="toolbar">
-        <h1 th:text="'Lineup — ' + ${race.homeTeam.shortName} + ' vs ' + ${race.awayTeam?.shortName ?: 'Bye'}"></h1>
+        <h1 th:text="'Lineup — ' + ${race.homeTeam.shortName} + ' vs ' + ${race.awayLabel()}"></h1>
         <a th:href="@{/admin/races/{id}(id=${race.id})}" class="btn btn-secondary">Back to Race</a>
     </div>
 

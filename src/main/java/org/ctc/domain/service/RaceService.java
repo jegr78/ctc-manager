@@ -321,6 +321,7 @@ public class RaceService {
 	public String saveResults(UUID raceId, List<RaceResultData> results) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
+		requireBothTeams(race);
 		PlayoffDecisionGuard.requireOpen(race);
 		if (race.getMatchday().getPhase().getRaceScoring() == null && results.stream().anyMatch(r -> r.driverId() != null)) {
 			throw new BusinessRuleException(NO_RACE_SCORING);
@@ -377,6 +378,7 @@ public class RaceService {
 	public String quickScore(UUID raceId, int homeScore, int awayScore) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
+		requireBothTeams(race);
 		if (race.getMatch() != null && race.getMatch().getWalkoverTeam() != null) {
 			throw new BusinessRuleException("A walkover match has no score");
 		}
@@ -406,6 +408,12 @@ public class RaceService {
 		log.info("Quick score: {} {} : {} {}",
 				race.getHomeTeam().getShortName(), homeScore, awayScore, race.getAwayTeam().getShortName());
 		return race.getHomeTeam().getShortName() + " " + homeScore + " : " + awayScore + " " + race.getAwayTeam().getShortName();
+	}
+
+	private static void requireBothTeams(Race race) {
+		if (race.getHomeTeam() == null || race.getAwayTeam() == null) {
+			throw new BusinessRuleException("Set both teams before entering a score");
+		}
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)

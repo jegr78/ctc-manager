@@ -246,7 +246,7 @@ public class MatchdaysPageGenerator {
     private RaceView toRaceView(Race race, Season season, String driverUrlPrefix,
                                 List<RaceLineup> seasonLineups, SiteSlugs slugs) {
         var homeTeam = race.getHomeTeam();
-        String homeShortName = homeTeam != null ? homeTeam.getShortName() : "Bye";
+        String homeShortName = homeTeam != null ? homeTeam.getShortName() : "TBD";
 
         var results = race.getResults().stream()
                 .filter(org.ctc.domain.model.WalkoverScoring::countsForDriverStatistics)
@@ -276,7 +276,7 @@ public class MatchdaysPageGenerator {
                 })
                 .toList();
 
-        String awayShortName = race.getAwayTeam() != null ? race.getAwayTeam().getShortName() : "Bye";
+        String awayShortName = race.awayLabel();
 
         boolean walkover = org.ctc.domain.model.WalkoverScoring.isWalkover(race);
         if (walkover) {

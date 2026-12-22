@@ -133,6 +133,28 @@ class MatchControllerTest {
 		assertTrue(pairing.text().contains("TBD"), "the Swiss page names the missing opponent");
 		assertTrue(pairing.select(".quick-score-form").isEmpty(), "a pairing without an opponent takes no score");
 		assertEquals("Test_MLH vs TBD", matchPage.select("h1").text(), "the match page does not call it a bye");
+		var race = match.getRaces().getFirst();
+		for (String path : new String[]{"", "/results", "/lineup"}) {
+			var heading = page("/admin/races/" + race.getId() + path).select("h1").text();
+			assertTrue(heading.endsWith("Test_MLH vs TBD"), "the race page " + path + " does not call it a bye: " + heading);
+		}
+		assertTrue(page("/admin/races/" + race.getId()).title().contains("Test_MLH vs TBD"), "nor does its page title");
+		assertTrue(org.ctc.discord.service.DiscordPostListService.matchLabels(java.util.List.of(match)).get(match.getId())
+				.endsWith("Test_MLH vs. TBD"), "nor does the Discord post list");
+	}
+
+	@Test
+	void givenMatchWithoutOpponent_whenPostingAScore_thenRedirectsWithReason() throws Exception {
+		// given
+		var match = testHelper.createMatch(fixture.matchday(), fixture.homeTeam(), null);
+		var race = testHelper.createRace(fixture.matchday(), match);
+
+		// when / then
+		mockMvc.perform(post("/admin/races/" + race.getId() + "/results"))
+				.andExpect(redirectedUrl("/admin/races/" + race.getId() + "/results"))
+				.andExpect(flash().attribute("errorMessage", "Set both teams before entering a score"));
+		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score").param("homeScore", "10").param("awayScore", "5"))
+				.andExpect(flash().attribute("errorMessage", "Set both teams before entering a score"));
 	}
 
 	private org.jsoup.nodes.Document page(String path) throws Exception {

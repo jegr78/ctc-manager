@@ -100,7 +100,7 @@ public class MatchService {
 	public Map<String, Object> buildMatchDetailModel(UUID id) {
 		MatchDetailData data = getDetailData(id);
 		Match match = data.match();
-		String awayShort = match.getAwayTeam() != null ? match.getAwayTeam().getShortName() : match.isBye() ? "Bye" : "TBD";
+		String awayShort = match.awayLabel();
 		boolean channelLinked = match.getDiscordChannelId() != null;
 
 		Map<String, Object> model = new HashMap<>();
