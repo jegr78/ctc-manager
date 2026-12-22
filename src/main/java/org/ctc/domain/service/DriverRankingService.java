@@ -219,7 +219,8 @@ public class DriverRankingService {
 		rankings.sort(Comparator
 				.comparing(DriverRanking::getTotalPoints, Comparator.reverseOrder())
 				.thenComparing(DriverRanking::getRacesCount)
-				.thenComparing(DriverRanking::getAveragePoints, Comparator.reverseOrder()));
+				.thenComparing(ranking -> ranking.getDriver().getPsnId(), String.CASE_INSENSITIVE_ORDER)
+				.thenComparing(ranking -> ranking.getDriver().getId()));
 	}
 
 	public static class DriverRanking {

@@ -15,7 +15,7 @@
 
     <div th:if="${bracket != null}" class="card">
         <h2 th:text="${bracket.name}"></h2>
-        <div class="bracket" role="img" aria-label="Playoff bracket" tabindex="0">
+        <div class="bracket" role="region" aria-label="Playoff bracket" tabindex="0">
             <th:block th:each="round, roundStat : ${bracket.rounds}">
             <div th:if="${!roundStat.first}" class="bracket-connector"></div>
             <div class="bracket-round">
@@ -57,10 +57,12 @@
                         <td>
                             <form th:action="@{/admin/playoffs/round/{id}/set-legs(id=${round.id})}" method="post"
                                   class="btn-with-hint">
-                                <select name="bestOfLegs" onchange="this.form.submit()">
+                                <label class="sr-only" th:for="|legs-${round.id}|" th:text="|Legs in ${round.label}|"></label>
+                                <select th:id="|legs-${round.id}|" name="bestOfLegs">
                                     <option value="1" th:selected="${round.bestOfLegs == 1}">1 (Single)</option>
                                     <option value="2" th:selected="${round.bestOfLegs == 2}">2 (Home &amp; Away)</option>
                                 </select>
+                                <button type="submit" class="btn btn-secondary btn-xs" th:attr="aria-label=|Save legs in ${round.label}|">Save</button>
                             </form>
                         </td>
                         <td class="text-dim" th:text="${round.matchups.size() + ' Matchups'}"></td>

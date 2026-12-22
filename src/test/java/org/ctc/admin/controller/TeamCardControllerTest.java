@@ -265,4 +265,34 @@ class TeamCardControllerTest {
 		Files.deleteIfExists(cardFile);
 		Files.deleteIfExists(cardFile.getParent());
 	}
+
+	@Test
+	void givenParentAndSubTeamWithOneShortName_whenDownloadAllAsZip_thenTheSharedCardIsWrittenOnce() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test_TC_ZIP Shared Season");
+		var parent = testHelper.createTeam("TC ZIP Shared Parent", "TZIPS");
+		season.addTeam(parent);
+		season.addTeam(testHelper.createSubTeam("TC ZIP Shared Sub", "TZIPS", parent));
+		String cardRelativePath = "team-cards/" + season.getId() + "/TZIPS.png";
+		Path cardFile = Paths.get(uploadDir).toAbsolutePath().normalize().resolve(cardRelativePath);
+		when(teamCardService.getCardPath(any(SeasonTeam.class))).thenReturn("/uploads/" + cardRelativePath);
+		var names = new java.util.ArrayList<String>();
+		try {
+			Files.createDirectories(cardFile.getParent());
+			Files.write(cardFile, new byte[]{1, 2, 3, 4});
+
+			// when
+			var body = mockMvc.perform(get("/admin/tools/team-cards/download-all").param("seasonId", season.getId().toString()))
+					.andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+			try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(body))) {
+				for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) names.add(entry.getName());
+			}
+		} finally {
+			Files.deleteIfExists(cardFile);
+			Files.deleteIfExists(cardFile.getParent());
+		}
+
+		// then
+		assertThat(names).as("both teams share one card file").containsExactly("TZIPS-card.png");
+	}
 }

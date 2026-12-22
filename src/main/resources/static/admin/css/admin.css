@@ -1702,16 +1702,6 @@ a.season-header-title:hover {
     cursor: pointer;
 }
 
-/* Filter bar (card with inline controls) */
-.filter-bar {
-    padding: 12px 16px;
-    margin-bottom: 16px;
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    flex-wrap: wrap;
-}
-
 /* Info hint used as aside */
 .info-hint {
     padding: 10px 12px;
@@ -2896,7 +2886,10 @@ body:has(.archive-dialog[open]) { overflow: hidden; }
 
 .pool-entry-label { display: block; color: var(--text-dim); font-size: 12px; font-weight: 400; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 
-.race-summary-table { min-width: 1040px; }
+table.race-summary-table { min-width: 1040px; }
+.race-summary-table th, .race-summary-table td { word-break: normal; }
+.race-summary-table .detail-link { overflow-wrap: break-word; }
+.admin-list .race-summary-table th:last-child { width: auto; }
 .race-summary-table th:nth-child(4), .race-summary-table td:nth-child(4),
 .race-summary-table th:nth-child(6), .race-summary-table td:nth-child(6) { min-width: 7rem; }
 .race-summary-car { min-width: 13rem; }

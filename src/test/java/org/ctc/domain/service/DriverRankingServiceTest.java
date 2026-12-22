@@ -98,6 +98,28 @@ class DriverRankingServiceTest {
     }
 
 	@Test
+	void givenFullyTiedDrivers_whenRankingInEitherRowOrder_thenThePsnIdDecides() {
+		// given
+		var race = new Race();
+		race.setId(UUID.randomUUID());
+		var levitiusRow = createResult(race, levitius, 25, 1);
+		var panicpotatoRow = createResult(race, panicpotato, 25, 1);
+		var home = new SeasonDriver(season, panicpotato, tnr);
+		when(seasonDriverRepository.findBySeasonIdAndDriverId(any(), any())).thenReturn(java.util.Optional.of(home));
+
+		for (var rows : List.of(List.of(levitiusRow, panicpotatoRow), List.of(panicpotatoRow, levitiusRow))) {
+			setupSingleRegularPhase(rows);
+
+			// when
+			var rankings = driverRankingService.calculateRankingForPhase(regularPhase.getId());
+
+			// then
+			assertThat(rankings).as("the database row order has no influence")
+					.extracting(row -> row.getDriver().getPsnId()).containsExactly("LEVITIUS", "panicpotato17");
+		}
+	}
+
+	@Test
 	void givenPlayoffOnlyDriver_whenCalculateUnfilteredAlltimeRanking_thenIncludesTheirPoints() {
 		// given
 		var race = new Race();
