@@ -20,6 +20,18 @@ The first start recreates the database container once because it gains the socke
 
 A rollback to an earlier release leaves `db-exporter` running as an orphan. It cannot reach the recreated database and reports `mysql_up 0`. Remove it with `docker rm -f ctc-manager-db-exporter-1` after the rollback.
 
+## MariaDB system tables
+
+`MARIADB_AUTO_UPGRADE` lets the database container upgrade its system tables when the image has a newer major or minor version than the data volume. The image runs a temporary server without network, writes a compressed backup `system_mysql_backup_*` of the old system tables into the database volume and runs `mariadb-upgrade --upgrade-system-tables`. The container is unhealthy until that is done. Its health check gives up after about 130 seconds, so a slower upgrade fails the deploy, which then restores the update unit because the database image changed.
+
+The first deploy with this setting recreates the database container once and also makes up an upgrade that an earlier release skipped. In that case the image is unchanged, and a rollback keeps the volume with its upgraded system tables.
+
+After such a deploy, look for the upgrade in the database log as `ctc-manager` and run `ctc-manager backup` to prove dump and restore:
+
+```sh
+docker logs ctc-manager-db-1 2>&1 | grep -i upgrade
+```
+
 ## steps
 
 The command holds the installation lock and waits up to 16 minutes for a running backup.

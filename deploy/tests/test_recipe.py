@@ -310,6 +310,8 @@ else:
         self.assertIn('-XX:MaxRAMPercentage=33.0', services['app']['environment']['JAVA_TOOL_OPTIONS'])
         self.assertTrue(any(v['target'] == '/app/data' for v in services['app']['volumes']))
         self.assertEqual('unless-stopped', services['db']['restart'])
+        self.assertEqual('1', services['db']['environment'].get('MARIADB_AUTO_UPGRADE'),
+                         'a new MariaDB version must upgrade the system tables of the existing volume')
         credentials = next(v for v in services['app']['volumes'] if v['target'] == '/run/ctc')
         self.assertTrue(credentials['read_only'])
         self.assertEqual('service_completed_successfully', services['app']['depends_on']['credentials-init']['condition'])

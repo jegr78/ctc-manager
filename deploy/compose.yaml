@@ -8,6 +8,7 @@ services:
       MARIADB_USER: ctc
       MARIADB_PASSWORD_FILE: /run/secrets/db-password
       MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db-root-password
+      MARIADB_AUTO_UPGRADE: '1'
     volumes:
       - database:/var/lib/mysql
       - dbsocket:/run/mysqld
