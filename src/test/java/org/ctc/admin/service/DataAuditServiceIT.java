@@ -994,11 +994,12 @@ class DataAuditServiceIT {
 		assertThat(findings).hasSize(sameOrganisation ? 0 : 1);
 	}
 
-	@Test
-	void givenReservedSharedSlug_whenAudited_thenAmbiguous() {
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.EnumSource(SiteSlugKind.class)
+	void givenReservedSharedSlug_whenAudited_thenAmbiguous(SiteSlugKind kind) {
 		// given
 		String slug = "test-audit-shared-" + id;
-		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug, slug, null));
+		siteSlugRepository.save(new SiteSlug(kind, slug, slug, null));
 		flushAndClear();
 
 		// when

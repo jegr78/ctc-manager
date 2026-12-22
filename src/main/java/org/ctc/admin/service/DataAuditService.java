@@ -882,7 +882,7 @@ public class DataAuditService {
 
 	/** A parent and its sub-teams may share a short name; their common URL lists them on purpose. */
 	private static boolean listsOneOrganisation(SiteSlug shared, List<SiteSlug> stored, Map<UUID, UUID> organisations) {
-		var listed = stored.stream().filter(slug -> slug.getBaseSlug().equals(shared.getSlug()))
+		var listed = stored.stream().filter(slug -> slug.getEntityId() != null && slug.getBaseSlug().equals(shared.getSlug()))
 				.map(SiteSlug::getEntityId).filter(organisations::containsKey).map(organisations::get).toList();
 		return !listed.isEmpty() && new HashSet<>(listed).size() == 1;
 	}
