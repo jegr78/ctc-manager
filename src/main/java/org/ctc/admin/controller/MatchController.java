@@ -199,6 +199,8 @@ public class MatchController {
 		try {
 			discordPostService.postTeamCards(matchService.findById(id));
 			redirectAttributes.addFlashAttribute("successMessage", "Team cards posted.");
+		} catch (BusinessRuleException e) {
+			applyErrorFlash(redirectAttributes, e, "Post team cards");
 		} catch (DiscordApiException e) {
 			applyErrorFlash(redirectAttributes, e, "Post team cards");
 		}
@@ -306,6 +308,8 @@ public class MatchController {
 			teamCardService.generateCard(away);
 			discordPostService.postTeamCards(match);
 			redirectAttributes.addFlashAttribute("successMessage", "Team cards regenerated and re-posted.");
+		} catch (BusinessRuleException e) {
+			applyErrorFlash(redirectAttributes, e, "Refresh team cards");
 		} catch (DiscordApiException e) {
 			applyErrorFlash(redirectAttributes, e, "Refresh team cards");
 		} catch (java.io.IOException e) {

@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -80,6 +81,7 @@ import org.ctc.domain.repository.SeasonTeamRepository;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -116,6 +118,7 @@ public class DiscordPostService {
     private final RaceRepository publicationRaces;
     private final Environment environment;
     private final ObjectMapper publicationJson;
+	private final DiscordPostTargetLocks targetLocks = new DiscordPostTargetLocks(Duration.ofSeconds(60));
 
 	public static final String DEFAULT_MATCHDAY_PAIRINGS_TEMPLATE =
 			"# {{matchdayNumber}} Pairings\n\n"
@@ -194,7 +197,7 @@ public class DiscordPostService {
 		return !races.isEmpty() && races.stream().allMatch(r -> org.ctc.domain.model.WalkoverScoring.isWalkover(r) || !r.getResults().isEmpty());
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postMatchResults(Match match) throws DiscordApiException {
 		if (!matchCanRenderResults(match)) {
 			throw new BusinessRuleException("Match results require at least one race result.");
@@ -221,7 +224,7 @@ public class DiscordPostService {
 				DiscordPostRef.match(match));
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postSchedule(Match match) throws DiscordApiException {
 		Instant firstRaceTime = firstRaceTime(match)
 				.orElseThrow(() -> new BusinessRuleException(
@@ -236,7 +239,7 @@ public class DiscordPostService {
 				DiscordPostRef.match(match));
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void autoEditScheduleIfNeeded(Match match) throws DiscordApiException {
 		Optional<DiscordPost> existing = discordPostRepository
 				.findByChannelIdAndPostTypeAndMatchId(
@@ -315,7 +318,7 @@ public class DiscordPostService {
 				DiscordPostRef.match(match));
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void autoEditMatchPreviewIfNeeded(Match match) throws DiscordApiException {
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		String webhookUrl = config.getAnnouncementWebhookUrl();
@@ -392,7 +395,7 @@ public class DiscordPostService {
 		return new MatchPreviewPreFlightResult(true, null);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postMatchdayResults(Matchday matchday) throws DiscordApiException {
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		MatchPreviewPreFlightResult pre = canPostMatchdayResults(matchday, config);
@@ -447,7 +450,7 @@ public class DiscordPostService {
 		return new MatchPreviewPreFlightResult(true, null);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postMatchdayPairings(Matchday matchday) throws DiscordApiException {
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		MatchPreviewPreFlightResult pre = canPostMatchdayPairings(matchday, config);
@@ -493,7 +496,7 @@ public class DiscordPostService {
 		return new MatchPreviewPreFlightResult(true, null);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postMatchdaySchedule(Matchday matchday) throws DiscordApiException {
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		MatchPreviewPreFlightResult pre = canPostMatchdaySchedule(matchday, config);
@@ -538,7 +541,7 @@ public class DiscordPostService {
 				.replace("{{ctcEmoji}}", ctcEmoji);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postPowerRankings(Matchday matchday) throws DiscordApiException {
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		MatchPreviewPreFlightResult pre = canPostPowerRankings(matchday, config);
@@ -587,7 +590,7 @@ public class DiscordPostService {
 		return new MatchPreviewPreFlightResult(true, null);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postStandings(Season season, SeasonPhase phase) throws DiscordApiException {
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		MatchPreviewPreFlightResult pre = canPostStandings(season, config);
@@ -731,7 +734,7 @@ public class DiscordPostService {
                 && races.stream().anyMatch(r -> !r.getResults().isEmpty());
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postProvisionalScores(Match match) throws DiscordApiException {
 		if (!matchHasProvisionalData(match)) {
 			throw new BusinessRuleException("Provisional needs at least one completed race");
@@ -877,7 +880,7 @@ public class DiscordPostService {
         return PickPublicationManifest.capture(payload.content(), attachments, publicationJson);
     }
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postLineups(Match match) throws DiscordApiException {
 		if (!matchHasCompleteLineups(match)) {
 			throw new BusinessRuleException("Configure lineups for all races first");
@@ -917,7 +920,7 @@ public class DiscordPostService {
 		byte[] load(Race race) throws IOException;
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postOrEdit(
 			String channelId,
 			String webhookUrl,
@@ -929,7 +932,7 @@ public class DiscordPostService {
 		return postOrEdit(channelId, webhookUrl, type, payload, attachments, ref, null);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postOrEdit(
 			String channelId,
 			String webhookUrl,
@@ -944,6 +947,7 @@ public class DiscordPostService {
 			unarchiveIfArchived(threadId);
 		}
 		WebhookCredentials creds = parseWebhookUrl(webhookUrl);
+		targetLocks.holdUntilCompletion(channelId + ' ' + type + ' ' + ref);
 		Optional<DiscordPost> existing = switch (ref) {
 			case DiscordPostRef.MatchRef m ->
 					discordPostRepository.findByChannelIdAndPostTypeAndMatchId(channelId, type, m.id());
@@ -1028,7 +1032,7 @@ public class DiscordPostService {
 		return new MatchPreviewPreFlightResult(true, null);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postRaceResultToForumThread(Race race) throws DiscordApiException {
 		DiscordGlobalConfig config = globalConfigService.getOrInitialize();
 		if (!canPostRaceResultToForum(race, config).canPost()) {
@@ -1061,7 +1065,7 @@ public class DiscordPostService {
 		}
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postTeamCards(Match match) throws DiscordApiException {
 		SeasonTeam home = resolveSeasonTeam(match, match.getHomeTeam().getId());
 		SeasonTeam away = resolveSeasonTeam(match, match.getAwayTeam().getId());
