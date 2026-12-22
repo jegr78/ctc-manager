@@ -1,0 +1,188 @@
+package org.ctc.domain.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import java.util.List;
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.admin.service.MatchdayPickAdminService;
+import org.ctc.domain.model.Car;
+import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.MatchdayPick;
+import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.Track;
+import org.ctc.domain.repository.CarRepository;
+import org.ctc.domain.repository.MatchdayPickRepository;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.SeasonPhaseRepository;
+import org.ctc.domain.repository.TrackRepository;
+import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.hibernate.SessionFactory;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Each page or ranking runs the same number of SQL statements for one matchday and for four. */
+@CtcDevSpringBootContext
+@Tag("integration")
+@Transactional
+class ListQueryCountIT {
+
+    @Autowired DriverRankingService rankings;
+    @Autowired RaceService raceService;
+    @Autowired TeamManagementService teamService;
+    @Autowired MatchdayPickAdminService pickReview;
+    @Autowired TestHelper helper;
+    @Autowired RaceRepository races;
+    @Autowired RaceLineupRepository lineups;
+    @Autowired SeasonPhaseRepository phases;
+    @Autowired MatchdayPickRepository picks;
+    @Autowired CarRepository cars;
+    @Autowired TrackRepository tracks;
+    @Autowired EntityManager entityManager;
+    @Autowired EntityManagerFactory entityManagerFactory;
+
+    TestHelper.SeasonFixture fixture;
+    UUID phaseId;
+    int matchdays;
+
+    @BeforeEach
+    void season() {
+        fixture = helper.createFullSeasonFixture("T-QC");
+        phaseId = phases.findBySeasonIdAndPhaseType(fixture.season().getId(), PhaseType.REGULAR).orElseThrow().getId();
+        addMatchday();
+    }
+
+    @Test
+    void givenMoreMatchdays_whenRankingAllDrivers_thenTheStatementCountStays() {
+        assertConstantStatements("alltime ranking", () -> read(rankings.calculateAlltimeRanking()));
+    }
+
+    @Test
+    void givenMoreMatchdays_whenRankingTheDriversOfSeasons_thenTheStatementCountStays() {
+        assertConstantStatements("alltime ranking of chosen seasons",
+                () -> read(rankings.calculateAlltimeRanking(List.of(fixture.season().getId()))));
+    }
+
+    @Test
+    void givenMoreMatchdays_whenRankingAPhase_thenTheStatementCountStays() {
+        assertConstantStatements("phase ranking", () -> read(rankings.calculateRankingForPhase(phaseId)));
+    }
+
+    @Test
+    void givenMoreMatchdays_whenRankingASeason_thenTheStatementCountStays() {
+        assertConstantStatements("season ranking",
+                () -> read(rankings.aggregateAcrossPhases(List.of(phaseId), fixture.season().getId())));
+    }
+
+    @Test
+    void givenMoreMatchdays_whenListingRaces_thenTheStatementCountStays() {
+        assertConstantStatements("race list of all seasons", () -> read(raceService.getRaceListData(null, null)));
+        assertConstantStatements("race list of a season",
+                () -> read(raceService.getRaceListData(null, fixture.season().getId())));
+    }
+
+    @Test
+    void givenMoreMatchdays_whenLoadingATeam_thenTheStatementCountStays() {
+        assertConstantStatements("team page", () -> teamService.getTeamDetailData(fixture.homeTeam().getId())
+                .seasonDriverGroups().forEach(group -> group.driversByTeam().values().forEach(
+                        drivers -> assertThat(drivers).as("fielded drivers").hasSize(matchdays).allMatch(d -> d.getPsnId() != null))));
+    }
+
+    @Test
+    void givenMoreMatchdays_whenReviewingPicks_thenTheStatementCountStays() {
+        assertConstantStatements("pick review of all seasons", () -> assertThat(pickReview.overview(null, null, null).rows())
+                .as("the open legs with and without a pick").filteredOn(row -> row.seasonId().equals(fixture.season().getId())).hasSize(2 * matchdays));
+        assertConstantStatements("pick review of a season", () -> assertThat(
+                pickReview.overview(fixture.season().getId(), null, null).rows()).hasSize(2 * matchdays));
+    }
+
+    private void assertConstantStatements(String page, Runnable read) {
+        long before = statementsOf(read);
+        for (int i = 0; i < 3; i++) addMatchday();
+        assertThat(statementsOf(read)).as("SQL statements of the %s after three more matchdays", page).isEqualTo(before);
+    }
+
+    private long statementsOf(Runnable read) {
+        entityManager.flush();
+        entityManager.clear();
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            read.run();
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    private static void read(List<DriverRankingService.DriverRanking> rows) {
+        assertThat(rows).as("ranked drivers").isNotEmpty();
+        rows.forEach(row -> assertThat(row.getBestPositionLabel()).isNotNull());
+        assertThat(rows).filteredOn(row -> row.getDriver().getPsnId().startsWith("T-QC-guest"))
+                .as("guests").isNotEmpty().allMatch(row -> row.isHasGuestAppearance() && row.getTeam().getShortName().equals("T-QC_AWY"));
+    }
+
+    private void read(RaceService.RaceListData data) {
+        data.races().forEach(race -> {
+            assertThat(race.getMatchday().getSeason().getDisplayLabel()).isNotNull();
+            assertThat(race.getHomeTeam() == null ? "" : race.getHomeTeam().getShortName()).isNotNull();
+            assertThat(race.getAwayTeam() == null ? "" : race.getAwayTeam().getShortName()).isNotNull();
+            assertThat(race.getTrack() == null ? "" : race.getTrack().getName()).isNotNull();
+            assertThat(race.getCar() == null ? "" : race.getCar().getDisplayName()).isNotNull();
+        });
+        assertThat(data.races().stream().filter(race -> race.getMatchday().getSeason().getId().equals(fixture.season().getId()))
+                .map(race -> data.raceScores().get(race.getId())).filter(java.util.Objects::nonNull).toList())
+                .as("scored legs: per matchday one with results and one quick score").hasSize(2 * matchdays)
+                .contains(new int[]{20, 17}, new int[]{7, 5});
+    }
+
+    /** One leg with results and a guest, one quick score and two open legs of which one has a pick. */
+    private void addMatchday() {
+        int number = ++matchdays;
+        var home = driver("home", number);
+        helper.createSeasonDriver(fixture.season(), home, fixture.homeTeam());
+        var guest = driver("guest", number);
+        var scored = leg(number, "scored");
+        lineups.save(new RaceLineup(scored, home, fixture.homeTeam()));
+        lineups.save(new RaceLineup(scored, guest, fixture.awayTeam(), true));
+        scored.getResults().add(result(scored, home, 1, 20));
+        scored.getResults().add(result(scored, guest, 2, 17));
+        races.save(scored);
+        var quick = leg(number, "quick").getMatch();
+        quick.setHomeScore(7);
+        quick.setAwayScore(5);
+        leg(number, "open").getMatchday().setPicksOpen(true);
+        var picked = leg(number, "picked");
+        picks.save(new MatchdayPick(picked, fixture.season(), fixture.homeTeam()));
+    }
+
+    private Race leg(int number, String kind) {
+        var matchday = helper.createMatchday(fixture.season(), "T-QC " + kind + " " + number, 10 + number);
+        var race = helper.createRace(matchday, helper.createMatch(matchday, fixture.homeTeam(), fixture.awayTeam()));
+        race.setSettings(helper.completeRaceSettings(race));
+        race.setTrack(tracks.save(new Track("T-QC track " + kind + " " + number)));
+        race.setCar(cars.save(new Car("T-QC", kind + " " + number)));
+        return races.save(race);
+    }
+
+    private Driver driver(String role, int number) {
+        return helper.createDriver("T-QC-" + role + "-" + number, "T-QC " + role + " " + number);
+    }
+
+    private static RaceResult result(Race race, Driver driver, int position, int points) {
+        var result = new RaceResult(race, driver, position, position, false);
+        result.setPointsRace(points);
+        result.setPointsTotal(points);
+        return result;
+    }
+}

@@ -45,6 +45,8 @@ class MatchServiceTest {
 	@Mock private org.ctc.domain.repository.RaceLineupRepository raceLineupRepository;
 	@Mock private ScoringService scoringService;
     @Mock private EntityManager entityManager;
+	@Mock private org.ctc.discord.service.DiscordCategoryResolver categoryResolver;
+	@org.mockito.Spy private java.time.Clock clock = java.time.Clock.systemUTC();
 
 	@InjectMocks
 	private MatchService service;
@@ -54,6 +56,45 @@ class MatchServiceTest {
         lenient().when(seasonRepository.findByIdForUpdate(any())).thenReturn(Optional.of(new Season("Test locked season")));
     }
 
+
+	@Test
+	void givenMatchesWithoutAnOpenChannel_whenLoadingTheMatchPage_thenDiscordIsNotAsked() {
+		// given
+		var unlinked = new Match();
+		unlinked.setId(UUID.randomUUID());
+		var archived = new Match();
+		archived.setId(UUID.randomUUID());
+		archived.setDiscordChannelId("1");
+		archived.setDiscordChannelArchivedAt(java.time.LocalDateTime.of(2026, 1, 1, 12, 0));
+		when(matchRepository.findById(unlinked.getId())).thenReturn(Optional.of(unlinked));
+		when(matchRepository.findById(archived.getId())).thenReturn(Optional.of(archived));
+
+		// when
+		var details = List.of(service.getDetailData(unlinked.getId()), service.getDetailData(archived.getId()));
+
+		// then
+		assertThat(details).as("no archive dialog on the page").allMatch(data -> data.archiveCategories().isEmpty() && data.defaultSelectionId() == null);
+		verifyNoInteractions(categoryResolver);
+	}
+
+	@Test
+	void givenAnOpenChannel_whenLoadingTheMatchPage_thenTheArchiveCategoriesAreLoaded() throws Exception {
+		// given
+		var match = new Match();
+		match.setId(UUID.randomUUID());
+		match.setDiscordChannelId("1");
+		var category = new org.ctc.discord.dto.ArchiveCategory("c1", "Match Days Archive", 1, 0);
+		when(matchRepository.findById(match.getId())).thenReturn(Optional.of(match));
+		when(categoryResolver.resolveArchiveCategoriesFor(anyInt())).thenReturn(List.of(category));
+		when(categoryResolver.defaultSelection(List.of(category))).thenReturn(Optional.of(category));
+
+		// when
+		var data = service.getDetailData(match.getId());
+
+		// then
+		assertThat(data.archiveCategories()).as("categories of the archive dialog").containsExactly(category);
+		assertThat(data.defaultSelectionId()).isEqualTo("c1");
+	}
 
     @Test void givenPlayoffLinkedAnchor_whenSettingRegularWalkover_thenRejectBeforeChangingHistory() {
         var home = new Team("Test home", "TestH"); home.setId(UUID.randomUUID());

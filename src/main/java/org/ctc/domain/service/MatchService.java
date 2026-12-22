@@ -84,6 +84,9 @@ public class MatchService {
 
 	public MatchDetailData getDetailData(UUID id) {
 		Match match = findById(id);
+		if (match.getDiscordChannelId() == null || match.getDiscordChannelArchivedAt() != null) {
+			return new MatchDetailData(match, List.of(), null);
+		}
 		try {
 			int year = LocalDate.now(clock).getYear();
 			List<ArchiveCategory> categories = discordCategoryResolver.resolveArchiveCategoriesFor(year);

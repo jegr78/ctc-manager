@@ -4,6 +4,8 @@ import java.security.Principal;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.MatchdayPickView.*;
 import org.ctc.admin.dto.PickReviewForm;
@@ -50,9 +52,13 @@ public class MatchdayPickAdminService {
         var days = seasonId == null ? matchdays.findAll() : matchdays.findBySeasonIdOrderBySortIndexAsc(seasonId);
         var dayChoices = days.stream().map(day -> new Choice(day.getId(), day.getSeason().getDisplayLabel() + " | " + day.getLabel())).toList();
         var candidates = seasonId == null ? races.findAll() : races.findByMatchdaySeasonId(seasonId);
-        var rows = candidates.stream().filter(race -> race.getMatchday() != null && race.getHomeTeam() != null)
-                .filter(race -> matchdayId == null || matchdayId.equals(race.getMatchday().getId()))
-                .map(race -> new Listed(race, picks.findSnapshotByRaceId(race.getId()).orElse(null)))
+        var listedRaces = candidates.stream().filter(race -> race.getMatchday() != null && race.getHomeTeam() != null)
+                .filter(race -> matchdayId == null || matchdayId.equals(race.getMatchday().getId())).toList();
+        var picksByRace = picks.findSnapshotsByRaceIdIn(listedRaces.stream().map(Race::getId).toList()).stream()
+                .collect(Collectors.toMap(pick -> pick.getRace().getId(), Function.identity()));
+        races.findWithResultsByIdIn(listedRaces.stream()
+                .filter(race -> race.getMatchday().isPicksOpen() || picksByRace.containsKey(race.getId())).map(Race::getId).toList());
+        var rows = listedRaces.stream().map(race -> new Listed(race, picksByRace.get(race.getId())))
                 .filter(listed -> listed.pick() != null || listed.race().getMatchday().isPicksOpen() && targets.isEligible(listed.race()))
                 .map(listed -> row(listed.race(), candidates, listed.pick()))
                 .filter(row -> state == null || row.state() == state).sorted(Comparator.comparing(Row::label).thenComparing(Row::raceId)).toList();

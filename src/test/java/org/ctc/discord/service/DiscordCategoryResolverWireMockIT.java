@@ -1,14 +1,18 @@
 package org.ctc.discord.service;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.util.List;
 import org.ctc.discord.dto.ArchiveCategory;
+import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,6 +79,17 @@ class DiscordCategoryResolverWireMockIT {
 		assertThat(result).hasSize(1);
 		assertThat(result.get(0).id()).isEqualTo("cat-match");
 		assertThat(result.get(0).currentChannelCount()).isEqualTo(2);
+	}
+
+	@Test
+	void givenFailingDiscord_whenResolveArchiveCategoriesFor_thenThePageDoesNotWaitForRetries() {
+		// given
+		var channels = urlPathEqualTo("/api/v10/guilds/g1/channels");
+		wm.stubFor(get(channels).willReturn(aResponse().withStatus(503)));
+
+		// when / then
+		assertThatThrownBy(() -> resolver.resolveArchiveCategoriesFor(2026)).isInstanceOf(DiscordApiException.class);
+		assertThat(wm.findAll(getRequestedFor(channels))).as("requests of one page view").hasSize(1);
 	}
 
 	@Test

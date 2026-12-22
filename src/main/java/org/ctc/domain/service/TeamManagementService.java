@@ -12,6 +12,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
+import org.ctc.domain.repository.RaceLineupRepository.FieldedDriver;
 import org.ctc.domain.util.HexColor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -49,17 +50,17 @@ public class TeamManagementService {
 		team.getSubTeams().forEach(sub -> teamIds.add(sub.getId()));
 
 		// RaceLineups as primary data source: only drivers who actually raced
-		var allLineups = raceLineupRepository.findByTeamIdIn(teamIds);
+		var allLineups = raceLineupRepository.findFieldedDrivers(teamIds);
 
 		var seasonDriverGroups = allLineups.stream()
 				.collect(Collectors.groupingBy(
-						lu -> lu.getRace().getMatchday().getSeason(),
+						FieldedDriver::getSeason,
 						LinkedHashMap::new,
 						Collectors.groupingBy(
-								RaceLineup::getTeam,
+								FieldedDriver::getTeam,
 								LinkedHashMap::new,
 								Collectors.mapping(
-										RaceLineup::getDriver,
+										FieldedDriver::getDriver,
 										Collectors.toCollection(
 												() -> new TreeSet<>(Comparator.comparing(Driver::getPsnId)))
 								)
