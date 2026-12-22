@@ -380,7 +380,7 @@ public class RaceService {
 		if (race.getMatch() != null && race.getMatch().getWalkoverTeam() != null) {
 			throw new BusinessRuleException("A walkover match has no score");
 		}
-		if (race.getMatch() == null) {
+		if (race.getMatch() == null || race.getPlayoffMatchup() != null) {
 			throw new BusinessRuleException("A playoff race has no quick score. Enter its driver results");
 		}
 		if (race.getMatch().isBye()) {
@@ -469,7 +469,7 @@ public class RaceService {
 		}
 		if (match != null && (match.getHomeScore() != null || match.getAwayScore() != null)) {
 			return "Teams, matchday and phase cannot change after a score was recorded. "
-					+ "Delete the match and create it again to pair other teams";
+					+ "Use Clear score on the match edit page first";
 		}
 		return null;
 	}

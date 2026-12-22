@@ -203,6 +203,33 @@ public class MatchService {
 		updateDiscordFields(id, form);
 	}
 
+	/** True for a quick score, which no driver results back. */
+	public boolean isScoreClearable(Match match) {
+		return !match.isBye() && match.getWalkoverTeam() == null
+				&& (match.getHomeScore() != null || match.getAwayScore() != null) && !hasResults(match);
+	}
+
+	/** Makes a quick-scored match unplayed again. */
+	@Transactional
+	public void clearScore(UUID matchId) {
+		scoreLocks.lockMatch(matchId);
+		var match = findById(matchId);
+		if (match.getWalkoverTeam() != null) {
+			throw new BusinessRuleException("A walkover match has no score");
+		}
+		if (hasResults(match)) {
+			throw new BusinessRuleException("This score comes from driver results. Change them in the race's results editor");
+		}
+		match.setHomeScore(null);
+		match.setAwayScore(null);
+		matchRepository.save(match);
+		log.info("Cleared the score of match {}", matchId);
+	}
+
+	private boolean hasResults(Match match) {
+		return raceRepository.findByMatchId(match.getId()).stream().anyMatch(race -> !race.getResults().isEmpty());
+	}
+
 	@Transactional
 	public void updateWalkover(UUID matchId, UUID walkoverTeamId) {
 		scoreLocks.lockMatch(matchId);

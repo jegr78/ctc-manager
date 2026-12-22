@@ -378,6 +378,21 @@ class RaceServiceTest {
     }
 
     @Test
+    void givenImportedPlayoffLegWithMatch_whenQuickScore_thenRejectedWithoutTouchingTheMatch() {
+        // given
+        var raceId = UUID.randomUUID();
+        var race = createRaceWithScore(0, 0);
+        race.setId(raceId);
+        race.setPlayoffMatchup(new PlayoffMatchup());
+        when(raceRepository.findById(raceId)).thenReturn(Optional.of(race));
+        // when / then
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.quickScore(raceId, 3, 1))
+                .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class)
+                .hasMessage("A playoff race has no quick score. Enter its driver results");
+        assertThat(race.getMatch().getHomeScore()).as("match score").isZero();
+    }
+
+    @Test
     void givenBye_whenQuickScore_thenRejected() {
         // given
         var raceId = UUID.randomUUID();

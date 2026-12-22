@@ -189,10 +189,9 @@ public class CsvImportService {
         for (var plan : plans) {
             var homeTeam = plan.home();
             var awayTeam = plan.away();
-            var effectiveAwayTeam = awayTeam != null ? awayTeam : homeTeam;
             var match = plan.match();
             if (match == null && plan.reused().isEmpty()) {
-                match = matchRepository.save(new Match(matchday, homeTeam, effectiveAwayTeam));
+                match = matchRepository.save(new Match(matchday, homeTeam, awayTeam));
             } else if (plan.reused().isEmpty()) {
                 for (var race : plan.replaced()) {
                     raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
@@ -263,8 +262,7 @@ public class CsvImportService {
 				raceRepository.save(race);
 				scoringService.aggregateMatchScores(race);
 				eventPublisher.publishEvent(new RaceResultsSavedEvent(race.getId()));
-				result.addImportedRace((raceIndex + 1) + ". " + homeTeam.getShortName() +
-						(awayTeam != null ? " vs " + awayTeam.getShortName() : ""));
+				result.addImportedRace((raceIndex + 1) + ". " + homeTeam.getShortName() + " vs " + awayTeam.getShortName());
 			}
 		}
 
@@ -288,14 +286,14 @@ public class CsvImportService {
             var names = firstRows.isEmpty() ? List.of(group.getKey()) : pairingTeams(firstRows, season.getTeams());
             var home = findTeamFlexible(names.getFirst(), season.getTeams());
             var away = names.size() > 1 ? findTeamFlexible(names.get(1), season.getTeams()) : null;
-            if (home == null || away == null && names.size() > 1) {
-                errors.add("Team not found: " + (home == null ? names.getFirst() : names.get(1)));
+            if (home == null || away == null) {
+                errors.add("Team not found: " + (home == null ? names.getFirst() : names.getLast()));
                 continue;
             }
-            var match = findPairing(matchday, home, away != null ? away : home).orElse(null);
+            var match = findPairing(matchday, home, away).orElse(null);
             if (match != null && !overwrite) {
                 errors.add("Match already exists: " + home.getShortName() + " vs "
-                        + (away != null ? away : home).getShortName() + " on " + matchday.getLabel());
+                        + away.getShortName() + " on " + matchday.getLabel());
                 continue;
             }
             if (match != null && match.getWalkoverTeam() != null)

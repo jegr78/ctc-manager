@@ -35,8 +35,13 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -52,7 +57,7 @@ class RaceEditPairingIT {
 	private static final String WALKOVER_RECORDED = "Teams, matchday and phase cannot change while a walkover is recorded. "
 			+ "Clear the walkover first";
 	private static final String SCORE_RECORDED = "Teams, matchday and phase cannot change after a score was recorded. "
-			+ "Delete the match and create it again to pair other teams";
+			+ "Use Clear score on the match edit page first";
 	private static final LocalDateTime NEW_TIME = LocalDateTime.of(2026, 6, 4, 20, 0);
 
 	@Autowired MockMvc mockMvc;
@@ -235,6 +240,60 @@ class RaceEditPairingIT {
 
 		// then
 		assertMatchday(matchday);
+	}
+
+	@Test
+	void givenQuickScore_whenItIsClearedOnTheMatchEditPage_thenThePairingCanChange() throws Exception {
+		// given
+		raceService.quickScore(leg1.getId(), 80, 60);
+		mockMvc.perform(get("/admin/matches/" + match.getId() + "/edit"))
+				.andExpect(content().string(containsString("/admin/matches/" + match.getId() + "/clear-score\"")));
+
+		// when
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/clear-score"))
+				.andExpect(redirectedUrl("/admin/matches/" + match.getId() + "/edit"))
+				.andExpect(flash().attribute("successMessage", "Score cleared."));
+
+		// then
+		assertThat(matchRepository.findById(match.getId()).orElseThrow())
+				.extracting(Match::getHomeScore, Match::getAwayScore).as("cleared scores").containsOnlyNulls();
+		mockMvc.perform(get("/admin/matches/" + match.getId() + "/edit"))
+				.andExpect(content().string(not(containsString("/clear-score"))));
+		save(leg1.getId(), matchday, charlie, bravo).andExpect(flash().attributeExists("successMessage"));
+		assertPairing(charlie, bravo);
+	}
+
+	@Test
+	void givenDriverResults_whenTheScoreIsCleared_thenRejectedAndNotOffered() throws Exception {
+		// given
+		addResult(leg2);
+		transactionTemplate.executeWithoutResult(status -> {
+			var stored = matchRepository.findById(match.getId()).orElseThrow();
+			stored.setHomeScore(20);
+			stored.setAwayScore(0);
+		});
+
+		// when / then
+		mockMvc.perform(get("/admin/matches/" + match.getId() + "/edit"))
+				.andExpect(content().string(not(containsString("/clear-score"))));
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/clear-score"))
+				.andExpect(flash().attribute("errorMessage",
+						"This score comes from driver results. Change them in the race's results editor"));
+		assertThat(matchRepository.findById(match.getId()).orElseThrow().getHomeScore())
+				.as("the score of recorded results stays").isEqualTo(20);
+	}
+
+	@Test
+	void givenWalkover_whenTheScoreIsCleared_thenRejectedAndTheWalkoverStays() throws Exception {
+		// given
+		matchService.updateWalkover(match.getId(), alpha.getId());
+
+		// when / then
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/clear-score"))
+				.andExpect(flash().attribute("errorMessage", "A walkover match has no score"));
+		transactionTemplate.executeWithoutResult(status ->
+				assertThat(matchRepository.findById(match.getId()).orElseThrow().getWalkoverTeam().getId())
+						.as("walkover team").isEqualTo(alpha.getId()));
 	}
 
 	@Test
