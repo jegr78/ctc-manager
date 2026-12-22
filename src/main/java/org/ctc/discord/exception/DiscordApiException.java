@@ -24,4 +24,9 @@ public abstract sealed class DiscordApiException extends IOException
 	}
 
 	public abstract Category category();
+
+	/** Whether Discord certainly did not carry out the request, so it can be sent again. */
+	public boolean isConfirmedRejection() {
+		return true;
+	}
 }

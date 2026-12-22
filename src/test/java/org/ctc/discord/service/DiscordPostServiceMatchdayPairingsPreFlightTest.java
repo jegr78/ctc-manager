@@ -1,6 +1,7 @@
 package org.ctc.discord.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.RETURNS_SMART_NULLS;
 import static org.mockito.Mockito.mock;
 
 import java.time.Clock;
@@ -55,8 +56,8 @@ class DiscordPostServiceMatchdayPairingsPreFlightTest {
 				mock(MatchResultsGraphicService.class),
 				mock(ResultsGraphicService.class),
 				mock(ProvisionalScoresGraphicService.class),
-				mock(DiscordTimestamps.class),
-				mock(DiscordEmojiCache.class),
+				mock(DiscordTimestamps.class, RETURNS_SMART_NULLS),
+				mock(DiscordEmojiCache.class, RETURNS_SMART_NULLS),
 				mock(MatchdayResultsGraphicService.class),
 				mock(PowerRankingsGraphicService.class),
 				mock(org.ctc.admin.service.BroadcastGraphicService.class),
@@ -114,6 +115,20 @@ class DiscordPostServiceMatchdayPairingsPreFlightTest {
 		MatchPreviewPreFlightResult result = service.canPostMatchdayPairings(validMatchday(), config);
 
 		assertThat(result.canPost()).isTrue();
+	}
+
+	@Test
+	void givenTemplateAtAndAboveTheDiscordLimit_whenCanPostMatchdayPairings_thenOnlyTheLongerIsRejected() {
+		// given
+		var fitting = validConfig();
+		fitting.setMatchdayPairingsTemplate("x".repeat(2000));
+		var tooLong = validConfig();
+		tooLong.setMatchdayPairingsTemplate("x".repeat(2012));
+
+		// when / then
+		assertThat(service.canPostMatchdayPairings(validMatchday(), fitting).canPost()).as("2000 characters").isTrue();
+		assertThat(service.canPostMatchdayPairings(validMatchday(), tooLong).disabledReason())
+				.isEqualTo("Shorten the pairings template in Discord settings by 12 characters; the message may have 2000");
 	}
 
 	@Test

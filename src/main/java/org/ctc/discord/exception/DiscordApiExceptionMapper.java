@@ -12,6 +12,7 @@ public final class DiscordApiExceptionMapper {
 
 	public static final String DISABLED_MESSAGE = ExternalIntegrationDisabledException.MESSAGE;
 	public static final String TRANSIENT_MESSAGE = "Discord connection problem — retry";
+	public static final String REJECTED_MESSAGE = "Discord rejected the request — check its content before you retry";
 	public static final String AUTH_MESSAGE = "Discord authentication problem — check bot token";
 	public static final String MISSING_PERMISSIONS_MESSAGE =
 			"Discord bot is missing one or more permissions in the guild or target category."
@@ -40,7 +41,9 @@ public final class DiscordApiExceptionMapper {
 			case 404 -> new DiscordNotFoundException(NOT_FOUND_MESSAGE, e);
             case 429 -> new DiscordTransientException(TRANSIENT_MESSAGE, e, true);
 			case 400 -> from400(e);
-			default -> new DiscordTransientException(TRANSIENT_MESSAGE, e);
+			default -> status >= 400 && status < 500 && status != 408
+					? new DiscordTransientException(REJECTED_MESSAGE, e, true)
+					: new DiscordTransientException(TRANSIENT_MESSAGE, e);
 		};
 	}
 
@@ -64,7 +67,7 @@ public final class DiscordApiExceptionMapper {
 		if (code != null && code == CATEGORY_FULL_CODE) {
 			return new DiscordCategoryFullException(CATEGORY_FULL_MESSAGE, e);
 		}
-		return new DiscordTransientException(TRANSIENT_MESSAGE, e);
+		return new DiscordTransientException(REJECTED_MESSAGE, e, true);
 	}
 
 	private static Integer parseDiscordErrorCode(String body) {

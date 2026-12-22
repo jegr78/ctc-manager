@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.net.SocketTimeoutException;
 import org.ctc.discord.exception.DiscordApiException.Category;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -121,6 +123,16 @@ class DiscordApiExceptionMapperTest {
 		// then
 		assertThat(actual).isInstanceOf(DiscordTransientException.class);
 		assertThat(actual.category()).isEqualTo(Category.TRANSIENT);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"400,true", "409,true", "413,true", "429,true", "408,false", "500,false", "502,false"})
+	void givenStatus_whenFrom_thenOnlyAClientErrorIsAConfirmedRejection(int status, boolean confirmed) {
+		// when
+		DiscordApiException actual = DiscordApiExceptionMapper.from(mockRcre(status, "{}"));
+
+		// then
+		assertThat(actual.isConfirmedRejection()).as("HTTP %d", status).isEqualTo(confirmed);
 	}
 
 	@Test

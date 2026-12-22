@@ -92,6 +92,7 @@ public class DiscordPostService {
 			Pattern.compile("^https?://[^/]+(?:/api)?(?:/v\\d+)?/webhooks/(\\d+)/([^/?]+)(?:\\?.*)?$");
 
 	private static final String UPLOADS_PREFIX = "/uploads/";
+	private static final int MAX_CONTENT_LENGTH = 2000;
 
 	private final DiscordWebhookClient webhookClient;
 	private final DiscordRestClient restClient;
@@ -283,14 +284,24 @@ public class DiscordPostService {
 		if (!matchHasCompleteLineups(match)) {
 			return new MatchPreviewPreFlightResult(false, "Configure Race Lineups for all races first");
 		}
-		if (firstRaceTime(match).isEmpty()) {
+		Optional<Instant> firstRaceTime = firstRaceTime(match);
+		if (firstRaceTime.isEmpty()) {
 			return new MatchPreviewPreFlightResult(false, "Set Race date+time first");
 		}
 		String webhookUrl = config.getAnnouncementWebhookUrl();
 		if (!hasText(webhookUrl)) {
 			return new MatchPreviewPreFlightResult(false, "Configure announcement-webhook in Discord settings");
 		}
+		int excess = excessCharacters(buildMatchPreviewMarkdown(match, config, firstRaceTime.get()));
+		if (excess > 0) {
+			return new MatchPreviewPreFlightResult(false, "Shorten the teaser by " + excess
+					+ " characters; the whole preview may have " + MAX_CONTENT_LENGTH);
+		}
 		return new MatchPreviewPreFlightResult(true, null);
+	}
+
+	private static int excessCharacters(String content) {
+		return Math.max(0, content.length() - MAX_CONTENT_LENGTH);
 	}
 
     public DiscordPost postMatchPreview(Match match) throws DiscordApiException {
@@ -336,6 +347,10 @@ public class DiscordPostService {
 			return;
 		}
 		String content = buildMatchPreviewMarkdown(match, config, firstRaceTime.get());
+		if (excessCharacters(content) > 0) {
+			throw new DiscordTransientException("The changed preview is longer than " + MAX_CONTENT_LENGTH
+					+ " characters. Shorten the teaser.", null, true);
+		}
 		List<NamedAttachment> attachments = buildMatchPreviewAttachments(match, false);
 		postOrEdit(
 				channelId,
@@ -446,6 +461,11 @@ public class DiscordPostService {
 		String webhookUrl = config.getAnnouncementWebhookUrl();
 		if (!hasText(webhookUrl)) {
 			return new MatchPreviewPreFlightResult(false, "Configure announcement-webhook in Discord settings");
+		}
+		int excess = excessCharacters(buildMatchdayPairingsMarkdown(matchday, config));
+		if (excess > 0) {
+			return new MatchPreviewPreFlightResult(false, "Shorten the pairings template in Discord settings by " + excess
+					+ " characters; the message may have " + MAX_CONTENT_LENGTH);
 		}
 		return new MatchPreviewPreFlightResult(true, null);
 	}

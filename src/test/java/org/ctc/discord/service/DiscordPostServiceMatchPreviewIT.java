@@ -269,6 +269,19 @@ class DiscordPostServiceMatchPreviewIT {
 	}
 
 	@Test
+	void givenTeaserThatLeavesNoRoomForTheRest_whenPostMatchPreview_thenNothingIsSent() throws Exception {
+		// given
+		String webhookPath = "/webhooks/938/tok-prev-long";
+		setAnnouncementWebhook(wm.baseUrl() + webhookPath);
+		Match match = seedFullMatchWith2Races("PL", "x".repeat(2000), "https://x.tv");
+
+		// when / then
+		assertThatThrownBy(() -> service.postMatchPreview(match))
+				.hasMessageContaining("Shorten the teaser by").hasMessageContaining("may have 2000");
+		wm.verify(0, postRequestedFor(urlPathEqualTo(webhookPath)));
+	}
+
+	@Test
 	void givenMissingTeaser_whenPostMatchPreview_thenBusinessRuleException() throws Exception {
 		String webhookPath = "/webhooks/936/tok-prev7";
 		String webhookUrl = wm.baseUrl() + webhookPath;

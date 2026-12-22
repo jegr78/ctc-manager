@@ -209,6 +209,26 @@ class PickPublicationDiscordIT {
         tx.executeWithoutResult(status -> assertThat(snapshots.findByAttemptRaceIdOrderByAttemptContentVersionDescConfirmedAtDesc(fixture.race().getId())).hasSize(1));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {400, 413, 429})
+    void givenDiscordRejectsTheMessage_whenPosting_thenRecordAFailureAndAllowTheNextAttempt(int status) {
+        // given
+        approve();
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true"))
+                .willReturn(aResponse().withStatus(status).withHeader("Content-Type", "application/json").withHeader("Retry-After", "0")
+                        .withBody("{\"message\":\"Invalid Form Body\",\"code\":50035}")));
+        // when / then
+        assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(DiscordTransientException.class);
+        tx.executeWithoutResult(ignored -> {
+            assertThat(attempts.findByActiveRaceId(fixture.race().getId())).as("nothing blocks the next attempt").isEmpty();
+            assertThat(attempts.findFirstByRaceIdOrderByContentVersionDescCapturedAtDesc(fixture.race().getId()).orElseThrow().getState())
+                    .isEqualTo(PickPublicationState.FAILED);
+        });
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true"))
+                .willReturn(okJson("{\"id\":\"" + MESSAGE + "\",\"channel_id\":\"" + CHANNEL + "\"}")));
+        assertThat(assertDoesNotThrow(() -> posts.postSettings(match())).getMessageId()).isEqualTo(MESSAGE);
+    }
+
     @Test
     void givenApprovedLobbyOutput_whenPosting_thenKeepTheCarWithheldOnPublicReads() {
         // given
