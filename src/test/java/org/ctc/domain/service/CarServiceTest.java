@@ -228,7 +228,7 @@ class CarServiceTest {
 		}
 
 		@Test
-		void givenCarWithImage_whenDelete_thenDeletesImageFirst() {
+		void givenCarWithImage_whenDelete_thenDeletesImageAfterCommit() {
 			// given
 			var id = UUID.randomUUID();
 			var car = new Car("Honda", "NSX");
@@ -242,7 +242,7 @@ class CarServiceTest {
 			carService.delete(id);
 
 			// then
-			verify(fileStorageService).delete("/uploads/cars/image.png");
+			verify(fileStorageService).deleteAfterCommit("/uploads/cars/image.png");
 			verify(carRepository).delete(car);
 		}
 	}

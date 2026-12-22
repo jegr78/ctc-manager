@@ -11,7 +11,7 @@ import sys
 import uuid
 
 from config import atomic_json, private_path
-from recovery import (NativeRuntime, admit_recovery_image, capture, flush_directory, installed_release, read_json,
+from recovery import (NativeRuntime, admit_recovery_image, capture, finish, flush_directory, installed_release, read_json,
                       select_recovery_release, sha256, validate_unit)
 from release import MAX_ARCHIVE, verify
 
@@ -39,9 +39,9 @@ def phpmyadmin_stopped(run=systemctl):
     state = run(['systemctl', '--user', 'show', PHPMYADMIN, '--property=ActiveState', '--value'],
                 capture_output=True, text=True, check=False).stdout.strip()
     active = state in ('active', 'activating', 'reloading')
-    if active:
-        run(['systemctl', '--user', 'stop', PHPMYADMIN], check=True)
     try:
+        if active:
+            run(['systemctl', '--user', 'stop', PHPMYADMIN], check=True)
         yield
     except BaseException as error:
         if active:
@@ -82,16 +82,32 @@ def volumes(runtime):
     return environment['CTC_DATABASE_VOLUME'], environment['CTC_DATA_VOLUME']
 
 
+def require_images(runtime, release, manifest):
+    """Make every image of a release's stack local: the two of its manifest and those pinned in its Compose file."""
+    pinned = re.findall(r'^\s*image:\s*([^\s$]+)\s*$', (release / 'compose.yaml').read_text(), re.MULTILINE)
+    for image in [manifest['appImage'], manifest['databaseImage'], *pinned]:
+        try:
+            runtime.docker(['image', 'inspect', image])
+        except ValueError:
+            try:
+                runtime.docker(['pull', image], timeout=900)
+            except (ValueError, subprocess.TimeoutExpired) as error:
+                raise ValueError('image ' + image + ' is not local and cannot be pulled; nothing was changed') from error
+
+
 def restore(root, unit, runtime_for=NativeRuntime, allow_legacy=False):
     """Replace database, data volume and secrets with a unit, running the release that wrote it."""
     root, unit = Path(root), Path(unit).resolve()
-    validate_unit(unit)
+    identity = validate_unit(unit)['installationId']
     expected = read_json(unit / 'release.json')
     parse(expected.get('version'))
     release = select_recovery_release(root, expected)
     if not allow_legacy and not (release / 'lib/rollout.py').is_file():
         raise ValueError('release ' + expected['version'] + ' predates in-place restore; add --legacy-release to restore it anyway')
     current = runtime_for(root, (root / 'current').resolve())
+    if current.config.get('installationId') not in (None, identity):
+        raise ValueError('the unit belongs to another installation; nothing was changed')
+    require_images(current, release, expected)
     current.compose(['rm', '--force', '--stop', 'app', 'db', 'credentials-init'])
     current.docker(['volume', 'rm', '--force', *volumes(current)])
     for name, field in SECRETS.items():
@@ -130,6 +146,8 @@ class DeployFailed(RuntimeError):
         self.step, self.cause, self.rolled_back = step, cause, state != 'stopped'
         if state == 'unchanged':
             outcome = 'nothing was changed'
+        elif state == 'restarted':
+            outcome = 'the previous release runs again, integrations unchanged'
         elif state == 'rolled back' and rollback_error is not None:
             outcome = 'rolled back to the previous release, but its host files were not reinstalled: ' + str(rollback_error)
         elif state == 'drilled':
@@ -137,7 +155,7 @@ class DeployFailed(RuntimeError):
         elif state == 'rolled back':
             outcome = 'rolled back to the previous release; integrations stay paused until resume-integrations'
         elif unit is None:
-            outcome = 'restarting the app failed: ' + str(rollback_error) + '; the database is unchanged, start it with ctc-manager up'
+            outcome = 'restarting the app failed: ' + (str(rollback_error) or type(rollback_error).__name__) + '; the database is unchanged, start it with ctc-manager up'
         else:
             outcome = 'rollback failed: ' + str(rollback_error) + '; the app is stopped, recover with ' + str(unit)
         super().__init__('deploy failed at ' + step + ': ' + str(cause or type(cause).__name__) + '; ' + outcome)
@@ -280,10 +298,11 @@ def deploy(root, version, allow_database_upgrade=False, drill=False, runtime_for
             unit = unit.rename(unit.with_name('recovery-update-' + unit.name.removeprefix('recovery-')))
         except BaseException as error:
             try:
-                old.start_app()
-            except Exception as failure:
-                raise DeployFailed(step, error, 'stopped', None, failure) from error
-            raise DeployFailed(step, error, 'rolled back') from error
+                finish(old.start_app)
+            except BaseException as failure:
+                if not isinstance(failure, KeyboardInterrupt) or not old.is_app_running():
+                    raise DeployFailed(step, error, 'stopped', None, failure) from error
+            raise DeployFailed(step, error, 'restarted') from error
         started, installed = False, None
         current = None
         try:
@@ -524,6 +543,16 @@ def diagnosed(root, deploy_root):
 
 
 def main(argv=None):
+    import signal
+    handlers = signal.signal(signal.SIGHUP, signal.SIG_IGN), signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        operate(argv)
+    finally:
+        signal.signal(signal.SIGHUP, handlers[0])
+        signal.signal(signal.SIGTERM, handlers[1])
+
+
+def operate(argv):
     import argparse
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('--directory', required=True)
@@ -536,19 +565,13 @@ def main(argv=None):
     if private_path(lock / 'owner').read_text().strip() != str(os.getppid()):
         raise ValueError(arguments.operation + ' requires its launcher-owned installation lock')
     if arguments.operation == 'deploy':
-        import signal
         options = argparse.ArgumentParser(prog='ctc-manager deploy', allow_abbrev=False)
         options.add_argument('version', nargs='?', default='latest')
         options.add_argument('--allow-database-upgrade', action='store_true')
         options.add_argument('--drill-rollback', action='store_true')
         chosen = options.parse_args(remaining)
-        handlers = signal.signal(signal.SIGHUP, signal.SIG_IGN), signal.signal(signal.SIGTERM, signal.default_int_handler)
-        try:
-            print(json.dumps(deploy(root, chosen.version, chosen.allow_database_upgrade, chosen.drill_rollback,
-                                    runtime_for=diagnosed)))
-        finally:
-            signal.signal(signal.SIGHUP, handlers[0])
-            signal.signal(signal.SIGTERM, handlers[1])
+        print(json.dumps(deploy(root, chosen.version, chosen.allow_database_upgrade, chosen.drill_rollback,
+                                runtime_for=diagnosed)))
     elif arguments.operation == 'backup':
         print(json.dumps(backup(root, runtime_for=diagnosed)))
     elif arguments.operation == 'restore':
@@ -568,3 +591,5 @@ if __name__ == '__main__':
         rollout.main()
     except (ValueError, RuntimeError, OSError, KeyError, TypeError, json.JSONDecodeError, subprocess.CalledProcessError) as error:
         sys.exit('CTC: ' + str(error))
+    except KeyboardInterrupt:
+        sys.exit('CTC: interrupted')

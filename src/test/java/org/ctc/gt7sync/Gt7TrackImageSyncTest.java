@@ -20,8 +20,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @ExtendWith(MockitoExtension.class)
 class Gt7TrackImageSyncTest {
@@ -203,7 +201,7 @@ class Gt7TrackImageSyncTest {
     }
 
     @Test
-    void givenTwoDownloadsAndDatabaseFailure_whenTransactionRollsBack_thenRemovesBothDownloads() throws Exception {
+    void givenTwoDownloadsAndDatabaseFailure_whenSyncing_thenBothFilesAreRegisteredForRollback() throws Exception {
         // given
         var first = track(NAME, null);
         var second = track("Test second track", null);
@@ -214,17 +212,11 @@ class Gt7TrackImageSyncTest {
         when(fileStorageService.storeFromUrl(eq("tracks"), eq(first.getId()), any(), any())).thenReturn("/uploads/first.png");
         when(fileStorageService.storeFromUrl(eq("tracks"), eq(second.getId()), any(), any())).thenReturn("/uploads/second.png");
         when(trackRepository.fillMissingImage(any(), any(), any(), any())).thenThrow(new IllegalStateException("database unavailable"));
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            // when / then
-            assertThatThrownBy(() -> sync.executeSync(List.of(), List.of(), List.of(), null, List.of(first.getId(), second.getId())))
-                    .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
-            TransactionSynchronizationManager.getSynchronizations().forEach(callback -> callback.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
-            verify(fileStorageService).delete("/uploads/first.png");
-            verify(fileStorageService).delete("/uploads/second.png");
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
+        // when / then
+        assertThatThrownBy(() -> sync.executeSync(List.of(), List.of(), List.of(), null, List.of(first.getId(), second.getId())))
+                .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
+        verify(fileStorageService).deleteOnRollback("/uploads/first.png");
+        verify(fileStorageService).deleteOnRollback("/uploads/second.png");
     }
 
     private Track eligible(String image) throws IOException {

@@ -15,6 +15,7 @@ import java.util.random.RandomGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.MusicTrack;
 import org.ctc.domain.service.CarCutoutService;
 import org.ctc.domain.service.FileStorageService;
@@ -133,11 +134,22 @@ public class TrailerService {
             for (String name : new String[] {MP4, ZIP, TEXT, META}) Files.copy(work.resolve(name), staged.resolve(name));
             ctx.checkNotAbandoned();
             replace(target, staged);
+            requireScope(scope, target);
             ctx.progress(1, 1, "Trailer ready.");
             log.info("Rendered trailer for {}", scope.key());
         } finally {
             deleteTree(work);
             deleteTree(staged);
+        }
+    }
+
+    // Checked after the swap: a deletion that commits later finds the folder and removes it itself.
+    private void requireScope(TrailerScope scope, Path target) {
+        try {
+            plans.checklist(scope);
+        } catch (EntityNotFoundException deleted) {
+            deleteTree(target);
+            throw deleted;
         }
     }
 

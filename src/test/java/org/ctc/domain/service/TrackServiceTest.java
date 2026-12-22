@@ -225,7 +225,7 @@ class TrackServiceTest {
 		}
 
 		@Test
-		void givenTrackWithImage_whenDelete_thenDeletesImageFirst() {
+		void givenTrackWithImage_whenDelete_thenDeletesImageAfterCommit() {
 			// given
 			var id = UUID.randomUUID();
 			var track = new Track("Fuji", "Japan");
@@ -239,7 +239,7 @@ class TrackServiceTest {
 			trackService.delete(id);
 
 			// then
-			verify(fileStorageService).delete("/uploads/tracks/image.png");
+			verify(fileStorageService).deleteAfterCommit("/uploads/tracks/image.png");
 			verify(trackRepository).delete(track);
 		}
 	}

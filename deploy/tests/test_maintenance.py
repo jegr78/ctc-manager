@@ -187,6 +187,55 @@ class MaintenanceTest(unittest.TestCase):
             maintenance.run_backup(self.runtime, self.units, capture_unit=lambda *a: self.fail('capture must not run'), now=self.now)
         self.assertEqual('mount-failed', maintenance.evidence(self.root)['lastAttempt']['stage'])
 
+    def test_capture_leftover_of_a_killed_process_does_not_block_retention(self):
+        # given
+        old = self.unit('2026-10-01T03:00:00Z')
+        self.unit('2026-11-29T03:00:00Z')
+        leftover = self.units / '.partial-abc123'
+        leftover.mkdir(mode=0o700)
+        (leftover / 'app.env').write_text('secret')
+        newest = self.unit()
+        # when
+        maintenance.run_backup(self.runtime, self.units, capture_unit=lambda *a: newest,
+                               prove_unit=lambda *a: self.proof(newest), now=self.now)
+        # then
+        self.assertFalse(old.exists(), 'retention still prunes')
+        self.assertFalse(leftover.exists(), 'copied secrets of a killed capture go with the next complete backup')
+        maintenance.set_pin(self.runtime, self.units, newest.name, True, now=self.now)
+
+    def test_backup_after_a_failed_capture_prunes_again(self):
+        # given
+        old = self.unit('2026-10-01T03:00:00Z')
+        self.unit('2026-11-29T03:00:00Z')
+        failing = test_recovery.CaptureRuntime(self.fixture)
+        failing.root, failing.config, failing.failure = self.root, self.runtime.config, 'dump'
+        with self.assertRaisesRegex(ValueError, 'capture-failed'):
+            maintenance.run_backup(failing, self.units, now=self.now)
+        newest = self.unit()
+        # when
+        maintenance.run_backup(self.runtime, self.units, capture_unit=lambda *a: newest,
+                               prove_unit=lambda *a: self.proof(newest), now=self.now)
+        # then
+        self.assertFalse(old.exists(), 'the next complete backup prunes without manual cleanup')
+
+    def test_interrupted_prune_does_not_block_the_next_one(self):
+        # given
+        old = self.unit('2026-10-01T03:00:00Z')
+        yesterday = self.unit('2026-11-29T03:00:00Z')
+        newest = self.unit()
+        self.state(newest)
+        def interrupted(path, **options):
+            (path / 'manifest.json').unlink()
+            raise KeyboardInterrupt()
+        with patch.object(maintenance.shutil, 'rmtree', interrupted), self.assertRaises(KeyboardInterrupt):
+            maintenance.prune(self.runtime, self.units, now=self.now)
+        # when
+        plan = maintenance.prune(self.runtime, self.units, now=self.now)
+        # then
+        self.assertEqual([], plan, 'a half-deleted unit is no unit any more')
+        self.assertFalse(old.exists())
+        self.assertEqual({newest, yesterday}, set(self.units.iterdir()), 'the half-deleted unit is gone')
+
     def test_interruption_cannot_leave_previous_success_as_current_attempt(self):
         unit = self.unit()
         self.state(unit)
@@ -197,6 +246,7 @@ class MaintenanceTest(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             maintenance.run_backup(self.runtime, self.units, capture_unit=capture, now=self.now)
         self.assertNotEqual(['completed'], stages)
+        self.assertEqual('interrupted', maintenance.evidence(self.root)['lastAttempt']['stage'])
         self.assertIn('last-attempt-failed', maintenance.freshness(maintenance.evidence(self.root), self.now))
 
     def test_every_proof_field_is_required(self):
@@ -345,7 +395,9 @@ class MaintenanceTest(unittest.TestCase):
         self.assertFalse((ROOT / 'deploy/systemd/ctc-manager-backup-alert@.service').exists())
         self.assertFalse((ROOT / 'deploy/systemd/ctc-manager-backup-check.timer').exists())
         self.assertIn('--directory /srv/ctc-manager backup', service)
-        self.assertIn('After=ctc-manager-site-publisher.service', service)
+        self.assertIn('After=docker.service ctc-manager-site-publisher.service', service)
+        self.assertIn('TimeoutStopSec=10min', service, 'an interrupted run needs time to restart the app and remove the probe')
+        self.assertNotIn('KillMode', service, 'only the default mode signals the Python child')
         timer = (ROOT / 'deploy/systemd/ctc-manager-backup.timer').read_text()
         self.assertIn('03:45:00 Europe/Berlin', timer)
         self.assertIn('Persistent=true', timer)

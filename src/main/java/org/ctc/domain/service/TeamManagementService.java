@@ -253,6 +253,13 @@ public class TeamManagementService {
 			throw new BusinessRuleException("Cannot delete team '" + team.getShortName()
 					+ "' because it is still referenced by other entities.");
 		}
+		deleteUnusedLogo(team.getLogoUrl());
+	}
+
+	private void deleteUnusedLogo(String logoUrl) {
+		if (logoUrl != null && !teamRepository.existsByLogoUrl(logoUrl)) {
+			fileStorageService.deleteAfterCommit(logoUrl);
+		}
 	}
 
 	/**
@@ -268,9 +275,7 @@ public class TeamManagementService {
 			team.setLogoUrl(newUrl);
 			teamRepository.save(team);
 			propagateLogoToSubTeams(team, previousUrl, newUrl);
-			if (previousUrl != null && !teamRepository.existsByLogoUrl(previousUrl)) {
-				fileStorageService.deleteAfterCommit(previousUrl);
-			}
+			deleteUnusedLogo(previousUrl);
 		} catch (IOException e) {
 			throw new BusinessRuleException("Logo upload failed: " + e.getMessage());
 		}

@@ -100,7 +100,7 @@ class RaceAttachmentServiceTest {
 
         // then
         assertThat(result).isEqualTo(raceId);
-        verify(fileStorageService).delete("/uploads/test.png");
+        verify(fileStorageService).deleteAfterCommit("/uploads/test.png");
         verify(raceAttachmentRepository).delete(attachment);
     }
 
@@ -121,7 +121,7 @@ class RaceAttachmentServiceTest {
         service.deleteAttachment(attachmentId);
 
         // then
-        verify(fileStorageService, never()).delete(any());
+        verify(fileStorageService, never()).deleteAfterCommit(any());
         verify(raceAttachmentRepository).delete(attachment);
     }
 

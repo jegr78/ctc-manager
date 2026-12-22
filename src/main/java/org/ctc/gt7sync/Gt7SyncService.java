@@ -21,8 +21,6 @@ import org.ctc.gt7sync.Gt7SyncPreview.SyncStatus;
 import org.ctc.gt7sync.Gt7SyncPreview.TrackEntry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.springframework.util.StringUtils.hasText;
 
@@ -239,8 +237,8 @@ public class Gt7SyncService {
 			try {
 				CompletableFuture.allOf(allFutures.toArray(new CompletableFuture[0])).join();
 			} finally {
-				trackImageResults.stream().filter(result -> result.error == null)
-						.forEach(result -> cleanupTrackImageOnRollback(result.localPath));
+				carImageResults.forEach(result -> fileStorageService.deleteOnRollback(result.localPath));
+				trackImageResults.forEach(result -> fileStorageService.deleteOnRollback(result.localPath));
 			}
 		}
 
@@ -304,17 +302,6 @@ public class Gt7SyncService {
                                  List<TrackImageTask> tasks, List<String> errors) {
         if (hasText(source.imageUrl())) tasks.add(new TrackImageTask(track, source.imageUrl(), source.id(), existing));
         else errors.add("Image unavailable for " + track.getName());
-    }
-
-    private void cleanupTrackImageOnRollback(String url) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCompletion(int status) {
-                    if (status == STATUS_ROLLED_BACK) fileStorageService.delete(url);
-                }
-            });
-        }
     }
 
     private YearBatch fetchYears() {

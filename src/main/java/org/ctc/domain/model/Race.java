@@ -3,6 +3,7 @@ package org.ctc.domain.model;
 import static org.springframework.util.StringUtils.hasText;
 
 import jakarta.persistence.*;
+import org.ctc.domain.service.StoredFileCleanup;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.UUID;
 import lombok.*;
 
 @Entity
+@EntityListeners(StoredFileCleanup.class)
 @Table(name = "races")
 @org.hibernate.annotations.DynamicUpdate
 @Getter

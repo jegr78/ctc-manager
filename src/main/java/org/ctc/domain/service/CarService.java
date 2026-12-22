@@ -94,9 +94,7 @@ public class CarService {
 			throw new BusinessRuleException("Cannot delete: car is in a season pool");
 		}
 
-		if (car.getImageUrl() != null) {
-			fileStorageService.delete(car.getImageUrl());
-		}
+		fileStorageService.deleteAfterCommit(car.getImageUrl());
 
 		gallery.deleteAllForCar(id);
 		carRepository.delete(car);

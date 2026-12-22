@@ -8,12 +8,14 @@ services:
       MARIADB_USER: ctc
       MARIADB_PASSWORD_FILE: /run/secrets/db-password
       MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db-root-password
+      MARIADB_AUTO_UPGRADE: '1'
     volumes:
       - database:/var/lib/mysql
       - dbsocket:/run/mysqld
       - ${CTC_DB_PASSWORD_FILE:?Missing DB secret}:/run/secrets/db-password:ro
       - ${CTC_DB_ROOT_PASSWORD_FILE:?Missing DB root secret}:/run/secrets/db-root-password:ro
     networks: [database]
+    stop_grace_period: 2m
     healthcheck:
       test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
       interval: 10s

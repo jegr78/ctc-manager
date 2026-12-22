@@ -3,8 +3,10 @@ package org.ctc.gt7sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,6 +42,7 @@ class Gt7TrackImageSyncIT {
 
     @BeforeEach
     void setUpTrack() throws Exception {
+        doCallRealMethod().when(storage).deleteOnRollback(any());
         transaction = new TransactionTemplate(transactionManager);
         name = "Test_TrackImage_" + UUID.randomUUID();
         id = tracks.saveAndFlush(new Track(name, "Japan")).getId();

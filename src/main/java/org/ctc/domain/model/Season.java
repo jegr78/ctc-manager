@@ -1,6 +1,7 @@
 package org.ctc.domain.model;
 
 import jakarta.persistence.*;
+import org.ctc.domain.service.StoredFileCleanup;
 import jakarta.validation.constraints.NotBlank;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -10,6 +11,7 @@ import lombok.Setter;
 import lombok.ToString;
 
 @Entity
+@EntityListeners(StoredFileCleanup.class)
 @Table(name = "seasons")
 @org.hibernate.annotations.DynamicUpdate
 @Getter

@@ -3,7 +3,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -34,6 +36,17 @@ class PhpMyAdminTest(unittest.TestCase):
                     with rollout.phpmyadmin_stopped(run):
                         raise RuntimeError('body')
                 self.assertEqual(expected, calls)
+
+    def test_interrupted_stop_starts_phpmyadmin_again(self):
+        calls, run = self.fake('active')
+        def interrupted(command, **kwargs):
+            result = run(command, **kwargs)
+            if command[2] == 'stop':
+                raise KeyboardInterrupt()
+            return result
+        with self.assertRaises(KeyboardInterrupt), rollout.phpmyadmin_stopped(interrupted):
+            self.fail('the body must not run')
+        self.assertEqual(['show', 'stop', 'start'], calls)
 
     def test_failed_start_after_a_failure_keeps_the_original_error(self):
         calls, run = self.fake('active', fail_start=True)
@@ -73,8 +86,14 @@ class FakeRuntime:
 
     def docker(self, arguments, **kwargs):
         self.record('docker', *arguments[:2])
+        if arguments[:1] == ['pull']:
+            if self.case.registry_failure:
+                raise self.case.registry_failure
+            self.case.missing_images.discard(arguments[1])
         if arguments[:2] == ['image', 'inspect']:
             image = arguments[2]
+            if image in self.case.missing_images:
+                raise ValueError('image missing locally')
             version = self.case.database_versions.get(image, '11.8.2') if image.startswith('mariadb') else ''
             return json.dumps([{'Config': {'User': 'ctc', 'Labels': {'org.ctc.recovery.version': '1',
                                 'org.opencontainers.image.version': version}}, 'Id': 'sha256:' + 'c' * 64}]).encode()
@@ -133,6 +152,7 @@ class RolloutCase(unittest.TestCase):
             (self.root / 'secrets' / name).chmod(0o600)
         self.log, self.failing, self.history = [], set(), {}
         self.database_versions, self.uids, self.captured = {}, {}, 0
+        self.missing_images, self.registry_failure = set(), None
         self.phpmyadmin_active = True
         self.phpmyadmin_running = False
         home = patch.object(Path, 'home', return_value=self.base / 'home')
@@ -182,8 +202,8 @@ class RolloutCase(unittest.TestCase):
 
 
 class RestoreTest(RolloutCase):
-    def restore(self, unit):
-        with patch.object(rollout, 'validate_unit', return_value={'installationId': self.config['installationId']}):
+    def restore(self, unit, identity=None):
+        with patch.object(rollout, 'validate_unit', return_value={'installationId': identity or self.config['installationId']}):
             return rollout.restore(self.root, unit, runtime_for=self.runtime_for)
 
     def test_switch_release_updates_symlink_images_and_config_together(self):
@@ -197,8 +217,8 @@ class RestoreTest(RolloutCase):
 
     def test_restore_recreates_volumes_and_restores_dump_data_and_secrets(self):
         self.restore(self.unit(self.old))
-        self.assertEqual(['compose rm', 'docker volume', 'compose up', 'docker exec', 'docker run',
-                          'docker run', 'compose up'], self.names())
+        self.assertEqual(['docker image', 'docker image', 'docker image', 'compose rm', 'docker volume', 'compose up', 'docker exec',
+                          'docker run', 'docker run', 'compose up'], self.names())
         removed = next(entry for entry in self.log if entry[:3] == ('docker', '1.51.0', 'volume'))
         self.assertIsNotNone(removed)
         self.assertEqual('unit app.env', (self.root / 'secrets/app.env').read_text())
@@ -216,6 +236,46 @@ class RestoreTest(RolloutCase):
         with self.assertRaises((ValueError, OSError)):
             self.restore(unit)
         self.assertEqual([], self.log)
+
+    def test_restore_keeps_the_installation_when_a_missing_image_cannot_be_pulled(self):
+        manifest = json.loads((self.old / 'manifest.json').read_text())
+        unit = self.unit(self.old)
+        exporter = re.search(r'image: (prom/\S+)', (self.old / 'compose.yaml').read_text()).group(1)
+        for image in [manifest['appImage'], manifest['databaseImage'], exporter]:
+            for failure in [ValueError('registry unavailable'), subprocess.TimeoutExpired('docker', 900)]:
+                with self.subTest(image=image, failure=type(failure).__name__):
+                    self.log.clear()
+                    self.missing_images, self.registry_failure = {image}, failure
+                    with self.assertRaisesRegex(ValueError, 'nothing was changed'):
+                        self.restore(unit)
+                    self.assertFalse({'compose rm', 'docker volume'} & set(self.names()),
+                                     'the containers and volumes stay until every image is local')
+                    self.assertEqual('current app.env', (self.root / 'secrets/app.env').read_text())
+
+    def test_restore_pulls_a_missing_image_before_it_deletes_anything(self):
+        image = json.loads((self.old / 'manifest.json').read_text())['appImage']
+        self.missing_images = {image}
+        self.restore(self.unit(self.old))
+        self.assertLess(self.log.index(('docker', '1.51.0', 'pull', image)), self.names().index('compose rm'))
+
+    def test_restore_with_local_images_needs_no_registry(self):
+        self.registry_failure = ValueError('registry unavailable')
+        self.restore(self.unit(self.old))
+        self.assertEqual('compose up', self.names()[-1], 'a rollback works without the registry')
+
+    def test_restore_refuses_a_unit_of_another_installation(self):
+        unit = self.unit(self.old)
+        with self.assertRaisesRegex(ValueError, 'another installation'):
+            self.restore(unit, identity='22222222-2222-2222-2222-222222222222')
+        self.assertEqual([], self.log, 'a foreign unit is refused before the first Docker call')
+        self.assertEqual('current app.env', (self.root / 'secrets/app.env').read_text())
+
+    def test_restore_accepts_any_unit_while_no_identity_is_configured(self):
+        del self.config['installationId']
+        self.write_config()
+        rollout.switch_release(self.root, self.old, outbound_paused=False)
+        self.restore(self.unit(self.old), identity='22222222-2222-2222-2222-222222222222')
+        self.assertEqual('compose up', self.names()[-1], 'a rebuilt host has no identity before its first unit')
 
     def test_restore_works_without_an_app_container(self):
         self.failing.add('stop_app')
@@ -337,6 +397,39 @@ class DeployTest(RolloutCase):
         self.drill_like_health_failure()
         self.assertEqual('1.51.0', self.current())
         self.assertNotIn(('docker', '1.51.0', 'exec', '-i'), self.log)
+
+    def test_failed_update_unit_reports_unchanged_integrations(self):
+        self.release('1.52.0', app='b')
+        self.failing.add('capture')
+        for paused in [False, True]:
+            with self.subTest(outboundPaused=paused):
+                rollout.switch_release(self.root, self.old, outbound_paused=paused)
+                with self.assertRaises(rollout.DeployFailed) as caught:
+                    self.deploy('1.52.0')
+                self.assertIn('the previous release runs again, integrations unchanged', str(caught.exception))
+                self.assertNotIn('resume-integrations', str(caught.exception))
+                self.assertTrue(caught.exception.rolled_back)
+                self.assertEqual(paused, self.config_now()['outboundPaused'])
+                self.assertEqual('1.51.0', self.current())
+
+    def test_interrupted_restart_after_a_failed_update_unit_is_repeated(self):
+        self.release('1.52.0', app='b')
+        self.failing.add('capture')
+        for second_start_works in [True, False]:
+            with self.subTest(second_start_works=second_start_works):
+                starts = []
+                def start(runtime):
+                    starts.append(runtime.version)
+                    if len(starts) == 1:
+                        raise KeyboardInterrupt()
+                    if not second_start_works:
+                        raise ValueError('start failed')
+                with patch.object(FakeRuntime, 'start_app', start), \
+                        patch.object(FakeRuntime, 'is_app_running', lambda runtime: second_start_works), \
+                        self.assertRaises(rollout.DeployFailed) as caught:
+                    self.deploy('1.52.0')
+                self.assertEqual(['1.51.0', '1.51.0'], starts, 'a signal during the restart must not leave the app down')
+                self.assertEqual(second_start_works, caught.exception.rolled_back, str(caught.exception))
 
     def test_failed_rollback_leaves_the_app_stopped(self):
         self.release('1.52.0', app='b')
@@ -639,6 +732,54 @@ class MainTest(RolloutCase):
         with patch.object(rollout, 'phpmyadmin_stopped', lambda *a, **k: contextlib.nullcontext()), \
                 patch('builtins.print'):
             rollout.main(['--directory', str(self.root), '--deploy-root', str(self.old), operation, *arguments])
+
+    def test_sigterm_interrupts_every_operation_and_the_handler_returns_afterwards(self):
+        for operation, arguments in [('deploy', []), ('restore', ['--unit', 'u']), ('backup', [])]:
+            seen = []
+            before = signal.getsignal(signal.SIGTERM)
+            def record(*args, **kwargs):
+                seen.append(signal.getsignal(signal.SIGTERM))
+                return {}
+            with self.subTest(operation), patch.object(rollout, operation, record):
+                self.run_main(operation, *arguments)
+                shutil.rmtree(self.root / '.ctc-manager.lock')
+                self.assertEqual([signal.default_int_handler], seen, 'SIGTERM must run the cleanup of ' + operation)
+                self.assertEqual(before, signal.getsignal(signal.SIGTERM))
+
+    def test_sigterm_during_the_capture_restarts_the_app(self):
+        # given
+        lock = self.root / '.ctc-manager.lock'
+        lock.mkdir(mode=0o700)
+        (lock / 'owner').write_text(str(os.getpid()) + '\n')
+        (lock / 'owner').chmod(0o600)
+        units = self.base / 'units'
+        units.mkdir(mode=0o700)
+        script = '''
+import sys, time
+sys.path[:0] = sys.argv[1:3]
+import recovery, rollout, test_recovery
+class Fake(test_recovery.CaptureRuntime):
+    def start_app(self):
+        super().start_app()
+        print('started', flush=True)
+    def export(self, staging):
+        print('stopped' if not self.running else 'running', flush=True)
+        time.sleep(60)
+rollout.backup = lambda root, runtime_for: recovery.capture(Fake(None), sys.argv[3])
+rollout.main(sys.argv[4:])
+'''
+        process = subprocess.Popen([sys.executable, '-c', script, str(ROOT / 'deploy/lib'), str(ROOT / 'deploy/tests'), str(units),
+                                    '--directory', str(self.root), '--deploy-root', str(self.old), 'backup'],
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(process.kill)
+        self.assertEqual('stopped', process.stdout.readline().strip())
+        # when
+        process.terminate()
+        output, _ = process.communicate(timeout=30)
+        # then
+        self.assertEqual('started', output.strip(), 'SIGTERM must bring the stopped app back')
+        self.assertNotEqual(0, process.returncode)
+        self.assertEqual([], list(units.iterdir()))
 
     def test_restore_and_backup_write_docker_diagnostics(self):
         for operation, function, arguments in [('restore', 'restore', ['--unit', 'u']), ('backup', 'backup', [])]:

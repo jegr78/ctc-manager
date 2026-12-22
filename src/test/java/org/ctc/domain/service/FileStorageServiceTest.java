@@ -43,6 +43,24 @@ class FileStorageServiceTest {
 	}
 
 	@Test
+	void givenFolderOutsideOrUploadRoot_whenDeleteFolderAfterCommit_thenNothingIsDeleted() throws IOException {
+		// given
+		Path uploads = Files.createDirectories(tempDir.resolve("uploads"));
+		Path kept = Files.createFile(uploads.resolve("kept.png"));
+		Path outside = Files.createFile(Files.createDirectories(tempDir.resolve("outside")).resolve("kept.png"));
+		var service = new FileStorageService(org.ctc.TestHelper.enabledOutboundPolicy(), new org.ctc.integration.ImageDownloadClient(), uploads.toString());
+
+		// when
+		service.deleteFolderAfterCommit("../outside");
+		service.deleteFolderAfterCommit("");
+		service.deleteFolderAfterCommit("races/..");
+
+		// then
+		assertThat(outside).as("a folder outside the uploads").exists();
+		assertThat(kept).as("the upload directory itself").exists();
+	}
+
+	@Test
 	void givenValidFile_whenStore_thenFileStoredAndUrlReturned() throws IOException {
 		// given
 		var file = new MockMultipartFile("file", "test.png", "image/png", new byte[]{1, 2, 3});

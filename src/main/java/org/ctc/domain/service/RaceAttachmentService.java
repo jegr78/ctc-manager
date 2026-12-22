@@ -46,6 +46,7 @@ public class RaceAttachmentService {
         var race = raceRepository.findById(raceId).orElseThrow();
         try {
             String url = fileStorageService.store(raceId, file);
+            fileStorageService.deleteOnRollback(url);
             var attachment = new RaceAttachment(race, AttachmentType.FILE, originalFilename, url);
             raceAttachmentRepository.save(attachment);
             return originalFilename;
@@ -73,7 +74,7 @@ public class RaceAttachmentService {
         UUID raceId = attachment.getRace().getId();
         scoreLocks.lockRace(raceId);
         if (attachment.getType() == AttachmentType.FILE) {
-            fileStorageService.delete(attachment.getUrl());
+            fileStorageService.deleteAfterCommit(attachment.getUrl());
         }
         raceAttachmentRepository.delete(attachment);
         return raceId;
