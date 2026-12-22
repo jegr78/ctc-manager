@@ -49,7 +49,7 @@ public class DiscordRestClient {
 		this(bot, bot);
 	}
 
-	/** {@code access} answers permission reads, which run under locks, with a short timeout and without retries. */
+	/** {@code access} answers reads that run under locks or while a page loads, with a short timeout and without retries. */
 	@org.springframework.beans.factory.annotation.Autowired
 	public DiscordRestClient(@Qualifier("discordBotRestClient") RestClient bot, @Qualifier("discordAccessRestClient") RestClient access) {
 		this.bot = bot;
@@ -290,6 +290,12 @@ public class DiscordRestClient {
 				.uri("/guilds/{guildId}/channels", guildId)
 				.retrieve()
 				.body(CHANNEL_LIST));
+		return channels == null ? List.of() : channels;
+	}
+
+	/** Like {@link #listChannels} for a page that must not wait for Discord: a short timeout and no retries. */
+	public List<Channel> listChannelsWithoutRetry(String guildId) throws DiscordApiException {
+		List<Channel> channels = execute(() -> accessRead().uri("/guilds/{guildId}/channels", guildId).retrieve().body(CHANNEL_LIST));
 		return channels == null ? List.of() : channels;
 	}
 

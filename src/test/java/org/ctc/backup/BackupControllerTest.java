@@ -218,6 +218,22 @@ class BackupControllerTest {
 	}
 
 	@Test
+	void givenArchiveOfAnOlderSchema_whenPreviewed_thenItIsSupportedInsteadOfMatching() throws Exception {
+		// given
+		UUID stagingId = UUID.randomUUID();
+		when(backupImportService.stage(any())).thenReturn(new BackupImportPreview(
+				stagingId, "older.zip", 1024L, 5, 30, false, List.of(), 0, 0L));
+
+		// when / then
+		mockMvc.perform(MockMvcRequestBuilders.multipart("/admin/backup/import-preview")
+						.file(new MockMultipartFile("file", "older.zip", "application/zip", new byte[]{1})))
+				.andExpect(status().isOk())
+				.andExpect(content().string(Matchers.matchesPattern(
+						"(?s).*Schema version <span>5</span> is supported for import into the current schema\\..*")))
+				.andExpect(content().string(Matchers.not(Matchers.containsString("matches."))));
+	}
+
+	@Test
 	void givenInvalidConfirmForm_whenExecutePost_thenServiceNotCalledAndBindingErrorFlashed() throws Exception {
 		// given — acknowledged is false; the @AssertTrue validator must reject.
 		// The controller re-renders admin/backup-confirm.html (which expects a preview),

@@ -66,8 +66,6 @@ class RaceControllerCalendarTest {
 	private org.ctc.discord.service.DiscordPostService discordPostService;
 	@MockitoBean
 	private org.ctc.discord.service.DiscordGlobalConfigService discordGlobalConfigService;
-	@MockitoBean
-	private org.ctc.discord.repository.DiscordPostRepository discordPostRepository;
 
 	private MockMvc modelOnlyMockMvc;
 
@@ -83,7 +81,7 @@ class RaceControllerCalendarTest {
 		var controller = new RaceController(
 				raceService, raceFormDataService, raceCalendarService,
 				raceAttachmentService, raceGraphicService,
-				discordPostService, discordGlobalConfigService, discordPostRepository,
+				discordPostService, org.mockito.Mockito.mock(org.ctc.discord.service.DiscordPostListService.class), discordGlobalConfigService,
 				org.mockito.Mockito.mock(RacecastResultService.class),
 				org.mockito.Mockito.mock(org.ctc.admin.service.RacecastReviewService.class),
 				org.mockito.Mockito.mock(org.ctc.admin.service.LiveResultPrefillService.class),

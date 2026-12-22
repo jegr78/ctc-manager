@@ -53,12 +53,8 @@ public class BackupArchiveException extends RuntimeException {
          *
          * <p><strong>Dual scope:</strong> this value covers BOTH the {@code manifest.json} file
          * itself (parse failure, missing required field, wrong shape) AND any {@code data/*.json}
-         * entry whose top-level JSON token is not {@code START_ARRAY}. The
-         * {@code countDataEntries} method reuses this {@code Reason} when the first token
-         * assertion on a {@code data/<entity>.json} entry fails. There is intentionally no
-         * separate {@code DATA_NOT_ARRAY} enum value — it would not change the UX. Maintainers
-         * MUST NOT narrow the meaning of this constant to manifest-only; the broader scope
-         * is load-bearing at the countDataEntries call sites.
+         * entry whose top-level JSON token is not {@code START_ARRAY}, which
+         * {@code BackupImportService} rejects while reading the rows.
          */
         MANIFEST_INVALID,
 

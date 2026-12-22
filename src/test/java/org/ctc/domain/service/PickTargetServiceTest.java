@@ -228,6 +228,16 @@ class PickTargetServiceTest {
     }
 
     @Test
+    void givenRaceWithoutAwayTeam_whenLabelling_thenOnlyAByeSaysBye() {
+        // given
+        race.getMatch().setAwayTeam(null);
+        // when / then
+        assertThat(PickTargetService.label(season, race, List.of(race))).contains("T-HOME vs TBD");
+        race.getMatch().setBye(true);
+        assertThat(PickTargetService.label(season, race, List.of(race))).contains("T-HOME vs Bye");
+    }
+
+    @Test
     void givenChannelBoundToParentOrganisation_whenListing_thenOfferSubTeamHomeLegNamingBothTeams() {
         // given
         var organisation = new Team("Test organisation", "T-ORG"); organisation.setId(UUID.randomUUID());

@@ -61,12 +61,19 @@ public class RaceService {
 			races = raceRepository.findAll();
 		}
 
+		var raceIds = races.stream().map(Race::getId).toList();
+		raceRepository.findWithResultsByIdIn(raceIds);
+		raceRepository.findWithPenaltyRevisionsByIdIn(raceIds);
+		var lineups = scoringService.lineupsByRace(raceIds);
+		var recordedLegs = raceRepository.findIdsWithRecordedLegs(races.stream()
+				.filter(race -> race.getResults().isEmpty() && race.getHomeScore() != null && race.getAwayScore() != null)
+				.map(Race::getId).toList());
 		var raceScores = new HashMap<UUID, int[]>();
 		for (var race : races) {
             if (WalkoverScoring.isWalkover(race) || !race.getResults().isEmpty()) {
-                var totals = scoringService.calculateRaceTotals(race, race.getHomeTeam() == null ? null : race.getHomeTeam().getId());
+                var totals = scoringService.calculateRaceTotals(race, race.getHomeTeam() == null ? null : race.getHomeTeam().getId(), lineups);
                 raceScores.put(race.getId(), new int[]{totals.home().official(), totals.away().official()});
-			} else if (race.getHomeScore() != null && race.getAwayScore() != null && !hasRecordedLegs(race)) {
+			} else if (race.getHomeScore() != null && race.getAwayScore() != null && !recordedLegs.contains(race.getId())) {
 				// Fallback to match scores if no RaceResults exist
 				raceScores.put(race.getId(), new int[]{race.getHomeScore(), race.getAwayScore()});
 			}
@@ -75,12 +82,6 @@ public class RaceService {
 		return new RaceListData(races, raceScores, matchday, selectedSeasonId, seasonRepository.findAll(),
                 RaceCarPresentation.forRaces(races));
 	}
-
-    private static boolean hasRecordedLegs(Race race) {
-        var legs = race.getMatch() != null ? race.getMatch().getRaces()
-                : race.getPlayoffMatchup() != null ? race.getPlayoffMatchup().getRaces() : List.<Race>of();
-        return legs.stream().anyMatch(leg -> !leg.getResults().isEmpty());
-    }
 
 	public RaceDetailData getRaceDetailData(UUID raceId) {
 		var race = raceRepository.findById(raceId).orElseThrow();

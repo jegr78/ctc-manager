@@ -5,10 +5,10 @@ import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.InfoGraphicForm;
 import org.ctc.admin.service.InfoGraphicAdminService;
 import org.ctc.discord.exception.DiscordApiException;
+import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ValidationException;
 import org.springframework.http.ContentDisposition;
@@ -27,7 +27,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-@Slf4j
 @Controller
 @RequestMapping("/admin/info-graphics")
 @RequiredArgsConstructor
@@ -119,7 +118,7 @@ public class InfoGraphicController {
             service.delete(id);
             redirect.addFlashAttribute("successMessage", "Info graphic deleted.");
         } catch (DiscordApiException e) {
-            discordError(redirect, e, "Delete info graphic");
+            DiscordErrorFlash.add(redirect, e, "Delete info graphic");
         }
         return "redirect:/admin/info-graphics?seasonId=" + seasonId;
     }
@@ -154,7 +153,7 @@ public class InfoGraphicController {
         } catch (BusinessRuleException e) {
             redirect.addFlashAttribute("errorMessage", e.getMessage());
         } catch (DiscordApiException e) {
-            discordError(redirect, e, "Post info graphic");
+            DiscordErrorFlash.add(redirect, e, "Post info graphic");
         }
         return "redirect:/admin/info-graphics?seasonId=" + seasonId;
     }
@@ -167,7 +166,7 @@ public class InfoGraphicController {
         } catch (BusinessRuleException e) {
             redirect.addFlashAttribute("errorMessage", e.getMessage());
         } catch (DiscordApiException e) {
-            discordError(redirect, e, "Post all info graphics");
+            DiscordErrorFlash.add(redirect, e, "Post all info graphics");
         }
         return "redirect:/admin/info-graphics?seasonId=" + seasonId;
     }
@@ -177,11 +176,5 @@ public class InfoGraphicController {
         model.addAttribute("season", service.season(form.getSeasonId()));
         model.addAttribute("pageTitle", form.getId() == null ? "New info graphic" : "Edit info graphic");
         return "admin/info-graphic-form";
-    }
-
-    private static void discordError(RedirectAttributes redirect, DiscordApiException e, String action) {
-        log.warn("{} failed: category={}", action, e.category());
-        redirect.addFlashAttribute("errorMessage", e.getMessage());
-        redirect.addFlashAttribute("errorCategory", e.category().name().toLowerCase().replace('_', '-'));
     }
 }

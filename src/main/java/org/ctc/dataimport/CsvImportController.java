@@ -6,12 +6,8 @@ import java.io.IOException;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.dataimport.exception.AuthGoogleApiException;
 import org.ctc.dataimport.exception.GoogleApiException;
 import org.ctc.dataimport.exception.ImportRejectedException;
-import org.ctc.dataimport.exception.NotFoundGoogleApiException;
-import org.ctc.dataimport.exception.PermissionGoogleApiException;
-import org.ctc.dataimport.exception.TransientGoogleApiException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.service.SeasonManagementService;
@@ -124,38 +120,11 @@ public class CsvImportController {
 			addMatchdayName(model, metadata);
 			addCommonAttributes(model);
 			return "admin/import-preview";
-		} catch (AuthGoogleApiException e) {
-			log.error("Google Sheets authentication failed during CSV import preview-sheet", e);
-			addCommonAttributes(model);
-			model.addAttribute("errorMessage", "Authentication problem — re-link Google account");
-			model.addAttribute("errorCategory", "AUTH");
-			return "admin/import";
-		} catch (NotFoundGoogleApiException e) {
-			log.error("Google Sheet not found during CSV import preview-sheet", e);
-			addCommonAttributes(model);
-			model.addAttribute("errorMessage", "Sheet not found — check ID");
-			model.addAttribute("errorCategory", "NOT_FOUND");
-			return "admin/import";
-		} catch (PermissionGoogleApiException e) {
-			log.error("Permission denied on Google Sheet during CSV import preview-sheet", e);
-			addCommonAttributes(model);
-			model.addAttribute("errorMessage", "Access denied — share the sheet with the service account");
-			model.addAttribute("errorCategory", "PERMISSION");
-			return "admin/import";
-		} catch (TransientGoogleApiException e) {
-			log.warn("Transient Google API failure during CSV import preview-sheet", e);
-			addCommonAttributes(model);
-			model.addAttribute("errorMessage", "Connection problem — retry");
-			model.addAttribute("errorCategory", "TRANSIENT");
-			return "admin/import";
 		} catch (GoogleApiException e) {
-			// Defensive catch on the sealed base — unreachable at runtime (the 4
-			// permits above are exhaustive) but required by javac since sealed
-			// exhaustiveness on catch blocks is not yet a language feature.
-			log.error("Unexpected GoogleApiException subtype during CSV import preview-sheet", e);
+			var error = GoogleSheetError.of(e, "CSV import preview-sheet");
 			addCommonAttributes(model);
-			model.addAttribute("errorMessage", "Connection problem — retry");
-			model.addAttribute("errorCategory", "TRANSIENT");
+			model.addAttribute("errorMessage", error.message());
+			model.addAttribute("errorCategory", error.category());
 			return "admin/import";
 		} catch (IllegalArgumentException e) {
 			log.error("Invalid Google Sheet URL during CSV import preview-sheet", e);
@@ -260,28 +229,10 @@ public class CsvImportController {
 		} catch (ImportRejectedException e) {
 			redirectAttributes.addFlashAttribute("errorMessage",
 					"Import rejected, nothing was imported: " + String.join("; ", e.getErrors()));
-		} catch (AuthGoogleApiException e) {
-			log.error("Google Sheets authentication failed during CSV import execute", e);
-			redirectAttributes.addFlashAttribute("errorMessage", "Authentication problem — re-link Google account");
-			redirectAttributes.addFlashAttribute("errorCategory", "AUTH");
-		} catch (NotFoundGoogleApiException e) {
-			log.error("Google Sheet not found during CSV import execute", e);
-			redirectAttributes.addFlashAttribute("errorMessage", "Sheet not found — check ID");
-			redirectAttributes.addFlashAttribute("errorCategory", "NOT_FOUND");
-		} catch (PermissionGoogleApiException e) {
-			log.error("Permission denied on Google Sheet during CSV import execute", e);
-			redirectAttributes.addFlashAttribute("errorMessage", "Access denied — share the sheet with the service account");
-			redirectAttributes.addFlashAttribute("errorCategory", "PERMISSION");
-		} catch (TransientGoogleApiException e) {
-			log.warn("Transient Google API failure during CSV import execute", e);
-			redirectAttributes.addFlashAttribute("errorMessage", "Connection problem — retry");
-			redirectAttributes.addFlashAttribute("errorCategory", "TRANSIENT");
 		} catch (GoogleApiException e) {
-			// Defensive catch on the sealed base — unreachable at runtime (the 4
-			// permits above are exhaustive) but required by javac.
-			log.error("Unexpected GoogleApiException subtype during CSV import execute", e);
-			redirectAttributes.addFlashAttribute("errorMessage", "Connection problem — retry");
-			redirectAttributes.addFlashAttribute("errorCategory", "TRANSIENT");
+			var error = GoogleSheetError.of(e, "CSV import execute");
+			redirectAttributes.addFlashAttribute("errorMessage", error.message());
+			redirectAttributes.addFlashAttribute("errorCategory", error.category());
 		} catch (BusinessRuleException | ValidationException e) {
 			log.error("Error executing CSV import", e);
 			redirectAttributes.addFlashAttribute("errorMessage", "Import failed: " + e.getMessage());

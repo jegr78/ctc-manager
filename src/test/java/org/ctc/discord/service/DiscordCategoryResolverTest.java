@@ -46,7 +46,7 @@ class DiscordCategoryResolverTest {
 	void givenCategoryNameWithoutSuffix_whenMatched_thenNumDefaultsToOne() throws DiscordApiException {
 		// given
 		when(configService.getOrInitialize()).thenReturn(cfg);
-		when(restClient.listChannels(anyString())).thenReturn(List.of(
+		when(restClient.listChannelsWithoutRetry(anyString())).thenReturn(List.of(
 				category("cat-1", "Match Days Archive 2026")));
 
 		// when
@@ -62,7 +62,7 @@ class DiscordCategoryResolverTest {
 	void givenCategoryNameWithSuffix_whenMatched_thenNumExtracted() throws DiscordApiException {
 		// given
 		when(configService.getOrInitialize()).thenReturn(cfg);
-		when(restClient.listChannels(anyString())).thenReturn(List.of(
+		when(restClient.listChannelsWithoutRetry(anyString())).thenReturn(List.of(
 				category("cat-2", "Match Days Archive 2026 (7)")));
 
 		// when
@@ -77,7 +77,7 @@ class DiscordCategoryResolverTest {
 	void givenYearMismatch_whenFiltered_thenExcluded() throws DiscordApiException {
 		// given
 		when(configService.getOrInitialize()).thenReturn(cfg);
-		when(restClient.listChannels(anyString())).thenReturn(List.of(
+		when(restClient.listChannelsWithoutRetry(anyString())).thenReturn(List.of(
 				category("cat-2025", "Match Days Archive 2025"),
 				category("cat-2026", "Match Days Archive 2026")));
 
@@ -93,7 +93,7 @@ class DiscordCategoryResolverTest {
 	void givenMixedNums_whenResolverInvoked_thenSortedAscendingByNum() throws DiscordApiException {
 		// given
 		when(configService.getOrInitialize()).thenReturn(cfg);
-		when(restClient.listChannels(anyString())).thenReturn(List.of(
+		when(restClient.listChannelsWithoutRetry(anyString())).thenReturn(List.of(
 				category("cat-c", "Match Days Archive 2026 (3)"),
 				category("cat-a", "Match Days Archive 2026"),
 				category("cat-b", "Match Days Archive 2026 (2)")));

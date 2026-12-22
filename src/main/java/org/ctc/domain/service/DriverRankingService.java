@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class DriverRankingService {
 	private final SeasonDriverRepository seasonDriverRepository;
 	private final SeasonPhaseService seasonPhaseService;
 	private final RaceLineupRepository raceLineupRepository;
+	private final RaceRepository raceRepository;
 
 	/**
 	 * Primary per-phase entry point.
@@ -49,19 +51,21 @@ public class DriverRankingService {
 		}
 
 		var playedRaces = playedRaces(all.stream());
+		raceRepository.findWithResultsByIdIn(playedRaces);
+		var attribution = attribution(seasonId, playedRaces);
 		// Accumulate per driver
 		Map<UUID, DriverRanking> rankingMap = new LinkedHashMap<>();
 		for (RaceResult result : all) {
             if (!WalkoverScoring.countsForDriverStatistics(result)) continue;
 			UUID driverId = result.getDriver().getId();
 			DriverRanking ranking = rankingMap.computeIfAbsent(driverId, id -> {
-				Team team = resolveAttributedTeam(result.getDriver(), seasonId, result.getRace().getId(), playedRaces);
+				Team team = attribution.team(driverId, result.getRace().getId());
 				return new DriverRanking(result.getDriver(), team);
 			});
 			ranking.addResult(result);
-			raceLineupRepository.findByRaceIdAndDriverId(result.getRace().getId(), driverId)
-					.filter(RaceLineup::isGuest)
-					.ifPresent(rl -> ranking.markGuestAppearance());
+			if (attribution.lineups().isGuest(result)) {
+				ranking.markGuestAppearance();
+			}
 		}
 
 		List<DriverRanking> rankings = new ArrayList<>(rankingMap.values());
@@ -80,13 +84,13 @@ public class DriverRankingService {
 	public List<DriverRanking> aggregateAcrossPhases(List<UUID> phaseIds, UUID seasonId) {
 		Map<UUID, DriverRanking> rankingMap = new LinkedHashMap<>();
 		var phaseRankings = phaseIds.stream().map(this::calculateRankingForPhase).toList();
-		var playedRaces = playedRaces(phaseRankings.stream().flatMap(List::stream)
-				.flatMap(ranking -> ranking.getRaceResults().stream()));
+		var attribution = attribution(seasonId, playedRaces(phaseRankings.stream().flatMap(List::stream)
+				.flatMap(ranking -> ranking.getRaceResults().stream())));
 		for (var rankingsOfPhase : phaseRankings) {
 			for (DriverRanking phaseRanking : rankingsOfPhase) {
 				UUID driverId = phaseRanking.getDriver().getId();
 				rankingMap.computeIfAbsent(driverId, id -> {
-					Team team = resolveAttributedTeam(phaseRanking.getDriver(), seasonId, null, playedRaces);
+					Team team = attribution.team(driverId, null);
 					return new DriverRanking(phaseRanking.getDriver(), team);
 				});
 				// Merge phase results into season-wide ranking
@@ -153,9 +157,11 @@ public class DriverRankingService {
 			guestRaceByDriver.merge(driverId, result.getRace().getId(),
 					(existing, candidate) -> existing.compareTo(candidate) <= 0 ? existing : candidate);
 		}
-		guestRaceByDriver.forEach((driverId, raceId) ->
-				raceLineupRepository.findByRaceIdAndDriverId(raceId, driverId)
-						.ifPresent(rl -> driverTeamMap.put(driverId, rl.getTeam().getParentOrSelf())));
+		var playedRaces = playedRaces(results.stream());
+		raceRepository.findWithResultsByIdIn(playedRaces);
+		var lineups = lineups(playedRaces);
+		guestRaceByDriver.forEach((driverId, raceId) -> lineups.of(driverId, raceId)
+				.ifPresent(rl -> driverTeamMap.put(driverId, rl.getTeam().getParentOrSelf())));
 
 		Map<UUID, DriverRanking> rankingMap = new LinkedHashMap<>();
 
@@ -165,9 +171,9 @@ public class DriverRankingService {
 			DriverRanking ranking = rankingMap.computeIfAbsent(driverId,
 					id -> new DriverRanking(result.getDriver(), driverTeamMap.get(id)));
 			ranking.addResult(result);
-			raceLineupRepository.findByRaceIdAndDriverId(result.getRace().getId(), driverId)
-					.filter(RaceLineup::isGuest)
-					.ifPresent(rl -> ranking.markGuestAppearance());
+			if (lineups.isGuest(result)) {
+				ranking.markGuestAppearance();
+			}
 		}
 
 		List<DriverRanking> rankings = new ArrayList<>(rankingMap.values());
@@ -177,38 +183,56 @@ public class DriverRankingService {
 		return rankings;
 	}
 
+	private Attribution attribution(UUID seasonId, Set<UUID> playedRaces) {
+		var rosterTeams = seasonDriverRepository.findBySeasonId(seasonId).stream()
+				.collect(Collectors.toMap(sd -> sd.getDriver().getId(), sd -> sd.getTeam().getParentOrSelf()));
+		return new Attribution(rosterTeams, lineups(playedRaces));
+	}
+
+	private Lineups lineups(Set<UUID> races) {
+		return new Lineups(raceLineupRepository.findByRaceIdIn(races).stream()
+				.collect(Collectors.groupingBy(rl -> rl.getDriver().getId())));
+	}
+
 	/**
-	 * Unified team attribution for all ranking paths: home-first, then fallback fielding.
+	 * Unified team attribution of a season's rankings: home-first, then fallback fielding.
 	 *
 	 * <ul>
 	 *   <li>A rostered driver is attributed to their {@code SeasonDriver} team (home-first).</li>
 	 *   <li>A pure guest (no {@code SeasonDriver}) is attributed to the fielding {@code RaceLineup}
-	 *       team — the specific race when {@code raceId} is given, otherwise any lineup of
-	 *       {@code playedRaces}, because lineups of races without a result are private.</li>
+	 *       team of the given race, otherwise of any played race, because lineups of races without a
+	 *       result are private.</li>
 	 * </ul>
 	 *
 	 * <p>Sub-teams always roll up to their parent via {@link Team#getParentOrSelf()}.
-	 *
-	 * @param raceId the race to resolve the fielding lineup for, or {@code null} for the
-	 *               season-scoped lookup used by {@link #aggregateAcrossPhases}
-	 * @return the attributed parent team, or {@code null} if no roster or lineup exists
 	 */
-	private Team resolveAttributedTeam(Driver driver, UUID seasonId, UUID raceId, Set<UUID> playedRaces) {
-		Optional<SeasonDriver> rostered = seasonDriverRepository.findBySeasonIdAndDriverId(seasonId, driver.getId());
-		if (rostered.isPresent()) {
-			return rostered.get().getTeam().getParentOrSelf();
-		}
-		if (raceId != null) {
-			Optional<RaceLineup> raceLineup = raceLineupRepository.findByRaceIdAndDriverId(raceId, driver.getId());
-			if (raceLineup.isPresent()) {
-				return raceLineup.get().getTeam().getParentOrSelf();
+	private record Attribution(Map<UUID, Team> rosterTeams, Lineups lineups) {
+
+		/** The attributed parent team, or {@code null} if no roster or lineup exists; {@code raceId} may be null. */
+		Team team(UUID driverId, UUID raceId) {
+			var rostered = rosterTeams.get(driverId);
+			if (rostered != null) {
+				return rostered;
 			}
+			return lineups.of(driverId, raceId).map(rl -> rl.getTeam().getParentOrSelf())
+					.orElseGet(() -> lineups.byDriver().getOrDefault(driverId, List.of()).stream()
+							.map(rl -> rl.getTeam().getParentOrSelf())
+							.min(Comparator.comparing(Team::getId))
+							.orElse(null));
 		}
-		return raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), seasonId).stream()
-				.filter(rl -> playedRaces.contains(rl.getRace().getId()))
-				.map(rl -> rl.getTeam().getParentOrSelf())
-				.min(Comparator.comparing(Team::getId))
-				.orElse(null);
+	}
+
+	private record Lineups(Map<UUID, List<RaceLineup>> byDriver) {
+
+		Optional<RaceLineup> of(UUID driverId, UUID raceId) {
+			return byDriver.getOrDefault(driverId, List.of()).stream()
+					.filter(rl -> rl.getRace().getId().equals(raceId))
+					.findFirst();
+		}
+
+		boolean isGuest(RaceResult result) {
+			return of(result.getDriver().getId(), result.getRace().getId()).filter(RaceLineup::isGuest).isPresent();
+		}
 	}
 
 	private static Set<UUID> playedRaces(Stream<RaceResult> results) {

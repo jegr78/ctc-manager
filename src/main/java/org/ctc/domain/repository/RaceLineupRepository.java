@@ -4,7 +4,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.Team;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -33,8 +36,19 @@ public interface RaceLineupRepository extends JpaRepository<RaceLineup, UUID> {
 	@EntityGraph(attributePaths = {"driver", "team", "race"})
 	List<RaceLineup> findByRaceMatchdayId(UUID matchdayId);
 
-	@EntityGraph(attributePaths = {"driver", "team"})
-	List<RaceLineup> findByTeamIdIn(List<UUID> teamIds);
+	/** One row per start of a driver for one of the teams, without loading the race. */
+	@Query("SELECT season AS season, team AS team, driver AS driver FROM RaceLineup lineup JOIN lineup.team team "
+			+ "JOIN lineup.driver driver JOIN lineup.race race JOIN race.matchday matchday JOIN matchday.phase phase "
+			+ "JOIN phase.season season WHERE team.id IN :teamIds")
+	List<FieldedDriver> findFieldedDrivers(Collection<UUID> teamIds);
+
+	interface FieldedDriver {
+		Season getSeason();
+
+		Team getTeam();
+
+		Driver getDriver();
+	}
 
 	@EntityGraph(attributePaths = {"driver", "team"})
 	@Query("SELECT rl FROM RaceLineup rl WHERE rl.race.matchday.phase.season.id = :seasonId")

@@ -3,6 +3,7 @@ package org.ctc.domain.repository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.ctc.domain.model.Race;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -11,10 +12,27 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelectionLockingRepository {
 
-	@EntityGraph(attributePaths = {"matchday", "match", "track", "car"})
+	@Override
+	@EntityGraph(attributePaths = {"matchday.phase.season", "match", "playoffMatchup", "track", "car", "carPoolEntry", "settings"})
+	List<Race> findAll();
+
+	@EntityGraph(attributePaths = {"matchday", "match", "playoffMatchup", "track", "car", "carPoolEntry", "settings"})
 	List<Race> findByMatchdayId(UUID matchdayId);
 
-	@EntityGraph(attributePaths = {"matchday", "match", "track", "car"})
+	/** Also fills the result collections of races that are already in the persistence context. */
+	@EntityGraph(attributePaths = {"results", "settings"})
+	List<Race> findWithResultsByIdIn(Collection<UUID> raceIds);
+
+	/** Also fills the penalty collections of races that are already in the persistence context. */
+	@EntityGraph(attributePaths = {"penaltyRevisions", "settings"})
+	List<Race> findWithPenaltyRevisionsByIdIn(Collection<UUID> raceIds);
+
+	/** The given races whose match, or else playoff matchup, has a leg with results. */
+	@Query("SELECT r.id FROM Race r WHERE r.id IN :raceIds AND EXISTS (SELECT leg.id FROM Race leg "
+			+ "WHERE leg.results IS NOT EMPTY AND (leg.match = r.match OR r.match IS NULL AND leg.playoffMatchup = r.playoffMatchup))")
+	Set<UUID> findIdsWithRecordedLegs(Collection<UUID> raceIds);
+
+	@EntityGraph(attributePaths = {"matchday", "match", "playoffMatchup", "track", "car", "carPoolEntry", "settings"})
 	@Query("SELECT r FROM Race r WHERE r.matchday.phase.season.id = :seasonId")
 	List<Race> findByMatchdaySeasonId(UUID seasonId);
 

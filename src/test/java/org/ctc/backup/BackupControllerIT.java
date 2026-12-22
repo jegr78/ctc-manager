@@ -42,7 +42,7 @@ class BackupControllerIT {
 				.andExpect(status().isOk())
 				.andExpect(view().name("admin/backup"))
 				.andExpect(content().string(Matchers.containsString("Export Backup")))
-				.andExpect(content().string(Matchers.containsString("all 30 entities")));
+				.andExpect(content().string(Matchers.containsString("Exports the full league database plus every uploaded file")));
 	}
 
 	@Test

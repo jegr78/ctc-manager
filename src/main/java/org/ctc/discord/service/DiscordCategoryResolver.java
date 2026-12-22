@@ -28,7 +28,7 @@ public class DiscordCategoryResolver {
 
 	public List<ArchiveCategory> resolveArchiveCategoriesFor(int year) throws DiscordApiException {
 		String guildId = configService.getOrInitialize().getGuildId();
-		List<Channel> all = restClient.listChannels(guildId);
+		List<Channel> all = restClient.listChannelsWithoutRetry(guildId);
 		return all.stream()
 				.filter(c -> c.type() == CATEGORY_TYPE)
 				.map(c -> matchYear(c, year, all))

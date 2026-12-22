@@ -19,7 +19,7 @@ The shared installation lock excludes deployment operations. Setup records priva
 
 ## Private ingress
 
-Setup adds exactly HTTPS port 9443 to Tailscale Serve, proxying http://127.0.0.1:9092. It retains every unrelated Serve/Funnel setting, including courtside on 443 and Mailpit on 8443 until the owner moves them (see Public live route). It rejects an existing unrelated mapping or public listener. Repeating setup validates the existing CTC route.
+Setup adds exactly HTTPS port 9443 to Tailscale Serve, proxying http://127.0.0.1:9092. It retains every unrelated Serve/Funnel setting, including the ports of courtside and Mailpit (see Public live route). It rejects an existing unrelated mapping or public listener. Repeating setup validates the existing CTC route.
 
 Use https://jegr-linux-box.taile09c97.ts.net:9443 from an authorized Tailnet device. The application still requires the existing single-admin Basic authentication for management. Docker publishes only loopback9092. MariaDB has no host port. Never enable Funnel for 9443. The only public CTC route is `/live` on 443 (see Public live route).
 
@@ -29,16 +29,19 @@ Verify the Tailnet HTTPS health endpoint and authenticated admin page after star
 
 ## Public live route
 
-Port plan:
+Ports this project uses or depends on. Other projects on the host publish further ports; leave those alone.
 
 | Port | Use | Exposure |
 |---|---|---|
-| 443 | CTC `/live` only, once courtside UAT has left it | Funnel |
+| 443 | CTC `/live` only | Funnel |
 | 10000 | courtside TCD test, unchanged | Funnel |
-| 8443 | reserved, free once Mailpit runs on a tailnet-only port | Funnel |
+| 8443 | free, reserved for a later Funnel use | none |
+| 8445 | courtside UAT | Serve only, never Funnel |
+| 8446 | Mailpit | Serve only, never Funnel |
 | 9443 | CTC admin | Serve only, never Funnel |
+| 9444 | CTC phpMyAdmin, proxying 127.0.0.1:9093 | Serve only, never Funnel |
 
-Funnel publishes every path of a port. Before enabling the route, the owner moves courtside UAT and its `/console` from 443, and Mailpit from 8443, to tailnet-only ports. That step happens in courtside and is not part of CTC tooling. `deploy/lib/host.py` guards only 9443 and does not change 443.
+Funnel publishes every path of a port, so 443 must carry no route besides `/live`. CTC tooling sets none of the routes on 8445, 8446, 9444 and 10000. `deploy/lib/host.py` guards only 9443 and does not change 443.
 
 Enable: `sudo tailscale funnel --bg --https=443 --set-path=/live http://127.0.0.1:9092/live`
 

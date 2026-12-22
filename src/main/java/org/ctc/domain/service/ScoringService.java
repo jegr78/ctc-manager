@@ -242,6 +242,19 @@ public class ScoringService {
         return calculateRaceScoreSnapshot(race, firstTeamId).totals();
     }
 
+    /** The same totals from lineups the caller loaded once for several races, keyed by race id, then driver id. */
+    @Transactional(readOnly = true)
+    public RacePenaltyTotals calculateRaceTotals(Race race, UUID firstTeamId, Map<UUID, Map<UUID, RaceLineup>> lineupsByRace) {
+        return scoreSnapshot(race, firstTeamId, raceId -> lineupsByRace.getOrDefault(raceId, Map.of())).totals();
+    }
+
+    /** Every lineup of the given races, keyed by race id, then driver id. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Map<UUID, RaceLineup>> lineupsByRace(Collection<UUID> raceIds) {
+        return raceLineupRepository.findByRaceIdIn(raceIds).stream().collect(Collectors.groupingBy(lineup -> lineup.getRace().getId(),
+                Collectors.toMap(lineup -> lineup.getDriver().getId(), Function.identity())));
+    }
+
     public record ScoredDriver(UUID resultId, UUID driverId, int position, int qualifyingPosition,
                                boolean fastestLap, int racePoints, int qualifyingPoints, int fastestLapPoints,
                                int totalPoints, boolean firstTeam, boolean disqualified) {}
@@ -251,13 +264,17 @@ public class ScoringService {
 
     @Transactional(readOnly = true)
     public RaceScoreSnapshot calculateRaceScoreSnapshot(Race race, UUID firstTeamId) {
+        return scoreSnapshot(race, firstTeamId, this::lineupsOf);
+    }
+
+    private RaceScoreSnapshot scoreSnapshot(Race race, UUID firstTeamId, Function<UUID, Map<UUID, RaceLineup>> lineupsOfRace) {
         var current = raceRepository.findById(race.getId()).orElseThrow(
                 () -> new org.ctc.domain.exception.EntityNotFoundException("Race", race.getId()));
         if (WalkoverScoring.isWalkover(current)) {
             var score = WalkoverScoring.score(current, firstTeamId);
             return new RaceScoreSnapshot(RacePenaltyTotals.calculate(score.home(), score.away(), 0, 0), List.of());
         }
-        var lineups = lineupsOf(current.getId());
+        var lineups = lineupsOfRace.apply(current.getId());
         var drivers = new ArrayList<ScoredDriver>();
         int first = 0;
         int second = 0;

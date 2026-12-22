@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,8 @@ class DriverRankingServiceTest {
 
 	@Mock
 	private RaceLineupRepository raceLineupRepository;
+	@Mock
+	private RaceRepository raceRepository;
 
 	@InjectMocks
 	private DriverRankingService driverRankingService;
@@ -104,8 +107,8 @@ class DriverRankingServiceTest {
 		race.setId(UUID.randomUUID());
 		var levitiusRow = createResult(race, levitius, 25, 1);
 		var panicpotatoRow = createResult(race, panicpotato, 25, 1);
-		var home = new SeasonDriver(season, panicpotato, tnr);
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(any(), any())).thenReturn(java.util.Optional.of(home));
+		when(seasonDriverRepository.findBySeasonId(any())).thenReturn(
+				List.of(new SeasonDriver(season, panicpotato, tnr), new SeasonDriver(season, levitius, tnr)));
 
 		for (var rows : List.of(List.of(levitiusRow, panicpotatoRow), List.of(panicpotatoRow, levitiusRow))) {
 			setupSingleRegularPhase(rows);
@@ -146,8 +149,6 @@ class DriverRankingServiceTest {
 		var result2 = createResult(race, levitius, 11, 5);
 
 		setupSingleRegularPhase(List.of(result1, result2));
-		when(raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(any(UUID.class), any(UUID.class)))
-				.thenReturn(List.of());
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(List.of(regularPhase.getId()), season.getId());
@@ -176,8 +177,6 @@ class DriverRankingServiceTest {
 		var result2 = createResult(race2, panicpotato, 17, 2);
 
 		setupSingleRegularPhase(List.of(result1, result2));
-		when(raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(panicpotato.getId(), season.getId()))
-				.thenReturn(List.of());
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(List.of(regularPhase.getId()), season.getId());
@@ -213,8 +212,7 @@ class DriverRankingServiceTest {
 		lineup.setId(UUID.randomUUID());
 
 		setupSingleRegularPhase(List.of(result));
-		when(raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(panicpotato.getId(), season.getId()))
-				.thenReturn(List.of(lineup));
+		when(raceLineupRepository.findByRaceIdIn(any())).thenReturn(List.of(lineup));
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(List.of(regularPhase.getId()), season.getId());
@@ -238,8 +236,6 @@ class DriverRankingServiceTest {
 		var result3 = createResult(race2, levitius, 10, 4);
 
 		setupSingleRegularPhase(List.of(result1, result2, result3));
-		when(raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(any(UUID.class), any(UUID.class)))
-				.thenReturn(List.of());
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(List.of(regularPhase.getId()), season.getId());
@@ -475,8 +471,7 @@ class DriverRankingServiceTest {
 		when(seasonPhaseService.findById(regular.getId())).thenReturn(regular);
 		when(raceResultRepository.findByRaceMatchdayPhaseId(regular.getId())).thenReturn(List.of(result));
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(regular.getId())).thenReturn(List.of());
-		when(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), panicpotato.getId()))
-				.thenReturn(java.util.Optional.of(lineup));
+		when(raceLineupRepository.findByRaceIdIn(any())).thenReturn(List.of(lineup));
 
 		// when
 		var rankings = driverRankingService.calculateRankingForPhase(regular.getId());
@@ -513,8 +508,7 @@ class DriverRankingServiceTest {
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(regular.getId())).thenReturn(List.of());
 		when(raceResultRepository.findByRaceMatchdayPhaseId(playoff.getId())).thenReturn(List.of());
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(playoff.getId())).thenReturn(List.of(r2));
-		when(raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(panicpotato.getId(), season.getId()))
-				.thenReturn(List.of(lineup));
+		when(raceLineupRepository.findByRaceIdIn(any())).thenReturn(List.of(lineup));
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(
@@ -547,8 +541,7 @@ class DriverRankingServiceTest {
 		when(raceResultRepository.findByRaceMatchdayPhaseId(playoff.getId())).thenReturn(List.of());
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(playoff.getId()))
 				.thenReturn(List.of(result));
-		when(raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(levitius.getId(), season.getId()))
-				.thenReturn(List.of(lineup));
+		when(raceLineupRepository.findByRaceIdIn(any())).thenReturn(List.of(lineup));
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(List.of(playoff.getId()), season.getId());
@@ -606,8 +599,6 @@ class DriverRankingServiceTest {
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(regular.getId())).thenReturn(List.of());
 		when(raceResultRepository.findByRaceMatchdayPhaseId(playoff.getId())).thenReturn(List.of());
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(playoff.getId())).thenReturn(List.of(r2));
-		when(raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(any(UUID.class), any(UUID.class)))
-				.thenReturn(List.of());
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(
@@ -689,8 +680,7 @@ class DriverRankingServiceTest {
 		when(seasonPhaseService.findById(regular.getId())).thenReturn(regular);
 		when(raceResultRepository.findByRaceMatchdayPhaseId(regular.getId())).thenReturn(List.of(result));
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(regular.getId())).thenReturn(List.of());
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), panicpotato.getId()))
-				.thenReturn(java.util.Optional.of(sd));
+		when(seasonDriverRepository.findBySeasonId(season.getId())).thenReturn(List.of(sd));
 
 		// when
 		var rankings = driverRankingService.calculateRankingForPhase(regular.getId());
@@ -722,10 +712,7 @@ class DriverRankingServiceTest {
 		when(seasonPhaseService.findById(regular.getId())).thenReturn(regular);
 		when(raceResultRepository.findByRaceMatchdayPhaseId(regular.getId())).thenReturn(List.of(result));
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(regular.getId())).thenReturn(List.of());
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), levitius.getId()))
-				.thenReturn(java.util.Optional.empty());
-		when(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), levitius.getId()))
-				.thenReturn(java.util.Optional.of(lineup));
+		when(raceLineupRepository.findByRaceIdIn(any())).thenReturn(List.of(lineup));
 
 		// when
 		var rankings = driverRankingService.calculateRankingForPhase(regular.getId());
@@ -752,8 +739,7 @@ class DriverRankingServiceTest {
 		when(seasonPhaseService.findById(regular.getId())).thenReturn(regular);
 		when(raceResultRepository.findByRaceMatchdayPhaseId(regular.getId())).thenReturn(List.of(result));
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(regular.getId())).thenReturn(List.of());
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), panicpotato.getId()))
-				.thenReturn(java.util.Optional.of(sd));
+		when(seasonDriverRepository.findBySeasonId(season.getId())).thenReturn(List.of(sd));
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(List.of(regular.getId()), season.getId());
@@ -778,8 +764,7 @@ class DriverRankingServiceTest {
 
 		when(raceResultRepository.findAll()).thenReturn(List.of(result));
 		when(seasonDriverRepository.findAll()).thenReturn(List.of());
-		when(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), levitius.getId()))
-				.thenReturn(java.util.Optional.of(lineup));
+		when(raceLineupRepository.findByRaceIdIn(any())).thenReturn(List.of(lineup));
 
 		// when
 		var rankings = driverRankingService.calculateAlltimeRanking();
@@ -807,8 +792,7 @@ class DriverRankingServiceTest {
 		when(seasonPhaseService.findById(regular.getId())).thenReturn(regular);
 		when(raceResultRepository.findByRaceMatchdayPhaseId(regular.getId())).thenReturn(List.of(result));
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(regular.getId())).thenReturn(List.of());
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), panicpotato.getId()))
-				.thenReturn(java.util.Optional.of(sd));
+		when(seasonDriverRepository.findBySeasonId(season.getId())).thenReturn(List.of(sd));
 
 		// when
 		var rankings = driverRankingService.calculateRankingForPhase(regular.getId());
@@ -838,8 +822,7 @@ class DriverRankingServiceTest {
 		when(seasonPhaseService.findById(regular.getId())).thenReturn(regular);
 		when(raceResultRepository.findByRaceMatchdayPhaseId(regular.getId())).thenReturn(List.of(rHome, rGuest));
 		when(raceResultRepository.findByRacePlayoffMatchupRoundPlayoffPhaseId(regular.getId())).thenReturn(List.of());
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), panicpotato.getId()))
-				.thenReturn(java.util.Optional.of(sd));
+		when(seasonDriverRepository.findBySeasonId(season.getId())).thenReturn(List.of(sd));
 
 		// when
 		var rankings = driverRankingService.aggregateAcrossPhases(List.of(regular.getId()), season.getId());

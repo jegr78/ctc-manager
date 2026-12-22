@@ -103,6 +103,34 @@ public class SeasonPhaseService {
         return seasonPhaseRepository.findBySeasonIdOrderBySortIndex(seasonId);
     }
 
+    /** The groups of a phase in display order. */
+    @Transactional(readOnly = true)
+    public List<SeasonPhaseGroup> findGroups(UUID phaseId) {
+        return seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phaseId);
+    }
+
+    @Transactional(readOnly = true)
+    public SeasonPhaseGroup findGroup(UUID groupId) {
+        return seasonPhaseGroupRepository.findById(groupId)
+                .orElseThrow(() -> new EntityNotFoundException("SeasonPhaseGroup", groupId));
+    }
+
+    /** The sort index behind the last group of the phase, 0 for the first group. */
+    @Transactional(readOnly = true)
+    public int nextGroupSortIndex(UUID phaseId) {
+        return findGroups(phaseId).stream().mapToInt(group -> group.getSortIndex() + 1).max().orElse(0);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PhaseTeam> findPhaseTeams(UUID phaseId) {
+        return phaseTeamRepository.findByPhaseId(phaseId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PhaseTeam> findPhaseTeams(UUID phaseId, UUID groupId) {
+        return phaseTeamRepository.findByPhaseIdAndGroupId(phaseId, groupId);
+    }
+
     /**
      * Service-side data preparation for the roster editor — single repo call per CLAUDE.md
      * "Keep Thymeleaf Templates Lean".

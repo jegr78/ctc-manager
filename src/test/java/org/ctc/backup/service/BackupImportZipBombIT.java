@@ -193,6 +193,26 @@ class BackupImportZipBombIT {
     }
 
     @Test
+    void givenDataFileThatIsNoJsonArray_whenStage_thenThrowsManifestInvalid() throws Exception {
+        // given
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            writeValidManifest(zip);
+            zip.putNextEntry(new ZipEntry("data/teams.json"));
+            zip.write("{}".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        MockMultipartFile file = new MockMultipartFile("file", "object.zip", "application/zip", out.toByteArray());
+
+        // when / then
+        assertThatThrownBy(() -> service.stage(file))
+                .isInstanceOfSatisfying(BackupArchiveException.class, ex -> assertThat(ex.reason())
+                        .as("a data file must hold a JSON array")
+                        .isEqualTo(Reason.MANIFEST_INVALID))
+                .hasMessage("data file is not a JSON array: data/teams.json");
+    }
+
+    @Test
     void givenManifestFollowedByOversizedTrailingContent_whenStage_thenThrowsEntryTooLarge() throws Exception {
         // given
         byte[] zip = zipWithManifestPadding(BackupImportLimits.MAX_ENTRY_BYTES + 1);

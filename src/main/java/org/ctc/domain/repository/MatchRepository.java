@@ -23,6 +23,10 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
 	@EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
 	List<Match> findByMatchdayIdInAndDiscordChannelIdIsNotNull(Collection<UUID> matchdayIds);
 
+	/** Also fills the leg collections of matches that are already in the persistence context. */
+	@EntityGraph(attributePaths = {"races", "races.settings"})
+	List<Match> findWithRacesByIdIn(Collection<UUID> matchIds);
+
 	/** The matchday ID of every match with a walkover, or with a score that no driver results back. */
 	@Query("SELECT m.matchday.id FROM Match m WHERE m.matchday.id IN :matchdayIds AND (m.walkoverTeam IS NOT NULL "
 			+ "OR (m.homeScore IS NOT NULL OR m.awayScore IS NOT NULL) "

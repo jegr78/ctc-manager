@@ -175,7 +175,7 @@ class TeamManagementServiceTest {
 			driver.setId(UUID.randomUUID());
 			when(teamRepository.findById(team.getId())).thenReturn(Optional.of(team));
 			when(seasonRepository.findBySeasonTeamsTeamId(team.getId())).thenReturn(List.of(ninth, tenth));
-			when(raceLineupRepository.findByTeamIdIn(List.of(team.getId()))).thenReturn(List.of());
+			when(raceLineupRepository.findFieldedDrivers(List.of(team.getId()))).thenReturn(List.of());
 			when(seasonDriverRepository.findByTeamIdIn(List.of(team.getId()))).thenReturn(List.of(
 					new org.ctc.domain.model.SeasonDriver(ninth, driver, team), new org.ctc.domain.model.SeasonDriver(tenth, driver, team)));
 
@@ -208,7 +208,7 @@ class TeamManagementServiceTest {
 			driver.setId(UUID.randomUUID());
 			when(teamRepository.findById(team.getId())).thenReturn(Optional.of(team));
 			when(seasonRepository.findBySeasonTeamsTeamId(team.getId())).thenReturn(List.of(ninth, active, newest, tenth));
-			when(raceLineupRepository.findByTeamIdIn(List.of(team.getId()))).thenReturn(List.of(lineup(ninth, driver, team), lineup(active, driver, team),
+			when(raceLineupRepository.findFieldedDrivers(List.of(team.getId()))).thenReturn(List.of(lineup(ninth, driver, team), lineup(active, driver, team),
 					lineup(newest, driver, team), lineup(tenth, driver, team)));
 			when(seasonDriverRepository.findByTeamIdIn(List.of(team.getId()))).thenReturn(List.of());
 
@@ -220,14 +220,23 @@ class TeamManagementServiceTest {
 					.as("the active season leads, then year and number decide, not the name").containsExactly("Zeta", "Gamma", "Alpha", "Beta");
 		}
 
-		private org.ctc.domain.model.RaceLineup lineup(Season season, org.ctc.domain.model.Driver driver, Team team) {
-			var phase = new org.ctc.domain.model.SeasonPhase();
-			phase.setSeason(season);
-			var matchday = new org.ctc.domain.model.Matchday();
-			matchday.setPhase(phase);
-			var race = new org.ctc.domain.model.Race();
-			race.setMatchday(matchday);
-			return new org.ctc.domain.model.RaceLineup(race, driver, team);
+		private RaceLineupRepository.FieldedDriver lineup(Season season, org.ctc.domain.model.Driver driver, Team team) {
+			return new RaceLineupRepository.FieldedDriver() {
+				@Override
+				public Season getSeason() {
+					return season;
+				}
+
+				@Override
+				public Team getTeam() {
+					return team;
+				}
+
+				@Override
+				public org.ctc.domain.model.Driver getDriver() {
+					return driver;
+				}
+			};
 		}
 	}
 

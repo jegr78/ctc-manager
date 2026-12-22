@@ -13,12 +13,10 @@ import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.SeasonFormat;
-import org.ctc.domain.repository.MatchScoringRepository;
-import org.ctc.domain.repository.PhaseTeamRepository;
-import org.ctc.domain.repository.RaceScoringRepository;
-import org.ctc.domain.repository.SeasonPhaseGroupRepository;
+import org.ctc.domain.service.MatchScoringService;
 import org.ctc.domain.service.MatchdayService;
 import org.ctc.domain.service.PlayoffService;
+import org.ctc.domain.service.RaceScoringService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.springframework.stereotype.Controller;
@@ -47,10 +45,8 @@ public class SeasonPhaseController {
     private final SeasonPhaseService seasonPhaseService;
     private final SeasonManagementService seasonManagementService;
     private final MatchdayService matchdayService;
-    private final PhaseTeamRepository phaseTeamRepository;
-    private final SeasonPhaseGroupRepository seasonPhaseGroupRepository;
-    private final RaceScoringRepository raceScoringRepository;
-    private final MatchScoringRepository matchScoringRepository;
+    private final RaceScoringService raceScoringService;
+    private final MatchScoringService matchScoringService;
     private final PlayoffService playoffService;
 
     /** GET /admin/seasons/{seasonId}/phases/{phaseId} — Phase-Tab view. */
@@ -68,8 +64,8 @@ public class SeasonPhaseController {
         model.addAttribute("availableTeams", seasonManagementService.getAvailableTeamsForReplacement(seasonId));
         model.addAttribute("phase", phase);
         model.addAttribute("allPhases", allPhases);
-        model.addAttribute("groups", seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phaseId));
-        model.addAttribute("phaseTeams", phaseTeamRepository.findByPhaseId(phaseId));
+        model.addAttribute("groups", seasonPhaseService.findGroups(phaseId));
+        model.addAttribute("phaseTeams", seasonPhaseService.findPhaseTeams(phaseId));
         model.addAttribute("matchdays", matchdayService.findByPhaseId(phaseId));
         model.addAttribute("selectedGroupId", null);
         model.addAttribute("effectivePhaseLabel", effectiveLabel(phase));
@@ -115,8 +111,8 @@ public class SeasonPhaseController {
         model.addAttribute("availableTeams", seasonManagementService.getAvailableTeamsForReplacement(seasonId));
         model.addAttribute("phase", phase);
         model.addAttribute("allPhases", seasonPhaseService.findAllPhases(seasonId));
-        model.addAttribute("groups", seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phaseId));
-        model.addAttribute("phaseTeams", phaseTeamRepository.findByPhaseIdAndGroupId(phaseId, groupId));
+        model.addAttribute("groups", seasonPhaseService.findGroups(phaseId));
+        model.addAttribute("phaseTeams", seasonPhaseService.findPhaseTeams(phaseId, groupId));
         model.addAttribute("matchdays", matchdayService.findByPhaseIdAndGroupId(phaseId, groupId));
         model.addAttribute("selectedGroupId", groupId);
         model.addAttribute("effectivePhaseLabel", effectiveLabel(phase));
@@ -259,12 +255,10 @@ public class SeasonPhaseController {
             int sortIndex = form.getSortIndex() != null ? form.getSortIndex() : autoSortIndex(form.getPhaseType());
             // Resolve scoring entities (nullable in DTO; service allows null for bootstrap phases)
             var raceScoring = form.getRaceScoringId() != null
-                    ? raceScoringRepository.findById(form.getRaceScoringId())
-                            .orElseThrow(() -> new EntityNotFoundException("RaceScoring", form.getRaceScoringId()))
+                    ? raceScoringService.findById(form.getRaceScoringId())
                     : null;
             var matchScoring = form.getMatchScoringId() != null
-                    ? matchScoringRepository.findById(form.getMatchScoringId())
-                            .orElseThrow(() -> new EntityNotFoundException("MatchScoring", form.getMatchScoringId()))
+                    ? matchScoringService.findById(form.getMatchScoringId())
                     : null;
             var phase = seasonPhaseService.create(seasonId, form.getPhaseType(), form.getLayout(),
                     sortIndex, form.getLabel(), raceScoring, matchScoring,
@@ -338,8 +332,8 @@ public class SeasonPhaseController {
     private void addFormModelAttributes(Model model, Object season, SeasonPhaseForm form) {
         model.addAttribute("season", season);
         model.addAttribute("seasonPhaseForm", form);
-        model.addAttribute("raceScorings", raceScoringRepository.findAll());
-        model.addAttribute("matchScorings", matchScoringRepository.findAll());
+        model.addAttribute("raceScorings", raceScoringService.findAll());
+        model.addAttribute("matchScorings", matchScoringService.findAll());
 
         model.addAttribute("phaseTypes", PhaseType.values());
         model.addAttribute("phaseLayouts", PhaseLayout.values());

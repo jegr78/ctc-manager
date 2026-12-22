@@ -232,9 +232,10 @@ class Publisher:
                 if request['attempt'] > state.get('attempt', 0):
                     state['stage'] = state.get('resumeStage', 'preparing')
                     state['detail'] = 'Explicit retry accepted. Rechecking the same remote request.'
-        except (ValueError, OSError, KeyError, subprocess.TimeoutExpired) as error:
+        except (ValueError, TypeError, AttributeError, OSError, KeyError, tarfile.TarError, subprocess.TimeoutExpired) as error:
             state['resumeStage'] = state['stage']
             state['stage'] = 'failed'
+            state['attempt'] = request['attempt']
             state['detail'] = 'Publication stopped. Review the pull request and deployment before retrying this snapshot.'
             self.save(state)
             self.acknowledge(request, state)
@@ -432,5 +433,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, OSError, KeyError, TypeError, subprocess.TimeoutExpired, tarfile.TarError) as error:
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired, tarfile.TarError) as error:
         raise SystemExit('CTC Pages: publisher stopped; inspect the private request and repository state') from error

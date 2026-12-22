@@ -6,7 +6,6 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.DiscordBotIdentityCache;
 import org.ctc.discord.DiscordEmojiCache;
 import org.ctc.discord.DiscordRestClient;
@@ -30,7 +29,6 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 @RequestMapping("/admin/discord-config")
 @RequiredArgsConstructor
-@Slf4j
 public class DiscordConfigController {
 
 	private static final String REDIRECT = "redirect:/admin/discord-config";
@@ -74,7 +72,7 @@ public class DiscordConfigController {
 			BotUser user = discordRestClient.fetchBotUser();
 			redirectAttributes.addFlashAttribute("successMessage", "Connected as " + user.username());
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Test Connection");
+			DiscordErrorFlash.add(redirectAttributes, e, "Test Connection");
 		}
 		return REDIRECT;
 	}
@@ -92,7 +90,7 @@ public class DiscordConfigController {
 			webhookClient.execute(webhookUrl, new WebhookPayload("Test from CTC-Manager", List.of()));
 			redirectAttributes.addFlashAttribute("successMessage", "Webhook test message delivered.");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Test Announcement Webhook");
+			DiscordErrorFlash.add(redirectAttributes, e, "Test Announcement Webhook");
 		}
 		return REDIRECT;
 	}
@@ -113,7 +111,7 @@ public class DiscordConfigController {
 			redirectAttributes.addFlashAttribute(
 					"successMessage", "Server roles refreshed (" + count + " entries).");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Refresh Server Roles");
+			DiscordErrorFlash.add(redirectAttributes, e, "Refresh Server Roles");
 		}
 		return REDIRECT;
 	}
@@ -133,19 +131,9 @@ public class DiscordConfigController {
 			redirectAttributes.addFlashAttribute(
 					"successMessage", "Emoji cache refreshed (" + refreshed + " entries).");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Refresh Emoji Cache");
+			DiscordErrorFlash.add(redirectAttributes, e, "Refresh Emoji Cache");
 		}
 		return REDIRECT;
-	}
-
-	private void applyErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-		String category = e.category().name().toLowerCase().replace('_', '-');
-		Throwable cause = e.getCause();
-		log.warn("{} failed: category={}, exception={}, cause={}",
-				action, category, e.getClass().getSimpleName(),
-				cause != null ? cause.getClass().getSimpleName() : "none");
-		ra.addFlashAttribute("errorMessage", e.getMessage());
-		ra.addFlashAttribute("errorCategory", category);
 	}
 
 	private static DiscordConfigForm toForm(DiscordGlobalConfig config) {

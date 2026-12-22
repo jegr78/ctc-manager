@@ -43,15 +43,19 @@ public interface RaceResultRepository extends JpaRepository<RaceResult, UUID> {
 	 * <p><strong>Tracked Behavior Change (v1.9 / D-19):</strong> Used by
 	 * {@code DriverRankingService.calculateAlltimeRanking} to include PLAYOFF results in alltime totals.
 	 */
-	@EntityGraph(attributePaths = {"driver", "race", "race.results"})
+	@EntityGraph(attributePaths = {"driver", "race", "race.match", "race.playoffMatchup", "race.settings"})
 	@Query("SELECT rr FROM RaceResult rr WHERE rr.race.matchday.phase.season.id IN :seasonIds")
 	List<RaceResult> findByRaceMatchdaySeasonIdIn(List<UUID> seasonIds);
 
-	@EntityGraph(attributePaths = {"driver", "race", "race.results"})
+	@EntityGraph(attributePaths = {"driver", "race", "race.match", "race.playoffMatchup", "race.settings"})
 	List<RaceResult> findByRaceMatchdayPhaseId(UUID phaseId);
 
-	@EntityGraph(attributePaths = {"driver", "race", "race.results"})
+	@EntityGraph(attributePaths = {"driver", "race", "race.match", "race.playoffMatchup", "race.settings"})
 	List<RaceResult> findByRacePlayoffMatchupRoundPlayoffPhaseId(UUID phaseId);
+
+	@Override
+	@EntityGraph(attributePaths = {"driver", "race", "race.match", "race.playoffMatchup", "race.settings"})
+	List<RaceResult> findAll();
 
 	/**
 	 * Full-table finder used by {@code BackupExportService}.

@@ -1,5 +1,6 @@
 package org.ctc.domain.repository;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
@@ -19,6 +20,9 @@ public interface MatchdayPickRepository extends JpaRepository<MatchdayPick, UUID
 
     @Query("select p from MatchdayPick p where p.race.id = :raceId")
     Optional<MatchdayPick> findSnapshotByRaceId(UUID raceId);
+
+    @Query("select p from MatchdayPick p where p.race.id in :raceIds")
+    List<MatchdayPick> findSnapshotsByRaceIdIn(Collection<UUID> raceIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from MatchdayPick p where p.season.id = :seasonId order by p.id")
