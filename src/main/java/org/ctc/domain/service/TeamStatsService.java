@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Team figures for the public /stats command. Season figures are the team's row in the website's regular-season
  * standings; alltime figures are its row in the website's alltime standings with subteams rolled up to the parent.
+ * Races, drivers and playoff results of a team replaced during a season count for its successor, like the standings row.
  */
 @Service
 @RequiredArgsConstructor
@@ -135,12 +136,13 @@ public class TeamStatsService {
         int index = indexOf(table, standing -> standing.getTeam().getId().equals(team.getId()));
         if (index < 0) return null;
         var row = table.get(index);
-        Predicate<Team> own = candidate -> candidate != null && candidate.getId().equals(team.getId());
+        var season = seasonRows.findById(seasonId).orElseThrow();
+        Predicate<Team> own = candidate -> candidate != null && season.activeTeam(candidate).getId().equals(team.getId());
         var playoffResult = playoffs.findBySeasonId(seasonId).map(playoff -> playoffResult(playoff.getRounds(), own)).orElse(null);
         return new TeamStats(team.getId(), team.getName(), period, index + 1, table.size(),
                 row.getGroup() == null ? null : row.getGroup().getName(), row.getPlayed(), row.getWins(), row.getDraws(),
-                row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints(), races(List.of(seasonId), own),
-                playoffResult, 0, null, 0, 0, topDrivers(List.of(seasonId), own), period.label());
+                row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints(), races(Map.of(seasonId, own)),
+                playoffResult, 0, null, 0, 0, topDrivers(Map.of(seasonId, own)), period.label());
     }
 
     private TeamStats alltime(Team team, StatsPeriod period) {
@@ -150,10 +152,13 @@ public class TeamStatsService {
         int index = indexOf(table, standing -> standing.getTeam().getId().equals(team.getId()));
         if (index < 0) return null;
         var row = table.get(index);
-        Predicate<Team> own = candidate -> candidate != null && candidate.getParentOrSelf().getId().equals(team.getId());
+        var ownBySeason = new HashMap<UUID, Predicate<Team>>();
+        for (var season : counted) ownBySeason.put(season.getId(),
+                candidate -> candidate != null && season.activeTeam(candidate).getParentOrSelf().getId().equals(team.getId()));
         int seasonCount = 0, bestRank = 0, bestCount = 0, appearances = 0, titles = 0;
         String bestSeason = null, profileSeason = null;
         for (var season : counted) {
+            var own = ownBySeason.get(season.getId());
             var regular = regularStandings(season.getId());
             int rank = indexOf(regular, standing -> own.test(standing.getTeam())) + 1;
             if (indexOf(regular, standing -> standing.getTeam().getId().equals(team.getId())) >= 0) profileSeason = season.getDisplayLabel();
@@ -172,7 +177,7 @@ public class TeamStatsService {
         String best = bestResult(bestRank, bestCount, bestSeason);
         return new TeamStats(team.getId(), team.getName(), period, index + 1, table.size(), null, row.getPlayed(), row.getWins(),
                 row.getDraws(), row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints(),
-                races(period.seasonIds(), own), null, seasonCount, best, appearances, titles, topDrivers(period.seasonIds(), own), profileSeason);
+                races(ownBySeason), null, seasonCount, best, appearances, titles, topDrivers(ownBySeason), profileSeason);
     }
 
     /** "1st in X" for one season with the best rank, "1st (2×, latest X)" when several seasons share it; null without a rank. */
@@ -202,10 +207,11 @@ public class TeamStatsService {
         return reached.getRoundIndex() == finalIndex && own.test(last.getWinner()) ? "Champion" : reached.getLabel();
     }
 
-    private int races(List<UUID> seasonIds, Predicate<Team> own) {
+    private int races(Map<UUID, Predicate<Team>> ownBySeason) {
         int count = 0;
-        for (UUID seasonId : seasonIds) {
-            for (Race race : races.findByMatchdaySeasonId(seasonId)) {
+        for (var season : ownBySeason.entrySet()) {
+            var own = season.getValue();
+            for (Race race : races.findByMatchdaySeasonId(season.getKey())) {
                 if (!race.getResults().isEmpty() && !WalkoverScoring.isWalkover(race) && (own.test(race.getHomeTeam()) || own.test(race.getAwayTeam()))) count++;
             }
         }
@@ -213,12 +219,12 @@ public class TeamStatsService {
     }
 
     /** The three drivers with the most counted points while fielded for the team. */
-    private List<TeamStats.TopDriver> topDrivers(List<UUID> seasonIds, Predicate<Team> own) {
+    private List<TeamStats.TopDriver> topDrivers(Map<UUID, Predicate<Team>> ownBySeason) {
         var points = new HashMap<String, Integer>();
-        for (UUID seasonId : seasonIds) {
+        for (var season : ownBySeason.entrySet()) {
             Map<UUID, List<RaceLineup>> byRace = new HashMap<>();
-            for (var row : lineups.findByRaceMatchdaySeasonId(seasonId)) {
-                if (own.test(row.getTeam())) byRace.computeIfAbsent(row.getRace().getId(), id -> new ArrayList<>()).add(row);
+            for (var row : lineups.findByRaceMatchdaySeasonId(season.getKey())) {
+                if (season.getValue().test(row.getTeam())) byRace.computeIfAbsent(row.getRace().getId(), id -> new ArrayList<>()).add(row);
             }
             for (var entry : byRace.values()) {
                 var race = entry.getFirst().getRace();

@@ -93,7 +93,8 @@ public class SwissPairingService {
 	}
 
 	/**
-	 * Returns the set of team IDs that have already received a bye in this phase/group.
+	 * Returns the set of team IDs that have already received a bye in this phase/group; a replaced team's
+	 * bye counts for its successor.
 	 *
 	 * <p>Per-group isolation — only byes from races in this group's matchdays are considered.
 	 */
@@ -101,12 +102,13 @@ public class SwissPairingService {
 		var phase = seasonPhaseService.findById(phaseId);
 		validateLayoutAndGroupId(phase, groupId);
 		var matchdays = getMatchdaysForPhaseGroup(phaseId, groupId);
+		var successionMap = phase.getSeason().buildSuccessionMap();
 		Set<UUID> byeTeams = new HashSet<>();
 		for (var md : matchdays) {
 			List<Race> races = raceRepository.findByMatchdayId(md.getId());
 			races.stream()
 					.filter(Race::isBye)
-					.map(r -> r.getHomeTeam().getId())
+					.map(r -> successionMap.getOrDefault(r.getHomeTeam().getId(), r.getHomeTeam().getId()))
 					.forEach(byeTeams::add);
 		}
 		return byeTeams;

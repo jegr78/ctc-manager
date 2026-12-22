@@ -57,6 +57,7 @@ class TeamStatsServiceIT {
     @Autowired PlayoffRepository playoffs;
     @Autowired PlayoffService playoffService;
     @Autowired PlayoffSeedingService seeding;
+    @Autowired SeasonManagementService seasonManagement;
     final List<UUID> driverIds = new ArrayList<>();
     String suffix;
     TestHelper.SeasonFixture fixture;
@@ -64,6 +65,7 @@ class TeamStatsServiceIT {
     Team parentOnly;
     Team parentSub;
     UUID playoff;
+    Team successor;
 
     @BeforeEach
     void setUp() {
@@ -122,6 +124,7 @@ class TeamStatsServiceIT {
             helper.deleteSeasonCascade(season);
             seasons.flush();
             drivers.deleteAllById(driverIds);
+            if (successor != null) teams.deleteById(successor.getId());
             teams.deleteAllById(List.of(subTeam.getId(), parentSub.getId()));
             teams.flush();
             teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId(), parentOnly.getId()));
@@ -143,6 +146,30 @@ class TeamStatsServiceIT {
         assertThat(stats.races()).isEqualTo(2);
         assertThat(stats.playoffResult()).as("the winner of the highest round is champion").isEqualTo("Champion");
         assertThat(stats.topDrivers()).containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+    }
+
+    @Test
+    void givenAReplacedTeam_whenReadingTheSuccessorsStats_thenRacesDriversAndPlayoffResultMatchItsStanding() {
+        // given
+        successor = tx.execute(status -> helper.createTeam("T-STT" + suffix + " Next", "T-STT" + suffix + "_NXT"));
+        seasonManagement.replaceTeam(fixture.season().getId(), fixture.homeTeam().getId(), successor.getId(),
+                java.time.LocalDate.of(2026, 6, 1));
+        service.clearCaches();
+        // when
+        var inSeason = service.stats(successor.getId().toString(), period());
+        var alltime = service.stats(successor.getId().toString(), StatsPeriod.of(null, List.of(season()), false));
+        // then
+        assertThat(inSeason.played()).as("inherited matches").isEqualTo(2);
+        assertThat(alltime.played()).as("inherited matches and the playoff matchup").isEqualTo(3);
+        for (var stats : List.of(inSeason, alltime)) {
+            assertThat(stats.races()).as("races of the inherited matches").isEqualTo(2);
+            assertThat(stats.topDrivers()).as("drivers of the inherited races")
+                    .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+        }
+        assertThat(inSeason.playoffResult()).as("inherited playoff result").isEqualTo("Champion");
+        assertThat(alltime.titles()).as("inherited title").isEqualTo(1);
+        assertThat(service.find(fixture.homeTeam().getId(), StatsPeriod.of(null, List.of(season()), false)))
+                .as("the replaced team keeps no alltime row").isEmpty();
     }
 
     @Test

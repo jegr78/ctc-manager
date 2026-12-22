@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +44,7 @@ class StandingsAlltimePlayoffIT {
 	@Autowired private StandingsService standingsService;
 	@Autowired private PlayoffService playoffService;
 	@Autowired private RaceService raceService;
+	@Autowired private SeasonManagementService seasonManagementService;
 	@Autowired private SeasonPhaseService seasonPhaseService;
 	@Autowired private TestHelper testHelper;
 	@Autowired private SeasonRepository seasonRepository;
@@ -106,6 +108,25 @@ class StandingsAlltimePlayoffIT {
 
 		// then
 		assertThat(alltime).as("a running matchup is no Alltime game").isEmpty();
+	}
+
+	@Test
+	void givenReplacedPlayoffTeams_whenAlltimeCalculated_thenTheSuccessorsHoldTheirResults() {
+		// given
+		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Test decision");
+		var nextAlpha = testHelper.createTeam("Test AlltimePo Next A " + id, "Test_APNA_" + id);
+		var nextBravo = testHelper.createTeam("Test AlltimePo Next B " + id, "Test_APNB_" + id);
+		seasonManagementService.replaceTeam(season.getId(), alpha.getId(), nextAlpha.getId(), LocalDate.of(2026, 6, 1));
+		seasonManagementService.replaceTeam(season.getId(), bravo.getId(), nextBravo.getId(), LocalDate.of(2026, 6, 1));
+
+		// when
+		var alltime = alltime();
+
+		// then
+		assertThat(alltime).as("teams with an Alltime game").extracting(row -> row.getTeam().getId())
+				.containsExactly(nextAlpha.getId(), nextBravo.getId());
+		assertThat(standingOf(alltime, nextAlpha).getWins()).as("the winner's successor holds the win").isEqualTo(1);
+		assertThat(standingOf(alltime, nextBravo).getLosses()).as("the loser's successor holds the loss").isEqualTo(1);
 	}
 
 	@Test

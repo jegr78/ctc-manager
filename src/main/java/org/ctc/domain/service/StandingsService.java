@@ -305,20 +305,23 @@ public class StandingsService {
 	 * One game per decided playoff matchup. The declared winner takes the phase's win points and the
 	 * loser its loss points, while points for and against stay the summed race points of all legs. A
 	 * bye is a win with 0:0 race points. A walkover credits the regular walkover score once and gives
-	 * the forfeiting team no match points.
+	 * the forfeiting team no match points. A replaced team's results count for its successor.
 	 */
 	private List<TeamStanding> playoffStandings(SeasonPhase phase) {
 		var matchScoring = phase.getMatchScoring();
+		var season = phase.getSeason();
 		Map<UUID, TeamStanding> standings = new HashMap<>();
 		for (PlayoffMatchup matchup : playoffMatchupRepository.findByRoundPlayoffPhaseIdAndWinnerIsNotNull(phase.getId())) {
-			var winner = standings.computeIfAbsent(matchup.getWinner().getId(), id -> new TeamStanding(matchup.getWinner()));
+			Team winnerTeam = season.activeTeam(matchup.getWinner());
+			var winner = standings.computeIfAbsent(winnerTeam.getId(), id -> new TeamStanding(winnerTeam));
 			winner.addWin();
 			winner.addMatchPoints(pointsWin(matchScoring));
 			boolean winnerIsTeam1 = matchup.getTeam1() != null && matchup.getWinner().getId().equals(matchup.getTeam1().getId());
-			Team loserTeam = winnerIsTeam1 ? matchup.getTeam2() : matchup.getTeam1();
-			if (matchup.isBye() || loserTeam == null) {
+			Team beaten = winnerIsTeam1 ? matchup.getTeam2() : matchup.getTeam1();
+			if (matchup.isBye() || beaten == null) {
 				continue;
 			}
+			Team loserTeam = season.activeTeam(beaten);
 			var loser = standings.computeIfAbsent(loserTeam.getId(), id -> new TeamStanding(loserTeam));
 			loser.addLoss();
 			if (matchup.getWalkoverTeam() != null) {
