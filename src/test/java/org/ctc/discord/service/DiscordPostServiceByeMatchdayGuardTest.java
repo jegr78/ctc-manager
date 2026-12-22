@@ -1,6 +1,7 @@
 package org.ctc.discord.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.RETURNS_SMART_NULLS;
 import static org.mockito.Mockito.mock;
 
 import java.time.temporal.ChronoUnit;
@@ -57,8 +58,8 @@ class DiscordPostServiceByeMatchdayGuardTest {
 				mock(MatchResultsGraphicService.class),
 				mock(ResultsGraphicService.class),
 				mock(ProvisionalScoresGraphicService.class),
-				mock(DiscordTimestamps.class),
-				mock(DiscordEmojiCache.class),
+				mock(DiscordTimestamps.class, RETURNS_SMART_NULLS),
+				mock(DiscordEmojiCache.class, RETURNS_SMART_NULLS),
 				mock(MatchdayResultsGraphicService.class),
 				mock(PowerRankingsGraphicService.class),
 				mock(org.ctc.admin.service.BroadcastGraphicService.class),
