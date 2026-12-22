@@ -1,5 +1,6 @@
 package org.ctc.domain.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +23,8 @@ public interface RaceLineupRepository extends JpaRepository<RaceLineup, UUID> {
 
 	@EntityGraph(attributePaths = {"driver", "team"})
 	List<RaceLineup> findByRaceIdAndTeamId(UUID raceId, UUID teamId);
+
+	List<RaceLineup> findByRaceIdIn(Collection<UUID> raceIds);
 
 	Optional<RaceLineup> findByRaceIdAndDriverId(UUID raceId, UUID driverId);
 

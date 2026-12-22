@@ -9,11 +9,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.MatchdayRepository;
@@ -38,6 +40,7 @@ public class MatchdayService {
     private final SeasonPhaseService seasonPhaseService;
     private final RaceRepository raceRepository;
     private final EntityManager entityManager;
+    private final ScoringService scoringService;
 
     public record MatchdayData(UUID id, String label, int sortIndex) {}
 
@@ -147,7 +150,13 @@ public class MatchdayService {
         penaltyGuard.requireNoHistory(matchday.getRaces());
         disqualificationGuard.requireNoHistory(matchday.getRaces());
         matchday.getMatches().forEach(incidentGuard::requireMatchDeletion);
+        var races = Stream.concat(matchday.getRaces().stream(),
+                matchday.getMatches().stream().flatMap(match -> match.getRaces().stream())).distinct().toList();
+        raceLineupRepository.deleteAll(raceLineupRepository.findByRaceIdIn(races.stream().map(Race::getId).toList()));
+        var scoredMatchups = ScoringService.scoredMatchups(races);
         matchdayRepository.delete(matchday);
+        matchdayRepository.flush();
+        scoredMatchups.forEach(scoringService::recomputePlayoffMatchupScores);
         log.info("Deleted matchday: {}", matchday.getLabel());
         return seasonId;
     }

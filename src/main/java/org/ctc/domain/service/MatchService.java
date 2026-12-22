@@ -37,6 +37,7 @@ import org.ctc.domain.model.RacePenaltyRevision;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
+import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
@@ -67,6 +68,7 @@ public class MatchService {
 	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 	private final SeasonRepository seasonRepository;
+	private final RaceLineupRepository raceLineupRepository;
     private final EntityManager entityManager;
 
 	public Match getMatch(UUID matchId) {
@@ -422,7 +424,11 @@ public class MatchService {
         incidentGuard.requireMatchDeletion(match);
         penaltyGuard.requireNoHistory(match.getRaces());
         disqualificationGuard.requireNoHistory(match.getRaces());
+		raceLineupRepository.deleteAll(raceLineupRepository.findByRaceIdIn(match.getRaces().stream().map(Race::getId).toList()));
+		var scoredMatchups = ScoringService.scoredMatchups(match.getRaces());
 		matchRepository.delete(match);
+		matchRepository.flush();
+		scoredMatchups.forEach(scoringService::recomputePlayoffMatchupScores);
 		log.info("Deleted match: {} vs {}", match.getHomeTeam().getShortName(),
 				match.getAwayTeam() != null ? match.getAwayTeam().getShortName() : "bye");
 		return matchdayId;
