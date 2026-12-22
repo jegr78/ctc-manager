@@ -292,7 +292,8 @@ public class DiscordWebhookClient {
 		if (cause instanceof DiscordApiException dae) {
 			return dae;
 		}
-		return new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+		// The outer exception's text contains the webhook URL with its token.
+		return new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, cause);
 	}
 
 	@FunctionalInterface

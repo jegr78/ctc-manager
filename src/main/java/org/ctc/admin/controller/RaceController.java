@@ -161,7 +161,7 @@ public class RaceController {
 		Throwable cause = e.getCause();
 		log.warn("{} failed: category={}, exception={}, cause={}",
 				action, category, e.getClass().getSimpleName(),
-				cause != null ? cause.toString() : "none");
+				cause != null ? cause.getClass().getSimpleName() : "none");
 		ra.addFlashAttribute("errorMessage", message);
 		ra.addFlashAttribute("errorCategory", category);
 	}

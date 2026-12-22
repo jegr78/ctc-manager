@@ -122,6 +122,24 @@ class DiscordWebhookClientIT {
         wm.verify(0, com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor(urlPathEqualTo(path)));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"connection-reset", "refused", "400", "401", "404", "500"})
+    void givenFailedWebhookCall_whenInspectingTheWholeCauseChain_thenNoTextContainsTheToken(String failure) {
+        // given
+        String path = "/api/webhooks/777/Test_secret-token";
+        String url = (failure.equals("refused") ? "http://localhost:1" : wm.baseUrl()) + path;
+        wm.stubFor(post(urlPathEqualTo(path)).willReturn(failure.matches("[0-9]+")
+                ? aResponse().withStatus(Integer.parseInt(failure)).withBody("{}")
+                : aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+        // when
+        var thrown = org.assertj.core.api.Assertions.catchThrowable(() -> client.execute(url, new WebhookPayload("hi", List.of())));
+        // then
+        assertThat(thrown).isInstanceOf(org.ctc.discord.exception.DiscordApiException.class);
+        for (Throwable cause = thrown; cause != null; cause = cause.getCause()) {
+            assertThat(cause.toString()).as("%s in the cause chain", cause.getClass().getSimpleName()).doesNotContain("Test_secret-token");
+        }
+    }
+
     @Test
     void givenWebhookConnectionDroppedAfterTheRequest_whenExecuting_thenReportAnUncertainTransportFailure() {
         // given
