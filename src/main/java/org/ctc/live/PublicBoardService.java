@@ -1,5 +1,6 @@
 package org.ctc.live;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,6 +41,7 @@ public class PublicBoardService {
 
     private record Cached(Instant at, Optional<PublicBoard> board) { }
 
+    @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The collaborators are shared Spring singletons by design.")
     public PublicBoardService(LiveScoreService live, TeamRepository teams, SeasonTeamRepository seasonTeams, Clock clock,
                               PlatformTransactionManager transactions) {
         this.live = live;
