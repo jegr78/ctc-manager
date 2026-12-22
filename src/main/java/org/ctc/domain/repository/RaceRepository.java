@@ -44,6 +44,8 @@ public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelection
 
     boolean existsByMatchdayPhaseSeasonIdAndCarIsNotNull(UUID seasonId);
 
+    boolean existsByMatchdayId(UUID matchdayId);
+
 	boolean existsByTrackId(UUID trackId);
 
 	/**
