@@ -175,10 +175,9 @@ class DriverTransferPagesIT {
 	@Test
 	void givenARowOfATeamOutsideTheRace_whenTheEditorIsSaved_thenItIsNamedAndKeptUntilATeamIsChosen() throws Exception {
 		// given
-		raceLineupRepository.saveAndFlush(new RaceLineup(raceRepository.findById(firstRace).orElseThrow(),
-				testHelper.createDriver("Test_TP_" + id + "_X", "Test Transfer Pages X"), third));
-		var stored = raceLineupRepository.findByRaceId(firstRace).getFirst().getDriver();
-		testHelper.createSeasonDriver(seasonRepository.findById(season.getId()).orElseThrow(), stored, home);
+		var stored = driver("X", home);
+		results(firstRace, moved, rival, teammate, stored);
+		raceLineupRepository.saveAndFlush(new RaceLineup(raceRepository.findById(firstRace).orElseThrow(), stored, third));
 		reload();
 
 		// when
@@ -198,6 +197,63 @@ class DriverTransferPagesIT {
 		// then
 		assertThat(raceLineupRepository.findByRaceIdAndDriverId(firstRace, stored.getId())).get()
 				.satisfies(row -> assertThat(row.getTeam().getId()).as("the chosen team replaces it").isEqualTo(home.getId()));
+	}
+
+	@Test
+	void givenALeftoverRowWithoutResult_whenTheEditorIsSaved_thenItIsCleared() throws Exception {
+		// given
+		var leftover = driver("X", home);
+		raceLineupRepository.saveAndFlush(new RaceLineup(raceRepository.findById(firstRace).orElseThrow(), leftover, third));
+		reload();
+
+		// when
+		var form = editor();
+		save(checked(form));
+
+		// then
+		assertThat(form.select("[data-testid=lineup-foreign-rows]")).as("a row without a result needs no notice").isEmpty();
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(firstRace, leftover.getId()))
+				.as("the row left over from an earlier pairing").isEmpty();
+	}
+
+	@Test
+	void givenAScoredGuest_whenTheEditorIsOpened_thenOnlyHisGuestRowOffersHim() throws Exception {
+		// given
+		var guest = scoredGuest();
+
+		// when
+		var form = editor();
+
+		// then
+		assertThat(form.select("input[name=guest_" + guest.getId() + "]").eachAttr("value")).as("guest row")
+				.containsExactly(home.getId().toString());
+		assertThat(form.select("[name=driver_" + guest.getId() + "]")).as("roster entries of a guest").isEmpty();
+	}
+
+	@Test
+	void givenAScoredGuest_whenHeIsSavedAsRosterDriver_thenHisResultAndTheTotalsStay() throws Exception {
+		// given
+		var guest = scoredGuest();
+		var before = totals(firstRace);
+
+		// when
+		save(Map.of("driver_" + guest.getId(), home.getId().toString()));
+
+		// then
+		assertThat(raceResultRepository.findByRaceIdAndDriverId(firstRace, guest.getId())).as("the guest's result").isPresent();
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(firstRace, guest.getId())).get()
+				.satisfies(row -> assertThat(row.isGuest()).as("guest flag").isFalse());
+		assertThat(totals(firstRace)).as("race totals").isEqualTo(before);
+	}
+
+	@Test
+	void givenAScoredRaceWithoutLineup_whenTheEditorIsOpened_thenEveryEntryNamesTheRegisteredTeam() throws Exception {
+		// when
+		var rows = editor().select("tr:has(input[name=driver_" + moved.getId() + "])");
+
+		// then
+		assertThat(rows.select("[data-testid=lineup-registered-team]").eachText()).as("registered team in both tables")
+				.containsExactly(home.getShortName(), home.getShortName());
 	}
 
 	@Test
@@ -221,6 +277,13 @@ class DriverTransferPagesIT {
 				.extracting(row -> row.getDriver().getPsnId() + " " + row.getTeam().getShortName())
 				.containsExactlyInAnyOrder(moved.getPsnId() + " " + home.getShortName(),
 						teammate.getPsnId() + " " + home.getShortName(), rival.getPsnId() + " " + away.getShortName());
+	}
+
+	private Driver scoredGuest() {
+		var guest = testHelper.createDriver("Test_TP_" + id + "_G", "Test Transfer Pages G");
+		raceLineupRepository.saveAndFlush(new RaceLineup(raceRepository.findById(firstRace).orElseThrow(), guest, home, true));
+		results(firstRace, moved, rival, teammate, guest);
+		return guest;
 	}
 
 	private org.jsoup.nodes.Document editor() throws Exception {

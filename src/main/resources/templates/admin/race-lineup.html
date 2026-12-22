@@ -33,6 +33,7 @@
                     <tr>
                         <th scope="col">PSN ID</th>
                         <th scope="col">Nickname</th>
+                        <th scope="col">Registered for</th>
                         <th scope="col" th:if="${entry.hasSubTeams}">Sub-Team</th>
                         <th scope="col" th:unless="${entry.hasSubTeams}" class="td-center">In Lineup</th>
                     </tr>
@@ -41,6 +42,7 @@
                     <tr th:each="driver : ${entry.drivers}">
                         <td><strong th:text="${driver.psnId}"></strong></td>
                         <td th:text="${driver.nickname}"></td>
+                        <td class="text-dim" data-testid="lineup-registered-team" th:text="${registeredTeams.getOrDefault(driver.id, 'No team')}"></td>
                         <!-- Sub-team: dropdown -->
                         <td th:if="${entry.hasSubTeams}">
                             <select th:name="'driver_' + ${driver.id}" th:attr="aria-label=${'Sub-team for ' + driver.psnId}">

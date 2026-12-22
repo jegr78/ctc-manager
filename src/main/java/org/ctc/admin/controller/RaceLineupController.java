@@ -39,6 +39,7 @@ public class RaceLineupController {
 		model.addAttribute("race", data.race());
 		model.addAttribute("teamEntries", teamEntries);
 		model.addAttribute("foreignRows", data.foreignRows());
+		model.addAttribute("registeredTeams", data.registeredTeams());
 		model.addAttribute("driverAssignments", raceLineupService.getDriverAssignments(raceId));
 		model.addAttribute("guestLineups", raceLineupService.getGuestLineups(raceId));
 		model.addAttribute("allDrivers", driverService.findAll());
