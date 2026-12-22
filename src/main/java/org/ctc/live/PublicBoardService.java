@@ -13,7 +13,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.live.LiveScoreService.Board;
 import org.ctc.live.LiveScoreService.LegView;
@@ -31,16 +33,18 @@ public class PublicBoardService {
 
     private final LiveScoreService live;
     private final TeamRepository teams;
+    private final SeasonTeamRepository seasonTeams;
     private final Clock clock;
     private final TransactionTemplate readOnly;
     private final ConcurrentHashMap<RacecastReference, Cached> cache = new ConcurrentHashMap<>();
 
     private record Cached(Instant at, Optional<PublicBoard> board) { }
 
-    public PublicBoardService(LiveScoreService live, TeamRepository teams, Clock clock,
+    public PublicBoardService(LiveScoreService live, TeamRepository teams, SeasonTeamRepository seasonTeams, Clock clock,
                               PlatformTransactionManager transactions) {
         this.live = live;
         this.teams = teams;
+        this.seasonTeams = seasonTeams;
         this.clock = clock;
         this.readOnly = new TransactionTemplate(transactions);
         this.readOnly.setReadOnly(true);
@@ -63,8 +67,8 @@ public class PublicBoardService {
 
     private PublicBoard toPublic(Board board) {
         var colors = new HashMap<UUID, Optional<String>>();
-        var first = new PublicBoard.Side(board.first().shortName(), color(board.first().id(), colors));
-        var second = new PublicBoard.Side(board.second().shortName(), color(board.second().id(), colors));
+        var first = new PublicBoard.Side(board.first().shortName(), color(board.seasonId(), board.first().id(), colors));
+        var second = new PublicBoard.Side(board.second().shortName(), color(board.seasonId(), board.second().id(), colors));
         var legs = IntStream.range(0, board.legs().size()).mapToObj(index -> {
             var leg = board.legs().get(index);
             var current = leg.raceId().equals(board.currentLeg());
@@ -76,7 +80,7 @@ public class PublicBoardService {
         var currentLeg = board.legs().get(currentIndex);
         var rows = currentLeg.rows().stream()
                 .map(row -> new PublicBoard.Row(row.position(), row.psnId(), row.teamShortName(),
-                        color(row.teamId(), colors), row.qualiPosition(), row.fastestLap(), row.points()))
+                        color(board.seasonId(), row.teamId(), colors), row.qualiPosition(), row.fastestLap(), row.points()))
                 .toList();
         var current = new PublicBoard.Current(label(currentIndex), status(currentLeg, board), score(currentLeg.legPoints()),
                 !currentLeg.saved(), rows);
@@ -97,9 +101,11 @@ public class PublicBoardService {
         return new PublicBoard.Score(points[0], points[1]);
     }
 
-    private String color(UUID teamId, Map<UUID, Optional<String>> colors) {
+    private String color(UUID seasonId, UUID teamId, Map<UUID, Optional<String>> colors) {
         if (teamId == null) return null;
-        return colors.computeIfAbsent(teamId, id -> teams.findById(id).map(Team::getPrimaryColor)
+        return colors.computeIfAbsent(teamId, id -> seasonTeams.findBySeasonIdAndTeamId(seasonId, id)
+                .map(SeasonTeam::getEffectivePrimaryColor)
+                .or(() -> teams.findById(id).map(Team::getPrimaryColor))
                 .map(String::strip).filter(value -> HEX_COLOR.matcher(value).matches())).orElse(null);
     }
 

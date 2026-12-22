@@ -77,8 +77,7 @@ public class LiveEntryController {
     @PostMapping("/take-over")
     public String takeOver(@PathVariable UUID raceId, RedirectAttributes redirect) {
         try {
-            live.takeOver(raceId);
-            redirect.addFlashAttribute("successMessage", "Took over the current order in manual mode.");
+            redirect.addFlashAttribute("successMessage", live.takeOver(raceId));
         } catch (ValidationException failure) {
             redirect.addFlashAttribute("errorMessage", failure.getMessage());
         }

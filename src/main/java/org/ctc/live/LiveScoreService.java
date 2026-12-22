@@ -65,7 +65,7 @@ public class LiveScoreService {
     }
 
     /** {@code total} follows the pairing's team order; {@code currentLeg} is the last leg once all are saved. */
-    public record Board(String title, Side first, Side second, List<LegView> legs, UUID currentLeg, int[] total,
+    public record Board(UUID seasonId, String title, Side first, Side second, List<LegView> legs, UUID currentLeg, int[] total,
                         boolean allSaved) {
     }
 
@@ -95,7 +95,7 @@ public class LiveScoreService {
             total[0] = Math.addExact(total[0], leg.legPoints()[0]);
             total[1] = Math.addExact(total[1], leg.legPoints()[1]);
         });
-        return new Board(pairing.title(), pairing.first(), pairing.second(), legs, current, total, open.isEmpty());
+        return new Board(seasonIdOf(pairing.legs().getFirst()), pairing.title(), pairing.first(), pairing.second(), legs, current, total, open.isEmpty());
     }
 
     private static Instant lastChange(LegView leg) {
@@ -117,7 +117,8 @@ public class LiveScoreService {
         var rows = results.stream()
                 .sorted(Comparator.comparingInt(result -> RaceClassification.position(result, results)))
                 .map(result -> {
-                    var side = scoring.isDriverInTeam(result, leg.getId(), pairing.first().id())
+                    var side = ScoringService.isDriverInTeam(result, leg, pairing.first().id(),
+                                    legLineups.get(result.getDriver().getId()))
                             ? pairing.first() : pairing.second();
                     return new Row(result.getDriver().getId(), result.getDriver().getPsnId(), side.id(), side.shortName(),
                             RaceClassification.position(result, results), null, null, result.getQualiPosition(),
@@ -199,6 +200,13 @@ public class LiveScoreService {
         if (LiveCandidates.belongsTo(team, pairing.first().id())) return pairing.first();
         if (LiveCandidates.belongsTo(team, pairing.second().id())) return pairing.second();
         return new Side(team.getId(), team.getShortName());
+    }
+
+    /** The owning season of a leg, or null for a leg without matchday and matchup. */
+    public static UUID seasonIdOf(Race race) {
+        if (race.getMatchday() != null) return race.getMatchday().getSeason().getId();
+        return race.getPlayoffMatchup() == null ? null
+                : race.getPlayoffMatchup().getRound().getPlayoff().getSeason().getId();
     }
 
     /** The pairing a leg belongs to: its playoff matchup, else its match. */

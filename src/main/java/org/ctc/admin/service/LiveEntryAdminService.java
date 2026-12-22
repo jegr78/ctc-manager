@@ -5,15 +5,16 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.LiveEntryForm;
 import org.ctc.domain.exception.EntityNotFoundException;
-import org.ctc.domain.model.Race;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.live.LiveEntryService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
@@ -45,7 +46,7 @@ public class LiveEntryAdminService {
                            List<PageRow> rows, List<String> warnings, int[] legPoints, int[] total, String chatLine) {
     }
 
-    /** {@code raceEditable} is false where fresh telemetry sets the race position. */
+    /** {@code raceEditable} is false where fresh telemetry sets the race position in telemetry mode. */
     public record PageRow(UUID driverId, String psnId, String teamShortName, Integer position, String sourceLabel,
                           String shift, Integer qualiPosition, boolean fastestLap, int points, boolean raceEditable) {
     }
@@ -58,7 +59,7 @@ public class LiveEntryAdminService {
         int index = IntStream.range(0, board.legs().size())
                 .filter(i -> board.legs().get(i).raceId().equals(raceId)).findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Live leg of race", raceId));
-        return page(board, index, seasonOf(race));
+        return page(board, index);
     }
 
     /** The form for the stored manual values, never the effective ones, so saving does not pin telemetry values. */
@@ -99,26 +100,42 @@ public class LiveEntryAdminService {
         return entries.save(raceId, form.getRevision(), form.getMode(), rows);
     }
 
-    /** Copies the current effective race and qualifying positions and fastest lap into manual mode. */
-    public int takeOver(UUID raceId) {
+    /**
+     * Copies the current effective race and qualifying positions and fastest lap into manual mode and returns the
+     * message for the admin. A position two drivers share stays with one of them, fresh telemetry before stale, and
+     * the message names the other.
+     */
+    public String takeOver(UUID raceId) {
         var leg = live.leg(raceId);
+        var stale = leg.telemetry() == null ? Set.<UUID>of() : leg.telemetry().staleDrivers();
+        var racePositions = new HashSet<Integer>();
+        var qualiPositions = new HashSet<Integer>();
+        var withoutRace = new ArrayList<String>();
+        var withoutQuali = new ArrayList<String>();
         var rows = new ArrayList<LiveEntryRow>();
-        for (var row : leg.rows()) {
-            if (row.position() == null && row.qualiPosition() == null && !row.fastestLap()) continue;
-            rows.add(new LiveEntryRow(row.driverId(), row.position(), row.qualiPosition(), row.fastestLap()));
+        for (var row : leg.rows().stream().sorted(Comparator.comparing(row -> stale.contains(row.driverId()))).toList()) {
+            var position = claim(row.position(), racePositions, row, withoutRace);
+            var quali = claim(row.qualiPosition(), qualiPositions, row, withoutQuali);
+            if (position == null && quali == null && !row.fastestLap()) continue;
+            rows.add(new LiveEntryRow(row.driverId(), position, quali, row.fastestLap()));
         }
-        int revision = entries.save(raceId, leg.revision(), LiveMode.MANUAL, rows);
+        entries.save(raceId, leg.revision(), LiveMode.MANUAL, rows);
         log.info("Took over current live positions of race {} into manual mode", raceId);
-        return revision;
+        return "Took over the current order in manual mode." + missing("race", withoutRace) + missing("qualifying", withoutQuali);
     }
 
-    private static UUID seasonOf(Race race) {
-        if (race.getMatchday() != null) return race.getMatchday().getSeason().getId();
-        return race.getPlayoffMatchup() == null ? null
-                : race.getPlayoffMatchup().getRound().getPlayoff().getSeason().getId();
+    private static Integer claim(Integer position, Set<Integer> taken, Row row, List<String> leftOut) {
+        if (position == null || taken.add(position)) return position;
+        leftOut.add(row.psnId());
+        return null;
     }
 
-    private LivePage page(Board board, int index, UUID seasonId) {
+    private static String missing(String kind, List<String> drivers) {
+        return drivers.isEmpty() ? "" : " Enter the " + kind + " position of " + String.join(", ", drivers)
+                + ", another driver holds it too.";
+    }
+
+    private LivePage page(Board board, int index) {
         var leg = board.legs().get(index);
         var first = board.first().shortName();
         var second = board.second().shortName();
@@ -126,7 +143,7 @@ public class LiveEntryAdminService {
         int legCount = board.legs().size();
         var chatLine = "Provisional: %s %d : %d %s · Leg %d".formatted(first, leg.legPoints()[0], leg.legPoints()[1],
                 second, index + 1) + (legCount > 1 ? " · Total %d : %d".formatted(board.total()[0], board.total()[1]) : "");
-        return new LivePage(leg.raceId(), seasonId, board.title(), index + 1, legCount, first, second, leg.saved(),
+        return new LivePage(leg.raceId(), board.seasonId(), board.title(), index + 1, legCount, first, second, leg.saved(),
                 leg.mode(), leg.revision(), telemetryLabel(leg.telemetry()), rows, leg.warnings(), leg.legPoints(),
                 board.total(), chatLine);
     }
@@ -135,7 +152,7 @@ public class LiveEntryAdminService {
         var shift = row.source() == LiveSource.NO_SENDER && row.entered() != null && row.position() != null
                 && !row.entered().equals(row.position()) ? "P" + row.entered() + " → P" + row.position() : null;
         boolean stale = leg.telemetry() != null && leg.telemetry().staleDrivers().contains(row.driverId());
-        boolean editable = !leg.saved() && (leg.mode() == LiveMode.MANUAL || !leg.telemetryFixed().contains(row.driverId()));
+        boolean editable = !leg.saved() && !leg.telemetryFixed().contains(row.driverId());
         return new PageRow(row.driverId(), row.psnId(), row.teamShortName(), row.position(),
                 sourceLabel(row.source(), stale), shift, row.qualiPosition(), row.fastestLap(), row.points(), editable);
     }

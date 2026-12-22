@@ -307,7 +307,8 @@ public class ScoringService {
 		return isDriverInTeam(result, raceRepository.findById(raceId).orElse(null), teamId, null);
 	}
 
-	private static boolean isDriverInTeam(RaceResult result, Race race, UUID teamId, RaceLineup lineup) {
+	/** Like the lookup by race ID, for callers that hold the driver's lineup row of {@code race}, null when he has none. */
+	public static boolean isDriverInTeam(RaceResult result, Race race, UUID teamId, RaceLineup lineup) {
 		if (lineup != null) {
 			UUID lineupTeamId = lineup.getTeam().getId();
 			return lineupTeamId.equals(teamId)

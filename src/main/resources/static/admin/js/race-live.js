@@ -29,8 +29,10 @@
 
     if (form) {
         form.querySelectorAll('input[data-live-input="race"]').forEach(function (input) {
-            states[input.closest('tr').dataset.driverId] = !input.readOnly;
+            var row = input.closest('tr');
+            states[row.dataset.driverId] = row.dataset.raceEditable === 'true';
         });
+        applyEditable();
         form.addEventListener('change', function (event) {
             if (event.target.name === 'mode') applyEditable();
         });
@@ -97,6 +99,10 @@
     var url = root.dataset.stateUrl;
     if (!url) return;
     var busy = false;
+    function connectionLost(lost) {
+        var note = document.getElementById('live-poll-note');
+        if (note) note.hidden = !lost;
+    }
     function poll() {
         if (busy || document.hidden) return;
         busy = true;
@@ -106,8 +112,11 @@
                 if (!response.ok || type.indexOf('application/json') === -1) return null;
                 return response.json();
             })
-            .then(function (state) { if (state) update(state); })
-            .catch(function () { })
+            .then(function (state) {
+                if (state) update(state);
+                connectionLost(!state);
+            })
+            .catch(function () { connectionLost(true); })
             .then(function () { busy = false; });
     }
     setInterval(poll, POLL_MS);

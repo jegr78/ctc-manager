@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,7 +18,10 @@ import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.service.RaceService;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.live.LiveEntryService.LiveEntryRow;
@@ -24,6 +29,7 @@ import org.ctc.live.LivePositionResolver.LiveSource;
 import org.ctc.live.LiveScoreService.Row;
 import org.ctc.racecast.RacecastQualifyingMemory;
 import org.ctc.racecast.RacecastReference;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -48,6 +54,10 @@ class LiveScoreServiceIT {
     @Autowired RaceResultRepository results;
     @Autowired TestHelper helper;
     @Autowired ScoringService scoring;
+    @Autowired PublicBoardService publicBoards;
+    @Autowired TeamRepository teams;
+    @Autowired SeasonTeamRepository seasonTeams;
+    @Autowired EntityManagerFactory entityManagerFactory;
     @PersistenceContext EntityManager entityManager;
 
     RacecastReference reference;
@@ -262,6 +272,46 @@ class LiveScoreServiceIT {
     }
 
     @Test
+    void givenSavedLeg_whenReadingBoard_thenQueriesDoNotGrowWithItsResults() {
+        // given
+        saveFirstLeg(home1, away1);
+        long withTwoResults = queriesOfOneBoardRead();
+        saveFirstLeg(home1, away1, home2, away2);
+
+        // when
+        long withFourResults = queriesOfOneBoardRead();
+
+        // then
+        assertThat(live.board(reference).orElseThrow().legs().getFirst().rows()).hasSize(4);
+        assertThat(withFourResults).as("two more stored results cost no further queries").isEqualTo(withTwoResults);
+    }
+
+    @Test
+    void givenSeasonColourOverride_whenReadingPublicBoard_thenOverrideReplacesTeamColour() {
+        // given
+        var home = teams.findById(homeId).orElseThrow();
+        var away = teams.findById(awayId).orElseThrow();
+        home.setPrimaryColor("#111111");
+        away.setPrimaryColor("#222222");
+        var season = races.findById(first.getId()).orElseThrow().getMatchday().getSeason();
+        var homeInSeason = seasonTeams.findBySeasonIdAndTeamId(season.getId(), homeId)
+                .orElseGet(() -> new SeasonTeam(season, home));
+        homeInSeason.setPrimaryColor("#abcdef");
+        seasonTeams.save(homeInSeason);
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        var board = publicBoards.board(reference).orElseThrow();
+
+        // then
+        assertThat(board.first().color()).as("the season's colour override").isEqualTo("#abcdef");
+        assertThat(board.second().color()).as("the team colour without an override").isEqualTo("#222222");
+        assertThat(board.current().rows()).filteredOn(row -> row.team().equals(homeShort))
+                .extracting(PublicBoard.Row::color).as("driver rows use the same colour").containsOnly("#abcdef");
+    }
+
+    @Test
     void givenNoStateAndNoTelemetry_whenReadingBoard_thenCurrentLegIsFirstUnsaved() {
         // given
         raceService.saveResults(first.getId(), List.of(
@@ -305,5 +355,28 @@ class LiveScoreServiceIT {
 
     private static int sumFor(List<Row> rows, String team) {
         return rows.stream().filter(row -> team.equals(row.teamShortName())).mapToInt(Row::points).sum();
+    }
+
+    private void saveFirstLeg(Driver... classified) {
+        var data = new ArrayList<RaceService.RaceResultData>();
+        for (var driver : classified) {
+            int position = data.size() + 1;
+            data.add(new RaceService.RaceResultData(driver.getId(), driver.getPsnId(), null, position, position, false));
+        }
+        raceService.saveResults(first.getId(), data);
+        entityManager.flush();
+    }
+
+    private long queriesOfOneBoardRead() {
+        entityManager.clear();
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            live.board(reference).orElseThrow();
+            return statistics.getQueryExecutionCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 }

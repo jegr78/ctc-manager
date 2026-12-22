@@ -64,7 +64,7 @@ public class RacecastLiveService {
         if (qualifyingMode) {
             var order = new HashMap<UUID, Integer>();
             matched.forEach((row, driver) -> order.putIfAbsent(driver.getId(), row.pos()));
-            qualifying.remember(pairing.reference().value(), leg.getId(), order);
+            if (!order.isEmpty()) qualifying.remember(pairing.reference().value(), leg.getId(), order);
         } else if (leg.getResults().isEmpty()) {
             rememberTelemetry(leg.getId(), matched, state.fastest());
         }

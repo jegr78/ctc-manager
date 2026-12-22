@@ -13,6 +13,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.racecast.RacecastReference;
 import org.junit.jupiter.api.Test;
@@ -22,8 +23,8 @@ class PublicBoardServiceTest {
 
     private final LiveScoreService live = mock(LiveScoreService.class);
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-20T20:00:00Z"));
-    private final PublicBoardService boards = new PublicBoardService(live, mock(TeamRepository.class), clock,
-            mock(PlatformTransactionManager.class));
+    private final PublicBoardService boards = new PublicBoardService(live, mock(TeamRepository.class),
+            mock(SeasonTeamRepository.class), clock, mock(PlatformTransactionManager.class));
     private final RacecastReference reference = RacecastReference.match(UUID.randomUUID());
 
     @Test

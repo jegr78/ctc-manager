@@ -31,6 +31,8 @@ import org.ctc.live.LiveMode;
 import org.ctc.live.LiveScoreService;
 import org.ctc.live.LiveTelemetryFixtures;
 import org.ctc.live.LiveTelemetryMemory;
+import org.ctc.racecast.RacecastQualifyingMemory;
+import org.ctc.racecast.RacecastReference;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -56,6 +58,7 @@ class LiveEntryControllerIT {
     @Autowired LiveEntryService entries;
     @Autowired LiveTelemetryMemory telemetry;
     @Autowired LiveScoreService scores;
+    @Autowired RacecastQualifyingMemory qualifying;
     @Autowired org.ctc.domain.repository.MatchRepository matches;
     @PersistenceContext EntityManager entityManager;
 
@@ -268,6 +271,43 @@ class LiveEntryControllerIT {
                 .as("telemetry's fastest driver becomes the stored fastest lap").isTrue();
         assertThat(stored.rows().values()).filteredOn(LiveEntryRow::fastestLap).as("one stored fastest lap").hasSize(1);
         assertThat(scores.leg(first.getId()).legPoints()).as("take-over keeps the leg points").containsExactly(before);
+    }
+
+    @Test
+    void givenStaleAndFreshDriverShareAPosition_whenTakingOver_thenFreshKeepsItAndOtherIsNamed() throws Exception {
+        // given
+        LiveTelemetryFixtures.rememberAt(telemetry, first.getId(), Map.of(home1.getId(), 3), Instant.now().minusSeconds(60));
+        telemetry.remember(first.getId(), Map.of(away1.getId(), 1, home2.getId(), 2, away2.getId(), 3), Set.of(), false, null);
+
+        // when / then
+        mvc.perform(post(path() + "/take-over"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("successMessage", "Took over the current order in manual mode. "
+                        + "Enter the race position of " + home1.getPsnId() + ", another driver holds it too."));
+        var stored = entries.stored(first.getId()).orElseThrow();
+        assertThat(stored.mode()).isEqualTo(LiveMode.MANUAL);
+        assertThat(stored.rows().get(away2.getId()).racePosition()).as("the fresh driver keeps P3").isEqualTo(3);
+        assertThat(stored.rows().get(away1.getId()).racePosition()).isEqualTo(1);
+        assertThat(stored.rows().get(home2.getId()).racePosition()).isEqualTo(2);
+        assertThat(stored.rows().get(home1.getId())).as("the stale driver has nothing to store").isNull();
+    }
+
+    @Test
+    void givenQualifyingPositionReportedTwice_whenTakingOver_thenOnlyOneDriverKeepsIt() throws Exception {
+        // given
+        telemetry.remember(first.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), false, null);
+        qualifying.remember(RacecastReference.match(matchId).value(), first.getId(),
+                Map.of(home1.getId(), 1, away1.getId(), 1));
+
+        // when / then
+        mvc.perform(post(path() + "/take-over"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("successMessage", "Took over the current order in manual mode. "
+                        + "Enter the qualifying position of " + away1.getPsnId() + ", another driver holds it too."));
+        var rows = entries.stored(first.getId()).orElseThrow().rows();
+        assertThat(rows.get(home1.getId()).qualiPosition()).isEqualTo(1);
+        assertThat(rows.get(away1.getId()).qualiPosition()).as("the second driver's position stays empty").isNull();
+        assertThat(rows.get(away1.getId()).racePosition()).as("his race position is still copied").isEqualTo(2);
     }
 
     @Test
