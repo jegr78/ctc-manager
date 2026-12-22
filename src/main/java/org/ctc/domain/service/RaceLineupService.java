@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.SeasonDriver;
@@ -41,6 +42,7 @@ public class RaceLineupService {
 				.filter(Objects::nonNull)
 				.toList();
 
+		var fielded = raceLineupRepository.findByRaceId(raceId).stream().filter(row -> !row.isGuest()).toList();
 		var teamEntries = new ArrayList<LineupTeamEntry>();
 
 		for (var team : raceTeams) {
@@ -57,10 +59,10 @@ public class RaceLineupService {
 				var drivers = subTeams.stream()
 						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream())
 						.toList();
-				teamEntries.add(new LineupTeamEntry(parent, drivers, subTeams, true));
+				teamEntries.add(new LineupTeamEntry(parent, offered(parent, drivers, fielded, raceTeams), subTeams, true));
 			} else {
 				var drivers = seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), team.getId());
-				teamEntries.add(new LineupTeamEntry(team, drivers, List.of(), false));
+				teamEntries.add(new LineupTeamEntry(team, offered(team, drivers, fielded, raceTeams), List.of(), false));
 			}
 		}
 
@@ -68,6 +70,21 @@ public class RaceLineupService {
 		LineupTeamEntry awayEntry = teamEntries.size() > 1 ? teamEntries.get(1) : null;
 
 		return new LineupData(race, homeEntry, awayEntry);
+	}
+
+	/** The team's registered drivers and the ones it fielded in this race, without those the opponent fielded. */
+	private static List<Driver> offered(Team team, List<SeasonDriver> registered, List<RaceLineup> fielded, List<Team> raceTeams) {
+		var drivers = new LinkedHashMap<UUID, Driver>();
+		registered.forEach(row -> drivers.put(row.getDriver().getId(), row.getDriver()));
+		for (var row : fielded) {
+			var organisation = row.getTeam().getParentOrSelf();
+			if (organisation.getId().equals(team.getParentOrSelf().getId())) {
+				drivers.putIfAbsent(row.getDriver().getId(), row.getDriver());
+			} else if (raceTeams.stream().anyMatch(raceTeam -> raceTeam.getParentOrSelf().getId().equals(organisation.getId()))) {
+				drivers.remove(row.getDriver().getId());
+			}
+		}
+		return List.copyOf(drivers.values());
 	}
 
 	public Map<UUID, UUID> getDriverAssignments(UUID raceId) {
@@ -190,7 +207,7 @@ public class RaceLineupService {
 		return validIds;
 	}
 
-	public record LineupTeamEntry(Team team, List<SeasonDriver> drivers, List<Team> subTeams, boolean hasSubTeams) {
+	public record LineupTeamEntry(Team team, List<Driver> drivers, List<Team> subTeams, boolean hasSubTeams) {
 	}
 
 	public record LineupData(Race race, LineupTeamEntry homeEntry, LineupTeamEntry awayEntry) {

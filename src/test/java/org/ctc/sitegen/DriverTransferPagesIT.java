@@ -1,0 +1,198 @@
+package org.ctc.sitegen;
+
+import jakarta.persistence.EntityManager;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.ctc.CtcManagerApplication;
+import org.ctc.TestHelper;
+import org.ctc.domain.model.*;
+import org.ctc.domain.repository.*;
+import org.ctc.domain.service.DriverService;
+import org.ctc.domain.service.RaceService;
+import org.ctc.domain.service.ScoringService;
+import org.ctc.domain.service.SeasonPhaseService;
+import org.ctc.domain.service.StandingsService;
+import org.ctc.domain.service.TeamManagementService;
+import org.ctc.sitegen.model.GenerationContext;
+import org.ctc.sitegen.model.SiteSlugs;
+import org.jsoup.Jsoup;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.thymeleaf.context.Context;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** A season scored without lineups, where one driver then moves to the opponent. */
+@SpringBootTest(classes = CtcManagerApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("dev")
+@Tag("integration")
+@Transactional
+class DriverTransferPagesIT {
+
+	@Autowired private MockMvc mockMvc;
+	@Autowired private TestHelper testHelper;
+	@Autowired private DriverService driverService;
+	@Autowired private RaceService raceService;
+	@Autowired private ScoringService scoringService;
+	@Autowired private TeamManagementService teamManagementService;
+	@Autowired private StandingsService standingsService;
+	@Autowired private SeasonPhaseService seasonPhaseService;
+	@Autowired private SeasonRepository seasonRepository;
+	@Autowired private SeasonTeamRepository seasonTeamRepository;
+	@Autowired private SeasonDriverRepository seasonDriverRepository;
+	@Autowired private TeamRepository teamRepository;
+	@Autowired private PhaseTeamRepository phaseTeamRepository;
+	@Autowired private RaceRepository raceRepository;
+	@Autowired private RaceLineupRepository raceLineupRepository;
+	@Autowired private RaceResultRepository raceResultRepository;
+	@Autowired private EntityManager entityManager;
+	@TempDir Path out;
+
+	private final String id = UUID.randomUUID().toString().substring(0, 8);
+	private Season season;
+	private Team home;
+	private Team away;
+	private Driver moved;
+	private Driver teammate;
+	private Driver laterTeammate;
+	private Driver rival;
+	private UUID firstRace;
+	private UUID secondRace;
+
+	@BeforeEach
+	void scoreTwoRacesWithoutLineups() {
+		season = testHelper.createSeason("Test_TransferPages_" + id);
+		home = testHelper.createTeam("Test Transfer Pages Home " + id, "Test_TPH_" + id);
+		away = testHelper.createTeam("Test Transfer Pages Away " + id, "Test_TPA_" + id);
+		season.addTeam(home);
+		season.addTeam(away);
+		season = seasonRepository.save(season);
+		var regular = seasonPhaseService.findRegularPhase(season.getId());
+		phaseTeamRepository.save(new PhaseTeam(regular, home));
+		phaseTeamRepository.save(new PhaseTeam(regular, away));
+		moved = driver("M", home);
+		teammate = driver("T", home);
+		laterTeammate = driver("L", home);
+		rival = driver("R", away);
+		firstRace = race(1);
+		secondRace = race(2);
+		entityManager.flush();
+		entityManager.clear();
+		results(firstRace, moved, rival, teammate);
+		results(secondRace, laterTeammate, rival);
+	}
+
+	@Test
+	void givenATransferredDriver_whenTheLineupEditorIsSavedUnchanged_thenTheRaceKeepsItsTotals() throws Exception {
+		// given
+		var before = totals(firstRace);
+		driverService.assignToSeason(moved.getId(), season.getId(), away.getId());
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		var form = Jsoup.parse(mockMvc.perform(get("/admin/races/" + firstRace + "/lineup")).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString());
+		var offered = form.select("input[name=driver_" + moved.getId() + "]");
+		var submission = post("/admin/races/" + firstRace + "/lineup");
+		form.select("input[name^=driver_][checked]").forEach(box -> submission.param(box.attr("name"), box.attr("value")));
+		mockMvc.perform(submission).andExpect(status().is3xxRedirection());
+
+		// then
+		assertThat(offered.eachAttr("value")).as("the moved driver is offered once, under the team he scored for")
+				.containsExactly(home.getId().toString());
+		entityManager.flush();
+		entityManager.clear();
+		assertThat(totals(firstRace)).as("race totals after the save").isEqualTo(before);
+	}
+
+	@Test
+	void givenATransferredDriver_whenHisOldTeamIsShown_thenItsOtherDriversStayOnBothPages() throws Exception {
+		// given
+		var before = List.of(totals(firstRace), totals(secondRace));
+
+		// when
+		driverService.assignToSeason(moved.getId(), season.getId(), away.getId());
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		var expected = List.of(laterTeammate.getPsnId(), moved.getPsnId(), teammate.getPsnId());
+		var admin = teamManagementService.getTeamDetailData(home.getId()).seasonDriverGroups().getFirst().driversByTeam();
+		assertThat(admin.values().stream().flatMap(List::stream).map(Driver::getPsnId)).as("drivers on the admin team page")
+				.containsExactlyInAnyOrderElementsOf(expected);
+		assertThat(publicDrivers()).as("drivers on the public team profile").containsExactlyInAnyOrderElementsOf(expected);
+		assertThat(List.of(totals(firstRace), totals(secondRace))).as("race totals").isEqualTo(before);
+		assertThat(raceLineupRepository.findByRaceId(firstRace)).as("complete lineup of the scored race")
+				.extracting(row -> row.getDriver().getPsnId() + " " + row.getTeam().getShortName())
+				.containsExactlyInAnyOrder(moved.getPsnId() + " " + home.getShortName(),
+						teammate.getPsnId() + " " + home.getShortName(), rival.getPsnId() + " " + away.getShortName());
+	}
+
+	private List<String> publicDrivers() throws Exception {
+		var writer = mock(TemplateWriter.class);
+		var generator = new TeamProfilePageGenerator(writer, new SiteSlugger(), teamRepository, raceLineupRepository,
+				seasonDriverRepository, raceResultRepository, standingsService, seasonPhaseService, phaseTeamRepository,
+				mock(SharedProfilePageGenerator.class), seasonTeamRepository);
+		generator.setUploadDir(out.toString());
+		var slugs = new SiteSlugs(Map.of(home.getId(), "team-home", away.getId(), "team-away"),
+				Map.of(moved.getId(), "driver-m", teammate.getId(), "driver-t", laterTeammate.getId(), "driver-l", rival.getId(), "driver-r"), List.of());
+		generator.generate(new GenerationContext(out, seasonRepository.findById(season.getId()).orElseThrow(), "", "", false, null, slugs),
+				new SiteGeneratorService.GenerationResult());
+		var pages = ArgumentCaptor.forClass(Context.class);
+		verify(writer, atLeastOnce()).write(eq("site/team-profile"), pages.capture(), any(), eq(out), eq(""), eq(""));
+		var page = pages.getAllValues().stream().filter(context -> ((Team) context.getVariable("team")).getId().equals(home.getId()))
+				.findFirst().orElseThrow();
+		return ((List<?>) page.getVariable("drivers")).stream().map(SiteGeneratorService.DriverEntry.class::cast)
+				.map(SiteGeneratorService.DriverEntry::psnId).sorted(Comparator.naturalOrder()).toList();
+	}
+
+	private Driver driver(String name, Team team) {
+		var driver = testHelper.createDriver("Test_TP_" + id + "_" + name, "Test Transfer Pages " + name);
+		testHelper.createSeasonDriver(season, driver, team);
+		return driver;
+	}
+
+	private UUID race(int round) {
+		var matchday = testHelper.createMatchdayInRegularPhase(season, "Test_TransferPages MD" + round + " " + id, round);
+		return testHelper.createRace(matchday, testHelper.createMatch(matchday, home, away)).getId();
+	}
+
+	private void results(UUID raceId, Driver... finishers) {
+		var rows = new java.util.ArrayList<RaceService.RaceResultData>();
+		for (var driver : finishers) {
+			int position = rows.size() + 1;
+			rows.add(new RaceService.RaceResultData(driver.getId(), driver.getPsnId(), null, position, position, position == 1));
+		}
+		raceService.saveResults(raceId, rows);
+		entityManager.flush();
+		entityManager.clear();
+	}
+
+	private List<Integer> totals(UUID raceId) {
+		var race = raceRepository.findById(raceId).orElseThrow();
+		var scored = scoringService.calculateRaceTotals(race, home.getId());
+		return List.of(scored.home().official(), scored.away().official(), race.getMatch().getHomeScore(), race.getMatch().getAwayScore());
+	}
+}

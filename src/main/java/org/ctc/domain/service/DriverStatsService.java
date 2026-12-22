@@ -12,6 +12,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PsnAlias;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
@@ -39,6 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class DriverStatsService {
     private static final int SHOWN_TEAMS = 3;
+    private static final Comparator<Race> RACE_ORDER = Comparator.comparingInt((Race race) -> race.getMatchday().getPhase().getSortIndex())
+            .thenComparingInt(race -> race.getMatchday().getSortIndex())
+            .thenComparing(Race::getDateTime, Comparator.nullsFirst(Comparator.naturalOrder()));
     private final StatsSeasonService seasons;
     private final DriverRepository drivers;
     private final RaceLineupRepository lineups;
@@ -145,7 +149,7 @@ public class DriverStatsService {
             if (position <= 3) podiums++;
             if (best == 0 || position < best) best = position;
         }
-        var teams = teams(driver, period, raced, seasonLineups);
+        var teams = teams(driver, period, raced, seasonLineups, counted);
         int more = Math.max(0, teams.size() - SHOWN_TEAMS);
         return new DriverStats(driver.getId(), driver.getPsnId(), driver.getNickname(), period, rank, ranked, points, counted.size(),
                 wins, podiums, poles, fastest, best, classified == 0 ? null : (double) positionSum / classified, guests, dsq,
@@ -165,27 +169,31 @@ public class DriverStatsService {
     }
 
     /** One team per season in chronological order, consecutive repeats merged; alltime names the parent team. */
-    private List<String> teams(Driver driver, StatsPeriod period, Set<UUID> raced, java.util.Map<UUID, List<RaceLineup>> seasonLineups) {
+    private List<String> teams(Driver driver, StatsPeriod period, Set<UUID> raced, java.util.Map<UUID, List<RaceLineup>> seasonLineups,
+                               List<RaceResult> counted) {
         var names = new ArrayList<String>();
         for (var season : period.seasons()) {
             if (!raced.contains(season.id())) continue;
-            var team = seasonTeam(driver, season.id(), seasonLineups.getOrDefault(season.id(), List.of()));
+            var team = seasonTeam(driver, season.id(), seasonLineups.getOrDefault(season.id(), List.of()), counted);
             if (team != null && period.alltime()) team = team.getParentOrSelf();
             if (team != null && (names.isEmpty() || !names.getLast().equals(team.getName()))) names.add(team.getName());
         }
         return names;
     }
 
-    /** The team of the driver's latest non-guest lineup in the season, else the season roster, else the latest guest lineup. */
-    private Team seasonTeam(Driver driver, UUID seasonId, List<RaceLineup> lineupRows) {
-        var rows = lineupRows.stream()
-                .sorted(Comparator.comparingInt((RaceLineup row) -> row.getRace().getMatchday().getPhase().getSortIndex())
-                        .thenComparingInt(row -> row.getRace().getMatchday().getSortIndex())
-                        .thenComparing(row -> row.getRace().getDateTime(), Comparator.nullsFirst(Comparator.naturalOrder())))
-                .toList();
+    /**
+     * The team of the driver's latest non-guest lineup in the season, or the season roster when he raced later without
+     * a lineup or never had one, else the latest guest lineup.
+     */
+    private Team seasonTeam(Driver driver, UUID seasonId, List<RaceLineup> lineupRows, List<RaceResult> counted) {
+        var rows = lineupRows.stream().sorted(Comparator.comparing(RaceLineup::getRace, RACE_ORDER)).toList();
         var regular = rows.stream().filter(row -> !row.isGuest()).reduce((first, second) -> second);
-        if (regular.isPresent()) return regular.get().getTeam();
+        var fielded = rows.stream().map(row -> row.getRace().getId()).collect(java.util.stream.Collectors.toSet());
         var roster = seasonDrivers.findBySeasonIdAndDriverId(seasonId, driver.getId());
+        boolean racedLater = regular.isPresent() && roster.isPresent() && counted.stream().map(RaceResult::getRace)
+                .filter(race -> race.getMatchday().getSeason().getId().equals(seasonId) && !fielded.contains(race.getId()))
+                .anyMatch(race -> RACE_ORDER.compare(race, regular.get().getRace()) > 0);
+        if (regular.isPresent() && !racedLater) return regular.get().getTeam();
         if (roster.isPresent()) return roster.get().getTeam();
         return rows.isEmpty() ? null : rows.getLast().getTeam();
     }

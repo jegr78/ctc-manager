@@ -22,8 +22,6 @@ public interface RaceResultRepository extends JpaRepository<RaceResult, UUID> {
 	@EntityGraph(attributePaths = {"driver", "race", "race.results"})
 	List<RaceResult> findByDriverId(UUID driverId);
 
-	List<RaceResult> findByDriverIdAndRaceMatchdayPhaseSeasonId(UUID driverId, UUID seasonId);
-
 	Optional<RaceResult> findByRaceIdAndDriverId(UUID raceId, UUID driverId);
 
 	@EntityGraph(attributePaths = {"driver", "race", "race.results"})

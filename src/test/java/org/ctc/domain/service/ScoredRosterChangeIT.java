@@ -21,6 +21,7 @@ import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -40,6 +41,7 @@ class ScoredRosterChangeIT {
 	@Autowired private SeasonManagementService seasonManagementService;
 	@Autowired private StandingsService standingsService;
 	@Autowired private DriverService driverService;
+	@Autowired private DriverStatsService driverStatsService;
 	@Autowired private RaceService raceService;
 	@Autowired private ScoringService scoringService;
 	@Autowired private TestHelper testHelper;
@@ -183,6 +185,29 @@ class ScoredRosterChangeIT {
 
 		// then
 		assertThat(raceLineupRepository.findByRaceId(race.getId())).as("lineup rows").isEmpty();
+	}
+
+	@Test
+	void givenATransferredDriver_whenHeScoresForTheNewTeamWithoutLineup_thenHisSeasonTeamIsTheNewOne() {
+		// given
+		var driver = scoreWithoutLineup();
+		driverService.assignToSeason(driver.getId(), season.getId(), away.getId());
+		var stored = seasonRepository.findById(season.getId()).orElseThrow();
+		var period = StatsPeriod.of(stored, List.of(stored), false);
+		assertThat(driverStatsService.stats(driver.getPsnId(), period).teams()).as("team before the next race")
+				.containsExactly(home.getName());
+		var later = testHelper.createMatchdayInRegularPhase(stored, "Test_ScoredRoster MD2 " + id, 2);
+		var next = testHelper.createRace(later, testHelper.createMatch(later, home, away));
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		raceService.saveResults(next.getId(), List.of(
+				new RaceService.RaceResultData(driver.getId(), driver.getPsnId(), null, 1, 1, true)));
+
+		// then
+		assertThat(driverStatsService.stats(driver.getPsnId(), period).teams()).as("team after the next race")
+				.containsExactly(away.getName());
 	}
 
 	private void quickScore() {
