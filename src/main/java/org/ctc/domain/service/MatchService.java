@@ -35,6 +35,7 @@ import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.RacePenaltyRevision;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -108,6 +109,7 @@ public class MatchService {
 
 		Map<String, Object> model = new HashMap<>();
 		model.put("match", match);
+		model.put("legs", TieBreakRule.ordered(match.getRaces()));
         model.put("raceCarPresentations", RaceCarPresentation.forRaces(match.getRaces()));
 		model.put("archiveCategories", data.archiveCategories());
 		model.put("defaultSelectionId", data.defaultSelectionId());
@@ -300,17 +302,25 @@ public class MatchService {
 
 	/**
 	 * Creates a match with automatic first leg (Race) creation.
-	 * Throws IllegalStateException for a team paired with itself and if the matchday already has a match of the
-	 * two teams, in either orientation.
+	 * Throws IllegalStateException for a team paired with itself or given a second bye or a second match without an opponent, and if the matchday already has a match of the
+	 * two teams, in either orientation, also one that a parallel call just created.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Match createMatch(UUID matchdayId, UUID homeTeamId, UUID awayTeamId, boolean bye) {
 		var matchday = matchdayRepository.findById(matchdayId)
 				.orElseThrow(() -> new EntityNotFoundException("Matchday", matchdayId));
+		seasonRepository.findByIdForUpdate(matchday.getSeason().getId())
+				.orElseThrow(() -> new EntityNotFoundException("Season", matchday.getSeason().getId()));
 		var homeTeam = teamRepository.findById(homeTeamId)
 				.orElseThrow(() -> new EntityNotFoundException("Team", homeTeamId));
 		var awayTeam = bye ? null : (awayTeamId != null ? teamRepository.findById(awayTeamId).orElse(null) : null);
 
+		if (bye && matchRepository.existsByMatchdayIdAndHomeTeamIdAndByeTrue(matchdayId, homeTeamId)) {
+			throw new IllegalStateException(homeTeam.getShortName() + " already has a bye on this matchday");
+		}
+		if (!bye && awayTeam == null && matchRepository.existsByMatchdayIdAndHomeTeamIdAndAwayTeamIsNullAndByeFalse(matchdayId, homeTeamId)) {
+			throw new IllegalStateException(homeTeam.getShortName() + " already has a match without an opponent on this matchday");
+		}
 		if (!bye && awayTeam != null) {
 			if (homeTeamId.equals(awayTeamId)) {
 				throw new IllegalStateException("A team cannot play against itself");
@@ -366,7 +376,7 @@ public class MatchService {
 	}
 
 	/**
-	 * Adds an additional leg (Race) to an existing match.
+	 * Adds an additional leg (Race) to an existing match, reversed when the match has more regular than reversed legs.
 	 * Returns the match. Throws IllegalStateException (with matchday ID prefix) if max legs reached.
 	 */
 	@Transactional
@@ -384,8 +394,8 @@ public class MatchService {
 		var race = new Race();
 		race.setMatchday(matchday);
 		race.setMatch(match);
-		int legNumber = match.getRaces().size() + 1;
-		if (legNumber % 2 == 0 && !match.isBye()) { // even legs (2nd, 4th, ...) get swapped home/away
+		long reversed = match.getRaces().stream().filter(Race::hasTeamOverrides).count();
+		if (match.getRaces().size() - reversed > reversed && !match.isBye()) {
 			race.setHomeTeamOverride(match.getAwayTeam());
 			race.setAwayTeamOverride(match.getHomeTeam());
 		}

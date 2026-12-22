@@ -394,6 +394,28 @@ class CsvImportTransactionIT {
 		testHelper.deleteSeasonCascade(other);
 	}
 
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+	void givenABlankPsnIdOrOneDriverNamedTwice_whenImportExecuted_thenTheRowIsNamedAndNothingImported(boolean blank) throws Exception {
+		// given
+		String second = blank ? " " : "Qx" + id + "Fuzzi";
+		String csv = "Team,PSN ID,Position,Quali,FL\n%s,%s,1,1,true\n%s,%s,2,2,false\n"
+				.formatted(home(), existingDriver.getPsnId(), away(), second);
+
+		// when / then
+		mockMvc.perform(multipart("/admin/import/execute").file(csvFile(csv))
+						.param("seasonId", fixture.season().getId().toString())
+						.param("matchdayId", fixture.matchday().getId().toString())
+						.param("confirm_Qx" + id + "Fuzzi", existingDriver.getId().toString())
+						.param("overwrite", "true"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", "Import rejected, nothing was imported: " + (blank
+						? "Row 3: PSN ID is empty"
+						: second + " and " + existingDriver.getPsnId() + " are the same driver: " + existingDriver.getPsnId())));
+		Integer stored = tx.execute(status -> raceRepository.findById(fixture.race().getId()).orElseThrow().getResults().size());
+		assertThat(stored).as("results before the import").isEqualTo(1);
+	}
+
 	private String home() {
 		return fixture.homeTeam().getShortName();
 	}

@@ -92,6 +92,25 @@ class TrailerPlanServiceTest {
     }
 
     @Test
+    void givenUndatedLegsInDatabaseOrder_whenPlan_thenTheBlockersNumberThemInTheSharedLegOrder() {
+        // given
+        var match = match("HOM", "AWY");
+        var databaseFirst = race(match, spa, gtr, "S01");
+        var databaseSecond = race(match, spa, gtr, "S01");
+        databaseFirst.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        databaseSecond.setId(UUID.fromString("ff000000-0000-0000-0000-000000000001"));
+
+        // when
+        var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
+
+        // then
+        assertThat(plan.blockers()).as("leg numbers").filteredOn(item -> item.message().endsWith("is not published"))
+                .extracting(item -> item.message() + " " + item.fixUrl()).containsExactly(
+                        "Setup of HOM vs AWY leg 1 is not published /admin/races/" + databaseSecond.getId(),
+                        "Setup of HOM vs AWY leg 2 is not published /admin/races/" + databaseFirst.getId());
+    }
+
+    @Test
     void givenTwoLegsWithDifferentTrack_whenPlan_thenTwoScenes() {
         // given
         var match = match("HOM", "AWY");
@@ -422,7 +441,7 @@ class TrailerPlanServiceTest {
 
     private Race race(Match match, Track track, Car car, String weather) {
         var race = new Race();
-        race.setId(UUID.randomUUID());
+        race.setId(new UUID(match.getRaces().size(), 1));
         race.setMatchday(matchday);
         race.setMatch(match);
         race.setTrack(track);

@@ -119,6 +119,25 @@ class DiscordPostServiceMatchResultsIT {
 		return matchRepository.save(match);
 	}
 
+	@Test
+	void givenTheLastRaceStartsFirst_whenPostMatchResults_thenTheAttachmentsFollowTheLegOrder() throws Exception {
+		// given
+		String webhookPath = "/webhooks/991/test-order";
+		Match match = seedMatchWith2RacesAndResults("Test-OR", wm.baseUrl() + webhookPath, true);
+		var undated = match.getRaces().getFirst();
+		var dated = match.getRaces().getLast();
+		dated.setDateTime(java.time.Instant.parse("2035-01-10T20:00:00Z"));
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-order\",\"channel_id\":\"chan-order\"}")));
+
+		// when
+		service.postMatchResults(match);
+
+		// then
+		var order = org.mockito.Mockito.inOrder(resultsGraphicService);
+		order.verify(resultsGraphicService).generateResults(dated);
+		order.verify(resultsGraphicService).generateResults(undated);
+	}
+
     @Test void givenWalkoverWithRetainedDriverResults_whenExplicitlyPosting_thenOnlyPublishTeamOverview() throws Exception {
         String path = "/webhooks/990/test-walkover";
         var match = seedMatchWith2RacesAndResults("Test-WO", wm.baseUrl() + path, true);

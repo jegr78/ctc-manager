@@ -243,6 +243,39 @@ class RaceControllerTest {
 	}
 
 
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.CsvSource({"5, false, Results require unique finishing positions",
+			"'', false, Enter a number for every position", "6, true, Set both teams before entering a score"})
+	void givenRejectedResults_whenTheEditorOpensAgain_thenItShowsTheSubmittedRows(String secondPosition, boolean opponentUnknown, String message) throws Exception {
+		// given
+		if (opponentUnknown) race.getMatch().setAwayTeam(null);
+		var driver1 = driverRepository.save(new Driver("Test_rejected_home", "Test Rejected Home"));
+		var driver2 = driverRepository.save(new Driver("Test_rejected_away", "Test Rejected Away"));
+		var page = "/admin/races/" + race.getId() + "/results";
+
+		// when
+		var rejected = mockMvc.perform(post(page)
+						.param("results[0].driverId", driver1.getId().toString())
+						.param("results[0].driverPsnId", driver1.getPsnId())
+						.param("results[0].position", "5")
+						.param("results[0].qualiPosition", "7")
+						.param("results[1].driverId", driver2.getId().toString())
+						.param("results[1].driverPsnId", driver2.getPsnId())
+						.param("results[1].position", secondPosition)
+						.param("results[1].qualiPosition", "8")
+						.param("results[1].fastestLap", "true"))
+				.andExpect(redirectedUrl(page)).andReturn();
+
+		// then
+		var editor = org.jsoup.Jsoup.parse(mockMvc.perform(get(page).flashAttrs(rejected.getFlashMap()))
+				.andReturn().getResponse().getContentAsString());
+		org.junit.jupiter.api.Assertions.assertTrue(editor.text().contains(message), "the page names the problem");
+		assertEquals(java.util.List.of(driver1.getId().toString(), driver2.getId().toString()), editor.select("[name$=.driverId]").eachAttr("value"), "drivers");
+		assertEquals("5", editor.select("[name='results[0].position']").val(), "finishing position");
+		assertEquals(java.util.List.of("7", "8"), editor.select(".quali-input").eachAttr("value"), "qualifying positions");
+		assertEquals("results[1].fastestLap", editor.select(".fl-input[checked]").attr("name"), "fastest lap");
+	}
+
 	@Test
 	void givenTwoDrivers_whenSaveResults_thenRedirectsAndPersistsAndAllowsRepopulate() throws Exception {
 		// given

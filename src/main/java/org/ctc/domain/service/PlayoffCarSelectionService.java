@@ -23,6 +23,7 @@ public class PlayoffCarSelectionService {
     private final SeasonRepository seasons;
     private final RaceRepository races;
     private final RaceCarSelectionService selections;
+    private final RaceTrackSelectionService trackSelections;
     private final EntityManager entityManager;
     private final PickLifecycleGuard pickGuard;
     private final IncidentLifecycleGuard incidentGuard;
@@ -49,6 +50,7 @@ public class PlayoffCarSelectionService {
             seasons.findByIdForUpdate(seasonId).orElseThrow();
             var rows = races.findBySeasonForSelectionUpdate(seasonId);
             var assignments = new ArrayList<RaceCarSelectionService.Assignment>();
+            var tracks = new ArrayList<RaceTrackSelectionService.Assignment>();
             for (var change : changes) {
                 incidentGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
                 penaltyGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
@@ -67,10 +69,14 @@ public class PlayoffCarSelectionService {
                             race.isBye() || change.matchup().isBye(),
                             race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
                             race.getCar() == null ? null : race.getCar().getId()));
+                    tracks.add(race.isBye() || change.matchup().isBye() ? RaceTrackSelectionService.Assignment.cleared(race.getId())
+                            : new RaceTrackSelectionService.Assignment(race.getId(), home, race.getTrack()));
                 }
             }
             var result = selections.validateAssignments(seasonId, assignments);
             if (!result.valid()) throw new BusinessRuleException(result.message());
+            var trackRejection = trackSelections.rejection(playoff.getSeason(), tracks);
+            if (trackRejection != null) throw new BusinessRuleException(trackRejection);
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }

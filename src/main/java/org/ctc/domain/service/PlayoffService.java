@@ -539,7 +539,7 @@ public class PlayoffService {
 	public MatchupDetailData getMatchupDetail(UUID matchupId) {
 		var matchup = playoffMatchupRepository.findById(matchupId)
 				.orElseThrow(() -> new EntityNotFoundException("PlayoffMatchup", matchupId));
-		var legs = raceRepository.findByPlayoffMatchupId(matchupId);
+		var legs = TieBreakRule.ordered(raceRepository.findByPlayoffMatchupId(matchupId));
 		var playoff = matchup.getRound().getPlayoff();
 		boolean undecided = !matchup.isComplete();
 		return new MatchupDetailData(matchup, legs, playoff,

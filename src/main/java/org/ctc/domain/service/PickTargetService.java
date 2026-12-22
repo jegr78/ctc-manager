@@ -19,6 +19,7 @@ import org.ctc.domain.repository.MatchdayPickRepository;
 import org.ctc.domain.model.MatchdayPick;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.picks.AuthorizedPickActor;
 import org.ctc.domain.picks.ManagementPickActor;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -85,10 +86,8 @@ public class PickTargetService {
         if (race.getMatchday().getGroup() != null) parts.add(race.getMatchday().getGroup().getName());
         parts.add(race.getMatchday().getLabel());
         parts.add(race.getHomeTeam().getShortName() + " vs " + race.awayLabel());
-        var legs = rows.stream().filter(other -> Objects.equals(pairingId(other), pairingId(race)))
-                .sorted(Comparator.comparingInt((Race other) -> other.getMatchday().getSortIndex())
-                        .thenComparing(Race::getDateTime, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Race::getId)).toList();
-        parts.add("Leg " + (legs.indexOf(race) + 1));
+        var legs = rows.stream().filter(other -> Objects.equals(pairingId(other), pairingId(race))).toList();
+        parts.add("Leg " + TieBreakRule.legNumber(legs, race));
         return String.join(" | ", parts);
     }
 

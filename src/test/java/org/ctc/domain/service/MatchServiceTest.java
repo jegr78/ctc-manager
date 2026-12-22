@@ -444,7 +444,7 @@ class MatchServiceTest {
 		match.setId(matchId);
 		match.setRaces(new ArrayList<>());
 		match.getRaces().add(new Race());
-		match.getRaces().add(new Race());
+		match.getRaces().add(reversedLeg(match));
 
 		when(matchRepository.findById(matchId)).thenReturn(Optional.of(match));
 		when(raceRepository.save(any(Race.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -452,10 +452,45 @@ class MatchServiceTest {
 		// when
 		service.addLeg(matchId);
 
-		// then — leg 3 (odd, 1-based) has no swap
+		// then
 		var savedRace = match.getRaces().get(2);
 		assertThat(savedRace.getHomeTeam()).isEqualTo(homeTeam);
 		assertThat(savedRace.getAwayTeam()).isEqualTo(awayTeam);
+	}
+
+	@Test
+	void givenOnlyTheReversedLegLeft_whenAddLeg_thenTheHomeLegReturns() {
+		// given
+		var match = twoLegMatch();
+		match.getRaces().add(reversedLeg(match));
+		when(matchRepository.findById(match.getId())).thenReturn(Optional.of(match));
+
+		// when
+		service.addLeg(match.getId());
+
+		// then
+		assertThat(match.getRaces()).as("one leg per orientation").extracting(Race::getHomeTeam)
+				.containsExactly(match.getAwayTeam(), match.getHomeTeam());
+	}
+
+	private static Match twoLegMatch() {
+		var matchday = org.ctc.domain.service.PhaseTestFixtures.matchdayInRegularPhase(new Season("Test Season"), "MD1", 1);
+		matchday.getPhase().setLegs(2);
+		var home = new Team("Test Home", "HOM");
+		home.setId(UUID.randomUUID());
+		var away = new Team("Test Away", "AWY");
+		away.setId(UUID.randomUUID());
+		var match = new Match(matchday, home, away);
+		match.setId(UUID.randomUUID());
+		return match;
+	}
+
+	private static Race reversedLeg(Match match) {
+		var race = new Race();
+		race.setMatch(match);
+		race.setHomeTeamOverride(match.getAwayTeam());
+		race.setAwayTeamOverride(match.getHomeTeam());
+		return race;
 	}
 
 

@@ -115,6 +115,24 @@ class SeasonPhaseControllerTest {
                 .andExpect(flash().attributeExists("errorMessage"));
     }
 
+    @Test
+    void givenThePhaseForms_whenOpened_thenOnlyAPlayoffPhaseOffersTheBracketLayout() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test-Bracket Choice");
+        testHelper.createPlayoffInPhase(season, "Test Bracket Choice", 2);
+        var regular = seasonPhaseRepository.findBySeasonIdAndPhaseType(season.getId(), PhaseType.REGULAR).orElseThrow();
+        var playoff = seasonPhaseRepository.findBySeasonIdAndPhaseType(season.getId(), PhaseType.PLAYOFF).orElseThrow();
+        var base = "/admin/seasons/" + season.getId() + "/phases/";
+
+        // when / then
+        for (var form : java.util.List.of("new", regular.getId() + "/edit", playoff.getId() + "/edit")) {
+            var page = org.jsoup.Jsoup.parse(mockMvc.perform(get(base + form)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString());
+            org.assertj.core.api.Assertions.assertThat(page.select("#layout option[value=BRACKET]").eachText()).as("bracket choice on %s", form)
+                    .isEqualTo(form.startsWith(playoff.getId().toString()) ? java.util.List.of("Bracket") : java.util.List.of());
+        }
+    }
+
     // UI-07 (D-42 PLAYOFF auto-create via "+ Add Phase")
     @Test
     void givenSeasonWithoutPlayoff_whenAddPhasePLAYOFF_thenPlayoffServiceAutoCreatesPlayoff() throws Exception {

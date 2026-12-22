@@ -89,6 +89,38 @@ class RacecastResultControllerIT {
     }
 
     @Test
+    void givenANewerDraftRevision_whenTheOldReviewIsSaved_thenRowsAndReviewedRevisionStay() throws Exception {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcResultOld");
+        fixture.match().getRaces().add(fixture.race());
+        var ann = helper.createDriver("Test_RcResultOld_Ann", "Ann");
+        var raceId = fixture.race().getId();
+        var body = "{\"v\": 1, \"ref\": \"%s\", \"race\": \"%s\", \"entries\": []}"
+                .formatted(RacecastReference.match(fixture.match().getId()).value(), raceId);
+        for (int revision = 1; revision <= 2; revision++) {
+            mvc.perform(post("/racecast/v1/result").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+        }
+        var draft = drafts.findByRaceId(raceId).orElseThrow();
+        var page = "/admin/races/" + raceId + "/results?draft=" + draft.getId();
+
+        // when
+        var rejected = mvc.perform(post("/admin/races/{id}/results", raceId)
+                        .param("results[0].driverId", ann.getId().toString())
+                        .param("results[0].driverPsnId", ann.getPsnId())
+                        .param("results[0].position", "4").param("results[0].qualiPosition", "9")
+                        .param("racecastDraft", draft.getId().toString()).param("racecastRevision", "1"))
+                .andExpect(redirectedUrl(page)).andReturn();
+
+        // then
+        var editor = org.jsoup.Jsoup.parse(mvc.perform(get(page).flashAttrs(rejected.getFlashMap()))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(editor.select("[name=racecastRevision]").val()).as("revision the admin reviewed").isEqualTo("1");
+        assertThat(editor.select("[name=racecastDraft]").val()).as("draft").isEqualTo(draft.getId().toString());
+        assertThat(editor.select("[name='results[0].position']").val()).as("submitted position").isEqualTo("4");
+        assertThat(editor.select("[name='results[0].qualiPosition']").val()).as("submitted qualifying position").isEqualTo("9");
+    }
+
+    @Test
     void givenProxyHeaders_whenPostingAResult_thenTheLinkUsesTheAddressRacecastCalled() throws Exception {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcResultProxy");

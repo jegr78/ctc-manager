@@ -1,7 +1,6 @@
 package org.ctc.domain.service;
 
 import java.time.Clock;
-import java.util.Comparator;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -27,8 +26,7 @@ public class IncidentPrivateReadService {
         var context = contexts.get(actor.contextId()); access.requireCurrent(actor, context, null);
         var target = contexts.resolve(IncidentContextService.reference(context)); var window = windows.getForContext(context.getId());
         boolean editable = window.getState() == IncidentWindowState.OPEN && window.getDeadline() != null && clock.instant().isBefore(window.getDeadline());
-        var ordered = target.races().stream().sorted(Comparator.comparingInt((Race race) -> race.getMatchday().getSortIndex())
-                .thenComparing(Race::getDateTime, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Race::getId)).toList();
+        var ordered = TieBreakRule.ordered(target.races());
         var choices = ordered.stream().map(race -> new IncidentReporterView.RaceChoice(race.getId(), "Leg " + (ordered.indexOf(race) + 1)
                 + " | " + target.season().getName() + " | " + race.getMatchday().getLabel() + " | "
                 + race.getHomeTeam().getShortName() + " vs " + race.getAwayTeam().getShortName())).toList();

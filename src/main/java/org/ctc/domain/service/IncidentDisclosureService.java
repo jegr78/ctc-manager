@@ -1,7 +1,6 @@
 package org.ctc.domain.service;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -44,8 +43,7 @@ public class IncidentDisclosureService {
             var revision = revisions.findByReportIdAndRevisionNumber(report.getId(), report.getFrozenRevisionNumber())
                     .orElseThrow(() -> new BusinessRuleException("The frozen incident revision is unavailable"));
             var target = contexts.resolve(IncidentContextService.reference(window.getContext()));
-            var ordered = target.races().stream().sorted(Comparator.comparingInt((Race race) -> race.getMatchday().getSortIndex())
-                    .thenComparing(Race::getDateTime, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Race::getId)).toList();
+            var ordered = TieBreakRule.ordered(target.races());
             int leg = ordered.stream().map(Race::getId).toList().indexOf(report.getRace().getId()) + 1;
             if (leg < 1) throw new BusinessRuleException("The frozen report no longer identifies its concrete pairing race");
             var delivery = IncidentDelivery.capture(report, revision, IncidentDeliveryOperation.DISCLOSURE, window.getClosedAt());

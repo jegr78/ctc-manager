@@ -153,7 +153,7 @@ public class SeasonPhaseService {
      * Creates a new {@link SeasonPhase} for the given season.
      *
      * <p>Throws {@link BusinessRuleException} if a phase of this type already exists for the
-     * season. DB UNIQUE is the belt; this guard is the suspenders for meaningful error messages.
+     * season, or if a phase other than PLAYOFF uses the BRACKET layout.
      *
      * <p>Roster init: REGULAR+LEAGUE auto-derives {@link PhaseTeam} rows from existing
      * {@link SeasonTeam} entries. All other phase types / layouts start with an empty roster.
@@ -177,6 +177,7 @@ public class SeasonPhaseService {
         if (seasonPhaseRepository.findBySeasonIdAndPhaseType(seasonId, type).isPresent()) {
             throw new BusinessRuleException("Season already has " + type + " phase");
         }
+        requireLayout(type, layout);
 
         var season = seasonRepository.findById(seasonId)
                 .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
@@ -281,9 +282,7 @@ public class SeasonPhaseService {
             throw new BusinessRuleException(
                     "Phase has " + matchdays.size() + " matchdays — changing layout requires deleting them first.");
         }
-        if (layout == PhaseLayout.BRACKET && phase.getPhaseType() != PhaseType.PLAYOFF) {
-            throw new BusinessRuleException("BRACKET layout is only valid for PLAYOFF phases.");
-        }
+        requireLayout(phase.getPhaseType(), layout);
 
         phase.setLayout(layout);
         phase.setFormat(format);
@@ -306,6 +305,12 @@ public class SeasonPhaseService {
 		}
         log.info("Updated phase {} (type={}, layout={})", phaseId, phase.getPhaseType(), layout);
         return seasonPhaseRepository.save(phase);
+    }
+
+    private static void requireLayout(PhaseType type, PhaseLayout layout) {
+        if (layout == PhaseLayout.BRACKET && type != PhaseType.PLAYOFF) {
+            throw new BusinessRuleException("BRACKET layout is only valid for PLAYOFF phases.");
+        }
     }
 
     /** True once a match, playoff matchup or race of the phase carries a score, result, walkover or winner; byes do not count. */

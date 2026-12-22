@@ -50,6 +50,10 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
 
 	boolean existsByMatchdayIdAndHomeTeamIdAndAwayTeamId(UUID matchdayId, UUID homeTeamId, UUID awayTeamId);
 
+	boolean existsByMatchdayIdAndHomeTeamIdAndByeTrue(UUID matchdayId, UUID homeTeamId);
+
+	boolean existsByMatchdayIdAndHomeTeamIdAndAwayTeamIsNullAndByeFalse(UUID matchdayId, UUID homeTeamId);
+
 	java.util.Optional<Match> findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(UUID matchdayId, UUID homeTeamId, UUID awayTeamId);
 
 	@Query("SELECT COUNT(m) > 0 FROM Match m WHERE m.matchday.phase.id = :phaseId AND m.bye = false "

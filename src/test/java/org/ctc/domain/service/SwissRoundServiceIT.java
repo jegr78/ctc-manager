@@ -106,6 +106,39 @@ class SwissRoundServiceIT extends SwissRoundFixture {
         });
         assertThat(rounds.editor(phaseId,null,day,null).form().getRows()).anySatisfy(row -> { assertThat(row.isBye()).isTrue(); assertThat(row.getHomeTeamId()).isEqualTo(teamIds.get(4)); });
     }
+    @Autowired org.ctc.domain.repository.TrackRepository tracks;
+    @Test void givenSavedTracks_whenAnotherTeamTakesTheHomePlace_thenRejectATrackItAlreadyUsed() {
+        var track=tracks.save(new Track("Test Swiss track "+phaseId));
+        try {
+            UUID first=firstRound(); var second=newRound(); pairing(second,0,0,2); pairing(second,1,3,1); UUID next=rounds.save(second);
+            tx.executeWithoutResult(status -> {
+                seasons.findById(seasonId).orElseThrow().getTracks().add(tracks.findById(track.getId()).orElseThrow());
+                homeLeg(first,0).setTrack(track); homeLeg(next,3).setTrack(track);
+            });
+            var form=rounds.editor(phaseId,null,next,null).form();
+            row(form,3).setAwayTeamId(teamIds.get(2)); row(form,0).setAwayTeamId(teamIds.get(1)); rounds.save(form);
+            assertThat(trackOfHomeLeg(next,3)).as("track of a home team that has not used it").isEqualTo(track.getId());
+            var taken=rounds.editor(phaseId,null,next,null).form();
+            var own=row(taken,0); var other=row(taken,3); own.setHomeTeamId(teamIds.get(3)); other.setHomeTeamId(teamIds.get(0));
+            assertThatThrownBy(() -> rounds.save(taken)).as("A already used the track at home").isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("has already used Test Swiss track");
+            assertThat(trackOfHomeLeg(next,3)).as("the rejected round stays unchanged").isEqualTo(track.getId());
+        } finally {
+            tx.executeWithoutResult(status -> {
+                races.findByMatchdaySeasonId(seasonId).forEach(race -> race.setTrack(null));
+                seasons.findById(seasonId).orElseThrow().getTracks().clear();
+            });
+            tracks.deleteById(track.getId());
+        }
+    }
+    private UUID trackOfHomeLeg(UUID day,int team) { return tx.execute(status -> homeLeg(day,team).getTrack().getId()); }
+    private Race homeLeg(UUID day,int team) {
+        return races.findByMatchdayId(day).stream().filter(r -> !r.hasTeamOverrides() && r.getHomeTeam().getId().equals(teamIds.get(team))).findFirst().orElseThrow();
+    }
+    private SwissRoundForm.Pairing row(SwissRoundForm form,int home) {
+        return form.getRows().stream().filter(r -> teamIds.get(home).equals(r.getHomeTeamId())).findFirst().orElseThrow();
+    }
+
     @Test void givenUnscoredLineup_whenChangingPairing_thenProtectActualDriverAttribution() {
         UUID day=firstRound();
         UUID locked=tx.execute(status -> {

@@ -318,6 +318,26 @@ class DiscordPostServiceForumThreadIT {
 	}
 
 	@Test
+	void givenAnotherLegStartsFirst_whenPostRaceResultToForumThread_thenTheFileNameCarriesTheSharedLegNumber() throws Exception {
+		// given
+		String webhookPath = "/webhooks/707/abc";
+		Race race = seedRaceWithResults("H", webhookPath);
+		Race dated = helper.createRace(race.getMatchday(), race.getMatch());
+		dated.setDateTime(java.time.Instant.parse("2035-01-10T20:00:00Z"));
+		race.getMatch().getRaces().add(dated);
+		wm.stubFor(get(urlPathEqualTo("/api/v10/channels/" + THREAD_ID)).willReturn(okJson("{\"id\":\"" + THREAD_ID
+				+ "\",\"name\":\"t\",\"type\":11,\"thread_metadata\":{\"archived\":false}}")));
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-order\",\"channel_id\":\"chan-order\"}")));
+
+		// when
+		service.postRaceResultToForumThread(race);
+
+		// then
+		wm.verify(postRequestedFor(urlPathEqualTo(webhookPath)).withRequestBodyPart(aMultipart("files[0]")
+				.withHeader("Content-Disposition", com.github.tomakehurst.wiremock.client.WireMock.containing("-leg-2.png")).build()));
+	}
+
+	@Test
 	void givenNullThreadId_whenPostOrEditViaSixArg_thenNoThreadIdAppendedAndNoGetChannelCall() throws Exception {
 		String webhookPath = "/webhooks/705/abc";
 		Race race = seedRaceWithResults("F", webhookPath);

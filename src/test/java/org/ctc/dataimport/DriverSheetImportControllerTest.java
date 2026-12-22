@@ -113,6 +113,55 @@ class DriverSheetImportControllerTest {
 
 
     @Test
+    void givenAnAmbiguousTab_whenDriversHaveAnotherTeamInTheChosenSeason_thenTheMessageNamesThemAndTheyStay() throws Exception {
+        // given
+        testHelper.createSeason("ImpTest_2021_2", 2021, 2);
+        var suggested = testHelper.createDriver("Test_stay_fuzzy", "Test Stay Fuzzy");
+        var sameTeam = testHelper.createDriver("Test_equal_team", "Test Equal Team");
+        testHelper.createSeasonDriver(season2021, existingDriver, teamAhr);
+        testHelper.createSeasonDriver(season2021, suggested, teamAhr);
+        testHelper.createSeasonDriver(season2021, sameTeam, teamCrl);
+        stubSheets("https://sheets.test/d/ambiguous", 2021, List.of(
+                List.of("PSN ID", "Nickname", "Team"),
+                List.of("imp_existing_drv", "Existing", "I_CRL"),
+                List.of("Test_stay_fuzzi", "Fuzzy", "I_CRL"),
+                List.of("Test_equal_team", "Equal", "I_CRL")));
+
+        // when / then
+        mockMvc.perform(post("/admin/drivers/import/execute")
+                        .param("sheetUrl", "https://sheets.test/d/ambiguous")
+                        .param("seasonId_2021", season2021.getId().toString())
+                        .param("accept_Test_stay_fuzzi_2021", suggested.getId().toString()))
+                .andExpect(flash().attribute("successMessage", "Import successful: 0 new drivers, 0 new assignments, "
+                        + "0 conflicts overwritten, 0 conflicts skipped, 1 unchanged, 0 errors. 2 conflicts not applied: "
+                        + "imp_existing_drv stays with I_AHR (tab 2021 says I_CRL); "
+                        + "Test_stay_fuzzi stays with I_AHR (tab 2021 says I_CRL)."));
+        entityManager.flush();
+        entityManager.clear();
+        for (var driver : List.of(existingDriver, suggested)) {
+            assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(season2021.getId(), driver.getId()).orElseThrow()
+                    .getTeam().getId()).as("team of %s", driver.getPsnId()).isEqualTo(teamAhr.getId());
+        }
+    }
+
+    @Test
+    void givenUnchangedRow_whenAnotherSeasonIsChosenWhereTheTeamDiffers_thenTheMessageNamesIt() throws Exception {
+        // given
+        testHelper.createSeasonDriver(season2021, existingDriver, teamAhr);
+        testHelper.createSeasonDriver(season2022, existingDriver, teamCrl);
+        stubSheets("https://sheets.test/d/other", 2021, newDriverRows("imp_existing_drv", "I_AHR"));
+
+        // when / then
+        mockMvc.perform(post("/admin/drivers/import/execute")
+                        .param("sheetUrl", "https://sheets.test/d/other")
+                        .param("seasonId_2021", season2022.getId().toString()))
+                .andExpect(flash().attribute("successMessage", containsString(
+                        "0 unchanged, 0 errors. 1 conflict not applied: imp_existing_drv stays with I_CRL (tab 2021 says I_AHR).")));
+        assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(season2022.getId(), existingDriver.getId()).orElseThrow()
+                .getTeam().getId()).as("team in the chosen season").isEqualTo(teamCrl.getId());
+    }
+
+    @Test
     void whenGetImportPage_thenShowsImportFormWithSeasonsAndSheetsAvailable() throws Exception {
         // when / then
         mockMvc.perform(get("/admin/drivers/import"))

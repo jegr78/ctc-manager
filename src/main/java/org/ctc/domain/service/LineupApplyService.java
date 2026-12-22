@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -13,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupTargetRules;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.picks.ManagementPickActor;
@@ -25,7 +28,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Writes the latest revision of a lineup submission into the leg's {@code RaceLineup} rows. Only rows of the fielding
- * side are replaced; the opponent's rows and every guest row stay, and score aggregation runs afterwards.
+ * side are replaced, except one that alone names the team of a scored driver; the opponent's rows and every guest row
+ * stay, and score aggregation runs afterwards.
  */
 @Slf4j
 @Service
@@ -75,24 +79,58 @@ public class LineupApplyService {
 
             var roster = new HashMap<UUID, UUID>();
             var guests = new HashMap<UUID, UUID>();
-            for (var row : lineups.findByRaceId(raceId)) {
+            var fielded = new ArrayList<RaceLineup>();
+            var rows = lineups.findByRaceId(raceId);
+            for (var row : rows) {
+                if (!LineupTargetRules.competes(race, row.getTeam())) continue;
                 if (row.isGuest()) guests.put(row.getDriver().getId(), row.getTeam().getId());
                 else if (!LineupTargetRules.fieldingSide(row, race, team)) roster.put(row.getDriver().getId(), row.getTeam().getId());
+                else fielded.add(row);
             }
+            var applying = new HashMap<UUID, String>();
             for (var entry : lineup.entries()) {
                 var driver = entry.proposed() ? resolve(entry.psnId(), entry.displayName(), links, race.getMatchday().getSeason(), team)
                         : drivers.findById(entry.driverId()).orElseThrow(() -> new BusinessRuleException(entry.psnId() + " no longer exists; correct the lineup first"));
+                var earlier = applying.putIfAbsent(driver.getId(), entry.psnId());
+                if (earlier != null) throw new BusinessRuleException(earlier + " and " + entry.psnId() + " are the same driver; link each proposal to a driver outside this lineup");
                 if (roster.containsKey(driver.getId())) throw new BusinessRuleException(driver.getPsnId() + " is in the opponent's lineup for this leg");
                 if (guests.containsKey(driver.getId())) throw new BusinessRuleException(driver.getPsnId() + " is already a guest in this leg");
+                if (rows.stream().noneMatch(row -> row.getDriver().getId().equals(driver.getId()))) requireOwnResult(race, team, driver);
                 roster.put(driver.getId(), team.getId());
+            }
+            var messages = new ArrayList<>(overlaps.foreignWarnings(race, team, applying.keySet()));
+            for (var row : fielded) {
+                if (applying.containsKey(row.getDriver().getId()) || !attributesResult(race, row)) continue;
+                roster.put(row.getDriver().getId(), row.getTeam().getId());
+                messages.add(row.getDriver().getPsnId() + " stays in the lineup for " + row.getTeam().getShortName()
+                        + " because his result would count for another team");
             }
             raceLineups.saveLineup(raceId, roster, guests);
             submission.apply(revisionNumber, clock.instant(), actorId);
             submissions.save(submission);
             log.info("Applied lineup revision {} for team {} in race {}", revisionNumber, team.getId(), raceId);
-            var applied = roster.entrySet().stream().filter(e -> e.getValue().equals(team.getId())).map(Map.Entry::getKey).toList();
-            return overlaps.foreignWarnings(race, team, applied);
+            return List.copyOf(messages);
         });
+    }
+
+    /** Rejects a driver whose registration counts his result for the other side; a scorer without registration stays assignable. */
+    private void requireOwnResult(Race race, Team team, Driver driver) {
+        var home = race.getHomeTeam();
+        race.getResults().stream().filter(result -> result.getDriver().getId().equals(driver.getId())).findFirst()
+                .filter(result -> seasonDrivers.findBySeasonIdAndDriverId(race.getMatchday().getSeason().getId(), driver.getId()).isPresent())
+                .map(result -> ScoringService.isDriverInTeam(result, race, home.getId(), null))
+                .filter(countsForHome -> countsForHome != team.getId().equals(home.getId()))
+                .ifPresent(countsForHome -> {
+                    throw new BusinessRuleException(driver.getPsnId() + " already scored for the opponent in this leg; correct his team in the race lineup first");
+                });
+    }
+
+    /** Whether the driver's result would count for another team, or for none, without this row. */
+    private boolean attributesResult(Race race, RaceLineup row) {
+        var driverId = row.getDriver().getId();
+        return race.getResults().stream().anyMatch(result -> result.getDriver().getId().equals(driverId))
+                && seasonDrivers.findBySeasonIdAndDriverId(race.getMatchday().getSeason().getId(), driverId)
+                .filter(registration -> registration.getTeam().getId().equals(row.getTeam().getId())).isEmpty();
     }
 
     private Driver resolve(String psnId, String displayName, Map<String, UUID> links, org.ctc.domain.model.Season season, Team team) {

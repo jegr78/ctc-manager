@@ -49,7 +49,7 @@ public class PlayoffBracketViewService {
 		for (PlayoffRound round : playoff.getRounds()) {
 			List<MatchupView> matchupViews = new ArrayList<>();
 			for (PlayoffMatchup matchup : round.getMatchups()) {
-				List<Race> legs = racesByMatchup.getOrDefault(matchup.getId(), List.of());
+				List<Race> legs = TieBreakRule.ordered(racesByMatchup.getOrDefault(matchup.getId(), List.of()));
 				matchupViews.add(buildMatchupView(matchup, legs, seedsByTeamId));
 			}
 			roundViews.add(new RoundView(round.getLabel(), round.getRoundIndex(), matchupViews));

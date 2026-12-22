@@ -189,7 +189,7 @@ class RaceLineupServiceTest {
 		assertThat(data.homeEntry()).isNotNull();
 		assertThat(data.homeEntry().team()).isEqualTo(parentHome);
 		assertThat(data.homeEntry().hasSubTeams()).isTrue();
-		assertThat(data.homeEntry().subTeams()).containsExactly(sub1, sub2);
+		assertThat(data.homeEntry().subTeams()).as("only the racing sub-team can be selected").containsExactly(sub1);
 		assertThat(data.awayEntry()).isNotNull();
 		assertThat(data.awayEntry().team()).isEqualTo(awayTeam);
 		assertThat(data.awayEntry().hasSubTeams()).isFalse();
@@ -399,8 +399,11 @@ class RaceLineupServiceTest {
 		awayTeam.setId(UUID.randomUUID());
 		var foreignTeamId = UUID.randomUUID();
 		var race = raceWithTeams(raceId, homeTeam, awayTeam);
+		var foreignTeam = new Team("Test Foreign", "FOR");
+		foreignTeam.setId(foreignTeamId);
 
 		when(raceRepository.findById(raceId)).thenReturn(Optional.of(race));
+		when(teamRepository.findById(foreignTeamId)).thenReturn(Optional.of(foreignTeam));
 
 		// when / then
 		assertThatThrownBy(() -> service.saveLineup(raceId, Map.of(), Map.of(guestId, foreignTeamId)))

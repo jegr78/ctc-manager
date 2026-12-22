@@ -30,6 +30,7 @@ public class SwissRoundService {
     private final PickWriteExecutor writes;
     private final PickSessionEpoch epoch;
     private final RaceCarSelectionService selections;
+    private final RaceTrackSelectionService trackSelections;
     private final SwissPairingService automatic;
 
     public record Choice(UUID id, String label, UUID placeId) { }
@@ -99,18 +100,24 @@ public class SwissRoundService {
             for (var old:removed) if (scope.reasons().containsKey(old.getId()))
                 throw new BusinessRuleException("Keep the locked pairing "+label(old.getHomeTeam())+". "+scope.reasons().get(old.getId())+" must retain its identity.");
             var assignments=new ArrayList<RaceCarSelectionService.Assignment>();
+            var tracks=new ArrayList<RaceTrackSelectionService.Assignment>();
+            var owned=scope.roster().teams().stream().collect(Collectors.toMap(Team::getId,t -> t));
             for (var row:planned) if (row.changed()) {
                 var kept=new HashSet<UUID>();
                 for (var leg:row.legs()) if (leg.existing()!=null) {
                     var race=leg.existing(); kept.add(race.getId());
                     assignments.add(new RaceCarSelectionService.Assignment(race.getId(),leg.reversed()?row.input().getAwayTeamId():row.input().getHomeTeamId(),
                             row.input().isBye(),race.getCarPoolEntry()==null?null:race.getCarPoolEntry().getId(),race.getCar()==null?null:race.getCar().getId()));
+                    tracks.add(row.input().isBye()?RaceTrackSelectionService.Assignment.cleared(race.getId()):new RaceTrackSelectionService.Assignment(race.getId(),
+                            owned.get(leg.reversed()?row.input().getAwayTeamId():row.input().getHomeTeamId()),race.getTrack()));
                 }
-                if (row.existing()!=null) for (var race:scope.legs().get(row.existing().getId())) if (!kept.contains(race.getId())) assignments.add(cleared(race));
+                if (row.existing()!=null) for (var race:scope.legs().get(row.existing().getId())) if (!kept.contains(race.getId())) { assignments.add(cleared(race)); tracks.add(RaceTrackSelectionService.Assignment.cleared(race.getId())); }
             }
-            for (var old:removed) for (var race:scope.legs().get(old.getId())) assignments.add(cleared(race));
+            for (var old:removed) for (var race:scope.legs().get(old.getId())) { assignments.add(cleared(race)); tracks.add(RaceTrackSelectionService.Assignment.cleared(race.getId())); }
             var validation=selections.validateAssignments(scope.phase().getSeason().getId(),assignments);
             if (!validation.valid()) throw new BusinessRuleException(validation.message());
+            String trackRejection=trackSelections.rejection(scope.phase().getSeason(),tracks);
+            if (trackRejection!=null) throw new BusinessRuleException(trackRejection);
             if (day==null) {
                 day=days.save(new Matchday(scope.phase(),form.getLabel().strip(),appendIndex(scope.days())));
                 day.setGroup(scope.group());

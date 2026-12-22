@@ -102,6 +102,62 @@ class PlayoffSeedingClearIT {
 	}
 
 	@Test
+	void givenOneTeamInBothSlots_whenSeedingSaved_thenRejectedWithoutChanges() {
+		// given
+		save(alpha.getId(), 1, bravo.getId(), 2);
+
+		// when / then
+		assertThatThrownBy(() -> save(alpha.getId(), 1, alpha.getId(), 2)).as("team in two slots of a matchup")
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage(alpha.getShortName() + " is assigned to more than one slot");
+		assertUnchanged();
+	}
+
+	@Test
+	void givenOneTeamInTwoMatchups_whenSeedingSaved_thenRejectedWithoutChanges() {
+		// given
+		var season = testHelper.createSeason("Test_SeedClear_Pair_" + id);
+		season.addTeam(alpha);
+		seasonRepository.save(season);
+		var bracket = playoffService.createPlayoff(season.getId(), "Test SeedClear Pair " + id, 4);
+		var semis = playoffMatchupRepository.findByRoundPlayoffId(bracket.getId()).stream()
+				.filter(matchup -> matchup.getRound().getRoundIndex() == 0).toList();
+		playoffSeedingService.saveSeed(bracket.getId(), List.of(
+				new PlayoffSeedingService.SeedEntry(semis.getFirst().getId(), 1, alpha.getId(), null)));
+
+		// when / then
+		assertThatThrownBy(() -> playoffSeedingService.saveSeed(bracket.getId(), List.of(
+				new PlayoffSeedingService.SeedEntry(semis.getLast().getId(), 2, alpha.getId(), null))))
+				.as("team already seated in the other matchup").isInstanceOf(IllegalArgumentException.class)
+				.hasMessage(alpha.getShortName() + " is assigned to more than one slot");
+		entityManager.flush();
+		entityManager.clear();
+		assertThat(playoffMatchupRepository.findById(semis.getLast().getId()).orElseThrow().getTeam2())
+				.as("slot unchanged").isNull();
+	}
+
+	@Test
+	void givenOneSeedNumberForTwoTeams_whenSeedingSaved_thenRejectedWithoutChanges() {
+		// given
+		save(alpha.getId(), 1, bravo.getId(), 2);
+
+		// when / then
+		assertThatThrownBy(() -> save(bravo.getId(), 1, alpha.getId(), 1)).as("shared seed number")
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("Seed number 1 is assigned to more than one team");
+		assertUnchanged();
+	}
+
+	private void assertUnchanged() {
+		var data = reloaded();
+		var matchup = data.firstRound().getMatchups().getFirst();
+		assertThat(List.of(matchup.getTeam1().getId(), matchup.getTeam2().getId())).as("slots")
+				.containsExactly(alpha.getId(), bravo.getId());
+		assertThat(data.seedNumbers()).as("seed numbers")
+				.isEqualTo(java.util.Map.of(alpha.getId(), 1, bravo.getId(), 2));
+	}
+
+	@Test
 	void givenSlotOfAnotherPlayoff_whenSeedingSaved_thenRejected() {
 		// given
 		var otherSeason = testHelper.createSeason("Test_SeedClear_Other_" + id);

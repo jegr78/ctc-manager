@@ -125,7 +125,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		int raceNumber = 0;
         var walkovers = new java.util.HashSet<UUID>();
 
-        for (Race race : match.getRaces()) {
+        for (Race race : org.ctc.domain.model.TieBreakRule.ordered(match.getRaces())) {
             if (WalkoverScoring.isWalkover(race)) {
                 if (walkovers.add(WalkoverScoring.pairingId(race))) {
                     var score = WalkoverScoring.score(race, homeTeamId);

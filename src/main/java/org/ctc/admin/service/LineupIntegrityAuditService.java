@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.DataAuditFinding;
 import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.model.LineupSubmissionRevision;
+import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.LineupWindowEvent;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Team;
@@ -27,7 +28,7 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Reports lineup overlaps within an organisation and inconsistent lineup submission history without repairing them. */
+/** Reports lineup overlaps within an organisation, rows of teams outside their race and inconsistent lineup submission history without repairing them. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -40,6 +41,7 @@ public class LineupIntegrityAuditService {
     public List<DataAuditFinding> inspect() {
         var findings = new ArrayList<DataAuditFinding>();
         overlaps(findings);
+        teamsOutsideTheRace(findings);
         history(findings);
         return findings;
     }
@@ -63,6 +65,19 @@ public class LineupIntegrityAuditService {
                         "The driver fields for several teams of one organisation on this matchday: " + names + ".",
                         "Review the race lineups of this matchday and keep the driver in one team's lineup. Results are not changed automatically."));
             }
+        }
+    }
+
+    private void teamsOutsideTheRace(List<DataAuditFinding> findings) {
+        for (RaceLineup row : lineups.findAllForBackup()) {
+            var race = row.getRace();
+            if (LineupTargetRules.competes(race, row.getTeam()) || race.getResults().stream()
+                    .noneMatch(result -> result.getDriver().getId().equals(row.getDriver().getId()))) continue;
+            findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS,
+                    "Driver " + row.getDriver().getPsnId() + " in race " + race.getId(),
+                    "The driver is stored for " + row.getTeam().getShortName() + ", which does not race in this leg. "
+                            + "His points count for the away team.",
+                    "Open the race lineup editor and select the driver for the team he raced for. Results are not changed automatically."));
         }
     }
 

@@ -150,7 +150,9 @@ class PlayoffBracketViewServiceTest {
 
 			// Two race legs
 			var leg1 = createRace(matchup);
+			leg1.setId(UUID.fromString("ff000000-0000-0000-0000-000000000001"));
 			var leg2 = createRace(matchup);
+			leg2.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 			var driver1 = createDriver("d1");
 			var r1 = createResult(driver1, 10);
 			leg1.setResults(List.of(r1));
@@ -159,7 +161,7 @@ class PlayoffBracketViewServiceTest {
 
 			when(playoffRepository.findById(playoffId)).thenReturn(Optional.of(playoff));
 			when(raceRepository.findByPlayoffMatchupRoundPlayoffId(playoffId))
-					.thenReturn(List.of(leg1, leg2));
+					.thenReturn(List.of(leg2, leg1));
 			when(playoffSeedRepository.findByPlayoffId(playoffId)).thenReturn(List.of());
 
 			// Leg 1: team1=10, team2=0; Leg 2: team1=15, team2=0
@@ -175,7 +177,8 @@ class PlayoffBracketViewServiceTest {
 			var matchupView = view.rounds().get(0).matchups().get(0);
 			assertEquals(25, matchupView.team1AggregatePoints());
 			assertEquals(0, matchupView.team2AggregatePoints());
-			assertEquals(2, matchupView.legs().size());
+			assertEquals(List.of(leg1.getId(), leg2.getId()), matchupView.legs().stream()
+					.map(PlayoffBracketViewService.LegView::raceId).toList(), "undated legs in the order of the live page");
 		}
 
 		@Test

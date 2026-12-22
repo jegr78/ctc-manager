@@ -63,6 +63,16 @@ class IncidentDisclosureServiceTest {
     }
 
     @Test
+    void givenALegOfALaterMatchdayThatStartsFirst_whenFreezing_thenTheReportedRaceIsLegTwo() {
+        var earlier = new org.ctc.domain.model.Race(); earlier.setId(UUID.randomUUID()); earlier.setMatch(f.match);
+        earlier.setMatchday(new org.ctc.domain.model.Matchday(f.phase, "Test later matchday", 9));
+        earlier.setDateTime(java.time.Instant.parse("2030-01-01T00:00:00Z")); f.match.getRaces().add(earlier);
+        when(contexts.resolve(f.reference())).thenReturn(f.target());
+        report.freeze(); f.window.close(IncidentUnitFixture.NOW.plusSeconds(3600));
+        assertThat(disclosure.captureClosedWindow(f.window, List.of(report)).getFirst().getRaceLabel()).as("frozen leg").startsWith("Leg 2 ");
+    }
+
+    @Test
     void givenOpenOrUnfrozenWindow_whenCapturing_thenRejectBeforeEnqueue() {
         assertThatThrownBy(() -> disclosure.captureClosedWindow(f.window, List.of(report))).isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class);
         f.window.close(IncidentUnitFixture.NOW.plusSeconds(3600));

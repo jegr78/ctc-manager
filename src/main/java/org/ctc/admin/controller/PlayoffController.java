@@ -134,18 +134,36 @@ public class PlayoffController {
     @GetMapping("/{id}/seed")
     public String seed(@PathVariable UUID id, Model model) {
         var data = playoffSeedingService.getSeedingData(id);
-        var form = new SeedForm();
-        form.setPlayoffId(id);
-
-        model.addAttribute("seedForm", form);
+        var stored = seedForm(id, data);
+        if (!(model.getAttribute("seedForm") instanceof SeedForm rejected) || rejected.getSeeds().size() != stored.getSeeds().size()) {
+            model.addAttribute("seedForm", stored);
+        }
         model.addAttribute("playoff", data.playoff());
         model.addAttribute("bracket", data.bracketView());
         model.addAttribute("firstRound", data.firstRound());
         model.addAttribute("teams", data.teams());
         model.addAttribute("seededTeamIds", data.seededTeamIds());
-        model.addAttribute("seedNumbers", data.seedNumbers());
         model.addAttribute("seedingFrozen", data.seedingFrozen());
         return "admin/playoff-seed";
+    }
+
+    private static SeedForm seedForm(UUID playoffId, PlayoffSeedingService.SeedingData data) {
+        var form = new SeedForm();
+        form.setPlayoffId(playoffId);
+        for (var matchup : data.firstRound().getMatchups()) {
+            for (int slot = 1; slot <= 2; slot++) {
+                var team = slot == 1 ? matchup.getTeam1() : matchup.getTeam2();
+                var entry = new SeedForm.SeedEntry();
+                entry.setMatchupId(matchup.getId());
+                entry.setSlot(slot);
+                if (team != null) {
+                    entry.setTeamId(team.getId());
+                    entry.setSeedNumber(data.seedNumbers().get(team.getId()));
+                }
+                form.getSeeds().add(entry);
+            }
+        }
+        return form;
     }
 
     @PostMapping("/{id}/auto-seed")
@@ -153,7 +171,7 @@ public class PlayoffController {
         try {
             playoffSeedingService.autoSeedBracket(id);
             redirectAttributes.addFlashAttribute("successMessage", "Bracket auto-seeded");
-        } catch (IllegalStateException e) {
+        } catch (IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
         return "redirect:/admin/playoffs/" + id + "/seed";
@@ -167,8 +185,9 @@ public class PlayoffController {
                 .toList();
         try {
             playoffSeedingService.saveSeed(id, seeds);
-        } catch (IllegalArgumentException | IllegalStateException e) {
+        } catch (IllegalArgumentException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+            redirectAttributes.addFlashAttribute("seedForm", form);
             return "redirect:/admin/playoffs/" + id + "/seed";
         }
         redirectAttributes.addFlashAttribute("successMessage", "Seeding saved");
@@ -212,7 +231,7 @@ public class PlayoffController {
             redirectAttributes.addFlashAttribute("successMessage",
                     "Winner: " + data.matchup().getWinner().getShortName());
             return "redirect:/admin/playoffs?seasonId=" + playoffService.getSeasonIdForMatchup(matchupId);
-        } catch (IllegalStateException | EntityNotFoundException e) {
+        } catch (IllegalStateException | EntityNotFoundException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
             return "redirect:/admin/playoffs/matchup/" + matchupId;
         }
@@ -229,7 +248,7 @@ public class PlayoffController {
             redirectAttributes.addFlashAttribute("successMessage",
                     "Winner set manually: " + data.matchup().getWinner().getShortName());
             return "redirect:/admin/playoffs?seasonId=" + playoffService.getSeasonIdForMatchup(matchupId);
-        } catch (EntityNotFoundException | IllegalStateException e) {
+        } catch (EntityNotFoundException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
             return "redirect:/admin/playoffs/matchup/" + matchupId;
         }
@@ -240,7 +259,7 @@ public class PlayoffController {
         try {
             playoffService.declareBye(matchupId);
             redirectAttributes.addFlashAttribute("successMessage", "Matchup decided as a bye");
-        } catch (EntityNotFoundException | IllegalStateException e) {
+        } catch (EntityNotFoundException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
         }
         return "redirect:/admin/playoffs/matchup/" + matchupId;
@@ -254,7 +273,7 @@ public class PlayoffController {
         try {
             playoffService.declareWalkover(matchupId, forfeitingTeamId, reason);
             redirectAttributes.addFlashAttribute("successMessage", "Matchup decided by walkover");
-        } catch (EntityNotFoundException | IllegalArgumentException | IllegalStateException e) {
+        } catch (EntityNotFoundException | IllegalArgumentException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
         }
         return "redirect:/admin/playoffs/matchup/" + matchupId;
@@ -266,7 +285,7 @@ public class PlayoffController {
         try {
             playoffService.reopen(matchupId, reason);
             redirectAttributes.addFlashAttribute("successMessage", "Matchup reopened for a new decision");
-        } catch (EntityNotFoundException | IllegalStateException e) {
+        } catch (EntityNotFoundException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
         }
         return "redirect:/admin/playoffs/matchup/" + matchupId;

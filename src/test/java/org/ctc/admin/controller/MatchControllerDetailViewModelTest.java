@@ -22,6 +22,7 @@ import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
@@ -37,7 +38,7 @@ import org.springframework.context.ApplicationEventPublisher;
 class MatchControllerDetailViewModelTest {
 
 	private static final List<String> EXPECTED_KEYS = List.of(
-			"match", "archiveCategories", "defaultSelectionId", "pageTitle",
+			"match", "legs", "archiveCategories", "defaultSelectionId", "pageTitle",
 			"teamCardsPost", "settingsPost", "lobbySettingsPost", "lineupsPost", "provisionalPost",
 			"matchHasCompleteSettings", "matchHasCompleteLineups", "matchHasProvisionalData",
 			"matchResultsPost", "matchResultsStale", "schedulePost",
@@ -80,7 +81,9 @@ class MatchControllerDetailViewModelTest {
 		away.setShortName("AWY");
 		match.setHomeTeam(home);
 		match.setAwayTeam(away);
-		match.setRaces(new ArrayList<>());
+		var databaseFirst = undatedLeg(match, "00000000-0000-0000-0000-000000000001");
+		var databaseSecond = undatedLeg(match, "ff000000-0000-0000-0000-000000000001");
+		match.setRaces(new ArrayList<>(List.of(databaseFirst, databaseSecond)));
 		Season season = new Season("DetailViewModel Test Season");
 		Matchday md = PhaseTestFixtures.matchdayInRegularPhase(season, "MD1", 1);
 		match.setMatchday(md);
@@ -109,6 +112,14 @@ class MatchControllerDetailViewModelTest {
 			assertThat(model).as("expected model attribute '%s'", key).containsKey(key);
 		}
 		assertThat(model.get("pageTitle")).isEqualTo("Match: HOM vs AWY");
+		assertThat(model.get("legs")).as("legs in the order of the live page").isEqualTo(List.of(databaseSecond, databaseFirst));
+	}
+
+	private static Race undatedLeg(Match match, String id) {
+		var race = new Race();
+		race.setId(UUID.fromString(id));
+		race.setMatch(match);
+		return race;
 	}
 
 	@Test

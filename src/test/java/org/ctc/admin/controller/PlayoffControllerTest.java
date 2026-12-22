@@ -37,6 +37,7 @@ class PlayoffControllerTest {
     @Autowired private PlayoffService playoffService;
     @Autowired private PlayoffSeedingService playoffSeedingService;
     @Autowired private TestHelper testHelper;
+    @Autowired private TrackRepository trackRepository;
 
     private Season season;
 
@@ -57,6 +58,58 @@ class PlayoffControllerTest {
             seasonDriverRepository.save(new SeasonDriver(season, driver, team));
         }
         season = seasonRepository.save(season);
+    }
+
+    @Test
+    void givenDuplicateSeedNumber_whenSeedingSaved_thenTheFormReturnsWithTheSubmittedValues() throws Exception {
+        // given
+        var playoff = playoffService.createPlayoff(season.getId(), "Test Rejected Seeding", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        var first = season.getTeams().get(0).getId().toString();
+        var second = season.getTeams().get(1).getId().toString();
+
+        // when
+        var rejected = mockMvc.perform(post("/admin/playoffs/" + playoff.getId() + "/seed")
+                        .param("seeds[0].matchupId", matchup.getId().toString()).param("seeds[0].slot", "1")
+                        .param("seeds[0].teamId", first).param("seeds[0].seedNumber", "7")
+                        .param("seeds[1].matchupId", matchup.getId().toString()).param("seeds[1].slot", "2")
+                        .param("seeds[1].teamId", second).param("seeds[1].seedNumber", "7"))
+                .andExpect(redirectedUrl("/admin/playoffs/" + playoff.getId() + "/seed")).andReturn();
+
+        // then
+        var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/playoffs/" + playoff.getId() + "/seed")
+                .flashAttrs(rejected.getFlashMap())).andReturn().getResponse().getContentAsString());
+        assertTrue(page.text().contains("Seed number 7 is assigned to more than one team"), "the page names the duplicate");
+        assertEquals(java.util.List.of(first, second), page.select(".seed-team-slot option[selected]").eachAttr("value"), "submitted teams");
+        assertEquals(java.util.List.of("7", "7"), page.select(".seed-input").eachAttr("value"), "submitted seed numbers");
+    }
+
+    @Test
+    void givenATrackTheNewHomeAlreadyUsed_whenSeedingSaved_thenTheFormReturnsWithTheRejection() throws Exception {
+        // given
+        var playoff = playoffService.createPlayoff(season.getId(), "Test Track Seeding", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        var home = season.getTeams().get(0);
+        var other = season.getTeams().get(1);
+        playoffSeedingService.seedTeam(matchup.getId(), other.getId(), 1);
+        playoffSeedingService.seedTeam(matchup.getId(), season.getTeams().get(2).getId(), 2);
+        var track = trackRepository.save(new Track("Test Seeding Track"));
+        season.getTracks().add(track);
+        var matchday = testHelper.createMatchdayInRegularPhase(season, "Test Seeding MD", 1);
+        testHelper.createRace(matchday, testHelper.createMatch(matchday, home, other)).setTrack(track);
+        playoffService.addRaceToMatchup(matchup.getId(), null, null, null).setTrack(track);
+
+        // when
+        var rejected = mockMvc.perform(post("/admin/playoffs/" + playoff.getId() + "/seed")
+                        .param("seeds[0].matchupId", matchup.getId().toString()).param("seeds[0].slot", "1")
+                        .param("seeds[0].teamId", home.getId().toString())
+                        .param("seeds[1].matchupId", matchup.getId().toString()).param("seeds[1].slot", "2")
+                        .param("seeds[1].teamId", other.getId().toString()))
+                // then
+                .andExpect(redirectedUrl("/admin/playoffs/" + playoff.getId() + "/seed"))
+                .andExpect(flash().attribute("errorMessage", containsString("has already used Test Seeding Track")))
+                .andReturn();
+        assertTrue(rejected.getFlashMap().containsKey("seedForm"), "the submitted teams return");
     }
 
     @Test

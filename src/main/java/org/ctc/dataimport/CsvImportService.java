@@ -102,6 +102,10 @@ public class CsvImportService {
 
 			var teamShortName = fields[0].trim();
 			var psnId = fields[1].trim();
+			if (psnId.isEmpty()) {
+				preview.addError("Row " + (i + 2) + ": PSN ID is empty");
+				continue;
+			}
 			var position = parseIntSafe(fields[2].trim(), "Position", i + 2, preview);
 			var qualiPosition = parseIntSafe(fields[3].trim(), "Quali", i + 2, preview);
 			var fastestLap = FastestLapMarker.isSet(fields[4]);
@@ -237,9 +241,16 @@ public class CsvImportService {
 				// Save race early to get ID for RaceLineup references
 				race = raceRepository.save(race);
 
+				var namedDrivers = new HashMap<UUID, String>();
 				for (var row : raceRows) {
 					var driver = resolveDriver(row, confirmedMatches, createNewDrivers, result);
 					if (driver == null) {
+						continue;
+					}
+					var earlierName = namedDrivers.putIfAbsent(driver.getId(), row.psnId());
+					if (earlierName != null) {
+						result.addError((previews.size() > 1 ? "Race " + (raceIndex + 1) + ": " : "") + row.psnId()
+								+ " and " + earlierName + " are the same driver: " + driver.getPsnId());
 						continue;
 					}
 
@@ -437,14 +448,20 @@ public class CsvImportService {
 					.forEach(name -> errors.add(prefix + "Team not found: " + name));
 			var psnIds = new HashSet<String>();
 			var positions = new HashSet<Integer>();
+			var qualiPositions = new HashSet<Integer>();
 			for (var row : rows) {
 				if (!psnIds.add(row.psnId().toLowerCase(Locale.ROOT))) {
 					errors.add(prefix + "Driver appears twice: " + row.psnId());
 				}
 				if (row.position() < 1 || row.position() > 12 || row.qualiPosition() < 1 || row.qualiPosition() > 12) {
 					errors.add(prefix + "Positions must be between 1 and 12: " + row.psnId());
-				} else if (!positions.add(row.position())) {
-					errors.add(prefix + "Finishing position " + row.position() + " appears twice");
+				} else {
+					if (!positions.add(row.position())) {
+						errors.add(prefix + "Finishing position " + row.position() + " appears twice");
+					}
+					if (!qualiPositions.add(row.qualiPosition())) {
+						errors.add(prefix + "Qualifying position " + row.qualiPosition() + " appears twice");
+					}
 				}
 			}
 			if (rows.stream().filter(ImportRow::fastestLap).count() > 1) {

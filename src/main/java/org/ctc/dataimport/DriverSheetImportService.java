@@ -152,7 +152,7 @@ public class DriverSheetImportService {
                         }));
                 Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
                         .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
-                assignIfMissing(season, driver, team, result);
+                assign(season, driver, team, row.psnId(), tab, result);
             }
 
             // NEW_ASSIGNMENT rows
@@ -162,13 +162,7 @@ public class DriverSheetImportService {
                                 .orElseThrow(() -> new IllegalArgumentException("Driver not found: " + row.existingDriverId())));
                 Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
                         .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
-                boolean alreadyAssigned = seasonDriverRepository
-                        .findBySeasonIdAndDriverId(season.getId(), driver.getId())
-                        .isPresent();
-                if (!alreadyAssigned) {
-                    seasonDriverRepository.save(new SeasonDriver(season, driver, team));
-                    result.incrementNewAssignments();
-                }
+                assign(season, driver, team, row.psnId(), tab, result);
             }
 
             // CONFLICT rows
@@ -183,10 +177,12 @@ public class DriverSheetImportService {
                     if (current.isEmpty()) {
                         Driver driver = driverRepository.findById(row.existingDriverId())
                                 .orElseThrow(() -> new IllegalArgumentException("Driver not found: " + row.existingDriverId()));
-                        assignIfMissing(season, driver, newTeam, result);
+                        assign(season, driver, newTeam, row.psnId(), tab, result);
                     } else if (!current.get().getTeam().getId().equals(newTeam.getId())) {
                         transfers.transfer(current.get(), newTeam);
                         result.incrementConflictsOverwritten();
+                    } else {
+                        result.addUnchanged(1);
                     }
                 }
             }
@@ -220,13 +216,7 @@ public class DriverSheetImportService {
                 }
                 Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
                         .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
-                boolean alreadyAssigned = seasonDriverRepository
-                        .findBySeasonIdAndDriverId(season.getId(), driver.getId())
-                        .isPresent();
-                if (!alreadyAssigned) {
-                    seasonDriverRepository.save(new SeasonDriver(season, driver, team));
-                    result.incrementNewAssignments();
-                }
+                assign(season, driver, team, row.psnId(), tab, result);
             }
 
             // UNCHANGED rows were classified against the suggested season; another chosen season may lack them.
@@ -238,9 +228,7 @@ public class DriverSheetImportService {
                             .orElseThrow(() -> new IllegalArgumentException("Driver not found: " + row.existingDriverId()));
                     Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
                             .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
-                    if (!assignIfMissing(season, driver, team, result)) {
-                        result.addUnchanged(1);
-                    }
+                    assign(season, driver, team, row.psnId(), tab, result);
                 }
             }
 
@@ -254,13 +242,18 @@ public class DriverSheetImportService {
         return result;
     }
 
-    private boolean assignIfMissing(Season season, Driver driver, Team team, ExecuteResult result) {
-        if (seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId()).isPresent()) {
-            return false;
+    /** Registers the driver; an existing registration with another team stays, because the preview never showed that conflict. */
+    private void assign(Season season, Driver driver, Team team, String sheetPsnId, TabPreview tab, ExecuteResult result) {
+        var current = seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId());
+        if (current.isEmpty()) {
+            seasonDriverRepository.save(new SeasonDriver(season, driver, team));
+            result.incrementNewAssignments();
+        } else if (current.get().getTeam().getId().equals(team.getId())) {
+            result.addUnchanged(1);
+        } else {
+            result.addConflictNotApplied("%s stays with %s (tab %s says %s)".formatted(
+                    sheetPsnId, current.get().getTeam().getShortName(), tab.tabName(), team.getShortName()));
         }
-        seasonDriverRepository.save(new SeasonDriver(season, driver, team));
-        result.incrementNewAssignments();
-        return true;
     }
 
     private TabPreview buildTabPreview(String spreadsheetId, String tabName) throws GoogleApiException {
@@ -573,6 +566,10 @@ public class DriverSheetImportService {
         // message can disambiguate multiple seasoned tabs in the same year.
         private final List<String> skippedTabNames = new ArrayList<>();
 
+        /** One line per sheet row whose driver keeps another team in the chosen season. */
+        private final List<String> conflictsNotApplied = new ArrayList<>();
+
+        void addConflictNotApplied(String conflict) { conflictsNotApplied.add(conflict); }
         void incrementNewDrivers()           { newDriversCount++; }
         void incrementNewAssignments()       { newAssignmentsCount++; }
         void incrementConflictsOverwritten() { conflictsOverwrittenCount++; }

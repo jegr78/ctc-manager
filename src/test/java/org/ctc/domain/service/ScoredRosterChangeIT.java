@@ -12,6 +12,7 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
@@ -20,12 +21,15 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +45,7 @@ class ScoredRosterChangeIT {
 	@Autowired private SeasonManagementService seasonManagementService;
 	@Autowired private StandingsService standingsService;
 	@Autowired private DriverService driverService;
+	@Autowired private DriverMergeService driverMergeService;
 	@Autowired private DriverStatsService driverStatsService;
 	@Autowired private RaceService raceService;
 	@Autowired private ScoringService scoringService;
@@ -50,6 +55,7 @@ class ScoredRosterChangeIT {
 	@Autowired private MatchRepository matchRepository;
 	@Autowired private RaceRepository raceRepository;
 	@Autowired private RaceLineupRepository raceLineupRepository;
+	@Autowired private SeasonDriverRepository seasonDriverRepository;
 	@Autowired private EntityManager entityManager;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
@@ -176,6 +182,107 @@ class ScoredRosterChangeIT {
 	}
 
 	@Test
+	void givenResultsWithoutLineup_whenTheDriverIsMergedIntoOneOfTheOpponent_thenTheScoredRaceKeepsItsTotals() {
+		// given
+		var driver = scoreWithoutLineup();
+		var target = testHelper.createDriver("Test_SR_" + id + "_T", "Test Scored Roster Target");
+		testHelper.createSeasonDriver(season, target, away);
+		entityManager.flush();
+		entityManager.clear();
+		var before = totals();
+
+		// when
+		driverMergeService.merge(driver.getId(), target.getId());
+
+		// then
+		entityManager.flush();
+		entityManager.clear();
+		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), target.getId()).orElseThrow().getTeam().getId())
+				.as("team of the merged driver in the scored race").isEqualTo(home.getId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenATargetFieldedByTheOpponentWithoutResult_whenTheScorerIsMergedIntoHim_thenTheScorersTeamStays(boolean scorerHasRow) {
+		// given
+		var driver = scoreWithoutLineup();
+		var target = testHelper.createDriver("Test_SR_" + id + "_T", "Test Scored Roster Target");
+		if (scorerHasRow) field(driver, home, false);
+		field(target, away, true);
+		reload();
+		var before = totals();
+
+		// when
+		driverMergeService.merge(driver.getId(), target.getId());
+
+		// then
+		reload();
+		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), target.getId()).orElseThrow())
+				.as("team and guest marker of the merged driver").extracting(row -> row.getTeam().getId(), RaceLineup::isGuest)
+				.containsExactly(home.getId(), false);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenAScorerWithoutTeam_whenMergedWithADriverOfTheHomeTeam_thenRejectedAndTheTotalsStay(boolean scorerIsSource) {
+		// given
+		var scorer = scoreWithoutLineup();
+		seasonDriverRepository.delete(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), scorer.getId()).orElseThrow());
+		var other = testHelper.createDriver("Test_SR_" + id + "_T", "Test Scored Roster Target");
+		testHelper.createSeasonDriver(season, other, home);
+		reload();
+		var before = totals();
+
+		// when / then
+		assertThatThrownBy(() -> driverMergeService.merge((scorerIsSource ? scorer : other).getId(), (scorerIsSource ? other : scorer).getId()))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessage(scorer.getPsnId() + " has a result without a team in " + season.getName() + ", which would count for the team of "
+						+ other.getPsnId() + ". Assign " + scorer.getPsnId() + " to a team of this season first");
+		reload();
+		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenARegularScorerAndAGuestRowOfTheSameTeam_whenMerged_thenTheScorerStaysRegular(boolean scorerIsSource) {
+		// given
+		var scorer = scoreWithoutLineup();
+		var guest = testHelper.createDriver("Test_SR_" + id + "_G", "Test Scored Roster Guest");
+		field(guest, home, true);
+		reload();
+		var before = totals();
+
+		// when
+		var kept = scorerIsSource ? guest : scorer;
+		driverMergeService.merge((scorerIsSource ? scorer : guest).getId(), kept.getId());
+
+		// then
+		reload();
+		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), kept.getId()).filter(RaceLineup::isGuest))
+				.as("guest marker of the merged driver").isEmpty();
+	}
+
+	@Test
+	void givenBothDriversScored_whenMerged_thenTheKeptResultStaysWithItsOwnTeam() {
+		// given
+		var driver = scoreWithoutLineup();
+		var rival = seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), away.getId()).getFirst().getDriver();
+		field(driver, home, false);
+		reload();
+		var before = totals();
+
+		// when
+		driverMergeService.merge(driver.getId(), rival.getId());
+
+		// then
+		reload();
+		assertThat(totals()).as("only the dropped result leaves the totals").containsExactly(0, before.getLast());
+	}
+
+	@Test
 	void givenResultsWithoutLineup_whenTheSameTeamIsAssignedAgain_thenNoLineupIsWritten() {
 		// given
 		var driver = scoreWithoutLineup();
@@ -208,6 +315,15 @@ class ScoredRosterChangeIT {
 		// then
 		assertThat(driverStatsService.stats(driver.getPsnId(), period).teams()).as("team after the next race")
 				.containsExactly(away.getName());
+	}
+
+	private void field(Driver driver, Team team, boolean guest) {
+		raceLineupRepository.save(new RaceLineup(raceRepository.findById(race.getId()).orElseThrow(), driver, team, guest));
+	}
+
+	private void reload() {
+		entityManager.flush();
+		entityManager.clear();
 	}
 
 	private void quickScore() {

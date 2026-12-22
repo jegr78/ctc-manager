@@ -15,10 +15,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -51,7 +53,8 @@ public class MatchdayService {
 
     public record MatchdayDetailData(Matchday matchday, Map<String, List<RaceLineup>> lineupsByTeam,
                                       boolean hasMatches, boolean hasSchedule, long scheduleMissingCount,
-                                      boolean hasResults, Map<UUID, RaceCarPresentation> carPresentations) {}
+                                      boolean hasResults, Map<UUID, RaceCarPresentation> carPresentations,
+                                      Map<UUID, List<Race>> legsByMatch) {}
 
     public List<Season> getAllSeasons() {
         return seasonRepository.findAll();
@@ -100,7 +103,8 @@ public class MatchdayService {
         boolean hasResults = nonByeMatches.stream()
                 .anyMatch(m -> m.getWalkoverTeam() != null || m.getHomeScore() != null && m.getAwayScore() != null);
         return new MatchdayDetailData(matchday, lineupsByTeam, hasMatches, hasSchedule, scheduleMissingCount, hasResults,
-                RaceCarPresentation.forRaces(matchday.getRaces()));
+                RaceCarPresentation.forRaces(matchday.getRaces()),
+                matchday.getMatches().stream().collect(Collectors.toMap(Match::getId, match -> TieBreakRule.ordered(match.getRaces()))));
     }
 
     /** The confirmation text per matchday: what a deletion removes and what stays behind outside the database. */

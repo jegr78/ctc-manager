@@ -110,15 +110,16 @@ class PlayoffDecisionIT {
 	}
 
 	@Test
-	void givenAllLegsScored_whenWinnerDetermined_thenTheWinnerAdvancesAndTheDecisionIsRecorded() {
+	void givenOneScoredLegInATwoLegRound_whenWinnerDetermined_thenTheWinnerAdvancesAndTheDecisionIsRecorded() {
 		// given
 		score(playoffService.addRaceToMatchup(semi.getId(), null, null, null), alphaDriver, bravoDriver);
+		assertThat(stored(semi).getRound().getBestOfLegs()).as("configured legs of the round").isEqualTo(2);
 
 		// when
 		playoffService.determineWinner(semi.getId());
 
 		// then
-		assertThat(stored(semi).getWinner().getId()).as("winner").isEqualTo(alpha.getId());
+		assertThat(stored(semi).getWinner().getId()).as("winner once every existing leg is scored").isEqualTo(alpha.getId());
 		assertThat(stored(finale).getTeam1().getId()).as("advanced into the final").isEqualTo(alpha.getId());
 		assertThat(stored(semi).getDecisionHistory()).as("history").contains("DECIDED " + alpha.getShortName());
 	}

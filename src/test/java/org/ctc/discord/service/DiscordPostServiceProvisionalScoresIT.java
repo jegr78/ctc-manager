@@ -101,6 +101,7 @@ class DiscordPostServiceProvisionalScoresIT {
 		Driver driver = helper.createDriver("PSN-PS-" + suffix, "Driver PS-" + suffix);
 		for (int i = 0; i < 3; i++) {
 			Race race = helper.createRace(md, match);
+			race.setDateTime(java.time.Instant.parse("2036-01-0" + (i + 1) + "T20:00:00Z"));
 			if (i < racesWithResults) {
 				RaceResult result = new RaceResult(race, driver, 1, 1, false);
 				raceResultRepository.save(result);
@@ -188,6 +189,22 @@ class DiscordPostServiceProvisionalScoresIT {
 		wm.verify(postRequestedFor(urlPathEqualTo(webhookPath)).withRequestBodyPart(aMultipart("files[0]")
 				.withHeader("Content-Disposition", containing("provisional-race-2.png")).build()));
 		verify(provisionalScoresGraphicService).generateProvisional(second, 2);
+	}
+
+	@Test
+	void givenTheLastRaceStartsFirst_whenPostProvisionalScores_thenItIsRaceOne() throws Exception {
+		// given
+		String webhookPath = "/webhooks/913/tok-ps3";
+		Match match = seedMatchWith3Races("PS3", wm.baseUrl() + webhookPath, 3);
+		var dated = match.getRaces().getLast();
+		dated.setDateTime(java.time.Instant.parse("2035-01-10T20:00:00Z"));
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-order\",\"channel_id\":\"chan-order\"}")));
+
+		// when
+		service.postProvisionalScores(match);
+
+		// then
+		verify(provisionalScoresGraphicService).generateProvisional(dated, 1);
 	}
 
 	@Test

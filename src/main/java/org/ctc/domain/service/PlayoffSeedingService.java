@@ -3,6 +3,7 @@ package org.ctc.domain.service;
 import jakarta.persistence.EntityManager;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -87,6 +88,7 @@ public class PlayoffSeedingService {
 	/**
 	 * Saves the seeding form: every submitted slot takes its team, and an empty slot is cleared.
 	 * The seed numbers are replaced by the submitted ones, so an all-empty form removes them.
+	 * Throws IllegalArgumentException when a team would hold two slots of the first round or two teams one seed number.
 	 */
 	@Transactional
 	public void saveSeed(UUID playoffId, List<SeedEntry> seeds) {
@@ -108,6 +110,8 @@ public class PlayoffSeedingService {
             planned.put(matchup.getId(), new PlayoffCarSelectionService.Participants(matchup,
                     entry.slot() == 1 ? team : previous.team1(), entry.slot() == 2 ? team : previous.team2()));
         }
+        requireDistinctTeams(playoff, planned);
+        requireDistinctSeedNumbers(seeds);
         carSelections.requireValid(playoff, List.copyOf(planned.values()));
         for (var change : planned.values()) {
             change.matchup().setTeam1(change.team1());
@@ -125,6 +129,26 @@ public class PlayoffSeedingService {
 
 		log.info("Seeding saved for playoff {}", playoffId);
 	}
+
+    private static void requireDistinctTeams(Playoff playoff, Map<UUID, PlayoffCarSelectionService.Participants> planned) {
+        var seated = new HashSet<UUID>();
+        playoff.getRounds().stream().filter(round -> round.getRoundIndex() == 0).flatMap(round -> round.getMatchups().stream())
+                .map(matchup -> planned.getOrDefault(matchup.getId(),
+                        new PlayoffCarSelectionService.Participants(matchup, matchup.getTeam1(), matchup.getTeam2())))
+                .flatMap(slots -> Stream.of(slots.team1(), slots.team2()).filter(Objects::nonNull))
+                .filter(team -> !seated.add(team.getId())).findFirst().ifPresent(team -> {
+                    throw new IllegalArgumentException(team.getShortName() + " is assigned to more than one slot");
+                });
+    }
+
+    private static void requireDistinctSeedNumbers(List<SeedEntry> seeds) {
+        var numbers = new HashSet<Integer>();
+        for (var entry : seeds) {
+            if (entry.teamId() != null && entry.seedNumber() != null && !numbers.add(entry.seedNumber())) {
+                throw new IllegalArgumentException("Seed number " + entry.seedNumber() + " is assigned to more than one team");
+            }
+        }
+    }
 
 	@Transactional
 	public void saveSeedNumbers(UUID playoffId, Map<UUID, Integer> teamSeeds) {

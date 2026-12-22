@@ -28,6 +28,17 @@ public final class LineupTargetRules {
         return first != null && second != null && Objects.equals(first.getParentOrSelf().getId(), second.getParentOrSelf().getId());
     }
 
+    /** Whether a driver fielded for {@code team} scores for one side of the race; a race without teams accepts any. */
+    public static boolean competes(Race race, Team team) {
+        if (race.getHomeTeam() == null && race.getAwayTeam() == null) return true;
+        return scoresFor(team, race.getHomeTeam()) || scoresFor(team, race.getAwayTeam());
+    }
+
+    private static boolean scoresFor(Team fielded, Team side) {
+        return side != null && (side.getId().equals(fielded.getId())
+                || fielded.getParentTeam() != null && side.getId().equals(fielded.getParentTeam().getId()));
+    }
+
     /** The bound team serves its own legs and those of its sub-teams. */
     public static boolean serves(UUID boundTeamId, Team team) {
         return boundTeamId != null && team != null
@@ -36,8 +47,8 @@ public final class LineupTargetRules {
 
     /**
      * Whether a stored lineup row belongs to the side the fielding team plays on. When both participants share one
-     * organisation only rows of the exact team count; otherwise every row of the organisation does, because the editor
-     * may attribute drivers to a sister team.
+     * organisation only rows of the exact team count; otherwise every row of the organisation does, because older rows
+     * name a sister team.
      */
     public static boolean fieldingSide(RaceLineup row, Race race, Team fielding) {
         if (row.getTeam().getId().equals(fielding.getId())) return true;

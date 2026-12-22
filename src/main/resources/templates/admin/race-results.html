@@ -39,7 +39,7 @@
         <form th:action="@{/admin/races/{id}/results(id=${race.id})}" th:object="${raceForm}" method="post" id="resultsForm">
             <th:block th:if="${racecastReview != null}">
                 <input type="hidden" name="racecastDraft" th:value="${racecastReview.draftId}">
-                <input type="hidden" name="racecastRevision" th:value="${racecastReview.revision}">
+                <input type="hidden" name="racecastRevision" th:value="${racecastRevision}">
             </th:block>
             <div class="table-scroll">
             <table>

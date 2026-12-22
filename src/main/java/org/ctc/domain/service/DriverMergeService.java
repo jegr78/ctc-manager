@@ -4,15 +4,24 @@ import static org.ctc.util.LogSanitizer.sanitize;
 
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PsnAlias;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.SeasonDriver;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +40,7 @@ public class DriverMergeService {
 	private final RaceResultRepository raceResultRepository;
 	private final PsnAliasRepository psnAliasRepository;
 	private final ScoringService scoringService;
+	private final DriverTransferService transfers;
 
 	@Transactional(readOnly = true)
 	public MergePreview previewMerge(UUID sourceId, UUID targetId) {
@@ -102,6 +112,10 @@ public class DriverMergeService {
 		var target = driverRepository.findById(targetId)
 				.orElseThrow(() -> new EntityNotFoundException("Driver", targetId));
 
+		var targetResults = raceResultRepository.findByDriverId(targetId);
+		var racesScoredByTarget = targetResults.stream().map(result -> result.getRace().getId()).collect(Collectors.toSet());
+		keepResultTeams(source, target, raceResults, targetResults, racesScoredByTarget);
+
 		// Reassign SeasonDriver entries, dropping duplicates.
 		var seasonDrivers = seasonDriverRepository.findByDriverId(sourceId);
 		int seasonDriversReassigned = 0;
@@ -133,7 +147,14 @@ public class DriverMergeService {
 			affectedRaces.putIfAbsent(rl.getRace().getId(), rl.getRace());
 			var conflict = raceLineupRepository.findByRaceIdAndDriverId(
 					rl.getRace().getId(), targetId);
-			if (conflict.isPresent()) {
+			boolean targetScored = racesScoredByTarget.contains(rl.getRace().getId());
+			boolean sourceScored = raceResults.stream().anyMatch(rr -> rr.getRace().getId().equals(rl.getRace().getId()));
+			if (conflict.isPresent() && sourceScored && !targetScored) {
+				conflict.get().setTeam(rl.getTeam());
+				conflict.get().setGuest(rl.isGuest());
+				raceLineupRepository.save(conflict.get());
+			}
+			if (conflict.isPresent() || targetScored && (rl.isGuest() || !sameTeam(rl.getTeam(), attributedTeam(rl.getRace(), targetId)))) {
 				log.info("Dropping duplicate RaceLineup for race [{}] during merge of driver [{}] into [{}]",
 						rl.getRace().getId(), sourceId, targetId);
 				raceLineupRepository.delete(rl);
@@ -216,6 +237,53 @@ public class DriverMergeService {
 				result.aliasesReassigned());
 
 		return result;
+	}
+
+	/**
+	 * Stores the teams that registrations attribute to the source's results where the target's team differs or his row is a guest row. Throws
+	 * BusinessRuleException for a result that has no team and would take over the other driver's.
+	 */
+	private void keepResultTeams(Driver source, Driver target, List<RaceResult> sourceResults,
+	                             List<RaceResult> targetResults, Set<UUID> racesScoredByTarget) {
+		var seasonsToKeep = new LinkedHashSet<UUID>();
+		for (var result : sourceResults) {
+			var race = result.getRace();
+			if (racesScoredByTarget.contains(race.getId())) continue;
+			var team = requireOwnTeam(race, source, target);
+			if (team != null && (!sameTeam(team, attributedTeam(race, target.getId())) || isGuest(race, target))) {
+				seasonsToKeep.add(race.getMatchday().getSeason().getId());
+			}
+		}
+		for (var result : targetResults) {
+			requireOwnTeam(result.getRace(), target, source);
+		}
+		seasonsToKeep.forEach(seasonId -> transfers.keepAttribution(seasonId, source.getId()));
+	}
+
+	private Team requireOwnTeam(Race race, Driver scorer, Driver other) {
+		var team = attributedTeam(race, scorer.getId());
+		if (team == null && attributedTeam(race, other.getId()) != null) {
+			throw new BusinessRuleException(scorer.getPsnId() + " has a result without a team in "
+					+ race.getMatchday().getSeason().getName() + ", which would count for the team of " + other.getPsnId()
+					+ ". Assign " + scorer.getPsnId() + " to a team of this season first");
+		}
+		return team;
+	}
+
+	private boolean isGuest(Race race, Driver driver) {
+		return raceLineupRepository.findByRaceIdAndDriverId(race.getId(), driver.getId()).filter(RaceLineup::isGuest).isPresent();
+	}
+
+	private Team attributedTeam(Race race, UUID driverId) {
+		return raceLineupRepository.findByRaceIdAndDriverId(race.getId(), driverId).map(RaceLineup::getTeam)
+				.or(() -> Optional.ofNullable(race.getMatchday())
+						.flatMap(day -> seasonDriverRepository.findBySeasonIdAndDriverId(day.getSeason().getId(), driverId))
+						.map(SeasonDriver::getTeam))
+				.orElse(null);
+	}
+
+	private static boolean sameTeam(Team first, Team second) {
+		return first != null && second != null && first.getId().equals(second.getId());
 	}
 
 	public record MergeResult(int seasonDrivers, int raceLineups, int raceResults, int aliasesReassigned,
