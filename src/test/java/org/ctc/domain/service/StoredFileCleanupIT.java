@@ -185,7 +185,7 @@ class StoredFileCleanupIT {
         String logo = teams.findById(parent).orElseThrow().getLogoUrl();
         try {
             // when
-            teamService.removeSubTeam(sub);
+            teamService.removeSubTeam(parent, sub);
 
             // then
             assertThat(files.exists(logo)).as("the parent still shows the shared logo").isTrue();
@@ -216,7 +216,7 @@ class StoredFileCleanupIT {
         String logo = teams.findById(sub).orElseThrow().getLogoUrl();
         try {
             // when
-            teamService.removeSubTeam(sub);
+            teamService.removeSubTeam(fixture.homeTeam().getId(), sub);
 
             // then
             assertThat(files.exists(logo)).as("the sub-team's own logo").isFalse();
