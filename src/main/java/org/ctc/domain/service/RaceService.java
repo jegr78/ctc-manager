@@ -384,9 +384,6 @@ public class RaceService {
 		if (race.getMatch() == null || race.getPlayoffMatchup() != null) {
 			throw new BusinessRuleException("A playoff race has no quick score. Enter its driver results");
 		}
-		if (race.getMatch().isBye()) {
-			throw new BusinessRuleException("A bye has no score");
-		}
 		requireBothTeams(race);
 		if (homeScore < 0 || awayScore < 0) {
 			throw new BusinessRuleException("Scores must be zero or more");
@@ -411,6 +408,9 @@ public class RaceService {
 	}
 
 	private static void requireBothTeams(Race race) {
+		if (race.getMatch() != null && race.getMatch().isBye()) {
+			throw new BusinessRuleException("A bye has no score");
+		}
 		if (race.getHomeTeam() == null || race.getAwayTeam() == null) {
 			throw new BusinessRuleException("Set both teams before entering a score");
 		}
