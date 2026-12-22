@@ -3,6 +3,10 @@ package org.ctc.backup.service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,12 +21,13 @@ import org.springframework.stereotype.Component;
  * <p>On {@link ApplicationReadyEvent}, walks {@code app.backup.staging-dir} and deletes
  * every {@code upload-*.zip} and {@code upload-*.zip.meta} file.
  *
- * <p>A scheduled periodic sweep is deferred to v1.11 — startup-sweep plus the
- * per-request reject-delete is enough for the 1–2-uploads-per-week cadence.
+ * <p>Each new upload also removes files older than a day, because an abandoned archive can take gigabytes.
  */
 @Component
 @Slf4j
-class BackupStagingCleanup {
+public class BackupStagingCleanup {
+
+    private static final Duration ABANDONED_AFTER = Duration.ofDays(1);
 
     private final Path stagingDir;
 
@@ -32,6 +37,22 @@ class BackupStagingCleanup {
 
     @EventListener(ApplicationReadyEvent.class)
     void sweepStagingDir() {
+        sweep(file -> true);
+    }
+
+    /** Keeps younger files, because their import may still be open in another tab. */
+    public void removeAbandoned() {
+        var limit = FileTime.from(Instant.now().minus(ABANDONED_AFTER));
+        sweep(file -> {
+            try {
+                return Files.getLastModifiedTime(file).compareTo(limit) < 0;
+            } catch (IOException removed) {
+                return false;
+            }
+        });
+    }
+
+    private void sweep(Predicate<Path> stale) {
         if (!Files.isDirectory(stagingDir)) {
             return;
         }
@@ -42,6 +63,7 @@ class BackupStagingCleanup {
                         return name.startsWith("upload-")
                             && (name.endsWith(".zip") || name.endsWith(".zip.meta"));
                     })
+                    .filter(stale)
                     .mapToInt(this::deleteOrLog)
                     .sum();
             log.info("Cleared {} stale staging files", deleted);

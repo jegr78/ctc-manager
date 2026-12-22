@@ -33,8 +33,7 @@ public class BackupArchiveException extends RuntimeException {
         ENTRY_TOO_LARGE,
 
         /**
-         * The sum of all inflated entry bytes exceeded {@code BackupImportLimits.MAX_TOTAL_BYTES}
-         * (524 288 000 bytes).
+         * The sum of all inflated entry bytes exceeded {@code app.backup.max-archive-size}.
          */
         TOTAL_TOO_LARGE,
 

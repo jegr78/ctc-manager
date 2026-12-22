@@ -200,4 +200,9 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	public boolean hasCustomTemplate() {
 		return Files.exists(uploadDir.resolve(CUSTOM_TEMPLATE_FILE));
 	}
+
+	@Override
+	public String customTemplateFile() {
+		return CUSTOM_TEMPLATE_FILE;
+	}
 }

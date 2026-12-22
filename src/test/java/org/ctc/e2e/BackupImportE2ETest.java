@@ -74,7 +74,7 @@ class BackupImportE2ETest extends PlaywrightConfig {
         page.getByRole(AriaRole.BUTTON,
                 new Page.GetByRoleOptions().setName("Import Backup")).click();
 
-        assertThat(page).hasURL(Pattern.compile(".*/admin/backup/import-preview$"));
+        assertThat(page).hasURL(Pattern.compile(".*/admin/backup/import-preview/[0-9a-f-]{36}$"));
         assertThat(page.locator("h1")).containsText("Backup Import");
         assertThat(page.locator("h1")).containsText("Preview");
 
@@ -206,7 +206,7 @@ class BackupImportE2ETest extends PlaywrightConfig {
         // given — upload fixture + reach preview page in the original context
         uploadFixtureAndOpenPreview(tempDir);
 
-        assertThat(page).hasURL(Pattern.compile(".*/admin/backup/import-preview$"));
+        assertThat(page).hasURL(Pattern.compile(".*/admin/backup/import-preview/[0-9a-f-]{36}$"));
 
         String stagingUuid = currentStagingUuid();
 
@@ -274,7 +274,7 @@ class BackupImportE2ETest extends PlaywrightConfig {
         page.locator("input[type='file'][name='file']").setInputFiles(fixtureZip);
         page.getByRole(AriaRole.BUTTON,
                 new Page.GetByRoleOptions().setName("Import Backup")).click();
-        assertThat(page).hasURL(Pattern.compile(".*/admin/backup/import-preview$"));
+        assertThat(page).hasURL(Pattern.compile(".*/admin/backup/import-preview/[0-9a-f-]{36}$"));
     }
 
         private String currentStagingUuid() {

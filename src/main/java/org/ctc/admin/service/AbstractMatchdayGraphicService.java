@@ -202,4 +202,9 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 	public boolean hasCustomTemplate() {
 		return Files.exists(uploadDir.resolve(getTemplateFileName()));
 	}
+
+	@Override
+	public String customTemplateFile() {
+		return getTemplateFileName();
+	}
 }

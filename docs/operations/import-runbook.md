@@ -39,6 +39,9 @@ pre-import database state regardless of which step the import later failed in.
 1. Identify the `<ts>` directory of the most recent import attempt — `ls -lt <import-backups-dir> | head`.
 2. Navigate to `/admin/backup` in the browser.
 3. Click `Import Backup`, upload `<import-backups-dir>/<ts>/auto-backup-before-import.zip`.
+   Archives up to `app.backup.max-archive-size` (4 GB) are accepted, for the upload and for its
+   inflated content. The export and the auto-backup apply the same limit: an auto-backup above it
+   fails and stops the import before the wipe.
 4. Confirm the preview screen, then click `Execute Import`. The replace-all flow runs
    again, this time restoring the snapshot you just uploaded.
 

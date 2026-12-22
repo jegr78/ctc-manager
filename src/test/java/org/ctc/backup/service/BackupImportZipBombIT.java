@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *   <li>Single-entry per-entry inflate bomb (> {@code MAX_ENTRY_BYTES}) — also exercises
  *       {@code LimitedInputStream}'s defense against {@code ZipEntry.setSize(Long.MAX_VALUE)}
  *       size-spoofing (canonical CVE for naive ZIP-bomb defenses).</li>
- *   <li>Multi-entry total inflate bomb (> {@code MAX_TOTAL_BYTES}).</li>
+ *   <li>Multi-entry total inflate bomb (> {@code app.backup.max-archive-size}).</li>
  *   <li>Entry-count bomb (> {@code MAX_ENTRIES}).</li>
  * </ol>
  *
@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Low-entropy payloads (zero bytes) compress very small; inflation explodes to the
  * intended size. The {@code ByteArrayOutputStream} stays small throughout.
  */
-@SpringBootTest
+@SpringBootTest(properties = "app.backup.max-archive-size=500MB")
 @ActiveProfiles("dev")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Tag("integration")
@@ -118,13 +118,13 @@ class BackupImportZipBombIT {
 
     /**
      * Total inflate bomb — cumulative inflated bytes across multiple entries exceed
-     * {@code MAX_TOTAL_BYTES}. Each individual entry stays under {@code MAX_ENTRY_BYTES}.
+     * {@code app.backup.max-archive-size}. Each individual entry stays under {@code MAX_ENTRY_BYTES}.
      */
     @Test
     void givenTotalInflatedSizeExceedingLimit_whenStage_thenThrowsTotalTooLarge()
             throws Exception {
         // given
-        // 12 entries × 45 MB each = 540 MB total > MAX_TOTAL_BYTES (500 MB)
+        // 12 entries × 45 MB each = 540 MB total > the configured 500 MB
         // Each entry stays under MAX_ENTRY_BYTES (50 MB)
         int entryCount = 12;
         long perEntryBytes = 45L * 1024 * 1024; // 45 MB each, under MAX_ENTRY_BYTES

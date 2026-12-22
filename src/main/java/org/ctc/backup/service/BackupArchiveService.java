@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -36,6 +37,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.unit.DataSize;
 
 import static org.ctc.backup.service.BackupImportLimits.*;
 import static org.ctc.util.LogSanitizer.sanitize;
@@ -86,7 +88,7 @@ import static org.ctc.util.LogSanitizer.sanitize;
  *
  * <p>All three methods route every ZIP entry through a single hardened helper
  * {@link #assertEntrySafe(ZipEntry, Path, int, long)} that enforces ZIP-Slip defense,
- * per-entry inflate-size cap (50 MB), total inflate-size cap (500 MB), and maximum entry
+ * per-entry inflate-size cap (50 MB), total inflate-size cap ({@code app.backup.max-archive-size}), and maximum entry
  * count (50 000). The reader does not extract anything to disk — it is a pure counting and
  * parsing pass over the inflated byte stream.
  */
@@ -99,17 +101,20 @@ public class BackupArchiveService {
 	private final BackupSchema backupSchema;
 	private final ObjectMapper backupObjectMapper;
 	private final String appVersion;
+	private final long maxTotalBytes;
 
 	public BackupArchiveService(
 			BackupExportService backupExportService,
 			BackupSchema backupSchema,
 			@Qualifier("backupObjectMapper") ObjectMapper backupObjectMapper,
-			@Value("${app.version:dev}") String appVersion
+			@Value("${app.version:dev}") String appVersion,
+			@Value("${app.backup.max-archive-size}") DataSize maxArchiveSize
 	) {
 		this.backupExportService = backupExportService;
 		this.backupSchema = backupSchema;
 		this.backupObjectMapper = backupObjectMapper;
 		this.appVersion = appVersion;
+		this.maxTotalBytes = maxArchiveSize.toBytes();
 	}
 
 	/**
@@ -124,6 +129,8 @@ public class BackupArchiveService {
 	 * Callers that need to write trailing bytes to the same stream after the ZIP
 	 * (none in this codebase) must wrap {@code out} in a close-shield filter.
 	 *
+	 * <p>An archive the import would refuse for its size or entry count is never completed.
+	 *
 	 * @param out the target stream (HTTP response body in production, byte buffer in tests)
 	 * @param exportDate the export timestamp recorded in the manifest
 	 * @throws IOException if the underlying stream fails
@@ -133,7 +140,7 @@ public class BackupArchiveService {
 		log.info("Backup export started: schemaVersion={}, appVersion={}, entities={}",
 				BackupSchema.SCHEMA_VERSION, appVersion, exportOrder.size());
 
-		try (ZipOutputStream zip = new ZipOutputStream(out)) {
+		try (var zip = new BudgetedZip(out)) {
 			zip.setLevel(Deflater.DEFAULT_COMPRESSION);
 
 			// Gallery rows, their manifest counts and their files come from one snapshot.
@@ -200,6 +207,97 @@ public class BackupArchiveService {
 	}
 
 	/**
+	 * Refuses an export whose stored files alone exceed the import's limits, before the response starts.
+	 *
+	 * @throws BackupArchiveException when the archive could not be imported again
+	 */
+	public void requireImportableUploads() throws IOException {
+		var uploads = new ArrayList<>(backupExportService.enumerateReferencedUploads());
+		for (EntityRef ref : backupSchema.getExportOrder()) {
+			if (BackupExportService.isGallery(ref.entityClass())) {
+				uploads.addAll(backupExportService.galleryUploads(backupExportService.fetchAllForBackup(ref.entityClass())));
+			}
+		}
+		if (uploads.size() >= MAX_ENTRIES) {
+			throw new BackupArchiveException(Reason.TOO_MANY_ENTRIES, "the backup needs more than " + MAX_ENTRIES + " entries");
+		}
+		long total = 0;
+		for (UploadEntry upload : uploads) {
+			long size = Files.size(upload.absolutePath());
+			total += size;
+			if (size > MAX_ENTRY_BYTES) {
+				throw new BackupArchiveException(Reason.ENTRY_TOO_LARGE, upload.relativePath() + " is larger than " + MAX_ENTRY_BYTES + " bytes");
+			}
+		}
+		if (total > maxTotalBytes) {
+			throw new BackupArchiveException(Reason.TOTAL_TOO_LARGE, "the stored files are larger than " + maxTotalBytes + " bytes");
+		}
+	}
+
+	/** Applies the import's limits while writing, so every completed archive can be imported again. */
+	private final class BudgetedZip extends ZipOutputStream {
+
+		private String entryName;
+		private long entryBytes;
+		private long totalBytes;
+		private int entries;
+		private boolean complete;
+
+		private BudgetedZip(OutputStream out) {
+			super(out);
+		}
+
+		@Override
+		public void finish() throws IOException {
+			super.finish();
+			complete = true;
+		}
+
+		/** Leaves a failed archive without its directory, because it would look like a complete one. */
+		@Override
+		public void close() throws IOException {
+			if (complete) {
+				super.close();
+			} else {
+				def.end();
+			}
+		}
+
+		@Override
+		public void putNextEntry(ZipEntry entry) throws IOException {
+			super.putNextEntry(entry);
+			entryName = entry.getName();
+			entryBytes = 0;
+			if (++entries > MAX_ENTRIES) {
+				throw new BackupArchiveException(Reason.TOO_MANY_ENTRIES, "the backup needs more than " + MAX_ENTRIES + " entries");
+			}
+		}
+
+		@Override
+		public void write(byte[] bytes, int offset, int length) throws IOException {
+			super.write(bytes, offset, length);
+			entryBytes += length;
+			totalBytes += length;
+			if (entryBytes > MAX_ENTRY_BYTES) {
+				throw new BackupArchiveException(Reason.ENTRY_TOO_LARGE, entryName + " is larger than " + MAX_ENTRY_BYTES + " bytes");
+			}
+			if (totalBytes > maxTotalBytes) {
+				throw new BackupArchiveException(Reason.TOTAL_TOO_LARGE, "the backup is larger than " + maxTotalBytes + " bytes");
+			}
+		}
+	}
+
+	/** The cap on the inflated size of one archive, for the restore that reads the staged archive itself. */
+	public long maxTotalBytes() {
+		return maxTotalBytes;
+	}
+
+	/** The cap on the ZIP file itself, which headers can make larger than content that does not compress. */
+	public long maxUploadBytes() {
+		return maxTotalBytes + maxTotalBytes / 64 + 1024 * 1024;
+	}
+
+	/**
 	 * Writes {@code value} as JSON into {@code out} WITHOUT closing the underlying stream.
 	 *
 	 * <p>Jackson's {@code ObjectMapper.writeValue(OutputStream, Object)} closes the target
@@ -243,7 +341,7 @@ public class BackupArchiveService {
 	 *   <li>Per-entry inflate cap — entry may not expand beyond
 	 *       {@code MAX_ENTRY_BYTES} (50 MB) when read.</li>
 	 *   <li>Total inflate cap — cumulative inflated bytes across all entries must not
-	 *       exceed {@code MAX_TOTAL_BYTES} (500 MB).</li>
+	 *       exceed {@code app.backup.max-archive-size}.</li>
 	 *   <li>Entry-count cap — archive must not contain more than {@code MAX_ENTRIES}
 	 *       entries.</li>
 	 * </ul>
@@ -445,7 +543,7 @@ public class BackupArchiveService {
 
 	/**
 	 * Inflates every entry of the ZIP, whatever its name, and rejects the archive when one entry
-	 * exceeds {@code MAX_ENTRY_BYTES}, all entries together exceed {@code MAX_TOTAL_BYTES}, the
+	 * exceeds {@code MAX_ENTRY_BYTES}, all entries together exceed {@code maxTotalBytes}, the
 	 * archive holds more than {@code MAX_ENTRIES} entries or a name escapes the staging root.
 	 *
 	 * @throws BackupArchiveException with {@code ENTRY_TOO_LARGE}, {@code TOTAL_TOO_LARGE},
@@ -502,7 +600,7 @@ public class BackupArchiveService {
 	 *   <li>Per-entry inflate cap via {@link LimitedInputStream} with
 	 *       {@link BackupImportLimits#MAX_ENTRY_BYTES} (50 MB).</li>
 	 *   <li>Aggregate inflate cap via the running {@code totalInflated} counter against
-	 *       {@link BackupImportLimits#MAX_TOTAL_BYTES} (500 MB).</li>
+	 *       {@code app.backup.max-archive-size}.</li>
 	 *   <li>{@link BackupImportLimits#MAX_ENTRIES} entry-count cap on the overall ZIP.</li>
 	 * </ul>
 	 *
@@ -669,7 +767,7 @@ public class BackupArchiveService {
 	 * @throws BackupArchiveException with {@code Reason.TOO_MANY_ENTRIES} when
 	 *                                {@code currentEntryCount > MAX_ENTRIES};
 	 *                                {@code Reason.TOTAL_TOO_LARGE} when
-	 *                                {@code currentInflatedBytes > MAX_TOTAL_BYTES};
+	 *                                {@code currentInflatedBytes > maxTotalBytes};
 	 *                                {@code Reason.PATH_TRAVERSAL} when the entry name escapes
 	 *                                {@code stagingRoot}
 	 */
@@ -677,15 +775,15 @@ public class BackupArchiveService {
 	// PATH_TRAVERSAL defense: PathTraversalGuard.assertWithin() is the sanitizer; find-sec-bugs
 	// cannot trace the defense through the delegated utility call. See config/spotbugs-exclude.xml
 	// BackupArchiveService PATH_TRAVERSAL_IN entry for the corresponding suppression rationale.
-	private static void assertEntrySafe(ZipEntry entry, Path stagingRoot,
+	private void assertEntrySafe(ZipEntry entry, Path stagingRoot,
 			int currentEntryCount, long currentInflatedBytes) {
 		if (currentEntryCount > MAX_ENTRIES) {
 			throw new BackupArchiveException(Reason.TOO_MANY_ENTRIES,
 					"exceeded " + MAX_ENTRIES);
 		}
-		if (currentInflatedBytes > MAX_TOTAL_BYTES) {
+		if (currentInflatedBytes > maxTotalBytes) {
 			throw new BackupArchiveException(Reason.TOTAL_TOO_LARGE,
-					"exceeded " + MAX_TOTAL_BYTES + " bytes");
+					"exceeded " + maxTotalBytes + " bytes");
 		}
 		// Skip path-traversal check for directory entries (name ends with '/') — they resolve
 		// cleanly and the traversal check would fire on trailing-slash normalization edge cases.

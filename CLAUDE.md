@@ -229,6 +229,7 @@ Deliberately enabled (`spring.jpa.open-in-view=true`). The Hibernate session rem
 * **Live scoring:** `ctc.live.public-base-url` (env `CTC_LIVE_PUBLIC_BASE_URL`, the Funnel origin without port) builds shared `/live/<token>` links; unset uses the admin request origin. `ctc.live.trusted-proxies` (env `CTC_LIVE_TRUSTED_PROXIES`, default `127.0.0.1/32,::1/128`) names the peers whose `X-Forwarded-For` the live limiter trusts.
 * **Async timeout:** `spring.mvc.async.request-timeout` is 30 minutes in every profile, because the backup export (`StreamingResponseBody`, the only async endpoint) writes large archives for minutes; `BackupControllerIT` pins it.
 * **Backup Dirs:** `app.backup.staging-dir`, `app.backup.import-backups-dir` (default: `data/<profile>/…`)
+* **Backup size:** `app.backup.max-archive-size` (default 4 GB) caps every archive the app writes, receives or restores; multipart uploads stay at 100 MB.
 
 ## CI/CD
 

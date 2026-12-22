@@ -96,6 +96,32 @@ class BackupImportControllerSecurityIT {
 		}
 
 		// -----------------------------------------------------------------------
+		// POST /admin/backup/import-upload
+		// -----------------------------------------------------------------------
+
+		@Test
+		void givenAnonymous_whenPostImportUpload_thenUnauthorizedWithoutReadingTheBody() throws Exception {
+			mockMvc.perform(post("/admin/backup/import-upload").param("name", "test.zip")
+							.contentType("application/zip").content(ZIP_MAGIC).with(anonymous()).with(csrf()))
+					.andExpect(status().isUnauthorized());
+		}
+
+		@Test
+		@WithMockUser
+		void givenAuthenticatedNoCsrf_whenPostImportUpload_thenForbidden() throws Exception {
+			mockMvc.perform(post("/admin/backup/import-upload").param("name", "test.zip")
+							.contentType("application/zip").content(ZIP_MAGIC))
+					.andExpect(status().isForbidden());
+		}
+
+		@Test
+		@WithMockUser
+		void givenAuthenticatedNoCsrf_whenPostUploadedPreview_thenForbidden() throws Exception {
+			mockMvc.perform(post("/admin/backup/import-preview/00000000-0000-0000-0000-000000000001"))
+					.andExpect(status().isForbidden());
+		}
+
+		// -----------------------------------------------------------------------
 		// POST /admin/backup/import-confirm
 		// -----------------------------------------------------------------------
 
