@@ -17,6 +17,8 @@ class DiscordPicksGatewayTest {
     final PickGatewayTransport transport = mock(PickGatewayTransport.class);
     final PickGatewayTransport.Session session = mock(PickGatewayTransport.Session.class);
     final PickGatewayDispatcher dispatcher = mock(PickGatewayDispatcher.class);
+    final java.util.concurrent.ScheduledExecutorService retries = mock(java.util.concurrent.ScheduledExecutorService.class);
+    final java.util.concurrent.ScheduledFuture<?> pending = mock(java.util.concurrent.ScheduledFuture.class);
     DiscordPicksGateway gateway;
 
     @BeforeEach
@@ -26,7 +28,73 @@ class DiscordPicksGatewayTest {
         when(configs.findFirstByOrderByIdAsc()).thenReturn(config);
         when(transport.connect(anyString(), anyString(), any())).thenReturn(session);
         when(session.state()).thenReturn(PickGatewayTransport.ConnectionState.CONNECTED);
-        gateway = new DiscordPicksGateway(settings, configs, transport, "test-gateway-token", dispatcher);
+        doReturn(pending).when(retries).schedule(any(Runnable.class), anyLong(), any());
+        gateway = new DiscordPicksGateway(settings::isEnabled, configs, transport, "test-gateway-token", dispatcher, retries);
+    }
+
+    @Test
+    void givenDiscordUnreachableAtStartup_whenRetrying_thenBackOffUpToFiveMinutesUntilConnected() {
+        // given
+        settings.setEnabled(true);
+        when(transport.connect(anyString(), anyString(), any())).thenThrow(new IllegalStateException("no uplink"));
+        gateway.start();
+        // when
+        for (int attempt = 0; attempt < 4; attempt++) nextRetry().run();
+        reset(transport);
+        when(transport.connect(anyString(), anyString(), any())).thenReturn(session);
+        nextRetry().run();
+        // then
+        assertThat(gateway.health()).isEqualTo(DiscordPicksGateway.Health.CONNECTED);
+        var minutes = org.mockito.ArgumentCaptor.forClass(Long.class);
+        verify(retries, times(5)).schedule(any(Runnable.class), minutes.capture(), eq(java.util.concurrent.TimeUnit.MINUTES));
+        assertThat(minutes.getAllValues()).containsExactly(1L, 2L, 4L, 5L, 5L);
+    }
+
+    @Test
+    void givenRejectedToken_whenStarting_thenDoNotRetry() {
+        // given
+        settings.setEnabled(true);
+        when(transport.connect(anyString(), anyString(), any())).thenThrow(new PickGatewayTransport.NotRetryableException("Discord rejected the bot token"));
+        // when
+        gateway.start();
+        // then
+        assertThat(gateway.health()).isEqualTo(DiscordPicksGateway.Health.FAILED);
+        verifyNoInteractions(retries);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stop", "destroy"})
+    void givenPendingRetry_whenShuttingDown_thenCancelItAndNeverConnectAgain(String end) {
+        // given
+        settings.setEnabled(true);
+        when(transport.connect(anyString(), anyString(), any())).thenThrow(new IllegalStateException("no uplink"));
+        gateway.start();
+        var scheduled = nextRetry();
+        // when
+        if (end.equals("stop")) gateway.stop(); else gateway.destroy();
+        scheduled.run();
+        // then
+        verify(pending).cancel(false);
+        verify(transport, times(1)).connect(anyString(), anyString(), any());
+    }
+
+    @Test
+    void givenSessionEndedByDiscord_whenConfigIsSaved_thenConnectAgain() {
+        // given
+        settings.setEnabled(true);
+        gateway.start();
+        when(session.state()).thenReturn(PickGatewayTransport.ConnectionState.STOPPED);
+        // when
+        gateway.onConfigSaved(new org.ctc.discord.event.DiscordGlobalConfigSavedEvent());
+        // then
+        verify(session).close();
+        verify(transport, times(2)).connect(eq("test-gateway-token"), eq("100000000000000001"), any());
+    }
+
+    private Runnable nextRetry() {
+        var task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        verify(retries, atLeastOnce()).schedule(task.capture(), anyLong(), any());
+        return task.getValue();
     }
 
     @Test

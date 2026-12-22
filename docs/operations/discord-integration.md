@@ -1024,6 +1024,10 @@ and do not ask the team to repeat a confirmation without checking its current re
 Webhook and bot REST requests use the configured 5-second connect and 30-second read bounds.
 Queue saturation and transport faults return private failures without inventing a saved receipt.
 The Gateway SDK reports reconnect state; avoid launching a second consumer to work around it.
+When the first connection fails, for example because the host has no uplink yet after a reboot, the
+application tries again after 1, 2 and 4 minutes and then every 5 minutes. `FAILED` with the log line
+`will not retry` means that Discord rejected `DISCORD_BOT_TOKEN` or that external integrations are
+switched off. Saving the Discord configuration also starts a connection that is `FAILED` or `STOPPED`.
 Uncertain public delivery must follow the reconciliation procedure above before another send.
 
 During restore, new Gateway writes are refused privately and already admitted transactions drain

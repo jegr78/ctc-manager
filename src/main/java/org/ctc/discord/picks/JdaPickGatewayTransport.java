@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
@@ -15,6 +16,7 @@ import net.dv8tion.jda.api.interactions.commands.Command;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
+import net.dv8tion.jda.api.exceptions.InvalidTokenException;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback;
 import net.dv8tion.jda.api.requests.GatewayIntent;
@@ -30,11 +32,16 @@ public class JdaPickGatewayTransport implements PickGatewayTransport {
         try {
             outbound.requireEnabled();
         } catch (ExternalIntegrationDisabledException disabled) {
-            throw new IllegalStateException("External integrations are disabled");
+            throw new NotRetryableException("External integrations are disabled");
         }
-        var client = JDABuilder.createLight(botToken, EnumSet.noneOf(GatewayIntent.class))
-                .setAutoReconnect(true).setEnableShutdownHook(false)
-                .addEventListeners(new Interactions(receiver)).build();
+        JDA client;
+        try {
+            client = JDABuilder.createLight(botToken, EnumSet.noneOf(GatewayIntent.class))
+                    .setAutoReconnect(true).setEnableShutdownHook(false)
+                    .addEventListeners(new Interactions(receiver)).build();
+        } catch (InvalidTokenException rejected) {
+            throw new NotRetryableException("Discord rejected the bot token");
+        }
         return new Session() {
             private boolean closed;
 
