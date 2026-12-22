@@ -290,7 +290,8 @@ class CategoryRaceSelectionE2ETest extends PlaywrightConfig {
             assertThat(editor.locator("#dateTime")).hasValue("2026-07-01T20:00");
 
             // when
-            editor.waitForRequest("**/admin/races/save", save::dblclick);
+            editor.waitForRequest("**/admin/races/save", () -> save.dblclick(
+                    new com.microsoft.playwright.Locator.DblclickOptions().setDelay(150)));
             editor.waitForTimeout(500);
 
             // then
