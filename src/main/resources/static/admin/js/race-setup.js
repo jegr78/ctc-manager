@@ -109,4 +109,9 @@
     car.addEventListener('change', syncDefaults);
     track.addEventListener('change', syncDefaults);
     syncDefaults();
+
+    // The second click of a double click would save a new race twice.
+    editor.querySelectorAll('button[type="submit"]').forEach(button => button.addEventListener('click', event => {
+        if (event.detail > 1) event.preventDefault();
+    }));
 })();
