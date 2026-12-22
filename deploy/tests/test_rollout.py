@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -216,7 +217,7 @@ class RestoreTest(RolloutCase):
 
     def test_restore_recreates_volumes_and_restores_dump_data_and_secrets(self):
         self.restore(self.unit(self.old))
-        self.assertEqual(['docker image', 'docker image', 'compose rm', 'docker volume', 'compose up', 'docker exec',
+        self.assertEqual(['docker image', 'docker image', 'docker image', 'compose rm', 'docker volume', 'compose up', 'docker exec',
                           'docker run', 'docker run', 'compose up'], self.names())
         removed = next(entry for entry in self.log if entry[:3] == ('docker', '1.51.0', 'volume'))
         self.assertIsNotNone(removed)
@@ -239,7 +240,8 @@ class RestoreTest(RolloutCase):
     def test_restore_keeps_the_installation_when_a_missing_image_cannot_be_pulled(self):
         manifest = json.loads((self.old / 'manifest.json').read_text())
         unit = self.unit(self.old)
-        for image in [manifest['appImage'], manifest['databaseImage']]:
+        exporter = re.search(r'image: (prom/\S+)', (self.old / 'compose.yaml').read_text()).group(1)
+        for image in [manifest['appImage'], manifest['databaseImage'], exporter]:
             for failure in [ValueError('registry unavailable'), subprocess.TimeoutExpired('docker', 900)]:
                 with self.subTest(image=image, failure=type(failure).__name__):
                     self.log.clear()

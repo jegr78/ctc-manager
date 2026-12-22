@@ -82,8 +82,10 @@ def volumes(runtime):
     return environment['CTC_DATABASE_VOLUME'], environment['CTC_DATA_VOLUME']
 
 
-def require_images(runtime, release):
-    for image in [release['appImage'], release['databaseImage']]:
+def require_images(runtime, release, manifest):
+    """Make every image of a release's stack local: the two of its manifest and those pinned in its Compose file."""
+    pinned = re.findall(r'^\s*image:\s*([^\s$]+)\s*$', (release / 'compose.yaml').read_text(), re.MULTILINE)
+    for image in [manifest['appImage'], manifest['databaseImage'], *pinned]:
         try:
             runtime.docker(['image', 'inspect', image])
         except ValueError:
@@ -105,7 +107,7 @@ def restore(root, unit, runtime_for=NativeRuntime, allow_legacy=False):
     current = runtime_for(root, (root / 'current').resolve())
     if current.config.get('installationId') not in (None, identity):
         raise ValueError('the unit belongs to another installation; nothing was changed')
-    require_images(current, expected)
+    require_images(current, release, expected)
     current.compose(['rm', '--force', '--stop', 'app', 'db', 'credentials-init'])
     current.docker(['volume', 'rm', '--force', *volumes(current)])
     for name, field in SECRETS.items():
