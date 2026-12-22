@@ -69,6 +69,15 @@ class LineupTargetRulesTest {
         assertThat(LineupTargetRules.fieldingSide(new RaceLineup(mixed, new Driver(), other), mixed, first)).isFalse();
     }
 
+    @Test
+    void givenMissingHomeTeam_whenCheckingFieldingSide_thenMatchTheAwayOrganisation() {
+        // given
+        var waiting = race(null, first);
+        // when / then
+        assertThat(LineupTargetRules.fieldingSide(new RaceLineup(waiting, new Driver(), second), waiting, first))
+                .as("a sister team row belongs to the fielding side while the home slot is empty").isTrue();
+    }
+
     private static Team team(String name, Team parent) {
         var team = new Team(name, name, parent);
         team.setId(UUID.randomUUID());

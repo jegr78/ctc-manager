@@ -50,6 +50,9 @@ class LineupSubmissionIT {
     @Autowired LineupSubmissionService lineupSubmissions;
     @Autowired LineupApplyService applies;
     @Autowired RaceLineupService editor;
+    @Autowired PlayoffService playoffService;
+    @Autowired PlayoffSeedingService seeding;
+    @Autowired PlayoffRepository playoffs;
     @MockitoBean PickChannelPermissionSource permissions;
 
     final ManagementPickActor manager = new ManagementPickActor("lineup-manager");
@@ -128,6 +131,23 @@ class LineupSubmissionIT {
         assertThat(rows.getFirst().label()).as("the shared channel names the fielding team and opponent")
                 .contains(shortName(first) + " vs " + shortName(opponent) + " (home)").contains("2035-01-10 20:00 Berlin");
         assertThat(rows.get(1).label()).contains(shortName(second) + " vs " + shortName(otherOpponent) + " (away)");
+    }
+
+    @Test
+    void givenPlayoffLegWaitingForItsFirstTeam_whenListingTargets_thenOfferTheOtherOpenLegs() {
+        // given
+        open(firstRace);
+        var playoff = playoffService.createPlayoff(seasonId, "Test lineup playoff", 4).getId();
+        UUID matchup = tx.execute(status -> playoffs.findById(playoff).orElseThrow().getRounds().getFirst().getMatchups().getFirst().getId());
+        seeding.seedTeam(matchup, opponent, 1);
+        seeding.seedTeam(matchup, first, 2);
+        playoffService.addRaceToMatchup(matchup, null, null, Instant.parse("2035-02-10T20:00:00Z"));
+        seeding.seedTeam(matchup, null, 1);
+        // when
+        var rows = targets.list(channel());
+        // then
+        assertThat(rows).as("the incomplete playoff leg is skipped and the open leg stays available")
+                .extracting(row -> row.raceId()).containsExactly(firstRace);
     }
 
     @Test

@@ -36,7 +36,7 @@ public final class LineupTargetRules {
      */
     public static boolean fieldingSide(RaceLineup row, Race race, Team fielding) {
         if (row.getTeam().getId().equals(fielding.getId())) return true;
-        var opponent = fielding.getId().equals(race.getHomeTeam().getId()) ? race.getAwayTeam() : race.getHomeTeam();
+        var opponent = race.getHomeTeam() != null && fielding.getId().equals(race.getHomeTeam().getId()) ? race.getAwayTeam() : race.getHomeTeam();
         return !sameOrganisation(opponent, fielding) && sameOrganisation(row.getTeam(), fielding);
     }
 }
