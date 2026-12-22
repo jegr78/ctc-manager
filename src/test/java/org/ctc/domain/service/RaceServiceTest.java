@@ -360,6 +360,37 @@ class RaceServiceTest {
 
 
     @Test
+    void givenPlayoffRaceWithoutMatch_whenQuickScore_thenRejectedInsteadOfReportingASavedScore() {
+        // given
+        var raceId = UUID.randomUUID();
+        var matchup = new PlayoffMatchup();
+        matchup.setTeam1(createTeam("HOM", "Home"));
+        matchup.setTeam2(createTeam("AWY", "Away"));
+        var race = new Race();
+        race.setId(raceId);
+        race.setMatchday(createMatchday());
+        race.setPlayoffMatchup(matchup);
+        when(raceRepository.findById(raceId)).thenReturn(Optional.of(race));
+        // when / then
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.quickScore(raceId, 3, 1))
+                .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class)
+                .hasMessage("A playoff race has no quick score. Enter its driver results");
+    }
+
+    @Test
+    void givenBye_whenQuickScore_thenRejected() {
+        // given
+        var raceId = UUID.randomUUID();
+        var race = createRaceWithScore(0, 0);
+        race.setId(raceId);
+        race.getMatch().setBye(true);
+        when(raceRepository.findById(raceId)).thenReturn(Optional.of(race));
+        // when / then
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.quickScore(raceId, 3, 1))
+                .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class).hasMessage("A bye has no score");
+    }
+
+    @Test
     void givenTieBreakPhase_whenTiedQuickScore_thenRejectedBeforeMutation() {
         // given
         var raceId = UUID.randomUUID();

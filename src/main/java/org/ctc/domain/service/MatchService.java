@@ -267,7 +267,8 @@ public class MatchService {
 
 	/**
 	 * Creates a match with automatic first leg (Race) creation.
-	 * Throws IllegalStateException if the matchday already has a match of the two teams, in either orientation.
+	 * Throws IllegalStateException for a team paired with itself and if the matchday already has a match of the
+	 * two teams, in either orientation.
 	 */
 	@Transactional
 	public Match createMatch(UUID matchdayId, UUID homeTeamId, UUID awayTeamId, boolean bye) {
@@ -278,6 +279,9 @@ public class MatchService {
 		var awayTeam = bye ? null : (awayTeamId != null ? teamRepository.findById(awayTeamId).orElse(null) : null);
 
 		if (!bye && awayTeam != null) {
+			if (homeTeamId.equals(awayTeamId)) {
+				throw new IllegalStateException("A team cannot play against itself");
+			}
 			if (matchRepository.existsByMatchdayIdAndHomeTeamIdAndAwayTeamId(matchdayId, homeTeam.getId(), awayTeam.getId())) {
 				throw new IllegalStateException(
 						"Match already exists: " + homeTeam.getShortName() + " vs " + awayTeam.getShortName());

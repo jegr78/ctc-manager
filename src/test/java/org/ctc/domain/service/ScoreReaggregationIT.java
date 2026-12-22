@@ -208,6 +208,32 @@ class ScoreReaggregationIT {
 	}
 
 	@Test
+	void givenAnotherLegWithResults_whenQuickScored_thenRejectedAndTheResultTotalsStay() {
+		// given
+		var legs = createMatchWithLegs(2);
+		score(legs.get(1));
+		var totals = List.of(stored().getHomeScore(), stored().getAwayScore());
+
+		// when / then
+		assertThatThrownBy(() -> raceService.quickScore(legs.get(0).getId(), 3, 1))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessage("This match has driver results. Correct them instead of entering a quick score");
+		assertThat(List.of(stored().getHomeScore(), stored().getAwayScore()))
+				.as("the match keeps the totals of its recorded results").isEqualTo(totals);
+	}
+
+	@Test
+	void givenNegativeScore_whenQuickScored_thenRejectedAndTheMatchStaysUnplayed() {
+		// given
+		var leg = createMatchWithLegs(1).getFirst();
+
+		// when / then
+		assertThatThrownBy(() -> raceService.quickScore(leg.getId(), 3, -1))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("Scores must be zero or more");
+		assertThat(stored().getHomeScore()).as("home score").isNull();
+	}
+
+	@Test
 	void givenWalkoverMatch_whenQuickScored_thenRejectedAndTheWalkoverStays() {
 		// given
 		var leg = createMatchWithLegs(1).getFirst();
