@@ -16,7 +16,6 @@ import org.ctc.admin.service.SocialGraphicService;
 import org.ctc.admin.service.SocialGraphicService.SocialFormat;
 import org.ctc.admin.service.SocialShareService;
 import org.ctc.discord.exception.DiscordApiException;
-import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Matchday;
@@ -167,17 +166,9 @@ public class MatchdayController {
     }
 
     private void applyErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-        String message = switch (e.category()) {
-            case TRANSIENT -> DiscordApiExceptionMapper.transientMessage(e);
-			case DISABLED -> DiscordApiExceptionMapper.DISABLED_MESSAGE;
-            case AUTH -> DiscordApiExceptionMapper.AUTH_MESSAGE;
-            case MISSING_PERMISSIONS -> DiscordApiExceptionMapper.MISSING_PERMISSIONS_MESSAGE;
-            case NOT_FOUND -> DiscordApiExceptionMapper.NOT_FOUND_MESSAGE;
-            case CATEGORY_FULL -> DiscordApiExceptionMapper.CATEGORY_FULL_MESSAGE;
-        };
         String category = e.category().name().toLowerCase().replace('_', '-');
         log.warn("{} failed: category={}, exception={}", action, category, e.getClass().getSimpleName());
-        ra.addFlashAttribute("errorMessage", message);
+        ra.addFlashAttribute("errorMessage", e.getMessage());
         ra.addFlashAttribute("errorCategory", category);
     }
 

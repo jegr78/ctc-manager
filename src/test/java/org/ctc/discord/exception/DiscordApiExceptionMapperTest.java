@@ -133,8 +133,19 @@ class DiscordApiExceptionMapperTest {
 
 		// then
 		assertThat(actual.isConfirmedRejection()).as("HTTP %d", status).isEqualTo(confirmed);
-		assertThat(DiscordApiExceptionMapper.transientMessage(actual)).as("message for HTTP %d", status)
+		assertThat(actual.getMessage()).as("message for HTTP %d", status)
 				.isEqualTo(confirmed && status != 429 ? DiscordApiExceptionMapper.REJECTED_MESSAGE : DiscordApiExceptionMapper.TRANSIENT_MESSAGE);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"Unknown Message,10008,true", "Unknown Webhook,10015,false", "Unknown Channel,10003,false"})
+	void givenNotFoundBody_whenFrom_thenOnlyAnUnknownMessageIsMarked(String text, int code, boolean unknownMessage) {
+		// when
+		var actual = (DiscordNotFoundException) DiscordApiExceptionMapper.from(
+				mockRcre(404, "{\"message\":\"" + text + "\",\"code\":" + code + "}"));
+
+		// then
+		assertThat(actual.isUnknownMessage()).as(text).isEqualTo(unknownMessage);
 	}
 
 	@Test

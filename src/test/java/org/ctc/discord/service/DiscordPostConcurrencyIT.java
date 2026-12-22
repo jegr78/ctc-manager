@@ -1,5 +1,6 @@
 package org.ctc.discord.service;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.patch;
 import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
@@ -15,6 +16,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -26,6 +28,7 @@ import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.event.ChannelCreatedEvent;
 import org.ctc.discord.exception.DiscordApiException;
+import org.ctc.discord.model.DiscordPost;
 import org.ctc.discord.model.DiscordPostType;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.discord.repository.DiscordPostRepository;
@@ -164,6 +167,46 @@ class DiscordPostConcurrencyIT {
 		wm.verify(1, patchRequestedFor(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-one")));
 		assertThat(posts.findByChannelIdAndPostTypeAndMatchdayId("99801", DiscordPostType.MATCHDAY_SCHEDULE,
 				matchday.getId())).as("the one stored post").isPresent();
+	}
+
+	@Test
+	void givenMessageDeletedInDiscord_whenTwoSubmitsRepostIt_thenOnlyOneNewMessageAppears() throws Exception {
+		// given
+		var stale = new DiscordPost();
+		stale.setChannelId("99801");
+		stale.setMessageId("msg-gone");
+		stale.setWebhookId("99801");
+		stale.setWebhookToken("tok-concurrent");
+		stale.setPostType(DiscordPostType.MATCHDAY_SCHEDULE);
+		stale.setMatchdayId(matchday.getId());
+		stale.setPostedAt(LocalDateTime.of(2026, 5, 1, 12, 0));
+		posts.save(stale);
+		wm.stubFor(patch(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-gone")).willReturn(aResponse().withStatus(404)
+				.withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
+		wm.stubFor(post(urlPathEqualTo(WEBHOOK_PATH))
+				.willReturn(okJson("{\"id\":\"msg-new\",\"channel_id\":\"99801\"}").withFixedDelay(500)));
+		wm.stubFor(patch(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-new"))
+				.willReturn(okJson("{\"id\":\"msg-new\",\"channel_id\":\"99801\"}")));
+		var bothRendered = new CyclicBarrier(2);
+		when(broadcastGraphics.matchdaySchedule(any(Matchday.class))).thenAnswer(call -> {
+			bothRendered.await(15, TimeUnit.SECONDS);
+			return new byte[] {1};
+		});
+
+		// when
+		try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+			var first = workers.submit(() -> service.postMatchdaySchedule(matchday));
+			var second = workers.submit(() -> service.postMatchdaySchedule(matchday));
+			first.get(30, TimeUnit.SECONDS);
+			second.get(30, TimeUnit.SECONDS);
+		}
+
+		// then
+		wm.verify(1, postRequestedFor(urlPathEqualTo(WEBHOOK_PATH)));
+		wm.verify(1, patchRequestedFor(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-gone")));
+		wm.verify(1, patchRequestedFor(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-new")));
+		assertThat(posts.findByChannelIdAndPostTypeAndMatchdayId("99801", DiscordPostType.MATCHDAY_SCHEDULE,
+				matchday.getId()).map(DiscordPost::getMessageId)).as("the one stored post").contains("msg-new");
 	}
 
 	@Test

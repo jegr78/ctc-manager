@@ -122,6 +122,7 @@ class SeasonControllerPostStandingsIT {
 						.param("phaseId", phase.getId().toString())
 						.with(csrf()))
 				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", "boom"))
 				.andExpect(flash().attribute("errorCategory", "transient"));
 	}
 

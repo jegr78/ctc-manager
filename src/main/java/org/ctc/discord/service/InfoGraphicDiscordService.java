@@ -89,15 +89,6 @@ public class InfoGraphicDiscordService {
         }
         var attachments = List.of(new NamedAttachment(graphic.getSlug() + ".png", png));
         var ref = DiscordPostRef.infoGraphic(graphic);
-        try {
-            return posts.postOrEdit(channelId, url, DiscordPostType.INFO_GRAPHIC, WebhookPayload.empty(), attachments, ref);
-        } catch (DiscordNotFoundException deleted) {
-            var stale = postRepository.findByChannelIdAndPostTypeAndInfoGraphicId(channelId, DiscordPostType.INFO_GRAPHIC, graphic.getId());
-            if (stale.isEmpty()) throw deleted;
-            log.info("Info graphic message {} no longer exists; posting it again", stale.get().getMessageId());
-            postRepository.delete(stale.get());
-            postRepository.flush();
-            return posts.postOrEdit(channelId, url, DiscordPostType.INFO_GRAPHIC, WebhookPayload.empty(), attachments, ref);
-        }
+        return posts.postOrEdit(channelId, url, DiscordPostType.INFO_GRAPHIC, WebhookPayload.empty(), attachments, ref);
     }
 }

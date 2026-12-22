@@ -9,7 +9,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.InfoGraphicForm;
 import org.ctc.admin.service.InfoGraphicAdminService;
 import org.ctc.discord.exception.DiscordApiException;
-import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ValidationException;
 import org.springframework.http.ContentDisposition;
@@ -181,16 +180,8 @@ public class InfoGraphicController {
     }
 
     private static void discordError(RedirectAttributes redirect, DiscordApiException e, String action) {
-        String message = switch (e.category()) {
-            case TRANSIENT -> DiscordApiExceptionMapper.transientMessage(e);
-            case DISABLED -> DiscordApiExceptionMapper.DISABLED_MESSAGE;
-            case AUTH -> DiscordApiExceptionMapper.AUTH_MESSAGE;
-            case MISSING_PERMISSIONS -> DiscordApiExceptionMapper.MISSING_PERMISSIONS_MESSAGE;
-            case NOT_FOUND -> DiscordApiExceptionMapper.NOT_FOUND_MESSAGE;
-            case CATEGORY_FULL -> DiscordApiExceptionMapper.CATEGORY_FULL_MESSAGE;
-        };
         log.warn("{} failed: category={}", action, e.category());
-        redirect.addFlashAttribute("errorMessage", message);
+        redirect.addFlashAttribute("errorMessage", e.getMessage());
         redirect.addFlashAttribute("errorCategory", e.category().name().toLowerCase().replace('_', '-'));
     }
 }

@@ -23,7 +23,6 @@ import org.ctc.dataimport.exception.NotFoundGoogleApiException;
 import org.ctc.dataimport.exception.PermissionGoogleApiException;
 import org.ctc.dataimport.exception.TransientGoogleApiException;
 import org.ctc.discord.exception.DiscordApiException;
-import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.model.DiscordPost;
 import org.ctc.discord.model.DiscordPostType;
@@ -149,20 +148,12 @@ public class RaceController {
 	}
 
 	private void applyErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-		String message = switch (e.category()) {
-			case TRANSIENT -> DiscordApiExceptionMapper.transientMessage(e);
-			case DISABLED -> DiscordApiExceptionMapper.DISABLED_MESSAGE;
-			case AUTH -> DiscordApiExceptionMapper.AUTH_MESSAGE;
-			case MISSING_PERMISSIONS -> DiscordApiExceptionMapper.MISSING_PERMISSIONS_MESSAGE;
-			case NOT_FOUND -> DiscordApiExceptionMapper.NOT_FOUND_MESSAGE;
-			case CATEGORY_FULL -> DiscordApiExceptionMapper.CATEGORY_FULL_MESSAGE;
-		};
 		String category = e.category().name().toLowerCase().replace('_', '-');
 		Throwable cause = e.getCause();
 		log.warn("{} failed: category={}, exception={}, cause={}",
 				action, category, e.getClass().getSimpleName(),
 				cause != null ? cause.getClass().getSimpleName() : "none");
-		ra.addFlashAttribute("errorMessage", message);
+		ra.addFlashAttribute("errorMessage", e.getMessage());
 		ra.addFlashAttribute("errorCategory", category);
 	}
 

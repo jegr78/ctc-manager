@@ -11,7 +11,6 @@ import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.SocialShareService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.exception.DiscordApiException;
-import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordChannelBusyException;
 import org.ctc.discord.service.DiscordChannelService;
 import org.ctc.discord.service.DiscordPostService;
@@ -157,7 +156,7 @@ public class MatchController {
 			} else if (autoPostError != null) {
 				redirectAttributes.addFlashAttribute("errorMessage",
 						"Channel created. Team Cards post failed: " + autoPostError
-								+ " — click Re-Post Team Cards to retry.");
+								+ ". Check the channel and click Post Team Cards if they are missing.");
 				redirectAttributes.addFlashAttribute("errorCategory", autoPostError);
 			} else {
 				redirectAttributes.addFlashAttribute("successMessage", "Discord channel created.");
@@ -361,20 +360,12 @@ public class MatchController {
 	}
 
 	private void applyErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-		String message = switch (e.category()) {
-			case TRANSIENT -> DiscordApiExceptionMapper.transientMessage(e);
-			case DISABLED -> DiscordApiExceptionMapper.DISABLED_MESSAGE;
-			case AUTH -> DiscordApiExceptionMapper.AUTH_MESSAGE;
-			case MISSING_PERMISSIONS -> DiscordApiExceptionMapper.MISSING_PERMISSIONS_MESSAGE;
-			case NOT_FOUND -> DiscordApiExceptionMapper.NOT_FOUND_MESSAGE;
-			case CATEGORY_FULL -> DiscordApiExceptionMapper.CATEGORY_FULL_MESSAGE;
-		};
 		String category = e.category().name().toLowerCase().replace('_', '-');
 		Throwable cause = e.getCause();
 		log.warn("{} failed: category={}, exception={}, cause={}",
 				action, category, e.getClass().getSimpleName(),
 				cause != null ? cause.getClass().getSimpleName() : "none");
-		ra.addFlashAttribute("errorMessage", message);
+		ra.addFlashAttribute("errorMessage", e.getMessage());
 		ra.addFlashAttribute("errorCategory", category);
 	}
 

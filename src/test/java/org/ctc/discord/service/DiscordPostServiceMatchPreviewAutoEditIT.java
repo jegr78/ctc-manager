@@ -252,6 +252,26 @@ class DiscordPostServiceMatchPreviewAutoEditIT {
 	}
 
 	@Test
+	void givenPreviewDeletedInDiscord_whenAutoEdit_thenForgetItWithoutPostingAgain() throws Exception {
+		// given
+		String webhookPath = "/webhooks/940/tok-gone";
+		setAnnouncementWebhook(wm.baseUrl() + webhookPath);
+		Match match = seedMatchWithRace("Gone", "Updated teaser", null);
+		DiscordPost stored = seedExistingPreviewPost(match, "940", "msg-gone");
+		wm.stubFor(patch(urlPathEqualTo(webhookPath + "/messages/msg-gone"))
+				.willReturn(com.github.tomakehurst.wiremock.client.WireMock.aResponse().withStatus(404)
+						.withHeader("Content-Type", "application/json")
+						.withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
+
+		// when
+		service.autoEditMatchPreviewIfNeeded(match);
+
+		// then
+		assertThat(discordPostRepository.findById(stored.getId())).isEmpty();
+		wm.verify(0, com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor(urlPathEqualTo(webhookPath)));
+	}
+
+	@Test
 	void givenNoExistingPreviewRow_whenAutoEdit_thenNoHttpRequest() throws Exception {
 		String webhookPath = "/webhooks/941/tok-ae2";
 		String webhookUrl = wm.baseUrl() + webhookPath;

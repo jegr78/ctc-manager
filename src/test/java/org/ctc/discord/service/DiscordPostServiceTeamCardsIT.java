@@ -211,7 +211,8 @@ class DiscordPostServiceTeamCardsIT {
 					.willReturn(aResponse().withStatus(500).withBody("server error")));
 
 			assertThatThrownBy(() -> service.postTeamCards(match))
-					.isInstanceOf(DiscordTransientException.class);
+					.isInstanceOf(DiscordTransientException.class)
+					.hasMessageContaining("may have accepted");
 		} finally {
 			Files.deleteIfExists(card);
 		}

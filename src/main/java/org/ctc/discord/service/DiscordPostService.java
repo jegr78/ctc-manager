@@ -62,6 +62,7 @@ import org.ctc.discord.dto.WebhookMessage;
 import org.ctc.discord.dto.WebhookPayload;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.exception.DiscordApiExceptionMapper;
+import org.ctc.discord.exception.DiscordNotFoundException;
 import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.model.DiscordPost;
@@ -253,13 +254,15 @@ public class DiscordPostService {
 			return;
 		}
 		WebhookPayload payload = buildSchedulePayload(match, firstRaceTime.get());
-		postOrEdit(
+		deliver(
 				match.getDiscordChannelId(),
 				match.getDiscordChannelWebhookUrl(),
 				DiscordPostType.SCHEDULE,
 				payload,
 				List.of(),
-				DiscordPostRef.match(match));
+				DiscordPostRef.match(match),
+				null,
+				false);
 	}
 
 	private static Optional<Instant> firstRaceTime(Match match) {
@@ -352,13 +355,15 @@ public class DiscordPostService {
 					+ " characters. Shorten the teaser.", null, true);
 		}
 		List<NamedAttachment> attachments = buildMatchPreviewAttachments(match, false);
-		postOrEdit(
+		deliver(
 				channelId,
 				webhookUrl,
 				DiscordPostType.MATCH_PREVIEW,
 				new WebhookPayload(content, List.of()),
 				attachments,
-				DiscordPostRef.match(match));
+				DiscordPostRef.match(match),
+				null,
+				false);
 	}
 
 	private String buildMatchPreviewMarkdown(Match match, DiscordGlobalConfig config, Instant firstRaceTime) {
@@ -812,6 +817,15 @@ public class DiscordPostService {
 	}
 
     private DiscordPost publishPickBundle(Match match, PickPublicationOutput output, Principal principal) throws DiscordApiException {
+        try {
+            return sendPickBundle(match, output, principal);
+        } catch (DiscordNotFoundException gone) {
+            if (!gone.isUnknownMessage()) throw gone;
+            return sendPickBundle(match, output, principal);
+        }
+    }
+
+    private DiscordPost sendPickBundle(Match match, PickPublicationOutput output, Principal principal) throws DiscordApiException {
         String name = principal == null ? null : principal.getName();
         if (principal == null && environment.acceptsProfiles(Profiles.of("dev", "local"))) name = "development-manager";
         var actor = new ManagementPickActor(name);
@@ -875,9 +889,15 @@ public class DiscordPostService {
         var frozen = List.copyOf(attachments); var frozenPayload = payload;
         String manifest = publicationManifest(payload, frozen);
         return new PreparedPickPublication<>(channelId, credentials.id(), targetMessageId, templateHash, manifest, fields, () -> {
-            WebhookMessage response = targetMessageId == null
-                    ? webhookClient.executeMultipart(webhookUrl, frozenPayload, frozen)
-                    : webhookClient.editMessageWithAttachments(webhookUrl, targetMessageId, frozenPayload, frozen);
+            WebhookMessage response;
+            try {
+                response = targetMessageId == null
+                        ? webhookClient.executeMultipart(webhookUrl, frozenPayload, frozen)
+                        : webhookClient.editMessageWithAttachments(webhookUrl, targetMessageId, frozenPayload, frozen);
+            } catch (DiscordNotFoundException gone) {
+                if (gone.isUnknownMessage() && existingId != null) forgetDeletedMessage(existingId, targetMessageId);
+                throw gone;
+            }
             if (response == null || !hasText(response.id()) || (response.flags() & (64 | 128)) != 0
                     || !preview && !channelId.equals(response.channelId()) || targetMessageId != null && !targetMessageId.equals(response.id())) {
                 throw new DiscordTransientException("Publication response is uncertain; reconcile the output before retrying", null);
@@ -893,6 +913,13 @@ public class DiscordPostService {
             row.setChannelId(channelId); row.setMessageId(messageId); row.setWebhookId(credentials.id()); row.setWebhookToken(credentials.token());
             row.setPostType(type); row.setMatchId(expectedMatchId); row.setAttachmentsReplacedAt(LocalDateTime.now(clock));
             return discordPostRepository.saveAndFlush(row);
+        });
+    }
+
+    private void forgetDeletedMessage(Long postId, String messageId) {
+        discordPostRepository.findById(postId).filter(row -> messageId.equals(row.getMessageId())).ifPresent(row -> {
+            discordPostRepository.delete(row);
+            log.info("{} message {} was deleted in Discord", row.getPostType(), messageId);
         });
     }
 
@@ -952,6 +979,7 @@ public class DiscordPostService {
 		return postOrEdit(channelId, webhookUrl, type, payload, attachments, ref, null);
 	}
 
+	/** Edits the stored post or sends a new message; a message that was deleted in Discord is sent again. */
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public DiscordPost postOrEdit(
 			String channelId,
@@ -961,6 +989,20 @@ public class DiscordPostService {
 			List<NamedAttachment> attachments,
 			DiscordPostRef ref,
 			@Nullable String threadId)
+			throws DiscordApiException {
+		return deliver(channelId, webhookUrl, type, payload, attachments, ref, threadId, true).orElseThrow();
+	}
+
+	/** Without {@code repostDeleted}, a message that was deleted in Discord only loses its stored post and the result is empty. */
+	private Optional<DiscordPost> deliver(
+			String channelId,
+			String webhookUrl,
+			DiscordPostType type,
+			WebhookPayload payload,
+			List<NamedAttachment> attachments,
+			DiscordPostRef ref,
+			@Nullable String threadId,
+			boolean repostDeleted)
 			throws DiscordApiException {
 		hostValidator.requireAllowed(webhookUrl);
 		if (threadId != null) {
@@ -987,23 +1029,53 @@ public class DiscordPostService {
 
 		if (existing.isPresent()) {
 			DiscordPost row = existing.get();
-			if (attachments.isEmpty()) {
-				webhookClient.editMessage(webhookUrl, row.getMessageId(), payload, threadId);
-			} else {
-				webhookClient.editMessageWithAttachments(
-						webhookUrl, row.getMessageId(), payload, attachments, threadId);
-				row.setAttachmentsReplacedAt(now);
+			try {
+				if (attachments.isEmpty()) {
+					webhookClient.editMessage(webhookUrl, row.getMessageId(), payload, threadId);
+				} else {
+					webhookClient.editMessageWithAttachments(
+							webhookUrl, row.getMessageId(), payload, attachments, threadId);
+					row.setAttachmentsReplacedAt(now);
+				}
+			} catch (DiscordNotFoundException gone) {
+				if (!gone.isUnknownMessage()) {
+					throw gone;
+				}
+				log.info("{} message {} for ref {} was deleted in Discord", type, row.getMessageId(), ref);
+				discordPostRepository.delete(row);
+				discordPostRepository.flush();
+				return repostDeleted
+						? Optional.of(sendNew(channelId, webhookUrl, creds, type, payload, attachments, ref, threadId))
+						: Optional.empty();
 			}
 			// A text-only edit changes no column, so the audit listener would not advance updatedAt.
 			row.setUpdatedAt(now);
 			DiscordPost saved = discordPostRepository.save(row);
 			log.info("Edited {} for ref {} (messageId={})", type, ref, saved.getMessageId());
-			return saved;
+			return Optional.of(saved);
 		}
+		return Optional.of(sendNew(channelId, webhookUrl, creds, type, payload, attachments, ref, threadId));
+	}
 
-		WebhookMessage msg = attachments.isEmpty()
-				? webhookClient.execute(webhookUrl, payload, threadId)
-				: webhookClient.executeMultipart(webhookUrl, payload, attachments, threadId);
+	private DiscordPost sendNew(
+			String channelId,
+			String webhookUrl,
+			WebhookCredentials creds,
+			DiscordPostType type,
+			WebhookPayload payload,
+			List<NamedAttachment> attachments,
+			DiscordPostRef ref,
+			@Nullable String threadId)
+			throws DiscordApiException {
+		WebhookMessage msg;
+		try {
+			msg = attachments.isEmpty()
+					? webhookClient.execute(webhookUrl, payload, threadId)
+					: webhookClient.executeMultipart(webhookUrl, payload, attachments, threadId);
+		} catch (DiscordTransientException failure) {
+			throw DiscordApiExceptionMapper.fromCreation(failure);
+		}
+		LocalDateTime now = LocalDateTime.now(clock);
 		DiscordPost row = new DiscordPost();
 		row.setChannelId(channelId);
 		row.setMessageId(msg.id());
@@ -1080,6 +1152,8 @@ public class DiscordPostService {
 					List.of(attachment),
 					DiscordPostRef.race(race),
 					threadId);
+		} catch (DiscordApiException e) {
+			throw e;
 		} catch (IOException e) {
 			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
 		}
@@ -1103,6 +1177,8 @@ public class DiscordPostService {
 					WebhookPayload.empty(),
 					List.of(homeAtt, awayAtt),
 					DiscordPostRef.match(match));
+		} catch (DiscordApiException e) {
+			throw e;
 		} catch (IOException e) {
 			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
 		}

@@ -19,6 +19,7 @@ public abstract sealed class DiscordApiException extends IOException
 		DISABLED
 	}
 
+	/** {@code message} is shown to the admin as it is, so it never quotes Discord or a request URL. */
 	protected DiscordApiException(String message, Throwable cause) {
 		super(message, cause);
 	}

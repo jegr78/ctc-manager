@@ -402,13 +402,13 @@ hierarchy:
 
 | Category | Sealed Permit | User-Visible Message | Typical HTTP Status | Operator Action |
 |----------|---------------|---------------------|---------------------|-----------------|
-| `auth` | `DiscordAuthException` | `Authentication failed. Verify DISCORD_BOT_TOKEN is set in the environment.` | 401, 403 (token-related) | Re-check env-var; reset token in Developer Portal if compromised. |
-| `transient` | `DiscordTransientException` | `Discord is temporarily unavailable. Please retry.` | 5xx on a create or post (not retried, the outcome is unknown), 5xx after retry exhaustion on reads, or network failure | Wait 30s and retry. If repeating, check [Discord Status](https://discordstatus.com). |
-| `not-found` | `DiscordNotFoundException` | `Discord resource not found. Verify the configured ID is correct.` | 404 | Re-verify the snowflake; confirm bot is a member of the guild. |
-| `category-full` | `DiscordCategoryFullException` | `Discord category is full (50/50 channels). Create a new archive category and retry.` | 400 with body `{"code": 30013}` | Only surfaces from the match-channel archive flow — not from the discord-config test buttons. |
+| `auth` | `DiscordAuthException` | `Discord authentication problem — check bot token`, or the reason of a failed channel permission audit | 401, 403 (token-related) | Re-check env-var; reset token in Developer Portal if compromised. |
+| `transient` | `DiscordTransientException` | `Discord connection problem — retry` for reads and edits. `Discord may have accepted this. Check Discord for the new message or channel before you retry.` for a first post or a new channel without a confirmed answer. `Discord rejected the request — check its content before you retry` for other 4xx answers | 5xx on a create or post (not retried, the outcome is unknown), 5xx after retry exhaustion on reads, or network failure | Follow the message. If the message or channel exists although the app does not know it, delete it in Discord and post again. If repeating, check [Discord Status](https://discordstatus.com). |
+| `not-found` | `DiscordNotFoundException` | `Discord resource not found — verify guild/channel/webhook ID` | 404 | Re-verify the snowflake; confirm bot is a member of the guild. |
+| `category-full` | `DiscordCategoryFullException` | `Discord archive category is full (50 channels). Create a new archive category.` | 400 with body `{"code": 30013}` | Only surfaces from the match-channel archive flow — not from the discord-config test buttons. |
 
-The mapper deliberately never echoes `e.getMessage()` from the underlying
-RestClient exception — that would risk leaking the bot token in a stacktrace
+The page shows the text of the `DiscordApiException`. The mapper writes that text itself and
+never echoes `e.getMessage()` from the underlying RestClient exception — that would risk leaking the bot token in a stacktrace
 fragment (T-91-02-IL invariant + T-93-01 mitigation surface c').
 
 ---
@@ -644,7 +644,14 @@ post still fails:
 2. Confirm `seasons.discord_race_results_thread_id` matches a thread that
    still exists in Discord (operator may have manually deleted it).
 3. If the thread was deleted, create a new one and re-link it via
-   `/admin/seasons/{id}/edit` → **Link existing Thread…**.
+   `/admin/seasons/{id}/edit` → **Link existing Thread…**. Posting a result again then creates a
+   new message in the linked thread.
+
+#### A posted message was deleted in Discord
+
+Click the post button again. The app notices that the message is gone and sends a new one. An
+automatic update after an edit in the admin does not send a new message; it only forgets the
+deleted one, and the button reads **Post …** again.
 
 #### Match-Preview button disabled with `Configure announcement webhook` tooltip
 
@@ -660,7 +667,8 @@ Fill it in and **Save**; the button enables on reload.
 
 The linked Discord thread was deleted (operator-side). Re-link a fresh
 thread via `/admin/seasons/{id}/edit` → **Link existing Thread…**, or
-create a new thread first via Discord (see § 1.9 step 4) and link it.
+create a new thread first via Discord (see § 1.9 step 4) and link it. Then post again: results,
+rankings and standings that were posted in the old thread get a new message in the new one.
 
 ## Minimum Bot Permissions
 

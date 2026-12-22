@@ -1,5 +1,6 @@
 package org.ctc.discord.service;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -22,6 +23,8 @@ import org.ctc.discord.DiscordRestClient;
 import org.ctc.discord.DiscordTimestamps;
 import org.ctc.discord.DiscordWebhookClient;
 import org.ctc.discord.dto.DiscordPostRef;
+import org.ctc.discord.exception.DiscordApiExceptionMapper;
+import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.discord.dto.WebhookMessage;
 import org.ctc.discord.dto.WebhookPayload;
 import org.ctc.discord.model.DiscordPost;
@@ -83,6 +86,22 @@ class DiscordPostServiceRefBranchesTest {
 	@AfterEach
 	void endTransaction() {
 		TransactionSynchronizationManager.clearSynchronization();
+	}
+
+	@Test
+	void givenFirstPostFails_whenItsOutcomeIsUnknown_thenOnlyThatAsksToCheckDiscordFirst() throws Exception {
+		// given
+		var ref = new DiscordPostRef.MatchRef(UUID.randomUUID());
+		when(repository.findByChannelIdAndPostTypeAndMatchId(any(), any(), any())).thenReturn(Optional.empty());
+		when(webhookClient.execute(any(), any(), any()))
+				.thenThrow(new DiscordTransientException("lost answer", null))
+				.thenThrow(new DiscordTransientException("rejected content", null, true));
+
+		// when / then
+		assertThatThrownBy(() -> service.postOrEdit(CHANNEL_ID, WEBHOOK_URL, DiscordPostType.SCHEDULE, WebhookPayload.empty(), List.of(), ref))
+				.hasMessage(DiscordApiExceptionMapper.UNCONFIRMED_CREATION_MESSAGE).hasMessageContaining("may have accepted");
+		assertThatThrownBy(() -> service.postOrEdit(CHANNEL_ID, WEBHOOK_URL, DiscordPostType.SCHEDULE, WebhookPayload.empty(), List.of(), ref))
+				.hasMessage("rejected content");
 	}
 
 	@Test

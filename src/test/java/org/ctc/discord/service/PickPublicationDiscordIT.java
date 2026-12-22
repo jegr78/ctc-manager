@@ -232,6 +232,41 @@ class PickPublicationDiscordIT {
     }
 
     @Test
+    void givenSettingsMessageDeletedInDiscord_whenPostingAgain_thenOneNewMessageReplacesIt() {
+        // given
+        approve(); assertDoesNotThrow(() -> posts.postSettings(match()));
+        wm.stubFor(patch(urlPathEqualTo(WEBHOOK + "/messages/" + MESSAGE)).willReturn(aResponse().withStatus(404)
+                .withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
+        wm.stubFor(post(urlPathEqualTo(WEBHOOK)).withQueryParam("wait", equalTo("true"))
+                .willReturn(okJson("{\"id\":\"234567890123456790\",\"channel_id\":\"" + CHANNEL + "\"}")));
+        // when
+        var reposted = assertDoesNotThrow(() -> posts.postSettings(match()));
+        // then
+        assertThat(reposted.getMessageId()).isEqualTo("234567890123456790");
+        tx.executeWithoutResult(status -> {
+            assertThat(postRecords.findAll().stream().filter(row -> fixture.match().getId().equals(row.getMatchId())))
+                    .extracting(org.ctc.discord.model.DiscordPost::getMessageId).containsExactly("234567890123456790");
+            assertThat(attempts.findAll().stream().filter(attempt -> attempt.getSeasonId().equals(fixture.season().getId())))
+                    .extracting(PickPublicationAttempt::getState)
+                    .as("the edit of the deleted message is a recorded failure")
+                    .containsExactlyInAnyOrder(PickPublicationState.SUCCEEDED, PickPublicationState.FAILED, PickPublicationState.SUCCEEDED);
+        });
+    }
+
+    @Test
+    void givenDeletedWebhook_whenPostingAgain_thenKeepTheMappingAndSendNothingElse() {
+        // given
+        approve(); assertDoesNotThrow(() -> posts.postSettings(match()));
+        wm.stubFor(patch(urlPathEqualTo(WEBHOOK + "/messages/" + MESSAGE)).willReturn(aResponse().withStatus(404)
+                .withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Webhook\",\"code\":10015}")));
+        // when / then
+        assertThatThrownBy(() -> posts.postSettings(match())).isInstanceOf(org.ctc.discord.exception.DiscordNotFoundException.class);
+        wm.verify(1, postRequestedFor(urlPathEqualTo(WEBHOOK)));
+        tx.executeWithoutResult(status -> assertThat(postRecords.findAll().stream().filter(row -> fixture.match().getId().equals(row.getMatchId())))
+                .extracting(org.ctc.discord.model.DiscordPost::getMessageId).containsExactly(MESSAGE));
+    }
+
+    @Test
     void givenApprovedLobbyOutput_whenPosting_thenKeepTheCarWithheldOnPublicReads() {
         // given
         approve();

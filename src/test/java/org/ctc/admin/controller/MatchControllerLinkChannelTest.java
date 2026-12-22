@@ -166,7 +166,7 @@ class MatchControllerLinkChannelTest {
 				// then
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/admin/matches/" + matchId))
-				.andExpect(flash().attributeExists("errorMessage"))
+				.andExpect(flash().attribute("errorMessage", "nope"))
 				.andExpect(flash().attribute("errorCategory", "not-found"));
 	}
 }
