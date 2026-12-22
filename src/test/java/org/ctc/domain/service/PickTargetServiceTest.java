@@ -122,6 +122,55 @@ class PickTargetServiceTest {
     }
 
     @Test
+    void givenFirstLegWithResultsAndAggregatedScore_whenAssessing_thenKeepOnlyTheSecondLegOpen() {
+        // given
+        var second = secondLeg();
+        race.getResults().add(new RaceResult());
+        race.getMatch().setHomeScore(30);
+        race.getMatch().setAwayScore(20);
+        // when / then
+        assertThat(service.isEligible(second)).as("an aggregated score does not close the second leg").isTrue();
+        assertThat(service.isEligible(race)).as("the raced leg is closed").isFalse();
+    }
+
+    @Test
+    void givenWholeMatchQuickScoreOverTwoLegs_whenAssessing_thenCloseBothLegs() {
+        // given
+        var second = secondLeg();
+        race.getMatch().setHomeScore(30);
+        race.getMatch().setAwayScore(20);
+        // when / then
+        assertThat(service.isEligible(race)).as("a score without any result decides the match").isFalse();
+        assertThat(service.isEligible(second)).as("a score without any result decides every leg").isFalse();
+    }
+
+    @Test
+    void givenPlayoffLegAnchoredToAScoredMatch_whenAssessing_thenStayOpenUntilThePairingIsDecided() {
+        // given
+        var matchup = new PlayoffMatchup();
+        matchup.setTeam1(home);
+        matchup.setTeam2(away);
+        race.setPlayoffMatchup(matchup);
+        race.getMatch().setHomeScore(30);
+        race.getMatch().setAwayScore(20);
+        // when / then
+        assertThat(service.isEligible(race)).as("the pairing is still undecided").isTrue();
+        matchup.setWinner(home);
+        assertThat(service.isEligible(race)).as("a decided pairing closes its legs").isFalse();
+    }
+
+    private Race secondLeg() {
+        var second = new Race();
+        second.setId(UUID.randomUUID());
+        second.setMatchday(race.getMatchday());
+        second.setMatch(race.getMatch());
+        second.setHomeTeamOverride(away);
+        second.setAwayTeamOverride(home);
+        race.getMatch().getRaces().addAll(List.of(race, second));
+        return second;
+    }
+
+    @Test
     void givenHomeRaceWithoutADate_whenAssessing_thenAllowPicksBeforeTeamsAgreeASchedule() {
         race.setDateTime(null);
         assertThat(service.isEligible(race)).isTrue();

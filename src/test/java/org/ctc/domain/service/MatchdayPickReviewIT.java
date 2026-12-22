@@ -178,6 +178,32 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
         tx.executeWithoutResult(status -> assertThat(entityManager.find(Race.class, fixture.race().getId()).getSettings().getNumberOfLaps()).isEqualTo(22));
     }
 
+    @Test
+    void givenOtherLegWithResults_whenSubmittingAndApprovingLongTimeOfDay_thenApplyTheCompletePick() throws Exception {
+        // given
+        tx.executeWithoutResult(status -> {
+            var open = entityManager.find(Race.class, fixture.race().getId());
+            var raced = helper.createRace(open.getMatchday(), open.getMatch());
+            raced.setDateTime(open.getDateTime().minus(1, ChronoUnit.DAYS));
+            var driver = helper.createDriver("T-Review-leg-" + UUID.randomUUID(), "Test leg driver"); extraDriver = driver.getId();
+            var result = new RaceResult(raced, driver, 1, 1, false); entityManager.persist(result); raced.getResults().add(result);
+            open.getMatch().setHomeScore(20); open.getMatch().setAwayScore(0);
+        });
+        String time = "Late afternoon ".repeat(17);
+        var longTime = new PickPayload(payload.trackId(), payload.carId(), payload.carPoolEntryId(), payload.laps(), payload.tyreWear(),
+                payload.fuelConsumption(), payload.refuelingSpeed(), payload.initialFuel(), payload.requiredPitStops(),
+                payload.timeProgressionMode(), payload.timeProgressionMultiplier(), payload.weather(), time,
+                payload.availableTyres(), payload.mandatoryTyres());
+        // when
+        submissions.submit(fixture.race().getId(), 0, UUID.randomUUID(), actor, longTime);
+        mvc.perform(decision(PickReviewForm.Action.APPROVE, "Open leg checked")).andExpect(status().is3xxRedirection());
+        // then
+        assertThat(time).as("the test value uses the full pick length").hasSize(255);
+        assertThat(admin.detail(fixture.race().getId()).row().state()).isEqualTo(PickState.APPROVED);
+        tx.executeWithoutResult(status -> assertThat(entityManager.find(Race.class, fixture.race().getId()).getSettings().getTimeOfDay())
+                .as("the race settings keep the complete time").isEqualTo(time));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"results", "decided", "reoriented", "eligibility"})
     void givenInvalidatedTargetOrSelection_whenApproving_thenPreserveSubmissionAndInternalSetup(String invalid) throws Exception {

@@ -136,7 +136,8 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="initialFuel">Initial Fuel</label>
-                    <input type="text" id="initialFuel" th:field="*{initialFuel}">
+                    <input type="text" id="initialFuel" th:field="*{initialFuel}" th:errorclass="input-error">
+                    <p class="field-error" th:if="${#fields.hasErrors('initialFuel')}" th:errors="*{initialFuel}"></p>
                 </div>
                 <div class="form-group">
                     <label for="refuelingSpeed">Refueling Speed</label>
@@ -147,7 +148,8 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="timeOfDay">Time of Day</label>
-                    <input type="text" id="timeOfDay" th:field="*{timeOfDay}">
+                    <input type="text" id="timeOfDay" th:field="*{timeOfDay}" th:errorclass="input-error">
+                    <p class="field-error" th:if="${#fields.hasErrors('timeOfDay')}" th:errors="*{timeOfDay}"></p>
                 </div>
                 <div class="form-group">
                     <label for="timeProgressionMode">Time Progression</label>
@@ -163,7 +165,8 @@
             </div>
             <div class="form-group">
                 <label for="weather">Weather</label>
-                <input type="text" id="weather" th:field="*{weather}">
+                <input type="text" id="weather" th:field="*{weather}" th:errorclass="input-error">
+                <p class="field-error" th:if="${#fields.hasErrors('weather')}" th:errors="*{weather}"></p>
             </div>
             <div class="form-row">
                 <div class="form-group">
