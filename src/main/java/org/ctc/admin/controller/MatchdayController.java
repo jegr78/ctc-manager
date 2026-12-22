@@ -17,6 +17,7 @@ import org.ctc.admin.service.SocialGraphicService.SocialFormat;
 import org.ctc.admin.service.SocialShareService;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.service.DiscordPostService;
+import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.service.MatchService;
@@ -87,9 +88,9 @@ public class MatchdayController {
             discordPostService.postMatchdayResults(matchday);
             redirectAttributes.addFlashAttribute("successMessage", "Match day results posted.");
         } catch (BusinessRuleException e) {
-            applyErrorFlash(redirectAttributes, e, "Post match day results");
+            DiscordErrorFlash.add(redirectAttributes, e, "Post match day results");
         } catch (DiscordApiException e) {
-            applyErrorFlash(redirectAttributes, e, "Post match day results");
+            DiscordErrorFlash.add(redirectAttributes, e, "Post match day results");
         }
         return "redirect:/admin/matchdays/" + id;
     }
@@ -101,9 +102,9 @@ public class MatchdayController {
             discordPostService.postPowerRankings(matchday);
             redirectAttributes.addFlashAttribute("successMessage", "Power rankings posted.");
         } catch (BusinessRuleException e) {
-            applyErrorFlash(redirectAttributes, e, "Post power rankings");
+            DiscordErrorFlash.add(redirectAttributes, e, "Post power rankings");
         } catch (DiscordApiException e) {
-            applyErrorFlash(redirectAttributes, e, "Post power rankings");
+            DiscordErrorFlash.add(redirectAttributes, e, "Post power rankings");
         }
         return "redirect:/admin/matchdays/" + id;
     }
@@ -146,9 +147,9 @@ public class MatchdayController {
             discordPostService.postMatchdayPairings(matchday);
             redirectAttributes.addFlashAttribute("successMessage", "Matchday Pairings posted.");
         } catch (BusinessRuleException e) {
-            applyErrorFlash(redirectAttributes, e, "Post Matchday Pairings");
+            DiscordErrorFlash.add(redirectAttributes, e, "Post Matchday Pairings");
         } catch (DiscordApiException e) {
-            applyErrorFlash(redirectAttributes, e, "Post Matchday Pairings");
+            DiscordErrorFlash.add(redirectAttributes, e, "Post Matchday Pairings");
         }
         return "redirect:/admin/matchdays/" + id;
     }
@@ -160,24 +161,11 @@ public class MatchdayController {
             discordPostService.postMatchdaySchedule(matchday);
             redirectAttributes.addFlashAttribute("successMessage", "Matchday Schedule posted.");
         } catch (BusinessRuleException e) {
-            applyErrorFlash(redirectAttributes, e, "Post Matchday Schedule");
+            DiscordErrorFlash.add(redirectAttributes, e, "Post Matchday Schedule");
         } catch (DiscordApiException e) {
-            applyErrorFlash(redirectAttributes, e, "Post Matchday Schedule");
+            DiscordErrorFlash.add(redirectAttributes, e, "Post Matchday Schedule");
         }
         return "redirect:/admin/matchdays/" + id;
-    }
-
-    private void applyErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-        String category = e.category().name().toLowerCase().replace('_', '-');
-        log.warn("{} failed: category={}, exception={}", action, category, e.getClass().getSimpleName());
-        ra.addFlashAttribute("errorMessage", e.getMessage());
-        ra.addFlashAttribute("errorCategory", category);
-    }
-
-    private void applyErrorFlash(RedirectAttributes ra, BusinessRuleException e, String action) {
-        log.warn("{} failed: category=data-incomplete, message={}", action, e.getMessage());
-        ra.addFlashAttribute("errorMessage", e.getMessage());
-        ra.addFlashAttribute("errorCategory", "data-incomplete");
     }
 
     @GetMapping("/new")

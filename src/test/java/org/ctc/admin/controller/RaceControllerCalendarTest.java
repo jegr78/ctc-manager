@@ -81,7 +81,7 @@ class RaceControllerCalendarTest {
 		var controller = new RaceController(
 				raceService, raceFormDataService, raceCalendarService,
 				raceAttachmentService, raceGraphicService,
-				discordPostService, discordGlobalConfigService,
+				discordPostService, org.mockito.Mockito.mock(org.ctc.discord.service.DiscordPostListService.class), discordGlobalConfigService,
 				org.mockito.Mockito.mock(RacecastResultService.class),
 				org.mockito.Mockito.mock(org.ctc.admin.service.RacecastReviewService.class),
 				org.mockito.Mockito.mock(org.ctc.admin.service.LiveResultPrefillService.class),

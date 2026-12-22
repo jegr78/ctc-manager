@@ -1,5 +1,7 @@
 package org.ctc.discord.service;
 
+import static org.springframework.util.StringUtils.hasText;
+
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
@@ -9,11 +11,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.ctc.discord.dto.DiscordPostFilterForm;
+import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.model.DiscordPost;
 import org.ctc.discord.model.DiscordPostType;
 import org.ctc.discord.repository.DiscordPostRepository;
@@ -31,7 +35,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Lists Discord posts for the admin page with its season, match and type filters. */
+/** Reads saved Discord posts for the admin pages. */
 @Service
 @RequiredArgsConstructor
 public class DiscordPostListService {
@@ -39,6 +43,7 @@ public class DiscordPostListService {
 	private final DiscordPostRepository discordPostRepository;
 	private final SeasonRepository seasonRepository;
 	private final MatchRepository matchRepository;
+	private final DiscordPostService discordPostService;
 
 	private static final Set<String> SORTABLE = Set.of("postedAt", "postType", "updatedAt");
 
@@ -50,6 +55,17 @@ public class DiscordPostListService {
 	@Transactional(readOnly = true)
 	public Page<DiscordPostRow> findPosts(DiscordPostFilterForm filter, Pageable pageable) {
 		return discordPostRepository.findAll(spec(filter), sortable(pageable)).map(DiscordPostRow::of);
+	}
+
+	/** The saved result post of a race in the configured results forum; empty without a forum webhook. */
+	@Transactional(readOnly = true)
+	public Optional<DiscordPost> findRaceResultForumPost(Race race, DiscordGlobalConfig config) {
+		String webhookUrl = config == null ? null : config.getRaceResultsForumWebhookUrl();
+		if (!hasText(webhookUrl)) {
+			return Optional.empty();
+		}
+		return discordPostRepository.findByChannelIdAndPostTypeAndRaceId(
+				discordPostService.resolveAnnouncementChannelId(webhookUrl), DiscordPostType.RACE_RESULTS, race.getId());
 	}
 
 	/** A listed Discord post without its webhook credentials. */

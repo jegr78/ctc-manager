@@ -8,7 +8,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.MatchdayGeneratorForm;
 import org.ctc.admin.dto.PostStandingsForm;
 import org.ctc.admin.dto.SeasonForm;
@@ -19,6 +18,7 @@ import org.ctc.admin.dto.SeasonPoolModeForm;
 import org.ctc.admin.service.DiscordSeasonViewService;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.service.DiscordPostService;
+import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PhaseLayout;
@@ -36,7 +36,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-@Slf4j
 @Controller
 @RequestMapping("/admin/seasons")
 @RequiredArgsConstructor
@@ -137,24 +136,11 @@ public class SeasonController {
 			discordPostService.postStandings(season, phase);
 			redirectAttributes.addFlashAttribute("successMessage", "Standings posted.");
 		} catch (BusinessRuleException e) {
-			applyStandingsErrorFlash(redirectAttributes, e, "Post standings");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post standings");
 		} catch (DiscordApiException e) {
-			applyStandingsErrorFlash(redirectAttributes, e, "Post standings");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post standings");
 		}
 		return "redirect:/admin/seasons/" + id + "/edit";
-	}
-
-	private void applyStandingsErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-		String category = e.category().name().toLowerCase().replace('_', '-');
-		log.warn("{} failed: category={}, exception={}", action, category, e.getClass().getSimpleName());
-		ra.addFlashAttribute("errorMessage", e.getMessage());
-		ra.addFlashAttribute("errorCategory", category);
-	}
-
-	private void applyStandingsErrorFlash(RedirectAttributes ra, BusinessRuleException e, String action) {
-		log.warn("{} failed: category=data-incomplete, message={}", action, e.getMessage());
-		ra.addFlashAttribute("errorMessage", e.getMessage());
-		ra.addFlashAttribute("errorCategory", "data-incomplete");
 	}
 
 	@PostMapping("/{id}/link-thread")

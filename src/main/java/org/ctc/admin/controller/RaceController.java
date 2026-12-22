@@ -23,7 +23,9 @@ import org.ctc.dataimport.exception.TransientGoogleApiException;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.service.DiscordGlobalConfigService;
+import org.ctc.discord.service.DiscordPostListService;
 import org.ctc.discord.service.DiscordPostService;
+import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.service.RaceAttachmentService;
@@ -51,6 +53,7 @@ public class RaceController {
 	private final RaceAttachmentService raceAttachmentService;
 	private final RaceGraphicService raceGraphicService;
 	private final DiscordPostService discordPostService;
+	private final DiscordPostListService discordPosts;
 	private final DiscordGlobalConfigService discordGlobalConfigService;
 	private final RacecastResultService racecastResults;
 	private final RacecastReviewService racecastReviews;
@@ -115,7 +118,7 @@ public class RaceController {
 		MatchPreviewPreFlightResult preFlight = discordPostService.canPostRaceResultToForum(race, config);
 		model.addAttribute("canPostRaceResultToForum", preFlight.canPost());
 		model.addAttribute("forumPostDisabledReason", preFlight.disabledReason());
-		model.addAttribute("raceResultsForumPost", discordPostService.findRaceResultForumPost(race, config).orElse(null));
+		model.addAttribute("raceResultsForumPost", discordPosts.findRaceResultForumPost(race, config).orElse(null));
 	}
 
 	@PostMapping("/{id}/post-race-result-to-forum")
@@ -125,27 +128,11 @@ public class RaceController {
 			discordPostService.postRaceResultToForumThread(race);
 			redirectAttributes.addFlashAttribute("successMessage", "Race result posted to forum-thread.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post race result to forum");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post race result to forum");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post race result to forum");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post race result to forum");
 		}
 		return "redirect:/admin/races/" + id;
-	}
-
-	private void applyErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-		String category = e.category().name().toLowerCase().replace('_', '-');
-		Throwable cause = e.getCause();
-		log.warn("{} failed: category={}, exception={}, cause={}",
-				action, category, e.getClass().getSimpleName(),
-				cause != null ? cause.getClass().getSimpleName() : "none");
-		ra.addFlashAttribute("errorMessage", e.getMessage());
-		ra.addFlashAttribute("errorCategory", category);
-	}
-
-	private void applyErrorFlash(RedirectAttributes ra, BusinessRuleException e, String action) {
-		log.warn("{} failed: category=data-incomplete, message={}", action, e.getMessage());
-		ra.addFlashAttribute("errorMessage", e.getMessage());
-		ra.addFlashAttribute("errorCategory", "data-incomplete");
 	}
 
     @GetMapping("/new")

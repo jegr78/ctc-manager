@@ -14,6 +14,7 @@ import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.exception.DiscordChannelBusyException;
 import org.ctc.discord.service.DiscordChannelService;
 import org.ctc.discord.service.DiscordPostService;
+import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.SeasonTeam;
@@ -155,7 +156,7 @@ public class MatchController {
 		try {
 			matchService.updateMatchEdit(id, form);
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Walkover update");
+			DiscordErrorFlash.add(redirectAttributes, e, "Walkover update");
 			return "redirect:/admin/matches/" + id;
 		}
 		redirectAttributes.addFlashAttribute("successMessage", "Match details updated.");
@@ -183,7 +184,7 @@ public class MatchController {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 			redirectAttributes.addFlashAttribute("errorCategory", "not-found");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Create Discord Channel");
+			DiscordErrorFlash.add(redirectAttributes, e, "Create Discord Channel");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -202,9 +203,9 @@ public class MatchController {
 		} catch (DiscordChannelBusyException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Link Discord Channel");
+			DiscordErrorFlash.add(redirectAttributes, e, "Link Discord Channel");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Link Discord Channel");
+			DiscordErrorFlash.add(redirectAttributes, e, "Link Discord Channel");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -215,9 +216,9 @@ public class MatchController {
 			discordPostService.postTeamCards(matchService.findById(id));
 			redirectAttributes.addFlashAttribute("successMessage", "Team cards posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post team cards");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post team cards");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post team cards");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post team cards");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -228,9 +229,9 @@ public class MatchController {
 			discordPostService.postSettings(matchService.findById(id), principal);
 			redirectAttributes.addFlashAttribute("successMessage", "Settings posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post settings");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post settings");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post settings");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post settings");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -241,9 +242,9 @@ public class MatchController {
 			discordPostService.postLobbySettings(matchService.findById(id), principal);
 			redirectAttributes.addFlashAttribute("successMessage", "Lobby settings posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post lobby settings");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post lobby settings");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post lobby settings");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post lobby settings");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -254,9 +255,9 @@ public class MatchController {
 			discordPostService.postLineups(matchService.findById(id));
 			redirectAttributes.addFlashAttribute("successMessage", "Lineups posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post lineups");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post lineups");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post lineups");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post lineups");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -267,9 +268,9 @@ public class MatchController {
 			discordPostService.postMatchResults(matchService.findById(id));
 			redirectAttributes.addFlashAttribute("successMessage", "Match results posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post match results");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post match results");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post match results");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post match results");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -280,9 +281,9 @@ public class MatchController {
 			discordPostService.postProvisionalScores(matchService.findById(id));
 			redirectAttributes.addFlashAttribute("successMessage", "Provisional scores posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post provisional scores");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post provisional scores");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post provisional scores");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post provisional scores");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -293,9 +294,9 @@ public class MatchController {
 			discordPostService.postSchedule(matchService.findById(id));
 			redirectAttributes.addFlashAttribute("successMessage", "Schedule posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post schedule");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post schedule");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post schedule");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post schedule");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -306,9 +307,9 @@ public class MatchController {
 			discordPostService.postMatchPreview(matchService.findById(id), principal);
 			redirectAttributes.addFlashAttribute("successMessage", "Match preview posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Post match preview");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post match preview");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Post match preview");
+			DiscordErrorFlash.add(redirectAttributes, e, "Post match preview");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -327,9 +328,9 @@ public class MatchController {
 			discordPostService.postTeamCards(match);
 			redirectAttributes.addFlashAttribute("successMessage", "Team cards regenerated and re-posted.");
 		} catch (BusinessRuleException e) {
-			applyErrorFlash(redirectAttributes, e, "Refresh team cards");
+			DiscordErrorFlash.add(redirectAttributes, e, "Refresh team cards");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Refresh team cards");
+			DiscordErrorFlash.add(redirectAttributes, e, "Refresh team cards");
 		} catch (java.io.IOException e) {
 			log.warn("Refresh team cards failed for match {}: {}", id, e.toString());
 			redirectAttributes.addFlashAttribute("errorMessage",
@@ -356,7 +357,7 @@ public class MatchController {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 			redirectAttributes.addFlashAttribute("errorCategory", "not-found");
 		} catch (DiscordApiException e) {
-			applyErrorFlash(redirectAttributes, e, "Move to Archive");
+			DiscordErrorFlash.add(redirectAttributes, e, "Move to Archive");
 		}
 		return "redirect:/admin/matches/" + id;
 	}
@@ -372,21 +373,5 @@ public class MatchController {
 		} catch (IllegalStateException ignoredNoRequestBound) {
 			return null;
 		}
-	}
-
-	private void applyErrorFlash(RedirectAttributes ra, DiscordApiException e, String action) {
-		String category = e.category().name().toLowerCase().replace('_', '-');
-		Throwable cause = e.getCause();
-		log.warn("{} failed: category={}, exception={}, cause={}",
-				action, category, e.getClass().getSimpleName(),
-				cause != null ? cause.getClass().getSimpleName() : "none");
-		ra.addFlashAttribute("errorMessage", e.getMessage());
-		ra.addFlashAttribute("errorCategory", category);
-	}
-
-	private void applyErrorFlash(RedirectAttributes ra, BusinessRuleException e, String action) {
-		log.warn("{} failed: category=data-incomplete, message={}", action, e.getMessage());
-		ra.addFlashAttribute("errorMessage", e.getMessage());
-		ra.addFlashAttribute("errorCategory", "data-incomplete");
 	}
 }
