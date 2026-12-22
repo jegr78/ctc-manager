@@ -118,12 +118,18 @@ public class DiscordChannelService {
 		Channel channel;
 		try {
 			channel = restClient.createChannel(guildId, req);
+			if (channel == null || !hasText(channel.id())) {
+				throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, null);
+			}
 		} catch (DiscordTransientException failure) {
 			throw DiscordApiExceptionMapper.fromCreation(failure);
 		}
 		Webhook webhook;
 		try {
 			webhook = restClient.createWebhook(channel.id(), WEBHOOK_NAME, WEBHOOK_AVATAR);
+			if (webhook == null || !hasText(webhook.url())) {
+				throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, null);
+			}
 		} catch (DiscordApiException | RuntimeException webhookEx) {
 			deleteUnusableChannel(channel.id(), "Webhook-fail", webhookEx);
 			throw webhookEx;
@@ -305,6 +311,9 @@ public class DiscordChannelService {
 			throws DiscordApiException {
 		int expectedSize = 2 + expectedTeamRoleIds.size();
 		Channel back = restClient.fetchChannel(channelId);
+		if (back == null) {
+			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, null);
+		}
 		List<PermissionOverwrite> overwrites = back.permissionOverwrites();
 		if (overwrites == null || overwrites.size() != expectedSize) {
 			throw new DiscordAuthException(DiscordApiExceptionMapper.AUDIT_FAIL_MESSAGE, null);

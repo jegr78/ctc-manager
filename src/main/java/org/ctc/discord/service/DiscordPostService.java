@@ -993,7 +993,7 @@ public class DiscordPostService {
 		return deliver(channelId, webhookUrl, type, payload, attachments, ref, threadId, true).orElseThrow();
 	}
 
-	/** Without {@code repostDeleted}, a message that was deleted in Discord only loses its stored post and the result is empty. */
+	/** Without {@code mayCreate}, a missing or in Discord deleted message is not sent again and the result is empty. */
 	private Optional<DiscordPost> deliver(
 			String channelId,
 			String webhookUrl,
@@ -1002,7 +1002,7 @@ public class DiscordPostService {
 			List<NamedAttachment> attachments,
 			DiscordPostRef ref,
 			@Nullable String threadId,
-			boolean repostDeleted)
+			boolean mayCreate)
 			throws DiscordApiException {
 		hostValidator.requireAllowed(webhookUrl);
 		if (threadId != null) {
@@ -1044,7 +1044,7 @@ public class DiscordPostService {
 				log.info("{} message {} for ref {} was deleted in Discord", type, row.getMessageId(), ref);
 				discordPostRepository.delete(row);
 				discordPostRepository.flush();
-				return repostDeleted
+				return mayCreate
 						? Optional.of(sendNew(channelId, webhookUrl, creds, type, payload, attachments, ref, threadId))
 						: Optional.empty();
 			}
@@ -1054,7 +1054,9 @@ public class DiscordPostService {
 			log.info("Edited {} for ref {} (messageId={})", type, ref, saved.getMessageId());
 			return Optional.of(saved);
 		}
-		return Optional.of(sendNew(channelId, webhookUrl, creds, type, payload, attachments, ref, threadId));
+		return mayCreate
+				? Optional.of(sendNew(channelId, webhookUrl, creds, type, payload, attachments, ref, threadId))
+				: Optional.empty();
 	}
 
 	private DiscordPost sendNew(
@@ -1072,6 +1074,9 @@ public class DiscordPostService {
 			msg = attachments.isEmpty()
 					? webhookClient.execute(webhookUrl, payload, threadId)
 					: webhookClient.executeMultipart(webhookUrl, payload, attachments, threadId);
+			if (msg == null || !hasText(msg.id())) {
+				throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, null);
+			}
 		} catch (DiscordTransientException failure) {
 			throw DiscordApiExceptionMapper.fromCreation(failure);
 		}

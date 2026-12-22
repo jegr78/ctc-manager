@@ -15,6 +15,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.ctc.TestHelper;
 import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordAuthException;
+import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.Match;
@@ -147,6 +148,34 @@ class DiscordChannelServicePermissionAuditFailIT {
 		// when / then
 		assertThatThrownBy(() -> service.createMatchChannel(match))
 				.hasMessageContaining("please manually delete channel c1").hasMessageNotContaining("role");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "{}", "{\"id\":", "<html>ok</html>"})
+	void givenCreatedChannelWithUnreadableAnswer_whenCreateMatchChannel_thenAskToCheckDiscordFirst(String body) {
+		// given
+		seedConfig();
+		Match match = seedMatch("RU");
+		wm.stubFor(post(urlPathEqualTo("/api/v10/guilds/g1/channels")).willReturn(aResponse().withStatus(201)
+				.withHeader("Content-Type", body.startsWith("<") ? "text/html" : "application/json").withBody(body)));
+
+		// when / then
+		assertThatThrownBy(() -> service.createMatchChannel(match))
+				.hasMessage(DiscordApiExceptionMapper.UNCONFIRMED_CREATION_MESSAGE);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "{}"})
+	void givenWebhookAnswerWithoutUrl_whenCreateMatchChannel_thenTheChannelIsDeleted(String body) {
+		// given
+		seedConfig();
+		Match match = seedMatch("RW");
+		stubHappyPathCreate();
+		wm.stubFor(post(urlPathEqualTo("/api/v10/channels/c1/webhooks")).willReturn(okJson(body)));
+
+		// when / then
+		assertThatThrownBy(() -> service.createMatchChannel(match)).isInstanceOf(DiscordTransientException.class);
+		wm.verify(1, deleteRequestedFor(urlPathEqualTo("/api/v10/channels/c1")));
 	}
 
 	@Test

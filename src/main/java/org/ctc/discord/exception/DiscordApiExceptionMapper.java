@@ -59,6 +59,12 @@ public final class DiscordApiExceptionMapper {
 		return new DiscordTransientException(TRANSIENT_MESSAGE, e);
 	}
 
+	/** For an answer without a readable body: the request may have been carried out. The cause keeps no body text, which can hold tokens. */
+	public static DiscordTransientException fromUnreadableAnswer(RuntimeException e) {
+		return new DiscordTransientException(TRANSIENT_MESSAGE,
+				new IOException("Unreadable Discord answer: " + e.getClass().getSimpleName()));
+	}
+
 	/** Tells the admin to look before repeating a creation whose outcome is unknown; a confirmed rejection stays as it is. */
 	public static DiscordTransientException fromCreation(DiscordTransientException e) {
 		return e.isConfirmedRejection() ? e : new DiscordTransientException(UNCONFIRMED_CREATION_MESSAGE, e);

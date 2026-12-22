@@ -10,6 +10,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
@@ -26,7 +27,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.admin.service.TeamCardService;
+import org.ctc.discord.DiscordTimestamps;
 import org.ctc.discord.event.ChannelCreatedEvent;
+import org.ctc.discord.event.MatchScheduleFieldsChangedEvent;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.model.DiscordPost;
 import org.ctc.discord.model.DiscordPostType;
@@ -50,6 +53,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
@@ -104,6 +108,9 @@ class DiscordPostConcurrencyIT {
 
 	@Value("${app.upload-dir}")
 	String uploadDir;
+
+	@MockitoSpyBean
+	DiscordTimestamps timestamps;
 
 	@MockitoBean
 	BroadcastGraphicService broadcastGraphics;
@@ -172,14 +179,8 @@ class DiscordPostConcurrencyIT {
 	@Test
 	void givenMessageDeletedInDiscord_whenTwoSubmitsRepostIt_thenOnlyOneNewMessageAppears() throws Exception {
 		// given
-		var stale = new DiscordPost();
-		stale.setChannelId("99801");
-		stale.setMessageId("msg-gone");
-		stale.setWebhookId("99801");
-		stale.setWebhookToken("tok-concurrent");
-		stale.setPostType(DiscordPostType.MATCHDAY_SCHEDULE);
+		var stale = deletedMessage("99801", DiscordPostType.MATCHDAY_SCHEDULE);
 		stale.setMatchdayId(matchday.getId());
-		stale.setPostedAt(LocalDateTime.of(2026, 5, 1, 12, 0));
 		posts.save(stale);
 		wm.stubFor(patch(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-gone")).willReturn(aResponse().withStatus(404)
 				.withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
@@ -207,6 +208,48 @@ class DiscordPostConcurrencyIT {
 		wm.verify(1, patchRequestedFor(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-new")));
 		assertThat(posts.findByChannelIdAndPostTypeAndMatchdayId("99801", DiscordPostType.MATCHDAY_SCHEDULE,
 				matchday.getId()).map(DiscordPost::getMessageId)).as("the one stored post").contains("msg-new");
+	}
+
+	@Test
+	void givenMessageDeletedInDiscord_whenTwoAutomaticEditsFindItsPost_thenNeitherSendsANewMessage() throws Exception {
+		// given
+		UUID matchId = matchWithChannel();
+		var stale = deletedMessage("chan-cards", DiscordPostType.SCHEDULE);
+		stale.setMatchId(matchId);
+		posts.save(stale);
+		wm.stubFor(patch(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-gone")).willReturn(aResponse().withStatus(404)
+				.withHeader("Content-Type", "application/json").withBody("{\"message\":\"Unknown Message\",\"code\":10008}")));
+		wm.stubFor(post(urlPathEqualTo(WEBHOOK_PATH))
+				.willReturn(okJson("{\"id\":\"msg-unwanted\",\"channel_id\":\"99801\"}")));
+		var bothFoundThePost = new CyclicBarrier(2);
+		doAnswer(call -> {
+			bothFoundThePost.await(15, TimeUnit.SECONDS);
+			return call.callRealMethod();
+		}).when(timestamps).longDateTime(any(Instant.class));
+
+		// when
+		try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+			var first = workers.submit(() -> listener.onScheduleFieldsChanged(new MatchScheduleFieldsChangedEvent(matchId)));
+			var second = workers.submit(() -> listener.onScheduleFieldsChanged(new MatchScheduleFieldsChangedEvent(matchId)));
+			first.get(30, TimeUnit.SECONDS);
+			second.get(30, TimeUnit.SECONDS);
+		}
+
+		// then
+		wm.verify(1, patchRequestedFor(urlPathEqualTo(WEBHOOK_PATH + "/messages/msg-gone")));
+		wm.verify(0, postRequestedFor(urlPathEqualTo(WEBHOOK_PATH)));
+		assertThat(posts.findByChannelIdAndPostTypeAndMatchId("chan-cards", DiscordPostType.SCHEDULE, matchId)).isEmpty();
+	}
+
+	private static DiscordPost deletedMessage(String channelId, DiscordPostType type) {
+		var stale = new DiscordPost();
+		stale.setChannelId(channelId);
+		stale.setMessageId("msg-gone");
+		stale.setWebhookId("99801");
+		stale.setWebhookToken("tok-concurrent");
+		stale.setPostType(type);
+		stale.setPostedAt(LocalDateTime.of(2026, 5, 1, 12, 0));
+		return stale;
 	}
 
 	@Test

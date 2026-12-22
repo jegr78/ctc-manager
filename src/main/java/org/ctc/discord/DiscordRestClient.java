@@ -26,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Slf4j
@@ -349,6 +350,8 @@ public class DiscordRestClient {
 			throw DiscordApiExceptionMapper.from(e);
 		} catch (ResourceAccessException e) {
 			throw unwrapInterceptorException(e);
+		} catch (RestClientException e) {
+			throw DiscordApiExceptionMapper.fromUnreadableAnswer(e);
 		}
 	}
 
