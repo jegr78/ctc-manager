@@ -201,7 +201,7 @@ class IdleWorkerTest(unittest.TestCase):
 
 class ExplicitRetryTest(unittest.TestCase):
     def test_failed_first_prepare_waits_for_an_explicit_retry(self):
-        for failure in [ValueError('push failed'), tarfile.ReadError('truncated'), TypeError('wrong shape')]:
+        for failure in [ValueError('push failed'), tarfile.ReadError('truncated'), TypeError('wrong shape'), AttributeError('null has no fields')]:
             with self.subTest(failure=type(failure).__name__):
                 self.check(failure)
 
