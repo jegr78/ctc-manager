@@ -274,7 +274,7 @@ public class BackupArchiveService {
 		}
 
 		@Override
-		public synchronized void write(byte[] bytes, int offset, int length) throws IOException {
+		public void write(byte[] bytes, int offset, int length) throws IOException {
 			super.write(bytes, offset, length);
 			entryBytes += length;
 			totalBytes += length;
