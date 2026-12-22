@@ -10,6 +10,7 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.integration.OutboundPolicy;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
@@ -30,7 +31,7 @@ public class DiscordAutoPostListener {
 	private final OutboundPolicy outboundPolicy;
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
 	public void onChannelCreated(ChannelCreatedEvent event) {
 		if (!outboundPolicy.isEnabled()) {
 			return;
@@ -53,7 +54,7 @@ public class DiscordAutoPostListener {
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
 	public void onScheduleFieldsChanged(MatchScheduleFieldsChangedEvent event) {
 		if (!outboundPolicy.isEnabled()) {
 			return;
@@ -76,7 +77,7 @@ public class DiscordAutoPostListener {
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
 	public void onMatchPreviewFieldsChanged(MatchPreviewFieldsChangedEvent event) {
 		if (!outboundPolicy.isEnabled()) {
 			return;

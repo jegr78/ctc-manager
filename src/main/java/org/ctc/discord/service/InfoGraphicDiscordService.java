@@ -24,6 +24,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.InfoGraphic;
 import org.ctc.domain.service.InfoGraphicService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Posts each info graphic as its own message through the info graphics webhook and keeps that message current. */
@@ -55,7 +56,7 @@ public class InfoGraphicDiscordService {
     }
 
     /** Posts the graphic, or edits its earlier message; a message deleted in Discord is posted again. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public DiscordPost post(UUID graphicId) throws DiscordApiException {
         return post(graphics.find(graphicId));
     }

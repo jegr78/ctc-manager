@@ -29,8 +29,10 @@ import org.ctc.discord.model.DiscordPostType;
 import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class DiscordPostServiceRefBranchesTest {
 
@@ -43,6 +45,7 @@ class DiscordPostServiceRefBranchesTest {
 
 	@BeforeEach
 	void setUp() throws Exception {
+		TransactionSynchronizationManager.initSynchronization();
 		webhookClient = mock(DiscordWebhookClient.class);
 		repository = mock(DiscordPostRepository.class);
 		DiscordHostValidator hostValidator = mock(DiscordHostValidator.class);
@@ -75,6 +78,11 @@ class DiscordPostServiceRefBranchesTest {
 		WebhookMessage msg = new WebhookMessage("msg-1", CHANNEL_ID);
 		when(webhookClient.execute(any(), any(), any())).thenReturn(msg);
 		when(repository.save(any(DiscordPost.class))).thenAnswer(inv -> inv.getArgument(0));
+	}
+
+	@AfterEach
+	void endTransaction() {
+		TransactionSynchronizationManager.clearSynchronization();
 	}
 
 	@Test
