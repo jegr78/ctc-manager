@@ -1,0 +1,1 @@
+ALTER TABLE race_lineups ADD COLUMN psn_id VARCHAR(255) NULL;

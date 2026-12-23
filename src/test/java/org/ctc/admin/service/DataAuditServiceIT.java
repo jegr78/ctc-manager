@@ -786,6 +786,26 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenLineupWithAnIdItsDriverDoesNotHave_whenAudited_thenOnlyThatRowIsReported() {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("Test_Audit_Psn_" + id);
+		var known = testHelper.createDriver("Test_Audit_Known_" + id, "Test Audit Known");
+		known.addAlias("Test_Audit_Former_" + id);
+		var unknown = testHelper.createDriver("Test_Audit_Unknown_" + id, "Test Audit Unknown");
+		for (var driver : List.of(known, unknown)) {
+			var row = new RaceLineup(fixture.race(), driver, fixture.homeTeam());
+			row.setPsnId("test_audit_former_" + id);
+			raceLineupRepository.save(row);
+		}
+		flushAndClear();
+
+		// when / then
+		assertThat(findings(DataAuditFinding.Category.DRIVER_NAMES, "Test_Audit_Unknown_" + id)).singleElement()
+				.satisfies(finding -> assertThat(finding.resolution()).isEqualTo(AMBIGUOUS));
+		assertThat(findings(DataAuditFinding.Category.DRIVER_NAMES, "Test_Audit_Known_" + id)).isEmpty();
+	}
+
+	@Test
 	void givenSuccessionCycle_whenAudited_thenAmbiguousNamingTheCycle() {
 		// given
 		SeasonTeam alphaEntry = seasonTeam(alpha);

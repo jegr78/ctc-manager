@@ -77,6 +77,7 @@ class CsvImportTransactionIT {
     @Autowired TransactionTemplate tx;
     @Autowired SeasonCarPoolService pools;
     @Autowired RaceService raceService;
+    @Autowired org.ctc.domain.repository.RaceLineupRepository raceLineupRepository;
     @Autowired CsvImportService imports;
     @Autowired LiveEntryService liveEntries;
     List<UUID> categoryCars = new ArrayList<>();
@@ -166,6 +167,29 @@ class CsvImportTransactionIT {
 		assertThat(races).as("overwrite keeps the scheduled leg and its setup").singleElement()
 				.extracting(Race::getId).isEqualTo(fixture.race().getId());
 		assertThat(resultCount(races.getFirst().getId())).isEqualTo(2);
+	}
+
+	@Test
+	void givenAFormerPsnIdInTheFile_whenImportedAndCorrected_thenTheLineupShowsTheIdOfTheFile() throws Exception {
+		// given
+		var former = "Test_CsvTx_" + id + "_Former";
+		existingDriver.addAlias(former);
+		existingDriver = driverRepository.save(existingDriver);
+
+		for (var name : List.of(former, existingDriver.getPsnId())) {
+			// when
+			mockMvc.perform(multipart("/admin/import/execute")
+							.file(csvFile(scorecard(home(), name, away(), fuzzyDriver.getPsnId())))
+							.param("seasonId", fixture.season().getId().toString())
+							.param("matchdayId", fixture.matchday().getId().toString())
+							.param("overwrite", "true"))
+					.andExpect(flash().attribute("successMessage", containsString("Import successful: 1 races")));
+
+			// then
+			var shown = tx.execute(status -> raceLineupRepository.findByRaceId(fixture.race().getId()).stream()
+					.map(org.ctc.domain.model.RaceLineup::shownPsnId).toList());
+			assertThat(shown).containsExactlyInAnyOrder(name, fuzzyDriver.getPsnId());
+		}
 	}
 
 	@Test

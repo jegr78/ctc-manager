@@ -90,6 +90,27 @@ class LineupGraphicServiceTest {
 	}
 
 	@Test
+	void givenPsnIdChosenForTheMatch_whenBuildPairings_thenItReplacesTheCurrentIdAndANicknameThatRepeatsIt() {
+		// given
+		var service = createService();
+		var homeTeam = new Team("Home", "HOM");
+		homeTeam.setId(UUID.randomUUID());
+		var awayTeam = new Team("Away", "AWY");
+		awayTeam.setId(UUID.randomUUID());
+		var home = new RaceLineup(new Race(), new Driver("Current_1", "Nick"), homeTeam);
+		home.setPsnId("Former_1");
+		var away = new RaceLineup(new Race(), new Driver("Current_2", "Current_2"), awayTeam);
+		away.setPsnId("Former_2");
+
+		// when
+		var pairing = service.buildPairings(List.of(home, away), homeTeam, awayTeam, 1).getFirst();
+
+		// then
+		assertThat(List.of(pairing.homeDriver(), pairing.homeNickname())).containsExactly("Former_1", "Nick");
+		assertThat(List.of(pairing.awayDriver(), pairing.awayNickname())).containsExactly("Former_2", "Former_2");
+	}
+
+	@Test
 	void givenGuestLineupEntry_whenBuildPairings_thenGuestFlagsSet() {
 		// given
 		var service = createService();

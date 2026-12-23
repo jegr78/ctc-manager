@@ -22,7 +22,7 @@ public class LiveCandidates {
     private final RaceLineupRepository lineups;
     private final SeasonDriverRepository seasonDrivers;
 
-    public record Candidate(Driver driver, Team team) {
+    public record Candidate(Driver driver, Team team, String psnId) {
     }
 
     /** The candidates ordered by PSN ID, each with the team it races for on this leg. */
@@ -30,7 +30,7 @@ public class LiveCandidates {
         var legLineups = lineups.findByRaceId(race.getId());
         var byDriver = new LinkedHashMap<UUID, Candidate>();
         legLineups.forEach(lineup -> byDriver.putIfAbsent(lineup.getDriver().getId(),
-                new Candidate(lineup.getDriver(), lineup.getTeam())));
+                new Candidate(lineup.getDriver(), lineup.getTeam(), lineup.shownPsnId())));
         var teamsWithoutLineup = new HashSet<UUID>();
         for (var team : new Team[]{race.getHomeTeam(), race.getAwayTeam()}) {
             if (team != null && legLineups.stream().noneMatch(lineup -> belongsTo(lineup.getTeam(), team.getId())))
@@ -39,10 +39,10 @@ public class LiveCandidates {
         if (!teamsWithoutLineup.isEmpty() && race.getMatchday() != null) {
             seasonDrivers.findBySeasonId(race.getMatchday().getSeason().getId()).stream()
                     .filter(sd -> teamsWithoutLineup.stream().anyMatch(teamId -> belongsTo(sd.getTeam(), teamId)))
-                    .forEach(sd -> byDriver.putIfAbsent(sd.getDriver().getId(), new Candidate(sd.getDriver(), sd.getTeam())));
+                    .forEach(sd -> byDriver.putIfAbsent(sd.getDriver().getId(), new Candidate(sd.getDriver(), sd.getTeam(), sd.getDriver().getPsnId())));
         }
         return byDriver.values().stream()
-                .sorted(Comparator.comparing(candidate -> candidate.driver().getPsnId().toLowerCase(Locale.ROOT)))
+                .sorted(Comparator.comparing(candidate -> candidate.psnId().toLowerCase(Locale.ROOT)))
                 .toList();
     }
 

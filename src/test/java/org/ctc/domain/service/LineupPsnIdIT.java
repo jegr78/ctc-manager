@@ -1,0 +1,206 @@
+package org.ctc.domain.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.ctc.CtcManagerApplication;
+import org.ctc.TestHelper;
+import org.ctc.TestHelper.SeasonFixture;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest(classes = CtcManagerApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("dev")
+@Tag("integration")
+@Transactional
+class LineupPsnIdIT {
+
+	@Autowired private MockMvc mockMvc;
+	@Autowired private TestHelper helper;
+	@Autowired private RaceLineupService lineupService;
+	@Autowired private RaceService raceService;
+	@Autowired private DriverMergeService mergeService;
+	@Autowired private RaceLineupRepository lineups;
+	@Autowired private EntityManager entityManager;
+
+	private final String id = UUID.randomUUID().toString().substring(0, 8);
+	private final String current = "Test_New_" + id;
+	private final String former = "Test_Old_" + id;
+	private SeasonFixture fixture;
+	private Race secondLeg;
+	private Driver driver;
+
+	@BeforeEach
+	void createMatchWithTwoLegs() {
+		fixture = helper.createFullSeasonFixture("Test_Psn_" + id);
+		secondLeg = helper.createRace(fixture.matchday(), fixture.match());
+		driver = helper.createDriver(current, "Test Psn Driver");
+		driver.addAlias(former);
+		helper.createSeasonDriver(fixture.season(), driver, fixture.homeTeam());
+		reload();
+	}
+
+	@Test
+	void givenNoChoice_whenLineupSaved_thenTheCurrentIdIsShownEvenAfterARename() {
+		// given
+		save(fixture.race(), Map.of());
+
+		// when
+		entityManager.find(Driver.class, driver.getId()).setPsnId("Test_Newest_" + id);
+		reload();
+
+		// then
+		assertThat(row(fixture.race()).getPsnId()).isNull();
+		assertThat(row(fixture.race()).shownPsnId()).isEqualTo("Test_Newest_" + id);
+	}
+
+	@Test
+	void givenBothLegsHaveALineup_whenAFormerIdIsChosenAndTakenBack_thenEveryLegOfTheMatchFollows() {
+		// given
+		save(fixture.race(), Map.of());
+		save(secondLeg, Map.of());
+
+		// when
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former.toLowerCase())));
+
+		// then
+		assertThat(List.of(row(fixture.race()).shownPsnId(), row(secondLeg).shownPsnId())).containsOnly(former);
+
+		// when
+		save(secondLeg, Map.of(driver.getId(), Set.of("")));
+
+		// then
+		assertThat(List.of(row(fixture.race()).shownPsnId(), row(secondLeg).shownPsnId())).containsOnly(current);
+	}
+
+	@Test
+	void givenAChosenId_whenLineupsAreSavedWithoutOne_thenItStaysAndTheNextLegTakesItOver() {
+		// given
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+
+		// when
+		save(fixture.race(), Map.of());
+		save(secondLeg, Map.of());
+
+		// then
+		assertThat(List.of(row(fixture.race()).shownPsnId(), row(secondLeg).shownPsnId())).containsOnly(former);
+	}
+
+	@Test
+	void givenAnIdOfNobodyOrTwoIds_whenLineupSaved_thenRejected() {
+		assertThatThrownBy(() -> save(fixture.race(), Map.of(driver.getId(), Set.of("Test_Unknown"))))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("'Test_Unknown' is no PSN ID of " + current);
+		assertThatThrownBy(() -> save(fixture.race(), Map.of(driver.getId(), Set.of(former, "Test_Unknown"))))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("Choose one PSN ID for " + current);
+	}
+
+	@Test
+	void givenAWalkoverBlocksTheLineup_whenOnlyThePsnIdChanges_thenItIsSaved() {
+		// given
+		save(fixture.race(), Map.of());
+		var match = entityManager.find(Race.class, fixture.race().getId()).getMatch();
+		match.setWalkoverTeam(match.getAwayTeam());
+		reload();
+
+		// when
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+
+		// then
+		assertThat(row(fixture.race()).shownPsnId()).isEqualTo(former);
+		assertThatThrownBy(() -> lineupService.saveLineup(fixture.race().getId(), Map.of(), Map.of(), Map.of(driver.getId(), Set.of(""))))
+				.as("a changed lineup stays blocked").isInstanceOf(BusinessRuleException.class);
+	}
+
+	@Test
+	void givenAFormerIdSubmittedInTheEditor_whenPagesOpen_thenTheMatchShowsItAndTheRankingTheCurrentOne() throws Exception {
+		// given
+		assertThat(page("/admin/races/" + fixture.race().getId() + "/lineup").select("select[name=psn_" + driver.getId() + "] option").eachText())
+				.containsExactly(current, former);
+
+		// when
+		mockMvc.perform(post("/admin/races/" + fixture.race().getId() + "/lineup")
+				.param("driver_" + driver.getId(), fixture.homeTeam().getId().toString())
+				.param("psn_" + driver.getId(), former));
+		raceService.saveResults(fixture.race().getId(), List.of(new RaceService.RaceResultData(driver.getId(), current, null, 1, 1, true)));
+		reload();
+
+		// then
+		assertThat(page("/admin/races/" + fixture.race().getId() + "/lineup").select("select[name=psn_" + driver.getId() + "] option[selected]").text())
+				.isEqualTo(former);
+		assertThat(page("/admin/races/" + fixture.race().getId()).select("#race-results").text()).contains(former).doesNotContain(current);
+		assertThat(page("/admin/races/" + fixture.race().getId() + "/results").select(".results-driver-name").text()).isEqualTo(former);
+		assertThat(page("/admin/matchdays/" + fixture.matchday().getId()).select("#matchday-lineup").text()).contains(former).doesNotContain(current);
+		assertThat(page("/admin/standings?seasonId=" + fixture.season().getId()).text()).contains(current).doesNotContain(former);
+	}
+
+	@Test
+	void givenAStoredIdThatIsNoAliasAnymore_whenTheEditorOpensAndSaves_thenItIsStillOfferedAndKept() throws Exception {
+		// given
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+		var managed = entityManager.find(Driver.class, driver.getId());
+		managed.removeAlias(managed.getAliases().getFirst());
+		reload();
+
+		// when
+		var selected = page("/admin/races/" + fixture.race().getId() + "/lineup").select("select[name=psn_" + driver.getId() + "] option[selected]").text();
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+
+		// then
+		assertThat(selected).isEqualTo(former);
+		assertThat(row(fixture.race()).shownPsnId()).isEqualTo(former);
+	}
+
+	@Test
+	void givenAChosenId_whenTheDriverIsMerged_thenItStays() {
+		// given
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+		var target = helper.createDriver("Test_Target_" + id, "Test Target");
+
+		// when
+		mergeService.merge(driver.getId(), target.getId());
+		reload();
+
+		// then
+		assertThat(lineups.findByRaceIdAndDriverId(fixture.race().getId(), target.getId()).orElseThrow().shownPsnId()).isEqualTo(former);
+	}
+
+	private void save(Race race, Map<UUID, Set<String>> psnIds) {
+		lineupService.saveLineup(race.getId(), Map.of(driver.getId(), fixture.homeTeam().getId()), Map.of(), psnIds);
+		reload();
+	}
+
+	private RaceLineup row(Race race) {
+		return lineups.findByRaceIdAndDriverId(race.getId(), driver.getId()).orElseThrow();
+	}
+
+	private Document page(String url) throws Exception {
+		return Jsoup.parse(mockMvc.perform(get(url)).andReturn().getResponse().getContentAsString());
+	}
+
+	private void reload() {
+		entityManager.flush();
+		entityManager.clear();
+	}
+}

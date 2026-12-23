@@ -138,9 +138,27 @@ public class RaceLineupService {
 	 */
 	@Transactional
 	public int saveLineup(UUID raceId, Map<UUID, UUID> rosterAssignments, Map<UUID, UUID> guestAssignments) {
+		return saveLineup(raceId, rosterAssignments, guestAssignments, Map.of());
+	}
+
+	/**
+	 * Also stores the PSN IDs submitted per driver, an empty one for his current ID. A changed ID applies to every leg
+	 * of the match. Drivers without a submitted ID keep the stored one. If only PSN IDs change, a decided playoff
+	 * matchup accepts them, because teams and scores stay.
+	 */
+	@Transactional
+	public int saveLineup(UUID raceId, Map<UUID, UUID> rosterAssignments, Map<UUID, UUID> guestAssignments,
+	                      Map<UUID, Set<String>> submittedPsnIds) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId)
 				.orElseThrow(() -> new EntityNotFoundException("Race", raceId));
+		var existing = raceLineupRepository.findByRaceId(raceId);
+		if (!submittedPsnIds.isEmpty() && teamsOf(existing, false).equals(rosterAssignments)
+				&& teamsOf(existing, true).equals(guestAssignments)) {
+			storePsnIds(race, existing, storedPsnIds(race, existing), submittedPsnIds);
+			log.info("Saved the PSN IDs of the lineup for race {}", raceId);
+			return existing.size();
+		}
 		PlayoffDecisionGuard.requireOpen(race);
 
 		var collisions = new HashSet<>(rosterAssignments.keySet());
@@ -159,7 +177,7 @@ public class RaceLineupService {
 		}
 		overlaps.requireNone(race, fielded, row -> true);
 
-		var existing = raceLineupRepository.findByRaceId(raceId);
+		var storedPsnIds = storedPsnIds(race, existing);
 		var priorGuestTeams = existing.stream()
 				.filter(row -> row.isGuest() && !isForeignScorer(race, row))
 				.collect(Collectors.toMap(lineup -> lineup.getDriver().getId(), lineup -> lineup.getTeam().getId()));
@@ -174,23 +192,22 @@ public class RaceLineupService {
 				.filter(row -> fielded.containsKey(row.getDriver().getId()) || !isForeignScorer(race, row)).toList());
 		raceLineupRepository.flush();
 
-		int count = 0;
+		var saved = new ArrayList<RaceLineup>();
 		for (var entry : rosterAssignments.entrySet()) {
 			var driver = driverRepository.findById(entry.getKey())
 					.orElseThrow(() -> new EntityNotFoundException("Driver", entry.getKey()));
 			var team = teamRepository.findById(entry.getValue())
 					.orElseThrow(() -> new EntityNotFoundException("Team", entry.getValue()));
-			raceLineupRepository.save(new RaceLineup(race, driver, team));
-			count++;
+			saved.add(raceLineupRepository.save(new RaceLineup(race, driver, team)));
 		}
 		for (var entry : guestAssignments.entrySet()) {
 			var driver = driverRepository.findById(entry.getKey())
 					.orElseThrow(() -> new EntityNotFoundException("Driver", entry.getKey()));
 			var team = teamRepository.findById(entry.getValue())
 					.orElseThrow(() -> new EntityNotFoundException("Team", entry.getValue()));
-			raceLineupRepository.save(new RaceLineup(race, driver, team, true));
-			count++;
+			saved.add(raceLineupRepository.save(new RaceLineup(race, driver, team, true)));
 		}
+		storePsnIds(race, saved, storedPsnIds, submittedPsnIds);
 
 		boolean resultsDropped = false;
 		for (var driverId : droppedGuestDriverIds) {
@@ -208,8 +225,80 @@ public class RaceLineupService {
 			scoringService.aggregateMatchScores(race);
 		}
 
-		log.info("Saved {} lineup entries for race {}", count, raceId);
-		return count;
+		log.info("Saved {} lineup entries for race {}", saved.size(), raceId);
+		return saved.size();
+	}
+
+	/** The alternative PSN ID per driver in this match. A row of this leg decides, else one of another leg. */
+	public Map<UUID, String> getStoredPsnIds(UUID raceId) {
+		var race = raceRepository.findById(raceId).orElseThrow(() -> new EntityNotFoundException("Race", raceId));
+		return storedPsnIds(race, raceLineupRepository.findByRaceId(raceId));
+	}
+
+	/** The IDs besides the current one per driver who has any, including a stored one that is no alias anymore. */
+	public Map<UUID, List<String>> getAlternativePsnIds(List<Driver> drivers, Map<UUID, String> storedPsnIds) {
+		var alternatives = new HashMap<UUID, List<String>>();
+		for (var driver : drivers) {
+			var names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+			driver.getAliases().forEach(alias -> names.add(alias.getAlias()));
+			if (storedPsnIds.containsKey(driver.getId())) names.add(storedPsnIds.get(driver.getId()));
+			if (!names.isEmpty()) alternatives.put(driver.getId(), List.copyOf(names));
+		}
+		return alternatives;
+	}
+
+	private Map<UUID, String> storedPsnIds(Race race, List<RaceLineup> ownRows) {
+		var stored = new HashMap<UUID, String>();
+		var otherLegs = otherLegs(race);
+		if (!otherLegs.isEmpty()) {
+			raceLineupRepository.findByRaceIdIn(otherLegs).stream().filter(row -> row.getPsnId() != null)
+					.sorted(Comparator.comparing(row -> row.getRace().getId()))
+					.forEach(row -> stored.putIfAbsent(row.getDriver().getId(), row.getPsnId()));
+		}
+		for (var row : ownRows) {
+			if (row.getPsnId() == null) stored.remove(row.getDriver().getId());
+			else stored.put(row.getDriver().getId(), row.getPsnId());
+		}
+		return stored;
+	}
+
+	private void storePsnIds(Race race, List<RaceLineup> rows, Map<UUID, String> stored, Map<UUID, Set<String>> submitted) {
+		var changed = new HashMap<UUID, String>();
+		for (var row : rows) {
+			var driver = row.getDriver();
+			var before = stored.get(driver.getId());
+			var names = submitted.getOrDefault(driver.getId(), Set.of()).stream()
+					.filter(name -> !name.equals(before == null ? "" : before)).toList();
+			if (names.size() > 1) {
+				throw new BusinessRuleException("Choose one PSN ID for " + driver.getPsnId());
+			}
+			row.setPsnId(names.isEmpty() ? before : alternativePsnId(driver, names.getFirst()));
+			if (!names.isEmpty()) changed.put(driver.getId(), row.getPsnId());
+		}
+		var otherLegs = otherLegs(race);
+		if (!changed.isEmpty() && !otherLegs.isEmpty()) {
+			raceLineupRepository.findByRaceIdIn(otherLegs).stream().filter(row -> changed.containsKey(row.getDriver().getId()))
+					.forEach(row -> row.setPsnId(changed.get(row.getDriver().getId())));
+		}
+	}
+
+	private static String alternativePsnId(Driver driver, String name) {
+		if (name.isBlank() || name.equalsIgnoreCase(driver.getPsnId())) {
+			return null;
+		}
+		return driver.findAlias(name).orElseThrow(() ->
+				new BusinessRuleException("'" + name + "' is no PSN ID of " + driver.getPsnId()));
+	}
+
+	private static List<UUID> otherLegs(Race race) {
+		var legs = race.getPlayoffMatchup() != null ? race.getPlayoffMatchup().getRaces()
+				: race.getMatch() != null ? race.getMatch().getRaces() : List.<Race>of();
+		return legs.stream().map(Race::getId).filter(legId -> !legId.equals(race.getId())).toList();
+	}
+
+	private static Map<UUID, UUID> teamsOf(List<RaceLineup> rows, boolean guests) {
+		return rows.stream().filter(row -> row.isGuest() == guests)
+				.collect(Collectors.toMap(row -> row.getDriver().getId(), row -> row.getTeam().getId()));
 	}
 
 	private Team team(UUID teamId) {

@@ -83,4 +83,8 @@ public interface RaceLineupRepository extends JpaRepository<RaceLineup, UUID> {
 	/** Every team a driver raced for, without guest starts. */
 	@Query("SELECT DISTINCT l.driver.id AS driverId, t AS team FROM RaceLineup l JOIN l.team t WHERE l.guest = false")
 	List<DriverTeam> findRegularTeamsByDriver();
+
+	/** The starts that show an alternative PSN ID. */
+	@Query("SELECT DISTINCT l FROM RaceLineup l JOIN FETCH l.driver d LEFT JOIN FETCH d.aliases WHERE l.psnId IS NOT NULL")
+	List<RaceLineup> findWithPsnId();
 }

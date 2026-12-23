@@ -155,7 +155,7 @@ public class RaceFormDataService {
             int pos = results.size() + 1;
             for (var lineup : lineupDrivers) {
                 results.add(new RaceService.RaceResultData(
-                        lineup.getDriver().getId(), lineup.getDriver().getPsnId(),
+                        lineup.getDriver().getId(), lineup.shownPsnId(),
                         lineup.getTeam().getShortName(), pos, pos, false));
                 pos++;
             }
@@ -175,14 +175,15 @@ public class RaceFormDataService {
         var resultDataList = new ArrayList<RaceService.RaceResultData>();
         for (var result : race.getResults()) {
             // Use RaceLineup for team name (Source of Truth), fallback to SeasonDriver
-            String teamShortName = raceLineupRepository.findByRaceIdAndDriverId(race.getId(), result.getDriver().getId())
+            var lineup = raceLineupRepository.findByRaceIdAndDriverId(race.getId(), result.getDriver().getId());
+            String teamShortName = lineup
                     .map(rl -> rl.getTeam().getShortName())
                     .orElseGet(() -> result.getDriver().getSeasonDrivers().stream()
                             .filter(sd -> sd.getSeason().getId().equals(race.getMatchday().getSeason().getId()))
                             .map(sd -> sd.getTeam().getShortName())
                             .findFirst().orElse("?"));
             resultDataList.add(new RaceService.RaceResultData(
-                    result.getDriver().getId(), result.getDriver().getPsnId(),
+                    result.getDriver().getId(), lineup.map(RaceLineup::shownPsnId).orElse(result.getDriver().getPsnId()),
                     teamShortName, result.getPosition(), result.getQualiPosition(),
                     result.isFastestLap()));
         }

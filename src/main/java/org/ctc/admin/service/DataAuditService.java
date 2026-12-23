@@ -158,6 +158,7 @@ public class DataAuditService {
         findings.get(Category.CATALOG_IMAGES).addAll(catalogImages.inspect());
         findings.get(Category.MUSIC_LIBRARY).addAll(musicLibrary.inspect());
 		auditDriverNames(findings.get(Category.DRIVER_NAMES));
+		auditLineupPsnIds(findings.get(Category.DRIVER_NAMES));
 
 		List<DataAuditReport.Section> sections = findings.entrySet().stream()
 				.map(entry -> new DataAuditReport.Section(entry.getKey(), List.copyOf(entry.getValue())))
@@ -177,6 +178,18 @@ public class DataAuditService {
 				out.add(new DataAuditFinding(Category.DRIVER_NAMES, AMBIGUOUS, "Driver " + alias.getDriver().getPsnId(),
 						"The alias '%s' is the PSN ID of another driver".formatted(alias.getAlias()),
 						"Merge the two profiles, or remove the alias"));
+			}
+		}
+	}
+
+	private void auditLineupPsnIds(List<DataAuditFinding> out) {
+		for (var row : raceLineupRepository.findWithPsnId()) {
+			var driver = row.getDriver();
+			if (!row.getPsnId().equalsIgnoreCase(driver.getPsnId()) && driver.findAlias(row.getPsnId()).isEmpty()) {
+				out.add(new DataAuditFinding(Category.DRIVER_NAMES, AMBIGUOUS,
+						"Driver " + driver.getPsnId() + " in race " + row.getRace().getId(),
+						"The lineup shows '%s', which is no PSN ID of the driver".formatted(row.getPsnId()),
+						"Add it as alternative PSN ID, or choose another one in the race lineup"));
 			}
 		}
 	}

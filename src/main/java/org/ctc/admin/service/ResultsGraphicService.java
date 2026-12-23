@@ -1,7 +1,5 @@
 package org.ctc.admin.service;
 
-import static org.springframework.util.StringUtils.hasText;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -9,9 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
@@ -188,14 +184,14 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 
 		var rows = new ArrayList<DriverResultRow>();
 		for (int i = 0, size = teamDrivers(race); i < size; i++) {
-			String homeName = i < homeResults.size() ? homeResults.get(i).getDriver().getPsnId() : "n/a";
-			String homeNick = i < homeResults.size() ? resolveNickname(homeResults.get(i).getDriver()) : "";
+			String homeName = i < homeResults.size() ? lineupOf(race, homeResults.get(i)).shownPsnId() : "n/a";
+			String homeNick = i < homeResults.size() ? lineupOf(race, homeResults.get(i)).shownNickname() : "";
 			int homePoints = i < homeResults.size() ? homeResults.get(i).getPointsTotal() : 0;
-			String awayName = i < awayResults.size() ? awayResults.get(i).getDriver().getPsnId() : "n/a";
-			String awayNick = i < awayResults.size() ? resolveNickname(awayResults.get(i).getDriver()) : "";
+			String awayName = i < awayResults.size() ? lineupOf(race, awayResults.get(i)).shownPsnId() : "n/a";
+			String awayNick = i < awayResults.size() ? lineupOf(race, awayResults.get(i)).shownNickname() : "";
 			int awayPoints = i < awayResults.size() ? awayResults.get(i).getPointsTotal() : 0;
-			boolean homeIsGuest = i < homeResults.size() && resolveGuest(raceId, homeResults.get(i));
-			boolean awayIsGuest = i < awayResults.size() && resolveGuest(raceId, awayResults.get(i));
+			boolean homeIsGuest = i < homeResults.size() && lineupOf(race, homeResults.get(i)).isGuest();
+			boolean awayIsGuest = i < awayResults.size() && lineupOf(race, awayResults.get(i)).isGuest();
 			rows.add(new DriverResultRow(homeName, homeNick, homePoints, awayPoints, awayName, awayNick,
 					homeIsGuest, awayIsGuest, i < homeResults.size() && homeResults.get(i).isDisqualified(),
                     i < awayResults.size() && awayResults.get(i).isDisqualified()));
@@ -203,14 +199,9 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 		return rows;
 	}
 
-	private boolean resolveGuest(UUID raceId, RaceResult result) {
-		return raceLineupRepository.findByRaceIdAndDriverId(raceId, result.getDriver().getId())
-				.map(RaceLineup::isGuest).orElse(false);
-	}
-
-	private String resolveNickname(Driver driver) {
-		return hasText(driver.getNickname())
-				? driver.getNickname() : driver.getPsnId();
+	private RaceLineup lineupOf(Race race, RaceResult result) {
+		return raceLineupRepository.findByRaceIdAndDriverId(race.getId(), result.getDriver().getId())
+				.orElseGet(() -> new RaceLineup(race, result.getDriver(), null));
 	}
 
 	public record DriverResultRow(String homeDriver, String homeNickname, int homePoints,

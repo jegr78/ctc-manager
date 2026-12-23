@@ -152,6 +152,7 @@ public class DriverMergeService {
 			if (conflict.isPresent() && sourceScored && !targetScored) {
 				conflict.get().setTeam(rl.getTeam());
 				conflict.get().setGuest(rl.isGuest());
+				if (rl.getPsnId() != null) conflict.get().setPsnId(rl.getPsnId());
 				raceLineupRepository.save(conflict.get());
 			}
 			if (conflict.isPresent() || targetScored && (rl.isGuest() || !sameTeam(rl.getTeam(), attributedTeam(rl.getRace(), targetId)))) {

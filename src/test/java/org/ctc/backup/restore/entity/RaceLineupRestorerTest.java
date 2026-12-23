@@ -41,6 +41,7 @@ class RaceLineupRestorerTest {
                   "driver": "33333333-3333-3333-3333-333333333333",
                   "team": "44444444-4444-4444-4444-444444444444",
                   "guest": true,
+                  "psnId": "Former_Id",
                   "createdAt": "2025-01-15T10:00:00",
                   "updatedAt": "2025-01-16T11:30:00"
                 }
@@ -71,6 +72,7 @@ class RaceLineupRestorerTest {
         verify(ps).setBoolean(5, true);
         verify(ps).setTimestamp(6, Timestamp.valueOf("2025-01-15 10:00:00"));
         verify(ps).setTimestamp(7, Timestamp.valueOf("2025-01-16 11:30:00"));
+        verify(ps).setString(8, "Former_Id");
     }
 
     @Test

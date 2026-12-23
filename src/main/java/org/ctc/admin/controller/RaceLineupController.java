@@ -4,6 +4,8 @@ import static org.springframework.util.StringUtils.hasText;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,7 +44,11 @@ public class RaceLineupController {
 		model.addAttribute("registeredTeams", data.registeredTeams());
 		model.addAttribute("driverAssignments", raceLineupService.getDriverAssignments(raceId));
 		model.addAttribute("guestLineups", raceLineupService.getGuestLineups(raceId));
-		model.addAttribute("allDrivers", driverService.findAll());
+		var allDrivers = driverService.findAllWithAliases();
+		var storedPsnIds = raceLineupService.getStoredPsnIds(raceId);
+		model.addAttribute("allDrivers", allDrivers);
+		model.addAttribute("storedPsnIds", storedPsnIds);
+		model.addAttribute("alternativePsnIds", raceLineupService.getAlternativePsnIds(allDrivers, storedPsnIds));
 		return "admin/race-lineup";
 	}
 
@@ -52,12 +58,21 @@ public class RaceLineupController {
 	                         RedirectAttributes redirectAttributes) {
 		var rosterAssignments = new HashMap<UUID, UUID>();
 		var guestAssignments = new HashMap<UUID, UUID>();
+		var psnIds = new HashMap<UUID, Set<String>>();
 		int malformed = 0;
 		int skippedGuests = 0;
 		for (var entry : params.entrySet()) {
 			var key = entry.getKey();
 			boolean isRoster = key.startsWith("driver_");
 			boolean isGuest = key.startsWith("guest_");
+			if (key.startsWith("psn_")) {
+				try {
+					psnIds.put(UUID.fromString(key.substring("psn_".length())), new HashSet<>(entry.getValue()));
+				} catch (IllegalArgumentException ex) {
+					malformed++;
+				}
+				continue;
+			}
 			if (!isRoster && !isGuest) {
 				continue;
 			}
@@ -82,7 +97,7 @@ public class RaceLineupController {
 			}
 		}
 
-		int count = raceLineupService.saveLineup(raceId, rosterAssignments, guestAssignments);
+		int count = raceLineupService.saveLineup(raceId, rosterAssignments, guestAssignments, psnIds);
 		redirectAttributes.addFlashAttribute("successMessage", "Lineup saved: " + count + " drivers assigned");
 		if (skippedGuests > 0) {
 			redirectAttributes.addFlashAttribute("errorMessage",

@@ -95,6 +95,7 @@ class RacePenaltyBackupRoundTripIT extends RacePenaltyFixture {
             var race = playoffs.addRaceToMatchup(matchup.getId(), null, null, null);
             lineups.saveAllAndFlush(List.of(new org.ctc.domain.model.RaceLineup(race, drivers.findById(homeDriver).orElseThrow(), teams.findById(homeId).orElseThrow()),
                     new org.ctc.domain.model.RaceLineup(race, drivers.findById(awayDriver).orElseThrow(), teams.findById(awayId).orElseThrow())));
+            lineups.findByRaceIdAndDriverId(race.getId(), homeDriver).orElseThrow().setPsnId("Test_Former_Id");
             races.saveResults(race.getId(), results(false)); return race.getId();
         });
         var view = penalties.view(legId);
@@ -105,6 +106,8 @@ class RacePenaltyBackupRoundTripIT extends RacePenaltyFixture {
         // then
         var restored = penalties.view(legId);
         assertThat(restored.history()).hasSize(1); assertThat(restored.history().getFirst().getMatch()).isNull();
+        assertThat(lineups.findByRaceIdAndDriverId(legId, homeDriver).orElseThrow().getPsnId()).isEqualTo("Test_Former_Id");
+        assertThat(lineups.findByRaceIdAndDriverId(legId, awayDriver).orElseThrow().getPsnId()).isNull();
         tx.executeWithoutResult(status -> {
             var race = raceRows.findById(legId).orElseThrow(); assertThat(race.getMatch()).isNull();
             assertThat(race.getPlayoffMatchup().getHomeScore()).isEqualTo(70); assertThat(race.getPlayoffMatchup().getAwayScore()).isEqualTo(70);

@@ -46,6 +46,10 @@ public class DriverService {
         return driverRepository.findAll();
     }
 
+    public List<Driver> findAllWithAliases() {
+        return driverRepository.findAllWithAliases();
+    }
+
     @Transactional(readOnly = true)
     public List<Driver> getMergeFormDrivers(UUID excludeDriverId) {
         return driverRepository.findAll().stream()

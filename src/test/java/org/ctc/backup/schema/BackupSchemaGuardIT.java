@@ -26,11 +26,11 @@ class BackupSchemaGuardIT {
     ObjectMapper backupObjectMapper;
 
     @Test
-    void givenBackupSchema_whenInspected_thenSchemaVersionIsThirty() {
+    void givenBackupSchema_whenInspected_thenSchemaVersionIsThirtyOne() {
         // when / then
         assertThat(BackupSchema.SCHEMA_VERSION)
-                .as("BackupSchema.SCHEMA_VERSION changed from 30; this is a wire contract bump")
-                .isEqualTo(30);
+                .as("BackupSchema.SCHEMA_VERSION changed from 31; this is a wire contract bump")
+                .isEqualTo(31);
     }
 
     @Test

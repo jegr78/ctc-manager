@@ -272,6 +272,26 @@ class LiveScoreServiceIT {
     }
 
     @Test
+    void givenPsnIdChosenForTheMatch_whenReadingBoard_thenSavedAndLiveLegsShowIt() {
+        // given
+        for (var leg : List.of(first, second)) {
+            lineups.findByRaceIdAndDriverId(leg.getId(), home1.getId()).orElseThrow().setPsnId("Test_LiveScore_Former");
+        }
+        telemetry.remember(second.getId(), Map.of(home1.getId(), 1), Set.of(), null);
+        raceService.saveResults(first.getId(), List.of(
+                new RaceService.RaceResultData(home1.getId(), home1.getPsnId(), null, 1, 1, true)));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        var board = live.board(reference).orElseThrow();
+
+        // then
+        assertThat(board.legs()).allSatisfy(leg -> assertThat(leg.rows()).extracting(Row::psnId)
+                .contains("Test_LiveScore_Former").doesNotContain("Test_LiveScore_H1"));
+    }
+
+    @Test
     void givenSavedLeg_whenReadingBoard_thenQueriesDoNotGrowWithItsResults() {
         // given
         saveFirstLeg(home1, away1);
