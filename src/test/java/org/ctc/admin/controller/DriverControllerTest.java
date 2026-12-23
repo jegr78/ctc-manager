@@ -1,10 +1,13 @@
 package org.ctc.admin.controller;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.repository.DriverRepository;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,6 +51,50 @@ class DriverControllerTest {
 				.andExpect(content().string(containsString("data-list-status")))
 				.andExpect(content().string(containsString("admin-sort-button")))
 				.andExpect(content().string(containsString("aria-sort=\"none\"")));
+	}
+
+	@Test
+	void givenDriverWithAliasAndSubTeam_whenGetDrivers_thenRowShowsBothAndIsFilteredByTheParentTeam() throws Exception {
+		// given
+		var parent = testHelper.createTeam("Test List Parent", "Test_DLP");
+		var subTeam = testHelper.createSubTeam("Test List Parent 1", "Test_DLP 1", parent);
+		var driver = testHelper.createDriver("Test_List_Driver", "Test List Driver");
+		driver.addAlias("Test_List_Old");
+		driverRepository.saveAndFlush(driver);
+		testHelper.createSeasonDriver(testHelper.createSeason("Test_List_Season"), driver, subTeam);
+
+		// when
+		var html = mockMvc.perform(get("/admin/drivers")).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+
+		// then
+		var page = Jsoup.parse(html);
+		var row = page.select(".driver-row:has(a:containsOwn(Test_List_Driver)), .driver-row:has(strong:containsOwn(Test_List_Driver))").first();
+		assertEquals(List.of("Test_DLP 1", "Test_List_Old"), row.select("td").subList(2, 4).stream().map(cell -> cell.text()).toList());
+		assertEquals(parent.getId().toString(), row.attr("data-teams"));
+		assertTrue(row.attr("data-search").contains("Test_List_Old"));
+		assertEquals("Test_DLP", page.select("#listTeam option[value=" + parent.getId() + "]").text());
+	}
+
+	@Test
+	void givenSimilarDrivers_whenGetDuplicates_thenBothMergeDirectionsLeadToThePreview() throws Exception {
+		// given
+		var older = testHelper.createDriver("Test_Dup_Falconer", "Test_Dup_Falconer");
+		var newer = testHelper.createDriver("Test_Dup_Falconer77", "Test_Dup_Falconer77");
+
+		// when
+		var html = mockMvc.perform(get("/admin/drivers/duplicates")).andExpect(status().isOk())
+				.andExpect(view().name("admin/driver-duplicates"))
+				.andReturn().getResponse().getContentAsString();
+
+		// then
+		var pair = Jsoup.parse(html).select("[data-testid=duplicate-pair]:contains(Test_Dup_Falconer77)");
+		assertEquals(1, pair.size());
+		assertEquals(Set.of("/admin/drivers/" + older.getId() + "/merge/preview", "/admin/drivers/" + newer.getId() + "/merge/preview"),
+				new HashSet<>(pair.select("form").eachAttr("action")));
+		mockMvc.perform(post("/admin/drivers/{id}/merge/preview", older.getId()).param("targetId", newer.getId().toString()))
+				.andExpect(status().isOk());
+		assertTrue(driverRepository.existsById(older.getId()));
 	}
 
 	@Test

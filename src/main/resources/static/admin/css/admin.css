@@ -2281,6 +2281,9 @@ input:not([type='checkbox']):not([type='radio']):not([type='color']), select { b
 .admin-list-controls input::placeholder { color: var(--text-dim); }
 .admin-list-controls > button { min-height: 44px; justify-self: start; }
 .admin-list-count { grid-column: 1 / -1; font-size: 13px; margin: 0; }
+.driver-list-controls { grid-template-columns: minmax(220px, 420px) minmax(140px, 180px) minmax(140px, 180px) auto; }
+.duplicate-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.duplicate-warning { color: var(--accent); margin-top: 6px; }
 .catalog-list-controls { grid-template-columns: minmax(220px, 420px) auto; justify-content: start; }
 .catalog-list .col-thumb { width: 100px; }
 /* Until management-list.js has paginated, show only the first page; without JavaScript every row stays visible. */

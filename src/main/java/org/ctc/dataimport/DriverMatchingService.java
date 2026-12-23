@@ -115,7 +115,8 @@ public class DriverMatchingService {
 				.max(Comparator.comparingDouble(FuzzyMatch::similarity));
 	}
 
-	double calculateSimilarity(String a, String b) {
+	/** 1 for equal names ignoring case, down to 0; the Levenshtein distance relative to the longer name. */
+	public double calculateSimilarity(String a, String b) {
 		if (a == null || b == null) {
 			return 0.0;
 		}

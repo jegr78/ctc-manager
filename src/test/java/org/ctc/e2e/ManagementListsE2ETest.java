@@ -70,6 +70,8 @@ class ManagementListsE2ETest extends PlaywrightConfig {
         assertThat(page.locator("#pageInfo")).hasText("Page 1 of 2");
         assertThat(page.locator(".driver-row:visible").first()).containsText(prefix + "_26");
 
+        page.locator("[data-list-team]").selectOption("none");
+        assertThat(page.locator(".driver-row:visible")).hasCount(20);
         page.locator("[data-list-status]").selectOption("inactive");
         assertThat(page.locator(".driver-row:visible")).hasCount(1);
         search.fill(prefix + "_00");
@@ -80,6 +82,7 @@ class ManagementListsE2ETest extends PlaywrightConfig {
         assertThat(search).isFocused();
         assertThat(search).hasValue("");
         assertThat(page.locator("[data-list-status]")).hasValue("all");
+        assertThat(page.locator("[data-list-team]")).hasValue("all");
         assertThat(page.locator(".driver-row:visible")).hasCount(20);
         assertThat(page.locator("[data-list-empty]")).not().isVisible();
         search.fill(prefix);

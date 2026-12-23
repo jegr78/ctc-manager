@@ -6,14 +6,16 @@
     <div class="toolbar">
         <h1>Drivers</h1>
         <div class="actions">
+            <a th:href="@{/admin/drivers/duplicates}" class="btn btn-secondary">Find duplicates</a>
             <a th:href="@{/admin/drivers/import}" class="btn btn-secondary">Import from Google Sheet</a>
         <a th:href="@{/admin/drivers/new}" class="btn btn-primary">+ New Driver</a>
         </div>
     </div>
     <p class="admin-list-intro text-dim">Manage driver identities and active status.</p>
     <div class="card admin-list-card">
-        <div class="admin-list-controls" data-list-tools hidden>
-            <label for="driverSearch"><span>Search</span><input type="search" id="driverSearch" data-list-search placeholder="PSN ID or nickname" autocomplete="off"></label>
+        <div class="admin-list-controls driver-list-controls" data-list-tools hidden>
+            <label for="driverSearch"><span>Search</span><input type="search" id="driverSearch" data-list-search placeholder="PSN ID, alias or nickname" autocomplete="off"></label>
+            <label for="listTeam"><span>Team</span><select id="listTeam" data-list-team><option value="all">All teams</option><option value="none">No team</option><option th:each="team : ${teams}" th:value="${team.id}" th:text="${team.shortName}"></option></select></label>
             <label for="listStatus"><span>Status</span><select id="listStatus" data-list-status><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
             <button type="button" class="btn btn-secondary" data-list-reset disabled>Reset filters</button>
             <p class="admin-list-count text-dim" data-list-count role="status"></p>
@@ -24,14 +26,18 @@
                 <tr>
                     <th scope="col" class="sortable" data-col="0" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by PSN ID" disabled>PSN ID</button></th>
                     <th scope="col" class="sortable" data-col="1" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Nickname" disabled>Nickname</button></th>
-                    <th scope="col" class="sortable" data-col="2" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Status" disabled>Status</button></th>
+                    <th scope="col" class="sortable" data-col="2" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Teams" disabled>Teams</button></th>
+                    <th scope="col" class="sortable" data-col="3" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Alt. PSN IDs" disabled>Alt. PSN IDs</button></th>
+                    <th scope="col" class="sortable" data-col="4" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Status" disabled>Status</button></th>
                     <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
-                <tr th:each="driver : ${drivers}" class="driver-row" data-list-entry th:attr="data-search=${driver.psnId + ' ' + (driver.nickname ?: '')},data-status=${driver.active ? 'active' : 'inactive'}">
+                <tr th:each="row : ${drivers}" th:with="driver=${row.driver}" class="driver-row" data-list-entry th:attr="data-search=${row.searchText()},data-teams=${row.teamKeys()},data-status=${driver.active ? 'active' : 'inactive'}">
                     <td><a th:href="@{/admin/drivers/{id}(id=${driver.id})}" class="detail-link"><strong th:text="${driver.psnId}"></strong></a></td>
                     <td th:text="${driver.nickname}"></td>
+                    <td th:text="${row.teamNames()}"></td>
+                    <td th:text="${row.aliasNames()}"></td>
                     <td>
                         <span th:if="${driver.active}" class="badge badge-active">● Active</span>
                         <span th:unless="${driver.active}" class="badge badge-inactive">○ Inactive</span>
