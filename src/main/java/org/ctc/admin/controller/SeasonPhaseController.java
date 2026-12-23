@@ -66,6 +66,7 @@ public class SeasonPhaseController {
         model.addAttribute("allPhases", allPhases);
         model.addAttribute("groups", seasonPhaseService.findGroups(phaseId));
         model.addAttribute("phaseTeams", seasonPhaseService.findPhaseTeams(phaseId));
+        model.addAttribute("rosterRows", seasonPhaseService.getRoster(phaseId, null));
         model.addAttribute("matchdays", matchdayService.findByPhaseId(phaseId));
         model.addAttribute("selectedGroupId", null);
         model.addAttribute("effectivePhaseLabel", effectiveLabel(phase));
@@ -113,6 +114,7 @@ public class SeasonPhaseController {
         model.addAttribute("allPhases", seasonPhaseService.findAllPhases(seasonId));
         model.addAttribute("groups", seasonPhaseService.findGroups(phaseId));
         model.addAttribute("phaseTeams", seasonPhaseService.findPhaseTeams(phaseId, groupId));
+        model.addAttribute("rosterRows", seasonPhaseService.getRoster(phaseId, groupId));
         model.addAttribute("matchdays", matchdayService.findByPhaseIdAndGroupId(phaseId, groupId));
         model.addAttribute("selectedGroupId", groupId);
         model.addAttribute("effectivePhaseLabel", effectiveLabel(phase));

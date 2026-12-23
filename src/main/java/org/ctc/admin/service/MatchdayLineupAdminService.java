@@ -62,7 +62,7 @@ public class MatchdayLineupAdminService {
         var seasonChoices = seasons.findAll().stream().sorted(Comparator.comparing(Season::getDisplayLabel))
                 .map(season -> new Choice(season.getId(), season.getDisplayLabel())).toList();
         if (seasonId == null) return new Overview(null, null, seasonChoices, List.of(), List.of());
-        var dayChoices = matchdays.findBySeasonIdOrderBySortIndexAsc(seasonId).stream().map(day -> new Choice(day.getId(), day.getLabel())).toList();
+        var dayChoices = matchdays.findBySeasonIdOrderBySortIndexAsc(seasonId).stream().map(day -> new Choice(day.getId(), day.getGroup() == null ? day.getLabel() : day.getLabel() + " (" + day.getGroup().getName() + ")")).toList();
         var rows = new ArrayList<Row>();
         for (var race : races.findByMatchdaySeasonId(seasonId)) {
             if (matchdayId != null && !matchdayId.equals(race.getMatchday().getId())) continue;

@@ -62,7 +62,7 @@ class SwissRoundConcurrencyIT extends SwissRoundFixture {
     }
     @Test void givenRoundEditWaitingOnSeason_whenMetadataCommits_thenRejectStaleContextWithoutOverwritingIt() throws Exception {
         UUID day=firstRound(); var form=rounds.editor(phaseId,null,day,null).form(); form.setLabel("Test stale overwrite");
-        waitingWriter(() -> matchdays.saveMatchday("Test current label",9,seasonId,day),() -> rounds.save(form),true);
+        waitingWriter(() -> matchdays.saveMatchday("Test current label",9,seasonId,day, null),() -> rounds.save(form),true);
         assertThat(days.findById(day).orElseThrow().getLabel()).isEqualTo("Test current label");
         assertThat(matches.findByMatchdayId(day)).hasSize(2);
     }
@@ -125,7 +125,7 @@ class SwissRoundConcurrencyIT extends SwissRoundFixture {
     @Test void givenRoundTransactionHoldingSeason_whenMatchdayWriterStarts_thenMetadataWaitsForRoundCommit() throws Exception {
         UUID day=firstRound();
         waitingWriter(() -> null,
-                () -> matchdays.saveMatchday("Test subsequent label",5,seasonId,day),false);
+                () -> matchdays.saveMatchday("Test subsequent label",5,seasonId,day, null),false);
         assertThat(days.findById(day).orElseThrow().getLabel()).isEqualTo("Test subsequent label");
     }
     private void waitingWriter(Callable<?> change, Callable<?> waiting, boolean rejected) throws Exception {

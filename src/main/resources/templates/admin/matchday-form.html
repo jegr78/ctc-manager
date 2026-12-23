@@ -21,6 +21,15 @@
             <div th:if="${season != null}" class="text-dim mb-md">
                 Season: <strong th:text="${season.displayLabel}"></strong>
             </div>
+            <div class="form-group" th:if="${groups != null and !groups.isEmpty()}">
+                <label for="groupId">Group</label>
+                <select id="groupId" name="groupId" th:required="${form.id == null}" th:attr="aria-invalid=${#fields.hasErrors('groupId')},aria-describedby=${#fields.hasErrors('groupId') ? 'group-hint group-error' : 'group-hint'}">
+                    <option value="" th:if="${form.id == null or form.groupId == null}">-- Select group --</option>
+                    <option th:each="g : ${groups}" th:value="${g.id}" th:text="${g.name}" th:selected="${g.id == form.groupId}"></option>
+                </select>
+                <p id="group-hint" class="text-dim form-hint--sm">The standings of a group count only its own matchdays.</p>
+                <p id="group-error" class="field-error" th:if="${#fields.hasErrors('groupId')}" th:errors="*{groupId}"></p>
+            </div>
             <div class="form-row">
                 <div class="form-group">
                     <label for="label">Label</label>

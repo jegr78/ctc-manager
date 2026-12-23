@@ -18,7 +18,8 @@
                 <tbody>
                     <tr th:each="md : ${matchdays}">
                         <td th:text="${md.sortIndex}"></td>
-                        <td><a th:href="@{/admin/matchdays/{id}(id=${md.id})}" class="detail-link"><strong th:text="${md.label}"></strong></a></td>
+                        <td><a th:href="@{/admin/matchdays/{id}(id=${md.id})}" class="detail-link"><strong th:text="${md.label}"></strong></a>
+                            <span th:if="${md.group != null}" class="badge badge-inactive badge--inline" th:text="${md.group.name}"></span></td>
                         <td th:text="${md.season.displayLabel}"></td>
                         <td th:text="${md.races.size()}"></td>
                         <td class="actions">

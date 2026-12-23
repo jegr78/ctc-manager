@@ -121,7 +121,7 @@ class MatchdayServiceTest {
         when(matchdayRepository.save(any(Matchday.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // when
-        var result = service.saveMatchday("New MD", 1, seasonId, null);
+        var result = service.saveMatchday("New MD", 1, seasonId, null, null);
 
         // then
         assertThat(result.getLabel()).isEqualTo("New MD");
@@ -146,7 +146,7 @@ class MatchdayServiceTest {
         when(matchdayRepository.save(any(Matchday.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // when
-        var result = service.saveMatchday("Updated", 5, seasonId, matchdayId);
+        var result = service.saveMatchday("Updated", 5, seasonId, matchdayId, null);
 
         // then
         assertThat(result.getLabel()).isEqualTo("Updated");

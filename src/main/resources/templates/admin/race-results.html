@@ -16,6 +16,9 @@
     <div th:if="${raceScoring == null}" class="alert alert-warning mb-md">
         This phase has no race scoring. Set one on the phase before entering results.
     </div>
+    <div th:if="${lineupMissing}" class="alert alert-warning mb-md" data-testid="lineup-missing">
+        No lineup is saved for this race. <a th:href="@{/admin/races/{id}/lineup(id=${race.id})}">Save the lineup first</a>: it decides which drivers are listed here and for which team they score.
+    </div>
 
 
 

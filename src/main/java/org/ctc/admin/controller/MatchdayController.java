@@ -19,6 +19,7 @@ import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.service.MatchService;
 import org.ctc.domain.service.MatchdayService;
@@ -176,6 +177,7 @@ public class MatchdayController {
         if (seasonId != null) {
             form.setSeasonId(seasonId);
             model.addAttribute("season", matchdayService.findSeasonById(seasonId));
+            model.addAttribute("groups", matchdayService.getSelectableGroups(seasonId, null));
         }
         model.addAttribute("form", form);
         model.addAttribute("seasons", matchdayService.getAllSeasons());
@@ -191,6 +193,8 @@ public class MatchdayController {
         form.setLabel(matchday.getLabel());
         form.setSortIndex(matchday.getSortIndex());
         form.setSeasonId(matchday.getSeason().getId());
+        form.setGroupId(matchday.getGroup() == null ? null : matchday.getGroup().getId());
+        model.addAttribute("groups", matchdayService.getSelectableGroups(form.getSeasonId(), id));
         model.addAttribute("form", form);
         model.addAttribute("season", matchday.getSeason());
         model.addAttribute("seasons", matchdayService.getAllSeasons());
@@ -203,21 +207,31 @@ public class MatchdayController {
                        RedirectAttributes redirectAttributes,
                        Model model) {
         if (result.hasErrors()) {
-            model.addAttribute("pageTitle", form.getId() != null ? "Edit Matchday" : "New Matchday");
-            model.addAttribute("seasons", matchdayService.getAllSeasons());
-            if (form.getSeasonId() != null) {
-                model.addAttribute("season", matchdayService.findSeasonById(form.getSeasonId()));
-            }
-            return "admin/matchday-form";
+            return rejectedForm(form, model);
         }
-        var saved = matchdayService.saveMatchday(
-                form.getLabel(), form.getSortIndex(), form.getSeasonId(), form.getId());
-        redirectAttributes.addFlashAttribute("successMessage", "Matchday saved: " + saved.getLabel());
+        try {
+            var saved = matchdayService.saveMatchday(
+                    form.getLabel(), form.getSortIndex(), form.getSeasonId(), form.getId(), form.getGroupId());
+            redirectAttributes.addFlashAttribute("successMessage", "Matchday saved: " + saved.getLabel());
+        } catch (ValidationException rejected) {
+            result.rejectValue("groupId", "matchday.rejected", rejected.getMessage());
+            return rejectedForm(form, model);
+        }
         String redirectUrl = "/admin/matchdays";
         if (form.getSeasonId() != null) {
             redirectUrl += "?seasonId=" + form.getSeasonId();
         }
         return "redirect:" + redirectUrl;
+    }
+
+    private String rejectedForm(MatchdayForm form, Model model) {
+        model.addAttribute("pageTitle", form.getId() != null ? "Edit Matchday" : "New Matchday");
+        model.addAttribute("seasons", matchdayService.getAllSeasons());
+        if (form.getSeasonId() != null) {
+            model.addAttribute("season", matchdayService.findSeasonById(form.getSeasonId()));
+            model.addAttribute("groups", matchdayService.getSelectableGroups(form.getSeasonId(), form.getId()));
+        }
+        return "admin/matchday-form";
     }
 
     @PostMapping("/{id}/delete")

@@ -84,9 +84,13 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr th:each="pt : ${phaseTeams}">
-                            <td th:text="${pt.team.shortName}"></td>
-                            <td th:if="${isGroupsLayout}" th:text="${pt.group != null ? pt.group.name : '-'}"></td>
+                        <tr th:each="row : ${rosterRows}">
+                            <td>
+                                <span th:text="${row.team.shortName}" th:classappend="${row.replacement != null ? 'text-dim' : ''}"></span>
+                                <span th:if="${row.replacement != null}" class="badge badge-inactive badge--inline"
+                                      th:text="${row.replacementNote()}"></span>
+                            </td>
+                            <td th:if="${isGroupsLayout}" th:text="${row.group != null ? row.group.name : '-'}"></td>
                         </tr>
                     </tbody>
                 </table>
@@ -108,13 +112,16 @@
                                 <tr th:each="st, iter : ${season.seasonTeams}">
                                     <td><input type="checkbox" th:aria-label="'Include ' + ${st.team.shortName}"
                                                th:name="'assignments[' + ${iter.index} + '].included'"
+                                               th:disabled="${st.replaced and !assignedTeamIds.contains(st.team.id)}"
                                                th:checked="${assignedTeamIds != null and assignedTeamIds.contains(st.team.id)}"></td>
                                     <td>
                                         <input type="hidden" th:name="'assignments[' + ${iter.index} + '].teamId'" th:value="${st.team.id}">
                                         <span th:text="${st.team.shortName}"></span>
+                                        <span th:if="${st.replaced}" class="badge badge-inactive badge--inline"
+                                              th:text="'Replaced by ' + ${st.successor.team.shortName}"></span>
                                     </td>
                                     <td th:if="${isGroupsLayout}">
-                                        <select th:aria-label="'Group for ' + ${st.team.shortName}" th:name="'assignments[' + ${iter.index} + '].groupId'">
+                                        <select th:aria-label="'Group for ' + ${st.team.shortName}" th:disabled="${st.replaced and !assignedTeamIds.contains(st.team.id)}" th:name="'assignments[' + ${iter.index} + '].groupId'">
                                             <option value="">-- No Group --</option>
                                             <option th:each="g : ${groups}" th:value="${g.id}" th:text="${g.name}"
                                                     th:selected="${currentGroupByTeamId != null and currentGroupByTeamId.get(st.team.id) != null and currentGroupByTeamId.get(st.team.id) == g.id}"></option>

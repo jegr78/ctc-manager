@@ -21,4 +21,6 @@ public class MatchdayForm {
 
     @NotNull
     private UUID seasonId;
+
+    private UUID groupId;
 }

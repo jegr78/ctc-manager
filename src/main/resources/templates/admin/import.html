@@ -32,7 +32,8 @@
                 <label for="seasonId">Season</label>
                 <select id="seasonId" name="seasonId" required form="csvForm">
                     <option value="">-- Select season --</option>
-                    <option th:each="s : ${seasons}" th:value="${s.id}" th:text="${s.displayLabel}"></option>
+                    <option th:each="s : ${seasons}" th:value="${s.id}" th:text="${s.displayLabel}"
+                            th:attr="data-has-groups=${groupSeasonIds.contains(s.id)}"></option>
                 </select>
             </div>
             <fieldset class="import-type-options">
@@ -51,6 +52,7 @@
                         <option value="">-- Select matchday --</option>
                     </select>
                     <button type="button" id="newMatchdayToggle" class="btn btn-secondary btn-sm" hidden aria-expanded="false" aria-controls="newMatchdayPanel">New Matchday</button>
+                    <a id="newGroupMatchday" th:href="@{/admin/matchdays/new}" class="btn btn-secondary btn-sm" hidden>New Matchday in a group</a>
                     <div id="newMatchdayPanel" class="import-create-panel" hidden>
                         <p id="newMatchdayHint" class="text-dim mb-sm" hidden>No matchdays yet for this season. Create one to continue.</p>
                         <div class="import-create-row">

@@ -9,7 +9,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.List;
 import org.ctc.TestHelper;
+import org.ctc.domain.model.PhaseLayout;
+import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.SeasonPhaseGroupRepository;
+import org.ctc.domain.repository.SeasonPhaseRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.ctc.dataimport.GoogleSheetsService;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +36,8 @@ class ImportE2eTest extends PlaywrightConfig {
 	@Autowired TestHelper helper;
 	@Autowired DriverRepository drivers;
 	@Autowired GoogleSheetsService sheets;
+	@Autowired SeasonPhaseRepository phases;
+	@Autowired SeasonPhaseGroupRepository phaseGroups;
 
 	@BeforeEach
 	void setUp() {
@@ -324,6 +330,36 @@ class ImportE2eTest extends PlaywrightConfig {
 		assertThat(page.locator("#import-target-status")).containsText("created and selected");
 		assertEquals(page.locator("#matchdayId").inputValue(), page.locator("#csvForm")
 				.evaluate("form => new FormData(form).get('matchdayId')"));
+	}
+
+	@Test
+	void givenSeasonWithGroups_whenSelected_thenGroupsAreNamedAndCreationLinksToTheMatchdayForm() {
+		// given
+		var season = helper.createSeason("Test Group Import " + UUID.randomUUID().toString().substring(0, 8));
+		var regular = season.getPhases().getFirst();
+		regular.setLayout(PhaseLayout.GROUPS);
+		regular = phases.save(regular);
+		var group = phaseGroups.save(new SeasonPhaseGroup(regular, "Test Group 1", 0));
+		page.navigate(url("/admin/import"));
+
+		// when
+		page.locator("#seasonId").selectOption(season.getId().toString());
+
+		// then
+		assertThat(page.locator("#newMatchdayPanel")).isHidden();
+		assertThat(page.locator("#newMatchdayToggle")).isHidden();
+		assertThat(page.locator("#newGroupMatchday")).hasAttribute("href", "/admin/matchdays/new?seasonId=" + season.getId());
+
+		// when
+		page.locator("#newGroupMatchday").click();
+		page.locator("#groupId").selectOption(group.getId().toString());
+		page.locator("#label").fill("Test Matchday 1");
+		page.locator("button[type=submit]", new Page.LocatorOptions().setHasText("Save Matchday")).click();
+		page.navigate(url("/admin/import"));
+		page.locator("#seasonId").selectOption(season.getId().toString());
+
+		// then
+		assertThat(page.locator("#matchdayId option").last()).hasText("Test Matchday 1 (Test Group 1)");
 	}
 
 	@TestConfiguration

@@ -210,6 +210,7 @@ public class RaceController {
 		model.addAttribute("race", data.race());
         model.addAttribute("carPresentation", data.carPresentation());
 		model.addAttribute("raceScoring", data.raceScoring());
+		model.addAttribute("lineupMissing", data.lineupMissing());
 		return "admin/race-results";
 	}
 

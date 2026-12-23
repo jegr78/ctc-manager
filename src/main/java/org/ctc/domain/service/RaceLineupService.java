@@ -58,7 +58,9 @@ public class RaceLineupService {
 						.filter(t -> t.isSubTeam() && t.getParentOrSelf().getId().equals(parent.getId()))
 						.sorted(Comparator.comparing(Team::getShortName))
 						.toList();
-				var drivers = subTeams.stream()
+				// A driver index may name only the parent team; a parent that races itself lists its own drivers.
+				boolean parentRaces = raceTeams.stream().anyMatch(side -> side.getId().equals(parent.getId()));
+				var drivers = Stream.concat(subTeams.stream(), parentRaces ? Stream.empty() : Stream.of(parent))
 						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream())
 						.toList();
 				var racing = raceTeams.stream().filter(side -> side.getParentOrSelf().getId().equals(parent.getId()))
