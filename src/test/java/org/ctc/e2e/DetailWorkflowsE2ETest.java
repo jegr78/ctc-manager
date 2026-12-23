@@ -79,7 +79,7 @@ class DetailWorkflowsE2ETest extends PlaywrightConfig {
 
         // then
         assertThat(input).isFocused();
-        assertThat(section.locator("label")).hasAttribute("for", input.getAttribute("id"));
+        assertThat(section.locator(".guest-driver-field label")).hasAttribute("for", input.getAttribute("id"));
 
         // when
         input.fill("Unknown Test Driver");

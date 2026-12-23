@@ -33,23 +33,16 @@
                     <tr>
                         <th scope="col">PSN ID</th>
                         <th scope="col">Nickname</th>
-                        <th scope="col">PSN ID in this match</th>
                         <th scope="col">Registered for</th>
                         <th scope="col" th:if="${entry.hasSubTeams}">Sub-Team</th>
                         <th scope="col" th:unless="${entry.hasSubTeams}" class="td-center">In Lineup</th>
+                        <th scope="col">PSN ID in this match</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr th:each="driver : ${entry.drivers}">
                         <td><strong th:text="${driver.psnId}"></strong></td>
                         <td th:text="${driver.nickname}"></td>
-                        <td>
-                            <select th:if="${alternativePsnIds.containsKey(driver.id)}" th:name="'psn_' + ${driver.id}" th:attr="aria-label=${'PSN ID of ' + driver.psnId + ' in this match'}">
-                                <option value="" th:text="${driver.psnId}"></option>
-                                <option th:each="name : ${alternativePsnIds.get(driver.id)}" th:value="${name}" th:text="${name}" th:selected="${name == storedPsnIds.get(driver.id)}"></option>
-                            </select>
-                            <span class="text-dim" th:unless="${alternativePsnIds.containsKey(driver.id)}">Current</span>
-                        </td>
                         <td class="text-dim" data-testid="lineup-registered-team" th:text="${registeredTeams.getOrDefault(driver.id, 'No team')}"></td>
                         <!-- Sub-team: dropdown -->
                         <td th:if="${entry.hasSubTeams}">
@@ -68,6 +61,13 @@
                                    th:name="'driver_' + ${driver.id}"
                                    th:value="${driverAssignments.getOrDefault(driver.id, entry.team.id)}"
                                    th:checked="${driverAssignments.containsKey(driver.id)}" th:attr="aria-label=${'Include ' + driver.psnId + ' in lineup for ' + entry.team.shortName}">
+                        </td>
+                        <td>
+                            <select th:if="${alternativePsnIds.containsKey(driver.id)}" th:name="'psn_' + ${driver.id}" th:attr="aria-label=${'PSN ID of ' + driver.psnId + ' in this match'}">
+                                <option value="" th:text="${driver.psnId}"></option>
+                                <option th:each="name : ${alternativePsnIds.get(driver.id)}" th:value="${name}" th:text="${name}" th:selected="${name == storedPsnIds.get(driver.id)}"></option>
+                            </select>
+                            <span class="text-dim" th:unless="${alternativePsnIds.containsKey(driver.id)}">Current</span>
                         </td>
                     </tr>
                 </tbody>
