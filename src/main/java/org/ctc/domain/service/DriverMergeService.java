@@ -154,6 +154,9 @@ public class DriverMergeService {
 				conflict.get().setGuest(rl.isGuest());
 				if (rl.getPsnId() != null) conflict.get().setPsnId(rl.getPsnId());
 				raceLineupRepository.save(conflict.get());
+			} else if (conflict.isPresent() && !targetScored && conflict.get().getPsnId() == null) {
+				conflict.get().setPsnId(rl.getPsnId());
+				raceLineupRepository.save(conflict.get());
 			}
 			if (conflict.isPresent() || targetScored && (rl.isGuest() || !sameTeam(rl.getTeam(), attributedTeam(rl.getRace(), targetId)))) {
 				log.info("Dropping duplicate RaceLineup for race [{}] during merge of driver [{}] into [{}]",

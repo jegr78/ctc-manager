@@ -97,8 +97,9 @@ public class RaceLineupController {
 			}
 		}
 
-		int count = raceLineupService.saveLineup(raceId, rosterAssignments, guestAssignments, psnIds);
-		redirectAttributes.addFlashAttribute("successMessage", "Lineup saved: " + count + " drivers assigned");
+		var saved = raceLineupService.saveLineup(raceId, rosterAssignments, guestAssignments, psnIds);
+		redirectAttributes.addFlashAttribute("successMessage", "Lineup saved: " + saved.drivers() + " drivers assigned"
+				+ (saved.graphicsOutdated() ? ". Existing graphics of this match still show the earlier PSN ID. Generate them again on the race page; delete the lineup graphic first." : ""));
 		if (skippedGuests > 0) {
 			redirectAttributes.addFlashAttribute("errorMessage",
 					skippedGuests + " guest row(s) skipped — no team selected");

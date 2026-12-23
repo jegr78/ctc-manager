@@ -33,25 +33,25 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(EntityNotFoundException.class)
 	public ModelAndView handleEntityNotFound(EntityNotFoundException ex) {
-		log.warn("Entity not found: {}", ex.getMessage());
+		log.warn("Entity not found: {}", sanitize(ex.getMessage()));
 		return buildErrorView(HttpStatus.NOT_FOUND, "Not Found", ex);
 	}
 
 	@ExceptionHandler(NoSuchElementException.class)
 	public ModelAndView handleNoSuchElement(NoSuchElementException ex) {
-		log.warn("Element not found: {}", ex.getMessage());
+		log.warn("Element not found: {}", sanitize(ex.getMessage()));
 		return buildErrorView(HttpStatus.NOT_FOUND, "Not Found", ex);
 	}
 
 	@ExceptionHandler(ValidationException.class)
 	public ModelAndView handleValidation(ValidationException ex) {
-		log.warn("Validation error: {}", ex.getMessage());
+		log.warn("Validation error: {}", sanitize(ex.getMessage()));
 		return buildErrorView(HttpStatus.BAD_REQUEST, "Validation Error", ex);
 	}
 
 	@ExceptionHandler(BusinessRuleException.class)
 	public ModelAndView handleBusinessRule(BusinessRuleException ex) {
-		log.warn("Business rule violation: {}", ex.getMessage());
+		log.warn("Business rule violation: {}", sanitize(ex.getMessage()));
 		return buildErrorView(HttpStatus.CONFLICT, "Business Rule Violation", ex);
 	}
 

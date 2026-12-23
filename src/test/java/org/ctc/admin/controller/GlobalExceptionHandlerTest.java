@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -23,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class GlobalExceptionHandlerTest {
 
 	@Mock
@@ -50,6 +52,18 @@ class GlobalExceptionHandlerTest {
 		assertThat(mav.getModel().get("status")).isEqualTo(404);
 		assertThat(mav.getModel().get("error")).isEqualTo("Not Found");
 		assertThat(mav.getModel().get("message")).isEqualTo("Season not found with id: 42");
+	}
+
+	@Test
+	void givenLineBreakInTheMessage_whenHandled_thenTheLogHasOneLinePerRejection(CapturedOutput output) {
+		// when
+		handler.handleEntityNotFound(new EntityNotFoundException("Season", "1\nforged"));
+		handler.handleNoSuchElement(new NoSuchElementException("2\nforged"));
+		handler.handleValidation(new ValidationException("3\nforged"));
+		handler.handleBusinessRule(new BusinessRuleException("4\nforged"));
+
+		// then
+		assertThat(output.getAll()).contains("1_forged", "2_forged", "3_forged", "4_forged").doesNotContain("\nforged");
 	}
 
 	@Test

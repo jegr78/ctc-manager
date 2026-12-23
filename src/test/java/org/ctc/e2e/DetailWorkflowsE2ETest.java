@@ -114,6 +114,7 @@ class DetailWorkflowsE2ETest extends PlaywrightConfig {
         var secondLeg = helper.createRace(fixture.matchday(), fixture.match());
         var guest = helper.createDriver("Test_LegGuest_" + suffix, "Test Leg Guest " + suffix);
         guest.addAlias("Test_LegFormer_" + suffix);
+        guest.addAlias("Test_LegEarlier_" + suffix);
         guest = driverRepository.save(guest);
         var row = new org.ctc.domain.model.RaceLineup(fixture.race(), guest, fixture.homeTeam(), true);
         row.setPsnId("Test_LegFormer_" + suffix);
@@ -126,6 +127,7 @@ class DetailWorkflowsE2ETest extends PlaywrightConfig {
 
         // then
         assertThat(section.locator(".guest-psn")).hasValue("Test_LegFormer_" + suffix);
+        assertThat(section.locator(".guest-psn option")).hasText(new String[]{guest.getPsnId() + " (current)", "Test_LegEarlier_" + suffix, "Test_LegFormer_" + suffix});
 
         // when
         page.locator(".entity-editor-actions button").click();

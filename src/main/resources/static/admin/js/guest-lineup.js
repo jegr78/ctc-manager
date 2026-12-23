@@ -18,7 +18,7 @@
         select.name = name;
         select.replaceChildren();
         if (name) {
-            select.add(new Option(driver.dataset.psn, ''));
+            select.add(new Option(driver.dataset.psn + ' (current)', ''));
             alternatives.forEach(function (alternative) { select.add(new Option(alternative, alternative)); });
             select.value = driver.dataset.stored || '';
         }

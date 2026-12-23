@@ -8,7 +8,7 @@
         <a th:href="@{/admin/races/{id}(id=${race.id})}" class="btn btn-secondary">Back to Race</a>
     </div>
 
-    <p class="text-dim workflow-hint">Choose the drivers racing for each team. Guests can be selected from the existing driver directory. A PSN ID chosen here applies to every race of this match; without a choice the current one is shown.</p>
+    <p class="text-dim workflow-hint">Choose the drivers racing for each team. Guests can be selected from the existing driver directory. A PSN ID chosen here applies to every race of this match that has the driver in its lineup; without a choice the current one is shown.</p>
     <nav class="entity-section-nav" aria-label="Lineup teams"><a th:each="entry : ${teamEntries}" th:href="${'#lineup-' + entry.team.id}" th:text="${entry.team.shortName}"></a></nav>
     <div th:if="${!foreignRows.isEmpty()}" class="card mb-md" data-testid="lineup-foreign-rows">
         <h2>Stored for another team</h2>
@@ -64,7 +64,7 @@
                         </td>
                         <td>
                             <select th:if="${alternativePsnIds.containsKey(driver.id)}" th:name="'psn_' + ${driver.id}" th:attr="aria-label=${'PSN ID of ' + driver.psnId + ' in this match'}">
-                                <option value="" th:text="${driver.psnId}"></option>
+                                <option value="" th:text="${driver.psnId + ' (current)'}"></option>
                                 <option th:each="name : ${alternativePsnIds.get(driver.id)}" th:value="${name}" th:text="${name}" th:selected="${name == storedPsnIds.get(driver.id)}"></option>
                             </select>
                             <span class="text-dim" th:unless="${alternativePsnIds.containsKey(driver.id)}">Current</span>
@@ -83,7 +83,7 @@
                     <input type="hidden" class="guest-driver-id"
                            th:name="'guest_' + ${gl.driver.id}" th:value="${gl.team.id}">
                     <label class="guest-subteam-label guest-psn-label" th:with="names=${alternativePsnIds.get(gl.driver.id)}" th:hidden="${names == null}">PSN ID in this match<select class="guest-psn" th:name="${names == null ? '' : 'psn_' + gl.driver.id}">
-                        <option value="" th:text="${gl.driver.psnId}"></option>
+                        <option value="" th:text="${gl.driver.psnId + ' (current)'}"></option>
                         <option th:each="name : ${names}" th:value="${name}" th:text="${name}" th:selected="${name == storedPsnIds.get(gl.driver.id)}"></option>
                     </select></label>
                     <label class="guest-subteam-label" th:if="${entry.hasSubTeams}">Sub-team<select class="guest-subteam">

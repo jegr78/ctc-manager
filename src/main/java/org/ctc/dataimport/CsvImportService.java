@@ -195,11 +195,11 @@ public class CsvImportService {
             var homeTeam = plan.home();
             var awayTeam = plan.away();
             var match = plan.match();
-            Map<UUID, String> replacedPsnIds = Map.of();
+            var earlierLineups = (plan.reused().isEmpty() ? plan.replaced() : plan.reused().values()).stream()
+                    .flatMap(race -> raceLineupRepository.findByRaceId(race.getId()).stream()).toList();
             if (match == null && plan.reused().isEmpty()) {
                 match = matchRepository.save(new Match(matchday, homeTeam, awayTeam));
             } else if (plan.reused().isEmpty()) {
-                replacedPsnIds = storedPsnIds(plan.replaced());
                 for (var race : plan.replaced()) {
                     raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
                     match.getRaces().remove(race);
@@ -216,7 +216,7 @@ public class CsvImportService {
 				}
 
                 Race race = plan.reused().get(raceIndex);
-                var chosenPsnIds = race != null ? storedPsnIds(List.of(race)) : replacedPsnIds;
+                var chosenPsnIds = chosenPsnIds(earlierLineups, race);
                 if (race != null) {
                     raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
                     race.getResults().clear();
@@ -535,11 +535,13 @@ public class CsvImportService {
 		}
 	}
 
-	private Map<UUID, String> storedPsnIds(Collection<Race> races) {
-		var stored = new HashMap<UUID, String>();
-		races.stream().flatMap(race -> raceLineupRepository.findByRaceId(race.getId()).stream())
-				.filter(row -> row.getPsnId() != null).forEach(row -> stored.putIfAbsent(row.getDriver().getId(), row.getPsnId()));
-		return stored;
+	private static Map<UUID, String> chosenPsnIds(List<RaceLineup> matchRows, Race leg) {
+		var chosen = new HashMap<UUID, String>();
+		matchRows.stream().filter(row -> row.getPsnId() != null)
+				.forEach(row -> chosen.putIfAbsent(row.getDriver().getId(), row.getPsnId()));
+		matchRows.stream().filter(row -> leg != null && row.getRace().getId().equals(leg.getId()))
+				.forEach(row -> chosen.put(row.getDriver().getId(), row.getPsnId()));
+		return chosen;
 	}
 
 	/** The driver may be detached, so his aliases are read from the database. */

@@ -111,13 +111,14 @@ public class RaceService {
 								.findFirst().orElse("?"));
 				driverTeamMap.put(result.getDriver().getId(), teamName);
 				guestDriverMap.put(result.getDriver().getId(), lineup.map(RaceLineup::isGuest).orElse(false));
-				lineup.ifPresent(row -> driverPsnIds.put(result.getDriver().getId(), row.shownPsnId()));
 			}
 		}
 
 		// Check if lineup graphic can be generated
 		var lineups = raceLineupRepository.findByRaceId(race.getId());
 		boolean hasLineup = !lineups.isEmpty();
+		race.getResults().forEach(result -> driverPsnIds.put(result.getDriver().getId(), result.getDriver().getPsnId()));
+		lineups.forEach(row -> driverPsnIds.replace(row.getDriver().getId(), row.shownPsnId()));
 		boolean hasHomeCard = false;
 		boolean hasAwayCard = false;
 		boolean teamsPresent = race.getHomeTeam() != null && race.getAwayTeam() != null;

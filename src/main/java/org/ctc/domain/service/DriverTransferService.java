@@ -1,12 +1,16 @@
 package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -69,7 +73,8 @@ public class DriverTransferService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int keepAttribution(UUID seasonId, UUID driverId) {
-        var fielded = lineups.findByRaceMatchdaySeasonId(seasonId).stream()
+        var rows = lineups.findByRaceMatchdaySeasonId(seasonId);
+        var fielded = rows.stream()
                 .map(row -> new Start(row.getRace().getId(), row.getDriver().getId())).collect(Collectors.toSet());
         var missing = results.findByRaceMatchdaySeasonId(seasonId).stream()
                 .filter(result -> !fielded.contains(new Start(result.getRace().getId(), result.getDriver().getId()))).toList();
@@ -82,10 +87,19 @@ public class DriverTransferService {
         for (var result : missing) {
             var team = teams.get(result.getDriver().getId());
             if (team != null) {
-                lineups.save(new RaceLineup(result.getRace(), result.getDriver(), team));
+                var row = new RaceLineup(result.getRace(), result.getDriver(), team);
+                row.setPsnId(psnIdOfAnotherLeg(rows, result));
+                lineups.save(row);
             }
         }
         return kept;
+    }
+
+    private static String psnIdOfAnotherLeg(List<RaceLineup> rows, RaceResult result) {
+        var legs = RaceLineupService.otherLegs(result.getRace()).stream().map(Race::getId).toList();
+        return rows.stream().filter(row -> row.getPsnId() != null && row.getDriver().getId().equals(result.getDriver().getId())
+                        && legs.contains(row.getRace().getId()))
+                .min(Comparator.comparing(row -> row.getRace().getId())).map(RaceLineup::getPsnId).orElse(null);
     }
 
     private record Start(UUID raceId, UUID driverId) {}

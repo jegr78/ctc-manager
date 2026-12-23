@@ -137,6 +137,7 @@ class RacecastReviewServiceIT {
     @Test
     void givenLegWithResultsWithoutALineupDriver_whenPrefilling_thenAddHisRowInsteadOfCallingHimOutsideTheLineup() {
         // given
+        lineups.findByRaceIdAndDriverId(leg.getId(), driverId("Test_RcReview_H2")).orElseThrow().setPsnId("Test_RcReview_H2_Former");
         raceService.saveResults(leg.getId(), List.of(saved("Test_RcReview_H1", 1, 1), saved("Test_RcReview_A1", 2, 2)));
         qualifying("Test_RcReview_H2", "Test_RcReview_A1", "Test_RcReview_H1");
         results.receive(body(row(1, "h2", "Test_RcReview_H2"), row(2, "a1", "Test_RcReview_A1"), row(3, "h1", "Test_RcReview_H1")));
@@ -148,7 +149,7 @@ class RacecastReviewServiceIT {
         // then
         assertThat(prefill.notes()).as("H2 is in the lineup, only missing from the stored results").isEmpty();
         assertThat(prefill.rows()).extracting(RaceResultForm::getDriverPsnId)
-                .containsExactly("Test_RcReview_H1", "Test_RcReview_A1", "Test_RcReview_H2");
+                .containsExactly("Test_RcReview_H1", "Test_RcReview_A1", "Test_RcReview_H2_Former");
         var added = prefill.rows().get(2);
         assertThat(added.getPosition()).isEqualTo(1);
         assertThat(added.getQualiPosition()).isEqualTo(1);
