@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
@@ -108,6 +109,22 @@ class CsvImportPhaseScoringIT {
 		// then
 		assertThat(pointsOf(homeDriver)).as("winner: 20 race + 3 quali + 2 fastest lap").isEqualTo(25);
 		assertThat(pointsOf(awayDriver)).as("runner-up: 17 race + 2 quali").isEqualTo(19);
+	}
+
+	@Test
+	void givenGroupPhase_whenImportedByMatchdayLabel_thenRejectedBecauseTheGroupIsUnknown() {
+		// given
+		regular.setLayout(PhaseLayout.GROUPS);
+		seasonPhaseService.createGroup(regular.getId(), "Test_PhaseScoring G " + id, 0);
+		entityManager.flush();
+		entityManager.clear();
+
+		// when / then
+		assertThatThrownBy(() -> importScorecard(new CsvImportService.ImportMetadata(season.getId(),
+				"Test_PhaseScoring New " + id, null, null, null, null)))
+				.isInstanceOf(ValidationException.class)
+				.hasMessage("This season has groups. Select an existing matchday of the group for the import");
+		assertThat(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(regular.getId())).isEmpty();
 	}
 
 	@Test

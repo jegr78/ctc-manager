@@ -216,6 +216,23 @@ class TeamReplacementPhaseRosterIT {
 		assertThat(phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), predecessor.getId())).isEmpty();
 	}
 
+	@Test
+	void givenReplacedTeam_whenRegularPhaseIsCreated_thenOnlyActiveTeamsGetAPlace() {
+		// given
+		var fresh = new Season("Test_Replace_Fresh_" + id, 2026, 2);
+		fresh.addTeam(predecessor);
+		fresh = seasonRepository.save(fresh);
+		seasonManagementService.replaceTeam(fresh.getId(), predecessor.getId(), successor.getId(), REPLACED_AT);
+
+		// when
+		var recreated = seasonPhaseService.create(fresh.getId(), PhaseType.REGULAR, PhaseLayout.LEAGUE, 0, null,
+				regular.getRaceScoring(), regular.getMatchScoring(), SeasonFormat.LEAGUE, null, null, null, 1, null);
+
+		// then
+		assertThat(phaseTeamRepository.findByPhaseId(recreated.getId())).extracting(place -> place.getTeam().getId())
+				.containsExactly(successor.getId());
+	}
+
 	private StandingsService.TeamStanding standingOf(UUID teamId) {
 		return standingsService.calculateStandings(regular.getId(), null).stream()
 				.filter(s -> s.getTeam().getId().equals(teamId))

@@ -11,6 +11,7 @@ import org.ctc.dataimport.exception.ImportRejectedException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.service.SeasonManagementService;
+import org.ctc.domain.service.SeasonPhaseService;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Controller;
@@ -32,6 +33,7 @@ public class CsvImportController {
 	private final GoogleSheetsService googleSheetsService;
 	private final ScorecardParser scorecardParser;
 	private final SeasonManagementService seasonManagementService;
+	private final SeasonPhaseService seasonPhaseService;
 
 	@GetMapping
 	public String showImportForm(Model model) {
@@ -258,6 +260,7 @@ public class CsvImportController {
 	}
 
 	private void addCommonAttributes(Model model) {
+		model.addAttribute("groupSeasonIds", seasonPhaseService.findSeasonIdsWithGroups());
 		model.addAttribute("seasons", csvImportService.getAllSeasons());
 		model.addAttribute("sheetsAvailable", googleSheetsService.isAvailable());
 		model.addAttribute("playoffMatchups", csvImportService.getPlayoffMatchups());

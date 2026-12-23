@@ -580,6 +580,12 @@ public class DataAuditService {
 						"Group '%s' belongs to phase %s, the matchday to phase %s".formatted(matchday.getGroup().getName(),
 								phaseName(matchday.getGroup().getPhase()), phaseName(matchday.getPhase())),
 						"Assign the matchday to a group of its own phase"));
+			} else if (matchday.getGroup() == null && matchday.getPhase().getLayout() == PhaseLayout.GROUPS
+					&& !matchday.getPhase().getGroups().isEmpty()) {
+				out.add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS, describe(matchday),
+						"The matchday of phase %s has no group, so the group standings skip its matches"
+								.formatted(phaseName(matchday.getPhase())),
+						"Edit the matchday and choose its group"));
 			}
 		}
 		Map<UUID, Map<UUID, PhaseTeam>> rosters = new HashMap<>();

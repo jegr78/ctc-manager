@@ -752,6 +752,24 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenMatchdayWithoutGroupInAGroupPhase_whenAudited_thenAmbiguous() {
+		// given
+		regular.setLayout(PhaseLayout.GROUPS);
+		seasonPhaseGroupRepository.save(new SeasonPhaseGroup(regular, "Test_Audit Own " + id, 1));
+		matchdayRepository.save(new Matchday(regular, "Test_Audit Ungrouped " + id, 2));
+		flushAndClear();
+
+		// when
+		var findings = findings(PHASE_GROUP, "Test_Audit Ungrouped " + id);
+
+		// then
+		assertThat(findings).as("matchday without a group").singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
+			assertThat(finding.evidence()).as("evidence").contains("has no group, so the group standings skip its matches");
+		});
+	}
+
+	@Test
 	void givenSuccessionCycle_whenAudited_thenAmbiguousNamingTheCycle() {
 		// given
 		SeasonTeam alphaEntry = seasonTeam(alpha);

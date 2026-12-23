@@ -88,7 +88,7 @@
                             <td>
                                 <span th:text="${row.team.shortName}" th:classappend="${row.replacement != null ? 'text-dim' : ''}"></span>
                                 <span th:if="${row.replacement != null}" class="badge badge-inactive badge--inline"
-                                      th:text="'Replaced by ' + ${row.replacement.successor.team.shortName} + ${row.replacement.replacedAt != null ? ' from ' + #temporals.format(row.replacement.replacedAt, 'dd.MM.yyyy') : ''}"></span>
+                                      th:text="${row.replacementNote()}"></span>
                             </td>
                             <td th:if="${isGroupsLayout}" th:text="${row.group != null ? row.group.name : '-'}"></td>
                         </tr>

@@ -3,6 +3,7 @@ package org.ctc.domain.service;
 import static org.ctc.util.LogSanitizer.sanitize;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -42,6 +43,7 @@ public class SeasonPhaseService {
 
     private static final String TIE_BREAK_LOCKED =
             "This phase has scored pairings. Keep its tie-break setting and use a new phase for a different rule.";
+    private static final DateTimeFormatter REPLACEMENT_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private final ScoreWriteLockService scoreLocks;
 
     private final SeasonPhaseRepository seasonPhaseRepository;
@@ -71,7 +73,16 @@ public class SeasonPhaseService {
     /**
      * One line of a phase roster. {@code replacement} is set only for a team that was replaced during the season.
      */
-    public record RosterRow(Team team, SeasonPhaseGroup group, SeasonTeam replacement) {}
+    public record RosterRow(Team team, SeasonPhaseGroup group, SeasonTeam replacement) {
+        public String replacementNote() {
+            if (replacement == null) {
+                return null;
+            }
+            String note = "Replaced by " + replacement.getSuccessor().getTeam().getShortName();
+            return replacement.getReplacedAt() == null ? note
+                    : note + " from " + replacement.getReplacedAt().format(REPLACEMENT_DATE);
+        }
+    }
 
     /**
      * Returns the REGULAR phase for the given season, or throws {@link EntityNotFoundException}
@@ -112,6 +123,12 @@ public class SeasonPhaseService {
     @Transactional(readOnly = true)
     public List<SeasonPhaseGroup> findGroups(UUID phaseId) {
         return seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phaseId);
+    }
+
+    /** The seasons whose regular phase has groups, so that each of its matchdays belongs to one of them. */
+    @Transactional(readOnly = true)
+    public Set<UUID> findSeasonIdsWithGroups() {
+        return seasonPhaseGroupRepository.findSeasonIdsByPhase(PhaseType.REGULAR, PhaseLayout.GROUPS);
     }
 
     @Transactional(readOnly = true)
@@ -230,8 +247,8 @@ public class SeasonPhaseService {
         phase = seasonPhaseRepository.save(phase);
 
         if (type == PhaseType.REGULAR && layout == PhaseLayout.LEAGUE) {
-            for (SeasonTeam st : season.getSeasonTeams()) {
-                phaseTeamRepository.save(new PhaseTeam(phase, st.getTeam()));
+            for (Team team : season.getActiveTeams()) {
+                phaseTeamRepository.save(new PhaseTeam(phase, team));
             }
         }
 

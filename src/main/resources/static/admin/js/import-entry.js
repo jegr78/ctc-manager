@@ -12,6 +12,7 @@
     const create = editor.querySelector('#newMatchdayCreate');
     const status = editor.querySelector('#import-target-status');
     const retry = editor.querySelector('#retryMatchdays');
+    const groupMatchday = editor.querySelector('#newGroupMatchday');
     let request;
     let generation = 0;
     let ready = false;
@@ -57,6 +58,7 @@
         retry.dataset.failed = '';
         matchday.replaceChildren(new Option('-- Select matchday --', ''));
         toggle.hidden = true;
+        groupMatchday.hidden = true;
         setCreationOpen(false);
         regularStatus = seasonId ? 'Loading matchdays…' : 'Select a season to load its matchdays.';
         refresh();
@@ -68,11 +70,18 @@
             const matchdays = await response.json();
             if (current !== generation) return;
             for (const data of matchdays) {
-                const option = new Option(data.label, data.id);
+                const option = new Option(data.groupName ? data.label + ' (' + data.groupName + ')' : data.label, data.id);
                 option.dataset.sortIndex = data.sortIndex;
                 matchday.appendChild(option);
             }
             ready = matchdays.length > 0;
+            if (season.selectedOptions[0].dataset.hasGroups === 'true') {
+                groupMatchday.href = '/admin/matchdays/new?seasonId=' + encodeURIComponent(seasonId);
+                groupMatchday.hidden = false;
+                regularStatus = ready ? 'Choose an existing matchday, or create one in its group.'
+                    : 'This season has groups. Create the matchday in its group to continue.';
+                return;
+            }
             toggle.hidden = false;
             regularStatus = ready ? 'Choose an existing matchday, or create a new one.' : 'Create a matchday for this season to continue.';
             if (!ready) {
@@ -117,7 +126,6 @@
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({seasonId, label: value})
             });
-            if (response.status === 400) throw new Error('Could not create the matchday here. If the season has groups, create it on the Matchdays page.');
             if (!response.ok) throw new Error(response.status === 409 ? 'Matchday already exists' : 'Could not create matchday. Try again.');
             const data = await response.json();
             if (current !== generation) return;

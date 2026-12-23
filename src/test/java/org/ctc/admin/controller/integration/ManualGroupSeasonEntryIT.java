@@ -19,6 +19,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -130,6 +132,7 @@ class ManualGroupSeasonEntryIT {
 
     @Test
     void givenGroupSeason_whenMatchdaySavedWithoutGroup_thenFormAsksForTheGroup() throws Exception {
+        // when / then
         saveMatchday("Test_MG No Group", null, null)
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Choose the group this matchday belongs to")))
@@ -151,7 +154,7 @@ class ManualGroupSeasonEntryIT {
     }
 
     @Test
-    void givenGroupMatchdayWithMatches_whenGroupChanged_thenRejected() throws Exception {
+    void givenGroupMatchdayWithMatches_whenChangedToAGroupWithoutItsTeams_thenRejected() throws Exception {
         // given
         saveMatchday("Test_MG Fixed", null, groupOne.getId());
         var matchday = onlyMatchday();
@@ -160,13 +163,34 @@ class ManualGroupSeasonEntryIT {
         // when / then
         saveMatchday("Test_MG Fixed", matchday.getId(), groupTwo.getId())
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Delete them before changing the group")));
+                .andExpect(content().string(containsString("Test_MGO, which has no place in group")))
+                .andExpect(content().string(containsString("aria-describedby=\"group-hint group-error\"")));
         assertThat(onlyMatchday().getGroup().getId()).isEqualTo(groupOne.getId());
     }
 
     @Test
+    void givenMatchdayInTheWrongGroup_whenChangedToTheGroupOfItsTeams_thenSavedWithItsMatches() throws Exception {
+        // given
+        saveMatchday("Test_MG Wrong", null, groupTwo.getId());
+        var matchday = onlyMatchday();
+        matchday.getMatches().add(testHelper.createMatch(matchday, replaced, opponent));
+
+        // when
+        saveMatchday("Test_MG Wrong", matchday.getId(), groupOne.getId()).andExpect(status().is3xxRedirection());
+
+        // then
+        assertThat(onlyMatchday().getGroup().getId()).isEqualTo(groupOne.getId());
+        assertThat(onlyMatchday().getMatches()).hasSize(1);
+    }
+
+    @Test
     void givenGroupOfAnotherSeason_whenMatchdaySaved_thenRejected() throws Exception {
-        saveMatchday("Test_MG Foreign", null, UUID.randomUUID())
+        // given
+        var otherPhase = testHelper.createSeason("Test_Manual_Other").getPhases().getFirst();
+        var foreign = seasonPhaseService.createGroup(otherPhase.getId(), "Test Foreign Group", 0);
+
+        // when / then
+        saveMatchday("Test_MG Foreign", null, foreign.getId())
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("The group does not belong to the phase of this matchday")));
         assertThat(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(regular.getId())).isEmpty();
@@ -174,6 +198,7 @@ class ManualGroupSeasonEntryIT {
 
     @Test
     void givenGroupSeason_whenCreatedInlineOnTheImportPage_thenRejectedInsteadOfLosingTheGroup() throws Exception {
+        // when / then
         mockMvc.perform(post("/admin/matchdays/create-inline").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"seasonId\":\"" + season.getId() + "\",\"label\":\"Test_MG Inline\"}"))
                 .andExpect(status().isBadRequest());
@@ -197,6 +222,95 @@ class ManualGroupSeasonEntryIT {
         mockMvc.perform(get("/admin/races/{id}/lineup", race.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("name=\"driver_" + driver.getId() + "\"")));
+    }
+
+    @Test
+    void givenNoSeasonPreselected_whenMatchdayFormOpened_thenOnlyTheSeasonIsAsked() throws Exception {
+        // when / then
+        mockMvc.perform(get("/admin/matchdays/new"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"seasonSelect\"")))
+                .andExpect(content().string(not(containsString("id=\"groupId\""))));
+    }
+
+    @Test
+    void givenPlayoffMatchday_whenEdited_thenNoGroupIsAskedAndTheLabelIsSaved() throws Exception {
+        // given
+        var playoff = testHelper.createPlayoffInPhase(season, "Test_MG Playoff", 2);
+        var matchday = matchdayRepository.save(new Matchday(playoff.getPhase(), "Test_MG Semi", 100));
+
+        // when
+        mockMvc.perform(get("/admin/matchdays/{id}/edit", matchday.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("id=\"groupId\""))));
+        saveMatchday("Test_MG Final", matchday.getId(), null).andExpect(status().is3xxRedirection());
+
+        // then
+        assertThat(matchdayRepository.findById(matchday.getId()).orElseThrow().getLabel()).isEqualTo("Test_MG Final");
+    }
+
+    @Test
+    void givenTwoSubTeamsInOneRace_whenLineupOpened_thenAParentDriverIsOfferedOnceForBoth() throws Exception {
+        // given
+        var parent = testHelper.createTeam("Test Manual Derby", "Test_MGD");
+        var first = testHelper.createSubTeam("Test Manual Derby 1", "Test_MGD 1", parent);
+        var second = testHelper.createSubTeam("Test Manual Derby 2", "Test_MGD 2", parent);
+        season.addTeam(parent);
+        season.addTeam(first);
+        season.addTeam(second);
+        seasonRepository.save(season);
+        var driver = testHelper.createDriver("Test_MG_Derby", "Test Manual Derby Driver");
+        testHelper.createSeasonDriver(season, driver, parent);
+        var matchday = matchdayRepository.save(new Matchday(regular, "Test_MG Derby", 1));
+        var race = testHelper.createRace(matchday, testHelper.createMatch(matchday, first, second));
+
+        // when
+        var html = mockMvc.perform(get("/admin/races/{id}/lineup", race.getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        var select = Jsoup.parse(html).select("[name=driver_" + driver.getId() + "]");
+        assertThat(select).hasSize(1);
+        assertThat(select.select("option").eachText()).contains("Test_MGD 1", "Test_MGD 2");
+    }
+
+    @Test
+    void givenParentAgainstItsSubTeam_whenLineupOpened_thenAParentDriverIsOfferedOnce() throws Exception {
+        // given
+        var parent = testHelper.createTeam("Test Manual Family", "Test_MGF");
+        var subTeam = testHelper.createSubTeam("Test Manual Family 1", "Test_MGF 1", parent);
+        season.addTeam(parent);
+        season.addTeam(subTeam);
+        seasonRepository.save(season);
+        var driver = testHelper.createDriver("Test_MG_Family", "Test Manual Family Driver");
+        testHelper.createSeasonDriver(season, driver, parent);
+        var matchday = matchdayRepository.save(new Matchday(regular, "Test_MG Family", 1));
+        var race = testHelper.createRace(matchday, testHelper.createMatch(matchday, subTeam, parent));
+
+        // when
+        var html = mockMvc.perform(get("/admin/races/{id}/lineup", race.getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        assertThat(Jsoup.parse(html).select("[name=driver_" + driver.getId() + "]")).hasSize(1);
+    }
+
+    @Test
+    void givenRaceWithoutLineup_whenResultsOpened_thenThePageLinksToTheLineupUntilOneIsSaved() throws Exception {
+        // given
+        var driver = testHelper.createDriver("Test_MG_Hint", "Test Manual Hint Driver");
+        testHelper.createSeasonDriver(season, driver, opponent);
+        var matchday = matchdayRepository.save(new Matchday(regular, "Test_MG Hint", 1));
+        var race = testHelper.createRace(matchday, testHelper.createMatch(matchday, replaced, opponent));
+
+        // when / then
+        mockMvc.perform(get("/admin/races/{id}/results", race.getId()))
+                .andExpect(content().string(containsString("data-testid=\"lineup-missing\"")));
+        mockMvc.perform(post("/admin/races/{id}/lineup", race.getId())
+                .param("driver_" + driver.getId(), opponent.getId().toString()));
+        mockMvc.perform(get("/admin/races/{id}/results", race.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("data-testid=\"lineup-missing\""))));
     }
 
     private ResultActions saveMatchday(String label, UUID id, UUID groupId) throws Exception {

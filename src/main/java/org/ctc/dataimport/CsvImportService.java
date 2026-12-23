@@ -629,6 +629,9 @@ public class CsvImportService {
 		// phase is never reused and PLAYOFF indexes (>= 100) never shift the REGULAR ones.
 		var phase = labelPhase(season, metadata);
 		var phaseMatchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId());
+		if (phase.getLayout() == PhaseLayout.GROUPS && !phase.getGroups().isEmpty()) {
+			throw new ValidationException("This season has groups. Select an existing matchday of the group for the import");
+		}
 		return phaseMatchdays.stream()
 				.filter(md -> md.getLabel().equals(metadata.matchdayLabel()))
 				.findFirst()

@@ -108,7 +108,8 @@ public class RaceFormDataService {
         }
 
         return new RaceService.ResultsFormData(data, race, race.getMatchday().getPhase().getRaceScoring(),
-                RaceCarPresentation.from(race));
+                RaceCarPresentation.from(race),
+                race.getResults().isEmpty() && raceLineupRepository.findByRaceId(raceId).isEmpty());
     }
 
     public Map<String, Object> getUsedSelections(UUID seasonId, UUID homeTeamId, UUID excludeRaceId) {

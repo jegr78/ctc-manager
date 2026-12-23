@@ -7,6 +7,7 @@ import jakarta.persistence.LockModeType;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -52,7 +53,7 @@ public class MatchdayService {
     private final EntityManager entityManager;
     private final ScoringService scoringService;
 
-    public record MatchdayData(UUID id, String label, int sortIndex) {}
+    public record MatchdayData(UUID id, String label, int sortIndex, String groupName) {}
 
     public record MatchdayListData(List<Matchday> matchdays, UUID selectedSeasonId, List<Season> seasons) {}
 
@@ -198,11 +199,21 @@ public class MatchdayService {
         }
         var group = groupsOf(matchday.getPhase()).stream().filter(candidate -> candidate.getId().equals(groupId))
                 .findFirst().orElseThrow(() -> new ValidationException("The group does not belong to the phase of this matchday"));
-        if (current != null && !matchday.getMatches().isEmpty()) {
-            throw new ValidationException("This matchday has matches in group '" + current.getName()
-                    + "'. Delete them before changing the group");
-        }
+        requireTeamsInGroup(matchday, group);
         matchday.setGroup(group);
+    }
+
+    private void requireTeamsInGroup(Matchday matchday, SeasonPhaseGroup group) {
+        var placed = seasonPhaseService.findPhaseTeams(matchday.getPhase().getId(), group.getId()).stream()
+                .map(place -> place.getTeam().getId()).collect(Collectors.toSet());
+        matchday.getMatches().stream()
+                .flatMap(match -> Stream.of(match.getHomeTeam(), match.getAwayTeam()).filter(Objects::nonNull))
+                .filter(team -> !placed.contains(matchday.getSeason().activeTeam(team).getId()))
+                .findFirst()
+                .ifPresent(team -> {
+                    throw new ValidationException("This matchday has a match of " + team.getShortName()
+                            + ", which has no place in group '" + group.getName() + "'");
+                });
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
@@ -259,7 +270,8 @@ public class MatchdayService {
 
     public List<MatchdayData> getMatchdaysBySeason(UUID seasonId) {
         return matchdayRepository.findBySeasonIdOrderBySortIndexAsc(seasonId).stream()
-                .map(md -> new MatchdayData(md.getId(), md.getLabel(), md.getSortIndex()))
+                .map(md -> new MatchdayData(md.getId(), md.getLabel(), md.getSortIndex(),
+                        md.getGroup() == null ? null : md.getGroup().getName()))
                 .toList();
     }
 
@@ -297,6 +309,6 @@ public class MatchdayService {
         var matchday = matchdayRepository.save(new Matchday(regular, label, nextSortIndex));
         log.info("Created matchday inline: {} (season {})", matchday.getLabel(), season.getName());
 
-        return new MatchdayData(matchday.getId(), matchday.getLabel(), matchday.getSortIndex());
+        return new MatchdayData(matchday.getId(), matchday.getLabel(), matchday.getSortIndex(), null);
     }
 }
