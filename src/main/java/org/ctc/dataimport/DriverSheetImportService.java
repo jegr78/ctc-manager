@@ -24,6 +24,7 @@ import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.service.DriverService;
 import org.ctc.domain.service.DriverTransferService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
@@ -56,6 +57,7 @@ public class DriverSheetImportService {
     private final SeasonPhaseService seasonPhaseService;
     private final PhaseTeamRepository phaseTeamRepository;
     private final DriverTransferService transfers;
+    private final DriverService driverService;
 
     /**
      * Builds a preview of all year-numbered tabs in the given Google Sheet.
@@ -144,7 +146,7 @@ public class DriverSheetImportService {
                 // Driver rows classified as NEW_DRIVER never attempt a duplicate INSERT.
                 Driver driver = crossTabCreatedDrivers.computeIfAbsent(row.psnId(), psnId ->
                         driverRepository.findByPsnId(psnId).orElseGet(() -> {
-                            Driver d = new Driver(psnId, psnId);
+                            Driver d = new Driver(psnId, tab.profile(psnId).nicknameOr(psnId));
                             d.setActive(true);
                             Driver saved = driverRepository.save(d);
                             result.incrementNewDrivers();
@@ -153,6 +155,7 @@ public class DriverSheetImportService {
                 Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
                         .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
                 assign(season, driver, team, row.psnId(), tab, result);
+                applyProfile(driver, row.psnId(), tab.profile(row.psnId()), result);
             }
 
             // NEW_ASSIGNMENT rows
@@ -163,6 +166,7 @@ public class DriverSheetImportService {
                 Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
                         .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
                 assign(season, driver, team, row.psnId(), tab, result);
+                applyProfile(driver, row.psnId(), tab.profile(row.psnId()), result);
             }
 
             // CONFLICT rows
@@ -207,7 +211,7 @@ public class DriverSheetImportService {
                     // FUZZY-no-accept cases never attempt to insert a duplicate.
                     driver = crossTabCreatedDrivers.computeIfAbsent(row.psnId(), psnId ->
                             driverRepository.findByPsnId(psnId).orElseGet(() -> {
-                                Driver d = new Driver(psnId, psnId);
+                                Driver d = new Driver(psnId, tab.profile(psnId).nicknameOr(psnId));
                                 d.setActive(true);
                                 Driver saved = driverRepository.save(d);
                                 result.incrementNewDrivers();
@@ -217,6 +221,7 @@ public class DriverSheetImportService {
                 Team team = resolveTeamByShortName(row.teamShortName(), regularPhase)
                         .orElseThrow(() -> new IllegalArgumentException("Team not found: " + row.teamShortName()));
                 assign(season, driver, team, row.psnId(), tab, result);
+                applyProfile(driver, row.psnId(), tab.profile(row.psnId()), result);
             }
 
             // UNCHANGED rows were classified against the suggested season; another chosen season may lack them.
@@ -231,6 +236,13 @@ public class DriverSheetImportService {
                     assign(season, driver, team, row.psnId(), tab, result);
                 }
             }
+
+            // Conflicts and unchanged rows name registered drivers, so only their profile may lack something.
+            var known = new LinkedHashMap<String, UUID>();
+            tab.conflicts().forEach(row -> known.put(row.psnId(), row.existingDriverId()));
+            tab.unchanged().forEach(row -> known.put(row.psnId(), row.existingDriverId()));
+            known.forEach((psnId, driverId) -> driverRepository.findById(driverId)
+                    .ifPresent(driver -> applyProfile(driver, psnId, tab.profile(psnId), result)));
 
             // ERRORS (never imported)
             result.addErrors(tab.errors().size());
@@ -292,7 +304,7 @@ public class DriverSheetImportService {
                 : null;
         boolean usesGroups = regularPhase != null && regularPhase.getLayout() == PhaseLayout.GROUPS;
 
-        List<List<Object>> rows = googleSheetsService.readRangeFromSheet(spreadsheetId, tabName, "A:C");
+        List<List<Object>> rows = googleSheetsService.readRangeFromSheet(spreadsheetId, tabName, "A:D");
 
         List<NewDriverRow> newDrivers = new ArrayList<>();
         List<NewAssignmentRow> newAssignments = new ArrayList<>();
@@ -300,6 +312,9 @@ public class DriverSheetImportService {
         List<FuzzySuggestionRow> fuzzySuggestions = new ArrayList<>();
         List<UnchangedRow> unchanged = new ArrayList<>();
         List<ErrorRow> errors = new ArrayList<>();
+
+        var columns = ProfileColumns.of(rows);
+        Map<String, SheetProfile> profiles = new HashMap<>();
 
         // Track PSNs seen in this tab for DUPLICATE_IN_TAB detection.
         Set<String> seenPsnIds = new LinkedHashSet<>();
@@ -342,9 +357,17 @@ public class DriverSheetImportService {
                 continue;
             }
             seenPsnIds.add(rawPsnId);
+            var profile = new SheetProfile(columns.nickname() ? cellToString(row, 1) : "",
+                    columns.aliases() ? splitAliases(cellToString(row, 3)) : List.of());
+            profiles.put(rawPsnId, profile);
 
             // Steps 5-7: driver matching via DriverMatchingService.
             MatchResult matchResult = driverMatchingService.findDriver(rawPsnId);
+            if (matchResult.type() != MatchType.EXACT) {
+                matchResult = profile.aliases().stream().map(driverMatchingService::findExactDriver)
+                        .flatMap(Optional::stream).findFirst()
+                        .map(driver -> MatchResult.fuzzy(rawPsnId, driver, 1.0)).orElse(matchResult);
+            }
 
             if (matchResult.type() == MatchType.FUZZY) {
                 // Step 5: FUZZY_SUGGESTION
@@ -397,7 +420,7 @@ public class DriverSheetImportService {
                 fuzzySuggestions.size(), unchanged.size(), errors.size());
 
         return new TabPreview(tabName, year, number, suggestedSeasonId, ambiguousReason,
-                newDrivers, newAssignments, conflicts, fuzzySuggestions, unchanged, errors, usesGroups);
+                newDrivers, newAssignments, conflicts, fuzzySuggestions, unchanged, errors, usesGroups, profiles);
     }
 
     /**
@@ -422,6 +445,39 @@ public class DriverSheetImportService {
      * Safely extracts a cell from a row as a trimmed string.
      * Returns empty string if row is too short or cell is null.
      */
+    private static List<String> splitAliases(String cell) {
+        return Arrays.stream(cell.split("[,;]")).map(String::trim).filter(alias -> hasText(alias)).distinct().toList();
+    }
+
+    /**
+     * Completes a driver from the sheet row. A nickname that differs from the PSN ID was maintained by hand and
+     * stays; an alias that belongs to another driver is reported instead of moved.
+     */
+    private void applyProfile(Driver driver, String sheetPsnId, SheetProfile profile, ExecuteResult result) {
+        boolean defaultNickname = driver.getPsnId().equalsIgnoreCase(driver.getNickname());
+        if (defaultNickname && hasText(profile.nickname()) && !profile.nickname().equals(driver.getNickname())) {
+            driver.setNickname(profile.nickname());
+            result.incrementNicknamesAdded();
+        }
+        var names = new LinkedHashSet<>(profile.aliases());
+        names.add(sheetPsnId);
+        for (var name : names) {
+            boolean known = driver.getPsnId().equalsIgnoreCase(name)
+                    || driver.getAliases().stream().anyMatch(alias -> alias.getAlias().equalsIgnoreCase(name));
+            if (known) {
+                continue;
+            }
+            var errors = driverService.validateAliases(driver.getId(), driver.getPsnId(), List.of(name));
+            if (errors.isEmpty()) {
+                driver.addAlias(name);
+                result.incrementAliasesAdded();
+            } else {
+                result.addAliasNotApplied(errors.getFirst());
+            }
+        }
+        driverRepository.save(driver);
+    }
+
     private String cellToString(List<Object> row, int index) {
         if (row == null || index >= row.size()) {
             return "";
@@ -496,8 +552,37 @@ public class DriverSheetImportService {
             List<FuzzySuggestionRow> fuzzySuggestions,
             List<UnchangedRow> unchanged,
             List<ErrorRow> errors,
-            boolean usesGroups
-    ) {}
+            boolean usesGroups,
+            Map<String, SheetProfile> profiles    // by the PSN ID of the sheet row
+    ) {
+        public SheetProfile profile(String psnId) {
+            return profiles.getOrDefault(psnId, SheetProfile.EMPTY);
+        }
+    }
+
+    /** The optional nickname and alternative PSN IDs of a sheet row. */
+    public record SheetProfile(String nickname, List<String> aliases) {
+        static final SheetProfile EMPTY = new SheetProfile("", List.of());
+
+        String nicknameOr(String fallback) {
+            return hasText(nickname) ? nickname : fallback;
+        }
+
+        public String aliasNames() {
+            return String.join(", ", aliases);
+        }
+    }
+
+    /** Which optional columns the header names. Older tabs hold other values, such as a rating, in the fourth column. */
+    private record ProfileColumns(boolean nickname, boolean aliases) {
+        static ProfileColumns of(List<List<Object>> rows) {
+            var header = rows.isEmpty() ? List.<Object>of() : rows.getFirst();
+            var second = header.size() > 1 ? String.valueOf(header.get(1)).toLowerCase(Locale.ROOT) : "";
+            var fourth = header.size() > 3 ? String.valueOf(header.get(3)).toLowerCase(Locale.ROOT) : "";
+            return new ProfileColumns(second.contains("nickname") || second.contains("discord"),
+                    fourth.contains("alt") || fourth.contains("alias"));
+        }
+    }
 
     public record NewDriverRow(String psnId, String teamShortName) {}
 
@@ -562,6 +647,9 @@ public class DriverSheetImportService {
         private int conflictsSkippedCount;
         private int unchangedCount;
         private int errorCount;
+        private int nicknamesAddedCount;
+        private int aliasesAddedCount;
+        private final List<String> aliasesNotApplied = new ArrayList<>();
         // Holds raw tab names (e.g. "2024" or "2025_S2") so the user-facing flash
         // message can disambiguate multiple seasoned tabs in the same year.
         private final List<String> skippedTabNames = new ArrayList<>();
@@ -575,6 +663,9 @@ public class DriverSheetImportService {
         void incrementConflictsOverwritten() { conflictsOverwrittenCount++; }
         void incrementConflictsSkipped()     { conflictsSkippedCount++; }
         void addUnchanged(int n)             { unchangedCount += n; }
+        void incrementNicknamesAdded()       { nicknamesAddedCount++; }
+        void incrementAliasesAdded()         { aliasesAddedCount++; }
+        void addAliasNotApplied(String why)  { aliasesNotApplied.add(why); }
         void addErrors(int n)                { errorCount += n; }
         void addSkippedTab(String tabName)   { skippedTabNames.add(tabName); }
 

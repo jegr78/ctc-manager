@@ -153,6 +153,11 @@ public class GoogleSheetsService {
 
 		var trimmed = url.trim();
 
+		if (trimmed.contains("/spreadsheets/d/e/")) {
+			throw new IllegalArgumentException("This is a published link. Use the address of the spreadsheet itself, "
+					+ "as shown in the browser while editing it");
+		}
+
 		// Try URL pattern first
 		var matcher = SPREADSHEET_URL_PATTERN.matcher(trimmed);
 		if (matcher.find()) {

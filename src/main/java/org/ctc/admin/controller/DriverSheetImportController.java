@@ -104,6 +104,13 @@ public class DriverSheetImportController {
                 msg.append(' ').append(result.getConflictsNotApplied().size()).append(result.getConflictsNotApplied().size() == 1 ? " conflict not applied: " : " conflicts not applied: ")
                         .append(String.join("; ", result.getConflictsNotApplied())).append('.');
             }
+            if (result.getNicknamesAddedCount() + result.getAliasesAddedCount() > 0) {
+                msg.append(" Added to existing drivers: ").append(result.getNicknamesAddedCount()).append(" nicknames, ")
+                        .append(result.getAliasesAddedCount()).append(" alternative PSN IDs.");
+            }
+            if (!result.getAliasesNotApplied().isEmpty()) {
+                msg.append(" Alternative PSN IDs not added: ").append(String.join("; ", result.getAliasesNotApplied())).append('.');
+            }
             if (result.hasSkippedTabs()) {
                 msg.append(" Skipped tabs: ").append(result.getSkippedTabNames())
                    .append(" (no season selected).");

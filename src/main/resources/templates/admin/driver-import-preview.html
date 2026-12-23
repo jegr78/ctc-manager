@@ -43,12 +43,16 @@
                         <table>
                             <thead><tr>
                                 <th scope="col">PSN ID</th>
+                                <th scope="col">Nickname</th>
                                 <th scope="col">Team</th>
+                                <th scope="col">Alt. PSN IDs</th>
                             </tr></thead>
                             <tbody>
-                                <tr th:each="row : ${tab.newDrivers()}">
+                                <tr th:each="row : ${tab.newDrivers()}" th:with="profile=${tab.profile(row.psnId())}">
                                     <td th:text="${row.psnId()}"></td>
+                                    <td th:text="${profile.nickname()}"></td>
                                     <td th:text="${row.teamShortName()}"></td>
+                                    <td th:text="${profile.aliasNames()}"></td>
                                 </tr>
                             </tbody>
                         </table>
@@ -62,12 +66,16 @@
                         <table>
                             <thead><tr>
                                 <th scope="col">PSN ID</th>
+                                <th scope="col">Nickname</th>
                                 <th scope="col">Team</th>
+                                <th scope="col">Alt. PSN IDs</th>
                             </tr></thead>
                             <tbody>
-                                <tr th:each="row : ${tab.newAssignments()}">
+                                <tr th:each="row : ${tab.newAssignments()}" th:with="profile=${tab.profile(row.psnId())}">
                                     <td th:text="${row.psnId()}"></td>
+                                    <td th:text="${profile.nickname()}"></td>
                                     <td th:text="${row.teamShortName()}"></td>
+                                    <td th:text="${profile.aliasNames()}"></td>
                                 </tr>
                             </tbody>
                         </table>
@@ -112,7 +120,7 @@
 
                 <th:block th:if="${!tab.fuzzySuggestions().isEmpty()}">
                     <h3 th:text="'Fuzzy Match Suggestions (' + ${#lists.size(tab.fuzzySuggestions())} + ')'"></h3>
-                    <p th:id="'driver-fuzzy-hint-' + ${tabStat.index}" class="text-dim form-hint--sm">Unchecked suggestions create a new driver. Check Accept to link the imported PSN ID to the suggested driver.</p>
+                    <p th:id="'driver-fuzzy-hint-' + ${tabStat.index}" class="text-dim form-hint--sm">Unchecked suggestions create a new driver. Check Accept to use the suggested driver, who keeps his PSN ID and gets the imported one as alternative PSN ID.</p>
                     <div class="table-scroll" tabindex="0" role="region" th:attr="aria-label=|Suggested driver matches in ${tab.tabName()}|">
                         <table>
                             <thead>
@@ -146,17 +154,21 @@
                 <th:block th:if="${!tab.unchanged().isEmpty()}">
 
                     <h3 th:text="'Unchanged (' + ${#lists.size(tab.unchanged())} + ')'"></h3>
-                    <p class="text-dim form-hint--sm">These drivers already have the listed team. No changes will be written for these rows.</p>
+                    <p class="text-dim form-hint--sm">These drivers already have the listed team. Only a missing nickname or alternative PSN ID is added.</p>
                     <div class="table-scroll" tabindex="0" role="region" th:attr="aria-label=|Unchanged drivers in ${tab.tabName()}|">
                         <table>
                             <thead><tr>
                                 <th scope="col">PSN ID</th>
+                                <th scope="col">Nickname</th>
                                 <th scope="col">Team</th>
+                                <th scope="col">Alt. PSN IDs</th>
                             </tr></thead>
                             <tbody>
-                                <tr th:each="row : ${tab.unchanged()}">
+                                <tr th:each="row : ${tab.unchanged()}" th:with="profile=${tab.profile(row.psnId())}">
                                     <td th:text="${row.psnId()}"></td>
+                                    <td th:text="${profile.nickname()}"></td>
                                     <td th:text="${row.teamShortName()}"></td>
+                                    <td th:text="${profile.aliasNames()}"></td>
                                 </tr>
                             </tbody>
                         </table>

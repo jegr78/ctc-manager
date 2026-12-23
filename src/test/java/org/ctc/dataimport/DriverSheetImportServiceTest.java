@@ -19,6 +19,7 @@ import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PhaseTestFixtures;
+import org.ctc.domain.service.DriverService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +57,8 @@ class DriverSheetImportServiceTest {
     private SeasonPhaseService seasonPhaseService;
     @Mock
     private PhaseTeamRepository phaseTeamRepository;
+    @Mock
+    private DriverService driverService;
 
     @InjectMocks
     private DriverSheetImportService driverSheetImportService;
@@ -110,7 +113,7 @@ class DriverSheetImportServiceTest {
         when(googleSheetsService.extractSpreadsheetId(url)).thenReturn(SPREADSHEET_ID);
         when(googleSheetsService.getSheetNames(SPREADSHEET_ID)).thenReturn(new ArrayList<>(tabsToRows.keySet()));
         for (Map.Entry<String, List<List<Object>>> entry : tabsToRows.entrySet()) {
-            lenient().when(googleSheetsService.readRangeFromSheet(SPREADSHEET_ID, entry.getKey(), "A:C"))
+            lenient().when(googleSheetsService.readRangeFromSheet(SPREADSHEET_ID, entry.getKey(), "A:D"))
                     .thenReturn(entry.getValue());
         }
     }
