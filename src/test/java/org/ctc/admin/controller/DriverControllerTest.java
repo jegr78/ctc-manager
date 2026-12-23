@@ -6,7 +6,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.RaceLineupRepository;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +34,8 @@ class DriverControllerTest {
 	private MockMvc mockMvc;
 	@Autowired
 	private DriverRepository driverRepository;
+	@Autowired
+	private RaceLineupRepository lineupRepository;
 	@Autowired
 	private TestHelper testHelper;
 
@@ -74,6 +78,26 @@ class DriverControllerTest {
 		assertEquals(parent.getId().toString(), row.attr("data-teams"));
 		assertTrue(row.attr("data-search").contains("Test_List_Old"));
 		assertEquals("Test_DLP", page.select("#listTeam option[value=" + parent.getId() + "]").text());
+	}
+
+	@Test
+	void givenTransferredDriver_whenGetDrivers_thenTheFormerTeamIsListedButAGuestTeamIsNot() throws Exception {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("Test_DT");
+		var current = testHelper.createTeam("Test DT Current", "Test_DTC");
+		var driver = testHelper.createDriver("Test_DT_Driver", "Test DT Driver");
+		testHelper.createSeasonDriver(fixture.season(), driver, current);
+		lineupRepository.save(new RaceLineup(fixture.race(), driver, fixture.homeTeam()));
+		var guest = testHelper.createDriver("Test_DT_Guest", "Test DT Guest");
+		lineupRepository.saveAndFlush(new RaceLineup(fixture.race(), guest, fixture.awayTeam(), true));
+
+		// when
+		var page = Jsoup.parse(mockMvc.perform(get("/admin/drivers")).andReturn().getResponse().getContentAsString());
+
+		// then
+		assertEquals("Test_DTC, " + fixture.homeTeam().getShortName(),
+				page.select(".driver-row:has(strong:containsOwn(Test_DT_Driver)) td").get(2).text());
+		assertEquals("", page.select(".driver-row:has(strong:containsOwn(Test_DT_Guest)) td").get(2).text());
 	}
 
 	@Test

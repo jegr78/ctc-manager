@@ -423,7 +423,7 @@ class DriverSheetImportControllerTest {
     }
 
     @Test
-    void givenSameFuzzyPsnAcceptedInOneTabAndUnacceptedInAnother_whenExecute_thenNoDuplicatePsnCreated() throws Exception {
+    void givenSameFuzzyPsnAcceptedInOneTabAndUnacceptedInAnother_whenExecute_thenBothTabsUseTheAcceptedDriver() throws Exception {
         // given — WR-01 regression: same sheet PSN is FUZZY in two tabs.
         // Tab 1 accepts the existing fuzzy match (cache key tab-scoped, bare-PSN key untouched).
         // Tab 2 does NOT accept (would otherwise create a new Driver with the same PSN, which
@@ -460,15 +460,10 @@ class DriverSheetImportControllerTest {
         // then — Tab 1 linked to fuzzyDriver via the accept path
         assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(
                 season2021.getId(), fuzzyDriver.getId())).isPresent();
-        // Tab 2 did NOT collide: a new Driver with PSN "fz_dx" was created exactly once.
-        assertThat(driverRepository.findByPsnId("fz_dx")).isPresent();
-        Driver newDriver = driverRepository.findByPsnId("fz_dx").get();
-        assertThat(newDriver.getId()).isNotEqualTo(fuzzyDriver.getId());
-        // Tab 2 SeasonDriver assigned to the freshly-created driver (not fuzzyDriver)
+        // Tab 1 made "fz_dx" an alias of fuzzyDriver, so tab 2 resolves to him instead of a second profile.
+        assertThat(driverRepository.findByPsnId("fz_dx")).isEmpty();
         assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(
-                season2022.getId(), newDriver.getId())).isPresent();
-        assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(
-                season2022.getId(), fuzzyDriver.getId())).isEmpty();
+                season2022.getId(), fuzzyDriver.getId())).isPresent();
     }
 
     @Test

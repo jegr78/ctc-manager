@@ -446,7 +446,9 @@ class DriverSheetImportServiceIT {
         // then
         assertThat(preview.fuzzySuggestions()).singleElement()
                 .satisfies(row -> assertThat(row.suggestedDriverId()).isEqualTo(old.getId()));
-        assertThat(result.getAliasesNotApplied()).singleElement().asString().contains("Zq_Former_Name");
+        assertThat(preview.fuzzySuggestions().getFirst().matchedAlias()).isEqualTo("Zq_Former_Name");
+        assertThat(result.getProfilesNotApplied()).singleElement().asString()
+                .startsWith("Test_Profile_Renamed (tab 2031): ").contains("Zq_Former_Name");
         assertThat(driverRepository.findByPsnId("Test_Profile_Renamed").orElseThrow().getAliases()).isEmpty();
     }
 
@@ -465,6 +467,119 @@ class DriverSheetImportServiceIT {
         assertThat(driverRepository.findByPsnId("Test_Profile_Renamed")).isEmpty();
         assertThat(driverRepository.findById(old.getId()).orElseThrow().getAliases())
                 .extracting(org.ctc.domain.model.PsnAlias::getAlias).containsExactly("Test_Profile_Renamed");
+    }
+
+    @Test
+    void givenAliasWithItsOwnRow_whenExecute_thenBothRowOrdersKeepTwoDriversAndReportIt() throws IOException {
+        // given
+        var season = profileSeason();
+        setupSheetsStub(Map.of("2031", List.of(PROFILE_HEADER,
+                List.of("Test_Row_A", "A", "ADR", "Test_Row_B"), List.of("Test_Row_B", "B", "ADR", ""),
+                List.of("Test_Row_C", "C", "ADR", ""), List.of("Test_Row_D", "D", "ADR", "Test_Row_C"))));
+
+        // when
+        var result = driverSheetImportService.execute(SHEET_URL, Map.of("seasonId_2031", season.getId().toString()));
+
+        // then
+        for (var psnId : List.of("Test_Row_A", "Test_Row_B", "Test_Row_C", "Test_Row_D")) {
+            assertThat(driverRepository.findByPsnId(psnId).orElseThrow().getAliases()).as(psnId).isEmpty();
+        }
+        assertThat(result.getProfilesNotApplied()).containsExactlyInAnyOrder(
+                "Test_Row_A (tab 2031): 'Test_Row_B' has its own row in this tab",
+                "Test_Row_D (tab 2031): 'Test_Row_C' has its own row in this tab");
+    }
+
+    @Test
+    void givenTwoTabs_whenExecute_thenTheNewestNicknameWinsAndNewDriversAreNotCountedAsExisting() throws IOException {
+        // given
+        var older = seasonRepository.save(new Season("Test_Profile_Older", 2030, 1));
+        var newer = profileSeason();
+        var tabs = new java.util.LinkedHashMap<String, List<List<Object>>>();
+        tabs.put("2030", List.of(PROFILE_HEADER, List.of("Test_Two_Tabs", "Old Nick", "ADR", "Test_Two_Alias")));
+        tabs.put("2031", List.of(PROFILE_HEADER, List.of("test_two_tabs", "New Nick", "ADR", "test_two_alias")));
+        setupSheetsStub(tabs);
+
+        // when
+        var result = driverSheetImportService.execute(SHEET_URL,
+                Map.of("seasonId_2030", older.getId().toString(), "seasonId_2031", newer.getId().toString()));
+
+        // then
+        var driver = driverRepository.findByPsnId("Test_Two_Tabs").orElseThrow();
+        assertThat(driver.getNickname()).isEqualTo("New Nick");
+        assertThat(driver.getAliases()).hasSize(1);
+        assertThat(result.getNewDriversCount()).isEqualTo(1);
+        assertThat(result.getNicknamesAddedCount() + result.getAliasesAddedCount()).isZero();
+        assertThat(result.getProfilesNotApplied()).isEmpty();
+    }
+
+    @Test
+    void givenSkippedConflict_whenExecute_thenTheDriverStaysUnchanged() throws IOException {
+        // given
+        var season = profileSeason();
+        var driver = driverRepository.save(new org.ctc.domain.model.Driver("Test_Skipped", "Test_Skipped"));
+        var otherTeam = teamRepository.save(new Team("Test Skipped Team", "Test_SKT"));
+        seasonDriverRepository.save(new org.ctc.domain.model.SeasonDriver(season, driver, otherTeam));
+        setupSheetsStub(Map.of("2031", List.of(PROFILE_HEADER, List.of("Test_Skipped", "Sheet Nick", "ADR", "Test_Skipped_Old"))));
+
+        // when
+        driverSheetImportService.execute(SHEET_URL,
+                Map.of("seasonId_2031", season.getId().toString(), "skip_Test_Skipped_2031", "on"));
+
+        // then
+        assertThat(driver.getNickname()).isEqualTo("Test_Skipped");
+        assertThat(driver.getAliases()).isEmpty();
+    }
+
+    @Test
+    void givenAnotherSeasonIsChosen_whenExecute_thenNicknameAndAliasAreStillAdded() throws IOException {
+        // given
+        profileSeason();
+        var chosen = seasonRepository.save(new Season("Test_Profile_Chosen", 2032, 1));
+        var driver = driverRepository.save(new org.ctc.domain.model.Driver("Test_Chosen", "Test_Chosen"));
+        setupSheetsStub(Map.of("2031", List.of(PROFILE_HEADER, List.of("Test_Chosen", "Chosen Nick", "ADR", "Test_Chosen_Old"))));
+
+        // when
+        driverSheetImportService.execute(SHEET_URL, Map.of("seasonId_2031", chosen.getId().toString()));
+
+        // then
+        assertThat(driver.getNickname()).isEqualTo("Chosen Nick");
+        assertThat(driver.getAliases()).hasSize(1);
+        assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(chosen.getId(), driver.getId())).isPresent();
+    }
+
+    @Test
+    void givenLongAndMultiLineCells_whenExecute_thenLinesAreSeparateAndLongValuesAreReported() throws IOException {
+        // given
+        var season = profileSeason();
+        setupSheetsStub(Map.of("2031", List.of(PROFILE_HEADER,
+                List.of("Test_Cells", "n".repeat(300), "ADR", "Test_Line_1\nTest_Line_2," + "a".repeat(300)))));
+
+        // when
+        var result = driverSheetImportService.execute(SHEET_URL, Map.of("seasonId_2031", season.getId().toString()));
+
+        // then
+        var driver = driverRepository.findByPsnId("Test_Cells").orElseThrow();
+        assertThat(driver.getNickname()).isEqualTo("Test_Cells");
+        assertThat(driver.getAliases()).extracting(org.ctc.domain.model.PsnAlias::getAlias)
+                .containsExactlyInAnyOrder("Test_Line_1", "Test_Line_2");
+        assertThat(result.getProfilesNotApplied()).containsExactlyInAnyOrder(
+                "Test_Cells (tab 2031): the nickname is too long", "Test_Cells (tab 2031): an alternative PSN ID is too long");
+    }
+
+    @Test
+    void givenPenaltyColumnAndTheSamePsnIdInAnotherCase_whenPreviewed_thenNoAliasAndTheSecondRowIsADuplicate() throws IOException {
+        // given
+        profileSeason();
+        setupSheetsStub(Map.of("2031", List.of(List.of("PSN ID", "Nickname", "Team", "Penalty"),
+                List.of("Test_Case", "Case", "ADR", "5"), List.of("TEST_CASE", "Case", "ADR", "5"))));
+
+        // when
+        var tab = driverSheetImportService.preview(SHEET_URL).tabPreviews().getFirst();
+
+        // then
+        assertThat(tab.profile("Test_Case").aliases()).isEmpty();
+        assertThat(tab.errors()).singleElement()
+                .satisfies(error -> assertThat(error.reason()).isEqualTo(DriverSheetImportService.ErrorReason.DUPLICATE_IN_TAB));
     }
 
     private Season profileSeason() {

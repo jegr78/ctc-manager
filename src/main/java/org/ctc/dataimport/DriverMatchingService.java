@@ -43,7 +43,7 @@ public class DriverMatchingService {
 		}
 
 		// Fuzzy match on PSN ID, nickname and aliases
-		var allDrivers = driverRepository.findAll();
+		var allDrivers = driverRepository.findAllWithAliases();
 		var bestFuzzy = findBestFuzzyMatch(searchTerm, allDrivers);
 		if (bestFuzzy.isPresent()) {
 			var match = bestFuzzy.get();

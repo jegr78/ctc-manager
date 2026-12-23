@@ -73,4 +73,14 @@ public interface RaceLineupRepository extends JpaRepository<RaceLineup, UUID> {
 	@EntityGraph(attributePaths = {"race", "driver", "team"})
 	@Query("SELECT e FROM RaceLineup e")
 	List<RaceLineup> findAllForBackup();
+
+	interface DriverTeam {
+		UUID getDriverId();
+
+		Team getTeam();
+	}
+
+	/** Every team a driver raced for, without guest starts. */
+	@Query("SELECT DISTINCT l.driver.id AS driverId, t AS team FROM RaceLineup l JOIN l.team t WHERE l.guest = false")
+	List<DriverTeam> findRegularTeamsByDriver();
 }

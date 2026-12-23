@@ -47,6 +47,7 @@ class DriverDuplicateServiceTest {
 			"RED_B4dger__, B4dger__",
 			"Heron-k88, RED_Heronk88",
 			"RED_Maria, RED_Marya",
+			"RED_Falcon01, BLU_Falcon1",
 			"BigBadgerHudson, RED_Hudson",
 	})
 	void givenNamesOfOnePerson_whenSearched_thenThePairIsACandidate(String first, String second) {
@@ -76,7 +77,7 @@ class DriverDuplicateServiceTest {
 	@Test
 	void givenAliasOfOneDriver_whenItMatchesAnotherProfile_thenThePairIsACandidate() {
 		// given
-		drivers(new DriverRow(driver("Completely_New"), List.of("RED_Falcon"), List.of()), row("BLU_Falcon7"));
+		drivers(new DriverRow(driver("Completely_New"), List.of("RED_Falcon"), List.of(), List.of()), row("BLU_Falcon7"));
 
 		// when / then
 		assertThat(service.findCandidates()).hasSize(1);
@@ -110,13 +111,30 @@ class DriverDuplicateServiceTest {
 		assertThat(candidates.getLast().sharedSeasons()).containsExactly(older.getDisplayLabel());
 	}
 
+	@Test
+	void givenSharedNickname_whenSearched_thenTheReasonNamesTheMatchingNames() {
+		// given
+		var first = driver("RED_Driver01");
+		first.setNickname("Christopher");
+		var second = driver("BLU_Driver02");
+		second.setNickname("BLU Christopher");
+		drivers(new DriverRow(first, List.of(), List.of(), List.of()), new DriverRow(second, List.of(), List.of(), List.of()));
+
+		// when
+		var candidates = service.findCandidates();
+
+		// then
+		assertThat(candidates).singleElement().satisfies(candidate -> assertThat(candidate.reason())
+				.isEqualTo("Christopher and BLU Christopher: same name apart from team tag, separators and number"));
+	}
+
 	private void drivers(DriverRow... rows) {
 		when(driverList.rows()).thenReturn(new ArrayList<>(Arrays.asList(rows)));
 	}
 
 	private DriverRow row(String psnId, Season... seasons) {
 		var driver = driver(psnId);
-		return new DriverRow(driver, List.of(), Arrays.stream(seasons).map(season -> new SeasonDriver(season, driver, red)).toList());
+		return new DriverRow(driver, List.of(), Arrays.stream(seasons).map(season -> new SeasonDriver(season, driver, red)).toList(), List.of(red));
 	}
 
 	private static Driver driver(String psnId) {

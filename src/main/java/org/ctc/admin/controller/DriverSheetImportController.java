@@ -108,8 +108,8 @@ public class DriverSheetImportController {
                 msg.append(" Added to existing drivers: ").append(result.getNicknamesAddedCount()).append(" nicknames, ")
                         .append(result.getAliasesAddedCount()).append(" alternative PSN IDs.");
             }
-            if (!result.getAliasesNotApplied().isEmpty()) {
-                msg.append(" Alternative PSN IDs not added: ").append(String.join("; ", result.getAliasesNotApplied())).append('.');
+            if (!result.getProfilesNotApplied().isEmpty()) {
+                msg.append(" Not added: ").append(String.join("; ", result.getProfilesNotApplied())).append('.');
             }
             if (result.hasSkippedTabs()) {
                 msg.append(" Skipped tabs: ").append(result.getSkippedTabNames())

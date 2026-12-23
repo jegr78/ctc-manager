@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -59,6 +60,7 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
+import org.ctc.domain.repository.PsnAliasRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
@@ -97,6 +99,7 @@ public class DataAuditService {
     private final LineupIntegrityAuditService lineupIntegrity;
     private final CatalogImageAuditService catalogImages;
     private final MusicAuditService musicLibrary;
+	private final PsnAliasRepository psnAliasRepository;
 
 	@Transactional(readOnly = true)
 	public DataAuditReport audit() {
@@ -154,6 +157,7 @@ public class DataAuditService {
         findings.get(Category.LINEUPS).addAll(lineupIntegrity.inspect());
         findings.get(Category.CATALOG_IMAGES).addAll(catalogImages.inspect());
         findings.get(Category.MUSIC_LIBRARY).addAll(musicLibrary.inspect());
+		auditDriverNames(findings.get(Category.DRIVER_NAMES));
 
 		List<DataAuditReport.Section> sections = findings.entrySet().stream()
 				.map(entry -> new DataAuditReport.Section(entry.getKey(), List.copyOf(entry.getValue())))
@@ -161,6 +165,20 @@ public class DataAuditService {
 		DataAuditReport report = new DataAuditReport(Instant.now().truncatedTo(ChronoUnit.SECONDS), sections);
 		log.info("Data audit found {} findings", report.total());
 		return report;
+	}
+
+	/** The database keeps PSN IDs and aliases unique only within their own table. */
+	private void auditDriverNames(List<DataAuditFinding> out) {
+		var byPsnId = driverRepository.findAll().stream()
+				.collect(Collectors.toMap(driver -> driver.getPsnId().toLowerCase(Locale.ROOT), driver -> driver, (first, second) -> first));
+		for (var alias : psnAliasRepository.findAllForBackup()) {
+			var other = byPsnId.get(alias.getAlias().toLowerCase(Locale.ROOT));
+			if (other != null && !other.getId().equals(alias.getDriver().getId())) {
+				out.add(new DataAuditFinding(Category.DRIVER_NAMES, AMBIGUOUS, "Driver " + alias.getDriver().getPsnId(),
+						"The alias '%s' is the PSN ID of another driver".formatted(alias.getAlias()),
+						"Merge the two profiles, or remove the alias"));
+			}
+		}
 	}
 
     private void auditResultPoints(List<Race> races, List<DataAuditFinding> findings) {

@@ -29,13 +29,13 @@ public class DriverDuplicateService {
 	private final DriverMatchingService matching;
 
 	/**
-	 * Two profiles that may belong together. {@code keep} raced most recently. {@code sharedSeasons} names
+	 * Two profiles that may belong together. {@code keep} has the newest registration. {@code sharedSeasons} names
 	 * the seasons that register both, which often means two people.
 	 */
 	public record Candidate(DriverRow keep, DriverRow other, double score, String reason, List<String> sharedSeasons) {}
 
 	/** A name without team tags and separators, split from its trailing number. */
-	private record Core(String name, String number) {}
+	private record Core(String name, String number, String original) {}
 
 	private record Names(DriverRow row, Set<Core> cores) {}
 
@@ -80,14 +80,15 @@ public class DriverDuplicateService {
 		if (!first.number().isEmpty() && !second.number().isEmpty() && !first.number().equals(second.number())) {
 			return new Match(0, "");
 		}
+		var names = first.original() + " and " + second.original();
 		if (first.name().equals(second.name())) {
-			return new Match(1, "Same name apart from team tag, separators and number");
+			return new Match(1, names + ": same name apart from team tag, separators and number");
 		}
 		int shorter = Math.min(first.name().length(), second.name().length());
 		double spelling = shorter < 4 ? 0 : matching.calculateSimilarity(first.name(), second.name());
 		boolean contained = shorter >= 5 && (first.name().contains(second.name()) || second.name().contains(first.name()));
-		return contained && spelling < CONTAINED ? new Match(CONTAINED, "One name contains the other")
-				: new Match(spelling, "Similar spelling (" + Math.round(spelling * 100) + " %)");
+		return contained && spelling < CONTAINED ? new Match(CONTAINED, names + ": one name contains the other")
+				: new Match(spelling, names + ": similar spelling (" + Math.round(spelling * 100) + " %)");
 	}
 
 	private static Candidate candidate(DriverRow first, DriverRow second, Match match) {
@@ -113,7 +114,8 @@ public class DriverDuplicateService {
 		var untagged = parts(name).filter(part -> !tags.contains(part)).collect(Collectors.joining());
 		var joined = untagged.isEmpty() ? parts(name).collect(Collectors.joining()) : untagged;
 		var withoutNumber = joined.replaceFirst("\\d+$", "");
-		return withoutNumber.length() >= 3 ? new Core(withoutNumber, joined.substring(withoutNumber.length())) : new Core(joined, "");
+		return withoutNumber.length() >= 3 ? new Core(withoutNumber, joined.substring(withoutNumber.length()).replaceFirst("^0+(?=\\d)", ""), name)
+				: new Core(joined, "", name);
 	}
 
 	private static Stream<String> parts(String name) {

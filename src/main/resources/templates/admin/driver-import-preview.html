@@ -86,22 +86,26 @@
 
                 <th:block th:if="${!tab.conflicts().isEmpty()}">
                     <h3 th:text="'Conflicts (' + ${#lists.size(tab.conflicts())} + ')'"></h3>
-                    <p th:id="'driver-conflict-hint-' + ${tabStat.index}" class="text-dim form-hint--sm">Unchecked conflicts replace the current team with the sheet team. Check Skip to keep the current team.</p>
+                    <p th:id="'driver-conflict-hint-' + ${tabStat.index}" class="text-dim form-hint--sm">Unchecked conflicts replace the current team with the sheet team. Check Skip to leave the driver unchanged.</p>
                     <div class="table-scroll" tabindex="0" role="region" th:attr="aria-label=|Team conflicts in ${tab.tabName()}|">
                         <table>
                             <thead>
                                 <tr>
                                     <th scope="col">PSN ID</th>
+                                    <th scope="col">Nickname</th>
                                     <th scope="col">Current Team</th>
                                     <th scope="col">Sheet Team</th>
+                                    <th scope="col">Alt. PSN IDs</th>
                                     <th scope="col">Skip (keep existing)</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr th:each="row, rowStat : ${tab.conflicts()}">
+                                <tr th:each="row, rowStat : ${tab.conflicts()}" th:with="profile=${tab.profile(row.psnId())}">
                                     <td th:text="${row.psnId()}"></td>
+                                    <td th:text="${profile.nickname()}"></td>
                                     <td th:text="${row.existingTeamShortName()}"></td>
                                     <td th:text="${row.sheetTeamShortName()}"></td>
+                                    <td th:text="${profile.aliasNames()}"></td>
                                     <td>
                                         <label class="driver-import-decision" th:for="${'driver-skip-' + tabStat.index + '-' + rowStat.index}">
                                             <input type="checkbox" th:id="${'driver-skip-' + tabStat.index + '-' + rowStat.index}"
@@ -126,16 +130,20 @@
                             <thead>
                                 <tr>
                                     <th scope="col">PSN ID</th>
+                                    <th scope="col">Nickname</th>
                                     <th scope="col">Suggested Driver</th>
                                     <th scope="col">Team</th>
+                                    <th scope="col">Alt. PSN IDs</th>
                                     <th scope="col">Accept (link to existing)</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr th:each="row, rowStat : ${tab.fuzzySuggestions()}">
+                                <tr th:each="row, rowStat : ${tab.fuzzySuggestions()}" th:with="profile=${tab.profile(row.psnId())}">
                                     <td th:text="${row.psnId()}"></td>
-                                    <td th:text="${row.suggestedPsnId() + ' (' + #numbers.formatDecimal(row.similarity() * 100, 1, 0) + '%)'}"></td>
+                                    <td th:text="${profile.nickname()}"></td>
+                                    <td th:text="${row.suggestedPsnId() + (row.matchedAlias() != null ? ' (named by Alt. PSN ID ' + row.matchedAlias() + ')' : ' (' + #numbers.formatDecimal(row.similarity() * 100, 1, 0) + '%)')}"></td>
                                     <td th:text="${row.teamShortName()}"></td>
+                                    <td th:text="${profile.aliasNames()}"></td>
                                     <td>
                                         <label class="driver-import-decision" th:for="${'driver-accept-' + tabStat.index + '-' + rowStat.index}">
                                             <input type="checkbox" th:id="${'driver-accept-' + tabStat.index + '-' + rowStat.index}"

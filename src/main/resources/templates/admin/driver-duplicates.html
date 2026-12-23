@@ -11,7 +11,7 @@
         <div class="table-scroll" th:if="${!candidates.isEmpty()}" role="region" aria-label="Possible duplicates" tabindex="0">
             <table>
                 <thead>
-                    <tr><th scope="col">Raced most recently</th><th scope="col">Other profile</th><th scope="col">Why</th><th scope="col">Merge preview</th></tr>
+                    <tr><th scope="col">Newest registration</th><th scope="col">Other profile</th><th scope="col">Why</th><th scope="col">Merge preview</th></tr>
                 </thead>
                 <tbody>
                     <tr th:each="pair : ${candidates}" data-testid="duplicate-pair">
