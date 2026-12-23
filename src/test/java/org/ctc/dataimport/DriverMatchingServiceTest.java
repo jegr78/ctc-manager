@@ -113,7 +113,7 @@ class DriverMatchingServiceTest {
 			when(driverRepository.findByPsnId("AHR_Hils_93")).thenReturn(Optional.empty());
 			when(driverRepository.findByPsnIdIgnoreCase("AHR_Hils_93")).thenReturn(Optional.empty());
 			when(driverRepository.findByAliasIgnoreCase("AHR_Hils_93")).thenReturn(Optional.empty());
-			when(driverRepository.findAll()).thenReturn(List.of(hills, micky));
+			when(driverRepository.findAllWithAliases()).thenReturn(List.of(hills, micky));
 
 			// when
 			var result = matchingService.findDriver("AHR_Hils_93");
@@ -130,7 +130,7 @@ class DriverMatchingServiceTest {
 			when(driverRepository.findByPsnId("AHR_Mountan_93")).thenReturn(Optional.empty());
 			when(driverRepository.findByPsnIdIgnoreCase("AHR_Mountan_93")).thenReturn(Optional.empty());
 			when(driverRepository.findByAliasIgnoreCase("AHR_Mountan_93")).thenReturn(Optional.empty());
-			when(driverRepository.findAll()).thenReturn(List.of(hills, micky));
+			when(driverRepository.findAllWithAliases()).thenReturn(List.of(hills, micky));
 
 			// when
 			var result = matchingService.findDriver("AHR_Mountan_93");
@@ -151,7 +151,7 @@ class DriverMatchingServiceTest {
 			when(driverRepository.findByPsnId("AHR_Hils_93")).thenReturn(Optional.empty());
 			when(driverRepository.findByPsnIdIgnoreCase("AHR_Hils_93")).thenReturn(Optional.empty());
 			when(driverRepository.findByAliasIgnoreCase("AHR_Hils_93")).thenReturn(Optional.empty());
-			when(driverRepository.findAll()).thenReturn(List.of(hills, micky));
+			when(driverRepository.findAllWithAliases()).thenReturn(List.of(hills, micky));
 
 			// when
 			var result = matchingService.findDriver("AHR_Hils_93");
@@ -169,7 +169,7 @@ class DriverMatchingServiceTest {
 			when(driverRepository.findByPsnId("Micky D Higins")).thenReturn(Optional.empty());
 			when(driverRepository.findByPsnIdIgnoreCase("Micky D Higins")).thenReturn(Optional.empty());
 			when(driverRepository.findByAliasIgnoreCase("Micky D Higins")).thenReturn(Optional.empty());
-			when(driverRepository.findAll()).thenReturn(List.of(hills, micky));
+			when(driverRepository.findAllWithAliases()).thenReturn(List.of(hills, micky));
 
 			// when
 			var result = matchingService.findDriver("Micky D Higins");
@@ -186,7 +186,7 @@ class DriverMatchingServiceTest {
 			when(driverRepository.findByPsnId("completely_different")).thenReturn(Optional.empty());
 			when(driverRepository.findByPsnIdIgnoreCase("completely_different")).thenReturn(Optional.empty());
 			when(driverRepository.findByAliasIgnoreCase("completely_different")).thenReturn(Optional.empty());
-			when(driverRepository.findAll()).thenReturn(List.of(hills, micky));
+			when(driverRepository.findAllWithAliases()).thenReturn(List.of(hills, micky));
 
 			// when
 			var result = matchingService.findDriver("completely_different");
@@ -206,7 +206,7 @@ class DriverMatchingServiceTest {
 			when(driverRepository.findByPsnId("unknown_driver")).thenReturn(Optional.empty());
 			when(driverRepository.findByPsnIdIgnoreCase("unknown_driver")).thenReturn(Optional.empty());
 			when(driverRepository.findByAliasIgnoreCase("unknown_driver")).thenReturn(Optional.empty());
-			when(driverRepository.findAll()).thenReturn(List.of(hills, micky));
+			when(driverRepository.findAllWithAliases()).thenReturn(List.of(hills, micky));
 
 			// when
 			var result = matchingService.findDriver("unknown_driver");

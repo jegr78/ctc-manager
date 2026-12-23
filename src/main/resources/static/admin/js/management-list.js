@@ -2,6 +2,7 @@
     document.querySelectorAll('[data-admin-list]').forEach(function (root) {
     var search = root.querySelector('[data-list-search]');
     var status = root.querySelector('[data-list-status]');
+    var team = root.querySelector('[data-list-team]');
     var reset = root.querySelector('[data-list-reset]');
     var count = root.querySelector('[data-list-count]');
     var empty = root.querySelector('[data-list-empty]');
@@ -20,12 +21,18 @@
         return entry.dataset.search || Array.from(entry.querySelectorAll('[data-search]'))
             .map(function (row) { return row.dataset.search; }).join(' ');
     }
+    function matchesTeam(entry, selected) {
+        var teams = (entry.dataset.teams || '').split(' ').filter(Boolean);
+        return selected === 'all' || (selected === 'none' ? teams.length === 0 : teams.includes(selected));
+    }
     function render() {
         var query = search.value.trim().toLocaleLowerCase();
         var selectedStatus = status ? status.value : 'all';
+        var selectedTeam = team ? team.value : 'all';
         var filtered = entries.filter(function (entry) {
             return searchableText(entry).toLocaleLowerCase().includes(query)
-                && (selectedStatus === 'all' || entry.dataset.status === selectedStatus);
+                && (selectedStatus === 'all' || entry.dataset.status === selectedStatus)
+                && matchesTeam(entry, selectedTeam);
         });
         var totalPages = pageSize ? Math.max(1, Math.ceil(filtered.length / pageSize)) : 1;
         page = Math.max(0, Math.min(page, totalPages - 1));
@@ -35,12 +42,12 @@
         filtered.slice(start, end).forEach(function (entry) { entry.hidden = false; });
         count.textContent = filtered.length + ' ' + (filtered.length === 1 ? root.dataset.unit : root.dataset.plural)
             + (pageSize && filtered.length ? '. Showing ' + (start + 1) + ' to ' + end + '.' : '');
-        var filtering = Boolean(query || selectedStatus !== 'all');
+        var filtering = Boolean(query || selectedStatus !== 'all' || selectedTeam !== 'all');
         empty.hidden = filtered.length > 0 || !filtering;
         var initialEmpty = root.querySelector('[data-list-initial-empty]');
         if (initialEmpty) initialEmpty.hidden = filtering;
         if (table) table.hidden = filtered.length === 0;
-        reset.disabled = !search.value && selectedStatus === 'all';
+        reset.disabled = !search.value && selectedStatus === 'all' && selectedTeam === 'all';
         if (pagination) {
             pagination.hidden = filtered.length <= pageSize;
             pageInfo.textContent = 'Page ' + (page + 1) + ' of ' + totalPages;
@@ -51,9 +58,11 @@
     function updateFilters() { page = 0; render(); }
     search.addEventListener('input', updateFilters);
     if (status) status.addEventListener('change', updateFilters);
+    if (team) team.addEventListener('change', updateFilters);
     reset.addEventListener('click', function () {
         search.value = '';
         if (status) status.value = 'all';
+        if (team) team.value = 'all';
         updateFilters();
         search.focus();
     });

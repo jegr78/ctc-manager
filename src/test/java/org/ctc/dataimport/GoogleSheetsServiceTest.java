@@ -53,6 +53,16 @@ class GoogleSheetsServiceTest {
 		}
 
 		@Test
+		void givenPublishedLink_whenExtractSpreadsheetId_thenRejectedWithAHint() {
+			// given
+			var url = "https://docs.google.com/spreadsheets/d/e/2PACX-" + SAMPLE_ID + "/pubhtml";
+
+			// when / then
+			var rejected = assertThrows(IllegalArgumentException.class, () -> service.extractSpreadsheetId(url));
+			assertTrue(rejected.getMessage().startsWith("This is a published link."));
+		}
+
+		@Test
 		void givenUrlWithTrailingSlash_whenExtractSpreadsheetId_thenReturnsId() {
 			// given
 			var url = "https://docs.google.com/spreadsheets/d/" + SAMPLE_ID + "/";

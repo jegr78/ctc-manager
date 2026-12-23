@@ -30,6 +30,7 @@
                     <input type="url" id="sheetUrl" name="sheetUrl" th:value="${sheetUrl}" placeholder="https://docs.google.com/spreadsheets/d/..." required aria-describedby="driver-sheet-access">
                     <p id="driver-sheet-access" class="text-dim form-hint--sm">Share the spreadsheet with the service account before previewing it.</p>
                 </div>
+                <p class="text-dim form-hint--sm">Columns: PSN ID, Nickname, Team, Alt. PSN IDs. The second header must contain "Nickname" or "Discord", the fourth "Alt.", "Alias" or "Alternative"; otherwise the column is ignored. Separate several alternative PSN IDs with commas.</p>
                 <p class="text-dim form-hint--sm">Use season tab names such as <code>2026_S1</code>. A year alone can be ambiguous when several seasons share that year.</p>
             </fieldset>
             <div class="entity-editor-actions">

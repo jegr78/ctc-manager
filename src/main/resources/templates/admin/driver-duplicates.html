@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Possible duplicates', ~{::section})}">
+<body>
+<section class="admin-list">
+    <a th:href="@{/admin/drivers}" class="back-link">&larr; Back to Drivers</a>
+    <h1>Possible duplicates</h1>
+    <p class="admin-list-intro text-dim">Driver profiles with similar PSN IDs, nicknames or aliases. Choose the profile to keep, then review the merge preview. Nothing changes before you confirm it there.</p>
+    <div class="card admin-list-card">
+        <p class="text-dim" data-testid="duplicate-count" th:if="${!candidates.isEmpty()}" th:text="${candidates.size() + (candidates.size() == 1 ? ' possible pair' : ' possible pairs')}"></p>
+        <div class="table-scroll" th:if="${!candidates.isEmpty()}" role="region" aria-label="Possible duplicates" tabindex="0">
+            <table>
+                <thead>
+                    <tr><th scope="col">Newest registration</th><th scope="col">Other profile</th><th scope="col">Why</th><th scope="col">Merge preview</th></tr>
+                </thead>
+                <tbody>
+                    <tr th:each="pair : ${candidates}" data-testid="duplicate-pair">
+                        <td th:each="row : ${ {pair.keep, pair.other} }">
+                            <a th:href="@{/admin/drivers/{id}(id=${row.driver.id})}" class="detail-link"><strong th:text="${row.driver.psnId}"></strong></a>
+                            <div class="text-dim" th:if="${!row.aliases.isEmpty()}" th:text="'Alt. PSN IDs: ' + ${row.aliasNames()}"></div>
+                            <div class="text-dim" th:each="registration : ${row.registrations}" th:text="${registration.season.year + ' #' + registration.season.number + ': ' + registration.team.shortName}"></div>
+                        </td>
+                        <td>
+                            <span th:text="${pair.reason}"></span>
+                            <div th:if="${!pair.sharedSeasons.isEmpty()}" class="duplicate-warning" th:text="'Both registered in ' + ${#strings.listJoin(pair.sharedSeasons, ', ')} + '. These may be two people.'"></div>
+                        </td>
+                        <td>
+                            <div class="duplicate-actions">
+                                <form th:action="@{/admin/drivers/{id}/merge/preview(id=${pair.other.driver.id})}" method="post">
+                                    <input type="hidden" name="targetId" th:value="${pair.keep.driver.id}">
+                                    <button type="submit" class="btn btn-secondary btn-sm" th:text="'Keep ' + ${pair.keep.driver.psnId}"></button>
+                                </form>
+                                <form th:action="@{/admin/drivers/{id}/merge/preview(id=${pair.keep.driver.id})}" method="post">
+                                    <input type="hidden" name="targetId" th:value="${pair.other.driver.id}">
+                                    <button type="submit" class="btn btn-secondary btn-sm" th:text="'Keep ' + ${pair.other.driver.psnId}"></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:if="${candidates.isEmpty()}" class="empty-state"><p>No possible duplicates found.</p></div>
+    </div>
+</section>
+</body>
+</html>

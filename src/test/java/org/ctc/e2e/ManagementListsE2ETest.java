@@ -70,6 +70,8 @@ class ManagementListsE2ETest extends PlaywrightConfig {
         assertThat(page.locator("#pageInfo")).hasText("Page 1 of 2");
         assertThat(page.locator(".driver-row:visible").first()).containsText(prefix + "_26");
 
+        page.locator("[data-list-team]").selectOption("none");
+        assertThat(page.locator(".driver-row:visible")).hasCount(20);
         page.locator("[data-list-status]").selectOption("inactive");
         assertThat(page.locator(".driver-row:visible")).hasCount(1);
         search.fill(prefix + "_00");
@@ -80,11 +82,37 @@ class ManagementListsE2ETest extends PlaywrightConfig {
         assertThat(search).isFocused();
         assertThat(search).hasValue("");
         assertThat(page.locator("[data-list-status]")).hasValue("all");
+        assertThat(page.locator("[data-list-team]")).hasValue("all");
         assertThat(page.locator(".driver-row:visible")).hasCount(20);
         assertThat(page.locator("[data-list-empty]")).not().isVisible();
         search.fill(prefix);
         assertThat(page.locator(".driver-row:visible").first()).containsText(prefix + "_26");
         assertThat(page.locator("th[data-col='1']")).hasAttribute("aria-sort", "ascending");
+    }
+
+    @Test
+    void givenDriversOfASubTeam_whenFilteredByTheParentTeam_thenOnlyTheyAreShown() {
+        // given
+        var suffix = UUID.randomUUID().toString().substring(0, 8);
+        var parent = helper.createTeam("Test Filter Parent " + suffix, "Test_FP_" + suffix);
+        teams.add(parent);
+        var subTeam = helper.createSubTeam("Test Filter Sub " + suffix, "Test_FS_" + suffix, parent);
+        teams.add(subTeam);
+        var season = helper.createSeason("Test Filter Season " + suffix);
+        seasons.add(season);
+        var member = helper.createDriver("Test_Filter_In_" + suffix, "Test Filter In");
+        drivers.add(member);
+        drivers.add(helper.createDriver("Test_Filter_Out_" + suffix, "Test Filter Out"));
+        helper.createSeasonDriver(season, member, subTeam);
+        page.navigate(url("/admin/drivers"));
+
+        // when
+        page.locator("[data-list-team]").selectOption(parent.getId().toString());
+
+        // then
+        assertThat(page.locator(".driver-row:visible")).hasCount(1);
+        assertThat(page.locator(".driver-row:visible")).containsText("Test_Filter_In_" + suffix);
+        assertThat(page.locator(".driver-row:visible")).containsText("Test_FS_" + suffix);
     }
 
     @Test

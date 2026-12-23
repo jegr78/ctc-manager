@@ -51,4 +51,8 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
 	@EntityGraph(attributePaths = {})
 	@Query("SELECT e FROM Driver e")
 	List<Driver> findAllForBackup();
+
+	@EntityGraph(attributePaths = "aliases")
+	@Query("SELECT DISTINCT d FROM Driver d")
+	List<Driver> findAllWithAliases();
 }

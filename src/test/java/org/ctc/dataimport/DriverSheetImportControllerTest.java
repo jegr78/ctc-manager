@@ -82,7 +82,7 @@ class DriverSheetImportControllerTest {
         when(googleSheetsService.extractSpreadsheetId(sheetUrl)).thenReturn(fakeId);
         when(googleSheetsService.getSheetNames(fakeId))
                 .thenReturn(List.of(String.valueOf(year)));
-        when(googleSheetsService.readRangeFromSheet(eq(fakeId), eq(String.valueOf(year)), eq("A:C")))
+        when(googleSheetsService.readRangeFromSheet(eq(fakeId), eq(String.valueOf(year)), eq("A:D")))
                 .thenReturn(rows);
     }
 
@@ -95,9 +95,9 @@ class DriverSheetImportControllerTest {
         when(googleSheetsService.extractSpreadsheetId(sheetUrl)).thenReturn(fakeId);
         when(googleSheetsService.getSheetNames(fakeId))
                 .thenReturn(List.of(String.valueOf(year1), String.valueOf(year2)));
-        when(googleSheetsService.readRangeFromSheet(eq(fakeId), eq(String.valueOf(year1)), eq("A:C")))
+        when(googleSheetsService.readRangeFromSheet(eq(fakeId), eq(String.valueOf(year1)), eq("A:D")))
                 .thenReturn(rows1);
-        when(googleSheetsService.readRangeFromSheet(eq(fakeId), eq(String.valueOf(year2)), eq("A:C")))
+        when(googleSheetsService.readRangeFromSheet(eq(fakeId), eq(String.valueOf(year2)), eq("A:D")))
                 .thenReturn(rows2);
     }
 
@@ -135,7 +135,8 @@ class DriverSheetImportControllerTest {
                 .andExpect(flash().attribute("successMessage", "Import successful: 0 new drivers, 0 new assignments, "
                         + "0 conflicts overwritten, 0 conflicts skipped, 1 unchanged, 0 errors. 2 conflicts not applied: "
                         + "imp_existing_drv stays with I_AHR (tab 2021 says I_CRL); "
-                        + "Test_stay_fuzzi stays with I_AHR (tab 2021 says I_CRL)."));
+                        + "Test_stay_fuzzi stays with I_AHR (tab 2021 says I_CRL). "
+                        + "Added to existing drivers: 0 nicknames, 1 alternative PSN IDs."));
         entityManager.flush();
         entityManager.clear();
         for (var driver : List.of(existingDriver, suggested)) {
@@ -422,7 +423,7 @@ class DriverSheetImportControllerTest {
     }
 
     @Test
-    void givenSameFuzzyPsnAcceptedInOneTabAndUnacceptedInAnother_whenExecute_thenNoDuplicatePsnCreated() throws Exception {
+    void givenSameFuzzyPsnAcceptedInOneTabAndUnacceptedInAnother_whenExecute_thenBothTabsUseTheAcceptedDriver() throws Exception {
         // given — WR-01 regression: same sheet PSN is FUZZY in two tabs.
         // Tab 1 accepts the existing fuzzy match (cache key tab-scoped, bare-PSN key untouched).
         // Tab 2 does NOT accept (would otherwise create a new Driver with the same PSN, which
@@ -459,15 +460,10 @@ class DriverSheetImportControllerTest {
         // then — Tab 1 linked to fuzzyDriver via the accept path
         assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(
                 season2021.getId(), fuzzyDriver.getId())).isPresent();
-        // Tab 2 did NOT collide: a new Driver with PSN "fz_dx" was created exactly once.
-        assertThat(driverRepository.findByPsnId("fz_dx")).isPresent();
-        Driver newDriver = driverRepository.findByPsnId("fz_dx").get();
-        assertThat(newDriver.getId()).isNotEqualTo(fuzzyDriver.getId());
-        // Tab 2 SeasonDriver assigned to the freshly-created driver (not fuzzyDriver)
+        // Tab 1 made "fz_dx" an alias of fuzzyDriver, so tab 2 resolves to him instead of a second profile.
+        assertThat(driverRepository.findByPsnId("fz_dx")).isEmpty();
         assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(
-                season2022.getId(), newDriver.getId())).isPresent();
-        assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(
-                season2022.getId(), fuzzyDriver.getId())).isEmpty();
+                season2022.getId(), fuzzyDriver.getId())).isPresent();
     }
 
     @Test
@@ -649,7 +645,7 @@ class DriverSheetImportControllerTest {
         String fakeId = "fake-60-tabname";
         when(googleSheetsService.extractSpreadsheetId("https://t60-tabname-test")).thenReturn(fakeId);
         when(googleSheetsService.getSheetNames(fakeId)).thenReturn(List.of("2025_S2"));
-        when(googleSheetsService.readRangeFromSheet(eq(fakeId), eq("2025_S2"), eq("A:C")))
+        when(googleSheetsService.readRangeFromSheet(eq(fakeId), eq("2025_S2"), eq("A:D")))
                 .thenReturn(List.of(List.of("PSN ID", "Nickname", "Team")));
 
         // when

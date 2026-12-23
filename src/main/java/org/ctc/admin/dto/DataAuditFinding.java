@@ -23,7 +23,8 @@ public record DataAuditFinding(Category category, Resolution resolution, String 
         INCIDENT_REPORTS("Incident history and delivery review", "#288, #293"),
         LINEUPS("Organisation lineup overlaps and lineup submissions", "#426"),
         CATALOG_IMAGES("Car and track gallery images without their file", "#436"),
-        MUSIC_LIBRARY("Trailer music without its file", "");
+        MUSIC_LIBRARY("Trailer music without its file", ""),
+		DRIVER_NAMES("PSN IDs shared by two drivers", "");
 
 		private final String label;
 		private final String relatedIssues;

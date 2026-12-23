@@ -141,7 +141,7 @@ class DriverSheetImportServiceTransactionIT {
         when(googleSheetsService.extractSpreadsheetId(SHEET_URL)).thenReturn(SPREADSHEET_ID);
         when(googleSheetsService.getSheetNames(SPREADSHEET_ID)).thenReturn(List.of(tabName));
         // header-only sheet — bug fires on findUnique regardless of data rows
-        lenient().when(googleSheetsService.readRangeFromSheet(SPREADSHEET_ID, tabName, "A:C"))
+        lenient().when(googleSheetsService.readRangeFromSheet(SPREADSHEET_ID, tabName, "A:D"))
                 .thenReturn(List.of(List.of("PSN ID", "Name", "Team")));
 
         // when / then — preview must complete without UnexpectedRollbackException

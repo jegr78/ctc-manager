@@ -770,6 +770,22 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenAliasThatIsAnotherDriversPsnId_whenAudited_thenAmbiguous() {
+		// given
+		var owner = testHelper.createDriver("Test_Audit_Owner_" + id, "Test Audit Owner");
+		testHelper.createDriver("Test_Audit_Shared_" + id, "Test Audit Shared");
+		owner.addAlias("test_audit_shared_" + id);
+		flushAndClear();
+
+		// when
+		var findings = findings(DataAuditFinding.Category.DRIVER_NAMES, "Test_Audit_Owner_" + id);
+
+		// then
+		assertThat(findings).as("alias of one driver, PSN ID of another").singleElement()
+				.satisfies(finding -> assertThat(finding.resolution()).isEqualTo(AMBIGUOUS));
+	}
+
+	@Test
 	void givenSuccessionCycle_whenAudited_thenAmbiguousNamingTheCycle() {
 		// given
 		SeasonTeam alphaEntry = seasonTeam(alpha);

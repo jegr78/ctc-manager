@@ -7,6 +7,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.DriverForm;
+import org.ctc.admin.service.DriverDuplicateService;
+import org.ctc.admin.service.DriverListService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.PsnAlias;
@@ -26,11 +28,21 @@ public class DriverController {
 
     private final DriverService driverService;
     private final DriverMergeService driverMergeService;
+    private final DriverListService driverList;
+    private final DriverDuplicateService driverDuplicates;
 
     @GetMapping
     public String list(Model model) {
-        model.addAttribute("drivers", driverService.findAll());
+        var overview = driverList.overview();
+        model.addAttribute("drivers", overview.drivers());
+        model.addAttribute("teams", overview.teams());
         return "admin/drivers";
+    }
+
+    @GetMapping("/duplicates")
+    public String duplicates(Model model) {
+        model.addAttribute("candidates", driverDuplicates.findCandidates());
+        return "admin/driver-duplicates";
     }
 
     @GetMapping("/{id}")
