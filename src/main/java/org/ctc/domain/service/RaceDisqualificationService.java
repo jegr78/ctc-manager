@@ -19,10 +19,11 @@ public class RaceDisqualificationService {
     private final PickSessionEpoch epoch;
     private final PickWriteExecutor writes;
     private final ScoreWriteLockService locks;
+    private final org.ctc.domain.repository.RaceLineupRepository lineups;
 
     public record Correction(Boolean disqualified, Integer expectedRevision, String fingerprint, String generation, String reason) {}
     public record View(Race race, RaceResult result, boolean disqualified, int revision, String fingerprint, String generation,
-                       List<RaceDisqualificationRevision> history, boolean correctable) {}
+                       List<RaceDisqualificationRevision> history, boolean correctable, String psnId) {}
 
     @Transactional(readOnly = true)
     public View view(UUID raceId, UUID resultId) {
@@ -33,7 +34,8 @@ public class RaceDisqualificationService {
         var snapshot = scoring.calculateRaceScoreSnapshot(race, race.getHomeTeam().getId());
         boolean disqualified = snapshot.drivers().stream().filter(r -> r.resultId().equals(resultId)).findFirst().orElseThrow().disqualified();
         return new View(race, result, disqualified, revision, RacePenaltyService.fingerprint(race, snapshot), generation, history,
-                RaceDisqualificationHistory.played(race) && (race.getPlayoffMatchup() == null || !race.getPlayoffMatchup().isComplete()));
+                RaceDisqualificationHistory.played(race) && (race.getPlayoffMatchup() == null || !race.getPlayoffMatchup().isComplete()),
+                lineups.findByRaceIdAndDriverId(raceId, result.getDriver().getId()).map(RaceLineup::shownPsnId).orElse(result.getDriver().getPsnId()));
     }
 
     public int save(UUID raceId, UUID resultId, Correction correction, String actor) {

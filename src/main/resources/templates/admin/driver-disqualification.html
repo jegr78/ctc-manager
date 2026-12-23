@@ -3,7 +3,7 @@
 <body><section>
     <a class="back-link" th:href="@{/admin/races/{id}/results(id=${disqualification.race.id})}">&larr; Back to Race Results</a>
     <h1>Driver disqualification</h1>
-    <p><strong th:text="${disqualification.result.driver.psnId}"></strong> &middot;
+    <p><strong th:text="${disqualification.psnId}"></strong> &middot;
         <span th:text="${disqualification.race.matchday.label}"></span> &middot;
         <span th:text="${disqualification.race.homeTeam.shortName + ' vs ' + (disqualification.race.awayTeam?.shortName ?: 'Bye')}"></span></p>
     <p>A DSQ removes race-position points and advances following drivers for race scoring. Qualifying and fastest lap bonuses remain.

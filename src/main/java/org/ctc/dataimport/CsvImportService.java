@@ -195,9 +195,11 @@ public class CsvImportService {
             var homeTeam = plan.home();
             var awayTeam = plan.away();
             var match = plan.match();
+            Map<UUID, String> replacedPsnIds = Map.of();
             if (match == null && plan.reused().isEmpty()) {
                 match = matchRepository.save(new Match(matchday, homeTeam, awayTeam));
             } else if (plan.reused().isEmpty()) {
+                replacedPsnIds = storedPsnIds(plan.replaced());
                 for (var race : plan.replaced()) {
                     raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
                     match.getRaces().remove(race);
@@ -214,6 +216,7 @@ public class CsvImportService {
 				}
 
                 Race race = plan.reused().get(raceIndex);
+                var chosenPsnIds = race != null ? storedPsnIds(List.of(race)) : replacedPsnIds;
                 if (race != null) {
                     raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
                     race.getResults().clear();
@@ -266,13 +269,11 @@ public class CsvImportService {
 						var existingLineup = raceLineupRepository.findByRaceIdAndDriverId(race.getId(), driver.getId());
 						if (existingLineup.isEmpty()) {
 							var lineup = new RaceLineup(race, driver, resolvedTeam, guest);
-							findAlias(driver, row.psnId()).ifPresent(lineup::setPsnId);
+							if (!row.psnId().equalsIgnoreCase(driver.getPsnId())) {
+								lineup.setPsnId(findAlias(driver, row.psnId()).orElse(chosenPsnIds.get(driver.getId())));
+							}
 							raceLineupRepository.save(lineup);
 							result.incrementLineupCount();
-						} else if (row.psnId().equalsIgnoreCase(driver.getPsnId())) {
-							existingLineup.get().setPsnId(null);
-						} else {
-							findAlias(driver, row.psnId()).ifPresent(existingLineup.get()::setPsnId);
 						}
 					}
 				}
@@ -534,11 +535,15 @@ public class CsvImportService {
 		}
 	}
 
+	private Map<UUID, String> storedPsnIds(Collection<Race> races) {
+		var stored = new HashMap<UUID, String>();
+		races.stream().flatMap(race -> raceLineupRepository.findByRaceId(race.getId()).stream())
+				.filter(row -> row.getPsnId() != null).forEach(row -> stored.putIfAbsent(row.getDriver().getId(), row.getPsnId()));
+		return stored;
+	}
+
 	/** The driver may be detached, so his aliases are read from the database. */
 	private Optional<String> findAlias(Driver driver, String name) {
-		if (name.equalsIgnoreCase(driver.getPsnId())) {
-			return Optional.empty();
-		}
 		return psnAliasRepository.findByAliasIgnoreCase(name)
 				.filter(alias -> alias.getDriver().getId().equals(driver.getId())).map(PsnAlias::getAlias);
 	}

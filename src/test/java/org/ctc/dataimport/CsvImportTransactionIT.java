@@ -193,6 +193,31 @@ class CsvImportTransactionIT {
 	}
 
 	@Test
+	void givenAChosenPsnId_whenAnOverwriteNamesTheDriverByASimilarName_thenTheChoiceStays() throws Exception {
+		// given
+		var former = "Test_CsvTx_" + id + "_Former";
+		existingDriver.addAlias(former);
+		existingDriver = driverRepository.save(existingDriver);
+		var typo = existingDriver.getPsnId() + "x";
+
+		// when
+		for (var name : List.of(former, typo)) {
+			mockMvc.perform(multipart("/admin/import/execute")
+							.file(csvFile(scorecard(home(), name, away(), fuzzyDriver.getPsnId())))
+							.param("seasonId", fixture.season().getId().toString())
+							.param("matchdayId", fixture.matchday().getId().toString())
+							.param("confirm_" + typo, existingDriver.getId().toString())
+							.param("overwrite", "true"))
+					.andExpect(flash().attribute("successMessage", containsString("Import successful: 1 races")));
+		}
+
+		// then
+		var shown = tx.execute(status -> raceLineupRepository.findByRaceId(fixture.race().getId()).stream()
+				.map(org.ctc.domain.model.RaceLineup::shownPsnId).toList());
+		assertThat(shown).containsExactlyInAnyOrder(former, fuzzyDriver.getPsnId());
+	}
+
+	@Test
 	void givenLegWithLiveState_whenImportWritesItsResults_thenLiveStateDeleted() throws Exception {
 		// given
 		jdbcTemplate.update("DELETE FROM race_results WHERE race_id = ?", fixture.race().getId());

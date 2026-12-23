@@ -7,6 +7,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
@@ -183,15 +186,19 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 				.toList();
 
 		var rows = new ArrayList<DriverResultRow>();
+		var lineups = raceLineupRepository.findByRaceId(raceId).stream()
+				.collect(Collectors.toMap(row -> row.getDriver().getId(), row -> row));
 		for (int i = 0, size = teamDrivers(race); i < size; i++) {
-			String homeName = i < homeResults.size() ? lineupOf(race, homeResults.get(i)).shownPsnId() : "n/a";
-			String homeNick = i < homeResults.size() ? lineupOf(race, homeResults.get(i)).shownNickname() : "";
+			var homeLineup = i < homeResults.size() ? lineupOf(race, homeResults.get(i), lineups) : null;
+			var awayLineup = i < awayResults.size() ? lineupOf(race, awayResults.get(i), lineups) : null;
+			String homeName = homeLineup != null ? homeLineup.shownPsnId() : "n/a";
+			String homeNick = homeLineup != null ? homeLineup.shownNickname() : "";
 			int homePoints = i < homeResults.size() ? homeResults.get(i).getPointsTotal() : 0;
-			String awayName = i < awayResults.size() ? lineupOf(race, awayResults.get(i)).shownPsnId() : "n/a";
-			String awayNick = i < awayResults.size() ? lineupOf(race, awayResults.get(i)).shownNickname() : "";
+			String awayName = awayLineup != null ? awayLineup.shownPsnId() : "n/a";
+			String awayNick = awayLineup != null ? awayLineup.shownNickname() : "";
 			int awayPoints = i < awayResults.size() ? awayResults.get(i).getPointsTotal() : 0;
-			boolean homeIsGuest = i < homeResults.size() && lineupOf(race, homeResults.get(i)).isGuest();
-			boolean awayIsGuest = i < awayResults.size() && lineupOf(race, awayResults.get(i)).isGuest();
+			boolean homeIsGuest = homeLineup != null && homeLineup.isGuest();
+			boolean awayIsGuest = awayLineup != null && awayLineup.isGuest();
 			rows.add(new DriverResultRow(homeName, homeNick, homePoints, awayPoints, awayName, awayNick,
 					homeIsGuest, awayIsGuest, i < homeResults.size() && homeResults.get(i).isDisqualified(),
                     i < awayResults.size() && awayResults.get(i).isDisqualified()));
@@ -199,9 +206,9 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 		return rows;
 	}
 
-	private RaceLineup lineupOf(Race race, RaceResult result) {
-		return raceLineupRepository.findByRaceIdAndDriverId(race.getId(), result.getDriver().getId())
-				.orElseGet(() -> new RaceLineup(race, result.getDriver(), null));
+	private static RaceLineup lineupOf(Race race, RaceResult result, Map<UUID, RaceLineup> lineups) {
+		var lineup = lineups.get(result.getDriver().getId());
+		return lineup != null ? lineup : new RaceLineup(race, result.getDriver(), null);
 	}
 
 	public record DriverResultRow(String homeDriver, String homeNickname, int homePoints,

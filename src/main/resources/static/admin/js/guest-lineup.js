@@ -20,6 +20,7 @@
         if (name) {
             select.add(new Option(driver.dataset.psn, ''));
             alternatives.forEach(function (alternative) { select.add(new Option(alternative, alternative)); });
+            select.value = driver.dataset.stored || '';
         }
         row.querySelector('.guest-psn-label').hidden = !name;
     }

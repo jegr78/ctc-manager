@@ -151,6 +151,8 @@ class LineupPsnIdIT {
 				.isEqualTo(former);
 		assertThat(page("/admin/races/" + fixture.race().getId()).select("#race-results").text()).contains(former).doesNotContain(current);
 		assertThat(page("/admin/races/" + fixture.race().getId() + "/results").select(".results-driver-name").text()).isEqualTo(former);
+		var resultId = entityManager.find(Race.class, fixture.race().getId()).getResults().getFirst().getId();
+		assertThat(page("/admin/races/" + fixture.race().getId() + "/results/" + resultId + "/disqualification").text()).contains(former).doesNotContain(current);
 		assertThat(page("/admin/matchdays/" + fixture.matchday().getId()).select("#matchday-lineup").text()).contains(former).doesNotContain(current);
 		assertThat(page("/admin/standings?seasonId=" + fixture.season().getId()).text()).contains(current).doesNotContain(former);
 	}
@@ -184,6 +186,70 @@ class LineupPsnIdIT {
 
 		// then
 		assertThat(lineups.findByRaceIdAndDriverId(fixture.race().getId(), target.getId()).orElseThrow().shownPsnId()).isEqualTo(former);
+	}
+
+	@Test
+	void givenBothMergedDriversInOneRace_whenOnlyTheSourceScored_thenHisChosenIdStays() {
+		// given
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+		var target = helper.createDriver("Test_Target_" + id, "Test Target");
+		lineups.save(new RaceLineup(entityManager.find(Race.class, fixture.race().getId()), target, fixture.awayTeam()));
+		raceService.saveResults(fixture.race().getId(), List.of(new RaceService.RaceResultData(driver.getId(), current, null, 1, 1, true)));
+		reload();
+
+		// when
+		mergeService.merge(driver.getId(), target.getId());
+		reload();
+
+		// then
+		assertThat(lineups.findByRaceId(fixture.race().getId())).singleElement()
+				.satisfies(row -> assertThat(row.shownPsnId()).isEqualTo(former));
+	}
+
+	@Test
+	void givenAWalkoverAndARowOfAnOutsideTeam_whenOnlyThePsnIdChanges_thenItIsSaved() {
+		// given
+		save(fixture.race(), Map.of());
+		var race = entityManager.find(Race.class, fixture.race().getId());
+		var outsider = helper.createDriver("Test_Outside_" + id, "Test Outside");
+		lineups.save(new RaceLineup(race, outsider, helper.createTeam("Test Outside " + id, "Test_OUT_" + id)));
+		race.getMatch().setWalkoverTeam(race.getMatch().getAwayTeam());
+		reload();
+
+		// when
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+
+		// then
+		assertThat(row(fixture.race()).shownPsnId()).isEqualTo(former);
+	}
+
+	@Test
+	void givenTheAliasIsSpelledDifferentlyByNow_whenTheEditorOpens_thenTheStoredIdIsSelected() throws Exception {
+		// given
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+		entityManager.find(Driver.class, driver.getId()).getAliases().getFirst().setAlias(former.toUpperCase());
+		reload();
+
+		// when
+		var selected = page("/admin/races/" + fixture.race().getId() + "/lineup").select("select[name=psn_" + driver.getId() + "] option[selected]").eachText();
+
+		// then
+		assertThat(selected).containsExactly(former);
+	}
+
+	@Test
+	void givenAStoredIdSentByTheRosterRow_whenTheDriverBecomesAGuestWithAnotherId_thenTheGuestRowDecides() {
+		// given
+		save(fixture.race(), Map.of(driver.getId(), Set.of(former)));
+
+		// when
+		lineupService.saveLineup(fixture.race().getId(), Map.of(), Map.of(driver.getId(), fixture.awayTeam().getId()),
+				Map.of(driver.getId(), Set.of(former, "")));
+		reload();
+
+		// then
+		assertThat(row(fixture.race()).isGuest()).isTrue();
+		assertThat(row(fixture.race()).shownPsnId()).isEqualTo(current);
 	}
 
 	private void save(Race race, Map<UUID, Set<String>> psnIds) {

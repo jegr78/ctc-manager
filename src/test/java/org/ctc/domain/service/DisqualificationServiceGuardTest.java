@@ -18,7 +18,8 @@ class DisqualificationServiceGuardTest {
     private final ScoringService scoring = mock(ScoringService.class);
     private final PickSessionEpoch epoch = new PickSessionEpoch();
     private final PickWriteExecutor writes = mock(PickWriteExecutor.class);
-    private final RaceDisqualificationService service = new RaceDisqualificationService(races, revisions, scoring, epoch, writes, mock(ScoreWriteLockService.class));
+    private final RaceDisqualificationService service = new RaceDisqualificationService(races, revisions, scoring, epoch, writes, mock(ScoreWriteLockService.class),
+            mock(org.ctc.domain.repository.RaceLineupRepository.class));
 
     private RaceResult fixture() {
         var season = new Season(); season.setId(UUID.randomUUID()); var phase = new SeasonPhase(); phase.setId(UUID.randomUUID()); phase.setSeason(season);

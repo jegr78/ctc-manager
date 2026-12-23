@@ -852,6 +852,7 @@ public class BackupImportService {
         row = org.ctc.backup.schema.PickWindowArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.TrackEnvironmentArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.RaceStartArchive.normalize(version, table, row);
+        row = org.ctc.backup.schema.LineupPsnIdArchive.normalize(version, table, row);
         return org.ctc.backup.schema.TrackShortNameArchive.normalize(version, table, row);
     }
 

@@ -15,6 +15,7 @@ import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -126,7 +127,7 @@ public class RaceLineupService {
 				.toList();
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public int saveLineup(UUID raceId, Map<UUID, UUID> rosterAssignments) {
 		return saveLineup(raceId, rosterAssignments, Map.of());
 	}
@@ -136,7 +137,7 @@ public class RaceLineupService {
 	 * sub-team of one. A row that attributes a result to such a team stays until its driver is submitted. A guest who
 	 * is no longer submitted at all loses his result.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public int saveLineup(UUID raceId, Map<UUID, UUID> rosterAssignments, Map<UUID, UUID> guestAssignments) {
 		return saveLineup(raceId, rosterAssignments, guestAssignments, Map.of());
 	}
@@ -146,18 +147,25 @@ public class RaceLineupService {
 	 * of the match. Drivers without a submitted ID keep the stored one. If only PSN IDs change, a decided playoff
 	 * matchup accepts them, because teams and scores stay.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public int saveLineup(UUID raceId, Map<UUID, UUID> rosterAssignments, Map<UUID, UUID> guestAssignments,
 	                      Map<UUID, Set<String>> submittedPsnIds) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId)
 				.orElseThrow(() -> new EntityNotFoundException("Race", raceId));
 		var existing = raceLineupRepository.findByRaceId(raceId);
-		if (!submittedPsnIds.isEmpty() && teamsOf(existing, false).equals(rosterAssignments)
-				&& teamsOf(existing, true).equals(guestAssignments)) {
-			storePsnIds(race, existing, storedPsnIds(race, existing), submittedPsnIds);
-			log.info("Saved the PSN IDs of the lineup for race {}", raceId);
-			return existing.size();
+		if (!submittedPsnIds.isEmpty()) {
+			// The editor never submits a row of a team outside the race, unless its driver was selected for another team.
+			var editable = existing.stream().filter(row -> LineupTargetRules.competes(race, row.getTeam())
+					|| rosterAssignments.containsKey(row.getDriver().getId())
+					|| guestAssignments.containsKey(row.getDriver().getId())).toList();
+			if (teamsOf(editable, false).equals(rosterAssignments) && teamsOf(editable, true).equals(guestAssignments)) {
+				storePsnIds(race, editable, storedPsnIds(race, existing), submittedPsnIds);
+				raceLineupRepository.deleteAll(existing.stream()
+						.filter(row -> !editable.contains(row) && !isForeignScorer(race, row)).toList());
+				log.info("Saved the PSN IDs of the lineup for race {}", raceId);
+				return editable.size();
+			}
 		}
 		PlayoffDecisionGuard.requireOpen(race);
 
@@ -240,8 +248,9 @@ public class RaceLineupService {
 		var alternatives = new HashMap<UUID, List<String>>();
 		for (var driver : drivers) {
 			var names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-			driver.getAliases().forEach(alias -> names.add(alias.getAlias()));
+			// First, so the editor finds its exact spelling even if the alias is written differently by now.
 			if (storedPsnIds.containsKey(driver.getId())) names.add(storedPsnIds.get(driver.getId()));
+			driver.getAliases().forEach(alias -> names.add(alias.getAlias()));
 			if (!names.isEmpty()) alternatives.put(driver.getId(), List.copyOf(names));
 		}
 		return alternatives;

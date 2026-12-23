@@ -20,7 +20,7 @@
         <datalist id="guestDriverList">
             <option th:each="d : ${allDrivers}"
                     th:value="${d.psnId + ' (' + d.nickname + ')'}"
-                    th:attr="data-id=${d.id},data-psn=${d.psnId},data-alternatives=${#strings.listJoin(alternativePsnIds.get(d.id), '&#10;')}"></option>
+                    th:attr="data-id=${d.id},data-psn=${d.psnId},data-stored=${storedPsnIds.get(d.id)},data-alternatives=${#strings.listJoin(alternativePsnIds.get(d.id), '&#10;')}"></option>
         </datalist>
 
         <div th:each="entry : ${teamEntries}" class="card mb-md" th:id="${'lineup-' + entry.team.id}">
