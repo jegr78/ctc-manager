@@ -4,14 +4,25 @@
         return;
     }
 
-    function resolveDriverId(value) {
-        var options = datalist.querySelectorAll('option');
-        for (var i = 0; i < options.length; i++) {
-            if (options[i].value === value) {
-                return options[i].getAttribute('data-id');
-            }
+    function resolveDriver(value) {
+        return Array.from(datalist.options).find(function (option) { return option.value === value; });
+    }
+
+    function syncPsnIds(row, driver) {
+        var select = row.querySelector('.guest-psn');
+        var alternatives = driver && driver.dataset.alternatives ? driver.dataset.alternatives.split('\n') : [];
+        var name = alternatives.length ? 'psn_' + driver.dataset.id : '';
+        if (name && select.name === name) {
+            return;
         }
-        return '';
+        select.name = name;
+        select.replaceChildren();
+        if (name) {
+            select.add(new Option(driver.dataset.psn + ' (current)', ''));
+            alternatives.forEach(function (alternative) { select.add(new Option(alternative, alternative)); });
+            select.value = driver.dataset.stored || '';
+        }
+        row.querySelector('.guest-psn-label').hidden = !name;
     }
 
     function teamValueForRow(row, section) {
@@ -28,7 +39,9 @@
         if (!input || !hidden) {
             return;
         }
-        var driverId = resolveDriverId(input.value);
+        var driver = resolveDriver(input.value);
+        var driverId = driver ? driver.dataset.id : '';
+        syncPsnIds(row, driver);
         input.setCustomValidity(input.value.trim() && !driverId ? 'Choose an existing driver from the suggestions.' : '');
         if (driverId) {
             hidden.name = 'guest_' + driverId;
@@ -103,6 +116,7 @@
             if (subSelect) {
                 subSelect.selectedIndex = 0;
             }
+            syncPsnIds(clone, null);
             addBtn.parentNode.insertBefore(clone, addBtn);
             labelRows(section);
             bindRow(clone, section);

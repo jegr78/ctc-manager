@@ -16,7 +16,7 @@ class DisqualificationViewTest {
         var epoch = new PickSessionEpoch(); String original = epoch.managementGeneration();
         var races = mock(RaceRepository.class); var scoring = mock(ScoringService.class);
         var service = new RaceDisqualificationService(races, mock(RaceDisqualificationRevisionRepository.class), scoring, epoch,
-                mock(PickWriteExecutor.class), mock(ScoreWriteLockService.class));
+                mock(PickWriteExecutor.class), mock(ScoreWriteLockService.class), mock(org.ctc.domain.repository.RaceLineupRepository.class));
         var home = new Team(); home.setId(UUID.randomUUID()); var away = new Team(); away.setId(UUID.randomUUID());
         var race = new Race(); race.setId(UUID.randomUUID()); race.setHomeTeamOverride(home); race.setAwayTeamOverride(away);
         var driver = new Driver(); driver.setId(UUID.randomUUID()); var result = new RaceResult(race, driver, 1, 1, false);

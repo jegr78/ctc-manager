@@ -280,10 +280,8 @@ class ResultsGraphicServiceTest {
 		when(scoringService.isDriverInTeam(eq(r1), any(), eq(homeTeam.getId()))).thenReturn(true);
 		when(scoringService.isDriverInTeam(eq(r2), any(), eq(homeTeam.getId()))).thenReturn(false);
 
-		when(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), r1.getDriver().getId()))
-				.thenReturn(Optional.of(new RaceLineup(race, r1.getDriver(), homeTeam, true)));
-		when(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), r2.getDriver().getId()))
-				.thenReturn(Optional.of(new RaceLineup(race, r2.getDriver(), awayTeam, false)));
+		when(raceLineupRepository.findByRaceId(race.getId())).thenReturn(List.of(
+				new RaceLineup(race, r1.getDriver(), homeTeam, true), new RaceLineup(race, r2.getDriver(), awayTeam, false)));
 
 		// when
 		var rows = service.buildResultRows(race);

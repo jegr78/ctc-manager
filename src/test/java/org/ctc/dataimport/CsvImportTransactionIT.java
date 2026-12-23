@@ -15,6 +15,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -77,6 +79,7 @@ class CsvImportTransactionIT {
     @Autowired TransactionTemplate tx;
     @Autowired SeasonCarPoolService pools;
     @Autowired RaceService raceService;
+    @Autowired org.ctc.domain.repository.RaceLineupRepository raceLineupRepository;
     @Autowired CsvImportService imports;
     @Autowired LiveEntryService liveEntries;
     List<UUID> categoryCars = new ArrayList<>();
@@ -166,6 +169,84 @@ class CsvImportTransactionIT {
 		assertThat(races).as("overwrite keeps the scheduled leg and its setup").singleElement()
 				.extracting(Race::getId).isEqualTo(fixture.race().getId());
 		assertThat(resultCount(races.getFirst().getId())).isEqualTo(2);
+	}
+
+	@Test
+	void givenAFormerPsnIdInTheFile_whenImportedAndCorrected_thenTheLineupShowsTheIdOfTheFile() throws Exception {
+		// given
+		var former = "Test_CsvTx_" + id + "_Former";
+		existingDriver.addAlias(former);
+		existingDriver = driverRepository.save(existingDriver);
+
+		for (var name : List.of(former, existingDriver.getPsnId())) {
+			// when
+			mockMvc.perform(multipart("/admin/import/execute")
+							.file(csvFile(scorecard(home(), name, away(), fuzzyDriver.getPsnId())))
+							.param("seasonId", fixture.season().getId().toString())
+							.param("matchdayId", fixture.matchday().getId().toString())
+							.param("overwrite", "true"))
+					.andExpect(flash().attribute("successMessage", containsString("Import successful: 1 races")));
+
+			// then
+			var shown = tx.execute(status -> raceLineupRepository.findByRaceId(fixture.race().getId()).stream()
+					.map(org.ctc.domain.model.RaceLineup::shownPsnId).toList());
+			assertThat(shown).containsExactlyInAnyOrder(name, fuzzyDriver.getPsnId());
+		}
+	}
+
+	@Test
+	void givenAChosenPsnId_whenAnOverwriteNamesTheDriverByASimilarName_thenTheChoiceStays() throws Exception {
+		// given
+		var former = "Test_CsvTx_" + id + "_Former";
+		existingDriver.addAlias(former);
+		existingDriver = driverRepository.save(existingDriver);
+		var typo = existingDriver.getPsnId() + "x";
+
+		// when
+		for (var name : List.of(former, typo)) {
+			mockMvc.perform(multipart("/admin/import/execute")
+							.file(csvFile(scorecard(home(), name, away(), fuzzyDriver.getPsnId())))
+							.param("seasonId", fixture.season().getId().toString())
+							.param("matchdayId", fixture.matchday().getId().toString())
+							.param("confirm_" + typo, existingDriver.getId().toString())
+							.param("overwrite", "true"))
+					.andExpect(flash().attribute("successMessage", containsString("Import successful: 1 races")));
+		}
+
+		// then
+		var shown = tx.execute(status -> raceLineupRepository.findByRaceId(fixture.race().getId()).stream()
+				.map(org.ctc.domain.model.RaceLineup::shownPsnId).toList());
+		assertThat(shown).containsExactlyInAnyOrder(former, fuzzyDriver.getPsnId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenAnIdChosenInTheFirstLeg_whenAnOverwriteAddsTheDriverToTheSecondOneByASimilarName_thenBothShowIt(boolean legsKept) throws Exception {
+		// given
+		var former = "Test_CsvTx_" + id + "_Former";
+		existingDriver.addAlias(former);
+		existingDriver = driverRepository.save(existingDriver);
+		tx.executeWithoutResult(status -> {
+			var race = raceRepository.findById(fixture.race().getId()).orElseThrow();
+			var row = new RaceLineup(race, existingDriver, fixture.homeTeam());
+			row.setPsnId(former);
+			raceLineupRepository.save(row);
+		});
+		var secondLeg = createAdditionalLeg(legsKept);
+		var typo = existingDriver.getPsnId() + "x";
+		var first = preview(scorecard(home(), typo, away(), fuzzyDriver.getPsnId()));
+		var second = preview(legsKept ? scorecard(away(), fuzzyDriver.getPsnId(), home(), typo) : scorecard(home(), typo, away(), fuzzyDriver.getPsnId()));
+
+		// when
+		imports.executeMultiRaceImport(List.of(first, second), Map.of(typo, existingDriver.getId()), Set.of(), true);
+
+		// then
+		var legs = raceRepository.findByMatchId(fixture.match().getId()).stream().map(Race::getId).toList();
+		assertThat(legs).hasSize(2);
+		assertThat(legs.contains(secondLeg)).as("legs with distinct home teams are kept").isEqualTo(legsKept);
+		for (var leg : legs) {
+			assertThat(raceLineupRepository.findByRaceIdAndDriverId(leg, existingDriver.getId()).orElseThrow().getPsnId()).isEqualTo(former);
+		}
 	}
 
 	@Test

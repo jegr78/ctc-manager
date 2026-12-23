@@ -133,9 +133,9 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		List<ProvisionalRow> homeRows = new ArrayList<>();
 		List<ProvisionalRow> awayRows = new ArrayList<>();
 		for (RaceResult result : results) {
-			boolean isGuest = raceLineupRepository.findByRaceIdAndDriverId(raceId, result.getDriver().getId())
-					.map(RaceLineup::isGuest).orElse(false);
-			ProvisionalRow row = toRow(result, isGuest);
+			var lineup = raceLineupRepository.findByRaceIdAndDriverId(raceId, result.getDriver().getId())
+					.orElseGet(() -> new RaceLineup(race, result.getDriver(), null));
+			ProvisionalRow row = toRow(result, lineup);
 			if (scoringService.isDriverInTeam(result, raceId, homeTeamId)) {
 				homeRows.add(row);
 			} else {
@@ -203,10 +203,9 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		return new ProvisionalRow("n/a", 0, 0, false, 0, 0, 0, 0, false);
 	}
 
-	private ProvisionalRow toRow(RaceResult result, boolean isGuest) {
-		String driverName = result.getDriver() != null ? result.getDriver().getPsnId() : "?";
+	private ProvisionalRow toRow(RaceResult result, RaceLineup lineup) {
 		return new ProvisionalRow(
-				driverName,
+				lineup.shownPsnId(),
 				result.getClassificationPosition(),
 				result.getQualiPosition(),
 				result.isFastestLap(),
@@ -214,7 +213,7 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 				result.getPointsQuali(),
 				result.getPointsFl(),
 				result.getPointsTotal(),
-				isGuest, result.isDisqualified());
+				lineup.isGuest(), result.isDisqualified());
 	}
 
 	private String renderTemplate(Context ctx) throws IOException {

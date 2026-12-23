@@ -38,6 +38,10 @@ public class RaceLineup extends BaseEntity {
 	@Column(name = "is_guest", nullable = false)
 	private boolean guest;
 
+	/** The alternative PSN ID the driver used in this match; null follows his current one. */
+	@Column(name = "psn_id")
+	private String psnId;
+
 	public RaceLineup(Race race, Driver driver, Team team) {
 		this.race = race;
 		this.driver = driver;
@@ -49,5 +53,16 @@ public class RaceLineup extends BaseEntity {
 		this.driver = driver;
 		this.team = team;
 		this.guest = guest;
+	}
+
+	/** The PSN ID to show for this start. */
+	public String shownPsnId() {
+		return psnId != null ? psnId : driver.getPsnId();
+	}
+
+	/** The nickname, or the shown PSN ID for a driver whose nickname is missing or only repeats his PSN ID. */
+	public String shownNickname() {
+		var nickname = driver.getNickname();
+		return nickname == null || nickname.isBlank() || nickname.equals(driver.getPsnId()) ? shownPsnId() : nickname;
 	}
 }

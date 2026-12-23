@@ -86,6 +86,7 @@ public class RaceController {
         model.addAttribute("penaltyTotals", data.penaltyTotals());
 		model.addAttribute("driverTeamMap", data.driverTeamMap());
 		model.addAttribute("guestDriverMap", data.guestDriverMap());
+		model.addAttribute("driverPsnIds", data.driverPsnIds());
 		model.addAttribute("canGenerateLineup", data.canGenerateLineup());
 		model.addAttribute("lineupMissing", data.lineupMissing());
 		model.addAttribute("cardsMissing", data.cardsMissing());

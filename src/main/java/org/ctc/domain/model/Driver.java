@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -49,6 +50,11 @@ public class Driver extends BaseEntity {
 
 	public void addAlias(String alias) {
 		aliases.add(new PsnAlias(this, alias));
+	}
+
+	/** The stored spelling of the alias. */
+	public Optional<String> findAlias(String name) {
+		return aliases.stream().map(PsnAlias::getAlias).filter(name::equalsIgnoreCase).findFirst();
 	}
 
 	public void removeAlias(PsnAlias alias) {

@@ -90,6 +90,7 @@ public class RaceService {
         RacePenaltyTotals penaltyTotals = RacePenaltyTotals.calculate(0, 0, 0, 0);
 		Map<UUID, String> driverTeamMap = null;
 		Map<UUID, Boolean> guestDriverMap = null;
+		var driverPsnIds = new HashMap<UUID, String>();
 
 		if ((WalkoverScoring.isWalkover(race) || !race.getResults().isEmpty()) && race.getHomeTeam() != null) {
             var totals = scoringService.calculateRaceTotals(race, race.getHomeTeam().getId());
@@ -116,6 +117,8 @@ public class RaceService {
 		// Check if lineup graphic can be generated
 		var lineups = raceLineupRepository.findByRaceId(race.getId());
 		boolean hasLineup = !lineups.isEmpty();
+		race.getResults().forEach(result -> driverPsnIds.put(result.getDriver().getId(), result.getDriver().getPsnId()));
+		lineups.forEach(row -> driverPsnIds.replace(row.getDriver().getId(), row.shownPsnId()));
 		boolean hasHomeCard = false;
 		boolean hasAwayCard = false;
 		boolean teamsPresent = race.getHomeTeam() != null && race.getAwayTeam() != null;
@@ -167,7 +170,7 @@ public class RaceService {
 				calendarAvailable, hasCalendarEvent, canCreateCalendarEvent,
 				lobbySettingsReady && teamsPresent && !lobbySettingsGraphicExists,
 				!lobbySettingsReady, lobbySettingsGraphicExists, RaceCarPresentation.from(race), penaltyTotals,
-				homeTieBreakWinner, awayTieBreakWinner);
+				homeTieBreakWinner, awayTieBreakWinner, driverPsnIds);
 	}
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -652,7 +655,7 @@ public class RaceService {
 	                             boolean canCreateCalendarEvent,
 	                             boolean canGenerateLobbySettings, boolean lobbySettingsMissing,
 	                             boolean lobbySettingsExist, RaceCarPresentation carPresentation, RacePenaltyTotals penaltyTotals,
-	                             boolean homeTieBreakWinner, boolean awayTieBreakWinner) {
+	                             boolean homeTieBreakWinner, boolean awayTieBreakWinner, Map<UUID, String> driverPsnIds) {
 
 		public RaceDetailData(Race race, int homeTotal, int awayTotal,
 		                      Map<UUID, String> driverTeamMap, Map<UUID, Boolean> guestDriverMap,
@@ -670,7 +673,7 @@ public class RaceService {
 					lineupExists, canGenerateResults, resultsMissing, resultsExist, canGenerateProvisional, provisionalExists,
 					canGenerateSettings, settingsMissing, settingsExist, canGenerateOverlay, overlayExists, calendarAvailable,
 					hasCalendarEvent, canCreateCalendarEvent, canGenerateLobbySettings, lobbySettingsMissing, lobbySettingsExist,
-					carPresentation, penaltyTotals, false, false);
+					carPresentation, penaltyTotals, false, false, Map.of());
 		}
 	}
 

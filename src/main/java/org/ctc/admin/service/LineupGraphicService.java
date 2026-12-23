@@ -1,7 +1,5 @@
 package org.ctc.admin.service;
 
-import static org.springframework.util.StringUtils.hasText;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -134,20 +132,15 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 
 		var pairings = new ArrayList<DriverPairing>();
 		for (int i = 0; i < teamDrivers; i++) {
-			String homePsn = i < homeEntries.size() ? homeEntries.get(i).getDriver().getPsnId() : "n/a";
-			String homeNick = i < homeEntries.size() ? resolveNickname(homeEntries.get(i).getDriver()) : "";
+			String homePsn = i < homeEntries.size() ? homeEntries.get(i).shownPsnId() : "n/a";
+			String homeNick = i < homeEntries.size() ? homeEntries.get(i).shownNickname() : "";
 			boolean homeIsGuest = i < homeEntries.size() && homeEntries.get(i).isGuest();
-			String awayPsn = i < awayEntries.size() ? awayEntries.get(i).getDriver().getPsnId() : "n/a";
-			String awayNick = i < awayEntries.size() ? resolveNickname(awayEntries.get(i).getDriver()) : "";
+			String awayPsn = i < awayEntries.size() ? awayEntries.get(i).shownPsnId() : "n/a";
+			String awayNick = i < awayEntries.size() ? awayEntries.get(i).shownNickname() : "";
 			boolean awayIsGuest = i < awayEntries.size() && awayEntries.get(i).isGuest();
 			pairings.add(new DriverPairing(homePsn, homeNick, awayPsn, awayNick, homeIsGuest, awayIsGuest));
 		}
 		return pairings;
-	}
-
-	private String resolveNickname(Driver driver) {
-		return hasText(driver.getNickname())
-				? driver.getNickname() : driver.getPsnId();
 	}
 
 	private boolean isTeamOrSubTeam(Team team, Team parentOrSelf) {

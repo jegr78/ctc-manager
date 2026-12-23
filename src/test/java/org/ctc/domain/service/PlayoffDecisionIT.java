@@ -176,6 +176,33 @@ class PlayoffDecisionIT {
 	}
 
 	@Test
+	void givenDecidedMatchupWithTwoLegs_whenOnlyThePsnIdChanges_thenBothLegsShowIt() {
+		// given
+		var leg = decideSemiForAlpha();
+		var secondLeg = new Race();
+		secondLeg.setMatchday(leg.getMatchday());
+		secondLeg.setPlayoffMatchup(playoffMatchupRepository.findById(semi.getId()).orElseThrow());
+		raceRepository.save(secondLeg);
+		raceLineupRepository.save(new RaceLineup(secondLeg, alphaDriver, alpha));
+		entityManager.flush();
+		entityManager.clear();
+		entityManager.find(Driver.class, alphaDriver.getId()).addAlias("Test_PoDecision_Former_" + id);
+		entityManager.flush();
+
+		// when
+		raceLineupService.saveLineup(leg.getId(), Map.of(alphaDriver.getId(), alpha.getId(), bravoDriver.getId(), bravo.getId()),
+				Map.of(), Map.of(alphaDriver.getId(), java.util.Set.of("Test_PoDecision_Former_" + id)));
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		for (var raceId : List.of(leg.getId(), secondLeg.getId())) {
+			assertThat(raceLineupRepository.findByRaceIdAndDriverId(raceId, alphaDriver.getId()).orElseThrow().shownPsnId())
+					.isEqualTo("Test_PoDecision_Former_" + id);
+		}
+	}
+
+	@Test
 	void givenDecidedMatchup_whenItsMatchOrMatchdayIsDeleted_thenRejected() {
 		// given
 		var leg = decideSemiForAlpha();

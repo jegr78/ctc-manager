@@ -117,10 +117,10 @@ public class LiveScoreService {
         var rows = results.stream()
                 .sorted(Comparator.comparingInt(result -> RaceClassification.position(result, results)))
                 .map(result -> {
-                    var side = ScoringService.isDriverInTeam(result, leg, pairing.first().id(),
-                                    legLineups.get(result.getDriver().getId()))
+                    var lineup = legLineups.get(result.getDriver().getId());
+                    var side = ScoringService.isDriverInTeam(result, leg, pairing.first().id(), lineup)
                             ? pairing.first() : pairing.second();
-                    return new Row(result.getDriver().getId(), result.getDriver().getPsnId(), side.id(), side.shortName(),
+                    return new Row(result.getDriver().getId(), lineup == null ? result.getDriver().getPsnId() : lineup.shownPsnId(), side.id(), side.shortName(),
                             RaceClassification.position(result, results), null, null, result.getQualiPosition(),
                             result.isFastestLap(), result.getPointsTotal());
                 })
@@ -174,7 +174,7 @@ public class LiveScoreService {
             var candidate = drivers.get(placed.driverId());
             var side = sideOf(candidate, pairing);
             var result = provisional.get(placed.driverId());
-            return new Row(placed.driverId(), candidate.driver().getPsnId(), side.id(), side.shortName(),
+            return new Row(placed.driverId(), candidate.psnId(), side.id(), side.shortName(),
                     placed.position(), placed.entered(), placed.source(), qualiPositions.get(placed.driverId()),
                     placed.driverId().equals(fastest), result == null ? 0 : result.getPointsTotal());
         }).toList();

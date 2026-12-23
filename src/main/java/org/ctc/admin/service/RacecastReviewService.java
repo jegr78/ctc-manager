@@ -103,7 +103,7 @@ public class RacecastReviewService {
     private static RaceResultForm rowOf(RaceLineup entry) {
         var row = new RaceResultForm();
         row.setDriverId(entry.getDriver().getId());
-        row.setDriverPsnId(entry.getDriver().getPsnId());
+        row.setDriverPsnId(entry.shownPsnId());
         row.setTeamShortName(entry.getTeam().getShortName());
         return row;
     }

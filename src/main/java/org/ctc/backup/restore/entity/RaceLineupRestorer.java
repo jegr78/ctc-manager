@@ -22,8 +22,8 @@ public class RaceLineupRestorer implements EntityRestorer {
 
     private static final String INSERT_SQL =
             "INSERT INTO race_lineups (id, race_id, driver_id, team_id, is_guest, "
-          + "created_at, updated_at) "
-          + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+          + "created_at, updated_at, psn_id) "
+          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
     @Override
     public String tableName() {
@@ -40,6 +40,7 @@ public class RaceLineupRestorer implements EntityRestorer {
             ps.setBoolean(5, row.path("guest").asBoolean(false));
             ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
             ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setString(8, row.hasNonNull("psnId") ? row.get("psnId").asText() : null);
         });
         log.debug("RaceLineupRestorer: restored {} rows", rows.size());
     }

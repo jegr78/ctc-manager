@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class DetailWorkflowsE2ETest extends PlaywrightConfig {
     @Autowired TestHelper helper;
     @Autowired RaceLineupRepository lineups;
+    @Autowired org.ctc.domain.repository.DriverRepository driverRepository;
 
     @BeforeEach
     void setUp() { setupPage(); }
@@ -57,6 +58,9 @@ class DetailWorkflowsE2ETest extends PlaywrightConfig {
         var fixture = helper.createFullSeasonFixture("Test Guest Detail " + suffix);
         var roster = helper.createDriver("Test_Roster_" + suffix, "Test Roster " + suffix);
         var guest = helper.createDriver("Test_Guest_" + suffix, "Test Guest " + suffix);
+        guest.addAlias("Test_Former_" + suffix);
+        guest = driverRepository.save(guest);
+        var guestId = guest.getId();
         helper.createSeasonDriver(fixture.season(), roster, fixture.homeTeam());
         page.navigate(url("/admin/races/" + fixture.race().getId() + "/lineup"));
         var section = page.locator(".guest-section[data-team-id='" + fixture.homeTeam().getId() + "']");
@@ -75,7 +79,7 @@ class DetailWorkflowsE2ETest extends PlaywrightConfig {
 
         // then
         assertThat(input).isFocused();
-        assertThat(section.locator("label")).hasAttribute("for", input.getAttribute("id"));
+        assertThat(section.locator(".guest-driver-field label")).hasAttribute("for", input.getAttribute("id"));
 
         // when
         input.fill("Unknown Test Driver");
@@ -88,6 +92,7 @@ class DetailWorkflowsE2ETest extends PlaywrightConfig {
 
         // when
         input.fill(guest.getPsnId() + " (" + guest.getNickname() + ")");
+        section.locator(".guest-psn").selectOption("Test_Former_" + suffix);
         page.locator("input[name='driver_" + roster.getId() + "']").check();
         page.locator(".entity-editor-actions button").click();
 
@@ -95,7 +100,42 @@ class DetailWorkflowsE2ETest extends PlaywrightConfig {
         assertThat(page.locator(".alert-success")).containsText("2 drivers assigned");
         var saved = lineups.findByRaceId(fixture.race().getId());
         assertEquals(2, saved.size());
-        assertTrue(saved.stream().anyMatch(l -> l.isGuest() && l.getDriver().getId().equals(guest.getId())));
+        assertTrue(saved.stream().anyMatch(l -> l.isGuest() && l.getDriver().getId().equals(guestId)
+                && ("Test_Former_" + suffix).equals(l.getPsnId())));
+        assertThat(page.locator("select[name='psn_" + guestId + "']")).hasValue("Test_Former_" + suffix);
         assertThat(page.locator(".guest-section[data-team-id='" + fixture.homeTeam().getId() + "'] .guest-driver-input").first()).hasValue(guest.getPsnId() + " (" + guest.getNickname() + ")");
+    }
+
+    @Test
+    void givenGuestWithAnIdChosenInTheFirstLeg_whenAddedToTheSecondLeg_thenTheIdIsPreselectedAndStaysInBoth() {
+        // given
+        var suffix = UUID.randomUUID().toString().substring(0, 8);
+        var fixture = helper.createFullSeasonFixture("Test Guest Legs " + suffix);
+        var secondLeg = helper.createRace(fixture.matchday(), fixture.match());
+        var guest = helper.createDriver("Test_LegGuest_" + suffix, "Test Leg Guest " + suffix);
+        guest.addAlias("Test_LegFormer_" + suffix);
+        guest.addAlias("Test_LegEarlier_" + suffix);
+        guest = driverRepository.save(guest);
+        var row = new org.ctc.domain.model.RaceLineup(fixture.race(), guest, fixture.homeTeam(), true);
+        row.setPsnId("Test_LegFormer_" + suffix);
+        lineups.save(row);
+        page.navigate(url("/admin/races/" + secondLeg.getId() + "/lineup"));
+        var section = page.locator(".guest-section[data-team-id='" + fixture.homeTeam().getId() + "']");
+
+        // when
+        section.locator(".guest-driver-input").fill(guest.getPsnId() + " (" + guest.getNickname() + ")");
+
+        // then
+        assertThat(section.locator(".guest-psn")).hasValue("Test_LegFormer_" + suffix);
+        assertThat(section.locator(".guest-psn option")).hasText(new String[]{guest.getPsnId() + " (current)", "Test_LegEarlier_" + suffix, "Test_LegFormer_" + suffix});
+
+        // when
+        page.locator(".entity-editor-actions button").click();
+
+        // then
+        assertThat(page.locator(".alert-success")).containsText("1 drivers assigned");
+        for (var leg : java.util.List.of(fixture.race(), secondLeg)) {
+            assertEquals("Test_LegFormer_" + suffix, lineups.findByRaceIdAndDriverId(leg.getId(), guest.getId()).orElseThrow().getPsnId());
+        }
     }
 }

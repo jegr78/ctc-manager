@@ -44,6 +44,7 @@ public class CsvImportService {
 	private final PlayoffRepository playoffRepository;
 	private final ScoringService scoringService;
 	private final RaceLineupRepository raceLineupRepository;
+	private final PsnAliasRepository psnAliasRepository;
 	private final SeasonPhaseService seasonPhaseService;
     private final org.ctc.domain.service.IncidentLifecycleGuard incidentGuard;
     private final org.ctc.domain.service.RacePenaltyLifecycleGuard penaltyGuard;
@@ -194,6 +195,8 @@ public class CsvImportService {
             var homeTeam = plan.home();
             var awayTeam = plan.away();
             var match = plan.match();
+            var earlierLineups = (plan.reused().isEmpty() ? plan.replaced() : plan.reused().values()).stream()
+                    .flatMap(race -> raceLineupRepository.findByRaceId(race.getId()).stream()).toList();
             if (match == null && plan.reused().isEmpty()) {
                 match = matchRepository.save(new Match(matchday, homeTeam, awayTeam));
             } else if (plan.reused().isEmpty()) {
@@ -213,6 +216,7 @@ public class CsvImportService {
 				}
 
                 Race race = plan.reused().get(raceIndex);
+                var chosenPsnIds = chosenPsnIds(earlierLineups, race);
                 if (race != null) {
                     raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
                     race.getResults().clear();
@@ -264,7 +268,11 @@ public class CsvImportService {
 					if (resolvedTeam != null) {
 						var existingLineup = raceLineupRepository.findByRaceIdAndDriverId(race.getId(), driver.getId());
 						if (existingLineup.isEmpty()) {
-							raceLineupRepository.save(new RaceLineup(race, driver, resolvedTeam, guest));
+							var lineup = new RaceLineup(race, driver, resolvedTeam, guest);
+							if (!row.psnId().equalsIgnoreCase(driver.getPsnId())) {
+								lineup.setPsnId(findAlias(driver, row.psnId()).orElse(chosenPsnIds.get(driver.getId())));
+							}
+							raceLineupRepository.save(lineup);
 							result.incrementLineupCount();
 						}
 					}
@@ -525,6 +533,21 @@ public class CsvImportService {
 		if (!errors.isEmpty()) {
 			throw new ImportRejectedException(errors);
 		}
+	}
+
+	private static Map<UUID, String> chosenPsnIds(List<RaceLineup> matchRows, Race leg) {
+		var chosen = new HashMap<UUID, String>();
+		matchRows.stream().filter(row -> row.getPsnId() != null)
+				.forEach(row -> chosen.putIfAbsent(row.getDriver().getId(), row.getPsnId()));
+		matchRows.stream().filter(row -> leg != null && row.getRace().getId().equals(leg.getId()))
+				.forEach(row -> chosen.put(row.getDriver().getId(), row.getPsnId()));
+		return chosen;
+	}
+
+	/** The driver may be detached, so his aliases are read from the database. */
+	private Optional<String> findAlias(Driver driver, String name) {
+		return psnAliasRepository.findByAliasIgnoreCase(name)
+				.filter(alias -> alias.getDriver().getId().equals(driver.getId())).map(PsnAlias::getAlias);
 	}
 
 	private Driver resolveDriver(ImportRow row, Map<String, UUID> confirmedMatches,
