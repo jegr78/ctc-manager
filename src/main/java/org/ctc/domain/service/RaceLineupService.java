@@ -58,7 +58,8 @@ public class RaceLineupService {
 						.filter(t -> t.isSubTeam() && t.getParentOrSelf().getId().equals(parent.getId()))
 						.sorted(Comparator.comparing(Team::getShortName))
 						.toList();
-				var drivers = subTeams.stream()
+				// A driver index may name only the parent team, so its registrations count for every sub-team.
+				var drivers = Stream.concat(subTeams.stream(), Stream.of(parent))
 						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream())
 						.toList();
 				var racing = raceTeams.stream().filter(side -> side.getParentOrSelf().getId().equals(parent.getId()))

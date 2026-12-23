@@ -178,6 +178,10 @@ class RaceLineupServiceTest {
 		race.setMatch(match);
 
 		when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
+		var parentDriver = new Driver("Test_Parent_Driver", "Test Parent Driver");
+		parentDriver.setId(UUID.randomUUID());
+		when(seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), parentHome.getId()))
+				.thenReturn(List.of(new SeasonDriver(season, parentDriver, parentHome)));
 		when(seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub1.getId())).thenReturn(List.of());
 		when(seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub2.getId())).thenReturn(List.of());
 		when(seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), awayTeam.getId())).thenReturn(List.of());
@@ -189,6 +193,7 @@ class RaceLineupServiceTest {
 		assertThat(data.homeEntry()).isNotNull();
 		assertThat(data.homeEntry().team()).isEqualTo(parentHome);
 		assertThat(data.homeEntry().hasSubTeams()).isTrue();
+		assertThat(data.homeEntry().drivers()).as("drivers registered for the parent").containsExactly(parentDriver);
 		assertThat(data.homeEntry().subTeams()).as("only the racing sub-team can be selected").containsExactly(sub1);
 		assertThat(data.awayEntry()).isNotNull();
 		assertThat(data.awayEntry().team()).isEqualTo(awayTeam);

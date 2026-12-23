@@ -49,7 +49,7 @@ class MatchdayEditPhaseIT {
 		var matchday = testHelper.createMatchdayInRegularPhase(season, "Test_MdEdit R " + id, 1);
 
 		// when
-		matchdayService.saveMatchday("Test_MdEdit R2 " + id, 2, season.getId(), matchday.getId());
+		matchdayService.saveMatchday("Test_MdEdit R2 " + id, 2, season.getId(), matchday.getId(), null);
 
 		// then
 		var stored = stored(matchday);
@@ -65,7 +65,7 @@ class MatchdayEditPhaseIT {
 		var matchday = matchdayRepository.save(new Matchday(playoff.getPhase(), "Test_MdEdit P " + id, 100));
 
 		// when
-		matchdayService.saveMatchday("Test_MdEdit P2 " + id, 101, season.getId(), matchday.getId());
+		matchdayService.saveMatchday("Test_MdEdit P2 " + id, 101, season.getId(), matchday.getId(), null);
 
 		// then
 		assertThat(stored(matchday).getPhase().getId()).as("phase").isEqualTo(playoff.getPhase().getId());
@@ -83,7 +83,7 @@ class MatchdayEditPhaseIT {
 		matchdayRepository.save(matchday);
 
 		// when
-		matchdayService.saveMatchday("Test_MdEdit PL2 " + id, 51, season.getId(), matchday.getId());
+		matchdayService.saveMatchday("Test_MdEdit PL2 " + id, 51, season.getId(), matchday.getId(), null);
 
 		// then
 		var stored = stored(matchday);
@@ -98,7 +98,7 @@ class MatchdayEditPhaseIT {
 		var matchday = testHelper.createMatchdayInRegularPhase(other, "Test_MdEdit O " + id, 1);
 
 		// when / then
-		assertThatThrownBy(() -> matchdayService.saveMatchday("Test_MdEdit O2 " + id, 2, season.getId(), matchday.getId()))
+		assertThatThrownBy(() -> matchdayService.saveMatchday("Test_MdEdit O2 " + id, 2, season.getId(), matchday.getId(), null))
 				.isInstanceOf(BusinessRuleException.class)
 				.hasMessage("A matchday cannot move to another season");
 		var stored = stored(matchday);

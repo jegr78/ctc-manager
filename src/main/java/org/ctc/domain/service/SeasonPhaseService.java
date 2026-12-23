@@ -69,6 +69,11 @@ public class SeasonPhaseService {
                                     Map<UUID, UUID> currentGroupByTeamId) {}
 
     /**
+     * One line of a phase roster. {@code replacement} is set only for a team that was replaced during the season.
+     */
+    public record RosterRow(Team team, SeasonPhaseGroup group, SeasonTeam replacement) {}
+
+    /**
      * Returns the REGULAR phase for the given season, or throws {@link EntityNotFoundException}
      * if none exists.
      */
@@ -147,6 +152,32 @@ public class SeasonPhaseService {
                         pt -> pt.getTeam().getId(),
                         pt -> pt.getGroup().getId()));
         return new RosterEditorState(assignedTeamIds, currentGroupByTeamId);
+    }
+
+    /**
+     * Returns the places of the phase, or of one of its groups. A replaced team follows the team that
+     * took its place, because its matches stay in the season.
+     */
+    @Transactional(readOnly = true)
+    public List<RosterRow> getRoster(UUID phaseId, UUID groupId) {
+        var season = findById(phaseId).getSeason();
+        var allPlaces = phaseTeamRepository.findByPhaseId(phaseId);
+        var placedTeamIds = allPlaces.stream().map(place -> place.getTeam().getId()).collect(Collectors.toSet());
+        var replaced = season.getSeasonTeams().stream().filter(SeasonTeam::isReplaced)
+                .sorted(Comparator.comparing(SeasonTeam::getReplacedAt, Comparator.nullsFirst(Comparator.reverseOrder())))
+                .toList();
+
+        var rows = new ArrayList<RosterRow>();
+        for (var place : groupId == null ? allPlaces : phaseTeamRepository.findByPhaseIdAndGroupId(phaseId, groupId)) {
+            var teamId = place.getTeam().getId();
+            rows.add(new RosterRow(place.getTeam(), place.getGroup(), replaced.stream()
+                    .filter(st -> st.getTeam().getId().equals(teamId)).findFirst().orElse(null)));
+            replaced.stream()
+                    .filter(st -> st.getActiveSeasonTeam().getTeam().getId().equals(teamId))
+                    .filter(st -> !placedTeamIds.contains(st.getTeam().getId()))
+                    .forEach(st -> rows.add(new RosterRow(st.getTeam(), place.getGroup(), st)));
+        }
+        return rows;
     }
 
     /**
@@ -460,6 +491,7 @@ public class SeasonPhaseService {
             var pt = existingByTeamId.get(a.teamId());
             if (pt == null) {
                 // INSERT
+                requireNotReplaced(phase.getSeason(), a.teamId());
                 var team = teamRepository.findById(a.teamId())
                         .orElseThrow(() -> new EntityNotFoundException("Team", a.teamId()));
                 var newPt = new PhaseTeam(phase, team);
@@ -483,6 +515,16 @@ public class SeasonPhaseService {
             }
         }
         log.info("Assigned {} teams to phase {} (existing: {})", includedTeamIds.size(), phaseId, existing.size());
+    }
+
+    private static void requireNotReplaced(Season season, UUID teamId) {
+        season.getSeasonTeams().stream()
+                .filter(st -> st.isReplaced() && st.getTeam().getId().equals(teamId))
+                .findFirst()
+                .ifPresent(st -> {
+                    throw new BusinessRuleException(st.getTeam().getShortName() + " was replaced by "
+                            + st.getActiveSeasonTeam().getTeam().getShortName() + ", which holds its place");
+                });
     }
 
     private void requireMatchesKept(PhaseTeam place, Assignment requested) {

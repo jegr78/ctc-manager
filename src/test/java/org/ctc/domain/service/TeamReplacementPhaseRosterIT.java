@@ -1,8 +1,10 @@
 package org.ctc.domain.service;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
@@ -154,6 +156,64 @@ class TeamReplacementPhaseRosterIT {
 				opponent.getId(), REPLACED_AT))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage(opponent.getShortName() + " was already replaced and cannot become a successor");
+	}
+
+	@Test
+	void givenReplacedTeam_whenGetRoster_thenItIsListedBelowItsSuccessorInTheSameGroup() {
+		// given
+		var groupOne = seasonPhaseService.createGroup(regular.getId(), "Test Group 1", 0);
+		var groupTwo = seasonPhaseService.createGroup(regular.getId(), "Test Group 2", 1);
+		phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), predecessor.getId()).orElseThrow().setGroup(groupOne);
+		phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), opponent.getId()).orElseThrow().setGroup(groupTwo);
+		seasonManagementService.replaceTeam(season.getId(), predecessor.getId(), successor.getId(), REPLACED_AT);
+
+		// when
+		var rows = seasonPhaseService.getRoster(regular.getId(), groupOne.getId());
+		var otherGroup = seasonPhaseService.getRoster(regular.getId(), groupTwo.getId());
+
+		// then
+		assertThat(rows).extracting(row -> row.team().getId())
+				.as("successor first, replaced team below it")
+				.containsExactly(successor.getId(), predecessor.getId());
+		assertThat(rows.getFirst().replacement()).as("the successor is active").isNull();
+		assertThat(rows.getLast().group().getId()).as("group of the replaced team").isEqualTo(groupOne.getId());
+		assertThat(rows.getLast().replacement().getSuccessor().getTeam().getId()).isEqualTo(successor.getId());
+		assertThat(rows.getLast().replacement().getReplacedAt()).isEqualTo(REPLACED_AT);
+		assertThat(otherGroup).extracting(row -> row.team().getId())
+				.as("the other group is unaffected").containsExactly(opponent.getId());
+	}
+
+	@Test
+	void givenReplacedTeamThatStillHoldsAPlace_whenGetRoster_thenItIsListedOnceAsReplaced() {
+		// given
+		seasonManagementService.replaceTeam(season.getId(), predecessor.getId(), successor.getId(), REPLACED_AT);
+		phaseTeamRepository.flush();
+		phaseTeamRepository.saveAndFlush(new PhaseTeam(regular, predecessor));
+
+		// when
+		var rows = seasonPhaseService.getRoster(regular.getId(), null);
+
+		// then
+		assertThat(rows).filteredOn(row -> row.team().getId().equals(predecessor.getId()))
+				.singleElement()
+				.satisfies(row -> assertThat(row.replacement()).as("marked as replaced").isNotNull());
+	}
+
+	@Test
+	void givenReplacedTeam_whenAssignedToThePhaseAgain_thenRejectedWithoutChange() {
+		// given
+		seasonManagementService.replaceTeam(season.getId(), predecessor.getId(), successor.getId(), REPLACED_AT);
+		var assignments = new ArrayList<SeasonPhaseService.Assignment>();
+		assignments.add(new SeasonPhaseService.Assignment(opponent.getId(), true, null));
+		assignments.add(new SeasonPhaseService.Assignment(successor.getId(), true, null));
+		assignments.add(new SeasonPhaseService.Assignment(predecessor.getId(), true, null));
+
+		// when / then
+		assertThatThrownBy(() -> seasonPhaseService.assignTeamsToPhase(regular.getId(), assignments))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessage(predecessor.getShortName() + " was replaced by " + successor.getShortName()
+						+ ", which holds its place");
+		assertThat(phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), predecessor.getId())).isEmpty();
 	}
 
 	private StandingsService.TeamStanding standingOf(UUID teamId) {

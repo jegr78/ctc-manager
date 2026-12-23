@@ -117,6 +117,7 @@
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({seasonId, label: value})
             });
+            if (response.status === 400) throw new Error('Could not create the matchday here. If the season has groups, create it on the Matchdays page.');
             if (!response.ok) throw new Error(response.status === 409 ? 'Matchday already exists' : 'Could not create matchday. Try again.');
             const data = await response.json();
             if (current !== generation) return;

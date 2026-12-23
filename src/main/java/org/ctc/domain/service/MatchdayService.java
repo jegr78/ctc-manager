@@ -15,11 +15,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseLayout;
+import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
@@ -146,7 +151,7 @@ public class MatchdayService {
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public Matchday saveMatchday(String label, int sortIndex, UUID seasonId, UUID matchdayId) {
+    public Matchday saveMatchday(String label, int sortIndex, UUID seasonId, UUID matchdayId, UUID groupId) {
         var season = seasonRepository.findByIdForUpdate(seasonId)
                 .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
 
@@ -162,11 +167,42 @@ public class MatchdayService {
             matchday.setSortIndex(sortIndex);
         } else {
             matchday = new Matchday(seasonPhaseService.findRegularPhase(season.getId()), label, sortIndex);
+            if (groupId == null && !groupsOf(matchday.getPhase()).isEmpty()) {
+                throw new ValidationException("Choose the group this matchday belongs to");
+            }
         }
+        assignGroup(matchday, groupId);
 
         matchdayRepository.save(matchday);
         log.info("Saved matchday: {} (season {})", sanitize(label), seasonId);
         return matchday;
+    }
+
+    /** The groups a matchday can belong to: those of its own phase, or of the regular phase for a new one. */
+    @Transactional(readOnly = true)
+    public List<SeasonPhaseGroup> getSelectableGroups(UUID seasonId, UUID matchdayId) {
+        var phase = matchdayId != null
+                ? matchdayRepository.findById(matchdayId).map(Matchday::getPhase)
+                : seasonPhaseService.findByType(seasonId, PhaseType.REGULAR);
+        return phase.map(this::groupsOf).orElse(List.of());
+    }
+
+    private List<SeasonPhaseGroup> groupsOf(SeasonPhase phase) {
+        return phase.getLayout() == PhaseLayout.GROUPS ? seasonPhaseService.findGroups(phase.getId()) : List.of();
+    }
+
+    private void assignGroup(Matchday matchday, UUID groupId) {
+        var current = matchday.getGroup();
+        if (groupId == null || current != null && current.getId().equals(groupId)) {
+            return;
+        }
+        var group = groupsOf(matchday.getPhase()).stream().filter(candidate -> candidate.getId().equals(groupId))
+                .findFirst().orElseThrow(() -> new ValidationException("The group does not belong to the phase of this matchday"));
+        if (current != null && !matchday.getMatches().isEmpty()) {
+            throw new ValidationException("This matchday has matches in group '" + current.getName()
+                    + "'. Delete them before changing the group");
+        }
+        matchday.setGroup(group);
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
@@ -237,6 +273,10 @@ public class MatchdayService {
         var season = seasonRepository.findByIdForUpdate(seasonId)
                 .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
         var regular = seasonPhaseService.findRegularPhase(season.getId());
+
+        if (!groupsOf(regular).isEmpty()) {
+            throw new ValidationException("This season has groups. Create the matchday on the Matchdays page and choose its group");
+        }
 
         // Scope to the REGULAR phase: a season-wide lookup would (1) let playoff matchdays
         // (sortIndex >= 100) poison the next REGULAR sortIndex and (2) make the duplicate-label
