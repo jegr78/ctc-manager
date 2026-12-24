@@ -70,6 +70,6 @@ public class RaceForm {
 
     /** An empty field means that no pit stop is required. */
     public void setNumberOfRequiredPitStops(Integer stops) {
-        numberOfRequiredPitStops = stops == null ? 0 : stops;
+        numberOfRequiredPitStops = java.util.Objects.requireNonNullElse(stops, 0);
     }
 }
