@@ -70,7 +70,7 @@
 
     <div class="matches">
         <div class="match-row" th:each="m : ${data.matches}">
-            <span class="seed" th:text="${m.homeSeed}"></span>
+            <span class="seed" th:text="${m.homeSeed > 0 ? m.homeSeed : ''}"></span>
             <div class="team-bar home" th:style="'--c: ' + ${m.homePrimaryColor ?: '#5a5a64'} + ';'">
                 <div class="chip"><img th:if="${m.homeLogoBase64 != null}" th:src="${m.homeLogoBase64}" alt=""></div>
                 <div class="team-info home">
@@ -84,7 +84,7 @@
                 </div>
                 <div class="chip"><img th:if="${m.awayLogoBase64 != null}" th:src="${m.awayLogoBase64}" alt=""></div>
             </div>
-            <span class="seed" th:text="${m.awaySeed}"></span>
+            <span class="seed" th:text="${m.awaySeed > 0 ? m.awaySeed : ''}"></span>
         </div>
     </div>
 </body>

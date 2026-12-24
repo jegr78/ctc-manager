@@ -51,7 +51,7 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 
 	/**
 	 * All matches of the matchday with the group at each match, or only those of one group with the group in the label.
-	 * Seeds and records come from the table of the match's group.
+	 * Seeds and records come from the table of the match's group, see {@link #shownStandings}.
 	 */
 	public MatchdayGraphicData prepareBaseContext(Matchday matchday, UUID groupId) {
 		var season = matchday.getSeason();
@@ -65,7 +65,7 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 		matches.stream().map(groups::of).filter(Objects::nonNull).forEach(group -> shownGroups.add(group.getId()));
 		if (matches.stream().anyMatch(match -> groups.of(match) == null)) shownGroups.add(null);
 		for (var shownGroup : shownGroups) {
-			var standings = standingsService.officialStandings(phase.getId(), shownGroup);
+			var standings = shownStandings(matchday, shownGroup);
 			for (int i = 0; i < standings.size(); i++) {
 				var standing = standings.get(i);
 				seedMap.putIfAbsent(standing.getTeam().getId(), i + 1);
@@ -96,6 +96,11 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 		);
 	}
 
+	/** The table a graphic shows: the one with which the matchday started. */
+	protected List<TeamStanding> shownStandings(Matchday matchday, UUID groupId) {
+		return standingsService.standingsBefore(matchday, groupId);
+	}
+
 	private static String groupName(SeasonPhase phase, UUID groupId) {
 		return phase.getGroups().stream().filter(group -> group.getId().equals(groupId)).findFirst()
 				.orElseThrow(() -> new EntityNotFoundException("SeasonPhaseGroup", groupId)).getName();
@@ -108,6 +113,9 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 		var away = match.getAwayTeam();
 		var homeSt = seasonTeamMap.get(home.getId());
 		var awaySt = seasonTeamMap.get(away.getId());
+		var season = match.getMatchday().getSeason();
+		var rankedHome = season.activeTeam(home).getId();
+		var rankedAway = season.activeTeam(away).getId();
 
 		return new MatchGraphicRow(
 				home.getName(), home.getShortName(),
@@ -115,15 +123,15 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 				homeSt != null ? homeSt.getEffectivePrimaryColor() : home.getPrimaryColor(),
 				homeSt != null ? homeSt.getEffectiveSecondaryColor() : home.getSecondaryColor(),
 				homeSt != null ? homeSt.getEffectiveAccentColor() : home.getAccentColor(),
-				seedMap.getOrDefault(home.getId(), 0),
-				formatRecord(standingMap.get(home.getId())),
+				seedMap.getOrDefault(rankedHome, 0),
+				formatRecord(standingMap.get(rankedHome)),
 				away.getName(), away.getShortName(),
 				encodeLogoBase64(away, awaySt),
 				awaySt != null ? awaySt.getEffectivePrimaryColor() : away.getPrimaryColor(),
 				awaySt != null ? awaySt.getEffectiveSecondaryColor() : away.getSecondaryColor(),
 				awaySt != null ? awaySt.getEffectiveAccentColor() : away.getAccentColor(),
-				seedMap.getOrDefault(away.getId(), 0),
-				formatRecord(standingMap.get(away.getId())),
+				seedMap.getOrDefault(rankedAway, 0),
+				formatRecord(standingMap.get(rankedAway)),
 				formatScheduledDateTime(match),
 				match.getOfficialHomeScore(),
 				match.getOfficialAwayScore(),
@@ -142,7 +150,7 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 
 	private String formatRecord(TeamStanding standing) {
 		if (standing == null) {
-			return "0-0-0";
+			return null;
 		}
 		return standing.getWins() + "-" + standing.getLosses() + "-" + standing.getDraws();
 	}

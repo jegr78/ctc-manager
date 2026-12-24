@@ -752,6 +752,24 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenTwoMatchdaysWithOneSortOrder_whenAudited_thenTheSecondIsReported() {
+		// given
+		matchdayRepository.save(new Matchday(regular, "Test_Audit Order A " + id, 7));
+		matchdayRepository.save(new Matchday(regular, "Test_Audit Order B " + id, 7));
+		matchdayRepository.save(new Matchday(regular, "Test_Audit Order C " + id, 8));
+		flushAndClear();
+
+		// when
+		var findings = findings(PHASE_GROUP, "Test_Audit Order");
+
+		// then
+		assertThat(findings).as("one shared sort order").singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
+			assertThat(finding.evidence()).as("evidence").startsWith("The matchday has sort order 7 like 'Test_Audit Order");
+		});
+	}
+
+	@Test
 	void givenSwissRoundWithoutGroup_whenAudited_thenAmbiguous() {
 		// given
 		regular.setLayout(PhaseLayout.GROUPS);

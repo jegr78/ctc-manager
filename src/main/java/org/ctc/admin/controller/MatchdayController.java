@@ -20,6 +20,7 @@ import org.ctc.discord.service.DiscordPostService;
 import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.DuplicateMatchdayException;
+import org.ctc.domain.exception.DuplicateSortOrderException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.service.MatchService;
@@ -179,6 +180,7 @@ public class MatchdayController {
         var form = new MatchdayForm();
         if (seasonId != null) {
             form.setSeasonId(seasonId);
+            form.setSortIndex(matchdayService.nextSortIndex(seasonId));
             model.addAttribute("season", matchdayService.findSeasonById(seasonId));
             model.addAttribute("groups", matchdayService.getSelectableGroups(seasonId, null));
         }
@@ -221,6 +223,9 @@ public class MatchdayController {
             return rejectedForm(form, model);
         } catch (DuplicateMatchdayException rejected) {
             result.rejectValue("label", "matchday.duplicate", rejected.getMessage());
+            return rejectedForm(form, model);
+        } catch (DuplicateSortOrderException rejected) {
+            result.rejectValue("sortIndex", "matchday.sort-order", rejected.getMessage());
             return rejectedForm(form, model);
         }
         String redirectUrl = "/admin/matchdays";

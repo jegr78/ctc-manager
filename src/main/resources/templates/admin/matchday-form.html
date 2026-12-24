@@ -39,7 +39,7 @@
                 <div class="form-group">
                     <label for="sortIndex">Sort order</label>
                     <input type="number" id="sortIndex" th:field="*{sortIndex}" min="0" required aria-describedby="sort-order-hint" th:attr="aria-invalid=${#fields.hasErrors('sortIndex')}">
-                    <p id="sort-order-hint" class="text-dim form-hint--sm">Lower numbers appear first in the matchday list.</p>
+                    <p id="sort-order-hint" class="text-dim form-hint--sm">Lower numbers come first. Graphics count the matchdays with a lower number as already driven.</p>
                     <p class="field-error" th:if="${#fields.hasErrors('sortIndex')}" th:errors="*{sortIndex}"></p>
                 </div>
             </div>

@@ -71,23 +71,23 @@
 
     <div class="matches">
         <div class="match-row" th:each="m : ${data.matches}">
-            <span class="seed" th:text="${m.homeSeed}"></span>
+            <span class="seed" th:text="${m.homeSeed > 0 ? 'P' + m.homeSeed : ''}"></span>
             <div class="team-bar home" th:style="'--c: ' + ${m.homePrimaryColor ?: '#5a5a64'} + ';'">
                 <div class="chip"><img th:if="${m.homeLogoBase64 != null}" th:src="${m.homeLogoBase64}" alt=""></div>
                 <div class="team-info home">
                     <span class="team-name" th:text="${m.homeTeamName}"></span>
-                    <span class="team-record" th:text="${m.homeRecord}"></span>
+                    <span class="team-record" th:if="${m.homeRecord != null}" th:text="${m.homeRecord}"></span>
                 </div>
             </div>
             <span class="vs">VS<small class="group" th:if="${m.groupName != null}" th:text="${m.groupName}"></small></span>
             <div class="team-bar away" th:style="'--c: ' + ${m.awayPrimaryColor ?: '#5a5a64'} + ';'">
                 <div class="team-info away">
                     <span class="team-name" th:text="${m.awayTeamName}"></span>
-                    <span class="team-record" th:text="${m.awayRecord}"></span>
+                    <span class="team-record" th:if="${m.awayRecord != null}" th:text="${m.awayRecord}"></span>
                 </div>
                 <div class="chip"><img th:if="${m.awayLogoBase64 != null}" th:src="${m.awayLogoBase64}" alt=""></div>
             </div>
-            <span class="seed" th:text="${m.awaySeed}"></span>
+            <span class="seed" th:text="${m.awaySeed > 0 ? 'P' + m.awaySeed : ''}"></span>
         </div>
     </div>
 </body>
