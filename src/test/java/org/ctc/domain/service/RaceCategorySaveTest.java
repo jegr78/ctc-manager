@@ -29,6 +29,7 @@ class RaceCategorySaveTest {
     @Mock TeamRepository teamRepository;
     @Mock CarRepository carRepository;
     @Mock TrackRepository trackRepository;
+    @Mock MatchGroupService matchGroups;
     @InjectMocks RaceService service;
     Season season;
     Matchday matchday;

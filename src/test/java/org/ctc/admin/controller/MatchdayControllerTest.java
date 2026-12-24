@@ -337,7 +337,7 @@ class MatchdayControllerTest {
         // given
         var season = testHelper.createSeason("MD OvEx Season");
         var matchday = testHelper.createMatchdayInRegularPhase(season, "OvEx MD", 1);
-        when(overviewGraphicService.generateOverview(any())).thenThrow(new RuntimeException("Playwright failure"));
+        when(overviewGraphicService.generateOverview(any(), any())).thenThrow(new RuntimeException("Playwright failure"));
 
         // when
         mockMvc.perform(post("/admin/matchdays/" + matchday.getId() + "/download-overview"))
