@@ -163,12 +163,9 @@ public class StandingsService {
 		// Build succession map from the phase's season
 		Map<UUID, UUID> successionMap = phase.getSeason().buildSuccessionMap();
 
-		// If groupId given, filter matches to only those belonging to that group
+		var groups = groupsOf(phase);
 		List<Match> filteredMatches = groupId != null
-				? matches.stream()
-					.filter(m -> m.getMatchday().getGroup() != null
-							&& m.getMatchday().getGroup().getId().equals(groupId))
-					.toList()
+				? matches.stream().filter(match -> groups.contains(match, groupId)).toList()
 				: matches;
 
 		for (Match match : filteredMatches) {
@@ -343,7 +340,7 @@ public class StandingsService {
 	}
 
 	/**
-	 * Buchholz from the phase's own races, limited to the group's matchdays when a group is given,
+	 * Buchholz from the phase's own races, limited to the group's matches when a group is given,
 	 * so another phase or group never changes the totals. Byes and playoff races have no opponent.
 	 */
 	private Map<UUID, Integer> calculateBuchholzScoresForPhase(SeasonPhase phase, UUID groupId) {
@@ -360,9 +357,11 @@ public class StandingsService {
 				.collect(Collectors.toMap(s -> s.getTeam().getId(), TeamStanding::getPoints));
 
 		List<Race> races = raceRepository.findByMatchdayPhaseIdAndPlayoffMatchupIsNull(phase.getId());
+		var groups = groupsOf(phase);
 		Map<UUID, Set<UUID>> opponents = new HashMap<>();
 		for (Race race : races) {
-			if (race.isBye() || race.getHomeTeam() == null || race.getAwayTeam() == null || !inGroup(race, groupId)) {
+			if (race.isBye() || race.getHomeTeam() == null || race.getAwayTeam() == null
+					|| groupId != null && !groups.contains(race, groupId)) {
 				continue;
 			}
 			UUID home = successionMap.getOrDefault(race.getHomeTeam().getId(), race.getHomeTeam().getId());
@@ -383,9 +382,16 @@ public class StandingsService {
 		return buchholz;
 	}
 
-	private static boolean inGroup(Race race, UUID groupId) {
-		var group = race.getMatchday().getGroup();
-		return groupId == null || group != null && group.getId().equals(groupId);
+	public PhaseGroups groupsOf(SeasonPhase phase) {
+		return PhaseGroups.of(phase, phaseTeamRepository.findByPhaseId(phase.getId()));
+	}
+
+	/** The published order in the race's own group, or in the whole phase when it has none. */
+	@Transactional(readOnly = true)
+	public List<TeamStanding> officialStandings(Race race) {
+		var phase = race.getMatchday().getPhase();
+		var group = groupsOf(phase).of(race);
+		return officialStandings(phase.getId(), group != null ? group.getId() : null);
 	}
 
 	private void processMatch(Match match, Map<UUID, TeamStanding> standingsMap,

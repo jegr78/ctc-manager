@@ -752,9 +752,10 @@ class DataAuditServiceIT {
 	}
 
 	@Test
-	void givenMatchdayWithoutGroupInAGroupPhase_whenAudited_thenAmbiguous() {
+	void givenSwissRoundWithoutGroup_whenAudited_thenAmbiguous() {
 		// given
 		regular.setLayout(PhaseLayout.GROUPS);
+		regular.setFormat(SeasonFormat.SWISS);
 		seasonPhaseGroupRepository.save(new SeasonPhaseGroup(regular, "Test_Audit Own " + id, 1));
 		matchdayRepository.save(new Matchday(regular, "Test_Audit Ungrouped " + id, 2));
 		flushAndClear();
@@ -765,8 +766,37 @@ class DataAuditServiceIT {
 		// then
 		assertThat(findings).as("matchday without a group").singleElement().satisfies(finding -> {
 			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
-			assertThat(finding.evidence()).as("evidence").contains("has no group, so the group standings skip its matches");
+			assertThat(finding.evidence()).as("evidence").contains("has no group, so the round editor skips it");
 		});
+	}
+
+	@Test
+	void givenMatchdayOfOneGroupAndAMatchAcrossGroups_whenAudited_thenBothAreReported() {
+		// given
+		regular.setLayout(PhaseLayout.GROUPS);
+		var first = seasonPhaseGroupRepository.save(new SeasonPhaseGroup(regular, "Test_Audit One " + id, 1));
+		var second = seasonPhaseGroupRepository.save(new SeasonPhaseGroup(regular, "Test_Audit Two " + id, 2));
+		var homeTeam = testHelper.createTeam("Test Audit Cross Home " + id, "Test_CH_" + id);
+		var awayTeam = testHelper.createTeam("Test Audit Cross Away " + id, "Test_CA_" + id);
+		List.of(homeTeam, awayTeam).forEach(season::addTeam);
+		placeIn(homeTeam, first);
+		placeIn(awayTeam, second);
+		var own = matchdayRepository.save(new Matchday(regular, "Test_Audit Own Day " + id, 2));
+		own.setGroup(first);
+		testHelper.createMatch(matchdayRepository.save(new Matchday(regular, "Test_Audit Cross " + id, 3)), homeTeam, awayTeam);
+		flushAndClear();
+
+		// when / then
+		assertThat(findings(PHASE_GROUP, "Test_Audit Own Day " + id)).as("matchday of one group").singleElement()
+				.satisfies(finding -> assertThat(finding.evidence()).contains("belongs to group 'Test_Audit One " + id + "' only"));
+		assertThat(findings(PHASE_GROUP, "Test_Audit Cross " + id)).as("match across groups").singleElement()
+				.satisfies(finding -> assertThat(finding.evidence()).contains("Test_CH_" + id, "Test_CA_" + id, "play in different groups"));
+	}
+
+	private void placeIn(Team team, SeasonPhaseGroup group) {
+		var place = new PhaseTeam(regular, team);
+		place.setGroup(group);
+		phaseTeamRepository.save(place);
 	}
 
 	@Test

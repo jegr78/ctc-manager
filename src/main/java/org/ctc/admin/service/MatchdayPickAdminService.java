@@ -15,6 +15,7 @@ import org.ctc.domain.model.*;
 import org.ctc.domain.picks.ManagementPickActor;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.*;
+import org.ctc.domain.service.MatchGroupService;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,7 @@ public class MatchdayPickAdminService {
     private final Environment environment;
     private final PickSessionEpoch epoch;
     private final PickPublicationAdminService publication;
+    private final MatchGroupService matchGroups;
 
     @Transactional(readOnly = true)
     public Overview overview(UUID seasonId, UUID matchdayId, PickState state) {
@@ -174,7 +176,7 @@ public class MatchdayPickAdminService {
                 deadlineState = clock.instant().isBefore(cutoff) ? "Before deadline" : "Deadline passed";
             } catch (BusinessRuleException ambiguous) { deadlineState = "Deadline requires management review"; }
         }
-        return new Row(race.getId(), season.getId(), day.getId(), PickTargetService.label(season, race, seasonRaces), season.getDisplayLabel(), day.getLabel(),
+        return new Row(race.getId(), season.getId(), day.getId(), PickTargetService.label(season, race, seasonRaces, matchGroups.groupOf(race)), season.getDisplayLabel(), day.getLabel(),
                 state, pick == null ? 0 : pick.getVersion(), pick == null ? null : pick.getLatestRevisionNumber(),
                 pick == null ? null : pick.getApprovedRevisionNumber(), deadline, deadlineState,
                 day.isPicksOpen(), pick != null && pick.isManualClosed(), identity ? decision.reason() : "Target identity changed; resolve before review",

@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,8 +15,8 @@ public interface SeasonPhaseGroupRepository extends JpaRepository<SeasonPhaseGro
 
     List<SeasonPhaseGroup> findByPhaseIdOrderBySortIndex(UUID phaseId);
 
-    @Query("SELECT DISTINCT g.phase.season.id FROM SeasonPhaseGroup g WHERE g.phase.phaseType = :type AND g.phase.layout = :layout")
-    Set<UUID> findSeasonIdsByPhase(PhaseType type, PhaseLayout layout);
+    @Query("SELECT DISTINCT g.phase.season.id FROM SeasonPhaseGroup g WHERE g.phase.phaseType = :type AND g.phase.layout = :layout AND g.phase.format = :format")
+    Set<UUID> findSeasonIdsByPhase(PhaseType type, PhaseLayout layout, SeasonFormat format);
 
     /**
      * Full-table finder used by {@code BackupExportService}.

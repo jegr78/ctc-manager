@@ -140,7 +140,7 @@ class ScoredRosterChangeIT {
 				List.of(place(home, groups.getLast()), place(away, groups.getFirst()))))
 				.isInstanceOf(BusinessRuleException.class)
 				.hasMessage(home.getShortName() + " has 1 match in group 'Test A', which the standings would lose. "
-						+ "Delete these matches or move them to a matchday of the new group first");
+						+ "Move its opponents too, or delete these matches first");
 		assertThat(phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), home.getId()).orElseThrow().getGroup().getId())
 				.as("group of the scored team").isEqualTo(groups.getFirst().getId());
 	}

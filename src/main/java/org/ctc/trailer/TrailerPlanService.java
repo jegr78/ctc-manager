@@ -99,7 +99,7 @@ public class TrailerPlanService {
                             TieBreakRule.ordered(match.getRaces()))));
                 }
                 title = day.getLabel();
-                seasonLabel = day.getSeason().getName();
+                seasonLabel = day.getSeason().title();
             }
             case TrailerScope.PlayoffRoundScope round -> {
                 var playoffRound = rounds.findById(round.roundId())
@@ -121,12 +121,12 @@ public class TrailerPlanService {
                             TieBreakRule.ordered(matchup.getRaces()))));
                 }
                 title = playoffRound.getLabel();
-                seasonLabel = playoffRound.getPlayoff().getName();
+                seasonLabel = playoffRound.getPlayoff().getSeason().title() + " · " + playoffRound.getPlayoff().getName();
             }
         }
         if (overview != null) {
             title = overview.matchdayLabel();
-            seasonLabel = overview.seasonName();
+            seasonLabel = overview.seasonTitle();
         }
         var scenes = new ArrayList<TrailerRaceScene>();
         Set<UUID> needingCutout = new LinkedHashSet<>();

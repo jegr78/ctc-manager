@@ -59,6 +59,9 @@ class CsvImportServiceTest {
 	@Mock
 	private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
+	@Mock
+	private org.ctc.domain.service.MatchGroupService matchGroups;
+
 	@InjectMocks
 	private CsvImportService csvImportService;
 

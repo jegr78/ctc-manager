@@ -1,6 +1,7 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.repository.SeasonTeamRepository;
@@ -26,7 +27,12 @@ public class MatchdayPairingsGraphicService extends AbstractMatchdayGraphicServi
 	}
 
 	public byte[] generatePairings(Matchday matchday) throws IOException {
-		var data = prepareBaseContext(matchday);
+		return generatePairings(matchday, null);
+	}
+
+	/** Only the matches of the group; null shows all of them. */
+	public byte[] generatePairings(Matchday matchday, UUID groupId) throws IOException {
+		var data = prepareBaseContext(matchday, groupId);
 
 		var ctx = new Context();
 		ctx.setVariable("data", data);
@@ -37,8 +43,13 @@ public class MatchdayPairingsGraphicService extends AbstractMatchdayGraphicServi
 
 	/** The pairings as a 1080×1350 social media portrait. */
 	public byte[] generatePairingsPortrait(Matchday matchday) throws IOException {
+		return generatePairingsPortrait(matchday, null);
+	}
+
+	/** Only the matches of the group; null shows all of them. */
+	public byte[] generatePairingsPortrait(Matchday matchday, UUID groupId) throws IOException {
 		var ctx = new Context();
-		ctx.setVariable("data", prepareBaseContext(matchday));
+		ctx.setVariable("data", prepareBaseContext(matchday, groupId));
 		return renderPortrait(PORTRAIT_TEMPLATE, ctx);
 	}
 

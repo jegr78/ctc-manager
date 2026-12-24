@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import org.ctc.domain.service.PhaseGroups;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.StandingsService;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -30,6 +32,7 @@ class AbstractMatchdayGraphicServiceTest {
 	@BeforeEach
 	void setUp() {
 		standingsService = mock(StandingsService.class);
+		when(standingsService.groupsOf(any())).thenAnswer(call -> PhaseGroups.of(call.getArgument(0), List.of()));
 		seasonTeamRepository = mock(SeasonTeamRepository.class);
 		service = new TestableMatchdayGraphicService(standingsService, seasonTeamRepository, tempDir.toString());
 	}
@@ -363,6 +366,53 @@ class AbstractMatchdayGraphicServiceTest {
 
 		// then
 		verify(standingsService).officialStandings(eq(phaseId), eq(group.getId()));
+	}
+
+	@Test
+	void givenMatchesOfTwoGroups_whenPrepareBaseContext_thenRowsNameTheGroupAndUseItsTable() {
+		// given
+		var season = createSeason();
+		season.setDescription("Season 1 - 2026");
+		var firstHome = createTeam("First Home", "FH", "#fff", "#000", "#f00");
+		var firstAway = createTeam("First Away", "FA", "#fff", "#000", "#f00");
+		var secondHome = createTeam("Second Home", "SH", "#fff", "#000", "#f00");
+		var secondAway = createTeam("Second Away", "SA", "#fff", "#000", "#f00");
+		var matchday = createMatchdayWithMatches(season, secondHome, secondAway);
+		var match = new Match(matchday, firstHome, firstAway);
+		match.setId(UUID.randomUUID());
+		matchday.getMatches().add(match);
+		var phase = matchday.getPhase();
+		var first = new SeasonPhaseGroup(phase, "Group 1", 0);
+		var second = new SeasonPhaseGroup(phase, "Group 2", 1);
+		first.setId(UUID.randomUUID());
+		second.setId(UUID.randomUUID());
+		phase.getGroups().addAll(List.of(first, second));
+		var places = List.of(place(phase, firstHome, first), place(phase, firstAway, first),
+				place(phase, secondHome, second), place(phase, secondAway, second));
+		when(standingsService.groupsOf(phase)).thenReturn(PhaseGroups.of(phase, places));
+		when(standingsService.officialStandings(phase.getId(), first.getId()))
+				.thenReturn(List.of(new TeamStanding(firstHome), new TeamStanding(firstAway)));
+		when(standingsService.officialStandings(phase.getId(), second.getId()))
+				.thenReturn(List.of(new TeamStanding(secondHome), new TeamStanding(secondAway)));
+
+		// when
+		var all = service.prepareBaseContext(matchday);
+		var onlySecond = service.prepareBaseContext(matchday, second.getId());
+
+		// then
+		assertThat(all.seasonTitle()).isEqualTo("Season 1 - 2026");
+		assertThat(all.matches()).as("group and seed at each match")
+				.extracting(row -> row.homeTeamShortName() + " " + row.groupName() + " " + row.homeSeed() + "-" + row.awaySeed())
+				.containsExactly("FH Group 1 1-2", "SH Group 2 1-2");
+		assertThat(onlySecond.matchdayLabel()).isEqualTo("Match Day 3 · Group 2");
+		assertThat(onlySecond.matches()).extracting(row -> row.homeTeamShortName() + " " + row.groupName())
+				.containsExactly("SH null");
+	}
+
+	private static PhaseTeam place(SeasonPhase phase, Team team, SeasonPhaseGroup group) {
+		var place = new PhaseTeam(phase, team);
+		place.setGroup(group);
+		return place;
 	}
 
 	// Concrete subclass for testing the abstract class

@@ -173,7 +173,7 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 
 		Context ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
-		ctx.setVariable("seasonName", season.getName());
+		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
 		ctx.setVariable("raceLabel", pairingLegs(race).size() > 1 ? "Race " + raceIndex : null);
 		ctx.setVariable("homeTeamName", homeTeam.getName());

@@ -97,7 +97,7 @@ public class LobbySettingsGraphicService extends AbstractGraphicService implemen
 		ctx.setVariable("fontBase64", encodeClasspathResource(FONT_CLASSPATH, "font/woff2"));
 		ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
-		ctx.setVariable("seasonName", season.getName() + " · " + season.getYear());
+		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
 		ctx.setVariable("v", v);
 

@@ -96,11 +96,7 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 			homePosition = homeSeed.map(PlayoffSeed::getSeed).orElse(0);
 			awayPosition = awaySeed.map(PlayoffSeed::getSeed).orElse(0);
 		} else {
-			var phase = race.getMatchday().getPhase();
-			var group = race.getMatchday().getGroup();
-			var standings = standingsService.officialStandings(
-					phase.getId(),
-					group != null ? group.getId() : null);
+			var standings = standingsService.officialStandings(race);
 			for (int i = 0; i < standings.size(); i++) {
 				if (standings.get(i).getTeam().getId().equals(homeTeam.getId())) {
 					homePosition = i + 1;
@@ -116,7 +112,7 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
 		String seasonName = race.getPlayoffMatchup() != null
 				? race.getPlayoffMatchup().getRound().getPlayoff().getName()
-				: season.getName();
+				: season.title();
 		ctx.setVariable("seasonName", seasonName);
 		ctx.setVariable("homeCardBase64", homeCardBase64);
 		ctx.setVariable("awayCardBase64", awayCardBase64);

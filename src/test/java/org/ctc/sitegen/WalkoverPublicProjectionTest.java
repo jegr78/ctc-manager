@@ -87,7 +87,8 @@ class WalkoverPublicProjectionTest {
         when(races.findByMatchdayId(day.getId())).thenReturn(List.of(walkover, second));
         when(scoring.calculateRaceTotals(walkover, home.getId())).thenReturn(RacePenaltyTotals.calculate(81, 0, 0, 0));
         when(scoring.calculateRaceTotals(second, home.getId())).thenReturn(RacePenaltyTotals.calculate(81, 0, 0, 0));
-        var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, phases, mock(SeasonPhaseGroupRepository.class), disclosure, scoring);
+        var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, phases, mock(SeasonPhaseGroupRepository.class), disclosure, scoring,
+                org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
         generator.generateDetails(context(), new SiteGeneratorService.GenerationResult());
         var rendered = ArgumentCaptor.forClass(Context.class);
         verify(writer).write(eq("site/matchday"), rendered.capture(), any(), eq(out), anyString(), anyString());
@@ -109,7 +110,8 @@ class WalkoverPublicProjectionTest {
 
         // when
         new MatchdaysPageGenerator(writer, slugger, days, races, lineups, phases, mock(SeasonPhaseGroupRepository.class), disclosure,
-                mock(ScoringService.class)).generateDetails(context(), new SiteGeneratorService.GenerationResult());
+                mock(ScoringService.class),
+                org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class)).generateDetails(context(), new SiteGeneratorService.GenerationResult());
 
         // then
         var rendered = ArgumentCaptor.forClass(Context.class);
@@ -124,7 +126,8 @@ class WalkoverPublicProjectionTest {
         when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(day));
         when(races.findByMatchdayId(day.getId())).thenReturn(List.of());
         var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, phases,
-                mock(SeasonPhaseGroupRepository.class), disclosure, mock(ScoringService.class));
+                mock(SeasonPhaseGroupRepository.class), disclosure, mock(ScoringService.class),
+                org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
         generator.generateDetails(context(), new SiteGeneratorService.GenerationResult());
         var rendered = ArgumentCaptor.forClass(Context.class);
         verify(writer).write(eq("site/matchday"), rendered.capture(), any(), eq(out), anyString(), anyString());
@@ -143,7 +146,8 @@ class WalkoverPublicProjectionTest {
         when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(day));
         when(races.findByMatchdayId(day.getId())).thenReturn(List.of(walkover));
         when(scoring.calculateRaceTotals(walkover, home.getId())).thenReturn(RacePenaltyTotals.calculate(81,0,0,0));
-        new MatchdaysPageGenerator(writer, slugger, days, races, lineups, phases, mock(SeasonPhaseGroupRepository.class), disclosure, scoring)
+        new MatchdaysPageGenerator(writer, slugger, days, races, lineups, phases, mock(SeasonPhaseGroupRepository.class), disclosure, scoring,
+                org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class))
                 .generateDetails(context(), new SiteGeneratorService.GenerationResult());
         var rendered = ArgumentCaptor.forClass(Context.class);
         verify(writer).write(eq("site/matchday"), rendered.capture(), any(), eq(out), anyString(), anyString());

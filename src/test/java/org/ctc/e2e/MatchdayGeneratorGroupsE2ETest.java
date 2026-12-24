@@ -44,6 +44,9 @@ class MatchdayGeneratorGroupsE2ETest extends PlaywrightConfig {
 	@Autowired private SeasonTeamRepository seasonTeamRepository;
 	@Autowired private PhaseTeamRepository phaseTeamRepository;
 	@Autowired private MatchdayRepository matchdayRepository;
+
+	@Autowired
+	private org.ctc.domain.service.MatchdayService matchdayService;
 	@Autowired private TransactionTemplate txTemplate;
 
 	private Season season;
@@ -161,8 +164,8 @@ class MatchdayGeneratorGroupsE2ETest extends PlaywrightConfig {
 
 		// data assertion — matchdays exist for Group A, none for Group B
 		txTemplate.executeWithoutResult(tx -> {
-			var groupAMatchdays = matchdayRepository.findByGroupId(groupA.getId());
-			var groupBMatchdays = matchdayRepository.findByGroupId(groupB.getId());
+			var groupAMatchdays = matchdayService.findByPhaseIdAndGroupId(groupA.getPhase().getId(), groupA.getId());
+			var groupBMatchdays = matchdayService.findByPhaseIdAndGroupId(groupA.getPhase().getId(), groupB.getId());
 			if (groupAMatchdays.isEmpty()) {
 				throw new AssertionError("Expected matchdays for Group A, got none");
 			}

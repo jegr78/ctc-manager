@@ -19,7 +19,7 @@
                         <option th:each="g : ${generatorGroups}" th:value="${g.id}" th:text="${g.name + ' · ' + g.teamCount + ' teams'}"
                                 th:attr="data-team-count=${g.teamCount},data-optimal-rounds=${g.optimalRounds}"></option>
                     </select>
-                    <p id="group-hint" class="text-dim form-hint--sm">Creates matchdays for this group only. At least two assigned teams are needed.</p>
+                    <p id="group-hint" class="text-dim form-hint--sm">Adds the matches of this group to the matchdays all groups share. At least two assigned teams are needed.</p>
                 </div>
                 <p id="generator-roster" class="text-dim mb-md" th:text="${phase.layout.name() == 'GROUPS' ? 'Team counts for each group are shown in the selection above.' : 'Recommended rounds for a full round-robin: ' + optimalRounds}"></p>
                 <div class="form-row">

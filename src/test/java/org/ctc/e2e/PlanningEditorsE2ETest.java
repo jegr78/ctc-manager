@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.List;
+import org.ctc.domain.model.Matchday;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
@@ -73,15 +75,16 @@ class PlanningEditorsE2ETest extends PlaywrightConfig {
         phases.save(phase);
         var groupA = groups.save(new SeasonPhaseGroup(phase, "Test Group A", 0));
         var groupB = groups.save(new SeasonPhaseGroup(phase, "Test Group B", 1));
+        org.ctc.domain.model.Team scheduled = null;
         for (int index = 0; index < 5; index++) {
             var team = helper.createTeam("Test Generator Team " + suffix + index, "TGE" + suffix + index);
             var entry = new PhaseTeam(phase, team);
             entry.setGroup(index < 2 ? groupA : groupB);
             roster.save(entry);
+            if (index == 2) scheduled = team;
         }
-        var existing = helper.createMatchdayInRegularPhase(season, "Test Existing Group B", 1);
-        existing.setGroup(groupB);
-        matchdays.save(existing);
+        var existing = helper.createMatchdayInRegularPhase(season, "MD 1", 1);
+        helper.createMatch(existing, scheduled, null);
         page.navigate(url("/admin/seasons/" + season.getId() + "/generate"));
         assertThat(page.locator("#generator-roster")).containsText("2 teams");
         assertThat(page.locator("#numberOfRounds")).hasValue("1");
@@ -106,7 +109,7 @@ class PlanningEditorsE2ETest extends PlaywrightConfig {
         page.locator(".entity-editor-actions button").click();
 
         // then
-        assertThat(page.locator(".alert-error")).containsText("already has matchdays");
+        assertThat(page.locator(".alert-error")).containsText("Group already has matches");
         assertThat(page.locator("#numberOfRounds")).hasValue("2");
         assertThat(page.locator("#groupId")).hasValue(groupB.getId().toString());
         assertThat(page.locator("#homeAndAway")).isChecked();
@@ -118,7 +121,7 @@ class PlanningEditorsE2ETest extends PlaywrightConfig {
 
         // then
         assertThat(page).hasURL(url("/admin/seasons/" + season.getId() + "/phases/" + phase.getId()));
-        assertEquals(2, matchdays.findByGroupId(groupA.getId()).size());
-        assertEquals(1, matchdays.findByGroupId(groupB.getId()).size());
+        assertEquals(List.of("MD 1", "MD 2"), matchdays.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
+                .map(Matchday::getLabel).toList(), "group A joins the matchday of group B");
     }
 }

@@ -27,7 +27,7 @@
                     <option value="" th:if="${form.id == null or form.groupId == null}">-- Select group --</option>
                     <option th:each="g : ${groups}" th:value="${g.id}" th:text="${g.name}" th:selected="${g.id == form.groupId}"></option>
                 </select>
-                <p id="group-hint" class="text-dim form-hint--sm">The standings of a group count only its own matchdays.</p>
+                <p id="group-hint" class="text-dim form-hint--sm">Every group of a Swiss phase has its own rounds.</p>
                 <p id="group-error" class="field-error" th:if="${#fields.hasErrors('groupId')}" th:errors="*{groupId}"></p>
             </div>
             <div class="form-row">

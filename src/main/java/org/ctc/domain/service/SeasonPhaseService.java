@@ -1,10 +1,10 @@
 package org.ctc.domain.service;
 
-import static org.ctc.util.LogSanitizer.sanitize;
-
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -13,9 +13,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
+import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import static org.ctc.util.LogSanitizer.sanitize;
 
 /**
  * Central phase resolver and CRUD service for {@link SeasonPhase}, {@link SeasonPhaseGroup},
@@ -126,10 +128,15 @@ public class SeasonPhaseService {
         return seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phaseId);
     }
 
-    /** The seasons whose regular phase has groups, so that each of its matchdays belongs to one of them. */
+    /** Swiss groups advance on their own, so each keeps its rounds; every other matchday holds all groups of its phase. */
+    public boolean keepsMatchdaysPerGroup(SeasonPhase phase) {
+        return phase.getLayout() == PhaseLayout.GROUPS && phase.getFormat() == SeasonFormat.SWISS && !findGroups(phase.getId()).isEmpty();
+    }
+
+    /** The seasons whose regular phase is Swiss and has groups, so that each of its matchdays belongs to one of them. */
     @Transactional(readOnly = true)
     public Set<UUID> findSeasonIdsWithGroups() {
-        return seasonPhaseGroupRepository.findSeasonIdsByPhase(PhaseType.REGULAR, PhaseLayout.GROUPS);
+        return seasonPhaseGroupRepository.findSeasonIdsByPhase(PhaseType.REGULAR, PhaseLayout.GROUPS, SeasonFormat.SWISS);
     }
 
     @Transactional(readOnly = true)
@@ -523,7 +530,7 @@ public class SeasonPhaseService {
 
         var requested = assignments.stream().filter(Assignment::included)
                 .collect(Collectors.toMap(Assignment::teamId, Function.identity(), (first, last) -> last));
-        existing.forEach(place -> requireMatchesKept(place, requested.get(place.getTeam().getId())));
+        existing.forEach(place -> requireMatchesKept(place, requested));
 
         Set<UUID> includedTeamIds = new HashSet<>();
         for (var a : assignments) {
@@ -571,15 +578,15 @@ public class SeasonPhaseService {
                 });
     }
 
-    private void requireMatchesKept(PhaseTeam place, Assignment requested) {
+    private void requireMatchesKept(PhaseTeam place, Map<UUID, Assignment> assignments) {
         var group = place.getGroup();
+        var requested = assignments.get(place.getTeam().getId());
         boolean regrouped = requested != null && group != null && !group.getId().equals(requested.groupId());
         if (requested != null && !regrouped) {
             return;
         }
         var counted = countedMatches(place).stream()
-                .filter(match -> !regrouped || match.getMatchday().getGroup() != null
-                        && match.getMatchday().getGroup().getId().equals(group.getId()))
+                .filter(match -> !regrouped || leavesGroup(match, place, requested.groupId(), assignments))
                 .count();
         if (counted == 0) {
             return;
@@ -587,9 +594,22 @@ public class SeasonPhaseService {
         String matches = place.getTeam().getShortName() + " has " + counted + (counted == 1 ? " match" : " matches");
         throw new BusinessRuleException(regrouped
                 ? matches + " in group '" + group.getName() + "', which the standings would lose. "
-                        + "Delete these matches or move them to a matchday of the new group first"
+                        + "Move its opponents too, or delete these matches first"
                 : matches + " in this phase, which the standings would lose. "
                         + "Replace the team in the season, or delete its matches first");
+    }
+
+    /** True when the new group separates the team from its opponent, or from a matchday that belongs to its old group. */
+    private static boolean leavesGroup(Match match, PhaseTeam place, UUID newGroupId, Map<UUID, Assignment> assignments) {
+        var own = match.getMatchday().getGroup();
+        if (own != null) {
+            return own.getId().equals(place.getGroup().getId());
+        }
+        var season = place.getPhase().getSeason();
+        return Stream.of(match.getHomeTeam(), match.getAwayTeam()).filter(Objects::nonNull)
+                .map(team -> season.activeTeam(team).getId()).filter(id -> !id.equals(place.getTeam().getId()))
+                .map(assignments::get).filter(Objects::nonNull)
+                .anyMatch(opponent -> !Objects.equals(opponent.groupId(), newGroupId));
     }
 
     /** The team's own matches and those of the teams it replaced; a bracket phase has no standings table. */

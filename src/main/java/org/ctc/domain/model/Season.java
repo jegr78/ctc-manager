@@ -110,6 +110,16 @@ public class Season extends BaseEntity {
 		this.number = number;
 	}
 
+	/**
+	 * The name shown to the public: the description when it names the year, such as "Season 1 - 2023", else the
+	 * season name with its year.
+	 */
+	public String title() {
+		var ownYear = String.valueOf(year);
+		if (description != null && description.contains(ownYear)) return description.strip();
+		return name.contains(ownYear) ? name : name + " (" + ownYear + ")";
+	}
+
 	public String getDisplayLabel() {
 		return year + " | #" + number + " | " + name;
 	}

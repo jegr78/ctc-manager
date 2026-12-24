@@ -55,12 +55,19 @@ public class SocialGraphicService {
         }
     }
 
-    public byte[] matchdayPairings(Matchday matchday, SocialFormat format, boolean preview) throws IOException {
+    /** Only the matches of the group when one is given; that graphic is never kept for a broadcast. */
+    public byte[] matchdayPairings(Matchday matchday, UUID groupId, SocialFormat format, boolean preview) throws IOException {
+        if (groupId != null) {
+            return format == SocialFormat.PORTRAIT ? pairings.generatePairingsPortrait(matchday, groupId) : pairings.generatePairings(matchday, groupId);
+        }
         if (format == SocialFormat.PORTRAIT) return pairings.generatePairingsPortrait(matchday);
         return preview ? pairings.generatePairings(matchday) : broadcastGraphics.matchdayPairings(matchday);
     }
 
-    public byte[] matchdayResults(Matchday matchday, SocialFormat format) throws IOException {
+    public byte[] matchdayResults(Matchday matchday, UUID groupId, SocialFormat format) throws IOException {
+        if (groupId != null) {
+            return format == SocialFormat.PORTRAIT ? matchdayResults.generateResultsPortrait(matchday, groupId) : matchdayResults.generateResults(matchday, groupId);
+        }
         return format == SocialFormat.PORTRAIT ? matchdayResults.generateResultsPortrait(matchday) : matchdayResults.generateResults(matchday);
     }
 

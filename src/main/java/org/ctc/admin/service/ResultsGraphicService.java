@@ -94,7 +94,7 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 
 		String seasonName = race.getPlayoffMatchup() != null
 				? race.getPlayoffMatchup().getRound().getPlayoff().getName()
-				: season.getName();
+				: season.title();
 
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));

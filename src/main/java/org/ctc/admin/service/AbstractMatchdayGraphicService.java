@@ -1,20 +1,23 @@
 package org.ctc.admin.service;
 
-import java.time.Instant;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.LinkedHashSet;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.admin.dto.MatchdayGraphicData;
 import org.ctc.admin.dto.MatchdayGraphicData.MatchGraphicRow;
+import org.ctc.admin.dto.MatchdayGraphicData;
+import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
+import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.repository.SeasonTeamRepository;
-import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StandingsService.TeamStanding;
+import org.ctc.domain.service.StandingsService;
 import org.springframework.core.io.ClassPathResource;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -43,19 +46,30 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 	protected abstract String getDefaultTemplatePath();
 
 	public MatchdayGraphicData prepareBaseContext(Matchday matchday) {
+		return prepareBaseContext(matchday, null);
+	}
+
+	/**
+	 * All matches of the matchday with the group at each match, or only those of one group with the group in the label.
+	 * Seeds and records come from the table of the match's group.
+	 */
+	public MatchdayGraphicData prepareBaseContext(Matchday matchday, UUID groupId) {
 		var season = matchday.getSeason();
 		var phase = matchday.getPhase();
-		var group = matchday.getGroup();
-		var standings = standingsService.officialStandings(
-				phase.getId(),
-				group != null ? group.getId() : null);
-
+		var groups = standingsService.groupsOf(phase);
+		var matches = matchday.getMatches().stream().filter(Match::hasTwoTeams)
+				.filter(match -> groupId == null || groups.contains(match, groupId)).toList();
 		Map<UUID, Integer> seedMap = new HashMap<>();
 		Map<UUID, TeamStanding> standingMap = new HashMap<>();
-		for (int i = 0; i < standings.size(); i++) {
-			var standing = standings.get(i);
-			seedMap.put(standing.getTeam().getId(), i + 1);
-			standingMap.put(standing.getTeam().getId(), standing);
+		var shownGroups = new LinkedHashSet<UUID>();
+		matches.forEach(match -> shownGroups.add(groups.of(match) == null ? null : groups.of(match).getId()));
+		for (var shownGroup : shownGroups) {
+			var standings = standingsService.officialStandings(phase.getId(), shownGroup);
+			for (int i = 0; i < standings.size(); i++) {
+				var standing = standings.get(i);
+				seedMap.putIfAbsent(standing.getTeam().getId(), i + 1);
+				standingMap.putIfAbsent(standing.getTeam().getId(), standing);
+			}
 		}
 
 		Map<UUID, SeasonTeam> seasonTeamMap = new HashMap<>();
@@ -63,27 +77,32 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 			seasonTeamMap.put(st.getTeam().getId(), st);
 		}
 
-		var rows = matchday.getMatches().stream()
-				.filter(Match::hasTwoTeams)
-				.sorted(Comparator.comparing(
-						this::getEarliestDateTime,
-						Comparator.nullsLast(Comparator.naturalOrder())))
-				.map(m -> buildMatchRow(m, seedMap, standingMap, seasonTeamMap))
+		var rows = matches.stream()
+				.sorted(Comparator.comparing(this::getEarliestDateTime, Comparator.nullsLast(Comparator.<Instant>naturalOrder()))
+						.thenComparing(match -> groups.of(match) == null ? Integer.MAX_VALUE : groups.of(match).getSortIndex()))
+				.map(m -> buildMatchRow(m, seedMap, standingMap, seasonTeamMap,
+						groupId == null && groups.of(m) != null ? groups.of(m).getName() : null))
 				.toList();
 
 		return new MatchdayGraphicData(
-				matchday.getLabel(),
+				groupId == null ? matchday.getLabel() : matchday.getLabel() + " · " + groupName(phase, groupId),
 				season.getName(),
 				String.valueOf(season.getYear()),
 				encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"),
 				encodeClasspathResource(FONT_CLASSPATH, "font/woff2"),
-				rows
+				rows,
+				season.title()
 		);
+	}
+
+	private static String groupName(SeasonPhase phase, UUID groupId) {
+		return phase.getGroups().stream().filter(group -> group.getId().equals(groupId)).findFirst()
+				.orElseThrow(() -> new EntityNotFoundException("SeasonPhaseGroup", groupId)).getName();
 	}
 
 	private MatchGraphicRow buildMatchRow(Match match, Map<UUID, Integer> seedMap,
 	                                      Map<UUID, TeamStanding> standingMap,
-	                                      Map<UUID, SeasonTeam> seasonTeamMap) {
+	                                      Map<UUID, SeasonTeam> seasonTeamMap, String groupName) {
 		var home = match.getHomeTeam();
 		var away = match.getAwayTeam();
 		var homeSt = seasonTeamMap.get(home.getId());
@@ -107,7 +126,8 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 				formatScheduledDateTime(match),
 				match.getOfficialHomeScore(),
 				match.getOfficialAwayScore(),
-				match.getId()
+				match.getId(),
+				groupName
 		);
 	}
 

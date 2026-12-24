@@ -70,7 +70,7 @@ class MatchControllerDetailViewModelTest {
 				discordGlobalConfigService,
 				mock(ApplicationEventPublisher.class),
 				Clock.systemUTC(), mock(org.ctc.domain.repository.SeasonRepository.class),
-				mock(org.ctc.domain.repository.RaceLineupRepository.class), mock(jakarta.persistence.EntityManager.class));
+				mock(org.ctc.domain.repository.RaceLineupRepository.class), mock(org.ctc.domain.service.MatchGroupService.class), mock(jakarta.persistence.EntityManager.class));
 
 		UUID matchId = UUID.randomUUID();
 		Match match = new Match();
@@ -146,7 +146,7 @@ class MatchControllerDetailViewModelTest {
 				discordGlobalConfigService,
 				mock(ApplicationEventPublisher.class),
 				Clock.systemUTC(), mock(org.ctc.domain.repository.SeasonRepository.class),
-				mock(org.ctc.domain.repository.RaceLineupRepository.class), mock(jakarta.persistence.EntityManager.class));
+				mock(org.ctc.domain.repository.RaceLineupRepository.class), mock(org.ctc.domain.service.MatchGroupService.class), mock(jakarta.persistence.EntityManager.class));
 
 		UUID matchId = UUID.randomUUID();
 		Match match = new Match();

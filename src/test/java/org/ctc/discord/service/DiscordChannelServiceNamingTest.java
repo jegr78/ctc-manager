@@ -28,7 +28,7 @@ class DiscordChannelServiceNamingTest {
 			PhaseType phaseType, String expectedAbbrev, int sortIndex, String expected) {
 		Match match = buildMatch(phaseType, null, sortIndex, "alf", "bra");
 
-		String name = DiscordChannelService.channelName(match);
+		String name = DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup());
 
 		assertThat(name).isEqualTo(expected);
 		assertThat(name).contains("-" + expectedAbbrev + "-");
@@ -50,7 +50,7 @@ class DiscordChannelServiceNamingTest {
 			String groupName, String expectedSlug) {
 		Match match = buildMatch(PhaseType.REGULAR, groupName, 2, "alf", "bra");
 
-		String name = DiscordChannelService.channelName(match);
+		String name = DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup());
 
 		assertThat(name).isEqualTo("md3-rs-" + expectedSlug + "-alf-vs-bra");
 	}
@@ -59,7 +59,7 @@ class DiscordChannelServiceNamingTest {
 	void givenMatchWithGroupNameThatSlugifiesToEmpty_whenChannelName_thenGroupTokenOmitted() {
 		Match match = buildMatch(PhaseType.REGULAR, "!!!", 0, "alf", "bra");
 
-		String name = DiscordChannelService.channelName(match);
+		String name = DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup());
 
 		assertThat(name).isEqualTo("md1-rs-alf-vs-bra");
 	}
@@ -68,7 +68,7 @@ class DiscordChannelServiceNamingTest {
 	void givenMixedCaseTeamShortNames_whenChannelName_thenLowercased() {
 		Match match = buildMatch(PhaseType.REGULAR, null, 0, "ALF", "Bra");
 
-		String name = DiscordChannelService.channelName(match);
+		String name = DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup());
 
 		assertThat(name).isEqualTo("md1-rs-alf-vs-bra");
 	}
@@ -78,7 +78,7 @@ class DiscordChannelServiceNamingTest {
 		String hugeGroupName = "a".repeat(95);
 		Match match = buildMatch(PhaseType.REGULAR, hugeGroupName, 0, "ho", "aw");
 
-		assertThatThrownBy(() -> DiscordChannelService.channelName(match))
+		assertThatThrownBy(() -> DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup()))
 				.isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("exceeds 100 characters")
 				.hasMessageContaining("111");
@@ -89,7 +89,7 @@ class DiscordChannelServiceNamingTest {
 		String group = "a".repeat(84);
 		Match match = buildMatch(PhaseType.REGULAR, group, 0, "ho", "aw");
 
-		String name = DiscordChannelService.channelName(match);
+		String name = DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup());
 
 		assertThat(name).hasSize(100);
 		assertThat(name).endsWith("ho-vs-aw");
@@ -101,7 +101,7 @@ class DiscordChannelServiceNamingTest {
 		match.setHomeTeam(team("alf"));
 		match.setAwayTeam(team("bra"));
 
-		assertThatThrownBy(() -> DiscordChannelService.channelName(match))
+		assertThatThrownBy(() -> DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup()))
 				.isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("matchday with phase");
 	}
@@ -110,7 +110,7 @@ class DiscordChannelServiceNamingTest {
 	void givenPlayoffPhaseWithGroup_whenChannelName_thenPhaseThenGroupOrder() {
 		Match match = buildMatch(PhaseType.PLAYOFF, "Winners Bracket", 0, "alf", "bra");
 
-		String name = DiscordChannelService.channelName(match);
+		String name = DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup());
 
 		assertThat(name).isEqualTo("md1-po-winners-bracket-alf-vs-bra");
 	}
@@ -119,7 +119,7 @@ class DiscordChannelServiceNamingTest {
 	void givenPlacementPhaseWithGroup_whenChannelName_thenPhaseThenGroupOrder() {
 		Match match = buildMatch(PhaseType.PLACEMENT, "Bronze", 0, "alf", "bra");
 
-		String name = DiscordChannelService.channelName(match);
+		String name = DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup());
 
 		assertThat(name).isEqualTo("md1-pm-bronze-alf-vs-bra");
 	}
@@ -128,7 +128,7 @@ class DiscordChannelServiceNamingTest {
 	void givenTurkishCapitalIInShortName_whenChannelName_thenLocaleRootLowercasesPredictably() {
 		Match match = buildMatch(PhaseType.REGULAR, null, 0, "İST", "bra");
 
-		String name = DiscordChannelService.channelName(match);
+		String name = DiscordChannelService.channelName(match, match.getMatchday() == null ? null : match.getMatchday().getGroup());
 
 		// Under Locale.ROOT, "İ".toLowerCase() expands to "i" + U+0307 (combining dot above).
 		// Under Locale.TURKISH the result would collapse to plain "i" — verify ROOT semantics hold.

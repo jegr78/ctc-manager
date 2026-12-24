@@ -40,7 +40,8 @@ class DiscordChannelServiceLockTest {
 			configs, mock(DiscordBotIdentityCache.class),
 			mock(MatchRepository.class), mock(ApplicationEventPublisher.class), entityManager, seasons,
             mock(org.ctc.domain.service.IncidentLifecycleGuard.class),
-            mock(org.ctc.domain.repository.TeamPickChannelBindingRepository.class), java.time.Clock.fixed(java.time.Instant.parse("2026-07-01T18:00:00Z"), java.time.ZoneOffset.UTC));
+            mock(org.ctc.domain.repository.TeamPickChannelBindingRepository.class), java.time.Clock.fixed(java.time.Instant.parse("2026-07-01T18:00:00Z"), java.time.ZoneOffset.UTC),
+            org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
 	private final Match match = new Match();
 
 	@BeforeEach

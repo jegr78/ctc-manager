@@ -16,7 +16,7 @@ The active season is unique. Deactivate the current season before activating ano
 
 ## Features
 
-- **Seasons & Matchdays** — League and Swiss-system formats with configurable rounds. A matchday created by hand in a season with groups names its group, because the group standings count only their own matchdays. The phase roster keeps showing a replaced team below its successor
+- **Seasons & Matchdays** — League and Swiss-system formats with configurable rounds. All groups of a phase share their matchdays; the group of a match comes from its teams, a match needs two teams of one group, and a match can move to another matchday with its results. Matchday graphics show the group at each match and are also available per group. The phase roster keeps showing a replaced team below its successor
 - **Teams & Sub-Teams** — Parent/child team hierarchy with sub-team lineups per matchday. A lineup names only the teams of its race; a driver of a sister team or of the parent team races for one of them
 - **Drivers** — PSN ID tracking, season-team assignments, fuzzy name matching. The driver list shows teams and alternative PSN IDs and filters by team; "Find duplicates" lists profiles with similar names and leads to the merge preview. The race lineup offers a driver's alternative PSN IDs, so a past match can show the ID he used then
 - **Team penalty points** — Record both complete penalty totals per race leg, offset their difference and floor official team scores at zero. Immutable corrections retain reasons and managers internally; driver points stay unchanged. See [Team penalty points](../../wiki/Team-Penalty-Points).

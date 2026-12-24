@@ -1,7 +1,5 @@
 package org.ctc.domain.service;
 
-import static org.springframework.util.StringUtils.hasText;
-
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Clock;
@@ -29,11 +27,13 @@ import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
-import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.RacePenaltyRevision;
+import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.MatchRepository;
@@ -46,6 +46,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import static org.springframework.util.StringUtils.hasText;
 
 @Slf4j
 @Service
@@ -71,6 +72,7 @@ public class MatchService {
 	private final Clock clock;
 	private final SeasonRepository seasonRepository;
 	private final RaceLineupRepository raceLineupRepository;
+	private final MatchGroupService matchGroups;
     private final EntityManager entityManager;
 
 	public Match getMatch(UUID matchId) {
@@ -234,6 +236,79 @@ public class MatchService {
 		log.info("Cleared the score of match {}", matchId);
 	}
 
+	/** The other matchdays of the match's phase; none for a playoff leg or a Swiss round, whose workspace owns the pairings. */
+	@Transactional(readOnly = true)
+	public List<Matchday> moveTargets(Match match) {
+		var phase = match.getMatchday().getPhase();
+		if (phase.isBracket() || phase.getFormat() == SeasonFormat.SWISS) {
+			return List.of();
+		}
+		return matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
+				.filter(matchday -> !matchday.getId().equals(match.getMatchday().getId())).toList();
+	}
+
+	/** Moves the match with its legs, lineups and results to another matchday of its phase. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public Match moveToMatchday(UUID matchId, UUID matchdayId) {
+		scoreLocks.lockMatch(matchId);
+		var match = findById(matchId);
+		var target = moveTargets(match).stream().filter(matchday -> matchday.getId().equals(matchdayId)).findFirst()
+				.orElseThrow(() -> new BusinessRuleException("Choose another matchday of the same phase"));
+		var home = match.getHomeTeam();
+		var away = match.getAwayTeam();
+		var rejection = matchGroups.rejection(target, home, away);
+		if (rejection == null && holdsPairing(match, target)) {
+			rejection = target.getLabel() + " already has this match";
+		}
+		var legs = raceRepository.findByMatchId(matchId);
+		for (var leg : legs) {
+			if (rejection == null && leg.getPlayoffMatchup() != null) rejection = "The legs of a playoff matchup keep their matchday";
+			if (rejection == null) rejection = pickGuard.identityRejection(leg, matchdayId, leg.getHomeTeam(), leg.getAwayTeam());
+			if (rejection == null) rejection = incidentGuard.identityRejection(leg, matchdayId, leg.getHomeTeam(), leg.getAwayTeam());
+			if (rejection == null) rejection = penaltyGuard.identityRejection(leg, matchdayId, leg.getHomeTeam(), leg.getAwayTeam());
+			if (rejection == null) rejection = disqualificationGuard.identityRejection(leg, matchdayId, leg.getHomeTeam(), leg.getAwayTeam());
+		}
+		if (rejection == null && match.getDiscordChannelId() != null) {
+			rejection = "The match has a Discord channel named after its matchday";
+		}
+		if (rejection != null) {
+			throw new BusinessRuleException(rejection);
+		}
+		requireNoLineupOverlap(legs, target);
+		match.setMatchday(target);
+		legs.forEach(leg -> leg.setMatchday(target));
+		matchRepository.save(match);
+		log.info("Moved match {} to matchday {}", matchId, matchdayId);
+		return match;
+	}
+
+	private boolean holdsPairing(Match match, Matchday target) {
+		var home = match.getHomeTeam().getId();
+		if (match.isBye()) {
+			return matchRepository.existsByMatchdayIdAndHomeTeamIdAndByeTrue(target.getId(), home);
+		}
+		if (match.getAwayTeam() == null) {
+			return matchRepository.existsByMatchdayIdAndHomeTeamIdAndAwayTeamIsNullAndByeFalse(target.getId(), home);
+		}
+		var away = match.getAwayTeam().getId();
+		return matchRepository.existsByMatchdayIdAndHomeTeamIdAndAwayTeamId(target.getId(), home, away)
+				|| matchRepository.existsByMatchdayIdAndHomeTeamIdAndAwayTeamId(target.getId(), away, home);
+	}
+
+	/** A driver fields for only one team of an organisation per matchday. */
+	private void requireNoLineupOverlap(List<Race> legs, Matchday target) {
+		var there = raceLineupRepository.findByRaceMatchdayId(target.getId());
+		for (var row : raceLineupRepository.findByRaceIdIn(legs.stream().map(Race::getId).toList())) {
+			there.stream().filter(other -> other.getDriver().getId().equals(row.getDriver().getId())
+							&& !other.getTeam().getId().equals(row.getTeam().getId())
+							&& LineupTargetRules.sameOrganisation(other.getTeam(), row.getTeam()))
+					.findFirst().ifPresent(other -> {
+						throw new BusinessRuleException(row.getDriver().getPsnId() + " already drives for "
+								+ other.getTeam().getShortName() + " on " + target.getLabel());
+					});
+		}
+	}
+
 	private boolean hasResults(Match match) {
 		return raceRepository.findByMatchId(match.getId()).stream().anyMatch(race -> !race.getResults().isEmpty());
 	}
@@ -297,7 +372,7 @@ public class MatchService {
 	public CreateFormData getCreateFormData(UUID matchdayId) {
 		var matchday = matchdayRepository.findById(matchdayId)
 				.orElseThrow(() -> new EntityNotFoundException("Matchday", matchdayId));
-		return new CreateFormData(matchday, matchday.getSeason().getTeams());
+		return new CreateFormData(matchday, matchGroups.teamChoices(matchday));
 	}
 
 	/**
@@ -333,6 +408,11 @@ public class MatchService {
 				throw new IllegalStateException(
 						"Match already exists: " + awayTeam.getShortName() + " vs " + homeTeam.getShortName());
 			}
+		}
+
+		var rejection = matchGroups.rejection(matchday, homeTeam, awayTeam);
+		if (rejection != null) {
+			throw new IllegalStateException(rejection);
 		}
 
 		var match = createMatchWithLegs(matchday, homeTeam, awayTeam, bye);
@@ -449,9 +529,9 @@ public class MatchService {
 	}
 
 	/**
-	 * Returns the matchday and its season's teams for the match creation form.
+	 * The matchday and the teams that may play on it.
 	 */
-	public record CreateFormData(Matchday matchday, List<Team> teams) {
+	public record CreateFormData(Matchday matchday, List<MatchGroupService.TeamChoice> teams) {
 	}
 
 	public record MatchDetailData(

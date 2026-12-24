@@ -1,16 +1,5 @@
 package org.ctc.discord.service;
 
-import static org.ctc.discord.DiscordPermissions.BOT_ALLOW_MASK;
-import static org.ctc.discord.DiscordPermissions.EVERYONE_DENY_VIEW_MASK;
-import static org.ctc.discord.DiscordPermissions.OVERWRITE_TYPE_MEMBER;
-import static org.ctc.discord.DiscordPermissions.OVERWRITE_TYPE_ROLE;
-import static org.ctc.discord.DiscordPermissions.TEAM_MEMBER_ALLOW_MASK;
-import static org.ctc.discord.DiscordPermissions.TEAM_MEMBER_DENY_MASK;
-import static org.ctc.discord.DiscordPermissions.VIEW_CHANNEL;
-import static org.ctc.discord.DiscordPermissions.USE_APPLICATION_COMMANDS;
-import static org.ctc.util.LogSanitizer.sanitize;
-import static org.springframework.util.StringUtils.hasText;
-
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.LockTimeoutException;
@@ -49,11 +38,22 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.service.MatchGroupService;
 import org.hibernate.exception.LockAcquisitionException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import static org.ctc.discord.DiscordPermissions.BOT_ALLOW_MASK;
+import static org.ctc.discord.DiscordPermissions.EVERYONE_DENY_VIEW_MASK;
+import static org.ctc.discord.DiscordPermissions.OVERWRITE_TYPE_MEMBER;
+import static org.ctc.discord.DiscordPermissions.OVERWRITE_TYPE_ROLE;
+import static org.ctc.discord.DiscordPermissions.TEAM_MEMBER_ALLOW_MASK;
+import static org.ctc.discord.DiscordPermissions.TEAM_MEMBER_DENY_MASK;
+import static org.ctc.discord.DiscordPermissions.USE_APPLICATION_COMMANDS;
+import static org.ctc.discord.DiscordPermissions.VIEW_CHANNEL;
+import static org.ctc.util.LogSanitizer.sanitize;
+import static org.springframework.util.StringUtils.hasText;
 
 @Slf4j
 @Service
@@ -78,6 +78,7 @@ public class DiscordChannelService {
     private final org.ctc.domain.service.IncidentLifecycleGuard incidents;
     private final org.ctc.domain.repository.TeamPickChannelBindingRepository bindings;
     private final java.time.Clock clock;
+    private final MatchGroupService matchGroups;
 
 	/**
 	 * Creates the match's Discord channel and webhook. The match row stays locked until the
@@ -98,7 +99,7 @@ public class DiscordChannelService {
 		String homeRoleId = match.getHomeTeam().getEffectiveDiscordRoleId();
 		String awayRoleId = match.getAwayTeam().getEffectiveDiscordRoleId();
 		String guildId = cfg.getGuildId();
-		String name = channelName(match);
+		String name = channelName(match, matchGroups.groupOf(match));
 		String botUserId = botIdentityCache.getBotUserId();
 
 		Set<String> teamRoleIds = new LinkedHashSet<>();
@@ -265,7 +266,7 @@ public class DiscordChannelService {
 		}
 	}
 
-	static String channelName(Match match) {
+	static String channelName(Match match, SeasonPhaseGroup group) {
 		Matchday matchday = match.getMatchday();
 		if (matchday == null || matchday.getPhase() == null
 				|| match.getHomeTeam() == null || match.getAwayTeam() == null) {
@@ -274,7 +275,6 @@ public class DiscordChannelService {
 		}
 		int matchdayNumber = matchday.getSortIndex() + 1;
 		String phaseAbbrev = phaseAbbrev(matchday.getPhase().getPhaseType());
-		SeasonPhaseGroup group = matchday.getGroup();
 		String groupToken = "";
 		if (group != null) {
 			String slug = groupSlug(group);

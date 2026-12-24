@@ -1,0 +1,102 @@
+package db.migration;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.flywaydb.core.api.migration.BaseJavaMigration;
+import org.flywaydb.core.api.migration.Context;
+
+/**
+ * Merges the matchdays that the groups of a phase kept under one label. A matchday with picks, posts or
+ * recorded history keeps its identity, and Swiss phases keep one matchday per group.
+ */
+public class V60__OneMatchdayPerPhase extends BaseJavaMigration {
+
+    private static final List<String> HISTORY = List.of(
+            "SELECT matchday_id FROM discord_post WHERE matchday_id IS NOT NULL",
+            "SELECT matchday_id FROM race_penalty_revisions",
+            "SELECT matchday_id FROM race_disqualification_revisions",
+            "SELECT original_matchday_id FROM matchday_picks",
+            "SELECT original_matchday_id FROM incident_reports",
+            "SELECT id FROM matchdays WHERE picks_open = TRUE "
+                    + "OR pick_deadline IS NOT NULL OR scheduled_weekend IS NOT NULL");
+
+    @Override
+    public void migrate(Context context) throws Exception {
+        merge(context.getConnection());
+    }
+
+    /** Also runs after a backup import, because an older archive brings the matchdays per group back. */
+    public static void merge(Connection connection) throws SQLException {
+        var bound = new HashSet<String>();
+        for (var select : HISTORY) bound.addAll(ids(connection, select));
+        for (var sameLabel : matchdaysByLabel(connection).values()) {
+            var target = sameLabel.stream().filter(bound::contains).findFirst().orElse(sameLabel.getFirst());
+            boolean separate = false;
+            for (var matchday : sameLabel) {
+                if (matchday.equals(target)) continue;
+                if (bound.contains(matchday) || sharePairing(connection, target, matchday)) {
+                    separate = true;
+                    continue;
+                }
+                update(connection, "UPDATE matches SET matchday_id = ? WHERE matchday_id = ?", target, matchday);
+                update(connection, "UPDATE races SET matchday_id = ? WHERE matchday_id = ?", target, matchday);
+                update(connection, "DELETE FROM matchdays WHERE id = ?", matchday);
+            }
+            if (!separate) update(connection, "UPDATE matchdays SET group_id = NULL WHERE id = ?", target);
+        }
+    }
+
+    private static Map<String, List<String>> matchdaysByLabel(Connection connection) throws SQLException {
+        var days = new LinkedHashMap<String, List<String>>();
+        try (var select = connection.prepareStatement("""
+                SELECT d.id, d.phase_id, d.label
+                FROM matchdays d
+                JOIN season_phases p ON p.id = d.phase_id
+                WHERE p.layout = 'GROUPS' AND p.format <> 'SWISS'
+                ORDER BY d.phase_id, d.sort_index, d.id""");
+             var rows = select.executeQuery()) {
+            while (rows.next()) {
+                days.computeIfAbsent(rows.getString(2) + ' ' + rows.getString(3).strip().toLowerCase(Locale.ROOT), key -> new ArrayList<>())
+                        .add(rows.getString(1));
+            }
+        }
+        return days;
+    }
+
+    private static boolean sharePairing(Connection connection, String first, String second) throws SQLException {
+        try (var select = connection.prepareStatement("""
+                SELECT COUNT(*) FROM matches a JOIN matches b
+                ON a.home_team_id = b.home_team_id AND (a.away_team_id = b.away_team_id OR a.away_team_id IS NULL AND b.away_team_id IS NULL)
+                OR a.home_team_id = b.away_team_id AND a.away_team_id = b.home_team_id
+                WHERE a.matchday_id = ? AND b.matchday_id = ?""")) {
+            select.setString(1, first);
+            select.setString(2, second);
+            try (var rows = select.executeQuery()) {
+                rows.next();
+                return rows.getInt(1) > 0;
+            }
+        }
+    }
+
+    private static Set<String> ids(Connection connection, String sql) throws SQLException {
+        var ids = new HashSet<String>();
+        try (var select = connection.prepareStatement(sql); var rows = select.executeQuery()) {
+            while (rows.next()) ids.add(rows.getString(1));
+        }
+        return ids;
+    }
+
+    private static void update(Connection connection, String sql, String... values) throws SQLException {
+        try (var update = connection.prepareStatement(sql)) {
+            for (int i = 0; i < values.length; i++) update.setString(i + 1, values[i]);
+            update.executeUpdate();
+        }
+    }
+}

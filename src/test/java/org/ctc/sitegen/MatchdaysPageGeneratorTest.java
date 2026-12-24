@@ -101,7 +101,7 @@ class MatchdaysPageGeneratorTest {
         Document doc = Jsoup.parse(Files.readString(file));
         var tableText = doc.select(".matchday-index").text();
         assertThat(tableText).doesNotContain("2023 Playoffs");
-        assertThat(doc.select(".matchday-index a").size()).isEqualTo(6);
+        assertThat(doc.select(".matchday-index a").size()).as("matchdays both groups share").isEqualTo(3);
     }
 
     @Test
@@ -229,7 +229,7 @@ class MatchdaysPageGeneratorTest {
     void givenGroupAndPlayoffMatchdays_whenGenerateDetails_thenReturnLinksRetainContext() throws IOException {
         Path dir = tempDir.resolve("season/2023-1-season-2023/matchday");
         for (var entry : java.util.Map.of(
-                "group-a-matchday-1.html", "../matchdays-regular-group-group-a.html",
+                "matchday-1.html", "../matchdays-regular.html",
                 "2023-playoffs.html", "../playoff.html").entrySet()) {
             var doc = Jsoup.parse(Files.readString(dir.resolve(entry.getKey())));
             var link = doc.selectFirst(".matchday-back-link");
@@ -359,7 +359,8 @@ class MatchdaysPageGeneratorTest {
         org.mockito.Mockito.when(races.findById(race.getId())).thenReturn(java.util.Optional.of(race));
         var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, null, null,
                 new org.ctc.domain.service.PickDisclosureService(races, publications(races)),
-                org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class));
+                org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
+                org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
         var generation = new org.ctc.sitegen.model.GenerationContext(tempDir, season, "test", "Test display", false,
                 null, new org.ctc.sitegen.model.SiteSlugs(java.util.Map.of(), java.util.Map.of(), List.of()));
         // when
@@ -405,7 +406,8 @@ class MatchdaysPageGeneratorTest {
         org.mockito.Mockito.when(races.findById(race.getId())).thenReturn(java.util.Optional.of(race));
         var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, null, null,
                 new org.ctc.domain.service.PickDisclosureService(races, publications(races)),
-                org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class));
+                org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
+                org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
         var generation = new org.ctc.sitegen.model.GenerationContext(tempDir, season, "test-private", "Test private", false,
                 null, new org.ctc.sitegen.model.SiteSlugs(java.util.Map.of(), java.util.Map.of(), List.of()));
         // when

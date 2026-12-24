@@ -44,6 +44,11 @@ public class BroadcastGraphicService {
         return png;
     }
 
+    /** The schedule of one group; only the whole matchday is kept for a broadcast. */
+    public byte[] matchdaySchedule(Matchday matchday, UUID groupId) throws IOException {
+        return groupId == null ? matchdaySchedule(matchday) : matchdaySchedule.generateSchedule(matchday, groupId);
+    }
+
     public byte[] roundOverview(PlayoffRound round) throws IOException {
         var png = roundOverview.generateOverview(round);
         keep("matchups", () -> store.storeRound(round.getId(), Kind.MATCHUPS, png));

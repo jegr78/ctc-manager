@@ -32,8 +32,8 @@ class LegLabelOrderTest {
         match.getRaces().addAll(legs);
 
         // when / then
-        assertThat(PickTargetService.label(season, early, legs)).as("pick label").endsWith("Leg 1");
-        assertThat(PickTargetService.label(season, late, legs)).as("pick label").endsWith("Leg 2");
+        assertThat(PickTargetService.label(season, early, legs, null)).as("pick label").endsWith("Leg 1");
+        assertThat(PickTargetService.label(season, late, legs, null)).as("pick label").endsWith("Leg 2");
         assertThat(LineupTargetService.label(early, home)).as("lineup label").contains("Leg 1/2");
         assertThat(LineupTargetService.label(late, home)).as("lineup label").contains("Leg 2/2");
     }

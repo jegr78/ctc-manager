@@ -42,6 +42,9 @@ class RaceServiceTest {
     @Mock private RaceCalendarService raceCalendarService;
     @Mock private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private MatchGroupService matchGroups;
+
     @InjectMocks
     private RaceService service;
 

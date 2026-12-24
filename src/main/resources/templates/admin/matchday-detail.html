@@ -12,7 +12,7 @@
         <div>
             <a th:href="@{/admin/matchdays(seasonId=${matchday.season.id})}" class="back-link">&larr; Back to Matchdays</a>
             <h1 th:text="${matchday.label}"></h1>
-            <span class="text-dim" th:text="${matchday.season.displayLabel + ' · ' + matchday.phase.legs + ' Leg(s)'}"></span>
+            <span class="text-dim" th:text="${matchday.season.displayLabel + ' · ' + matchday.phase.title() + ' · ' + matchday.phase.legs + ' Leg(s)'}"></span>
         </div>
         <div class="actions">
             <a th:href="@{/admin/matchdays/{id}/edit(id=${matchday.id})}" class="btn btn-primary">Edit</a>
@@ -97,6 +97,7 @@
                         </div>
                         <div th:if="${match.bye}" class="flex-spacer"></div>
                         <div class="ml-md">
+                            <span th:if="${matchGroups.containsKey(match.id)}" class="badge badge-inactive" data-testid="match-group" th:text="${matchGroups.get(match.id)}"></span>
                             <span th:if="${matchday.phase.legs > 1}" class="badge"
                                   th:classappend="${match.races.size() >= matchday.phase.legs ? 'badge-active' : 'badge-inactive'}"
                                   th:text="${match.races.size() + '/' + matchday.phase.legs + ' Legs'}"></span>
@@ -176,6 +177,25 @@
                 </div>
             </div>
             <p class="text-dim graphics-hint">Graphics are generated on-the-fly and downloaded as PNG (1920&#215;1080).</p>
+            <div th:each="group : ${groups}" class="graphics-actions" data-testid="group-graphics">
+                <strong th:text="${'Only ' + group.name}"></strong>
+                <form th:if="${hasMatches}" th:action="@{/admin/matchdays/{id}/download-pairings(id=${matchday.id})}" method="post" class="form-inline">
+                    <input type="hidden" name="groupId" th:value="${group.id}"><input type="hidden" name="format" value="landscape">
+                    <button type="submit" class="btn btn-secondary btn-sm">&#11015; Pairings</button>
+                </form>
+                <form th:if="${hasMatches}" th:action="@{/admin/matchdays/{id}/download-overview(id=${matchday.id})}" method="post" class="form-inline">
+                    <input type="hidden" name="groupId" th:value="${group.id}">
+                    <button type="submit" class="btn btn-secondary btn-sm">&#11015; Overview</button>
+                </form>
+                <form th:if="${hasSchedule}" th:action="@{/admin/matchdays/{id}/download-schedule(id=${matchday.id})}" method="post" class="form-inline">
+                    <input type="hidden" name="groupId" th:value="${group.id}">
+                    <button type="submit" class="btn btn-secondary btn-sm">&#11015; Schedule</button>
+                </form>
+                <form th:if="${hasResults}" th:action="@{/admin/matchdays/{id}/download-results(id=${matchday.id})}" method="post" class="form-inline">
+                    <input type="hidden" name="groupId" th:value="${group.id}">
+                    <button type="submit" class="btn btn-secondary btn-sm">&#11015; Results</button>
+                </form>
+            </div>
             <th:block th:if="${socialAnnouncement.available}">
                 <div th:replace="~{admin/fragments/social-share :: kit('pairings', 'Pairings', ${socialAnnouncement},
                      @{/admin/matchdays/{id}/social/pairings.png(id=${matchday.id}, format='landscape')},

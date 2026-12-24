@@ -13,13 +13,14 @@
         <div class="table-scroll">
             <table th:if="${!matchdays.isEmpty()}">
                 <thead>
-                    <tr><th>#</th><th>Label</th><th>Season</th><th>Races</th><th>Actions</th></tr>
+                    <tr><th>#</th><th>Label</th><th>Phase</th><th>Season</th><th>Races</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                     <tr th:each="md : ${matchdays}">
                         <td th:text="${md.sortIndex}"></td>
                         <td><a th:href="@{/admin/matchdays/{id}(id=${md.id})}" class="detail-link"><strong th:text="${md.label}"></strong></a>
                             <span th:if="${md.group != null}" class="badge badge-inactive badge--inline" th:text="${md.group.name}"></span></td>
+                        <td th:text="${md.phase.title()}"></td>
                         <td th:text="${md.season.displayLabel}"></td>
                         <td th:text="${md.races.size()}"></td>
                         <td class="actions">

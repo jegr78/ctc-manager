@@ -103,8 +103,37 @@
         status.textContent = 'Availability updated for the home team.';
     }
 
+    const away = editor.querySelector('#awayTeamId');
+    const filterOpponents = window.ctcTeamGroups(home, away);
+    let teamRequest = 0;
+
+    async function loadTeams() {
+        const ticket = ++teamRequest;
+        let teams = [];
+        if (matchday.value) {
+            try {
+                const response = await fetch('/admin/races/team-choices?matchdayId=' + encodeURIComponent(matchday.value));
+                if (!response.ok) throw new Error('Team list failed');
+                teams = await response.json();
+            } catch {
+                if (ticket === teamRequest) status.textContent = 'Could not load the teams of this matchday. Use Refresh choices to try again.';
+                return;
+            }
+        }
+        if (ticket !== teamRequest) return;
+        for (const select of [home, away]) {
+            const chosen = select.value;
+            replaceOptions(select, teams, chosen, '-- Select team --', false);
+            teams.forEach((team, index) => { if (team.groupId) select.options[index + 1].dataset.group = team.groupId; });
+        }
+        filterOpponents();
+    }
+
     home.addEventListener('change', () => refresh('home'));
-    matchday.addEventListener('change', () => refresh('matchday'));
+    matchday.addEventListener('change', async () => {
+        await loadTeams();
+        refresh('matchday');
+    });
     entry.addEventListener('change', () => { syncDefaults(); refresh('entry'); });
     car.addEventListener('change', syncDefaults);
     track.addEventListener('change', syncDefaults);

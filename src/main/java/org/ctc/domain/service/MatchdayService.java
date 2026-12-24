@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.DuplicateMatchdayException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Match;
@@ -52,6 +53,7 @@ public class MatchdayService {
     private final MatchRepository matchRepository;
     private final EntityManager entityManager;
     private final ScoringService scoringService;
+    private final MatchGroupService matchGroups;
 
     public record MatchdayData(UUID id, String label, int sortIndex, String groupName) {}
 
@@ -60,7 +62,8 @@ public class MatchdayService {
     public record MatchdayDetailData(Matchday matchday, Map<String, List<RaceLineup>> lineupsByTeam,
                                       boolean hasMatches, boolean hasSchedule, long scheduleMissingCount,
                                       boolean hasResults, Map<UUID, RaceCarPresentation> carPresentations,
-                                      Map<UUID, List<Race>> legsByMatch) {}
+                                      Map<UUID, List<Race>> legsByMatch, Map<UUID, String> matchGroups,
+                                      List<SeasonPhaseGroup> groups) {}
 
     public List<Season> getAllSeasons() {
         return seasonRepository.findAll();
@@ -110,7 +113,18 @@ public class MatchdayService {
                 .anyMatch(m -> m.getWalkoverTeam() != null || m.getHomeScore() != null && m.getAwayScore() != null);
         return new MatchdayDetailData(matchday, lineupsByTeam, hasMatches, hasSchedule, scheduleMissingCount, hasResults,
                 RaceCarPresentation.forRaces(matchday.getRaces()),
-                matchday.getMatches().stream().collect(Collectors.toMap(Match::getId, match -> TieBreakRule.ordered(match.getRaces()))));
+                matchday.getMatches().stream().collect(Collectors.toMap(Match::getId, match -> TieBreakRule.ordered(match.getRaces()))),
+                matchGroups.matchGroupNames(matchday.getMatches()), shownGroups(matchday));
+    }
+
+    /** The groups with a match on this matchday; a matchday of one group needs no separate graphics. */
+    private List<SeasonPhaseGroup> shownGroups(Matchday matchday) {
+        var phase = matchday.getPhase();
+        if (phase.getLayout() != PhaseLayout.GROUPS) return List.of();
+        var groups = matchGroups.of(phase);
+        var shown = phase.getGroups().stream()
+                .filter(group -> matchday.getMatches().stream().anyMatch(match -> groups.contains(match, group.getId()))).toList();
+        return shown.size() < 2 ? List.of() : shown;
     }
 
     /** The confirmation text per matchday: what a deletion removes and what stays behind outside the database. */
@@ -164,6 +178,7 @@ public class MatchdayService {
             if (!matchday.getSeason().getId().equals(season.getId())) {
                 throw new BusinessRuleException("A matchday cannot move to another season");
             }
+            if (!matchday.getLabel().equalsIgnoreCase(label)) requireNewLabel(matchday.getPhase(), label);
             matchday.setLabel(label);
             matchday.setSortIndex(sortIndex);
         } else {
@@ -171,6 +186,7 @@ public class MatchdayService {
             if (groupId == null && !groupsOf(matchday.getPhase()).isEmpty()) {
                 throw new ValidationException("Choose the group this matchday belongs to");
             }
+            requireNewLabel(matchday.getPhase(), label);
         }
         assignGroup(matchday, groupId);
 
@@ -179,7 +195,16 @@ public class MatchdayService {
         return matchday;
     }
 
-    /** The groups a matchday can belong to: those of its own phase, or of the regular phase for a new one. */
+    /** In a phase with groups one matchday holds the matches of all of them, so a second one of that name is a mistake. */
+    private void requireNewLabel(SeasonPhase phase, String label) {
+        if (phase.getLayout() == PhaseLayout.GROUPS && !seasonPhaseService.keepsMatchdaysPerGroup(phase)
+                && matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
+                .anyMatch(other -> other.getLabel().strip().equalsIgnoreCase(label.strip()))) {
+            throw new DuplicateMatchdayException("'" + label + "' already exists. One matchday holds the matches of all groups of its phase");
+        }
+    }
+
+    /** The groups a matchday must choose from; only the rounds of a Swiss phase with groups belong to one. */
     @Transactional(readOnly = true)
     public List<SeasonPhaseGroup> getSelectableGroups(UUID seasonId, UUID matchdayId) {
         var phase = matchdayId != null
@@ -189,7 +214,7 @@ public class MatchdayService {
     }
 
     private List<SeasonPhaseGroup> groupsOf(SeasonPhase phase) {
-        return phase.getLayout() == PhaseLayout.GROUPS ? seasonPhaseService.findGroups(phase.getId()) : List.of();
+        return seasonPhaseService.keepsMatchdaysPerGroup(phase) ? seasonPhaseService.findGroups(phase.getId()) : List.of();
     }
 
     private void assignGroup(Matchday matchday, UUID groupId) {
@@ -260,12 +285,15 @@ public class MatchdayService {
         return matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId);
     }
 
-    /**
-     * Returns all matchdays of a (phase, group) tuple, ordered by {@code sortIndex} ascending.
-     * For LEAGUE-layout phases pass {@code groupId == null}; Spring Data derives {@code IS NULL}.
-     */
+    /** The matchdays of the phase with a match of the group, and those that belong to it, by {@code sortIndex}. */
     public List<Matchday> findByPhaseIdAndGroupId(UUID phaseId, UUID groupId) {
-        return matchdayRepository.findByPhaseIdAndGroupIdOrderBySortIndexAsc(phaseId, groupId);
+        var matchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId);
+        if (matchdays.isEmpty()) return matchdays;
+        var groups = matchGroups.of(matchdays.getFirst().getPhase());
+        return matchdays.stream()
+                .filter(matchday -> matchday.getGroup() != null && matchday.getGroup().getId().equals(groupId)
+                        || matchday.getMatches().stream().anyMatch(match -> groups.contains(match, groupId)))
+                .toList();
     }
 
     public List<MatchdayData> getMatchdaysBySeason(UUID seasonId) {
@@ -287,7 +315,7 @@ public class MatchdayService {
         var regular = seasonPhaseService.findRegularPhase(season.getId());
 
         if (!groupsOf(regular).isEmpty()) {
-            throw new ValidationException("This season has groups. Create the matchday on the Matchdays page and choose its group");
+            throw new ValidationException("This Swiss season has groups. Create the round on the Matchdays page and choose its group");
         }
 
         // Scope to the REGULAR phase: a season-wide lookup would (1) let playoff matchdays

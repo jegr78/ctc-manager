@@ -33,6 +33,9 @@ class MatchServicePreviewDiffPublishTest {
 	@Mock
 	private ApplicationEventPublisher eventPublisher;
 
+	@Mock
+	private MatchGroupService matchGroups;
+
 	@InjectMocks
 	private MatchService service;
 

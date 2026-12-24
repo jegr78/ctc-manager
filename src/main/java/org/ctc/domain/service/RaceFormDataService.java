@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import java.util.*;
+import java.util.Arrays;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,7 @@ public class RaceFormDataService {
     private final RaceCarSelectionService carSelections;
     private final PickReservationService reservations;
     private final SeasonRepository seasonRepository;
+    private final MatchGroupService matchGroups;
 
     public RaceService.RaceFormData getSubmittedRaceFormData(UUID matchdayId, UUID homeTeamId, UUID raceId,
                                                            UUID entryId, UUID carId, UUID trackId) {
@@ -49,12 +51,12 @@ public class RaceFormDataService {
     }
 
     private RaceService.RaceFormData assemble(RaceService.RaceData data, Season season) {
-        var teams = teamRepository.findAll();
         if (season == null) {
-            return new RaceService.RaceFormData(data, matchdayRepository.findAll(), teams,
+            return new RaceService.RaceFormData(data, matchdayRepository.findAll(), List.of(),
                     List.of(), List.of(), Set.of(), Set.of(), null, null);
         }
-        UUID knownHome = teams.stream().anyMatch(team -> team.getId().equals(data.homeTeamId())) ? data.homeTeamId() : null;
+        var teams = teamChoices(data);
+        UUID knownHome = data.homeTeamId() != null && teamRepository.existsById(data.homeTeamId()) ? data.homeTeamId() : null;
         var available = carSelections.availability(season.getId(), knownHome, data.id());
         boolean category = available.poolMode() == CarPoolMode.CATEGORY_POOL;
         var selected = available.entries().stream().filter(entry -> entry.id().equals(data.carPoolEntryId())).findFirst().orElse(null);
@@ -76,13 +78,29 @@ public class RaceFormDataService {
                 .anyMatch(candidate -> candidate.getId().equals(data.trackId()));
         var unavailableTrack = trackInPool ? null : new TrackChoice(data.trackId(),
                 track == null ? "Unavailable submitted track" : track.getName() + " (not in season pool)");
-        return new RaceService.RaceFormData(data, matchdayRepository.findAll(), teams,
+        return new RaceService.RaceFormData(data, matchdayRepository.findBySeasonIdOrderBySortIndexAsc(season.getId()), teams,
                 category ? List.of() : season.getCars(), season.getTracks(), available.usedCarIds(),
                 getUsedTrackIds(season.getId(), knownHome, data.id()), carInPool ? null : selectedCar,
                 track != null && season.getTracks().stream().noneMatch(t -> t.getId().equals(track.getId())) ? track : null,
                 new RaceService.CarSelectionForm(category, available.poolState() == CarPoolState.FROZEN,
                         available.entries(), memberCars, unavailableEntry, unavailableCar, hint, selected != null && selected.consumed()),
                 unavailableTrack);
+    }
+
+    /** The teams of the matchday's phase, with those the race already names when they have no place there. */
+    private List<MatchGroupService.TeamChoice> teamChoices(RaceService.RaceData data) {
+        var choices = new ArrayList<>(matchGroups.teamChoices(matchdayRepository.findById(data.matchdayId()).orElseThrow()));
+        for (var teamId : Arrays.asList(data.homeTeamId(), data.awayTeamId())) {
+            if (teamId != null && choices.stream().noneMatch(choice -> choice.id().equals(teamId))) {
+                teamRepository.findById(teamId).ifPresent(team -> choices.add(MatchGroupService.TeamChoice.of(team, null)));
+            }
+        }
+        return choices;
+    }
+
+    public List<MatchGroupService.TeamChoice> getTeamChoices(UUID matchdayId) {
+        return matchGroups.teamChoices(matchdayRepository.findById(matchdayId)
+                .orElseThrow(() -> new org.ctc.domain.exception.EntityNotFoundException("Matchday", matchdayId)));
     }
 
     public RaceService.ResultsFormData getResultsFormData(UUID raceId) {

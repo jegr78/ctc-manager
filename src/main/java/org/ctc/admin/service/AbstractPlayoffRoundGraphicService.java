@@ -69,7 +69,8 @@ public abstract class AbstractPlayoffRoundGraphicService extends AbstractGraphic
 				String.valueOf(season.getYear()),
 				encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"),
 				encodeClasspathResource(FONT_CLASSPATH, "font/woff2"),
-				rows
+				rows,
+				season.title() + " · " + playoff.getName()
 		);
 	}
 

@@ -44,6 +44,7 @@ public class RaceService {
     private final RacePenaltyLifecycleGuard penaltyGuard;
     private final RaceDisqualificationLifecycleGuard disqualificationGuard;
     private final RaceTrackSelectionService trackSelections;
+    private final MatchGroupService matchGroups;
 
 	public RaceListData getRaceListData(UUID matchdayId, UUID seasonId) {
 		List<Race> races;
@@ -271,6 +272,10 @@ public class RaceService {
             if (trackId != null && track == null) return new SaveResult(false, "Choose an existing track.", id, matchdayId);
             var rejection = validatePairingChange(race, matchday, homeTeam, awayTeam);
             if (rejection == null) rejection = validateUniquePairing(race, matchday, homeTeam, awayTeam);
+            boolean pairingKept = samePairing && race.getMatchday() != null && race.getMatchday().getId().equals(matchdayId);
+            if (rejection == null && race.getPlayoffMatchup() == null && !pairingKept) {
+                rejection = matchGroups.rejection(matchday, homeTeam, awayTeam);
+            }
             final Race editedRace = race;
             var planned = plannedPairing(race, homeTeam, awayTeam, track);
             if (rejection == null) {
@@ -686,12 +691,12 @@ public class RaceService {
 
     public record ResultStatus(UUID resultId, boolean disqualified, String classificationLabel) {}
 
-	public record RaceFormData(RaceData data, List<Matchday> matchdays, List<Team> teams,
+	public record RaceFormData(RaceData data, List<Matchday> matchdays, List<MatchGroupService.TeamChoice> teams,
 	                           List<Car> seasonCars, List<Track> seasonTracks,
 	                           Set<UUID> usedCarIds, Set<UUID> usedTrackIds,
 	                           Car outOfPoolCar, Track outOfPoolTrack, CarSelectionForm carSelection,
                                RaceFormDataService.TrackChoice unavailableTrack) {
-        public RaceFormData(RaceData data, List<Matchday> matchdays, List<Team> teams, List<Car> seasonCars,
+        public RaceFormData(RaceData data, List<Matchday> matchdays, List<MatchGroupService.TeamChoice> teams, List<Car> seasonCars,
                             List<Track> seasonTracks, Set<UUID> usedCarIds, Set<UUID> usedTrackIds,
                             Car outOfPoolCar, Track outOfPoolTrack) {
             this(data, matchdays, teams, seasonCars, seasonTracks, usedCarIds, usedTrackIds,
