@@ -14,29 +14,28 @@ import org.ctc.admin.dto.MatchdayGraphicData;
 import org.ctc.admin.service.MatchdayOverviewGraphicService;
 import org.ctc.admin.service.PlayoffRoundOverviewGraphicService;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.PickPublicationContent;
 import org.ctc.domain.model.Car;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceSettings;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.Track;
 import org.ctc.domain.model.TrackImageKind;
-import org.ctc.domain.repository.CarRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PlayoffRoundRepository;
-import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.MusicLibraryService;
-import org.ctc.domain.service.PickPublicationService;
 import org.ctc.media.cutout.CutoutModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Builds the scene plan of a trailer from published picks and lists every open precondition. Car and track come from
- * the published content, never from the race's current selection.
+ * Builds the scene plan of a trailer from the stored race setups and lists every open precondition. A setup needs no
+ * publication and no result, because the trailer announces the matches.
  */
 @Service
 @RequiredArgsConstructor
@@ -53,10 +52,7 @@ public class TrailerPlanService {
     private final PlayoffRoundRepository rounds;
     private final MatchdayOverviewGraphicService matchdayOverview;
     private final PlayoffRoundOverviewGraphicService roundOverview;
-    private final PickPublicationService publications;
     private final CatalogImageService gallery;
-    private final TrackRepository tracks;
-    private final CarRepository cars;
     private final MusicLibraryService music;
     private final CutoutModel model;
     private final FileStorageService files;
@@ -140,14 +136,14 @@ public class TrailerPlanService {
             for (int i = 0; i < races.size(); i++) {
                 var race = races.get(i);
                 int leg = i + 1;
-                var released = publications.releasedContent(race);
-                if (released.isEmpty()) {
-                    blockers.add(new TrailerChecklistItem("Setup of " + pairing + " leg " + leg + " is not published",
-                            "/admin/races/" + race.getId()));
+                var missing = missing(race);
+                if (!missing.isEmpty()) {
+                    blockers.add(new TrailerChecklistItem("Setup of " + pairing + " leg " + leg + " is missing: " + String.join(", ", missing),
+                            "/admin/races/" + race.getId() + "/edit"));
                     previous = null;
                     continue;
                 }
-                var content = released.get();
+                var content = PickPublicationContent.from(race);
                 if (previous != null && previous.content().fingerprint().equals(content.fingerprint())) {
                     var legs = new ArrayList<>(previous.legNumbers());
                     legs.add(leg);
@@ -156,20 +152,8 @@ public class TrailerPlanService {
                     previous = merged;
                     continue;
                 }
-                if (content.trackId() == null || content.carId() == null) {
-                    blockers.add(new TrailerChecklistItem("Setup of " + pairing + " leg " + leg + " has no track or car",
-                            "/admin/races/" + race.getId()));
-                    previous = null;
-                    continue;
-                }
-                var track = tracks.findById(content.trackId()).orElse(null);
-                var car = cars.findById(content.carId()).orElse(null);
-                if (track == null || car == null) {
-                    blockers.add(new TrailerChecklistItem("Published track or car of " + pairing + " leg " + leg + " no longer exists",
-                            "/admin/races/" + race.getId()));
-                    previous = null;
-                    continue;
-                }
+                var track = race.getTrack();
+                var car = race.getCar();
                 if (checkedTracks.add(track.getId())) checkTrack(track, blockers);
                 if (checkedCars.add(car.getId())) checkCar(car, blockers, needingCutout);
                 previous = new TrailerRaceScene(race.getId(), pairing, row.homeName(), row.awayName(), row.homeLogo(), row.awayLogo(),
@@ -182,6 +166,14 @@ public class TrailerPlanService {
         if (!needingCutout.isEmpty() && !model.isAvailable()) blockers.add(new TrailerChecklistItem("Cutout model not installed", null));
         if (music.list().isEmpty()) blockers.add(new TrailerChecklistItem("No music in the library", "/admin/music"));
         return new TrailerPlan(scope, title, seasonLabel, overview, scenes, blockers, needingCutout);
+    }
+
+    private static List<String> missing(Race race) {
+        var missing = new ArrayList<String>();
+        if (race.getTrack() == null) missing.add("Track");
+        if (race.getCar() == null) missing.add("Car");
+        missing.addAll(race.getSettings() == null ? new RaceSettings(race).missing() : race.getSettings().missing());
+        return missing;
     }
 
     private static void addRows(MatchdayGraphicData overview, Map<UUID, List<Race>> races, List<Pairing> pairings) {

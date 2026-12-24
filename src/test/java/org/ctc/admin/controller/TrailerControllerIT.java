@@ -91,7 +91,7 @@ class TrailerControllerIT {
     void givenBlockers_whenGetMatchday_thenChecklistLinksAndStartDisabled() throws Exception {
         // given
         planned(plan(List.of(
-                new TrailerChecklistItem("Setup of HOM vs AWY leg 1 is not published", "/admin/races/" + UUID.randomUUID()))));
+                new TrailerChecklistItem("Setup of HOM vs AWY leg 1 is incomplete", "/admin/races/" + UUID.randomUUID()))));
 
         // when
         var html = mvc.perform(get("/admin/matchdays/" + matchday.getId())).andExpect(status().isOk())
@@ -100,7 +100,7 @@ class TrailerControllerIT {
         // then
         var section = Jsoup.parse(html).selectFirst("#matchday-trailer");
         assertThat(section).as("trailer section").isNotNull();
-        assertThat(section.select("[data-trailer-blockers] a").text()).isEqualTo("Setup of HOM vs AWY leg 1 is not published");
+        assertThat(section.select("[data-trailer-blockers] a").text()).isEqualTo("Setup of HOM vs AWY leg 1 is incomplete");
         assertThat(section.selectFirst("button[type=submit]").hasAttr("disabled")).isTrue();
     }
 
