@@ -247,7 +247,7 @@ class StandingsAlltimePlayoffIT {
 		// when / then
 		assertThatThrownBy(() -> playoffService.declareBye(finale.getId()))
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessage("The open slot waits for the winner of an earlier matchup");
+				.hasMessage("The open slot waits for a team of an earlier matchup");
 		assertThat(stored(finale).getWinner()).as("finale winner").isNull();
 	}
 
