@@ -136,7 +136,7 @@ class RaceCategoryFormIT {
         assertThat(document.selectFirst("#weather").attr("value")).isEqualTo("Test <rain> \"quoted\"");
         assertThat(document.selectFirst("#carPoolEntryId option[value='" + entry + "']").hasAttr("disabled")).isTrue();
         assertThat(document.selectFirst("#carId option[value='" + rr + "']").hasAttr("selected")).isTrue();
-        assertThat(document.selectFirst(".form-validation-errors").text()).contains("Enter a whole number of laps.")
+        assertThat(document.selectFirst(".form-validation-errors").text()).contains("Enter the race distance as a whole number.")
                 .doesNotContain("java.lang", "Failed to convert");
         tx.executeWithoutResult(status -> assertThat(races.findById(fixture.race().getId()).orElseThrow().getCarPoolEntry()).isNull());
     }

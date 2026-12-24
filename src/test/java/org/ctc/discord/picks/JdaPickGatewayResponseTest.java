@@ -71,7 +71,7 @@ class JdaPickGatewayResponseTest {
     void givenConfiguredLayoutTimes_whenSerializingModal_thenUseRealRequiredSdkSelectAndSavedValue() {
         var action = mock(ModalCallbackAction.class); when(event.replyModal(any())).thenReturn(action);
         response.openModal(PickInteractionViews.modal("ctc-picks:opaque", "time", org.ctc.domain.model.LobbyRulesProfile.CTC_2027,
-                false, Map.of("daytime", List.of("Night")), List.of("Sunrise", "Night")));
+                false, Map.of("daytime", List.of("Night")), List.of("Sunrise", "Night"), org.ctc.domain.model.RaceDistanceUnit.LAPS));
         var captured = ArgumentCaptor.forClass(Modal.class); verify(event).replyModal(captured.capture());
         var fields = captured.getValue().toData().getArray("components"); assertThat(fields.length()).isEqualTo(4);
         var time = fields.getObject(1).getObject("component");

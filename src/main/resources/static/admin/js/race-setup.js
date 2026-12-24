@@ -131,6 +131,8 @@
 
     home.addEventListener('change', () => refresh('home'));
     matchday.addEventListener('change', async () => {
+        const distance = matchday.selectedOptions[0]?.dataset.distanceLabel;
+        if (distance) editor.querySelector('label[for="numberOfLaps"]').textContent = distance;
         await loadTeams();
         refresh('matchday');
     });

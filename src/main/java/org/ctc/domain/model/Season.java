@@ -55,6 +55,10 @@ public class Season extends BaseEntity {
     private int lineupSize = LINEUP_SIZE_DEFAULT;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "race_distance_unit", nullable = false, length = 16)
+    private RaceDistanceUnit raceDistanceUnit = RaceDistanceUnit.LAPS;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "car_pool_mode", nullable = false, length = 24)
     private CarPoolMode carPoolMode = CarPoolMode.FIXED_CARS;
 

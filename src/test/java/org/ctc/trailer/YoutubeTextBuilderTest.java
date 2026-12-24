@@ -37,7 +37,7 @@ class YoutubeTextBuilderTest {
 
     private static TrailerPlan plan() {
         var scene = new TrailerRaceScene(UUID.randomUUID(), "HOM vs AWY", "Home", "Away", null, null, List.of(1, 2), null,
-                UUID.randomUUID(), "Circuit de Spa-Francorchamps", "SPA", UUID.randomUUID(), "Super Formula SF23 '23", null, null);
+                UUID.randomUUID(), "Circuit de Spa-Francorchamps", "SPA", UUID.randomUUID(), "Super Formula SF23 '23", null, null, org.ctc.domain.model.RaceDistanceUnit.LAPS);
         var overview = new MatchdayGraphicData("Matchday 3", "Season 2027", "2027", null, null, List.of());
         return new TrailerPlan(new TrailerScope.MatchdayScope(UUID.randomUUID()), "Matchday 3", "Season 2027", overview, List.of(scene),
                 List.of(), Set.of());

@@ -177,6 +177,7 @@ public class RaceController {
         var rulesForm = (RaceForm) model.asMap().get("raceForm");
         if (Boolean.TRUE.equals(model.asMap().get("refreshLobbyRules"))) rulesForm.setLobbyRulesProfile(data.data().lobbyRulesProfile());
         var profile = rulesForm.getLobbyRulesProfile();
+        model.addAttribute("distanceLabel", data.distanceUnit(rulesForm.getMatchdayId()).getFieldLabel());
         model.addAttribute("startTypes", profile == null ? java.util.List.of() : profile.getStartTypes());
         model.addAttribute("slipstreams", profile == null ? java.util.List.of() : profile.getSlipstreams());
         model.addAttribute("loadedRulesLabel", profile == null ? "Reload season rules" : profile.getLabel());

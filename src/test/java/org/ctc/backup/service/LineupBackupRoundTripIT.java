@@ -71,6 +71,7 @@ class LineupBackupRoundTripIT {
             fixture = helper.createFullSeasonFixture("TLB" + UUID.randomUUID().toString().substring(0, 6));
             fixture.race().setDateTime(Instant.parse("2035-03-01T19:00:00Z"));
             fixture.season().setLineupSize(4);
+            fixture.season().setRaceDistanceUnit(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
             for (int i = 0; i < 4; i++) {
                 var driver = helper.createDriver("TLB_D" + i + fixture.homeTeam().getShortName(), "TLB driver " + i);
                 driverIds.add(driver.getId());
@@ -108,6 +109,8 @@ class LineupBackupRoundTripIT {
         verify(imports).wipeAllTables(anyMap());
         tx.executeWithoutResult(status -> {
             assertThat(seasons.findById(fixture.season().getId()).orElseThrow().getLineupSize()).isEqualTo(4);
+            assertThat(seasons.findById(fixture.season().getId()).orElseThrow().getRaceDistanceUnit())
+                    .isEqualTo(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
             var submission = submissions.findByRaceIdAndTeamId(fixture.race().getId(), fixture.homeTeam().getId()).orElseThrow();
             assertThat(submission.status()).isEqualTo(LineupStatus.APPLIED);
             assertThat(submission.getAppliedBy()).isEqualTo("test-admin");
@@ -132,7 +135,7 @@ class LineupBackupRoundTripIT {
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         var seasonFile = files.keySet().stream().filter(name -> name.endsWith("seasons.json")).findFirst().orElseThrow();
         var seasonRows = JSON.readTree(files.get(seasonFile));
-        seasonRows.forEach(row -> ((ObjectNode) row).put("lineupSize", 6));
+        seasonRows.forEach(row -> ((ObjectNode) row).put("lineupSize", 6).put("raceDistanceUnit", "LAPS"));
         files.put(seasonFile, JSON.writeValueAsBytes(seasonRows));
         // when / then
         assertThatThrownBy(() -> imports.stage(upload(zip(files)))).isInstanceOfSatisfying(BackupArchiveException.class, failure -> {

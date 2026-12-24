@@ -5,16 +5,17 @@ import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.PickPayload;
 import org.ctc.domain.model.LobbyRulesProfile;
+import org.ctc.domain.model.RaceDistanceUnit;
 
 public record PickTeamView(HomeRaceTarget target, PickPayload payload, SubmissionReceipt receipt,
                            String carLabel, String trackLabel, String deadline, boolean matchdayOpen,
                            boolean manualClosed, String returnReason, List<Choice> cars, List<Choice> tracks,
-                           LobbyRulesProfile lobbyRulesProfile, Instant deadlineAt) {
+                           LobbyRulesProfile lobbyRulesProfile, Instant deadlineAt, RaceDistanceUnit distanceUnit) {
     public PickTeamView(HomeRaceTarget target, PickPayload payload, SubmissionReceipt receipt, String carLabel,
                         String trackLabel, String deadline, boolean matchdayOpen, boolean manualClosed,
                         String returnReason, List<Choice> cars, List<Choice> tracks, LobbyRulesProfile lobbyRulesProfile) {
         this(target, payload, receipt, carLabel, trackLabel, deadline, matchdayOpen, manualClosed, returnReason, cars, tracks,
-                lobbyRulesProfile, null);
+                lobbyRulesProfile, null, RaceDistanceUnit.LAPS);
     }
     public PickTeamView(HomeRaceTarget target, PickPayload payload, SubmissionReceipt receipt, String carLabel,
                         String trackLabel, String deadline, boolean matchdayOpen, boolean manualClosed,

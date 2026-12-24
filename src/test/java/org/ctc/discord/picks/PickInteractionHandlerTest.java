@@ -597,7 +597,7 @@ class PickInteractionHandlerTest {
         // given
         var instant = java.time.Instant.parse("2026-11-08T19:30:00Z");
         view = new PickTeamView(target, null, null, null, null, view.deadline(), true, false, null,
-                view.cars(), view.tracks(), LobbyRulesProfile.CTC_2027, instant);
+                view.cars(), view.tracks(), LobbyRulesProfile.CTC_2027, instant, org.ctc.domain.model.RaceDistanceUnit.LAPS);
         // when
         command(); choose();
         // then

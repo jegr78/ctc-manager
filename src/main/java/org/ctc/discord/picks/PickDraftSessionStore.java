@@ -83,6 +83,7 @@ public final class PickDraftSessionStore {
         UUID entryId;
         PickPayload payload;
         LobbyRulesProfile lobbyRulesProfile = LobbyRulesProfile.LEGACY;
+        org.ctc.domain.model.RaceDistanceUnit distanceUnit = org.ctc.domain.model.RaceDistanceUnit.LAPS;
         Session(String guild, String channel, String user, long generation, Instant expires) {
             this.guild = guild; this.channel = channel; this.user = user; this.generation = generation; this.expires = expires;
         }

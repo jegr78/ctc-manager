@@ -61,6 +61,7 @@ class SettingsGraphicServiceTest {
         when(standingsService.officialStandings(any())).thenReturn(List.of());
         race.getSettings().setTimeProgressionMode(equal ? TimeProgressionMode.EQUAL_CONDITIONS : TimeProgressionMode.MULTIPLIER);
         race.getSettings().setTimeProgressionMultiplier(equal ? null : 0);
+        if (equal) race.getMatchday().getSeason().setRaceDistanceUnit(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
         var renderedPath = new java.util.concurrent.atomic.AtomicReference<Path>();
         doAnswer(call -> {
             String html = call.getArgument(0); Path output = call.getArgument(1);
@@ -76,7 +77,7 @@ class SettingsGraphicServiceTest {
                 .contains("Toyota", equal ? "Equal Conditions" : "0x");
         var document = org.jsoup.Jsoup.parse(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8));
         org.assertj.core.api.Assertions.assertThat(document.select(".setting-value").eachText()).contains(
-                "Nurburgring (5 Laps)", "2x / 2x / 1", "Full / 1 l/s", "Day / " + (equal ? "Equal Conditions" : "0x"), "Clear", "All / Medium");
+                equal ? "Nurburgring (5 min)" : "Nurburgring (5 Laps)", "2x / 2x / 1", "Full / 1 l/s", "Day / " + (equal ? "Equal Conditions" : "0x"), "Clear", "All / Medium");
         byte[] copy = graphic.png(); java.util.Arrays.fill(copy, (byte) 0);
         org.assertj.core.api.Assertions.assertThat(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8)).contains("Toyota");
         org.assertj.core.api.Assertions.assertThat(renderedPath.get()).doesNotExist();

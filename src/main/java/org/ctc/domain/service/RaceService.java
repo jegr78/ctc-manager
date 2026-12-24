@@ -702,6 +702,11 @@ public class RaceService {
             this(data, matchdays, teams, seasonCars, seasonTracks, usedCarIds, usedTrackIds,
                     outOfPoolCar, outOfPoolTrack, CarSelectionForm.empty(), null);
         }
+
+        public RaceDistanceUnit distanceUnit(UUID matchdayId) {
+            return matchdays.stream().filter(matchday -> matchday.getId().equals(matchdayId)).findFirst()
+                    .map(matchday -> matchday.getSeason().getRaceDistanceUnit()).orElse(RaceDistanceUnit.LAPS);
+        }
     }
 
     public record CarSelectionForm(boolean category, boolean frozen, List<RaceCarSelectionService.EntryChoice> entries,

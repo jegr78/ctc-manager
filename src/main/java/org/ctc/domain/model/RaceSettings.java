@@ -73,10 +73,14 @@ public class RaceSettings extends BaseEntity {
 
 	/** The form labels of the settings without a value. */
 	public List<String> missing() {
+		return missing(RaceDistanceUnit.LAPS);
+	}
+
+	public List<String> missing(RaceDistanceUnit distance) {
 		var values = new LinkedHashMap<String, Boolean>();
 		values.put("Start Type", startType != null);
 		values.put("Race Slipstream", slipstream != null);
-		values.put("Number of Laps", numberOfLaps != null);
+		values.put(distance.getFieldLabel(), numberOfLaps != null);
 		values.put("Required Pit Stops", numberOfRequiredPitStops != null);
 		values.put("Tyre Wear Multiplier", tyreWearMultiplier != null);
 		values.put("Fuel Consumption Multiplier", fuelConsumptionMultiplier != null);

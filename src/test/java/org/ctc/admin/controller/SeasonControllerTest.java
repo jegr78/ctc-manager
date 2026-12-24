@@ -56,6 +56,28 @@ class SeasonControllerTest {
 	private jakarta.persistence.EntityManager entityManager;
 
     @Test
+    void givenRaceDistanceInMinutes_whenSavingSeason_thenItsRaceFormAsksForMinutes() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Race Distance Season");
+        var matchday = testHelper.createMatchdayInRegularPhase(season, "Test Distance MD", 1);
+        var home = testHelper.createTeam("Test Distance Home", "T-RDH");
+        var race = testHelper.createRace(matchday, testHelper.createMatch(matchday, home, testHelper.createTeam("Test Distance Away", "T-RDA")));
+        assertThat(season.getRaceDistanceUnit()).as("seasons race by laps unless told otherwise")
+                .isEqualTo(org.ctc.domain.model.RaceDistanceUnit.LAPS);
+
+        // when
+        mockMvc.perform(post("/admin/seasons/save").param("id", season.getId().toString())
+                        .param("name", season.getName()).param("year", "2023").param("number", "1").param("raceDistanceUnit", "MINUTES"))
+                .andExpect(status().is3xxRedirection());
+
+        // then
+        mockMvc.perform(get("/admin/seasons/" + season.getId() + "/edit"))
+                .andExpect(model().attribute("seasonForm", hasProperty("raceDistanceUnit", is(org.ctc.domain.model.RaceDistanceUnit.MINUTES))));
+        mockMvc.perform(get("/admin/races/" + race.getId() + "/edit"))
+                .andExpect(content().string(containsString("Race Duration (minutes)</label>")));
+    }
+
+    @Test
     void givenLineupSize_whenSavingSeason_thenStoreItAndRejectOutOfRangeValues() throws Exception {
         // given
         var season = testHelper.createSeason("Test Lineup Size Season");

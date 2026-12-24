@@ -30,7 +30,7 @@ class BackupSchemaGuardIT {
         // when / then
         assertThat(BackupSchema.SCHEMA_VERSION)
                 .as("BackupSchema.SCHEMA_VERSION changed from 32; this is a wire contract bump")
-                .isEqualTo(32);
+                .isEqualTo(33);
     }
 
     @Test

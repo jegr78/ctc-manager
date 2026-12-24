@@ -102,6 +102,7 @@ public class TemplatePreviewService {
         ctx.setVariable("poolEntryLabel", "Gr.3 MR + Gr.3 RR");
         ctx.setVariable("trackName", "Nürburgring 24h");
         ctx.setVariable("numberOfLaps", 5);
+        ctx.setVariable("raceDistance", "5 Laps");
         ctx.setVariable("tyreWearMultiplier", "10x");
         ctx.setVariable("fuelConsumptionMultiplier", "3x");
         ctx.setVariable("refuelingSpeed", "Fast");
@@ -149,6 +150,7 @@ public class TemplatePreviewService {
         v.put("track", "Track · Layout");
         v.put("categoryFilter", "Gr.3");
         v.put("laps", "—");
+        v.put("timeLimit", "—");
         v.put("weatherMethod", "Preset Weather");
         v.put("weather", "S01");
         v.put("customWeather", "—");

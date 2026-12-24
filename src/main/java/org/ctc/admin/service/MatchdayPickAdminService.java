@@ -96,9 +96,10 @@ public class MatchdayPickAdminService {
         var latest = history.stream().filter(revision -> Objects.equals(revision.getRevisionNumber(), row.revisionNumber())).findFirst().orElse(null);
         if (row.revisionNumber() != null && latest == null) throw new BusinessRuleException("Pick history is incomplete");
         var existing = PickSetupSnapshot.from(race);
+        var distance = race.getMatchday().getSeason().getRaceDistanceUnit();
         var proposed = latest == null ? null : latest.getPayload();
-        var currentValues = values(existing);
-        var proposedValues = proposed == null ? List.<Value>of() : values(proposed);
+        var currentValues = values(existing, distance);
+        var proposedValues = proposed == null ? List.<Value>of() : values(proposed, distance);
         var comparison = new ArrayList<Comparison>();
         for (int i = 0; i < currentValues.size(); i++) {
             var current = currentValues.get(i); var submitted = proposed == null ? null : proposedValues.get(i);
@@ -115,9 +116,9 @@ public class MatchdayPickAdminService {
         boolean replacement = proposed != null && existing.configured() && !existing.matches(proposed) && !reviews.holdsApproved(pick, existing);
         return new Detail(row, existing.fingerprint(), replacement, returnReason, comparison,
                 history.stream().map(revision -> new Revision(revision.getRevisionNumber(), revision.getReceiptVersion(), revision.getSubmitterId(),
-                        revision.getConfirmedAt(), values(revision.getPayload()))).toList(),
+                        revision.getConfirmedAt(), values(revision.getPayload(), distance))).toList(),
                 decisionHistory.stream().map(decision -> new Decision(decision.getKind(), decision.getAggregateVersion(), decision.getActorId(),
-                        decision.getReason(), decision.getDecidedAt(), decision.getCorrectionPayload() == null ? List.of() : values(decision.getCorrectionPayload()))).toList(), generation, publication.status(race));
+                        decision.getReason(), decision.getDecidedAt(), decision.getCorrectionPayload() == null ? List.of() : values(decision.getCorrectionPayload(), distance))).toList(), generation, publication.status(race));
     }
 
     public PickReviewForm reviewForm(Detail detail) {
@@ -192,10 +193,10 @@ public class MatchdayPickAdminService {
         if (race.getMatchday() == null || race.getHomeTeam() == null) throw unavailable();
         return race;
     }
-    private List<Value> values(PickPayload payload) {
-        return values(new PickSetupSnapshot(payload.trackId(), payload.carId(), payload.carPoolEntryId(), RaceSettingsValues.from(payload), payload.lobbyRulesProfile()));
+    private List<Value> values(PickPayload payload, RaceDistanceUnit distance) {
+        return values(new PickSetupSnapshot(payload.trackId(), payload.carId(), payload.carPoolEntryId(), RaceSettingsValues.from(payload), payload.lobbyRulesProfile()), distance);
     }
-    private List<Value> values(PickSetupSnapshot snapshot) {
+    private List<Value> values(PickSetupSnapshot snapshot, RaceDistanceUnit distance) {
         var v = snapshot.settings();
         var car = snapshot.carId() == null ? null : cars.findById(snapshot.carId()).orElseThrow();
         return List.of(new Value("Season rules", snapshot.lobbyRulesProfile().getLabel()),
@@ -205,7 +206,7 @@ public class MatchdayPickAdminService {
                 new Value("Car", car == null ? "Not set" : car.getDisplayName()),
                 new Value("Filter by Category", org.ctc.domain.service.RaceCarPresentation.lobbyCategory(car)),
                 new Value("Pool entry", snapshot.entryId() == null ? "None" : entries.findById(snapshot.entryId()).orElseThrow().getLabel()),
-                new Value("Laps", text(v.laps())), new Value("Tyre wear", text(v.tyreWear())), new Value("Fuel consumption", text(v.fuelConsumption())),
+                new Value(distance.getLabel(), text(distance.value(v.laps()))), new Value("Tyre wear", text(v.tyreWear())), new Value("Fuel consumption", text(v.fuelConsumption())),
                 new Value("Refuelling litres/second", text(v.refuelingSpeed())), new Value("Initial fuel", text(v.initialFuel())),
                 new Value("Required pit stops", text(v.requiredPitStops())), new Value("Time progression", v.timeProgressionMode() == TimeProgressionMode.EQUAL_CONDITIONS
                         ? "Equal Conditions" : v.timeProgressionMultiplier() == null ? "Not set" : v.timeProgressionMultiplier() + "x"),
