@@ -248,4 +248,25 @@ class RaceSetupEditorsE2ETest extends PlaywrightConfig {
             assertThat(editor.locator("#numberOfLaps")).hasValue("12");
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void givenSeasonThatRacesByTime_whenChoosingItsMatchday_thenTheFormAsksForMinutes() {
+        // given
+        var laps = helper.createFullSeasonFixture("Test Laps " + UUID.randomUUID().toString().substring(0, 8));
+        var timed = helper.createFullSeasonFixture("Test Minutes " + UUID.randomUUID().toString().substring(0, 8));
+        page.navigate(url("/admin/seasons/" + timed.season().getId() + "/edit"));
+        page.locator("#raceDistanceUnit").selectOption("MINUTES");
+        page.locator("#raceDistanceUnit").evaluate("select => select.form.requestSubmit()");
+        assertThat(page).hasURL(url("/admin/seasons"));
+        page.navigate(url("/admin/races/new"));
+        var label = page.locator("label[for='numberOfLaps']");
+
+        // when / then
+        page.locator("#matchdayId").selectOption(timed.matchday().getId().toString());
+        assertThat(label).hasText("Race Duration (minutes)");
+        assertThat(page.locator("#distanceUnit")).hasValue("MINUTES");
+        page.locator("#matchdayId").selectOption(laps.matchday().getId().toString());
+        assertThat(label).hasText("Number of Laps");
+        assertThat(page.locator("#distanceUnit")).hasValue("LAPS");
+    }
 }

@@ -131,8 +131,11 @@
 
     home.addEventListener('change', () => refresh('home'));
     matchday.addEventListener('change', async () => {
-        const distance = matchday.selectedOptions[0]?.dataset.distanceLabel;
-        if (distance) editor.querySelector('label[for="numberOfLaps"]').textContent = distance;
+        const season = matchday.selectedOptions[0]?.dataset;
+        if (season?.distanceUnit) {
+            editor.querySelector('label[for="numberOfLaps"]').textContent = season.distanceLabel;
+            editor.querySelector('#distanceUnit').value = season.distanceUnit;
+        }
         await loadTeams();
         refresh('matchday');
     });

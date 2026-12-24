@@ -79,6 +79,20 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
     }
 
     @Test
+    void givenSeasonThatRacesByTime_whenReviewing_thenCompareAndListMinutes() {
+        // given
+        submit();
+        tx.executeWithoutResult(status -> entityManager.find(Race.class, fixture.race().getId()).getMatchday().getSeason()
+                .setRaceDistanceUnit(RaceDistanceUnit.MINUTES));
+        // when
+        var detail = admin.detail(fixture.race().getId());
+        // then
+        assertThat(detail.comparison()).filteredOn(row -> row.label().equals("Race time")).singleElement()
+                .satisfies(row -> assertThat(row.submitted()).isEqualTo(payload.laps() + " min"));
+        assertThat(detail.comparison()).noneMatch(row -> row.label().equals("Laps"));
+    }
+
+    @Test
     void givenSubmittedPickPastDeadline_whenReturningThenReplacing_thenShowStateHistoryAndRejectStaleApproval() throws Exception {
         // given
         submit(); var stale = decision(PickReviewForm.Action.APPROVE, "Test stale approval reason");

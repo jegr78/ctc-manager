@@ -86,6 +86,9 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
         if (name.equals("target") || name.equals("view")) { showStatus(session, view, reply); return; }
         if (name.equals("confirm")) {
             if (session.payload == null) throw new BusinessRuleException("A complete draft is required");
+            if (!session.submitted && session.distanceUnit != view.distanceUnit()) {
+                throw new BusinessRuleException("The race distance unit of the season changed");
+            }
             var actor = access.authorizeTarget(channel, session.raceId);
             if (actor.channel() == null || actor.channel().generation() != session.generation) {
                 throw new BusinessRuleException("This dialog was reset");

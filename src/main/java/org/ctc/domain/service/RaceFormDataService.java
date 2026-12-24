@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.springframework.stereotype.Service;
@@ -96,6 +97,17 @@ public class RaceFormDataService {
             }
         }
         return choices;
+    }
+
+    /** Rejects a distance entered in the other unit, because the stored number would change its meaning. */
+    @Transactional(readOnly = true)
+    public void requireDistanceUnit(UUID matchdayId, Integer distance, org.ctc.domain.model.RaceDistanceUnit entered) {
+        if (matchdayId == null || distance == null || entered == null) return;
+        boolean changed = matchdayRepository.findById(matchdayId)
+                .filter(matchday -> matchday.getSeason().getRaceDistanceUnit() != entered).isPresent();
+        if (changed) {
+            throw new BusinessRuleException("This season states the race distance in another unit. Check the distance and save again");
+        }
     }
 
     public List<MatchGroupService.TeamChoice> getTeamChoices(UUID matchdayId) {

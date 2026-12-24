@@ -456,6 +456,40 @@ class PickInteractionHandlerTest {
     }
 
     @Test
+    void givenSeasonThatRacesByTime_whenEnteringPicks_thenAskForAndReviewMinutes() {
+        // given
+        view = minutes(view);
+        enterCatalogs(); open("Open rules form");
+        assertThat(response.modal.fields()).filteredOn(field -> field.id().equals("laps"))
+                .extracting(PickGatewayModal.Field::label).containsExactly("Race time in minutes");
+        // when
+        submitModal(rules); open("Open race strategy form"); submitModal(fuel);
+        open("Open mandatory form"); submitModal(fields("mandatory", "None"));
+        open("Open time form"); submitModal(fields("progression", "0", "daytime", "Sunset")); preset();
+        // then
+        assertThat(response.last().content()).contains("Race time: 12 min").doesNotContain("Laps:");
+    }
+
+    @Test
+    void givenUnitChangedAfterTheReview_whenConfirming_thenRejectInsteadOfTurningLapsIntoMinutes() {
+        // given
+        complete("0");
+        String confirm = button("Confirm submission");
+        view = minutes(view);
+        // when
+        dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
+        // then
+        assertThat(response.allText()).contains("Picks changed or are unavailable. Use /picks to reload");
+        verifyNoInteractions(submissions);
+    }
+
+    private static PickTeamView minutes(PickTeamView view) {
+        return new PickTeamView(view.target(), view.payload(), view.receipt(), view.carLabel(), view.trackLabel(), view.deadline(),
+                view.matchdayOpen(), view.manualClosed(), view.returnReason(), view.cars(), view.tracks(), view.lobbyRulesProfile(),
+                view.deadlineAt(), org.ctc.domain.model.RaceDistanceUnit.MINUTES);
+    }
+
+    @Test
     void givenReturnedCurrentRevision_whenAnotherMemberViews_thenDisplaySavedPayloadAndReasonWithoutExposingDraft() {
         // given
         var payload = payload();
