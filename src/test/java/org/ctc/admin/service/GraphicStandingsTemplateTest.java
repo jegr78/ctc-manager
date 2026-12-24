@@ -1,0 +1,85 @@
+package org.ctc.admin.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.UUID;
+import org.ctc.admin.dto.MatchdayGraphicData;
+import org.ctc.admin.dto.MatchdayGraphicData.MatchGraphicRow;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.thymeleaf.context.Context;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
+
+class GraphicStandingsTemplateTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"matchday-overview", "matchday-pairings"})
+    void givenPositions_whenRenderingAMatchdayGraphic_thenPositionAndRecordAreShown(String template) {
+        // when
+        var page = matchday(template, 1, "2-0-0");
+
+        // then
+        assertThat(page.select(".seed").eachText()).as("positions").containsExactly("P1", "P1");
+        assertThat(page.select(".team-record").eachText()).as("records").containsExactly("2-0-0", "2-0-0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"matchday-overview", "matchday-pairings", "matchday-pairings-portrait", "matchday-schedule",
+            "matchday-results", "matchday-results-portrait"})
+    void givenNoResultsYet_whenRenderingAMatchdayGraphic_thenNeitherPositionNorRecordIsShown(String template) {
+        // when
+        var page = matchday(template, 0, null);
+
+        // then
+        assertThat(page.select(".team-name")).as("both teams").hasSize(2);
+        assertThat(page.select(".seed").eachText()).as("positions").isEmpty();
+        assertThat(page.select(".team-record")).as("records").isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 3})
+    void givenSeedOrNone_whenRenderingThePlayoffOverview_thenOnlyAStoredSeedIsShown(int seed) {
+        // when
+        var page = matchday("playoff-round-overview", seed, null);
+
+        // then
+        assertThat(page.select(".seed").eachText()).as("seeds").isEqualTo(seed == 0 ? List.of() : List.of("3", "3"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"settings", "lineup"})
+    void givenOneTeamWithoutPosition_whenRenderingARaceGraphic_thenOnlyTheOtherPositionIsShown(String template) {
+        // given
+        var context = new Context();
+        context.setVariable("homePosition", 0);
+        context.setVariable("awayPosition", 2);
+
+        // when
+        var page = render(template, context);
+
+        // then
+        assertThat(page.select(".footer .position").eachText()).as("positions").containsExactly("P2");
+        assertThat(page.select(".footer .position")).as("the free side keeps the season name centred").hasSize(2);
+    }
+
+    private static Document matchday(String template, int position, String record) {
+        var row = new MatchGraphicRow("Test Alpha", "T-A", null, "#fff", "#000", "#f00", position, record,
+                "Test Bravo", "T-B", null, "#000", "#fff", "#00f", position, record, null, 1, 2, UUID.randomUUID());
+        var context = new Context();
+        context.setVariable("data", new MatchdayGraphicData("MD 1", "Test Season", "2026", null, null, List.of(row)));
+        return render(template, context);
+    }
+
+    private static Document render(String template, Context context) {
+        var resolver = new ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/admin/");
+        resolver.setSuffix("-render.html");
+        var engine = new SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+        return Jsoup.parse(engine.process(template, context));
+    }
+}

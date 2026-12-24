@@ -116,9 +116,9 @@
     </div>
 
     <div class="footer">
-        <div class="position" th:text="'P' + ${homePosition}"></div>
+        <div class="position" th:text="${homePosition > 0 ? 'P' + homePosition : ''}"></div>
         <div class="season-name" th:text="${seasonName}"></div>
-        <div class="position" th:text="'P' + ${awayPosition}"></div>
+        <div class="position" th:text="${awayPosition > 0 ? 'P' + awayPosition : ''}"></div>
     </div>
 </body>
 </html>

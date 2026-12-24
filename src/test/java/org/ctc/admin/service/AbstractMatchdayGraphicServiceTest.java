@@ -77,7 +77,7 @@ class AbstractMatchdayGraphicServiceTest {
 		homeStanding.addWin();
 		var awayStanding = new TeamStanding(awayTeam);
 		awayStanding.addLoss();
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of(homeStanding, awayStanding));
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of(homeStanding, awayStanding));
 
 		// when
 		var data = service.prepareBaseContext(matchday);
@@ -114,7 +114,7 @@ class AbstractMatchdayGraphicServiceTest {
 		byeMatch.setBye(true);
 		matchday.getMatches().add(byeMatch);
 
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of(
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of(
 				new TeamStanding(homeTeam), new TeamStanding(awayTeam), new TeamStanding(byeTeam)));
 
 		// when
@@ -158,7 +158,7 @@ class AbstractMatchdayGraphicServiceTest {
 		homeStanding.addLoss();
 		var awayStanding = new TeamStanding(awayTeam);
 		awayStanding.addDraw();
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of(homeStanding, awayStanding));
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of(homeStanding, awayStanding));
 
 		// when
 		var data = service.prepareBaseContext(matchday);
@@ -172,6 +172,28 @@ class AbstractMatchdayGraphicServiceTest {
 	}
 
 	@Test
+	void givenReplacedTeam_whenPrepareBaseContext_thenItsSuccessorsPositionAndRecordAreShown() {
+		// given
+		var season = createSeason();
+		var replaced = createTeam("Old", "OLD", "#fff", "#000", "#f00");
+		var away = createTeam("Away", "AWY", "#00f", "#333", "#0f0");
+		var successor = createTeam("New", "NEW", "#0ff", "#111", "#ff0");
+		List.of(replaced, away, successor).forEach(season::addTeam);
+		var places = season.getSeasonTeams();
+		places.get(0).setSuccessor(places.get(2));
+		var matchday = createMatchdayWithMatches(season, replaced, away);
+		var standing = new TeamStanding(successor);
+		standing.addWin();
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of(standing));
+
+		// when
+		var row = service.prepareBaseContext(matchday).matches().getFirst();
+
+		// then
+		assertThat(row.homeSeed() + " " + row.homeRecord()).as("place of the successor").isEqualTo("1 1-0-0");
+	}
+
+	@Test
 	void givenTeamNotInStandings_whenPrepareBaseContext_thenSeedZeroAndEmptyRecord() {
 		// given
 		var season = createSeason();
@@ -181,7 +203,7 @@ class AbstractMatchdayGraphicServiceTest {
 		season.addTeam(awayTeam);
 		var matchday = createMatchdayWithMatches(season, homeTeam, awayTeam);
 
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of());
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of());
 
 		// when
 		var data = service.prepareBaseContext(matchday);
@@ -189,7 +211,7 @@ class AbstractMatchdayGraphicServiceTest {
 		// then
 		var row = data.matches().getFirst();
 		assertThat(row.homeSeed()).isZero();
-		assertThat(row.homeRecord()).isEqualTo("0-0-0");
+		assertThat(row.homeRecord()).as("no record before the first result").isNull();
 		assertThat(row.awaySeed()).isZero();
 	}
 
@@ -207,7 +229,7 @@ class AbstractMatchdayGraphicServiceTest {
 		match.setHomeScore(70);
 		match.setAwayScore(46);
 
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of());
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of());
 
 		// when
 		var data = service.prepareBaseContext(matchday);
@@ -238,7 +260,7 @@ class AbstractMatchdayGraphicServiceTest {
 		match.getRaces().add(race1);
 		match.getRaces().add(race2);
 
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of());
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of());
 
 		// when
 		var data = service.prepareBaseContext(matchday);
@@ -257,7 +279,7 @@ class AbstractMatchdayGraphicServiceTest {
 		season.addTeam(awayTeam);
 		var matchday = createMatchdayWithMatches(season, homeTeam, awayTeam);
 
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of());
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of());
 
 		// when
 		var data = service.prepareBaseContext(matchday);
@@ -283,7 +305,7 @@ class AbstractMatchdayGraphicServiceTest {
 		homeSeasonTeam.setSecondaryColor("#bb0000");
 
 		var matchday = createMatchdayWithMatches(season, homeTeam, awayTeam);
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of());
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of());
 
 		// when
 		var data = service.prepareBaseContext(matchday);
@@ -337,13 +359,13 @@ class AbstractMatchdayGraphicServiceTest {
 		season.addTeam(awayTeam);
 		var matchday = createMatchdayWithMatches(season, homeTeam, awayTeam);
 		var phaseId = matchday.getPhase().getId();
-		when(standingsService.officialStandings(eq(phaseId), isNull())).thenReturn(List.of());
+		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of());
 
 		// when
 		service.prepareBaseContext(matchday);
 
 		// then
-		verify(standingsService).officialStandings(eq(phaseId), isNull());
+		verify(standingsService).standingsBefore(eq(matchday), isNull());
 	}
 
 	@Test
@@ -359,13 +381,13 @@ class AbstractMatchdayGraphicServiceTest {
 		group.setId(UUID.randomUUID());
 		matchday.setGroup(group);
 		var phaseId = matchday.getPhase().getId();
-		when(standingsService.officialStandings(eq(phaseId), eq(group.getId()))).thenReturn(List.of());
+		when(standingsService.standingsBefore(eq(matchday), eq(group.getId()))).thenReturn(List.of());
 
 		// when
 		service.prepareBaseContext(matchday);
 
 		// then
-		verify(standingsService).officialStandings(eq(phaseId), eq(group.getId()));
+		verify(standingsService).standingsBefore(eq(matchday), eq(group.getId()));
 	}
 
 	@Test
@@ -390,9 +412,9 @@ class AbstractMatchdayGraphicServiceTest {
 		var places = List.of(place(phase, firstHome, first), place(phase, firstAway, first),
 				place(phase, secondHome, second), place(phase, secondAway, second));
 		when(standingsService.groupsOf(phase)).thenReturn(PhaseGroups.of(phase, places));
-		when(standingsService.officialStandings(phase.getId(), first.getId()))
+		when(standingsService.standingsBefore(matchday, first.getId()))
 				.thenReturn(List.of(new TeamStanding(firstHome), new TeamStanding(firstAway)));
-		when(standingsService.officialStandings(phase.getId(), second.getId()))
+		when(standingsService.standingsBefore(matchday, second.getId()))
 				.thenReturn(List.of(new TeamStanding(secondHome), new TeamStanding(secondAway)));
 
 		// when

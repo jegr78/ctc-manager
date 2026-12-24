@@ -93,7 +93,7 @@ class MatchdayScheduleGraphicServiceTest {
 
 		when(standingsService.groupsOf(org.mockito.ArgumentMatchers.any()))
 				.thenAnswer(call -> org.ctc.domain.service.PhaseGroups.of(call.getArgument(0), List.of()));
-		when(standingsService.officialStandings(matchday.getPhase().getId(), null)).thenReturn(List.of());
+		when(standingsService.standingsBefore(matchday, null)).thenReturn(List.of());
 		when(seasonTeamRepository.findBySeasonId(season.getId()))
 				.thenReturn(List.copyOf(season.getSeasonTeams()));
 

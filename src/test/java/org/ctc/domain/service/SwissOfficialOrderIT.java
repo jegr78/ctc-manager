@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.MatchdayOverviewGraphicService;
+import org.ctc.admin.service.MatchdayResultsGraphicService;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.PlayoffSeed;
@@ -16,6 +17,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffSeedRepository;
+import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.testsupport.CtcDevSpringBootContext;
@@ -40,6 +42,8 @@ class SwissOfficialOrderIT {
 	@Autowired private SwissPairingService swissPairingService;
 	@Autowired private TeamStatsService teamStatsService;
 	@Autowired private MatchdayOverviewGraphicService graphicService;
+	@Autowired private MatchdayResultsGraphicService resultsGraphicService;
+	@Autowired private RaceRepository raceRepository;
 	@Autowired private TestHelper testHelper;
 	@Autowired private SeasonRepository seasonRepository;
 	@Autowired private MatchRepository matchRepository;
@@ -69,9 +73,9 @@ class SwissOfficialOrderIT {
 		regular.setFormat(SeasonFormat.SWISS);
 		List.of(alpha, bravo, charlie, delta).forEach(team -> phaseTeamRepository.save(new PhaseTeam(regular, team)));
 		matchday = testHelper.createMatchdayInRegularPhase(season, "Test_SwissOrder MD " + id, 1);
-		play(alpha, charlie, 21, 20);
-		play(charlie, delta, 30, 10);
-		play(bravo, delta, 60, 10);
+		play(matchday, alpha, charlie, 21, 20);
+		play(matchday, charlie, delta, 30, 10);
+		play(matchday, bravo, delta, 60, 10);
 		entityManager.flush();
 		entityManager.clear();
 	}
@@ -107,17 +111,61 @@ class SwissOfficialOrderIT {
 	}
 
 	@Test
-	void givenBuchholzDecidesATie_whenBuildingAMatchdayGraphic_thenItsPositionsFollowThePublishedOrder() {
+	void givenBuchholzDecidesATie_whenBuildingTheResultsGraphic_thenItsPositionsIncludeTheMatchday() {
 		// given
-		var played = entityManager.find(Matchday.class, matchday.getId());
+		playAnotherRound();
 
 		// when
-		var data = graphicService.prepareBaseContext(played);
+		var data = resultsGraphicService.prepareBaseContext(entityManager.find(Matchday.class, matchday.getId()));
 
 		// then
-		assertThat(data.matches()).as("position of each match's home and away team")
+		assertThat(data.matches()).as("positions after the matchday, without the later one")
 				.extracting(row -> row.homeSeed() + "-" + row.awaySeed())
 				.containsExactlyInAnyOrder("2-1", "1-4", "3-4");
+	}
+
+	@Test
+	void givenLaterResults_whenBuildingTheOverviewOfTheFirstMatchday_thenItShowsNoPositionAndNoRecord() {
+		// given
+		playAnotherRound();
+
+		// when
+		var data = graphicService.prepareBaseContext(entityManager.find(Matchday.class, matchday.getId()));
+
+		// then
+		assertThat(data.matches()).as("nothing was driven before the first matchday").isNotEmpty()
+				.allSatisfy(row -> {
+					assertThat(row.homeSeed()).isZero();
+					assertThat(row.awaySeed()).isZero();
+					assertThat(row.homeRecord()).isNull();
+					assertThat(row.awayRecord()).isNull();
+				});
+	}
+
+	@Test
+	void givenItsOwnResults_whenBuildingTheOverviewOfTheSecondMatchday_thenItShowsTheTableBeforeIt() {
+		// given
+		var second = playAnotherRound();
+
+		// when
+		var data = graphicService.prepareBaseContext(second);
+
+		// then
+		assertThat(data.matches()).as("Delta against Alpha before the matchday")
+				.extracting(row -> row.homeSeed() + " " + row.homeRecord() + " vs " + row.awaySeed() + " " + row.awayRecord())
+				.containsExactly("4 0-2-0 vs 2 1-0-0");
+	}
+
+	@Test
+	void givenLaterResults_whenReadingThePositionBeforeARace_thenOnlyEarlierMatchdaysCount() {
+		// given
+		var later = raceRepository.findByMatchdayId(playAnotherRound().getId()).getFirst();
+		var first = raceRepository.findByMatchdayId(matchday.getId()).getFirst();
+
+		// when / then
+		assertThat(standingsService.positionBefore(first, first.getHomeTeam())).as("before the first matchday").isZero();
+		assertThat(standingsService.positionBefore(later, delta)).as("Delta before the second matchday").isEqualTo(4);
+		assertThat(standingsService.positionBefore(later, alpha)).as("Alpha before the second matchday").isEqualTo(2);
 	}
 
 	@Test
@@ -141,7 +189,17 @@ class SwissOfficialOrderIT {
 				.containsExactly(charlie.getShortName(), alpha.getShortName(), bravo.getShortName(), delta.getShortName());
 	}
 
-	private void play(Team home, Team away, int homeScore, int awayScore) {
+	/** Delta beats Alpha, which would change the order of the first matchday. */
+	private Matchday playAnotherRound() {
+		var second = testHelper.createMatchdayInRegularPhase(seasonRepository.findById(season.getId()).orElseThrow(),
+				"Test_SwissOrder MD2 " + id, 2);
+		play(second, delta, alpha, 90, 10);
+		entityManager.flush();
+		entityManager.clear();
+		return entityManager.find(Matchday.class, second.getId());
+	}
+
+	private void play(Matchday matchday, Team home, Team away, int homeScore, int awayScore) {
 		var match = testHelper.createMatch(matchday, home, away);
 		match.setHomeScore(homeScore);
 		match.setAwayScore(awayScore);

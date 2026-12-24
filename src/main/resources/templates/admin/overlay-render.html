@@ -78,7 +78,7 @@
             <span class="team-name" th:utext="${homeTeamNameHtml}"></span>
             <div class="logo-block">
                 <div class="chip"><img th:if="${homeLogoBase64 != null}" th:src="${homeLogoBase64}" alt=""></div>
-                <span class="team-record" th:text="${homeRecord}"></span>
+                <span class="team-record" th:if="${homeRecord != null}" th:text="${homeRecord}"></span>
             </div>
         </div>
         <div class="vs-badge">
@@ -87,7 +87,7 @@
         <div class="team-bar away" th:style="'--c: ' + ${awayPrimaryColor ?: '#5a5a64'} + ';'">
             <div class="logo-block">
                 <div class="chip"><img th:if="${awayLogoBase64 != null}" th:src="${awayLogoBase64}" alt=""></div>
-                <span class="team-record" th:text="${awayRecord}"></span>
+                <span class="team-record" th:if="${awayRecord != null}" th:text="${awayRecord}"></span>
             </div>
             <span class="team-name" th:utext="${awayTeamNameHtml}"></span>
         </div>

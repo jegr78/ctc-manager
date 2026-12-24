@@ -1,11 +1,13 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.StandingsService;
+import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
@@ -51,6 +53,12 @@ public class MatchdayResultsGraphicService extends AbstractMatchdayGraphicServic
 		var ctx = new Context();
 		ctx.setVariable("data", prepareBaseContext(matchday, groupId));
 		return renderPortrait(PORTRAIT_TEMPLATE, ctx);
+	}
+
+	/** Results stand beside the table they led to. */
+	@Override
+	protected List<TeamStanding> shownStandings(Matchday matchday, UUID groupId) {
+		return standingsService.standingsThrough(matchday, groupId);
 	}
 
 	@Override

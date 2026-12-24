@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -143,10 +144,15 @@ public class StandingsService {
 	 */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> calculateStandings(UUID phaseId, UUID groupId) {
+		return calculateStandings(phaseId, groupId, matchday -> true);
+	}
+
+	private List<TeamStanding> calculateStandings(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
 		var phase = seasonPhaseService.findById(phaseId);
 		var matchScoring = phase.getMatchScoring();
 		var raceScoring = phase.getRaceScoring();
-		List<Match> matches = matchRepository.findByMatchdayPhaseId(phaseId);
+		List<Match> matches = matchRepository.findByMatchdayPhaseId(phaseId).stream()
+				.filter(match -> counted.test(match.getMatchday())).toList();
 
 		// Source teams from PhaseTeam, optionally filtered by groupId
 		List<PhaseTeam> rosterRows = groupId != null
@@ -202,7 +208,11 @@ public class StandingsService {
 	 */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> calculateStandingsWithBuchholz(UUID phaseId, UUID groupId) {
-		var standings = calculateStandings(phaseId, groupId);
+		return calculateStandingsWithBuchholz(phaseId, groupId, matchday -> true);
+	}
+
+	private List<TeamStanding> calculateStandingsWithBuchholz(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
+		var standings = calculateStandings(phaseId, groupId, counted);
 		if (standings.isEmpty()) {
 			return standings;
 		}
@@ -211,7 +221,7 @@ public class StandingsService {
 		boolean isGroupsCombinedView = phase.getLayout() == PhaseLayout.GROUPS && groupId == null;
 
 		// Populate buchholz field for display (regardless of whether it's used as tiebreaker)
-		Map<UUID, Integer> buchholzScores = calculateBuchholzScoresForPhase(phase, groupId);
+		Map<UUID, Integer> buchholzScores = calculateBuchholzScoresForPhase(phase, groupId, counted);
 		for (var standing : standings) {
 			standing.setBuchholz(buchholzScores.getOrDefault(standing.getTeam().getId(), 0));
 		}
@@ -248,9 +258,38 @@ public class StandingsService {
 	/** The published order of a phase or group; use it wherever a team's position matters. */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> officialStandings(UUID phaseId, UUID groupId) {
+		return officialStandings(phaseId, groupId, matchday -> true);
+	}
+
+	/** The published order with which the matchday started; empty before the first result. */
+	@Transactional(readOnly = true)
+	public List<TeamStanding> standingsBefore(Matchday matchday, UUID groupId) {
+		return officialStandings(matchday.getPhase().getId(), groupId,
+				other -> other.getSortIndex() < matchday.getSortIndex());
+	}
+
+	/** The published order including the matchday, without later ones. */
+	@Transactional(readOnly = true)
+	public List<TeamStanding> standingsThrough(Matchday matchday, UUID groupId) {
+		return officialStandings(matchday.getPhase().getId(), groupId,
+				other -> other.getSortIndex() < matchday.getSortIndex() || other.getId().equals(matchday.getId()));
+	}
+
+	/** The team's position in the race's group or phase with which the matchday started, or 0 without one. */
+	@Transactional(readOnly = true)
+	public int positionBefore(Race race, Team team) {
+		var matchday = race.getMatchday();
+		var phase = seasonPhaseService.findById(matchday.getPhase().getId());
+		var group = groupsOf(phase).of(race);
+		var ranked = standingsBefore(matchday, group != null ? group.getId() : null).stream()
+				.map(standing -> standing.getTeam().getId()).toList();
+		return ranked.indexOf(phase.getSeason().activeTeam(team).getId()) + 1;
+	}
+
+	private List<TeamStanding> officialStandings(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
 		return ranksByBuchholz(seasonPhaseService.findById(phaseId), groupId)
-				? calculateStandingsWithBuchholz(phaseId, groupId)
-				: calculateStandings(phaseId, groupId);
+				? calculateStandingsWithBuchholz(phaseId, groupId, counted)
+				: calculateStandings(phaseId, groupId, counted);
 	}
 
 	@Transactional(readOnly = true)
@@ -343,7 +382,8 @@ public class StandingsService {
 	 * Buchholz from the phase's own races, limited to the group's matches when a group is given,
 	 * so another phase or group never changes the totals. Byes and playoff races have no opponent.
 	 */
-	private Map<UUID, Integer> calculateBuchholzScoresForPhase(SeasonPhase phase, UUID groupId) {
+	private Map<UUID, Integer> calculateBuchholzScoresForPhase(SeasonPhase phase, UUID groupId,
+	                                                           Predicate<Matchday> counted) {
 		var season = phase.getSeason();
 		if (season == null) {
 			return Map.of();
@@ -352,7 +392,7 @@ public class StandingsService {
 		Map<UUID, UUID> successionMap = season.buildSuccessionMap();
 
 		// Build points map from canonical phase-aware standings (no seasonId roundtrip)
-		var standings = calculateStandings(phase.getId(), null);
+		var standings = calculateStandings(phase.getId(), null, counted);
 		Map<UUID, Integer> pointsMap = standings.stream()
 				.collect(Collectors.toMap(s -> s.getTeam().getId(), TeamStanding::getPoints));
 
@@ -361,6 +401,7 @@ public class StandingsService {
 		Map<UUID, Set<UUID>> opponents = new HashMap<>();
 		for (Race race : races) {
 			if (race.isBye() || race.getHomeTeam() == null || race.getAwayTeam() == null
+					|| !counted.test(race.getMatchday())
 					|| groupId != null && !groups.contains(race, groupId)) {
 				continue;
 			}
@@ -384,14 +425,6 @@ public class StandingsService {
 
 	public PhaseGroups groupsOf(SeasonPhase phase) {
 		return PhaseGroups.of(phase, phaseTeamRepository.findByPhaseId(phase.getId()));
-	}
-
-	/** The published order in the race's own group, or in the whole phase when it has none. */
-	@Transactional(readOnly = true)
-	public List<TeamStanding> officialStandings(Race race) {
-		var phase = race.getMatchday().getPhase();
-		var group = groupsOf(phase).of(race);
-		return officialStandings(phase.getId(), group != null ? group.getId() : null);
 	}
 
 	private void processMatch(Match match, Map<UUID, TeamStanding> standingsMap,

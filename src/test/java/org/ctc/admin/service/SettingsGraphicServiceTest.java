@@ -4,7 +4,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.ctc.domain.model.*;
@@ -27,7 +26,6 @@ class SettingsGraphicServiceTest {
         // given
         var race = createReadyRace(false); race.getSettings().setSlipstream(RaceSlipstream.WEAK);
         service = spy(service);
-        when(standingsService.officialStandings(any())).thenReturn(List.of());
         doAnswer(call -> { Files.writeString(call.getArgument(1), "Test graphic bytes"); return null; })
                 .when(service).renderScreenshot(anyString(), any(Path.class));
         // when / then
@@ -58,7 +56,6 @@ class SettingsGraphicServiceTest {
         // given
         service = spy(service);
         var race = createReadyRace(false);
-        when(standingsService.officialStandings(any())).thenReturn(List.of());
         race.getSettings().setTimeProgressionMode(equal ? TimeProgressionMode.EQUAL_CONDITIONS : TimeProgressionMode.MULTIPLIER);
         race.getSettings().setTimeProgressionMultiplier(equal ? null : 0);
         if (equal) race.getMatchday().getSeason().setRaceDistanceUnit(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
@@ -89,7 +86,6 @@ class SettingsGraphicServiceTest {
         // given
         service = spy(service);
         var race = createReadyRace(false);
-        when(standingsService.officialStandings(any())).thenReturn(List.of());
          service.saveTemplate("<html><p th:text='${weather}'></p></html>");
         doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
                 .when(service).renderScreenshot(anyString(), any(Path.class));
@@ -104,7 +100,6 @@ class SettingsGraphicServiceTest {
         // given
         service = spy(service);
         var race = createReadyRace(false);
-        when(standingsService.officialStandings(any())).thenReturn(List.of());
         service.saveTemplate("<html><p>Test legacy custom output</p></html>");
         doAnswer(call -> {
             java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null;
@@ -123,7 +118,6 @@ class SettingsGraphicServiceTest {
             LobbyRulesProfile profile, RaceStartType start, RaceSlipstream slipstream, String flags) throws Exception {
         // given
         service = spy(service); var race = createReadyRace(false);
-        when(standingsService.officialStandings(any())).thenReturn(List.of());
         race.getMatchday().getSeason().setLobbyRulesProfile(profile);
         race.getSettings().setStartType(start); race.getSettings().setSlipstream(slipstream);
         doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
@@ -160,14 +154,13 @@ class SettingsGraphicServiceTest {
 		// given
 		var race = createReadyRace(false);
 
-		when(standingsService.officialStandings(race))
-				.thenReturn(List.of());
 
 		// when — renderScreenshot may throw after standings call; catch and verify standings fired
 		try { service.generateSettings(race); } catch (Exception ignored) {}
 
 		// then
-		verify(standingsService).officialStandings(race);
+		verify(standingsService).positionBefore(race, race.getHomeTeam());
+		verify(standingsService).positionBefore(race, race.getAwayTeam());
 	}
 
     @Test
@@ -176,7 +169,6 @@ class SettingsGraphicServiceTest {
         service = spy(service);
         doNothing().when(service).renderScreenshot(anyString(), any(Path.class));
         var race = createReadyRace(false);
-        when(standingsService.officialStandings(any())).thenReturn(List.of());
         race.getSettings().setTimeProgressionMode(TimeProgressionMode.EQUAL_CONDITIONS);
         race.getSettings().setTimeProgressionMultiplier(null);
         // when
@@ -211,7 +203,6 @@ class SettingsGraphicServiceTest {
             entry.setLabel("Gr.3 MR + Gr.3 RR");
             race.setCarPoolEntry(entry);
         }
-        when(standingsService.officialStandings(any())).thenReturn(List.of());
         // when
         service.generateSettings(race);
         // then
@@ -259,7 +250,6 @@ class SettingsGraphicServiceTest {
             race.setCarPoolEntry(entry);
         }
         service.saveTemplate("<html><p id='car' th:text='${carName}'></p><p id='pool' th:if='${poolEntryLabel != null}' th:text='${poolEntryLabel}'></p></html>");
-        when(standingsService.officialStandings(any())).thenReturn(List.of());
         // when
         service.generateSettings(race);
         // then

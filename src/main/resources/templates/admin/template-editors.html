@@ -167,8 +167,8 @@
                         <tr><td><code>seasonName</code></td><td>Season name for footer</td></tr>
                         <tr><td><code>homeCardBase64</code></td><td>Home team card PNG as data URI</td></tr>
                         <tr><td><code>awayCardBase64</code></td><td>Away team card PNG as data URI</td></tr>
-                        <tr><td><code>homePosition</code></td><td>Home team standings position</td></tr>
-                        <tr><td><code>awayPosition</code></td><td>Away team standings position</td></tr>
+                        <tr><td><code>homePosition</code></td><td>Home team position before the matchday, or its playoff seed; 0 without one</td></tr>
+                        <tr><td><code>awayPosition</code></td><td>Away team position before the matchday, or its playoff seed; 0 without one</td></tr>
                         <tr><td><code>pairings</code></td><td>Driver pairs with names, nicknames and guest markers</td></tr>
                         <tr><td><code>p.homeIsGuest / p.awayIsGuest</code></td><td>Whether the driver is a guest</td></tr>
                         <tr><td><code>ctcLogoBase64</code></td><td>CTC logo as data URI</td></tr>
@@ -233,8 +233,8 @@
                         <tr><td><code>seasonName</code></td><td>Season name for footer</td></tr>
                         <tr><td><code>homeCardBase64</code></td><td>Home team card PNG as data URI</td></tr>
                         <tr><td><code>awayCardBase64</code></td><td>Away team card PNG as data URI</td></tr>
-                        <tr><td><code>homePosition</code></td><td>Home team standings position</td></tr>
-                        <tr><td><code>awayPosition</code></td><td>Away team standings position</td></tr>
+                        <tr><td><code>homePosition</code></td><td>Home team position before the matchday, or its playoff seed; 0 without one</td></tr>
+                        <tr><td><code>awayPosition</code></td><td>Away team position before the matchday, or its playoff seed; 0 without one</td></tr>
                         <tr><td><code>ctcLogoBase64</code></td><td>CTC logo as data URI</td></tr>
                         <tr><td><code>fontBase64</code></td><td>Conthrax font as data URI</td></tr>
                         <tr><td><code>carName</code></td><td>Car display name</td></tr>
@@ -454,11 +454,11 @@
                         <tr><td><code>m.homeTeamShortName</code></td><td>Home team short name</td></tr>
                         <tr><td><code>m.homeLogoBase64</code></td><td>Home team logo as data URI</td></tr>
                         <tr><td><code>m.homePrimaryColor</code></td><td>Home primary color hex</td></tr>
-                        <tr><td><code>m.homeSeed</code></td><td>Home team standings position</td></tr>
-                        <tr><td><code>m.homeRecord</code></td><td>Home record (W-L-D)</td></tr>
+                        <tr><td><code>m.homeSeed</code></td><td>Home team position before the matchday; 0 without one</td></tr>
+                        <tr><td><code>m.homeRecord</code></td><td>Home record (W-L-D); empty before the first result</td></tr>
                         <tr><td><code>m.awayTeamName</code></td><td>Away team full name</td></tr>
-                        <tr><td><code>m.awaySeed</code></td><td>Away team standings position</td></tr>
-                        <tr><td><code>m.awayRecord</code></td><td>Away record (W-L-D)</td></tr>
+                        <tr><td><code>m.awaySeed</code></td><td>Away team position before the matchday; 0 without one</td></tr>
+                        <tr><td><code>m.awayRecord</code></td><td>Away record (W-L-D); empty before the first result</td></tr>
                     </tbody>
                 </table>
                 <div class="editor-tips">
@@ -518,9 +518,9 @@
                         <tr><td><code>data.matches</code></td><td>List of match rows</td></tr>
                         <tr><td><code>m.scheduledDateTime</code></td><td>Formatted date (e.g. "Fri, 20 Mar. 19:30 GMT")</td></tr>
                         <tr><td><code>m.homeTeamShortName</code></td><td>Home team short name</td></tr>
-                        <tr><td><code>m.homeRecord</code></td><td>Home record (W-L-D)</td></tr>
+                        <tr><td><code>m.homeRecord</code></td><td>Home record (W-L-D); empty before the first result</td></tr>
                         <tr><td><code>m.awayTeamShortName</code></td><td>Away team short name</td></tr>
-                        <tr><td><code>m.awayRecord</code></td><td>Away record (W-L-D)</td></tr>
+                        <tr><td><code>m.awayRecord</code></td><td>Away record (W-L-D); empty before the first result</td></tr>
                     </tbody>
                 </table>
                 <div class="editor-tips">
@@ -579,10 +579,10 @@
                         <tr><td><code>data.seasonYear</code></td><td>Season year</td></tr>
                         <tr><td><code>data.matches</code></td><td>List of match rows</td></tr>
                         <tr><td><code>m.homeTeamShortName</code></td><td>Home team short name</td></tr>
-                        <tr><td><code>m.homeRecord</code></td><td>Home record (W-L-D)</td></tr>
+                        <tr><td><code>m.homeRecord</code></td><td>Home record (W-L-D); empty before the first result</td></tr>
                         <tr><td><code>m.homeScore</code></td><td>Home total points (Integer)</td></tr>
                         <tr><td><code>m.awayTeamShortName</code></td><td>Away team short name</td></tr>
-                        <tr><td><code>m.awayRecord</code></td><td>Away record (W-L-D)</td></tr>
+                        <tr><td><code>m.awayRecord</code></td><td>Away record (W-L-D); empty before the first result</td></tr>
                         <tr><td><code>m.awayScore</code></td><td>Away total points (Integer)</td></tr>
                     </tbody>
                 </table>
@@ -642,13 +642,13 @@
                         <tr><td><code>homeLogoBase64</code></td><td>Home team logo as data URI</td></tr>
                         <tr><td><code>homePrimaryColor</code></td><td>Home primary color hex</td></tr>
                         <tr><td><code>homeSecondaryColor</code></td><td>Home secondary color hex</td></tr>
-                        <tr><td><code>homeRecord</code></td><td>Home record (W-L-D)</td></tr>
+                        <tr><td><code>homeRecord</code></td><td>Home record (W-L-D); empty before the first result</td></tr>
                         <tr><td><code>awayTeamName</code></td><td>Away team full name</td></tr>
                         <tr><td><code>awayTeamShortName</code></td><td>Away team short name</td></tr>
                         <tr><td><code>awayLogoBase64</code></td><td>Away team logo as data URI</td></tr>
                         <tr><td><code>awayPrimaryColor</code></td><td>Away primary color hex</td></tr>
                         <tr><td><code>awaySecondaryColor</code></td><td>Away secondary color hex</td></tr>
-                        <tr><td><code>awayRecord</code></td><td>Away record (W-L-D)</td></tr>
+                        <tr><td><code>awayRecord</code></td><td>Away record (W-L-D); empty before the first result</td></tr>
                         <tr><td><code>seasonYear</code></td><td>Season year</td></tr>
                         <tr><td><code>matchdayName</code></td><td>Matchday label (e.g. "MD 1")</td></tr>
                         <tr><td><code>ctcLogoBase64</code></td><td>CTC logo as data URI</td></tr>

@@ -75,14 +75,14 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		ctx.setVariable("homeLogoBase64", encodeLogoBase64(homeTeam, homeSt));
 		ctx.setVariable("homePrimaryColor", homeSt != null ? homeSt.getEffectivePrimaryColor() : homeTeam.getPrimaryColor());
 		ctx.setVariable("homeSecondaryColor", homeSt != null ? homeSt.getEffectiveSecondaryColor() : homeTeam.getSecondaryColor());
-		ctx.setVariable("homeRecord", formatRecord(standingMap.get(homeTeam.getId())));
+		ctx.setVariable("homeRecord", formatRecord(standingMap.get(season.activeTeam(homeTeam).getId())));
 		ctx.setVariable("awayTeamName", awayTeam.getName());
 		ctx.setVariable("awayTeamNameHtml", formatTeamNameHtml(awayTeam.getName()));
 		ctx.setVariable("awayTeamShortName", awayTeam.getShortName());
 		ctx.setVariable("awayLogoBase64", encodeLogoBase64(awayTeam, awaySt));
 		ctx.setVariable("awayPrimaryColor", awaySt != null ? awaySt.getEffectivePrimaryColor() : awayTeam.getPrimaryColor());
 		ctx.setVariable("awaySecondaryColor", awaySt != null ? awaySt.getEffectiveSecondaryColor() : awayTeam.getSecondaryColor());
-		ctx.setVariable("awayRecord", formatRecord(standingMap.get(awayTeam.getId())));
+		ctx.setVariable("awayRecord", formatRecord(standingMap.get(season.activeTeam(awayTeam).getId())));
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
 		ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
@@ -102,11 +102,11 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		return "/uploads/races/" + race.getId() + "/overlay.png";
 	}
 
-	/** The table the records come from; a playoff race shows the regular season records. */
+	/** The table with which the matchday started; a playoff race shows the regular season records. */
 	private List<TeamStanding> recordStandings(Matchday matchday) {
 		var phase = matchday.getPhase();
 		if (!phase.isBracket()) {
-			return standingsService.calculateStandings(phase.getId(), null);
+			return standingsService.standingsBefore(matchday, null);
 		}
 		return phase.getSeason().getPhases().stream()
 				.filter(candidate -> candidate.getPhaseType() == PhaseType.REGULAR)
@@ -125,7 +125,7 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 
 	private String formatRecord(TeamStanding standing) {
 		if (standing == null) {
-			return "0-0-0";
+			return null;
 		}
 		return standing.getWins() + "-" + standing.getLosses() + "-" + standing.getDraws();
 	}

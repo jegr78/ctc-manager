@@ -96,15 +96,8 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 			homePosition = homeSeed.map(PlayoffSeed::getSeed).orElse(0);
 			awayPosition = awaySeed.map(PlayoffSeed::getSeed).orElse(0);
 		} else {
-			var standings = standingsService.officialStandings(race);
-			for (int i = 0; i < standings.size(); i++) {
-				if (standings.get(i).getTeam().getId().equals(homeTeam.getId())) {
-					homePosition = i + 1;
-				}
-				if (standings.get(i).getTeam().getId().equals(awayTeam.getId())) {
-					awayPosition = i + 1;
-				}
-			}
+			homePosition = standingsService.positionBefore(race, homeTeam);
+			awayPosition = standingsService.positionBefore(race, awayTeam);
 		}
 
 		var ctx = new Context();
