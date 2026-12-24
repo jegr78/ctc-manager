@@ -338,6 +338,11 @@ public class SeasonPhaseService {
             throw new BusinessRuleException(
                     "Phase has " + matchdays.size() + " matchdays — changing layout requires deleting them first.");
         }
+        if (!matchdays.isEmpty() && layout == PhaseLayout.GROUPS
+                && (phase.getFormat() == SeasonFormat.SWISS) != (format == SeasonFormat.SWISS)) {
+            throw new BusinessRuleException("This phase with groups has " + matchdays.size() + " matchdays. Swiss groups keep their own "
+                    + "rounds and other formats share them, so delete the matchdays before you change the format");
+        }
         requireLayout(phase.getPhaseType(), layout);
         if (phase.getPhaseType() == PhaseType.PLACEMENT && phase.getLayout() != layout
                 && (layout == PhaseLayout.BRACKET || phase.getLayout() == PhaseLayout.BRACKET)) {
@@ -531,6 +536,8 @@ public class SeasonPhaseService {
         var requested = assignments.stream().filter(Assignment::included)
                 .collect(Collectors.toMap(Assignment::teamId, Function.identity(), (first, last) -> last));
         existing.forEach(place -> requireMatchesKept(place, requested));
+        requested.values().stream().filter(added -> !existingByTeamId.containsKey(added.teamId())).forEach(added ->
+                teamRepository.findById(added.teamId()).ifPresent(team -> requireMatchesKept(new PhaseTeam(phase, team), requested)));
 
         Set<UUID> includedTeamIds = new HashSet<>();
         for (var a : assignments) {
@@ -581,7 +588,7 @@ public class SeasonPhaseService {
     private void requireMatchesKept(PhaseTeam place, Map<UUID, Assignment> assignments) {
         var group = place.getGroup();
         var requested = assignments.get(place.getTeam().getId());
-        boolean regrouped = requested != null && group != null && !group.getId().equals(requested.groupId());
+        boolean regrouped = requested != null && !Objects.equals(group == null ? null : group.getId(), requested.groupId());
         if (requested != null && !regrouped) {
             return;
         }
@@ -593,7 +600,8 @@ public class SeasonPhaseService {
         }
         String matches = place.getTeam().getShortName() + " has " + counted + (counted == 1 ? " match" : " matches");
         throw new BusinessRuleException(regrouped
-                ? matches + " in group '" + group.getName() + "', which the standings would lose. "
+                ? matches + (group == null ? " against teams of another group. "
+                        : " in group '" + group.getName() + "', which the standings would lose. ")
                         + "Move its opponents too, or delete these matches first"
                 : matches + " in this phase, which the standings would lose. "
                         + "Replace the team in the season, or delete its matches first");
@@ -603,13 +611,13 @@ public class SeasonPhaseService {
     private static boolean leavesGroup(Match match, PhaseTeam place, UUID newGroupId, Map<UUID, Assignment> assignments) {
         var own = match.getMatchday().getGroup();
         if (own != null) {
-            return own.getId().equals(place.getGroup().getId());
+            return place.getGroup() == null ? !own.getId().equals(newGroupId) : own.getId().equals(place.getGroup().getId());
         }
         var season = place.getPhase().getSeason();
         return Stream.of(match.getHomeTeam(), match.getAwayTeam()).filter(Objects::nonNull)
                 .map(team -> season.activeTeam(team).getId()).filter(id -> !id.equals(place.getTeam().getId()))
                 .map(assignments::get).filter(Objects::nonNull)
-                .anyMatch(opponent -> !Objects.equals(opponent.groupId(), newGroupId));
+                .anyMatch(opponent -> opponent.groupId() != null && !opponent.groupId().equals(newGroupId));
     }
 
     /** The team's own matches and those of the teams it replaced; a bracket phase has no standings table. */

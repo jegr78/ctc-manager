@@ -1,12 +1,15 @@
 package org.ctc.sitegen;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.SeasonPhaseGroup;
 import org.springframework.stereotype.Component;
 
 /** Spring-injected slug utility that normalises team/season names into stable URL slugs. */
@@ -39,6 +42,14 @@ public class SiteSlugger {
                 .filter(other -> matchdayFile(other, slugify(other.getLabel()).contains(groupSlug(other))).equals(published))
                 .anyMatch(other -> labelNamesGroup(other) || CREATED.compare(other, matchday) < 0);
         return taken ? distinct : published;
+    }
+
+    /** The addresses the matchday had while each group kept its own, for groups its label does not name. */
+    public List<String> formerMatchdayFiles(Matchday matchday, Collection<SeasonPhaseGroup> groups) {
+        if (matchday.getGroup() != null) return List.of();
+        var label = slugify(matchday.getLabel());
+        var file = matchdayFile(matchday);
+        return groups.stream().filter(group -> !label.contains(slugify(group.getName()))).map(group -> label + "-" + slugify(group.getName()) + file.substring(label.length())).toList();
     }
 
     /** The matchday's name on public pages: its label, with the group when the label does not name it. */

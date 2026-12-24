@@ -234,6 +234,26 @@ public class MatchdaysPageGenerator {
                     ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
             result.incrementPages();
         }
+        generateRedirects(ctx, matchdays, files, result);
+    }
+
+    /** Pages at the addresses from the time when every group had its own matchday; a real page keeps its address. */
+    private void generateRedirects(GenerationContext ctx, List<Matchday> matchdays, java.util.Set<String> files,
+                                   SiteGeneratorService.GenerationResult result) throws IOException {
+        var dir = ctx.outPath().resolve("season").resolve(siteSlugger.slugify(ctx.season().getDisplayLabel())).resolve("matchday");
+        for (var matchday : matchdays) {
+            var phase = matchday.getPhase();
+            if (phase.getLayout() != PhaseLayout.GROUPS || phase.isBracket()) continue;
+            for (var file : siteSlugger.formerMatchdayFiles(matchday, seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId()))) {
+                if (!files.add(file)) continue;
+                var context = new Context(Locale.ENGLISH);
+                context.setVariable("target", siteSlugger.matchdayFile(matchday));
+                context.setVariable("title", siteSlugger.matchdayTitle(matchday));
+                templateWriter.write("site/matchday-redirect", context, dir.resolve(file), ctx.outPath(),
+                        ctx.activeSeasonSlug(), ctx.activeSeasonName());
+                result.incrementPages();
+            }
+        }
     }
 
     private String matchdaysIndexHref(Matchday matchday) {

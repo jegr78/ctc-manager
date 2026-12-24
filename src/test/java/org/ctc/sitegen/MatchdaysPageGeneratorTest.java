@@ -240,6 +240,16 @@ class MatchdaysPageGeneratorTest {
     }
 
     @Test
+    void givenSharedMatchday_whenGenerateDetails_thenTheOldAddressPerGroupLeadsToIt() throws IOException {
+        Path dir = tempDir.resolve("season/2023-1-season-2023/matchday");
+        for (var group : java.util.List.of("group-a", "group-b")) {
+            var doc = Jsoup.parse(Files.readString(dir.resolve("matchday-1-" + group + ".html")));
+            assertThat(doc.selectFirst("meta[http-equiv=refresh]").attr("content")).as(group).isEqualTo("0; url=matchday-1.html");
+            assertThat(doc.selectFirst("a").attr("href")).as(group).isEqualTo("matchday-1.html");
+        }
+    }
+
+    @Test
     void givenSubteamRace_whenGenerateDetails_thenScoreIncludesItsDriverPoints() throws IOException {
         var doc = Jsoup.parse(Files.readString(tempDir.resolve(
                 "season/2026-4-regular-season/matchday/matchday-1.html")));

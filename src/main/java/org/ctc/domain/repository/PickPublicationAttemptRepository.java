@@ -19,6 +19,7 @@ public interface PickPublicationAttemptRepository extends JpaRepository<PickPubl
 
     Optional<PickPublicationAttempt> findByActiveRaceId(UUID raceId);
     Optional<PickPublicationAttempt> findFirstByRaceIdOrderByContentVersionDescCapturedAtDesc(UUID raceId);
+    boolean existsByRaceId(UUID raceId);
     List<PickPublicationAttempt> findByBatchId(UUID batchId);
     List<PickPublicationAttempt> findByStateInOrderByCapturedAtDesc(Collection<PickPublicationState> states);
 

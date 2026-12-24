@@ -324,7 +324,7 @@ public class MatchdayService {
         var existingMatchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(regular.getId());
 
         boolean duplicateLabel = existingMatchdays.stream()
-                .anyMatch(md -> md.getLabel().equals(label));
+                .anyMatch(md -> md.getLabel().strip().equalsIgnoreCase(label.strip()));
         if (duplicateLabel) {
             throw new BusinessRuleException("Matchday label already exists in this season: " + label);
         }

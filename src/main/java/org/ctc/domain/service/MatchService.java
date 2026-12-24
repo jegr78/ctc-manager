@@ -36,6 +36,7 @@ import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
+import org.ctc.domain.repository.PickPublicationAttemptRepository;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -73,6 +74,7 @@ public class MatchService {
 	private final SeasonRepository seasonRepository;
 	private final RaceLineupRepository raceLineupRepository;
 	private final MatchGroupService matchGroups;
+	private final PickPublicationAttemptRepository publications;
     private final EntityManager entityManager;
 
 	public Match getMatch(UUID matchId) {
@@ -263,6 +265,9 @@ public class MatchService {
 		var legs = raceRepository.findByMatchId(matchId);
 		for (var leg : legs) {
 			if (rejection == null && leg.getPlayoffMatchup() != null) rejection = "The legs of a playoff matchup keep their matchday";
+			if (rejection == null && publications.existsByRaceId(leg.getId())) {
+				rejection = "The settings of this match were published for its matchday";
+			}
 			if (rejection == null) rejection = pickGuard.identityRejection(leg, matchdayId, leg.getHomeTeam(), leg.getAwayTeam());
 			if (rejection == null) rejection = incidentGuard.identityRejection(leg, matchdayId, leg.getHomeTeam(), leg.getAwayTeam());
 			if (rejection == null) rejection = penaltyGuard.identityRejection(leg, matchdayId, leg.getHomeTeam(), leg.getAwayTeam());

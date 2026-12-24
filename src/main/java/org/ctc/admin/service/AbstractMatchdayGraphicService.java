@@ -62,7 +62,8 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 		Map<UUID, Integer> seedMap = new HashMap<>();
 		Map<UUID, TeamStanding> standingMap = new HashMap<>();
 		var shownGroups = new LinkedHashSet<UUID>();
-		matches.forEach(match -> shownGroups.add(groups.of(match) == null ? null : groups.of(match).getId()));
+		matches.stream().map(groups::of).filter(Objects::nonNull).forEach(group -> shownGroups.add(group.getId()));
+		if (matches.stream().anyMatch(match -> groups.of(match) == null)) shownGroups.add(null);
 		for (var shownGroup : shownGroups) {
 			var standings = standingsService.officialStandings(phase.getId(), shownGroup);
 			for (int i = 0; i < standings.size(); i++) {

@@ -29,13 +29,14 @@
         .header-center .title::before, .header-center .title::after { content: ''; width: 4px; height: 36px; background: #f5c542; border-radius: 1px; }
         .header-center .subtitle { font-size: 27px; font-weight: 700; color: #9a9aa6; margin-top: 4px; }
 
-        .matches { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 18px 64px 30px; gap: 12px; }
-        .match-row { display: flex; align-items: center; gap: 18px; flex: 1; max-height: 120px; }
-        .schedule-time { width: 250px; flex: 0 0 250px; font-size: 22px; font-weight: 700; color: #cfcfd6; white-space: nowrap; }
+        .matches { flex: 1; min-height: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); grid-auto-rows: minmax(0, 120px);
+            align-content: center; padding: 18px 64px 30px; gap: 12px 18px; }
+        .match-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 0; }
+        .schedule-time { font-size: 22px; font-weight: 700; color: #cfcfd6; white-space: nowrap; }
 
         .team-bar {
             --cv: oklch(from var(--c, #5a5a64) max(l, 0.5) c h);
-            flex: 1; height: 100%; display: flex; align-items: center; gap: 18px; padding: 0 22px; position: relative; overflow: hidden;
+            min-width: 0; height: 100%; display: flex; align-items: center; gap: 18px; padding: 0 22px; position: relative; overflow: hidden;
             border: 1px solid rgba(255,255,255,.06); border-radius: 13px;
             background: linear-gradient(180deg, #191920, #121217);
         }

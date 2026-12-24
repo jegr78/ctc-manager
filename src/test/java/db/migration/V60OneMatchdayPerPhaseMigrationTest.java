@@ -45,6 +45,14 @@ class V60OneMatchdayPerPhaseMigrationTest {
             match(sql, day(sql, regular, first, "MD 4", 4, false), teams[0], teams[1]);
             match(sql, day(sql, regular, second, "MD 4", 4, false), teams[1], teams[0]);
             day(sql, regular, first, "MD 5", 5, false);
+            match(sql, day(sql, regular, first, "MD 7", 7, false), teams[0], teams[1]);
+            var published = day(sql, regular, second, "MD 7", 17, false);
+            publish(sql, season, published, match(sql, published, teams[2], teams[3]), teams[2], teams[3]);
+            sql.execute("update teams set parent_team_id='" + teams[0] + "' where id='" + teams[2] + "'");
+            var driver = UUID.randomUUID();
+            sql.execute("insert into drivers(id,psn_id,nickname) values('" + driver + "','Test_V60','Test V60')");
+            lineup(sql, match(sql, day(sql, regular, first, "MD 8", 8, false), teams[0], teams[1]), driver, teams[0]);
+            lineup(sql, match(sql, day(sql, regular, second, "MD 8", 8, false), teams[2], teams[3]), driver, teams[2]);
             day(sql, swiss, group(sql, swiss, "Swiss 1"), "Round 1", 1, false);
             day(sql, swiss, group(sql, swiss, "Swiss 2"), "Round 1", 1, false);
         }
@@ -54,11 +62,14 @@ class V60OneMatchdayPerPhaseMigrationTest {
 
         // then
         try (var connection = DriverManager.getConnection(url, user, password)) {
-            assertThat(days(connection, regular)).as("label, own group, matches, races").containsExactlyInAnyOrder(
-                    "MD 1 shared 2 2", "MD 2 shared 2 2", "MD 3 grouped 1 1", "MD 3 grouped 1 1",
-                    "MD 4 grouped 1 1", "MD 4 grouped 1 1", "MD 5 shared 0 0");
+            assertThat(days(connection, regular)).as("index, label, own group, matches, races").containsExactlyInAnyOrder(
+                    "1 MD 1 shared 2 2", "2 MD 2 shared 2 2",
+                    "3 MD 3 shared 1 1", "3 MD 3 grouped 1 1",
+                    "4 MD 4 shared 1 1", "4 MD 4 grouped 1 1",
+                    "5 MD 5 shared 0 0", "7 MD 7 shared 2 2",
+                    "8 MD 8 shared 1 1", "8 MD 8 grouped 1 1");
             assertThat(days(connection, swiss)).as("Swiss rounds stay with their group")
-                    .containsExactly("Round 1 grouped 0 0", "Round 1 grouped 0 0");
+                    .containsExactly("1 Round 1 grouped 0 0", "1 Round 1 grouped 0 0");
         }
     }
 
@@ -66,12 +77,12 @@ class V60OneMatchdayPerPhaseMigrationTest {
         var days = new ArrayList<String>();
         try (var select = connection.prepareStatement("""
                 SELECT d.label, d.group_id, (SELECT COUNT(*) FROM matches m WHERE m.matchday_id = d.id),
-                       (SELECT COUNT(*) FROM races r WHERE r.matchday_id = d.id)
+                       (SELECT COUNT(*) FROM races r WHERE r.matchday_id = d.id), d.sort_index
                 FROM matchdays d WHERE d.phase_id = ?""")) {
             select.setString(1, phase.toString());
             try (var rows = select.executeQuery()) {
                 while (rows.next()) {
-                    days.add(rows.getString(1) + (rows.getString(2) == null ? " shared " : " grouped ") + rows.getInt(3) + " " + rows.getInt(4));
+                    days.add(rows.getInt(5) + " " + rows.getString(1) + (rows.getString(2) == null ? " shared " : " grouped ") + rows.getInt(3) + " " + rows.getInt(4));
                 }
             }
         }
@@ -98,9 +109,26 @@ class V60OneMatchdayPerPhaseMigrationTest {
         return day;
     }
 
-    private static void match(Statement sql, UUID day, UUID home, UUID away) throws SQLException {
+    private static UUID match(Statement sql, UUID day, UUID home, UUID away) throws SQLException {
         var match = UUID.randomUUID();
         sql.execute("insert into matches(id,matchday_id,home_team_id,away_team_id) values('" + match + "','" + day + "','" + home + "','" + away + "')");
-        sql.execute("insert into races(id,matchday_id,match_id) values('" + UUID.randomUUID() + "','" + day + "','" + match + "')");
+        var race = UUID.randomUUID();
+        sql.execute("insert into races(id,matchday_id,match_id) values('" + race + "','" + day + "','" + match + "')");
+        return race;
+    }
+
+    private static void lineup(Statement sql, UUID race, UUID driver, UUID team) throws SQLException {
+        sql.execute("insert into race_lineups(id,race_id,driver_id,team_id) values('" + UUID.randomUUID() + "','" + race + "','" + driver
+                + "','" + team + "')");
+    }
+
+    private static void publish(Statement sql, UUID season, UUID day, UUID race, UUID home, UUID away) throws SQLException {
+        var hash = "a".repeat(64);
+        sql.execute("insert into pick_publication_attempts(id,batch_id,race_id,season_id,original_matchday_id,original_home_team_id,"
+                + "original_away_team_id,content_version,source_version,origin,output_type,content_hash,field_mask,actor_id,channel_id,"
+                + "webhook_id,template_hash,request_manifest,request_hash,runtime_generation,captured_at,state,completed_at,message_id) values('"
+                + UUID.randomUUID() + "','" + UUID.randomUUID() + "','" + race + "','" + season + "','" + day + "','" + home + "','" + away
+                + "',1,0,'LEGACY','SETTINGS','" + hash + "',1,'test','1','1','" + hash + "','{}','" + hash
+                + "','test','2023-03-01 20:00:00','SUCCEEDED','2023-03-01 20:00:01','1')");
     }
 }

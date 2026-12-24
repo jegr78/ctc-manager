@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta http-equiv="refresh" th:content="${'0; url=' + target}">
+    <title th:text="${title}">Matchday</title>
+</head>
+<body>
+<p>All groups share this matchday now. <a th:href="${target}" th:text="${'Open ' + title}">Open the matchday</a></p>
+</body>
+</html>

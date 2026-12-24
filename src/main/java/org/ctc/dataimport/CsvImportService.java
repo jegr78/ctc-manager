@@ -662,7 +662,7 @@ public class CsvImportService {
 			throw new ValidationException("This Swiss phase has groups. Select an existing round of the group for the import");
 		}
 		return phaseMatchdays.stream()
-				.filter(md -> md.getLabel().equals(metadata.matchdayLabel()))
+				.filter(md -> md.getLabel().strip().equalsIgnoreCase(metadata.matchdayLabel().strip()))
 				.findFirst()
 				.orElseGet(() -> {
 					var maxIndex = phaseMatchdays.stream()
@@ -751,7 +751,7 @@ public class CsvImportService {
 			matchday = matchdayRepository.findById(metadata.matchdayId()).orElse(null);
 		} else {
 			matchday = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(labelPhase(season, metadata).getId()).stream()
-					.filter(md -> md.getLabel().equals(metadata.matchdayLabel()))
+					.filter(md -> md.getLabel().strip().equalsIgnoreCase(metadata.matchdayLabel().strip()))
 					.findFirst().orElse(null);
 		}
 		if (matchday == null) {

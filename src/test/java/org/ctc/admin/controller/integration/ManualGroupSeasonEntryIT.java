@@ -34,6 +34,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -58,6 +59,7 @@ class ManualGroupSeasonEntryIT {
     @Autowired private MatchdayRepository matchdayRepository;
     @Autowired private MatchRepository matchRepository;
     @Autowired private RaceRepository raceRepository;
+    @Autowired private org.ctc.domain.repository.RaceLineupRepository raceLineupRepository;
     @Autowired private SeasonPhaseService seasonPhaseService;
     @Autowired private SeasonManagementService seasonManagementService;
     @Autowired private StandingsService standingsService;
@@ -225,6 +227,65 @@ class ManualGroupSeasonEntryIT {
         mockMvc.perform(post("/admin/matches/{id}/move", match.getId()).param("matchdayId", to.getId().toString()))
                 .andExpect(flash().attribute("errorMessage", "Test_MG To already has this match"));
         assertThat(matchRepository.findById(match.getId()).orElseThrow().getMatchday().getId()).isEqualTo(from.getId());
+    }
+
+    @Test
+    void givenDriverWhoFieldsForASisterTeamThere_whenMatchMoved_thenRejected() throws Exception {
+        // given
+        var sister = testHelper.createSubTeam("Test Manual Sister", "Test_MGO 2", replaced);
+        var from = matchdayRepository.save(new Matchday(regular, "Test_MG From", 1));
+        var to = matchdayRepository.save(new Matchday(regular, "Test_MG To", 2));
+        var match = testHelper.createMatch(from, replaced, opponent);
+        var driver = testHelper.createDriver("Test_MG_Both", "Test Manual Both");
+        raceLineupRepository.save(new org.ctc.domain.model.RaceLineup(testHelper.createRace(from, match), driver, replaced));
+        raceLineupRepository.save(new org.ctc.domain.model.RaceLineup(
+                testHelper.createRace(to, testHelper.createMatch(to, sister, null)), driver, sister));
+
+        // when / then
+        mockMvc.perform(post("/admin/matches/{id}/move", match.getId()).param("matchdayId", to.getId().toString()))
+                .andExpect(flash().attribute("errorMessage", "Test_MG_Both already drives for Test_MGO 2 on Test_MG To"));
+    }
+
+    @Test
+    void givenMatchWithADiscordChannel_whenMoved_thenRejected() throws Exception {
+        // given
+        var from = matchdayRepository.save(new Matchday(regular, "Test_MG From", 1));
+        var to = matchdayRepository.save(new Matchday(regular, "Test_MG To", 2));
+        var match = testHelper.createMatch(from, replaced, opponent);
+        match.setDiscordChannelId("123");
+        matchRepository.save(match);
+
+        // when / then
+        mockMvc.perform(post("/admin/matches/{id}/move", match.getId()).param("matchdayId", to.getId().toString()))
+                .andExpect(flash().attribute("errorMessage", "The match has a Discord channel named after its matchday"));
+    }
+
+    @Test
+    void givenATeamWithoutAGroup_whenPlacedAwayFromItsOpponent_thenRejected() {
+        // given
+        var placeless = testHelper.createTeam("Test Manual Placeless", "Test_MGP");
+        season.addTeam(placeless);
+        seasonRepository.save(season);
+        var matchday = matchdayRepository.save(new Matchday(regular, "Test_MG MD", 1));
+        testHelper.createMatch(matchday, placeless, opponent);
+
+        // when / then
+        assertThatThrownBy(() -> seasonPhaseService.assignTeamsToPhase(regular.getId(), java.util.List.of(
+                new SeasonPhaseService.Assignment(successor.getId(), true, groupOne.getId()),
+                new SeasonPhaseService.Assignment(opponent.getId(), true, groupOne.getId()),
+                new SeasonPhaseService.Assignment(placeless.getId(), true, groupTwo.getId()))))
+                .hasMessage("Test_MGP has 1 match against teams of another group. Move its opponents too, or delete these matches first");
+    }
+
+    @Test
+    void givenGroupsWithAMatchday_whenChangedToSwiss_thenRejected() {
+        // given
+        matchdayRepository.save(new Matchday(regular, "Test_MG MD", 1));
+
+        // when / then
+        assertThatThrownBy(() -> seasonPhaseService.update(regular.getId(), PhaseLayout.GROUPS, SeasonFormat.SWISS, null, null,
+                null, null, null, 1, null, null, null, null))
+                .hasMessageStartingWith("This phase with groups has 1 matchdays. Swiss groups keep their own rounds");
     }
 
     private Team teamInGroupTwo() {
