@@ -9,6 +9,7 @@ import org.ctc.admin.dto.MatchdayGraphicData.MatchGraphicRow;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
@@ -64,6 +65,23 @@ class GraphicStandingsTemplateTest {
         // then
         assertThat(page.select(".footer .position").eachText()).as("positions").containsExactly("P2");
         assertThat(page.select(".footer .position")).as("the free side keeps the season name centred").hasSize(2);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "2-0-0")
+    void givenRecordOrNone_whenRenderingTheOverlay_thenOnlyAStoredRecordIsShown(String record) {
+        // given
+        var context = new Context();
+        context.setVariable("homeRecord", record);
+        context.setVariable("awayRecord", record);
+
+        // when
+        var page = render("overlay", context);
+
+        // then
+        assertThat(page.select(".team-record").eachText()).as("records")
+                .isEqualTo(record == null ? List.of() : List.of(record, record));
     }
 
     private static Document matchday(String template, int position, String record) {

@@ -88,7 +88,7 @@ public class TrailerPlanService {
                     overview = matchdayOverview.prepareBaseContext(day);
                     Map<UUID, List<Race>> races = new LinkedHashMap<>();
                     played.forEach(match -> races.put(match.getId(), TieBreakRule.ordered(match.getRaces())));
-                    addRows(overview, races, pairings);
+                    addRows(overview, "P", races, pairings);
                 } else {
                     played.forEach(match -> pairings.add(light(match.getHomeTeam().getShortName(), match.getAwayTeam().getShortName(),
                             TieBreakRule.ordered(match.getRaces()))));
@@ -110,7 +110,7 @@ public class TrailerPlanService {
                     overview = roundOverview.prepareBaseContext(playoffRound);
                     Map<UUID, List<Race>> races = new LinkedHashMap<>();
                     played.forEach(matchup -> races.put(matchup.getId(), TieBreakRule.ordered(matchup.getRaces())));
-                    addRows(overview, races, pairings);
+                    addRows(overview, "SEED ", races, pairings);
                 } else {
                     played.forEach(matchup -> pairings.add(light(matchup.getTeam1().getShortName(), matchup.getTeam2().getShortName(),
                             TieBreakRule.ordered(matchup.getRaces()))));
@@ -167,13 +167,14 @@ public class TrailerPlanService {
         return new TrailerPlan(scope, title, seasonLabel, overview, scenes, blockers, needingCutout);
     }
 
-    private static void addRows(MatchdayGraphicData overview, Map<UUID, List<Race>> races, List<Pairing> pairings) {
+    private static void addRows(MatchdayGraphicData overview, String positionPrefix, Map<UUID, List<Race>> races,
+                                List<Pairing> pairings) {
         for (var row : overview.matches()) {
             var legs = races.get(row.pairingId());
             if (legs == null) continue;
             pairings.add(new Pairing(row.homeTeamShortName(), row.awayTeamShortName(), row.homeTeamName(), row.awayTeamName(),
-                    row.homeLogoBase64(), row.awayLogoBase64(), standing(row.homeSeed(), row.homeRecord()),
-                    standing(row.awaySeed(), row.awayRecord()), legs));
+                    row.homeLogoBase64(), row.awayLogoBase64(), standing(positionPrefix, row.homeSeed(), row.homeRecord()),
+                    standing(positionPrefix, row.awaySeed(), row.awayRecord()), legs));
         }
     }
 
@@ -186,11 +187,11 @@ public class TrailerPlanService {
         return new Pairing(homeShort, awayShort, homeShort, awayShort, null, null, null, null, races);
     }
 
-    /** "SEED 1 · 4-1-0"; parts without a seed or a record are left out, and null means neither is known. */
-    static String standing(int seed, String record) {
+    /** "P1 · 4-1-0" or "SEED 1"; parts without a position or a record are left out, and null means neither is known. */
+    static String standing(String prefix, int position, String record) {
         boolean hasRecord = record != null && !record.isBlank() && !"—".equals(record);
-        if (seed <= 0) return hasRecord ? record : null;
-        return hasRecord ? "SEED " + seed + " · " + record : "SEED " + seed;
+        if (position <= 0) return hasRecord ? record : null;
+        return hasRecord ? prefix + position + " · " + record : prefix + position;
     }
 
     public Duration estimatedLength(TrailerPlan plan) {

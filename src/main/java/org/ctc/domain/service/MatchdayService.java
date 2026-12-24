@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.DuplicateMatchdayException;
+import org.ctc.domain.exception.DuplicateSortOrderException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Match;
@@ -180,7 +181,6 @@ public class MatchdayService {
             }
             if (!matchday.getLabel().equalsIgnoreCase(label)) requireNewLabel(matchday.getPhase(), label);
             matchday.setLabel(label);
-            matchday.setSortIndex(sortIndex);
         } else {
             matchday = new Matchday(seasonPhaseService.findRegularPhase(season.getId()), label, sortIndex);
             if (groupId == null && !groupsOf(matchday.getPhase()).isEmpty()) {
@@ -188,7 +188,11 @@ public class MatchdayService {
             }
             requireNewLabel(matchday.getPhase(), label);
         }
+        boolean moved = matchdayId == null || matchday.getSortIndex() != sortIndex
+                || !Objects.equals(matchday.getGroup() == null ? null : matchday.getGroup().getId(), groupId);
+        matchday.setSortIndex(sortIndex);
         assignGroup(matchday, groupId);
+        if (moved) requireFreeSortIndex(matchday);
 
         matchdayRepository.save(matchday);
         log.info("Saved matchday: {} (season {})", sanitize(label), seasonId);
@@ -202,6 +206,27 @@ public class MatchdayService {
                 .anyMatch(other -> other.getLabel().strip().equalsIgnoreCase(label.strip()))) {
             throw new DuplicateMatchdayException("'" + label + "' already exists. One matchday holds the matches of all groups of its phase");
         }
+    }
+
+    /** Graphics read from the sort order which matchdays came before, so two of them must not share one. */
+    private void requireFreeSortIndex(Matchday matchday) {
+        var others = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(matchday.getPhase().getId()).stream()
+                .filter(other -> !other.getId().equals(matchday.getId())).toList();
+        others.stream().filter(matchday::sharesSortOrderWith).findFirst().ifPresent(other -> {
+            throw new DuplicateSortOrderException("Sort order %d already belongs to '%s'. The next free number is %d"
+                    .formatted(matchday.getSortIndex(), other.getLabel(), nextSortIndex(others)));
+        });
+    }
+
+    /** The sort order of a new matchday in the season's regular phase. */
+    @Transactional(readOnly = true)
+    public int nextSortIndex(UUID seasonId) {
+        return seasonPhaseService.findByType(seasonId, PhaseType.REGULAR)
+                .map(phase -> nextSortIndex(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()))).orElse(0);
+    }
+
+    private static int nextSortIndex(List<Matchday> matchdays) {
+        return matchdays.stream().mapToInt(Matchday::getSortIndex).max().orElse(-1) + 1;
     }
 
     /** The groups a matchday must choose from; only the rounds of a Swiss phase with groups belong to one. */

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -70,5 +71,11 @@ public class Matchday extends BaseEntity {
 	 */
 	public Season getSeason() {
 		return phase != null ? phase.getSeason() : null;
+	}
+
+	/** Whether another matchday has the same sort order in this phase and, for matchdays of one group, in that group. */
+	public boolean sharesSortOrderWith(Matchday other) {
+		return sortIndex == other.sortIndex && phase.getId().equals(other.phase.getId())
+				&& Objects.equals(group == null ? null : group.getId(), other.group == null ? null : other.group.getId());
 	}
 }

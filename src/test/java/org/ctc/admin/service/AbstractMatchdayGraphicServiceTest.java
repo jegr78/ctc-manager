@@ -358,7 +358,6 @@ class AbstractMatchdayGraphicServiceTest {
 		season.addTeam(homeTeam);
 		season.addTeam(awayTeam);
 		var matchday = createMatchdayWithMatches(season, homeTeam, awayTeam);
-		var phaseId = matchday.getPhase().getId();
 		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of());
 
 		// when
@@ -380,7 +379,6 @@ class AbstractMatchdayGraphicServiceTest {
 		var group = new SeasonPhaseGroup(matchday.getPhase(), "Group A", 0);
 		group.setId(UUID.randomUUID());
 		matchday.setGroup(group);
-		var phaseId = matchday.getPhase().getId();
 		when(standingsService.standingsBefore(eq(matchday), eq(group.getId()))).thenReturn(List.of());
 
 		// when

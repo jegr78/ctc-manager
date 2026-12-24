@@ -146,6 +146,38 @@ class OverlayGraphicServiceTest {
 	}
 
 	@Test
+	void givenReplacedTeamAndNewTeam_whenGenerateOverlay_thenOnlyTheSuccessorsRecordIsShown() throws Exception {
+		// given
+		var standingsService = mock(StandingsService.class);
+		var templateEngine = mock(TemplateEngine.class);
+		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
+		var service = createServiceWithoutBrowser(templateEngine, standingsService, mock(SeasonTeamRepository.class));
+		var season = new Season("Test", 2026, 1);
+		season.setId(UUID.randomUUID());
+		var teams = java.util.stream.Stream.of("OLD", "AWY", "NEW").map(name -> new Team(name, name)).toList();
+		teams.forEach(team -> team.setId(UUID.randomUUID()));
+		teams.forEach(season::addTeam);
+		season.getSeasonTeams().get(0).setSuccessor(season.getSeasonTeams().get(2));
+		var race = new Race();
+		race.setId(UUID.randomUUID());
+		race.setMatchday(PhaseTestFixtures.matchdayInRegularPhase(season, "MD2", 2));
+		race.setHomeTeamOverride(teams.get(0));
+		race.setAwayTeamOverride(teams.get(1));
+		var record = new StandingsService.TeamStanding(teams.get(2));
+		record.addWin();
+		when(standingsService.standingsBefore(race.getMatchday(), null)).thenReturn(List.of(record));
+
+		// when
+		service.generateOverlay(race);
+
+		// then
+		var context = org.mockito.ArgumentCaptor.forClass(Context.class);
+		verify(templateEngine).process(anyString(), context.capture());
+		assertThat(context.getValue().getVariable("homeRecord")).as("record of the successor").isEqualTo("1-0-0");
+		assertThat(context.getValue().getVariable("awayRecord")).as("team without a result").isNull();
+	}
+
+	@Test
 	void givenPlayoffRace_whenGenerateOverlay_thenRegularSeasonRecordsAreShown() throws Exception {
 		// given
 		var standingsService = mock(StandingsService.class);

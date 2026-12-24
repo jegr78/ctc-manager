@@ -7,17 +7,21 @@ import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.MatchdayOverviewGraphicService;
 import org.ctc.admin.service.MatchdayResultsGraphicService;
+import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.SeasonPhaseGroupRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.testsupport.CtcDevSpringBootContext;
@@ -44,6 +48,7 @@ class SwissOfficialOrderIT {
 	@Autowired private MatchdayOverviewGraphicService graphicService;
 	@Autowired private MatchdayResultsGraphicService resultsGraphicService;
 	@Autowired private RaceRepository raceRepository;
+	@Autowired private SeasonPhaseGroupRepository seasonPhaseGroupRepository;
 	@Autowired private TestHelper testHelper;
 	@Autowired private SeasonRepository seasonRepository;
 	@Autowired private MatchRepository matchRepository;
@@ -187,6 +192,61 @@ class SwissOfficialOrderIT {
 		assertThat(standingsService.officialStandings(regular.getId(), null)).as("official order")
 				.extracting(standing -> standing.getTeam().getShortName())
 				.containsExactly(charlie.getShortName(), alpha.getShortName(), bravo.getShortName(), delta.getShortName());
+	}
+
+	@Test
+	void givenOnlyAByeBefore_whenReadingTheTableBeforeTheNextMatchday_thenItIsEmpty() {
+		// given
+		var other = testHelper.createSeason("Test_SwissBye_" + id);
+		List.of(alpha, bravo, charlie).forEach(team -> other.addTeam(entityManager.find(Team.class, team.getId())));
+		seasonRepository.save(other);
+		var phase = seasonPhaseService.findRegularPhase(other.getId());
+		other.getSeasonTeams().forEach(place -> phaseTeamRepository.save(new PhaseTeam(phase, place.getTeam())));
+		var first = testHelper.createMatchdayInRegularPhase(other, "Test_SwissBye MD1 " + id, 1);
+		var second = testHelper.createMatchdayInRegularPhase(other, "Test_SwissBye MD2 " + id, 2);
+		var bye = new Match(first, other.getSeasonTeams().getFirst().getTeam(), null);
+		bye.setBye(true);
+		matchRepository.saveAndFlush(bye);
+
+		// when / then
+		assertThat(standingsService.officialStandings(phase.getId(), null)).as("the bye counts in the table").hasSize(1);
+		assertThat(standingsService.standingsBefore(second, null)).as("nothing was driven yet").isEmpty();
+	}
+
+	@Test
+	void givenReplacedTeam_whenReadingItsPositionBeforeARace_thenItIsTheOneOfItsSuccessor() {
+		// given
+		var later = raceRepository.findByMatchdayId(playAnotherRound().getId()).getFirst();
+		var stored = later.getMatchday().getSeason();
+		var echo = testHelper.createTeam("Test Swiss Order Echo " + id, "Test_SOE_" + id);
+		stored.addTeam(echo);
+		var places = stored.getSeasonTeams();
+		var successor = places.stream().filter(place -> place.getTeam().getId().equals(echo.getId())).findFirst().orElseThrow();
+		places.stream().filter(place -> place.getTeam().getId().equals(alpha.getId())).findFirst().orElseThrow().setSuccessor(successor);
+		var place = phaseTeamRepository.findByPhaseId(regular.getId()).stream()
+				.filter(row -> row.getTeam().getId().equals(alpha.getId())).findFirst().orElseThrow();
+		place.setTeam(echo);
+		entityManager.flush();
+
+		// when / then
+		assertThat(standingsService.positionBefore(later, alpha)).as("place of the successor").isEqualTo(2);
+	}
+
+	@Test
+	void givenGroups_whenReadingTheTableBeforeAMatchday_thenEachGroupStartsWithItsOwnFirstResult() {
+		// given
+		var second = playAnotherRound();
+		var phase = second.getPhase();
+		phase.setLayout(PhaseLayout.GROUPS);
+		phase.setFormat(SeasonFormat.LEAGUE);
+		var played = seasonPhaseGroupRepository.save(new SeasonPhaseGroup(phase, "Test A " + id, 1));
+		var waiting = seasonPhaseGroupRepository.save(new SeasonPhaseGroup(phase, "Test B " + id, 2));
+		phaseTeamRepository.findByPhaseId(phase.getId()).forEach(row -> row.setGroup(played));
+		entityManager.flush();
+
+		// when / then
+		assertThat(standingsService.standingsBefore(second, played.getId())).as("group with results").hasSize(4);
+		assertThat(standingsService.standingsBefore(second, waiting.getId())).as("group without results").isEmpty();
 	}
 
 	/** Delta beats Alpha, which would change the order of the first matchday. */

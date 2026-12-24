@@ -606,7 +606,13 @@ public class DataAuditService {
 	}
 
 	private void auditPhaseGroups(List<Match> matches, List<PhaseTeam> phaseTeams, List<DataAuditFinding> out) {
-		for (Matchday matchday : matchdayRepository.findAllForBackup()) {
+		var matchdays = matchdayRepository.findAllForBackup();
+		for (Matchday matchday : matchdays) {
+			matchdays.stream().takeWhile(earlier -> earlier != matchday).filter(matchday::sharesSortOrderWith).findFirst()
+					.ifPresent(earlier -> out.add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS, describe(matchday),
+							"The matchday has sort order %d like '%s', so graphics cannot tell which came first"
+									.formatted(matchday.getSortIndex(), earlier.getLabel()),
+							"Edit the matchdays and number them in the order they were driven")));
 			if (matchday.getGroup() != null && !matchday.getGroup().getPhase().getId().equals(matchday.getPhase().getId())) {
 				out.add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS, describe(matchday),
 						"Group '%s' belongs to phase %s, the matchday to phase %s".formatted(matchday.getGroup().getName(),

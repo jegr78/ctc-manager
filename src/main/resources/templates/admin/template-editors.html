@@ -182,6 +182,7 @@
                         <li>Use <code>th:each="p : ${pairings}"</code> to iterate pairings</li>
                         <li>Access driver names: <code>${p.homeDriver}</code>, <code>${p.awayDriver}</code></li>
                         <li>Use <code>text-overflow: ellipsis</code> for long driver names</li>
+                        <li>Leave out a missing position: <code>th:text="${homePosition > 0 ? 'P' + homePosition : ''}"</code></li>
                     </ul>
                 </div>
             </div>
@@ -263,6 +264,7 @@
                     <ul class="editor-tips-list">
                         <li>Graphic size is 1920x1080px (Full HD 16:9)</li>
                         <li>Settings are displayed as labeled rows in the center</li>
+                        <li>Leave out a missing position: <code>th:text="${homePosition > 0 ? 'P' + homePosition : ''}"</code></li>
                         <li>Use <code>th:text</code> for all dynamic values</li>
                     </ul>
                 </div>
@@ -467,6 +469,7 @@
                         <li>Graphic size is 1920x1080px (Full HD 16:9)</li>
                         <li>Use <code>th:each="m : ${data.matches}"</code> to iterate matches</li>
                         <li>Matches are sorted by earliest race datetime, nulls last</li>
+                        <li>Leave out a missing position: <code>th:text="${m.homeSeed > 0 ? 'P' + m.homeSeed : ''}"</code></li>
                     </ul>
                 </div>
             </div>
@@ -591,7 +594,7 @@
                     <ul class="editor-tips-list">
                         <li>Graphic size is 1920x1080px (Full HD 16:9)</li>
                         <li>Scores are Match.homeScore / Match.awayScore</li>
-                        <li>Records show current season W-L-D</li>
+                        <li>Records show W-L-D including this matchday, without later ones</li>
                     </ul>
                 </div>
             </div>

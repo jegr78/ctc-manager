@@ -545,4 +545,44 @@ class MatchdayControllerTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().bytes(new byte[] {9}));
     }
+
+    @Test
+    void givenThreeMatchdays_whenOpeningANewOne_thenTheNextSortOrderIsProposed() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test_MD Next Order");
+        for (int index = 0; index < 3; index++) testHelper.createMatchdayInRegularPhase(season, "Test_MD " + index, index);
+
+        // when / then
+        mockMvc.perform(get("/admin/matchdays/new").param("seasonId", season.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("form", org.hamcrest.Matchers.hasProperty("sortIndex", org.hamcrest.Matchers.is(3))));
+    }
+
+    @Test
+    void givenTakenSortOrder_whenSavingAnotherMatchday_thenItIsRejectedWithTheNextFreeNumber() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test_MD Taken Order");
+        testHelper.createMatchdayInRegularPhase(season, "Test_MD First", 0);
+
+        // when
+        mockMvc.perform(post("/admin/matchdays/save")
+                        .param("label", "Test_MD Second").param("sortIndex", "0").param("seasonId", season.getId().toString()))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(model().attributeHasFieldErrors("form", "sortIndex"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("The next free number is 1")));
+    }
+
+    @Test
+    void givenHistoricSharedSortOrder_whenRenamingOneOfThem_thenItIsSaved() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test_MD Shared Order");
+        testHelper.createMatchdayInRegularPhase(season, "Test_MD First", 0);
+        var second = testHelper.createMatchdayInRegularPhase(season, "Test_MD Second", 0);
+
+        // when / then
+        mockMvc.perform(post("/admin/matchdays/save").param("id", second.getId().toString())
+                        .param("label", "Test_MD Renamed").param("sortIndex", "0").param("seasonId", season.getId().toString()))
+                .andExpect(status().is3xxRedirection());
+    }
 }

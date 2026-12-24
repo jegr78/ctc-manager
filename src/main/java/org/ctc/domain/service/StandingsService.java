@@ -261,17 +261,17 @@ public class StandingsService {
 		return officialStandings(phaseId, groupId, matchday -> true);
 	}
 
-	/** The published order with which the matchday started; empty before the first result. */
+	/** The published order with which the matchday started; empty before the first result, byes alone make no table. */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> standingsBefore(Matchday matchday, UUID groupId) {
-		return officialStandings(matchday.getPhase().getId(), groupId,
+		return standingsAfterFirstResult(matchday.getPhase().getId(), groupId,
 				other -> other.getSortIndex() < matchday.getSortIndex());
 	}
 
-	/** The published order including the matchday, without later ones. */
+	/** The published order including the matchday, without later ones; empty before the first result. */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> standingsThrough(Matchday matchday, UUID groupId) {
-		return officialStandings(matchday.getPhase().getId(), groupId,
+		return standingsAfterFirstResult(matchday.getPhase().getId(), groupId,
 				other -> other.getSortIndex() < matchday.getSortIndex() || other.getId().equals(matchday.getId()));
 	}
 
@@ -284,6 +284,15 @@ public class StandingsService {
 		var ranked = standingsBefore(matchday, group != null ? group.getId() : null).stream()
 				.map(standing -> standing.getTeam().getId()).toList();
 		return ranked.indexOf(phase.getSeason().activeTeam(team).getId()) + 1;
+	}
+
+	private List<TeamStanding> standingsAfterFirstResult(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
+		var groups = groupsOf(seasonPhaseService.findById(phaseId));
+		boolean started = matchRepository.findByMatchdayPhaseId(phaseId).stream()
+				.filter(match -> !match.isBye() && counted.test(match.getMatchday()))
+				.filter(match -> groupId == null || groups.contains(match, groupId))
+				.anyMatch(match -> match.getWalkoverTeam() != null || match.getHomeScore() != null && match.getAwayScore() != null);
+		return started ? officialStandings(phaseId, groupId, counted) : List.of();
 	}
 
 	private List<TeamStanding> officialStandings(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
