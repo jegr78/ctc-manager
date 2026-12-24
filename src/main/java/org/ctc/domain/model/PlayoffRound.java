@@ -38,6 +38,10 @@ public class PlayoffRound extends BaseEntity {
 	@Column(name = "best_of_legs", nullable = false)
 	private int bestOfLegs = 1;
 
+	/** The best place this round plays for; 1 in every round on the way to the final. */
+	@Column(name = "best_place", nullable = false)
+	private int bestPlace = 1;
+
 	@OneToMany(mappedBy = "round", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("bracketPosition ASC")
 	private List<PlayoffMatchup> matchups = new ArrayList<>();

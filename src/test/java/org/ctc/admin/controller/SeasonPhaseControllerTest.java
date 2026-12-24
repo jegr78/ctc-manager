@@ -116,7 +116,7 @@ class SeasonPhaseControllerTest {
     }
 
     @Test
-    void givenThePhaseForms_whenOpened_thenOnlyAPlayoffPhaseOffersTheBracketLayout() throws Exception {
+    void givenThePhaseForms_whenOpened_thenOnlyNewAndPlayoffPhasesOfferTheBracketLayout() throws Exception {
         // given
         var season = testHelper.createSeason("Test-Bracket Choice");
         testHelper.createPlayoffInPhase(season, "Test Bracket Choice", 2);
@@ -129,7 +129,7 @@ class SeasonPhaseControllerTest {
             var page = org.jsoup.Jsoup.parse(mockMvc.perform(get(base + form)).andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString());
             org.assertj.core.api.Assertions.assertThat(page.select("#layout option[value=BRACKET]").eachText()).as("bracket choice on %s", form)
-                    .isEqualTo(form.startsWith(playoff.getId().toString()) ? java.util.List.of("Bracket") : java.util.List.of());
+                    .isEqualTo(form.startsWith(regular.getId().toString()) ? java.util.List.of() : java.util.List.of("Bracket"));
         }
     }
 
@@ -152,5 +152,49 @@ class SeasonPhaseControllerTest {
                         .param("label", "Test Playoff"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attributeExists("successMessage"));
+    }
+
+    @Test
+    void givenThePhaseForm_whenPlacementBracketSaved_thenEveryShownFieldTakesEffect() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test-Placement Bracket");
+        var scoring = testHelper.getRaceScoring(season);
+
+        // when
+        mockMvc.perform(post("/admin/seasons/{id}/phases/save", season.getId())
+                        .param("phaseType", "PLACEMENT").param("layout", "BRACKET").param("format", "LEAGUE")
+                        .param("raceScoringId", scoring.getId().toString())
+                        .param("numberOfTeams", "4").param("placementMatches", "ALL").param("bestPlace", "5")
+                        .param("legs", "2").param("sortIndex", "30").param("label", "Test Placement Round"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+
+        // then
+        var phase = seasonPhaseRepository.findBySeasonIdAndPhaseType(season.getId(), PhaseType.PLACEMENT).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(phase.getSortIndex()).isEqualTo(30);
+        org.assertj.core.api.Assertions.assertThat(phase.getRaceScoring().getId()).isEqualTo(scoring.getId());
+        org.assertj.core.api.Assertions.assertThat(phase.getMatchScoring()).as("no match scoring was chosen").isNull();
+        var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/playoffs").param("seasonId", season.getId().toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        org.assertj.core.api.Assertions.assertThat(page.select(".bracket-round-label").eachText())
+                .containsExactly("Places 5-8", "5th Place Match", "7th Place Match");
+        org.assertj.core.api.Assertions.assertThat(page.select("option[value=2][selected]")).as("rounds with two legs").hasSize(3);
+        org.assertj.core.api.Assertions.assertThat(page.select("a[href*=/admin/playoffs/new]")).as("a playoff can still be created").hasSize(1);
+    }
+
+    @Test
+    void givenAPlacementBracketStartingAtPlaceOne_whenSaved_thenRejectedWithoutAPhase() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test-Placement Place One");
+
+        // when
+        mockMvc.perform(post("/admin/seasons/{id}/phases/save", season.getId())
+                        .param("phaseType", "PLACEMENT").param("layout", "BRACKET").param("format", "LEAGUE")
+                        .param("bestPlace", "1").param("legs", "1"))
+                .andExpect(flash().attribute("errorMessage", "The best place of a placement bracket must be between 2 and 99"));
+
+        // then
+        org.assertj.core.api.Assertions.assertThat(seasonPhaseRepository.findBySeasonIdAndPhaseType(season.getId(), PhaseType.PLACEMENT))
+                .isEmpty();
     }
 }

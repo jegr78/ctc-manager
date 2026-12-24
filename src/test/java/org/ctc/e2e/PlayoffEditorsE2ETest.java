@@ -160,4 +160,36 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
         }
     }
 
+
+    @Test
+    void givenPhaseForm_whenPlacementBracketIsCreated_thenOnlyEffectiveFieldsShowAndTheBracketOpens() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test Placement Form " + UUID.randomUUID().toString().substring(0, 8));
+        page.navigate(url("/admin/seasons/" + fixture.season().getId() + "/phases/new"));
+
+        // when / then
+        page.locator("#phaseType").selectOption("REGULAR");
+        assertThat(page.locator("#format")).isVisible();
+        assertThat(page.locator("#numberOfTeams")).isHidden();
+        page.locator("#phaseType").selectOption("PLAYOFF");
+        assertThat(page.locator("#layout")).isHidden();
+        assertThat(page.locator("#format")).isHidden();
+        assertThat(page.locator("#totalRounds")).isHidden();
+        assertThat(page.locator("#numberOfTeams")).isVisible();
+        assertThat(page.locator("#bestPlace")).isHidden();
+        page.locator("#phaseType").selectOption("PLACEMENT");
+        page.locator("#layout").selectOption("LEAGUE");
+        assertThat(page.locator("#format")).isVisible();
+        assertThat(page.locator("#numberOfTeams")).isHidden();
+        page.locator("#layout").selectOption("BRACKET");
+        assertThat(page.locator("#bestPlace")).hasValue("5");
+
+        // when
+        page.locator("#label").fill("Test Placement Round");
+        page.locator(".entity-editor-actions button").click();
+        page.locator("#bracket a").click();
+
+        // then
+        assertThat(page.locator(".bracket-round-label")).hasText(new String[] {"Places 5-8", "5th Place Match", "7th Place Match"});
+    }
 }

@@ -17,7 +17,7 @@ import org.ctc.domain.model.SeasonPhase;
  * ({@code groups}, {@code matchdays}) are ignored — children own the FK back.
  */
 @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
-@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "groups", "matchdays"})
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "groups", "matchdays", "bracket"})
 public abstract class SeasonPhaseMixIn {
 
     @JsonIdentityReference(alwaysAsId = true)

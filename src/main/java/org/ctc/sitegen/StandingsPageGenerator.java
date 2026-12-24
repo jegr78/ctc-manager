@@ -61,7 +61,7 @@ public class StandingsPageGenerator {
 
         // 2) Per-phase variants — REGULAR (and PLACEMENT, when present); skip PLAYOFF
         for (SeasonPhase phase : allPhases) {
-            if (phase.getPhaseType() == PhaseType.PLAYOFF) {
+            if (phase.isBracket()) {
                 continue; // PLAYOFF tab links to playoff.html; no standings-playoff.html
             }
             String phaseSlug = phaseSlug(phase);
@@ -190,7 +190,7 @@ public class StandingsPageGenerator {
                     ? p.getLabel()
                     : capitalize(p.getPhaseType().name());
             String href;
-            if (p.getPhaseType() == PhaseType.PLAYOFF) {
+            if (p.isBracket()) {
                 href = "playoff.html";
             } else if (isLegacyView && p.getPhaseType() == PhaseType.REGULAR) {
                 href = "standings.html"; // legacy URL is the REGULAR canonical

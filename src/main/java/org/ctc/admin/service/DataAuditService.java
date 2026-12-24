@@ -129,11 +129,14 @@ public class DataAuditService {
         }
 		auditLegs(races, findings);
 		auditPhaseGroups(matches, phaseTeams, findings.get(PHASE_GROUP));
+		var phasesWithBracket = matchups.stream().map(matchup -> matchup.getRound().getPlayoff().getPhase().getId())
+				.collect(Collectors.toSet());
 		seasonRepository.findAll().stream().flatMap(season -> season.getPhases().stream())
-				.filter(phase -> phase.getLayout() == PhaseLayout.BRACKET && phase.getPhaseType() != PhaseType.PLAYOFF)
+				.filter(phase -> phase.getLayout() == PhaseLayout.BRACKET && (phase.getPhaseType() == PhaseType.REGULAR
+						|| phase.getPhaseType() == PhaseType.PLACEMENT && !phasesWithBracket.contains(phase.getId())))
 				.forEach(phase -> findings.get(PHASE_GROUP).add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS,
-						"Phase %s · %s".formatted(phaseName(phase), phase.getId()), "A phase that is no playoff has the BRACKET layout",
-						"Choose the layout its matchdays were played in")));
+						"Phase %s · %s".formatted(phaseName(phase), phase.getId()), "The phase has the BRACKET layout but no bracket",
+						"Delete the phase and create it again with its bracket, or as a table")));
 		auditHomeTracks(races, findings.get(RACE_SETTINGS));
         findings.get(Category.SEASON_CONFIGURATION).addAll(auditActiveSeasons(seasonRepository.findAll()));
 		auditSuccession(seasonTeamRepository.findAllForBackup(), phaseTeams, findings.get(SUCCESSION));
@@ -642,7 +645,7 @@ public class DataAuditService {
 		Map<UUID, Map<UUID, UUID>> successions = new HashMap<>();
 		for (Match match : matches) {
 			SeasonPhase phase = match.getMatchday().getPhase();
-			if (phase.getPhaseType() == PhaseType.PLAYOFF) {
+			if (phase.isBracket()) {
 				continue;
 			}
 			Map<UUID, PhaseTeam> roster = rosters.get(phase.getId());
@@ -830,33 +833,47 @@ public class DataAuditService {
 	}
 
 	private static void auditAdvancement(PlayoffMatchup matchup, List<DataAuditFinding> out) {
-		PlayoffMatchup next = matchup.getNextMatchup();
+		int bestPlace = matchup.getRound().getBestPlace();
+		auditAdvancement(matchup, "winner", matchup.getWinner(), matchup.getNextMatchup(), bestPlace, out);
+		auditAdvancement(matchup, "loser", matchup.getLoser(), matchup.getLoserNextMatchup(),
+				bestPlace + matchup.getRound().getMatchups().size(), out);
+	}
+
+	private static void auditAdvancement(PlayoffMatchup matchup, String role, Team advancing, PlayoffMatchup next,
+			int nextBestPlace, List<DataAuditFinding> out) {
 		if (next == null) {
 			return;
 		}
 		String subject = describe(matchup);
-		if (next.getRound().getRoundIndex() != matchup.getRound().getRoundIndex() + 1) {
+		var round = matchup.getRound();
+		var nextRound = next.getRound();
+		if (nextRound.getRoundIndex() <= round.getRoundIndex() || nextRound.getBestPlace() != nextBestPlace
+				|| nextRound.getMatchups().size() * 2 != round.getMatchups().size()) {
 			out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, subject,
-					"It feeds %s, which is not in the following round".formatted(describe(next)),
+					"Its %s goes to %s, which is not in the following round".formatted(role, describe(next)),
 					"Decide which matchup of the following round it feeds"));
 		}
-		Team slot = matchup.getBracketPosition() % 2 == 0 ? next.getTeam1() : next.getTeam2();
-		Team winner = matchup.getWinner();
-		if (winner != null && slot == null) {
+		Team slot = next.getSlot(matchup.feedsFirstSlot());
+		boolean decided = matchup.getWinner() != null;
+		if (advancing != null && slot == null) {
 			out.add(new DataAuditFinding(PLAYOFF, RECONSTRUCTIBLE, subject,
-					"The winner %s has not advanced to %s".formatted(team(winner), describe(next)),
-					"Place %s in the slot of %s that this matchup feeds".formatted(team(winner), describe(next))));
-		} else if (winner != null && !sameTeam(slot, winner)) {
+					"The %s %s has not advanced to %s".formatted(role, team(advancing), describe(next)),
+					"Place %s in the slot of %s that this matchup feeds".formatted(team(advancing), describe(next))));
+		} else if (advancing != null && !sameTeam(slot, advancing)) {
 			out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, subject,
-					"The winner is %s, but %s holds the slot of %s that this matchup feeds".formatted(team(winner),
+					"The %s is %s, but %s holds the slot of %s that this matchup feeds".formatted(role, team(advancing),
 							team(slot), describe(next)),
 					"Decide which team advances"));
-		} else if (winner == null && slot != null && (matchup.getTeam1() != null || matchup.getTeam2() != null)) {
+		} else if (advancing == null && decided && slot != null) {
+			out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, subject,
+					"%s holds the slot of %s although this matchup has no %s".formatted(team(slot), describe(next), role),
+					"Clear the slot, or correct this matchup"));
+		} else if (!decided && slot != null && (matchup.getTeam1() != null || matchup.getTeam2() != null)) {
 			out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, subject,
 					"%s holds the slot of %s that this undecided matchup feeds".formatted(team(slot), describe(next)),
 					"Decide this matchup first, or clear the slot"));
 		}
-		if (winner == null && next.getWinner() != null) {
+		if (!decided && next.getWinner() != null) {
 			out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, subject,
 					"The following matchup %s is decided while this one is not".formatted(describe(next)),
 					"Decide this matchup, or reopen the following one"));

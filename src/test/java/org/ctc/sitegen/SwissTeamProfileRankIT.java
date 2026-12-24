@@ -77,7 +77,8 @@ class SwissTeamProfileRankIT {
 		var writer = mock(TemplateWriter.class);
 		var generator = new TeamProfilePageGenerator(writer, new SiteSlugger(), teamRepository, raceLineupRepository,
 				seasonDriverRepository, raceResultRepository, standingsService, seasonPhaseService, phaseTeamRepository,
-				mock(SharedProfilePageGenerator.class), seasonTeamRepository);
+				mock(SharedProfilePageGenerator.class), seasonTeamRepository,
+				mock(org.ctc.domain.service.TeamStatsService.class));
 		generator.setUploadDir(out.toString());
 		var slugs = new SiteSlugs(teams.stream().collect(Collectors.toMap(Team::getId, team -> "team-" + team.getId())), Map.of(), List.of());
 

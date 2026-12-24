@@ -305,9 +305,9 @@ class MatchdaysPageGeneratorTest {
                 0, 0, false, false, false,
                 List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), 1, 0, 0, false)));
         var context = new Context();
-        context.setVariable("bracket", new PlayoffBracketViewService.PlayoffBracketView(UUID.randomUUID(),
+        context.setVariable("brackets", List.of(new PlayoffBracketViewService.PlayoffBracketView(UUID.randomUUID(),
                 "Fixture playoffs", List.of(new PlayoffBracketViewService.RoundView("Final", 1,
-                        List.of(completed, pending)))));
+                        List.of(completed, pending))))));
         context.setVariable("season", new Season("Fixture season", 2026, 98));
         context.setVariable("pageTitle", "Fixture playoffs");
         context.setVariable("currentPage", "playoff");

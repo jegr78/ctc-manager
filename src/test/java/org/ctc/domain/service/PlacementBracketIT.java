@@ -1,0 +1,281 @@
+package org.ctc.domain.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlacementMatches;
+import org.ctc.domain.model.Playoff;
+import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.PlayoffRound;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.PlayoffRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Plays brackets in which beaten teams play on. Team i beats every team with a higher number. */
+@CtcDevSpringBootContext
+@Tag("integration")
+@Transactional
+class PlacementBracketIT {
+
+	@Autowired private PlayoffService playoffService;
+	@Autowired private PlayoffSeedingService seedingService;
+	@Autowired private PlayoffBracketViewService bracketViews;
+	@Autowired private StandingsService standingsService;
+	@Autowired private TeamStatsService teamStatsService;
+	@Autowired private SeasonPhaseService seasonPhaseService;
+	@Autowired private PlayoffRepository playoffRepository;
+	@Autowired private SeasonRepository seasonRepository;
+	@Autowired private TestHelper testHelper;
+	@Autowired private EntityManager entityManager;
+
+	private final String id = UUID.randomUUID().toString().substring(0, 8);
+	private final List<Team> teams = new ArrayList<>();
+	private Season season;
+
+	@BeforeEach
+	void createSeasonWithEightTeams() {
+		season = testHelper.createSeason("Test_Placement_" + id);
+		for (int i = 1; i <= 8; i++) {
+			var team = testHelper.createTeam("Test Placement " + i + " " + id, "Test_P" + i + "_" + id);
+			teams.add(team);
+			season.addTeam(team);
+		}
+		seasonRepository.save(season);
+	}
+
+	@Test
+	void givenTopEightWithEveryPlace_whenAllMatchupsAreDecided_thenEveryTeamHasItsPlaceAndOneIsChampion() {
+		// given
+		var playoff = playoff(8, PlacementMatches.ALL);
+		seat(playoff, 0, 7, 3, 4, 1, 6, 2, 5);
+
+		// when
+		playAll(playoff);
+
+		// then
+		assertThat(playoff.getRounds()).extracting(PlayoffRound::getLabel).containsExactly("Quarterfinal", "Semifinal",
+				"Final", "3rd Place Match", "Places 5-8", "5th Place Match", "7th Place Match");
+		var view = bracketViews.getBracketView(playoff.getId());
+		assertThat(view.sections()).extracting(PlayoffBracketViewService.SectionView::title)
+				.containsExactly(null, "Places 3-4", "Places 5-8");
+		assertThat(view.places()).extracting(PlayoffBracketViewService.PlaceView::place).containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
+		assertThat(view.places()).extracting(PlayoffBracketViewService.PlaceView::teamShortName)
+				.containsExactlyElementsOf(teams.stream().map(Team::getShortName).toList());
+		assertThat(teams).extracting(this::result).containsExactly("Champion", "Final", "3rd place", "4th place", "5th place",
+				"6th place", "7th place", "8th place");
+	}
+
+	@Test
+	void givenDecidedFinalFourWithoutPlacementMatches_whenAdded_thenBeatenTeamsAreSeatedAndDecisionsStay() {
+		// given
+		var playoff = playoff(4, PlacementMatches.NONE);
+		seat(playoff, 0, 3, 1, 2);
+		playAll(playoff);
+		assertThat(bracketViews.getBracketView(playoff.getId()).playsForPlaces()).as("only the title is played for").isFalse();
+
+		// when
+		playoffService.addPlacementMatches(playoff.getId(), PlacementMatches.ALL);
+		entityManager.flush();
+
+		// then
+		var thirdPlace = matchup(playoff, "3rd Place Match", 0);
+		assertThat(thirdPlace.getTeam1()).isEqualTo(teams.get(3));
+		assertThat(thirdPlace.getTeam2()).isEqualTo(teams.get(2));
+		assertThat(matchup(playoff, "Final", 0).getWinner()).isEqualTo(teams.get(0));
+		assertThat(playoffService.missingPlacementMatches(playoff.getId())).isEmpty();
+		assertThatThrownBy(() -> playoffService.addPlacementMatches(playoff.getId(), PlacementMatches.ALL))
+				.isInstanceOf(BusinessRuleException.class);
+	}
+
+	@Test
+	void givenTopEightWithThirdPlaceOnly_whenEveryPlaceIsAdded_thenOnlyTheMissingRoundsAreCreated() {
+		// given
+		var playoff = playoff(8, PlacementMatches.NONE);
+		seat(playoff, 0, 7, 3, 4, 1, 6, 2, 5);
+		assertThat(playoffService.missingPlacementMatches(playoff.getId()))
+				.containsExactly(PlacementMatches.ALL, PlacementMatches.THIRD_PLACE);
+		playoffService.addPlacementMatches(playoff.getId(), PlacementMatches.THIRD_PLACE);
+		playAll(playoff);
+
+		// when
+		playoffService.addPlacementMatches(playoff.getId(), PlacementMatches.ALL);
+
+		// then
+		assertThat(playoff.getRounds()).hasSize(7).extracting(PlayoffRound::getRoundIndex).doesNotHaveDuplicates();
+		assertThat(matchup(playoff, "3rd Place Match", 0).getWinner()).isEqualTo(teams.get(2));
+		assertThat(List.of(matchup(playoff, "Places 5-8", 0), matchup(playoff, "Places 5-8", 1)))
+				.extracting(PlayoffMatchup::getTeam1, PlayoffMatchup::getTeam2)
+				.containsExactly(org.assertj.core.groups.Tuple.tuple(teams.get(7), teams.get(4)),
+						org.assertj.core.groups.Tuple.tuple(teams.get(6), teams.get(5)));
+	}
+
+	@Test
+	void givenPlayoffAndPlacementRound_whenPlayed_thenPlacesFollowAndThePlayoffStaysTheSeasonsPlayoff() {
+		// given
+		var playoff = playoff(4, PlacementMatches.ALL);
+		var placement = placement(4, 5);
+		seat(playoff, 0, 3, 1, 2);
+		assertThatThrownBy(() -> seedingService.autoSeedBracket(placement.getId())).hasMessageContaining("needs seed numbers");
+		seat(placement, 4, 7, 5, 6);
+
+		// when
+		playAll(playoff);
+		playAll(placement);
+
+		// then
+		assertThat(playoffRepository.findBySeasonId(season.getId())).contains(playoff);
+		assertThat(playoffRepository.findAllBySeasonId(season.getId())).containsExactly(playoff, placement);
+		assertThat(placement.getRounds()).extracting(PlayoffRound::getBestOfLegs).containsOnly(2);
+		assertThat(bracketViews.getBracketView(placement.getId()).places()).extracting(PlayoffBracketViewService.PlaceView::teamShortName)
+				.containsExactlyElementsOf(teams.subList(4, 8).stream().map(Team::getShortName).toList());
+		assertThat(TeamStatsService.playoffResult(placement.getRounds(), teams.get(4)::equals)).isEqualTo("5th place");
+		assertThat(standingsService.calculateAlltimeStandings(List.of(season)))
+				.filteredOn(row -> row.getTeam().equals(teams.get(4))).singleElement()
+				.satisfies(row -> assertThat(row.getWins()).as("wins in the placement round").isEqualTo(2));
+		assertThat(playoffService.bracketPath(placement.getId())).isEqualTo("/admin/playoffs/" + placement.getId());
+		assertThatThrownBy(() -> seasonPhaseService.delete(placement.getPhase().getId()))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("The bracket has decided matchups. Reopen them first.");
+		assertThat(teamStatsService.bracketResult(placement.getPhase().getId(), teams.get(6).getId())).contains("7th place");
+	}
+
+	@Test
+	void givenUndecidedBracketWithSeeds_whenItsPhaseIsDeleted_thenANewOneCanBeCreated() {
+		// given
+		var wrong = placement(4, 5);
+		seat(wrong, 4, 7, 5, 6);
+		seedingService.saveSeedNumbers(wrong.getId(), java.util.Map.of(teams.get(4).getId(), 1));
+		UUID wrongPhase = wrong.getPhase().getId();
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		seasonPhaseService.delete(wrongPhase);
+
+		// then
+		assertThat(playoffRepository.findAllBySeasonId(season.getId())).isEmpty();
+		assertThat(placement(8, 9).getRounds()).hasSize(7);
+	}
+
+	@Test
+	void givenABracketPhase_whenEdited_thenNameDatesAndDurationReachTheBracket() {
+		// given
+		var bracket = placement(4, 5);
+		var phase = bracket.getPhase();
+		var start = java.time.LocalDate.of(2023, 11, 1);
+
+		// when
+		seasonPhaseService.update(phase.getId(), phase.getLayout(), phase.getFormat(), null, null, start, start.plusDays(7), null, 2,
+				60, "Test Renamed Round", null);
+
+		// then
+		assertThat(bracket).extracting(Playoff::getName, Playoff::getStartDate, Playoff::getEndDate, Playoff::getEventDurationMinutes)
+				.containsExactly("Test Renamed Round", start, start.plusDays(7), 60);
+	}
+
+	@Test
+	void givenDecidedSemifinal_whenReopened_thenBothTeamsLoseTheirNextSlots() {
+		// given
+		var playoff = playoff(4, PlacementMatches.ALL);
+		seat(playoff, 0, 3, 1, 2);
+		var semifinal = matchup(playoff, "Semifinal", 0);
+		win(semifinal, teams.get(0));
+
+		// when
+		playoffService.reopen(semifinal.getId(), "Wrong winner");
+
+		// then
+		assertThat(matchup(playoff, "Final", 0).getTeam1()).isNull();
+		assertThat(matchup(playoff, "3rd Place Match", 0).getTeam1()).isNull();
+	}
+
+	@Test
+	void givenDecidedPlacementMatch_whenItsSemifinalIsReopened_thenRejected() {
+		// given
+		var playoff = playoff(4, PlacementMatches.ALL);
+		seat(playoff, 0, 3, 1, 2);
+		win(matchup(playoff, "Semifinal", 0), teams.get(0));
+		win(matchup(playoff, "Semifinal", 1), teams.get(1));
+		win(matchup(playoff, "3rd Place Match", 0), teams.get(2));
+
+		// when / then
+		assertThatThrownBy(() -> playoffService.reopen(matchup(playoff, "Semifinal", 0).getId(), "Wrong winner"))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("later matchup already has results or a winner");
+	}
+
+	@Test
+	void givenByesInTheFirstRound_whenPlacementTeamsMiss_thenTheirOpponentsAdvanceOnAByeOnceNobodyCanCome() {
+		// given
+		var playoff = playoff(8, PlacementMatches.ALL);
+		seat(playoff, 0, null, 3, 4, 1, 6, 2, 5);
+		playoffService.declareBye(matchup(playoff, "Quarterfinal", 0).getId());
+		var placementSemifinal = matchup(playoff, "Places 5-8", 0);
+		assertThatThrownBy(() -> playoffService.declareBye(placementSemifinal.getId())).isInstanceOf(IllegalStateException.class);
+		win(matchup(playoff, "Quarterfinal", 1), teams.get(3));
+
+		// when
+		playoffService.declareBye(placementSemifinal.getId());
+
+		// then
+		assertThat(matchup(playoff, "5th Place Match", 0).getTeam1()).isEqualTo(teams.get(4));
+		assertThat(matchup(playoff, "7th Place Match", 0).getTeam1()).as("a bye beats nobody").isNull();
+		win(matchup(playoff, "Quarterfinal", 2), teams.get(1));
+		win(matchup(playoff, "Quarterfinal", 3), teams.get(2));
+		win(matchup(playoff, "Places 5-8", 1), teams.get(5));
+		playoffService.declareBye(matchup(playoff, "7th Place Match", 0).getId());
+		assertThat(result(teams.get(6))).isEqualTo("7th place");
+	}
+
+	private Playoff playoff(int numberOfTeams, PlacementMatches placement) {
+		return playoffService.createPlayoff(season.getId(), "Test Playoff " + id, numberOfTeams, placement, null, null, null, false);
+	}
+
+	private Playoff placement(int numberOfTeams, int bestPlace) {
+		return playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLACEMENT,
+				"Test Placement Round " + id, numberOfTeams, bestPlace, PlacementMatches.ALL, 2, null, null, null, null, null, null, false));
+	}
+
+	private void seat(Playoff playoff, Integer... slots) {
+		var matchups = playoff.getRounds().getFirst().getMatchups();
+		for (int i = 0; i < slots.length; i++) {
+			matchups.get(i / 2).setSlot(i % 2 == 0, slots[i] == null ? null : teams.get(slots[i]));
+		}
+		entityManager.flush();
+	}
+
+	private void playAll(Playoff playoff) {
+		for (var round : playoff.getRounds()) {
+			for (var matchup : round.getMatchups()) {
+				boolean firstIsBetter = teams.indexOf(matchup.getTeam1()) < teams.indexOf(matchup.getTeam2());
+				win(matchup, firstIsBetter ? matchup.getTeam1() : matchup.getTeam2());
+			}
+		}
+		entityManager.flush();
+	}
+
+	private void win(PlayoffMatchup matchup, Team winner) {
+		playoffService.setWinnerManually(matchup.getId(), winner.getId(), "League record");
+	}
+
+	private String result(Team team) {
+		return TeamStatsService.playoffResult(playoffRepository.findBySeasonId(season.getId()).orElseThrow().getRounds(), team::equals);
+	}
+
+	private static PlayoffMatchup matchup(Playoff playoff, String label, int position) {
+		return playoff.getRounds().stream().filter(round -> round.getLabel().equals(label)).findFirst().orElseThrow()
+				.getMatchups().get(position);
+	}
+}

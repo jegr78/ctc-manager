@@ -70,8 +70,8 @@ class PlayoffRoundRestorerTest {
 
         assertThat(sqlCaptor.getValue())
                 .contains("INSERT INTO playoff_rounds")
-                .contains("(id, playoff_id, label, round_index, best_of_legs, created_at, updated_at)")
-                .contains("VALUES (?, ?, ?, ?, ?, ?, ?)");
+                .contains("(id, playoff_id, label, round_index, best_of_legs, created_at, updated_at, best_place)")
+                .contains("VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
 
         PreparedStatement ps = mock(PreparedStatement.class);
         setterCaptor.getValue().setValues(ps, row);
@@ -83,6 +83,7 @@ class PlayoffRoundRestorerTest {
         verify(ps).setInt(5, 3);
         verify(ps).setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse("2024-01-15T10:30:00")));
         verify(ps).setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse("2024-02-20T11:45:00")));
+        verify(ps).setInt(8, 1);
     }
 
     @Test

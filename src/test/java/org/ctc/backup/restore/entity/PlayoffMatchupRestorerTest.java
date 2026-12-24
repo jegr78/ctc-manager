@@ -97,7 +97,7 @@ class PlayoffMatchupRestorerTest {
                 .containsPattern("VALUES\\s*\\([^)]*NULL[^)]*\\)");
         assertThat(capturedSqls.get(1))
                 .as("Pass 2 (second invocation) must be UPDATE setting next_matchup_id")
-                .isEqualTo("UPDATE playoff_matchups SET next_matchup_id = ? WHERE id = ?");
+                .isEqualTo("UPDATE playoff_matchups SET next_matchup_id = ?, loser_next_matchup_id = ? WHERE id = ?");
     }
 
     @Test
@@ -244,9 +244,10 @@ class PlayoffMatchupRestorerTest {
         PreparedStatement ps = mock(PreparedStatement.class);
         setterCaptor.getAllValues().get(1).setValues(ps, row);
 
-        // Pass-2 binds: ?1 = nextMatchup, ?2 = id
+        // Pass-2 binds: ?1 = nextMatchup, ?2 = loserNextMatchup, ?3 = id
         verify(ps).setObject(1, UUID.fromString("22222222-2222-2222-2222-222222222222"));
-        verify(ps).setObject(2, UUID.fromString("11111111-1111-1111-1111-111111111111"));
+        verify(ps).setNull(2, java.sql.Types.OTHER);
+        verify(ps).setObject(3, UUID.fromString("11111111-1111-1111-1111-111111111111"));
     }
 
     @Test

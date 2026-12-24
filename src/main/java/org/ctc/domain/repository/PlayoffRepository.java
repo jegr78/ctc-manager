@@ -10,8 +10,14 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PlayoffRepository extends JpaRepository<Playoff, UUID> {
 
-	@Query("SELECT p FROM Playoff p WHERE p.phase.season.id = :seasonId")
+	/** The bracket of the PLAYOFF phase; a placement bracket is found through {@link #findAllBySeasonId}. */
+	@Query("SELECT p FROM Playoff p WHERE p.phase.season.id = :seasonId AND p.phase.phaseType = org.ctc.domain.model.PhaseType.PLAYOFF")
 	Optional<Playoff> findBySeasonId(UUID seasonId);
+
+	/** Every bracket of the season, the playoff before a placement bracket. */
+	@Query("SELECT p FROM Playoff p WHERE p.phase.season.id = :seasonId "
+			+ "ORDER BY CASE WHEN p.phase.phaseType = org.ctc.domain.model.PhaseType.PLAYOFF THEN 0 ELSE 1 END")
+	List<Playoff> findAllBySeasonId(UUID seasonId);
 
 	Optional<Playoff> findByPhaseId(UUID phaseId);
 

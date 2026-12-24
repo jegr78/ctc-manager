@@ -53,6 +53,7 @@ class BackupSelfReferenceBatchIT {
         referenceLast(teams, "parentTeam");
         referenceLast(seasonTeams, "successor");
         referenceLast(matchups, "nextMatchup");
+        referenceLast(matchups, "loserNextMatchup");
         var archive = directory.resolve("self-references.zip");
         try (var zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             write(zip, "teams", teams);
@@ -65,6 +66,7 @@ class BackupSelfReferenceBatchIT {
         assertReference("teams", "parent_team_id", teams);
         assertReference("season_teams", "successor_season_team_id", seasonTeams);
         assertReference("playoff_matchups", "next_matchup_id", matchups);
+        assertReference("playoff_matchups", "loser_next_matchup_id", matchups);
     }
 
     private ObjectNode row(ArrayNode rows) {

@@ -49,14 +49,14 @@ class SeasonPhaseServiceTest {
     private SeasonPhaseService seasonPhaseService;
 
     @Test
-    void givenPlacementPhaseWithBracketLayout_whenCreating_thenRejectedWithoutSaving() {
+    void givenRegularPhaseWithBracketLayout_whenCreating_thenRejectedWithoutSaving() {
         // given
         var seasonId = UUID.randomUUID();
 
         // when / then
-        assertThatThrownBy(() -> seasonPhaseService.create(seasonId, PhaseType.PLACEMENT, PhaseLayout.BRACKET, 5, null, null,
-                null, SeasonFormat.LEAGUE, null, null, null, 1, null)).as("bracket outside a playoff")
-                .isInstanceOf(BusinessRuleException.class).hasMessage("BRACKET layout is only valid for PLAYOFF phases.");
+        assertThatThrownBy(() -> seasonPhaseService.create(seasonId, PhaseType.REGULAR, PhaseLayout.BRACKET, 5, null, null,
+                null, SeasonFormat.LEAGUE, null, null, null, 1, null)).as("bracket in a regular season")
+                .isInstanceOf(BusinessRuleException.class).hasMessage("BRACKET layout is only valid for PLAYOFF and PLACEMENT phases.");
         verify(seasonPhaseRepository, never()).save(any());
     }
 

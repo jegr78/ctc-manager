@@ -35,6 +35,7 @@ class PlayoffControllerTest {
     @Autowired private SeasonDriverRepository seasonDriverRepository;
     @Autowired private PlayoffRepository playoffRepository;
     @Autowired private PlayoffService playoffService;
+    @Autowired private org.ctc.domain.repository.PlayoffMatchupRepository matchupRepository;
     @Autowired private PlayoffSeedingService playoffSeedingService;
     @Autowired private TestHelper testHelper;
     @Autowired private TrackRepository trackRepository;
@@ -515,5 +516,48 @@ class PlayoffControllerTest {
                 .andExpect(view().name("admin/error"))
                 .andExpect(content().string(containsString("retired in v1.9")))
                 .andExpect(content().string(containsString("Phase tabs")));
+    }
+
+    @Test
+    void givenBracketWithoutPlacementMatches_whenAddedTwice_thenAddedOnceAndTheSecondIsRejected() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Placement Add");
+        var playoff = testHelper.createPlayoffInPhase(season, "Test Placement Add", 4);
+        var url = "/admin/playoffs/" + playoff.getId() + "/placement-matches";
+
+        // when / then
+        mockMvc.perform(post(url).param("placementMatches", "ALL"))
+                .andExpect(redirectedUrl("/admin/playoffs?seasonId=" + season.getId()))
+                .andExpect(flash().attribute("successMessage", "Placement matches added"));
+        mockMvc.perform(post(url).param("placementMatches", "ALL"))
+                .andExpect(flash().attribute("errorMessage", "The bracket already has these placement matches"));
+    }
+
+    @Test
+    void givenAScheduledPlacementMatch_whenItsSemifinalIsReopened_thenItsPageStillOpensWithoutAWinnerChoice() throws Exception {
+        // given
+        var fixture = testHelper.createFullSeasonFixture("Test Reopened Feeder");
+        var playoff = playoffService.createPlayoff(fixture.season().getId(), "Test Reopened Feeder", 4,
+                org.ctc.domain.model.PlacementMatches.ALL, null, null, null, false);
+        var semifinals = playoff.getRounds().getFirst().getMatchups();
+        semifinals.get(0).setTeam1(fixture.homeTeam());
+        semifinals.get(0).setTeam2(fixture.awayTeam());
+        var third = testHelper.createTeam("Test Reopened Third", "T-ROT");
+        var fourth = testHelper.createTeam("Test Reopened Fourth", "T-ROF");
+        semifinals.get(1).setTeam1(third);
+        semifinals.get(1).setTeam2(fourth);
+        matchupRepository.saveAllAndFlush(semifinals);
+        playoffService.setWinnerManually(semifinals.get(0).getId(), fixture.homeTeam().getId(), "League record");
+        playoffService.setWinnerManually(semifinals.get(1).getId(), third.getId(), "League record");
+        var placeMatch = playoff.getRounds().get(2).getMatchups().getFirst().getId();
+        playoffService.addRaceToMatchup(placeMatch, null, null, null);
+
+        // when
+        playoffService.reopen(semifinals.get(0).getId(), "Wrong winner");
+
+        // then
+        var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/playoffs/matchup/" + placeMatch))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        org.assertj.core.api.Assertions.assertThat(page.select("button[name=winnerTeamId]")).isEmpty();
     }
 }

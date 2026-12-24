@@ -15,7 +15,7 @@
         </h1>
         <div class="actions">
             <a th:if="${!legs.isEmpty()}" th:href="@{/admin/pick-windows/playoffs/{id}(id=${matchup.id})}" class="btn btn-secondary">Match picks deadline</a>
-            <a th:href="@{/admin/playoffs(seasonId=${playoff.season.id})}" class="btn btn-secondary">Back to Bracket</a>
+            <a th:href="@{${bracketUrl}}" class="btn btn-secondary">Back to Bracket</a>
         </div>
     </div>
 
@@ -89,7 +89,7 @@
 
     <div th:if="${byeAllowed}" class="card">
         <h2>Bye</h2>
-        <p class="text-dim">The matchup has only one team and no earlier matchup feeds the open slot.</p>
+        <p class="text-dim">The matchup has only one team and no earlier matchup can still fill the open slot.</p>
         <form th:action="@{/admin/playoffs/matchup/{id}/bye(id=${matchup.id})}" method="post"
               onsubmit="return confirm('Advance the team on a bye?')">
             <button type="submit" class="btn btn-secondary">Advance on a bye</button>
@@ -116,7 +116,7 @@
 
     <div th:if="${matchup.winner != null}" class="card">
         <h2>Reopen Matchup</h2>
-        <p class="text-dim">Results and lineups of a decided matchup are locked. Reopening removes the advancement into the next round.</p>
+        <p class="text-dim">Results and lineups of a decided matchup are locked. Reopening removes both teams from the matchups they moved on to.</p>
         <form th:action="@{/admin/playoffs/matchup/{id}/reopen(id=${matchup.id})}" method="post">
             <div class="form-group">
                 <label for="reopenReason">Reason</label>
@@ -131,7 +131,7 @@
         <p class="decision-history" th:text="${matchup.decisionHistory}"></p>
     </div>
 
-    <div th:if="${matchup.winner == null && !legs.isEmpty()}" class="card">
+    <div th:if="${matchup.winner == null && matchup.ready && !legs.isEmpty()}" class="card">
         <h2>Set Winner</h2>
         <p class="text-dim mb-md">Determine the winner from the recorded points or choose a team with a reason for the decision.</p>
         <div class="matchup-winner-actions">

@@ -218,6 +218,12 @@ class SiteGeneratorFixtureIsolationIT {
     private PlayoffRepository playoffRepository;
 
     @Autowired
+    private org.ctc.domain.service.PlayoffService playoffService;
+
+    @Autowired
+    private org.ctc.domain.repository.PlayoffMatchupRepository playoffMatchupRepository;
+
+    @Autowired
     private SeasonTeamRepository seasonTeamRepository;
 
     @Autowired
@@ -1319,6 +1325,55 @@ class SiteGeneratorFixtureIsolationIT {
                 "Season with playoff should show Playoff link in subnav");
     }
 
+    @Test
+    void givenPlayoffAndPlacementBracket_whenGenerate_thenOnePageShowsBothAndNoPlacementTableExists() throws IOException {
+        // given
+        playoffService.createPlayoff(season.getId(), "Final Four " + uniqueSuffix, 4, org.ctc.domain.model.PlacementMatches.ALL,
+                null, null, null, false);
+        playoffService.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(
+                org.ctc.domain.model.PhaseType.PLACEMENT, "Placement Round " + uniqueSuffix, 4, 5,
+                org.ctc.domain.model.PlacementMatches.ALL, 1, raceScoring, matchScoring, null, null, null, null, false));
+
+        // when
+        siteGeneratorService.generate();
+
+        // then
+        var doc = Jsoup.parse(Files.readString(seasonDir().resolve("playoff.html")));
+        assertEquals(java.util.List.of("Semifinal", "Final", "3rd Place Match", "Places 5-8", "5th Place Match", "7th Place Match"),
+                doc.select(".playoff-round .bracket-round-label").eachText());
+        assertEquals(java.util.List.of("Places 3-4", "Places 7-8"), doc.select(".playoff-section-title").eachText());
+        var ids = doc.select(".playoff-round").eachAttr("id");
+        assertEquals(ids.size(), java.util.Set.copyOf(ids).size(), "round anchors are unique");
+        assertFalse(Files.exists(seasonDir().resolve("standings-placement.html")));
+        assertFalse(Files.exists(seasonDir().resolve("matchdays-placement.html")));
+        var tabs = Jsoup.parse(Files.readString(seasonDir().resolve("matchdays.html"))).select("a[href$=playoff.html]").eachText();
+        assertTrue(tabs.contains("Placement Round " + uniqueSuffix), "the placement tab leads to the bracket page: " + tabs);
+    }
+
+    @Test
+    void givenDecidedFinalWithoutPlacementMatchesAndAPlacementBracket_whenGenerate_thenTheTableStartsWithTheChampion() throws IOException {
+        // given
+        var home = season.getTeams().get(0);
+        var away = season.getTeams().get(1);
+        var playoff = playoffService.createPlayoff(season.getId(), "Final " + uniqueSuffix, 2);
+        var placement = playoffService.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(
+                org.ctc.domain.model.PhaseType.PLACEMENT, "Placement " + uniqueSuffix, 2, 3,
+                org.ctc.domain.model.PlacementMatches.ALL, 1, raceScoring, matchScoring, null, null, null, null, false));
+        for (var bracket : java.util.List.of(playoff, placement)) {
+            var matchup = bracket.getRounds().getFirst().getMatchups().getFirst();
+            matchup.setTeam1(home);
+            matchup.setTeam2(away);
+            playoffMatchupRepository.saveAndFlush(matchup);
+            playoffService.setWinnerManually(matchup.getId(), home.getId(), "League record");
+        }
+
+        // when
+        siteGeneratorService.generate();
+
+        // then
+        var doc = Jsoup.parse(Files.readString(seasonDir().resolve("playoff.html")));
+        assertEquals(java.util.List.of("1", "2", "3", "4"), doc.select(".playoff-places tbody td:first-child").eachText());
+    }
 
     // CLEAN-01: Stale file removal
 

@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>{@link #create} for REGULAR+LEAGUE auto-derives {@link PhaseTeam} from existing {@link SeasonTeam}
  *       rows. PLAYOFF, PLACEMENT, and REGULAR+GROUPS leave the roster empty.</li>
  *   <li>{@link #update} blocks layout changes when matchdays exist.</li>
- *   <li>{@link #delete} blocks deletion when matchdays, phase teams, or a playoff bracket exist.</li>
+ *   <li>{@link #delete} blocks deletion when matchdays, phase teams, or decided matchups exist; an undecided bracket goes with its phase.</li>
  *   <li>{@link #deleteGroup} blocks deletion when the group has teams or matchdays.</li>
  *   <li>{@link #createBootstrap} is idempotent REGULAR-phase auto-bootstrap for new seasons.</li>
  *   <li>{@link #getRosterEditorState} provides single-query service-side data prep for the roster editor.</li>
@@ -58,6 +58,7 @@ public class SeasonPhaseService {
     private final RaceResultRepository results;
     private final MatchRepository matchRepository;
     private final PlayoffMatchupRepository playoffMatchupRepository;
+    private final IncidentMatchContextRepository incidentContexts;
 
     /**
      * Input record for {@link #assignTeamsToPhase} bulk diff logic.
@@ -201,7 +202,7 @@ public class SeasonPhaseService {
      * Creates a new {@link SeasonPhase} for the given season.
      *
      * <p>Throws {@link BusinessRuleException} if a phase of this type already exists for the
-     * season, or if a phase other than PLAYOFF uses the BRACKET layout.
+     * season, or if a REGULAR phase uses the BRACKET layout.
      *
      * <p>Roster init: REGULAR+LEAGUE auto-derives {@link PhaseTeam} rows from existing
      * {@link SeasonTeam} entries. All other phase types / layouts start with an empty roster.
@@ -280,8 +281,8 @@ public class SeasonPhaseService {
     /**
      * Updates mutable fields of an existing {@link SeasonPhase}.
      *
-     * <p>Layout changes are blocked when matchdays exist; BRACKET layout is only valid for
-     * PLAYOFF phases. {@code phaseType} is immutable post-create — the update signature
+     * <p>Layout changes are blocked when matchdays exist; BRACKET layout is not valid for
+     * REGULAR phases, and a PLACEMENT phase never switches to or from it. {@code phaseType} is immutable post-create — the update signature
      * intentionally omits it.
      */
     @Transactional
@@ -331,6 +332,10 @@ public class SeasonPhaseService {
                     "Phase has " + matchdays.size() + " matchdays — changing layout requires deleting them first.");
         }
         requireLayout(phase.getPhaseType(), layout);
+        if (phase.getPhaseType() == PhaseType.PLACEMENT && phase.getLayout() != layout
+                && (layout == PhaseLayout.BRACKET || phase.getLayout() == PhaseLayout.BRACKET)) {
+            throw new BusinessRuleException("A placement phase keeps its bracket or its table. Delete the phase and create it again to change it.");
+        }
 
         phase.setLayout(layout);
         phase.setFormat(format);
@@ -351,13 +356,22 @@ public class SeasonPhaseService {
 		if (sortIndex != null) {
 			phase.setSortIndex(sortIndex);
 		}
+        if (phase.isBracket()) {
+            playoffRepository.findByPhaseId(phaseId).ifPresent(playoff -> {
+                if (label != null && !label.isBlank()) playoff.setName(label);
+                playoff.setStartDate(startDate);
+                playoff.setEndDate(endDate);
+                playoff.setEventDurationMinutes(eventDurationMinutes);
+                playoffRepository.save(playoff);
+            });
+        }
         log.info("Updated phase {} (type={}, layout={})", phaseId, phase.getPhaseType(), layout);
         return seasonPhaseRepository.save(phase);
     }
 
     private static void requireLayout(PhaseType type, PhaseLayout layout) {
-        if (layout == PhaseLayout.BRACKET && type != PhaseType.PLAYOFF) {
-            throw new BusinessRuleException("BRACKET layout is only valid for PLAYOFF phases.");
+        if (layout == PhaseLayout.BRACKET && type == PhaseType.REGULAR) {
+            throw new BusinessRuleException("BRACKET layout is only valid for PLAYOFF and PLACEMENT phases.");
         }
     }
 
@@ -382,7 +396,7 @@ public class SeasonPhaseService {
      * Deletes a {@link SeasonPhase} after strict guards.
      *
      * <p>Refuses deletion when the phase has matchdays, phase-team roster entries, or a
-     * playoff bracket. User must clear those first — no silent cascade per CLAUDE.md
+     * bracket with decided matchups. User must clear those first — no silent cascade per CLAUDE.md
      * "No Fallback Calculations".
      */
     @Transactional
@@ -398,15 +412,28 @@ public class SeasonPhaseService {
         if (phaseTeamCount > 0) {
             throw new BusinessRuleException("Phase has " + phaseTeamCount + " teams in roster — clear them first.");
         }
-        // PLAYOFF phases additionally guard against playoff bracket via Playoff entity
-        if (phase.getPhaseType() == PhaseType.PLAYOFF) {
-            var playoffOpt = playoffRepository.findByPhaseId(phaseId);
-            if (playoffOpt.isPresent()) {
-                throw new BusinessRuleException("Phase has a playoff bracket — delete the playoff first.");
-            }
+        if (phase.isBracket()) {
+            playoffRepository.findByPhaseId(phaseId).ifPresent(this::deleteUndecidedBracket);
         }
         log.info("Deleting phase {} ({})", phaseId, phase.getPhaseType());
         seasonPhaseRepository.delete(phase);
+    }
+
+    private void deleteUndecidedBracket(Playoff playoff) {
+        var matchups = playoffMatchupRepository.findByRoundPlayoffId(playoff.getId());
+        if (matchups.stream().anyMatch(PlayoffMatchup::isComplete)) {
+            throw new BusinessRuleException("The bracket has decided matchups. Reopen them first.");
+        }
+        if (matchups.stream().anyMatch(matchup -> incidentContexts.findByPlayoffMatchupId(matchup.getId()).isPresent())) {
+            throw new BusinessRuleException("The bracket has incident reports and stays.");
+        }
+        matchups.forEach(matchup -> {
+            matchup.setNextMatchup(null);
+            matchup.setLoserNextMatchup(null);
+        });
+        playoffMatchupRepository.saveAllAndFlush(matchups);
+        playoffRepository.delete(playoff);
+        playoffRepository.flush();
     }
 
     /**
@@ -568,7 +595,7 @@ public class SeasonPhaseService {
     /** The team's own matches and those of the teams it replaced; a bracket phase has no standings table. */
     private List<Match> countedMatches(PhaseTeam place) {
         var phase = place.getPhase();
-        if (phase.getPhaseType() == PhaseType.PLAYOFF) {
+        if (phase.isBracket()) {
             return List.of();
         }
         var successors = phase.getSeason().buildSuccessionMap();

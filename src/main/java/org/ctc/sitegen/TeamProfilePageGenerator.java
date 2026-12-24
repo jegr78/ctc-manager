@@ -46,6 +46,7 @@ public class TeamProfilePageGenerator {
     private final PhaseTeamRepository phaseTeamRepository;
     private final SharedProfilePageGenerator sharedProfilePageGenerator;
     private final org.ctc.domain.repository.SeasonTeamRepository seasonTeamRepository;
+    private final org.ctc.domain.service.TeamStatsService teamStatsService;
 
     @lombok.Setter
     @Value("${app.upload-dir:data/dev/uploads}")
@@ -86,7 +87,7 @@ public class TeamProfilePageGenerator {
 
         var profileStandings = new ArrayList<>(standings);
         for (SeasonPhase p : allPhases) {
-            if (p.getPhaseType() == PhaseType.PLAYOFF) continue;
+            if (p.isBracket()) continue;
             var phaseStandings = p.getId().equals(regularPhase.getId()) ? standings : phaseStandingsMap.get(p.getId());
             profileStandings.addAll(unplayedRoster(p, phaseStandings));
         }
@@ -133,22 +134,14 @@ public class TeamProfilePageGenerator {
                         String summary = String.format(Locale.ENGLISH, "%d%s place, %d pts",
                                 rank, ordinalSuffix(rank), phaseStanding.getPoints());
                         phaseBreakdown.add(new PhaseBreakdownEntry(label, summary));
-                    } else if (p.getPhaseType() == PhaseType.PLAYOFF) {
-                        // PLAYOFF phase: standings are usually empty (no Match data; bracket-based).
-                        // Fall back to PhaseTeam-roster check — PlayoffSeedingService.autoSeedBracket
-                        // creates PhaseTeam rows for the seeded teams. If the team participated,
-                        // emit a "Top {N}" summary based on the playoff bracket size.
-                        // Open Question for Plan 7: derive bracket-result strings ("SF exit",
-                        // "F exit", "Champion") from PlayoffMatchup outcomes.
-                        var playoffRoster = phaseTeamRepository.findByPhaseId(p.getId());
-                        boolean participated = playoffRoster.stream()
-                                .anyMatch(pt -> pt.getTeam().getId().equals(team.getId())
-                                        || (pt.getTeam().getParentTeam() != null
-                                            && pt.getTeam().getParentTeam().getId().equals(team.getId())));
-                        if (participated) {
-                            String summary = "Top " + playoffRoster.size();
-                            phaseBreakdown.add(new PhaseBreakdownEntry(label, summary));
-                        }
+                    } else if (p.isBracket()) {
+                        // Without a matchup, the roster of an auto-seeded playoff still names its size.
+                        var roster = phaseTeamRepository.findByPhaseId(p.getId());
+                        var reached = teamStatsService.bracketResult(p.getId(), team.getId())
+                                .or(() -> roster.stream().anyMatch(pt -> pt.getTeam().getId().equals(team.getId())
+                                        || pt.getTeam().getParentOrSelf().getId().equals(team.getId()))
+                                        ? java.util.Optional.of("Top " + roster.size()) : java.util.Optional.empty());
+                        if (reached.isPresent()) phaseBreakdown.add(new PhaseBreakdownEntry(label, reached.get()));
                     }
                 }
                 // Edge case: team only participated in one phase even though season has >=2.

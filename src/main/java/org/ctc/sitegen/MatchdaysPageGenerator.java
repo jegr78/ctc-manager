@@ -59,7 +59,7 @@ public class MatchdaysPageGenerator {
                 true, showPhaseTabs, result);
 
         for (SeasonPhase phase : allPhases) {
-            if (phase.getPhaseType() == PhaseType.PLAYOFF) {
+            if (phase.isBracket()) {
                 continue;
             }
             String phaseSlug = phaseSlug(phase);
@@ -139,7 +139,7 @@ public class MatchdaysPageGenerator {
                     ? p.getLabel()
                     : capitalize(p.getPhaseType().name());
             String href;
-            if (p.getPhaseType() == PhaseType.PLAYOFF) {
+            if (p.isBracket()) {
                 href = "playoff.html";
             } else if (isLegacyView && p.getPhaseType() == PhaseType.REGULAR) {
                 href = "matchdays.html";
@@ -233,7 +233,7 @@ public class MatchdaysPageGenerator {
 
     private String matchdaysIndexHref(Matchday matchday) {
         var phase = matchday.getPhase();
-        if (phase.getPhaseType() == PhaseType.PLAYOFF) {
+        if (phase.isBracket()) {
             return "../playoff.html";
         }
         String file = "../matchdays-" + phaseSlug(phase);

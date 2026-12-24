@@ -361,7 +361,8 @@ class DriverTransferPagesIT {
 		var writer = mock(TemplateWriter.class);
 		var generator = new TeamProfilePageGenerator(writer, new SiteSlugger(), teamRepository, raceLineupRepository,
 				seasonDriverRepository, raceResultRepository, standingsService, seasonPhaseService, phaseTeamRepository,
-				mock(SharedProfilePageGenerator.class), seasonTeamRepository);
+				mock(SharedProfilePageGenerator.class), seasonTeamRepository,
+				mock(org.ctc.domain.service.TeamStatsService.class));
 		generator.setUploadDir(out.toString());
 		var slugs = new SiteSlugs(Map.of(home.getId(), "team-home", away.getId(), "team-away"),
 				Map.of(moved.getId(), "driver-m", teammate.getId(), "driver-t", laterTeammate.getId(), "driver-l", rival.getId(), "driver-r"), List.of());

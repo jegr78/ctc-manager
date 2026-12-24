@@ -76,16 +76,16 @@ public class SeasonTeamRestorer implements EntityRestorer {
     }
 
     @Override
-    public String selfReferenceField() {
-        return "successor";
+    public List<String> selfReferenceFields() {
+        return List.of("successor");
     }
 
     @Override
     public void restoreSelfReferences(List<JsonNode> rows, JdbcTemplate jdbcTemplate) {
-        List<JsonNode> referencing = rows.stream().filter(row -> row.hasNonNull(selfReferenceField())).toList();
+        List<JsonNode> referencing = rows.stream().filter(row -> row.hasNonNull("successor")).toList();
         if (referencing.isEmpty()) return;
         jdbcTemplate.batchUpdate(UPDATE_SQL_PASS2, referencing, 500, (ps, row) -> {
-            ps.setObject(1, UUID.fromString(row.get(selfReferenceField()).asText()));
+            ps.setObject(1, UUID.fromString(row.get("successor").asText()));
             ps.setObject(2, UUID.fromString(row.get("id").asText()));
         });
         log.debug("SeasonTeamRestorer: self references={}", referencing.size());

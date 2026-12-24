@@ -3,7 +3,7 @@
       th:replace="~{admin/layout :: layout('Seeding', ~{::section})}">
 <body>
 <section class="entity-editor playoff-configuration">
-    <a th:href="@{/admin/playoffs(seasonId=${playoff.season.id})}" class="back-link">&larr; Back to Bracket</a>
+    <a th:href="@{${bracketUrl}}" class="back-link">&larr; Back to Bracket</a>
     <h1 th:text="'Seeding — ' + ${playoff.name}"></h1>
     <p class="text-dim" th:text="${firstRound.label}"></p>
     <div th:if="${seedingFrozen}" class="alert alert-warning" data-testid="seeding-frozen" role="status">
@@ -46,7 +46,7 @@
                 <span class="text-dim" th:text="${playoff.name}"></span>
                 <div class="actions">
                     <button th:if="${!seedingFrozen}" type="submit" class="btn btn-primary">Save Seeding</button>
-                    <a th:href="@{/admin/playoffs(seasonId=${playoff.season.id})}" class="btn btn-secondary">Back</a>
+                    <a th:href="@{${bracketUrl}}" class="btn btn-secondary">Back</a>
                 </div>
             </div>
         </form>
@@ -54,7 +54,7 @@
     <div th:if="${!seedingFrozen}" class="card" id="automatic-seeding">
         <h2>Auto-Seed Bracket</h2>
         <p class="text-dim mb-sm">Assign teams by saved seed numbers: 1 vs N, 2 vs N-1, and so on. Save edited seed numbers above before using this action.</p>
-        <p class="text-dim mb-md">If no seed numbers are saved, the top teams from the regular-season standings are used.</p>
+        <p class="text-dim mb-md" th:if="${playoff.bestPlace == 1}">If no seed numbers are saved, the top teams from the regular-season standings are used.</p>
         <form th:action="@{/admin/playoffs/{id}/auto-seed(id=${playoff.id})}" method="post">
             <button type="submit" class="btn btn-secondary">Auto-Seed by Number</button>
         </form>

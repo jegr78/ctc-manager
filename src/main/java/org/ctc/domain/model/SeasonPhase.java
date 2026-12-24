@@ -74,6 +74,11 @@ public class SeasonPhase extends BaseEntity {
 	@OrderBy("sortIndex ASC")
 	private List<Matchday> matchdays = new ArrayList<>();
 
+	/** True when a {@link Playoff} holds the pairings of this phase, so it has no standings table. */
+	public boolean isBracket() {
+		return phaseType == PhaseType.PLAYOFF || layout == PhaseLayout.BRACKET;
+	}
+
 	public SeasonPhase(Season season, PhaseType phaseType, PhaseLayout layout, int sortIndex) {
 		this.season = season;
 		this.phaseType = phaseType;

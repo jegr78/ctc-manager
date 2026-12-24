@@ -12,6 +12,7 @@ import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.PlayoffRoundResultsGraphicService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
@@ -43,35 +44,47 @@ public class PlayoffController {
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
-        var data = playoffService.getPlayoffListData(seasonId);
+        return bracketPage(playoffService.getPlayoffListData(seasonId), model);
+    }
+
+    @GetMapping("/{id}")
+    public String detail(@PathVariable UUID id, Model model) {
+        return bracketPage(playoffService.getPlayoffDetailData(id), model);
+    }
+
+    private String bracketPage(PlayoffService.PlayoffListData data, Model model) {
         model.addAttribute("seasons", data.allSeasons());
+        model.addAttribute("hasPlayoff", data.hasPlayoff());
         if (data.selectedSeasonId() != null) {
             model.addAttribute("selectedSeasonId", data.selectedSeasonId());
         }
         if (data.playoff() != null) {
             model.addAttribute("playoff", data.playoff());
+            model.addAttribute("brackets", data.brackets());
             model.addAttribute("bracket", data.bracketView());
+            model.addAttribute("semifinalLosersMatch", data.semifinalLosersMatch());
+            model.addAttribute("missingPlacementMatches", data.missingPlacementMatches());
             model.addAttribute("roundTrailers", trailerViews.forPlayoff(data.playoff()));
         }
         return "admin/playoff-bracket";
     }
 
-    @GetMapping("/{id}")
-    public String detail(@PathVariable UUID id, Model model) {
-        var data = playoffService.getPlayoffDetailData(id);
-        model.addAttribute("seasons", data.allSeasons());
-        if (data.selectedSeasonId() != null) {
-            model.addAttribute("selectedSeasonId", data.selectedSeasonId());
+    @PostMapping("/{id}/placement-matches")
+    public String addPlacementMatches(@PathVariable UUID id, @RequestParam PlacementMatches placementMatches,
+                                      RedirectAttributes redirectAttributes) {
+        try {
+            playoffService.addPlacementMatches(id, placementMatches);
+            redirectAttributes.addFlashAttribute("successMessage", "Placement matches added");
+        } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
-        model.addAttribute("playoff", data.playoff());
-        model.addAttribute("bracket", data.bracketView());
-        model.addAttribute("roundTrailers", trailerViews.forPlayoff(data.playoff()));
-        return "admin/playoff-bracket";
+        return "redirect:" + playoffService.bracketPath(id);
     }
 
     @GetMapping("/new")
     public String create(@RequestParam(required = false) UUID seasonId, Model model) {
         var form = new PlayoffForm();
+        form.setPlacementMatches(PlacementMatches.ALL);
         if (seasonId != null) {
             form.setSeasonId(seasonId);
         }
@@ -91,8 +104,8 @@ public class PlayoffController {
         }
         try {
             var playoff = playoffService.createPlayoff(
-                    form.getSeasonId(), form.getName(), form.getNumberOfTeams(),
-                    form.getStartDate(), form.getEndDate(), form.getEventDurationMinutes());
+                    form.getSeasonId(), form.getName(), form.getNumberOfTeams(), form.getPlacementMatches(),
+                    form.getStartDate(), form.getEndDate(), form.getEventDurationMinutes(), false);
             redirectAttributes.addFlashAttribute("successMessage",
                     "Playoff created: " + playoff.getName());
             return "redirect:/admin/playoffs?seasonId=" + form.getSeasonId();
@@ -128,7 +141,7 @@ public class PlayoffController {
         var round = playoffService.setRoundLegs(roundId, bestOfLegs);
         redirectAttributes.addFlashAttribute("successMessage",
                 round.getLabel() + ": " + bestOfLegs + " Leg(s)");
-        return "redirect:/admin/playoffs?seasonId=" + playoffService.getSeasonIdForRound(roundId);
+        return "redirect:" + playoffService.bracketPathForRound(roundId);
     }
 
     @GetMapping("/{id}/seed")
@@ -140,6 +153,7 @@ public class PlayoffController {
         }
         model.addAttribute("playoff", data.playoff());
         model.addAttribute("bracket", data.bracketView());
+        model.addAttribute("bracketUrl", playoffService.bracketPath(id));
         model.addAttribute("firstRound", data.firstRound());
         model.addAttribute("teams", data.teams());
         model.addAttribute("seededTeamIds", data.seededTeamIds());
@@ -191,7 +205,7 @@ public class PlayoffController {
             return "redirect:/admin/playoffs/" + id + "/seed";
         }
         redirectAttributes.addFlashAttribute("successMessage", "Seeding saved");
-        return "redirect:/admin/playoffs?seasonId=" + playoffService.getSeasonIdForPlayoff(id);
+        return "redirect:" + playoffService.bracketPath(id);
     }
 
     @GetMapping("/matchup/{matchupId}")
@@ -200,6 +214,7 @@ public class PlayoffController {
         model.addAttribute("matchup", data.matchup());
         model.addAttribute("legs", data.legs());
         model.addAttribute("playoff", data.playoff());
+        model.addAttribute("bracketUrl", playoffService.bracketPathForMatchup(matchupId));
         model.addAttribute("byeAllowed", data.byeAllowed());
         model.addAttribute("walkoverAllowed", data.walkoverAllowed());
         var racecastReference = racecastEvents.referenceForPlayoffMatchup(matchupId);
@@ -230,7 +245,7 @@ public class PlayoffController {
             var data = playoffService.getMatchupDetail(matchupId);
             redirectAttributes.addFlashAttribute("successMessage",
                     "Winner: " + data.matchup().getWinner().getShortName());
-            return "redirect:/admin/playoffs?seasonId=" + playoffService.getSeasonIdForMatchup(matchupId);
+            return "redirect:" + playoffService.bracketPathForMatchup(matchupId);
         } catch (IllegalStateException | EntityNotFoundException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
             return "redirect:/admin/playoffs/matchup/" + matchupId;
@@ -247,7 +262,7 @@ public class PlayoffController {
             var data = playoffService.getMatchupDetail(matchupId);
             redirectAttributes.addFlashAttribute("successMessage",
                     "Winner set manually: " + data.matchup().getWinner().getShortName());
-            return "redirect:/admin/playoffs?seasonId=" + playoffService.getSeasonIdForMatchup(matchupId);
+            return "redirect:" + playoffService.bracketPathForMatchup(matchupId);
         } catch (EntityNotFoundException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
             return "redirect:/admin/playoffs/matchup/" + matchupId;

@@ -35,6 +35,7 @@ import org.springframework.stereotype.Component;
  *   <li>{@code team2_id} (UUID, nullable FK)</li>
  *   <li>{@code winner_id} (UUID, nullable FK)</li>
  *   <li>{@code next_matchup_id} (UUID, nullable self-FK)</li>
+ *   <li>{@code loser_next_matchup_id} (UUID, nullable self-FK), V59, handled like {@code next_matchup_id}</li>
  *   <li>{@code home_score} (INT, nullable)</li>
  *   <li>{@code away_score} (INT, nullable)</li>
  *   <li>{@code decision_reason} (VARCHAR(500), nullable) and {@code decision_history} (TEXT, nullable), V19</li>
@@ -62,10 +63,10 @@ public class PlayoffMatchupRestorer implements EntityRestorer {
                     + "VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     /**
-     * Pass-2 UPDATE binds {@code next_matchup_id} from the JSON, scoped by {@code id}.
+     * Pass-2 UPDATE binds {@code next_matchup_id} and {@code loser_next_matchup_id} from the JSON, scoped by {@code id}.
      */
     private static final String UPDATE_SQL_PASS2 =
-            "UPDATE playoff_matchups SET next_matchup_id = ? WHERE id = ?";
+            "UPDATE playoff_matchups SET next_matchup_id = ?, loser_next_matchup_id = ? WHERE id = ?";
 
     private static final int BATCH_SIZE = 500;
 
@@ -106,17 +107,18 @@ public class PlayoffMatchupRestorer implements EntityRestorer {
     }
 
     @Override
-    public String selfReferenceField() {
-        return "nextMatchup";
+    public List<String> selfReferenceFields() {
+        return List.of("nextMatchup", "loserNextMatchup");
     }
 
     @Override
     public void restoreSelfReferences(List<JsonNode> rows, JdbcTemplate jdbcTemplate) {
-        List<JsonNode> referencing = rows.stream().filter(row -> row.hasNonNull(selfReferenceField())).toList();
+        List<JsonNode> referencing = rows.stream().filter(row -> selfReferenceFields().stream().anyMatch(row::hasNonNull)).toList();
         if (referencing.isEmpty()) return;
         jdbcTemplate.batchUpdate(UPDATE_SQL_PASS2, referencing, BATCH_SIZE, (ps, row) -> {
-            ps.setObject(1, UUID.fromString(row.get(selfReferenceField()).asText()));
-            ps.setObject(2, UUID.fromString(row.get("id").asText()));
+            setNullableUuid(ps, 1, row, "nextMatchup");
+            setNullableUuid(ps, 2, row, "loserNextMatchup");
+            ps.setObject(3, UUID.fromString(row.get("id").asText()));
         });
         log.debug("PlayoffMatchupRestorer: self references={}", referencing.size());
     }

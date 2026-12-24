@@ -70,16 +70,16 @@ public class TeamRestorer implements EntityRestorer {
     }
 
     @Override
-    public String selfReferenceField() {
-        return "parentTeam";
+    public List<String> selfReferenceFields() {
+        return List.of("parentTeam");
     }
 
     @Override
     public void restoreSelfReferences(List<JsonNode> rows, JdbcTemplate jdbcTemplate) {
-        List<JsonNode> referencing = rows.stream().filter(row -> row.hasNonNull(selfReferenceField())).toList();
+        List<JsonNode> referencing = rows.stream().filter(row -> row.hasNonNull("parentTeam")).toList();
         if (referencing.isEmpty()) return;
         jdbcTemplate.batchUpdate(UPDATE_SQL_PASS2, referencing, 500, (ps, row) -> {
-            ps.setObject(1, UUID.fromString(row.get(selfReferenceField()).asText()));
+            ps.setObject(1, UUID.fromString(row.get("parentTeam").asText()));
             ps.setObject(2, UUID.fromString(row.get("id").asText()));
         });
         log.debug("TeamRestorer: self references={}", referencing.size());

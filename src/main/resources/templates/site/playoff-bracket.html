@@ -2,13 +2,23 @@
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{site/layout :: layout(${pageTitle}, ~{::section})}">
 <body><section>
     <header class="standings-heading brand-stage"><p class="season-brand">COMMUNITY TEAM CUP</p>
-        <h1 th:text="${bracket.name}"></h1><p class="text-dim" th:text="${season.displayLabel}"></p>
+        <h1 th:text="${brackets.size() == 1 ? brackets[0].name : 'Playoffs'}"></h1><p class="text-dim" th:text="${season.displayLabel}"></p>
     </header>
+    <nav class="playoff-round-nav" aria-label="Playoff rounds"><th:block th:each="bracket : ${brackets}"><a th:each="round : ${bracket.rounds}" th:href="${'#' + round.anchor}" th:text="${round.label}"></a></th:block></nav>
+    <div th:if="${places != null and !places.isEmpty()}" class="playoff-places">
+        <h2>Final places</h2>
+        <table><thead><tr><th scope="col">Place</th><th scope="col">Team</th></tr></thead>
+            <tbody><tr th:each="place : ${places}"><td th:text="${place.place}"></td><td th:text="${place.teamShortName}"></td></tr></tbody>
+        </table>
+    </div>
+    <th:block th:each="bracket : ${brackets}">
+    <h2 th:if="${brackets.size() > 1}" class="playoff-bracket-title" th:text="${bracket.name}"></h2>
     <p th:if="${bracket.rounds.isEmpty()}" class="text-dim">No playoff rounds recorded.</p>
-    <nav class="playoff-round-nav" aria-label="Playoff rounds"><a th:each="round : ${bracket.rounds}" th:href="${'#round-' + round.roundIndex}" th:text="${round.label}"></a></nav>
-    <div class="bracket playoff-bracket" role="region" aria-label="Playoff bracket" tabindex="0">
-        <details th:each="round : ${bracket.rounds}" class="bracket-round playoff-round" open
-                 th:id="${'round-' + round.roundIndex}" th:attr="data-round-index=${round.roundIndex}">
+    <th:block th:each="part : ${bracket.sections()}">
+    <h3 th:if="${part.title != null}" class="playoff-section-title" th:text="${part.title}"></h3>
+    <div class="bracket playoff-bracket" role="region" th:aria-label="${part.title ?: bracket.name}" tabindex="0">
+        <details th:each="round : ${part.rounds}" class="bracket-round playoff-round" open
+                 th:id="${round.anchor}" th:attr="data-round-index=${round.roundIndex}">
             <summary><h2 class="bracket-round-label" th:text="${round.label}"></h2><span class="round-match-count" th:text="${round.matchups.size() + (round.matchups.size() == 1 ? ' match' : ' matches')}"></span></summary>
             <div class="playoff-round-matches">
                 <article th:each="matchup : ${round.matchups}" class="bracket-matchup" th:with="hasRecordedResults=${matchup.scored}">
@@ -30,5 +40,7 @@
             </div>
         </details>
     </div>
+    </th:block>
+    </th:block>
     <script defer th:src="${assetsPath + '/js/playoffs.js'}"></script>
 </section></body></html>

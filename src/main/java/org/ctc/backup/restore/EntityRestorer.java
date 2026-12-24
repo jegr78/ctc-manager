@@ -54,7 +54,7 @@ public interface EntityRestorer {
      * and call {@link JdbcTemplate#batchUpdate(String, java.util.List, int,
      * org.springframework.jdbc.core.ParameterizedPreparedStatementSetter)} (batch size = 500).
      * A table with a self-FK inserts {@code NULL} here and names the field in
-     * {@link #selfReferenceField()}.
+     * {@link #selfReferenceFields()}.
      *
      * @param rows         the JSON rows to restore, in source-file order (never {@code null};
      *                     may be empty)
@@ -63,9 +63,9 @@ public interface EntityRestorer {
      */
     void restore(List<JsonNode> rows, JdbcTemplate jdbcTemplate);
 
-    /** The JSON field that names another row of the same table, or {@code null}. {@link #restore} leaves its column empty. */
-    default String selfReferenceField() {
-        return null;
+    /** The JSON fields that name another row of the same table. {@link #restore} leaves their columns empty. */
+    default List<String> selfReferenceFields() {
+        return List.of();
     }
 
     /** Sets the self reference of the given rows; called once after the last batch of the table, when every target exists. */

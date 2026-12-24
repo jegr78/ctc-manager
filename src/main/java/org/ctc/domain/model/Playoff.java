@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import lombok.Getter;
@@ -55,6 +56,18 @@ public class Playoff extends BaseEntity {
 	public Playoff(SeasonPhase phase, String name) {
 		this.phase = phase;
 		this.name = name;
+	}
+
+	/** The place the winner of this bracket takes: 1 for a playoff, lower for a placement bracket. */
+	public int getBestPlace() {
+		return rounds.stream().min(Comparator.comparingInt(PlayoffRound::getRoundIndex)).map(PlayoffRound::getBestPlace).orElse(1);
+	}
+
+	/** The rounds on the way to the best place, without the placement rounds of beaten teams. */
+	public List<PlayoffRound> getMainRounds() {
+		int bestPlace = getBestPlace();
+		return rounds.stream().filter(round -> round.getBestPlace() == bestPlace)
+				.sorted(Comparator.comparingInt(PlayoffRound::getRoundIndex)).toList();
 	}
 
 	/**
