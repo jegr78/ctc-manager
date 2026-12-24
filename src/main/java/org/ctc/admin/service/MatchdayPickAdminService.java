@@ -58,13 +58,14 @@ public class MatchdayPickAdminService {
         var candidates = seasonId == null ? races.findAll() : races.findByMatchdaySeasonId(seasonId);
         var listedRaces = candidates.stream().filter(race -> race.getMatchday() != null && race.getHomeTeam() != null)
                 .filter(race -> matchdayId == null || matchdayId.equals(race.getMatchday().getId())).toList();
+        var groups = matchGroups.raceGroupNames(listedRaces);
         var picksByRace = picks.findSnapshotsByRaceIdIn(listedRaces.stream().map(Race::getId).toList()).stream()
                 .collect(Collectors.toMap(pick -> pick.getRace().getId(), Function.identity()));
         loadEligibilityData(listedRaces.stream()
                 .filter(race -> race.getMatchday().isPicksOpen() || picksByRace.containsKey(race.getId())).toList());
         var rows = listedRaces.stream().map(race -> new Listed(race, picksByRace.get(race.getId())))
                 .filter(listed -> listed.pick() != null || listed.race().getMatchday().isPicksOpen() && targets.isEligible(listed.race()))
-                .map(listed -> row(listed.race(), candidates, listed.pick()))
+                .map(listed -> row(listed.race(), candidates, listed.pick(), groups.get(listed.race().getId())))
                 .filter(row -> state == null || row.state() == state).sorted(Comparator.comparing(Row::label).thenComparing(Row::raceId)).toList();
         return new Overview(seasonId, matchdayId, state, seasonChoices, dayChoices, rows);
     }
@@ -88,7 +89,8 @@ public class MatchdayPickAdminService {
         String generation = epoch.managementGeneration();
         var race = race(raceId);
         var pick = picks.findSnapshotByRaceId(raceId).orElse(null);
-        var row = row(race, races.findByMatchdaySeasonId(race.getMatchday().getSeason().getId()), pick);
+        var row = row(race, races.findByMatchdaySeasonId(race.getMatchday().getSeason().getId()), pick,
+                matchGroups.raceGroupNames(List.of(race)).get(raceId));
         var history = pick == null ? List.<MatchdayPickRevision>of() : revisions.findByPickIdOrderByRevisionNumberDesc(pick.getId());
         var decisionHistory = pick == null ? List.<MatchdayPickDecision>of() : decisions.findByPickIdOrderByAggregateVersionDesc(pick.getId());
         var latest = history.stream().filter(revision -> Objects.equals(revision.getRevisionNumber(), row.revisionNumber())).findFirst().orElse(null);
@@ -157,7 +159,7 @@ public class MatchdayPickAdminService {
         }
     }
 
-    private Row row(Race race, List<Race> seasonRaces, MatchdayPick pick) {
+    private Row row(Race race, List<Race> seasonRaces, MatchdayPick pick, String groupName) {
         var day = race.getMatchday(); var season = day.getSeason(); var state = pick == null ? PickState.MISSING : pick.getState();
         boolean identity = pick == null || pick.matchesTarget(race); boolean eligible = identity && targets.isEligible(race);
         var actions = new ArrayList<PickReviewForm.Action>();
@@ -176,7 +178,7 @@ public class MatchdayPickAdminService {
                 deadlineState = clock.instant().isBefore(cutoff) ? "Before deadline" : "Deadline passed";
             } catch (BusinessRuleException ambiguous) { deadlineState = "Deadline requires management review"; }
         }
-        return new Row(race.getId(), season.getId(), day.getId(), PickTargetService.label(season, race, seasonRaces, matchGroups.groupOf(race)), season.getDisplayLabel(), day.getLabel(),
+        return new Row(race.getId(), season.getId(), day.getId(), PickTargetService.label(season, race, seasonRaces, groupName), season.getDisplayLabel(), day.getLabel(),
                 state, pick == null ? 0 : pick.getVersion(), pick == null ? null : pick.getLatestRevisionNumber(),
                 pick == null ? null : pick.getApprovedRevisionNumber(), deadline, deadlineState,
                 day.isPicksOpen(), pick != null && pick.isManualClosed(), identity ? decision.reason() : "Target identity changed; resolve before review",
