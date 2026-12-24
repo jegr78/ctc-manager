@@ -158,6 +158,33 @@ class TyreFormsIT extends TyrePersistenceIT {
     }
 
     @Test
+    void givenOlderUnknownTextWithoutAMandatoryTyre_whenSavingTheFormUnchanged_thenKeepTheText() throws Exception {
+        // given
+        seedNativeText("Test saved tyre wording", "None");
+        var form = Jsoup.parse(editor());
+        var available = form.select("#availableTyres input[checked]").eachAttr("value").toArray(String[]::new);
+        var mandatory = form.select("#mandatoryTyres input[checked]").eachAttr("value").toArray(String[]::new);
+        assertThat(mandatory).as("the form has no field for None").isEmpty();
+        // when
+        mvc.perform(save(available, mandatory)).andExpect(flash().attributeExists("successMessage"));
+        // then
+        tx.executeWithoutResult(status -> {
+            var settings = entityManager.find(Race.class, fixture.race().getId()).getSettings();
+            assertThat(settings.getAvailableTyres()).isEqualTo("Test saved tyre wording");
+            assertThat(settings.getMandatoryTyres()).isEqualTo("None");
+        });
+    }
+
+    @Test
+    void givenTrackWithoutCar_whenSaving_thenTheMessageNamesTheCar() throws Exception {
+        // given / when
+        var request = save(new String[]{"RS"}, "").with(sent -> {
+            sent.setParameter("carId", ""); sent.setParameter("carPoolEntryId", ""); return sent; });
+        // then
+        mvc.perform(request).andExpect(flash().attribute("successMessage", org.hamcrest.Matchers.endsWith(". Still empty: Car")));
+    }
+
+    @Test
     void givenNoPitStopValue_whenOpeningAndSaving_thenItIsZero() throws Exception {
         // given / when
         assertThat(Jsoup.parse(editor()).select("#numberOfRequiredPitStops").attr("value")).isEqualTo("0");

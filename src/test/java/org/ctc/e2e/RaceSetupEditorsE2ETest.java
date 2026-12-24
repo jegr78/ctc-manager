@@ -294,4 +294,32 @@ class RaceSetupEditorsE2ETest extends PlaywrightConfig {
         assertThat(status).hasText("Available: Racing Soft, Racing Medium, Racing Hard. Mandatory: none.");
         assertThat(page.locator("#mandatoryTyres input:checked")).hasCount(0);
     }
+
+    @org.junit.jupiter.api.Test
+    void givenOlderTyreText_whenTickingItAgain_thenItIsNeverOfferedAsMandatory() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test Old Tyres " + UUID.randomUUID().toString().substring(0, 8));
+        transaction.executeWithoutResult(tx -> {
+            var race = races.findById(fixture.race().getId()).orElseThrow();
+            var settings = new org.ctc.domain.model.RaceSettings(race);
+            settings.setAvailableTyres("Test Softs");
+            settings.setMandatoryTyres("None");
+            race.setSettings(settings);
+        });
+        page.navigate(url("/admin/races/" + fixture.race().getId() + "/edit"));
+        var saved = page.locator("#availableTyres-saved");
+        var status = page.locator("#tyre-choice-status");
+        assertThat(status).hasText("This older text is kept until you choose tyres.");
+
+        // when
+        saved.uncheck();
+        saved.check();
+
+        // then
+        assertThat(status).hasText("This older text is kept until you choose tyres.");
+        assertThat(page.locator("#mandatoryTyres input[type=checkbox]")).hasCount(0);
+        page.locator("#availableTyres-RM").check();
+        assertThat(saved).not().isChecked();
+        assertThat(status).hasText("Available: Racing Medium. Mandatory: none.");
+    }
 }

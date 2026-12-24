@@ -28,6 +28,7 @@
             const required = ticked(mandatory);
             const families = new Set(chosen.map(input => input.dataset.tyreFamily));
             status.textContent = !chosen.length ? 'No tyres chosen yet. Setup graphics and the trailer need them.'
+                : ticked(form).some(input => input.id.endsWith('Tyres-saved')) ? 'This older text is kept until you choose tyres.'
                 : families.size > 1 ? 'Choose either Racing or Sports tyres, not both.'
                 : 'Available: ' + chosen.map(label).join(', ') + '. Mandatory: '
                     + (required.length ? required.map(label).join(', ') : 'none') + '.';
@@ -35,7 +36,7 @@
 
         function update() {
             const required = new Set(ticked(mandatory).map(input => input.value));
-            const chosen = ticked(available);
+            const chosen = ticked(available).filter(input => input.dataset.tyreFamily);
             const oneFamily = new Set(chosen.map(input => input.dataset.tyreFamily)).size === 1;
             const marker = document.createElement('input');
             marker.type = 'hidden'; marker.name = '_mandatoryTyres'; marker.value = 'on';

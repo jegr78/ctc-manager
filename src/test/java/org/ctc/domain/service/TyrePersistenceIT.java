@@ -146,7 +146,7 @@ class TyrePersistenceIT extends PickPersistenceIT {
                 payload.timeOfDay(), available, mandatory, payload.carPoolEntryId(), payload.lobbyRulesProfile(), payload.startType(), payload.slipstream());
     }
 
-    private void seedNativeText(String available, String mandatory) {
+    void seedNativeText(String available, String mandatory) {
         tx.executeWithoutResult(status -> {
             var race = entityManager.find(Race.class, fixture.race().getId());
             race.setCar(cars.findById(payload.carId()).orElseThrow());

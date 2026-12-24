@@ -48,10 +48,13 @@ public final class RaceTyreFormChoices {
             selectedAvailable = Set.copyOf(selectedAvailable); selectedMandatory = Set.copyOf(selectedMandatory);
         }
 
-        /** What a save would store, in words. */
+        /** The current selection in words; {@code tyre-inputs.js} writes the same sentences. */
         public String getSummary() {
-            if (retainedAvailable != null || retainedMandatory != null) return "Replace the selection that is no longer available.";
+            if (retainedAvailable != null || retainedMandatory != null) return "This older text is kept until you choose tyres.";
             if (selectedAvailable.isEmpty()) return "No tyres chosen yet. Setup graphics and the trailer need them.";
+            if (available.stream().filter(tyre -> selectedAvailable.contains(tyre.name())).map(PickTyre::getFamily).distinct().count() > 1) {
+                return "Choose either Racing or Sports tyres, not both.";
+            }
             return "Available: " + labels(available, selectedAvailable) + ". Mandatory: "
                     + (selectedMandatory.contains("None") ? "none" : labels(mandatory, selectedMandatory)) + ".";
         }
