@@ -127,6 +127,7 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
         ctx.setVariable("poolEntryLabel", carPresentation.poolEntryLabel());
 		ctx.setVariable("trackName", race.getTrack().getName());
 		ctx.setVariable("numberOfLaps", settings.getNumberOfLaps());
+		ctx.setVariable("raceDistance", season.getRaceDistanceUnit().display(settings.getNumberOfLaps()));
 		ctx.setVariable("tyreWearMultiplier", settings.getTyreWearMultiplier());
 		ctx.setVariable("fuelConsumptionMultiplier", settings.getFuelConsumptionMultiplier());
 		ctx.setVariable("refuelingSpeed", settings.getRefuelingSpeed());

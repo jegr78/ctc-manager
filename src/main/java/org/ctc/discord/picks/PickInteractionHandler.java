@@ -38,7 +38,7 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
                     String stage = action.name().substring(5);
                     reply.openModal(modal(session.modalAction(stage), stage, session.lobbyRulesProfile,
                             session.car != null && session.car.oneMake(), session.fields,
-                            session.track == null ? List.of() : session.track.timeOfDayOptions()));
+                            session.track == null ? List.of() : session.track.timeOfDayOptions(), session.distanceUnit));
                     return true;
                 });
                 if (opened) return;
@@ -86,6 +86,9 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
         if (name.equals("target") || name.equals("view")) { showStatus(session, view, reply); return; }
         if (name.equals("confirm")) {
             if (session.payload == null) throw new BusinessRuleException("A complete draft is required");
+            if (!session.submitted && session.distanceUnit != view.distanceUnit()) {
+                throw new BusinessRuleException("The race distance unit of the season changed");
+            }
             var actor = access.authorizeTarget(channel, session.raceId);
             if (actor.channel() == null || actor.channel().generation() != session.generation) {
                 throw new BusinessRuleException("This dialog was reset");
@@ -102,6 +105,7 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
         if (name.equals("edit")) {
             session.version = view.target().version();
             session.lobbyRulesProfile = view.lobbyRulesProfile();
+            session.distanceUnit = view.distanceUnit();
             var current = view.payload();
             session.entryId = current == null ? null : current.carPoolEntryId();
             session.fields.clear(); session.fields.putAll(draftFields(current));
@@ -191,7 +195,7 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
         session.payload = payload(session);
         session.clearActions();
         send(reply, escape(session.label) + "\nReview all values before confirming. Nothing has been saved.\n"
-                        + payload(session.payload, session.track.label(), session.car.label()),
+                        + payload(session.payload, session.track.label(), session.car.label(), session.distanceUnit),
                 List.of(button(session, "confirm", "Confirm submission"), button(session, "weather-change", "Change weather")),
                 PickWeatherWizard.editSlots(session));
     }

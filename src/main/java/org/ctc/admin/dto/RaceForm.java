@@ -34,6 +34,9 @@ public class RaceForm {
 
     @NotNull(message = "Reload the race form to capture the season rules.")
     private LobbyRulesProfile lobbyRulesProfile;
+
+    /** The unit the form asked for. Null comes from a request that names none. */
+    private org.ctc.domain.model.RaceDistanceUnit distanceUnit;
     @NotNull(message = "Choose a start type from the season options.")
     private RaceStartType startType;
     @NotNull(message = "Choose a race slipstream from the season options.")

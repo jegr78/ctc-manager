@@ -27,6 +27,7 @@ class PickTeamReadServiceTest {
     void givenEffectiveBerlinDeadline_whenLoadingPrivateView_thenExposeOnlyUnambiguousInstant(String local, String expected) {
         // given
         var season = new Season("Test season"); season.setId(UUID.randomUUID());
+        season.setRaceDistanceUnit(RaceDistanceUnit.MINUTES);
         var phase = new SeasonPhase(); phase.setSeason(season);
         var day = new Matchday(phase, "Test day", 1);
         day.setPickDeadline(local == null ? null : LocalDateTime.parse(local));
@@ -47,6 +48,7 @@ class PickTeamReadServiceTest {
         // when
         var view = service.load(channel, race.getId());
         // then
+        assertThat(view.distanceUnit()).as("unit of the season").isEqualTo(RaceDistanceUnit.MINUTES);
         assertThat(view.deadlineAt()).isEqualTo(expected == null ? null : Instant.parse(expected));
         if (local == null) assertThat(view.deadline()).isEqualTo("Not configured");
         else if (expected == null) assertThat(view.deadline()).contains("requires management review");

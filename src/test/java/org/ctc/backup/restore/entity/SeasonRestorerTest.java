@@ -69,7 +69,8 @@ class SeasonRestorerTest {
                   "updatedAt": "2024-06-01T12:30:45"
                 }
                 """;
-        JsonNode row = org.ctc.backup.schema.LobbyRulesArchive.normalize(13, "seasons", MAPPER.readTree(json));
+        JsonNode row = org.ctc.backup.schema.RaceDistanceArchive.normalize(13, "seasons",
+                org.ctc.backup.schema.LobbyRulesArchive.normalize(13, "seasons", MAPPER.readTree(json)));
 
         // when
         restorer.restore(List.of(row), jdbcTemplate);
@@ -119,7 +120,8 @@ class SeasonRestorerTest {
                   "updatedAt": "2024-02-01T08:00:00"
                 }
                 """;
-        JsonNode row = org.ctc.backup.schema.LobbyRulesArchive.normalize(13, "seasons", MAPPER.readTree(json));
+        JsonNode row = org.ctc.backup.schema.RaceDistanceArchive.normalize(13, "seasons",
+                org.ctc.backup.schema.LobbyRulesArchive.normalize(13, "seasons", MAPPER.readTree(json)));
 
         // when
         restorer.restore(List.of(row), jdbcTemplate);

@@ -70,7 +70,9 @@ public class LobbySettingsGraphicService extends AbstractGraphicService implemen
 		v.put("roomName", buildRoomName(season.getYear(), race.getMatchday().getLabel(), home, away));
 		v.put("track", race.getTrack().getName());
         v.put("categoryFilter", org.ctc.domain.service.RaceCarPresentation.lobbyCategory(race.getCar()));
-		v.put("laps", settings.getNumberOfLaps());
+		boolean timed = season.getRaceDistanceUnit() == org.ctc.domain.model.RaceDistanceUnit.MINUTES;
+		v.put("laps", timed ? DASH : settings.getNumberOfLaps());
+		v.put("timeLimit", timed ? season.getRaceDistanceUnit().display(settings.getNumberOfLaps()) : DASH);
         v.put("lobbyRulesProfile", profile.getLabel());
         v.put("startType", settings.getStartType().getLabel());
         v.put("slipstream", settings.getSlipstream().getLabel());

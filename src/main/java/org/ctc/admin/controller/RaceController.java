@@ -177,6 +177,8 @@ public class RaceController {
         var rulesForm = (RaceForm) model.asMap().get("raceForm");
         if (Boolean.TRUE.equals(model.asMap().get("refreshLobbyRules"))) rulesForm.setLobbyRulesProfile(data.data().lobbyRulesProfile());
         var profile = rulesForm.getLobbyRulesProfile();
+        rulesForm.setDistanceUnit(data.distanceUnit(rulesForm.getMatchdayId()));
+        model.addAttribute("distanceLabel", rulesForm.getDistanceUnit().getFieldLabel());
         model.addAttribute("startTypes", profile == null ? java.util.List.of() : profile.getStartTypes());
         model.addAttribute("slipstreams", profile == null ? java.util.List.of() : profile.getSlipstreams());
         model.addAttribute("loadedRulesLabel", profile == null ? "Reload season rules" : profile.getLabel());
@@ -222,6 +224,7 @@ public class RaceController {
     public String save(@Valid @ModelAttribute RaceForm form, BindingResult binding, RedirectAttributes redirectAttributes) {
         if (binding.hasErrors()) return rejectedForm(form, binding, "Check the highlighted fields.", redirectAttributes);
         try {
+            raceFormDataService.requireDistanceUnit(form.getMatchdayId(), form.getNumberOfLaps(), form.getDistanceUnit());
             var result = raceService.saveRace(form.getId(), form.getMatchdayId(), form.getHomeTeamId(), form.getAwayTeamId(),
                     form.getTrackId(), form.getCarId(), form.startInstant(), form.getNumberOfLaps(), form.getTyreWearMultiplier(),
                     form.getFuelConsumptionMultiplier(), form.getRefuelingSpeed(), form.getInitialFuel(), form.getNumberOfRequiredPitStops(),

@@ -340,6 +340,23 @@ class TrailerPlanServiceTest {
     }
 
     @Test
+    void givenSeasonThatRacesByTime_whenTheDistanceIsMissing_thenTheBlockerNamesMinutes() {
+        // given
+        matchday.getSeason().setRaceDistanceUnit(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
+        race(match("HOM", "AWY"), spa, gtr, "S01").getSettings().setNumberOfLaps(null);
+        race(match("TWO", "THR"), spa, gtr, "S01");
+
+        // when
+        var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
+
+        // then
+        assertThat(plan.blockers()).extracting(TrailerChecklistItem::message)
+                .contains("Setup of HOM vs AWY leg 1 is missing: Race Duration (minutes)");
+        assertThat(plan.races()).singleElement().satisfies(scene ->
+                assertThat(scene.distanceUnit()).isEqualTo(org.ctc.domain.model.RaceDistanceUnit.MINUTES));
+    }
+
+    @Test
     void givenCarWithoutSceneImage_whenPlan_thenBlocker() {
         // given
         when(gallery.firstCarImage(gtr.getId(), CarImageKind.SCENE)).thenReturn(Optional.empty());

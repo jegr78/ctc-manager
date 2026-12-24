@@ -158,7 +158,7 @@ public class TrailerPlanService {
                 if (checkedCars.add(car.getId())) checkCar(car, blockers, needingCutout);
                 previous = new TrailerRaceScene(race.getId(), pairing, row.homeName(), row.awayName(), row.homeLogo(), row.awayLogo(),
                         List.of(leg), content, track.getId(), track.getName(), track.getDisplayShortName(), car.getId(), car.getName(),
-                        row.homeStanding(), row.awayStanding());
+                        row.homeStanding(), row.awayStanding(), race.getMatchday().getSeason().getRaceDistanceUnit());
                 scenes.add(previous);
             }
         }
@@ -172,7 +172,8 @@ public class TrailerPlanService {
         var missing = new ArrayList<String>();
         if (race.getTrack() == null) missing.add("Track");
         if (race.getCar() == null) missing.add("Car");
-        missing.addAll(race.getSettings() == null ? new RaceSettings(race).missing() : race.getSettings().missing());
+        var unit = race.getMatchday().getSeason().getRaceDistanceUnit();
+        missing.addAll(race.getSettings() == null ? new RaceSettings(race).missing(unit) : race.getSettings().missing(unit));
         return missing;
     }
 
@@ -240,6 +241,6 @@ public class TrailerPlanService {
     private static TrailerRaceScene withLegs(TrailerRaceScene scene, List<Integer> legs) {
         return new TrailerRaceScene(scene.raceId(), scene.pairingLabel(), scene.homeTeam(), scene.awayTeam(), scene.homeLogo(),
                 scene.awayLogo(), List.copyOf(legs), scene.content(), scene.trackId(), scene.trackName(), scene.trackShortName(),
-                scene.carId(), scene.carName(), scene.homeStanding(), scene.awayStanding());
+                scene.carId(), scene.carName(), scene.homeStanding(), scene.awayStanding(), scene.distanceUnit());
     }
 }

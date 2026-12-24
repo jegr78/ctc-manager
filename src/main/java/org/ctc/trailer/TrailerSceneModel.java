@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
 import org.ctc.domain.model.PickPublicationContent;
+import org.ctc.domain.model.RaceDistanceUnit;
 import org.ctc.domain.model.TimeProgressionMode;
 import org.ctc.domain.model.TrackImageKind;
 import org.ctc.domain.repository.TrackRepository;
@@ -55,7 +56,7 @@ public class TrailerSceneModel {
             scenes.add(scene("race-visual", scenes.size(), TrailerPlanService.RACE_VISUAL, CAR_LAYERS, common, shared));
             scenes.add(scene("race-car", scenes.size(), TrailerPlanService.RACE_CAR, PLAIN_LAYERS, common, shared));
             var settings = new HashMap<>(shared);
-            settings.put("tiles", tiles(race.content()));
+            settings.put("tiles", tiles(race.content(), race.distanceUnit()));
             settings.put("carName", race.content().carName());
             settings.put("teamSize", fit(Math.max(race.homeTeam().length(), race.awayTeam().length()), 20, 32));
             scenes.add(scene("race-settings", scenes.size(), TrailerPlanService.RACE_SETTINGS, PLAIN_LAYERS, common, settings));
@@ -109,11 +110,11 @@ public class TrailerSceneModel {
         return vars;
     }
 
-    static List<Tile> tiles(PickPublicationContent content) {
+    static List<Tile> tiles(PickPublicationContent content, RaceDistanceUnit distance) {
         String progression = content.timeProgressionMode() == TimeProgressionMode.EQUAL_CONDITIONS ? "Equal Conditions"
                 : content.timeProgressionMultiplier() == null ? MISSING : content.timeProgressionMultiplier() + "x";
         return List.of(
-                new Tile("Laps", text(content.laps()), 1),
+                new Tile(distance.getLabel(), text(distance.value(content.laps())), 1),
                 new Tile("Pit stops", text(content.requiredPitStops()), 1),
                 new Tile("Tyre wear", content.tyreWear() == null ? MISSING : "x" + content.tyreWear(), 1),
                 new Tile("Fuel use", content.fuelConsumption() == null ? MISSING : "x" + content.fuelConsumption(), 1),

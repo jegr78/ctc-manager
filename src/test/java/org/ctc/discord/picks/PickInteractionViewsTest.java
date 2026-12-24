@@ -15,18 +15,28 @@ class PickInteractionViewsTest {
     @Test
     void givenLayoutOptions_whenOpeningTime_thenUseOrderedRequiredSelectWithOnlyValidSavedDefault() {
         var defaults = Map.of("daytime", List.of("Night"));
-        var modal = PickInteractionViews.modal("test", "time", LobbyRulesProfile.CTC_2027, false, defaults, List.of("Sunrise", "Night"));
+        var modal = PickInteractionViews.modal("test", "time", LobbyRulesProfile.CTC_2027, false, defaults, List.of("Sunrise", "Night"), org.ctc.domain.model.RaceDistanceUnit.LAPS);
         var field = (PickGatewayModal.Selection) modal.fields().stream().filter(f -> f.id().equals("daytime")).findFirst().orElseThrow();
         assertThat(field.options()).extracting(PickGatewayModal.Option::value).containsExactly("Sunrise", "Night");
         assertThat(field.options().stream().filter(PickGatewayModal.Option::defaultSelected).map(PickGatewayModal.Option::value)).containsExactly("Night");
         assertThat(field.minValues()).isEqualTo(1); assertThat(field.maxValues()).isEqualTo(1);
         assertThat(modal.fields()).hasSize(4);
-        var other = PickInteractionViews.modal("test", "time", LobbyRulesProfile.CTC_2027, false, defaults, List.of("Afternoon"));
+        var other = PickInteractionViews.modal("test", "time", LobbyRulesProfile.CTC_2027, false, defaults, List.of("Afternoon"), org.ctc.domain.model.RaceDistanceUnit.LAPS);
         var changed = (PickGatewayModal.Selection) other.fields().stream().filter(f -> f.id().equals("daytime")).findFirst().orElseThrow();
         assertThat(changed.options()).noneMatch(PickGatewayModal.Option::defaultSelected);
-        var unknown = PickInteractionViews.modal("test", "time", LobbyRulesProfile.CTC_2027, false, defaults, List.of());
+        var unknown = PickInteractionViews.modal("test", "time", LobbyRulesProfile.CTC_2027, false, defaults, List.of(), org.ctc.domain.model.RaceDistanceUnit.LAPS);
         var manual = (PickGatewayModal.Text) unknown.fields().stream().filter(f -> f.id().equals("daytime")).findFirst().orElseThrow();
         assertThat(manual.value()).isEqualTo("Night"); assertThat(manual.label()).contains("unverified");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LAPS,'Laps, positive integer'", "MINUTES,Race time in minutes"})
+    void givenDistanceUnitOfTheSeason_whenOpeningRules_thenAskForIt(org.ctc.domain.model.RaceDistanceUnit unit, String label) {
+        // given / when
+        var modal = PickInteractionViews.modal("test", "rules", LobbyRulesProfile.LEGACY, false, Map.of(), List.of(), unit);
+        // then
+        assertThat(modal.fields()).filteredOn(field -> field.id().equals("laps")).extracting(PickGatewayModal.Field::label)
+                .containsExactly(label);
     }
 
     @ParameterizedTest

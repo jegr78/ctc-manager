@@ -224,6 +224,7 @@
             </div>
             <div class="card editor-info-card">
                 <h2>Available Variables</h2>
+                <p class="text-dim">A template with <code>numberOfLaps</code> and the word "Laps" is wrong for seasons that race by time. Use <code>raceDistance</code> there.</p>
                 <table class="editor-var-table">
                     <thead><tr><th scope="col">Variable</th><th scope="col">Description</th></tr></thead>
                     <tbody>
@@ -239,7 +240,8 @@
                         <tr><td><code>carName</code></td><td>Car display name</td></tr>
                         <tr><td><code>poolEntryLabel</code></td><td>Optional saved category pool entry label; empty for fixed-car races</td></tr>
                         <tr><td><code>trackName</code></td><td>Track name</td></tr>
-                        <tr><td><code>numberOfLaps</code></td><td>Number of laps</td></tr>
+                        <tr><td><code>numberOfLaps</code></td><td>Race distance as a number, in the unit of the season</td></tr>
+                        <tr><td><code>raceDistance</code></td><td>Race distance with its unit, such as 12 Laps or 25 min</td></tr>
                         <tr><td><code>tyreWearMultiplier</code></td><td>Tyre wear multiplier</td></tr>
                         <tr><td><code>fuelConsumptionMultiplier</code></td><td>Fuel consumption multiplier</td></tr>
                         <tr><td><code>refuelingSpeed</code></td><td>Refueling speed</td></tr>
@@ -772,6 +774,7 @@
             </div>
             <div class="card editor-info-card">
                 <h2>Available Variables</h2>
+                <p class="text-dim">A template without <code>v.timeLimit</code> shows no distance for seasons that race by time.</p>
                 <table class="editor-var-table">
                     <thead><tr><th scope="col">Variable</th><th scope="col">Description</th></tr></thead>
                     <tbody>
@@ -782,7 +785,8 @@
                         <tr><td><code>seasonName</code></td><td>Season name (footer)</td></tr>
                         <tr><td><code>v.roomName</code></td><td>Room name (match-specific)</td></tr>
                         <tr><td><code>v.track</code></td><td>Track + layout</td></tr>
-                        <tr><td><code>v.laps</code></td><td>Number of laps</td></tr>
+                        <tr><td><code>v.laps</code></td><td>Number of laps, a dash in seasons that race by time</td></tr>
+                        <tr><td><code>v.timeLimit</code></td><td>Race time, a dash in seasons that race by laps</td></tr>
                         <tr><td><code>v.weatherMethod</code></td><td>Weather selection method</td></tr>
                         <tr><td><code>v.weather</code></td><td>Preset weather</td></tr>
                         <tr><td><code>v.customWeather</code></td><td>Custom weather sequence</td></tr>

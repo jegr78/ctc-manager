@@ -45,7 +45,7 @@ final class PickInteractionViews {
                 .append("\nMatchday picks: ").append(view.matchdayOpen() ? "Open" : "Closed");
         if (view.returnReason() != null) text.append("\nReturn reason: ").append(escape(view.returnReason()));
         if (view.payload() != null) text.append("\n\nCurrent ").append(receipt(view.receipt())).append("\n")
-                .append(payload(view.payload(), view.trackLabel(), view.carLabel()));
+                .append(payload(view.payload(), view.trackLabel(), view.carLabel(), view.distanceUnit()));
         else text.append("\nNo confirmed submission.");
         return text.toString();
     }
@@ -58,8 +58,8 @@ final class PickInteractionViews {
                 + DiscordTimestamps.fullDateTime(receipt.confirmedAt()) + " by " + author;
     }
 
-    static String payload(PickPayload payload, String track, String car) {
-        return "Track: " + escape(track) + "\nCar: " + escape(car) + "\nLaps: " + payload.laps()
+    static String payload(PickPayload payload, String track, String car, RaceDistanceUnit distance) {
+        return "Track: " + escape(track) + "\nCar: " + escape(car) + "\n" + distance.getLabel() + ": " + distance.value(payload.laps())
                 + "\nTyre wear: " + payload.tyreWear() + "\nFuel consumption: " + payload.fuelConsumption()
                 + "\nRefuelling speed: " + payload.refuelingSpeed() + " litres/second\nInitial fuel: " + payload.initialFuel().settingsValue()
                 + "\nRequired pit stops: " + payload.requiredPitStops() + "\nTime progression: "
@@ -81,15 +81,15 @@ final class PickInteractionViews {
 
     static PickGatewayModal modal(String id, String stage, LobbyRulesProfile profile, boolean oneMake,
                                   Map<String, List<String>> defaults) {
-        return modal(id, stage, profile, oneMake, defaults, List.of());
+        return modal(id, stage, profile, oneMake, defaults, List.of(), RaceDistanceUnit.LAPS);
     }
 
     static PickGatewayModal modal(String id, String stage, LobbyRulesProfile profile, boolean oneMake,
-                                  Map<String, List<String>> defaults, List<String> timeOfDayOptions) {
+                                  Map<String, List<String>> defaults, List<String> timeOfDayOptions, RaceDistanceUnit distance) {
         var family = family(profile, oneMake, defaults);
         List<PickGatewayModal.Field> fields = switch (stage) {
             case "rules" -> {
-                var result = new ArrayList<PickGatewayModal.Field>(List.of(text(defaults, "laps", "Laps, positive integer", 10),
+                var result = new ArrayList<PickGatewayModal.Field>(List.of(text(defaults, "laps", distance == RaceDistanceUnit.MINUTES ? "Race time in minutes" : "Laps, positive integer", 10),
                         select(defaults, "wear", "Tyre wear", numberOptions(7, "x"), 1),
                         select(defaults, "consumption", "Fuel consumption", numberOptions(6, "x"), 1),
                         select(defaults, "refuel", "Refuelling speed", numberOptions(10, " L/s"), 1)));

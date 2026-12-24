@@ -101,7 +101,7 @@
         <div class="sec-rows">
           <div class="row"><span class="set-label">Track</span><span class="set-value" th:text="${v.track} ?: 'Circuit de Sainte-Croix · B Reverse'">Circuit de Sainte-Croix · B Reverse</span></div>
           <div class="row"><span class="set-label">No. of Laps</span><span class="set-value" th:text="${v.laps} ?: '19'">19</span></div>
-          <div class="row"><span class="set-label">Time Limit</span><span class="set-value">—</span></div>
+          <div class="row"><span class="set-label">Time Limit</span><span class="set-value" th:text="${v.timeLimit} ?: '—'">—</span></div>
         </div>
       </section>
 

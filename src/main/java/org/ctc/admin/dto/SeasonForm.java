@@ -35,5 +35,8 @@ public class SeasonForm {
     @jakarta.validation.constraints.Max(org.ctc.domain.model.Season.LINEUP_SIZE_MAX)
     private int lineupSize = org.ctc.domain.model.Season.LINEUP_SIZE_DEFAULT;
 
+    /** Null keeps the stored unit. */
+    private org.ctc.domain.model.RaceDistanceUnit raceDistanceUnit;
+
     private CarPoolMode carPoolMode = CarPoolMode.FIXED_CARS;
 }

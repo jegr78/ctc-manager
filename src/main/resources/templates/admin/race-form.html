@@ -22,7 +22,7 @@
                 <select id="matchdayId" th:field="*{matchdayId}" required>
                     <option value="">-- Select matchday --</option>
                     <option th:each="md : ${matchdays}" th:value="${md.id}"
-                            th:attr="data-season-id=${md.season.id}"
+                            th:attr="data-season-id=${md.season.id},data-distance-unit=${md.season.raceDistanceUnit},data-distance-label=${md.season.raceDistanceUnit.fieldLabel}"
                             th:text="${md.season.displayLabel + ' — ' + md.phase.title() + ' — ' + md.label + (md.group != null ? ' (' + md.group.name + ')' : '')}"></option>
                 </select>
             </div>
@@ -93,6 +93,7 @@
             </fieldset>
             <fieldset id="race-settings"><legend>Race settings</legend>
             <input type="hidden" th:field="*{lobbyRulesProfile}">
+            <input type="hidden" th:field="*{distanceUnit}">
             <p><span th:text="${loadedRulesLabel}"></span> · Flag Rules <span th:text="${loadedFlagRules}"></span>. Use Refresh choices to load changed season options before saving.</p>
             <div class="form-row">
                 <div class="form-group">
@@ -112,7 +113,7 @@
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label for="numberOfLaps">Number of Laps</label>
+                    <label for="numberOfLaps" th:text="${distanceLabel}">Number of Laps</label>
                     <input th:type="${#fields.hasErrors('numberOfLaps') ? 'text' : 'number'}" inputmode="numeric" id="numberOfLaps" th:field="*{numberOfLaps}" min="0" th:errorclass="input-error">
                     <p class="field-error" th:if="${#fields.hasErrors('numberOfLaps')}" th:errors="*{numberOfLaps}"></p>
                 </div>

@@ -166,19 +166,19 @@ public class SeasonManagementService {
      */
     @Transactional
     public Season save(UUID id, String name, int year, int number, String description, boolean active) {
-        return saveMetadata(id, name, year, number, description, active, null, null, false, null);
+        return saveMetadata(id, name, year, number, description, active, null, null, false, null, null);
     }
 
     @Transactional
     public Season save(UUID id, String name, int year, int number, String description, boolean active,
                        String rulebookUrl, String racingEtiquetteUrl) {
-        return save(id, name, year, number, description, active, rulebookUrl, racingEtiquetteUrl, null);
+        return save(id, name, year, number, description, active, rulebookUrl, racingEtiquetteUrl, null, null);
     }
 
-    /** A null lineup size keeps the stored value, or the default for a new season. */
+    /** A null lineup size or distance unit keeps the stored value, or the default for a new season. */
     @Transactional
     public Season save(UUID id, String name, int year, int number, String description, boolean active,
-                       String rulebookUrl, String racingEtiquetteUrl, Integer lineupSize) {
+                       String rulebookUrl, String racingEtiquetteUrl, Integer lineupSize, RaceDistanceUnit distanceUnit) {
         if (lineupSize != null && (lineupSize < 1 || lineupSize > Season.LINEUP_SIZE_MAX)) {
             throw new BusinessRuleException("Drivers per team must be between 1 and " + Season.LINEUP_SIZE_MAX);
         }
@@ -190,11 +190,11 @@ public class SeasonManagementService {
         } catch (IllegalArgumentException invalid) {
             throw new BusinessRuleException(SeasonDocumentLinks.MESSAGE);
         }
-        return saveMetadata(id, name, year, number, description, active, rulebook, etiquette, true, lineupSize);
+        return saveMetadata(id, name, year, number, description, active, rulebook, etiquette, true, lineupSize, distanceUnit);
     }
 
     private Season saveMetadata(UUID id, String name, int year, int number, String description, boolean active,
-                                String rulebookUrl, String racingEtiquetteUrl, boolean updateDocuments, Integer lineupSize) {
+                                String rulebookUrl, String racingEtiquetteUrl, boolean updateDocuments, Integer lineupSize, RaceDistanceUnit distanceUnit) {
         if (active && seasonRepository.findByActiveTrue().filter(current -> !current.getId().equals(id)).isPresent()) {
             throw new BusinessRuleException("Another season is active. Deactivate it before activating this season.");
         }
@@ -216,6 +216,7 @@ public class SeasonManagementService {
         }
         season.setActive(active);
         if (lineupSize != null) season.setLineupSize(lineupSize);
+        if (distanceUnit != null) season.setRaceDistanceUnit(distanceUnit);
         Season saved;
         try {
             saved = seasonRepository.save(season);

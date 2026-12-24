@@ -78,7 +78,7 @@ public class PickTeamReadService {
                 payload == null ? null : cars.findById(payload.carId()).orElseThrow().getDisplayName(),
                 payload == null ? null : tracks.findById(payload.trackId()).orElseThrow().getName(), deadlineLabel,
                 race.getMatchday().isPicksOpen(), pick != null && pick.isManualClosed(), reason,
-                sorted(carChoices), sorted(trackChoices), season.getLobbyRulesProfile(), deadlineAt);
+                sorted(carChoices), sorted(trackChoices), season.getLobbyRulesProfile(), deadlineAt, season.getRaceDistanceUnit());
     }
 
     private static List<Choice> sorted(List<Choice> choices) {
