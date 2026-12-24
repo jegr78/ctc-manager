@@ -21,11 +21,11 @@
         if (!control) control = upload;
         if (control) control.focus();
     }
-    // Fragment navigation finishes after load and would otherwise reset the focus.
+    // The browser may process the URL fragment, which clears the focus, only in the next frame.
     function afterLoad() {
         restoreFocus();
         announce();
     }
-    if (document.readyState === 'complete') setTimeout(afterLoad, 0);
-    else window.addEventListener('load', function () { setTimeout(afterLoad, 0); });
+    if (document.readyState === 'complete') requestAnimationFrame(afterLoad);
+    else window.addEventListener('load', function () { requestAnimationFrame(afterLoad); });
 })();

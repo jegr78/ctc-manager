@@ -71,6 +71,7 @@ class CatalogGalleryE2ETest extends PlaywrightConfig {
         assertThat(items).hasCount(1);
         assertThat(items.first()).containsText("1920×1080");
         assertThat(items.first().locator("button[id$='-up']")).isDisabled();
+        assertThat(page.locator("#car-gallery-files")).isFocused();
     }
 
     @Test
