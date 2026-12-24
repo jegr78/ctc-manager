@@ -204,16 +204,6 @@ public class PickPublicationService {
                 .orElseGet(() -> new PublicPickProjection(race.getId(), null, null, null, null));
     }
 
-    /**
-     * The published setup with car and track IDs, present only when a finished leg stores it or when the latest
-     * confirmed content releases every field.
-     */
-    public java.util.Optional<PickPublicationContent> releasedContent(Race race) {
-        if (PickTargetRules.isFinished(race)) return java.util.Optional.of(PickPublicationContent.from(race));
-        return latestRelease(race).filter(release -> release.fields().containsAll(PickDisclosureField.all()))
-                .map(LatestRelease::content);
-    }
-
     private record LatestRelease(PickPublicationContent content, Set<PickDisclosureField> fields) { }
 
     private java.util.Optional<LatestRelease> latestRelease(Race race) {

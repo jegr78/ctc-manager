@@ -1,5 +1,8 @@
 package org.ctc.domain.model;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import static org.springframework.util.StringUtils.hasText;
 
 import jakarta.persistence.*;
@@ -65,13 +68,25 @@ public class RaceSettings extends BaseEntity {
     }
 
 	public boolean isComplete() {
-		return startType != null && slipstream != null && numberOfLaps != null && tyreWearMultiplier != null
-				&& fuelConsumptionMultiplier != null && refuelingSpeed != null
-				&& hasText(initialFuel)
-				&& numberOfRequiredPitStops != null && isTimeProgressionComplete()
-				&& hasText(weather)
-				&& hasText(timeOfDay)
-				&& hasText(availableTyres)
-				&& hasText(mandatoryTyres);
+		return missing().isEmpty();
+	}
+
+	/** The form labels of the settings without a value. */
+	public List<String> missing() {
+		var values = new LinkedHashMap<String, Boolean>();
+		values.put("Start Type", startType != null);
+		values.put("Race Slipstream", slipstream != null);
+		values.put("Number of Laps", numberOfLaps != null);
+		values.put("Required Pit Stops", numberOfRequiredPitStops != null);
+		values.put("Tyre Wear Multiplier", tyreWearMultiplier != null);
+		values.put("Fuel Consumption Multiplier", fuelConsumptionMultiplier != null);
+		values.put("Initial Fuel", hasText(initialFuel));
+		values.put("Refueling Speed", refuelingSpeed != null);
+		values.put("Time of Day", hasText(timeOfDay));
+		values.put("Time Progression", isTimeProgressionComplete());
+		values.put("Weather", hasText(weather));
+		values.put("Available Tyres", hasText(availableTyres));
+		values.put("Mandatory Tyres", hasText(mandatoryTyres));
+		return values.entrySet().stream().filter(value -> !value.getValue()).map(Map.Entry::getKey).toList();
 	}
 }

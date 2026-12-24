@@ -19,13 +19,13 @@ Management creates a short YouTube trailer for each matchday or playoff round. U
 
 ## Anti-goals
 
-- A trailer that shows setup data before `PickPublicationService.publicProjection` releases it.
+- A condition beyond complete race settings, such as a publication or a result. The trailer announces the matches.
 - Silent fallbacks for missing images or setup data.
 - A second runtime service or a network download at render time.
 
 ## Timing
 
-Management renders the trailer once every pick of the matchday is published. Race dates may still be open at that point.
+Management renders the trailer before the matches, once every race has its complete settings. Race dates may still be open at that point.
 
 ## Output
 
@@ -48,9 +48,9 @@ All three are downloads in management. Each matchday or playoff round keeps only
 
 The length follows the number of races: with six matches and identical legs, the trailer runs about 2:05. Track logos keep a transparent background; dark logos have their grey pixels inverted so they read on the dark scenes while coloured parts keep their colour.
 
-Scenes are generated per race. When both legs of a pairing have identical public setup content (car, track and every published setting), they share one track + car scene and one settings scene.
+Scenes are generated per race. When both legs of a pairing have an identical setup (car, track and every setting), they share one track + car scene and one settings scene.
 
-Car and track images are looked up through the `carId` and `trackId` of the published `PickPublicationContent`, never through `race.getCar()` or `race.getTrack()`, which may hold a later unpublished change. `publicProjection` carries names only, so `PickPublicationService` gains a method that returns the published content of a race only when every field is released.
+Car, track and settings are the ones stored on the race when management renders. The trailer files stay behind the admin login, so nothing becomes public before management shares the video.
 
 Regular matchdays (league, groups and Swiss) and playoff rounds are both supported from the start. The overview reuses the data that `MatchdayOverviewGraphicService` and the playoff round graphic services already prepare, without the schedule column.
 
@@ -172,7 +172,7 @@ All controls work without JavaScript. Labels, field errors and focus handling fo
 
 - Unit:
   - the scene plan (dedup of identical legs, ordering, durations)
-  - the checklist rules, including unpublished setup and missing images
+  - the checklist rules, including missing settings and missing images
   - the ffmpeg argument builder with pinned expected arguments
   - YouTube text and credits
 - Cutout: a small fixture image through the real ONNX session asserts alpha presence and bounding-box trimming.

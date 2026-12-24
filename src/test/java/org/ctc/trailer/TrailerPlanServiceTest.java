@@ -17,14 +17,11 @@ import org.ctc.admin.dto.MatchdayGraphicData;
 import org.ctc.admin.service.MatchdayOverviewGraphicService;
 import org.ctc.admin.service.PlayoffRoundOverviewGraphicService;
 import org.ctc.domain.model.*;
-import org.ctc.domain.repository.CarRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PlayoffRoundRepository;
-import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.MusicLibraryService;
 import org.ctc.domain.service.PhaseTestFixtures;
-import org.ctc.domain.service.PickPublicationService;
 import org.ctc.media.cutout.CutoutModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,15 +32,12 @@ class TrailerPlanServiceTest {
     final PlayoffRoundRepository rounds = mock(PlayoffRoundRepository.class);
     final MatchdayOverviewGraphicService matchdayOverview = mock(MatchdayOverviewGraphicService.class);
     final PlayoffRoundOverviewGraphicService roundOverview = mock(PlayoffRoundOverviewGraphicService.class);
-    final PickPublicationService publications = mock(PickPublicationService.class);
     final CatalogImageService gallery = mock(CatalogImageService.class);
-    final TrackRepository tracks = mock(TrackRepository.class);
-    final CarRepository cars = mock(CarRepository.class);
     final MusicLibraryService music = mock(MusicLibraryService.class);
     final CutoutModel model = mock(CutoutModel.class);
     final org.ctc.domain.service.FileStorageService files = mock(org.ctc.domain.service.FileStorageService.class);
-    final TrailerPlanService service = new TrailerPlanService(matchdays, rounds, matchdayOverview, roundOverview, publications,
-            gallery, tracks, cars, music, model, files);
+    final TrailerPlanService service = new TrailerPlanService(matchdays, rounds, matchdayOverview, roundOverview,
+            gallery, music, model, files);
 
     Matchday matchday;
     Track spa;
@@ -74,8 +68,8 @@ class TrailerPlanServiceTest {
     void givenTwoLegsWithEqualContentFingerprint_whenPlan_thenOneSceneWithLegs1And2() {
         // given
         var match = match("HOM", "AWY");
-        released(race(match, spa, gtr, "S01"));
-        released(race(match, spa, gtr, "S01"));
+        race(match, spa, gtr, "S01");
+        race(match, spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -97,6 +91,8 @@ class TrailerPlanServiceTest {
         var match = match("HOM", "AWY");
         var databaseFirst = race(match, spa, gtr, "S01");
         var databaseSecond = race(match, spa, gtr, "S01");
+        databaseFirst.getSettings().setInitialFuel(null);
+        databaseSecond.getSettings().setInitialFuel(null);
         databaseFirst.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
         databaseSecond.setId(UUID.fromString("ff000000-0000-0000-0000-000000000001"));
 
@@ -104,18 +100,18 @@ class TrailerPlanServiceTest {
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
 
         // then
-        assertThat(plan.blockers()).as("leg numbers").filteredOn(item -> item.message().endsWith("is not published"))
+        assertThat(plan.blockers()).as("leg numbers").filteredOn(item -> item.message().endsWith("is missing: Initial Fuel"))
                 .extracting(item -> item.message() + " " + item.fixUrl()).containsExactly(
-                        "Setup of HOM vs AWY leg 1 is not published /admin/races/" + databaseSecond.getId(),
-                        "Setup of HOM vs AWY leg 2 is not published /admin/races/" + databaseFirst.getId());
+                        "Setup of HOM vs AWY leg 1 is missing: Initial Fuel /admin/races/" + databaseSecond.getId() + "/edit",
+                        "Setup of HOM vs AWY leg 2 is missing: Initial Fuel /admin/races/" + databaseFirst.getId() + "/edit");
     }
 
     @Test
     void givenTwoLegsWithDifferentTrack_whenPlan_thenTwoScenes() {
         // given
         var match = match("HOM", "AWY");
-        released(race(match, spa, gtr, "S01"));
-        released(race(match, fuji, gtr, "S01"));
+        race(match, spa, gtr, "S01");
+        race(match, fuji, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -128,7 +124,7 @@ class TrailerPlanServiceTest {
     @Test
     void givenByeMatch_whenPlan_thenExcluded() {
         // given
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
         var bye = match("BYE", "NONE");
         bye.setBye(true);
         race(bye, spa, gtr, "S01");
@@ -143,7 +139,7 @@ class TrailerPlanServiceTest {
     @Test
     void givenMatchWithoutOpponent_whenChecklist_thenTheTrailerWaitsForIt() {
         // given
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
         var open = match("LON", "NONE");
         open.setAwayTeam(null);
         race(open, spa, gtr, "S01");
@@ -160,7 +156,7 @@ class TrailerPlanServiceTest {
     @Test
     void givenPairingWithoutRaces_whenChecklist_thenTheTrailerWaitsForIt() {
         // given
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
         match("TWO", "THR");
 
         // when
@@ -210,20 +206,20 @@ class TrailerPlanServiceTest {
     }
 
     @Test
-    void givenUnreleasedRace_whenPlan_thenBlockerWithRaceLink() {
+    void givenRaceWithoutResultOrPublication_whenASettingIsMissing_thenOnlyThatBlocks() {
         // given
         var match = match("HOM", "AWY");
-        released(race(match, spa, gtr, "S01"));
+        race(match, spa, gtr, "S01");
         var second = race(match, spa, gtr, "S01");
-        when(publications.releasedContent(second)).thenReturn(Optional.empty());
+        second.getSettings().setWeather(null);
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
 
         // then
         assertThat(plan.blockers()).singleElement().satisfies(item -> {
-            assertThat(item.message()).isEqualTo("Setup of HOM vs AWY leg 2 is not published");
-            assertThat(item.fixUrl()).isEqualTo("/admin/races/" + second.getId());
+            assertThat(item.message()).isEqualTo("Setup of HOM vs AWY leg 2 is missing: Weather");
+            assertThat(item.fixUrl()).isEqualTo("/admin/races/" + second.getId() + "/edit");
         });
     }
 
@@ -233,7 +229,7 @@ class TrailerPlanServiceTest {
         spa.setImageUrl(null);
         when(gallery.firstTrackImage(spa.getId(), TrackImageKind.BACKGROUND)).thenReturn(Optional.empty());
         when(gallery.firstTrackImage(spa.getId(), TrackImageKind.LAYOUT)).thenReturn(Optional.empty());
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -252,7 +248,7 @@ class TrailerPlanServiceTest {
         // given
         when(gallery.firstCarImage(gtr.getId(), CarImageKind.CUTOUT)).thenReturn(Optional.empty());
         when(gallery.firstCarImage(gtr.getId(), CarImageKind.STUDIO)).thenReturn(Optional.empty());
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -265,33 +261,16 @@ class TrailerPlanServiceTest {
     }
 
     @Test
-    void givenFinishedRaceWithoutCarOrTrack_whenPlan_thenBlockerInsteadOfFailure() {
+    void givenRaceWithoutCarOrTrack_whenPlan_thenBlockerInsteadOfFailure() {
         // given
-        var race = race(match("HOM", "AWY"), null, null, "S01");
-        released(race);
+        race(match("HOM", "AWY"), null, null, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
 
         // then
         assertThat(plan.blockers()).extracting(TrailerChecklistItem::message)
-                .contains("Setup of HOM vs AWY leg 1 has no track or car");
-        assertThat(plan.races()).isEmpty();
-    }
-
-    @Test
-    void givenPublishedTrackDeletedLater_whenPlan_thenBlockerInsteadOfFailure() {
-        // given
-        var race = race(match("HOM", "AWY"), spa, gtr, "S01");
-        released(race);
-        when(tracks.findById(spa.getId())).thenReturn(Optional.empty());
-
-        // when
-        var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
-
-        // then
-        assertThat(plan.blockers()).extracting(TrailerChecklistItem::message)
-                .contains("Published track or car of HOM vs AWY leg 1 no longer exists");
+                .contains("Setup of HOM vs AWY leg 1 is missing: Track, Car");
         assertThat(plan.races()).isEmpty();
     }
 
@@ -302,7 +281,7 @@ class TrailerPlanServiceTest {
         background.setImagePath("/uploads/track-images/spa/missing.jpg");
         when(gallery.firstTrackImage(spa.getId(), TrackImageKind.BACKGROUND)).thenReturn(Optional.of(background));
         when(files.exists("/uploads/track-images/spa/missing.jpg")).thenReturn(false);
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -318,7 +297,7 @@ class TrailerPlanServiceTest {
         var walkover = match("HOM", "AWY");
         walkover.setWalkoverTeam(walkover.getAwayTeam());
         race(walkover, null, null, "S01");
-        released(race(match("TWO", "THR"), spa, gtr, "S01"));
+        race(match("TWO", "THR"), spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -331,24 +310,40 @@ class TrailerPlanServiceTest {
     @Test
     void givenMatchday_whenChecklist_thenSameBlockersWithoutBuildingTheOverview() {
         // given
-        race(match("HOM", "AWY"), spa, gtr, "S01");
-        released(race(match("TWO", "THR"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01").getSettings().setNumberOfLaps(null);
+        race(match("TWO", "THR"), spa, gtr, "S01");
 
         // when
         var checklist = service.checklist(new TrailerScope.MatchdayScope(matchday.getId()));
 
         // then
         assertThat(checklist.blockers()).extracting(TrailerChecklistItem::message)
-                .containsExactly("Setup of HOM vs AWY leg 1 is not published");
+                .containsExactly("Setup of HOM vs AWY leg 1 is missing: Number of Laps");
         assertThat(checklist.races()).hasSize(1);
         verify(matchdayOverview, never()).prepareBaseContext(any(org.ctc.domain.model.Matchday.class));
+    }
+
+    @Test
+    void givenNewRaceWithoutSettings_whenPlan_thenTheBlockerNamesEveryOpenSetting() {
+        // given
+        race(match("HOM", "AWY"), spa, gtr, "S01").setSettings(null);
+
+        // when
+        var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
+
+        // then
+        assertThat(plan.blockers()).extracting(TrailerChecklistItem::message).contains(
+                "Setup of HOM vs AWY leg 1 is missing: Number of Laps, Required Pit Stops, Tyre Wear Multiplier, "
+                        + "Fuel Consumption Multiplier, Initial Fuel, Refueling Speed, Time of Day, Time Progression, Weather, "
+                        + "Available Tyres, Mandatory Tyres");
+        assertThat(plan.races()).isEmpty();
     }
 
     @Test
     void givenCarWithoutSceneImage_whenPlan_thenBlocker() {
         // given
         when(gallery.firstCarImage(gtr.getId(), CarImageKind.SCENE)).thenReturn(Optional.empty());
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -364,7 +359,7 @@ class TrailerPlanServiceTest {
     void givenCarWithStudioOnly_whenPlan_thenInCarsNeedingCutoutAndNoBlocker() {
         // given
         when(gallery.firstCarImage(gtr.getId(), CarImageKind.CUTOUT)).thenReturn(Optional.empty());
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -379,7 +374,7 @@ class TrailerPlanServiceTest {
         // given
         when(gallery.firstCarImage(gtr.getId(), CarImageKind.CUTOUT)).thenReturn(Optional.empty());
         when(model.isAvailable()).thenReturn(false);
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -392,7 +387,7 @@ class TrailerPlanServiceTest {
     void givenEmptyMusicLibrary_whenPlan_thenBlockerWithMusicLink() {
         // given
         when(music.list()).thenReturn(List.of());
-        released(race(match("HOM", "AWY"), spa, gtr, "S01"));
+        race(match("HOM", "AWY"), spa, gtr, "S01");
 
         // when
         var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
@@ -409,8 +404,8 @@ class TrailerPlanServiceTest {
         // given
         for (int i = 0; i < 6; i++) {
             var match = match("H" + i, "A" + i);
-            released(race(match, spa, gtr, "S01"));
-            released(race(match, spa, gtr, "S01"));
+            race(match, spa, gtr, "S01");
+            race(match, spa, gtr, "S01");
         }
 
         // when
@@ -453,12 +448,7 @@ class TrailerPlanServiceTest {
         new RaceSettingsValues(12, 2, 3, 4, "Default", 1, TimeProgressionMode.MULTIPLIER, 1, weather, "Afternoon", "RS", "None")
                 .applyTo(settings);
         match.getRaces().add(race);
-        lenient().when(publications.releasedContent(race)).thenReturn(Optional.empty());
         return race;
-    }
-
-    private void released(Race race) {
-        when(publications.releasedContent(race)).thenReturn(Optional.of(PickPublicationContent.from(race)));
     }
 
     private static <T extends org.ctc.domain.model.GalleryImage> T stored(T image) {
@@ -472,14 +462,12 @@ class TrailerPlanServiceTest {
         track.setId(UUID.randomUUID());
         track.setDisplayShortName(shortName);
         track.setImageUrl("/uploads/tracks/" + track.getId() + "/logo.png");
-        lenient().when(tracks.findById(track.getId())).thenReturn(Optional.of(track));
         return track;
     }
 
     private Car car(String manufacturer, String name) {
         var car = new Car(manufacturer, name);
         car.setId(UUID.randomUUID());
-        lenient().when(cars.findById(car.getId())).thenReturn(Optional.of(car));
         return car;
     }
 }
