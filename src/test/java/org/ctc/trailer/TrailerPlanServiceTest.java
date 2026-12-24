@@ -324,6 +324,22 @@ class TrailerPlanServiceTest {
     }
 
     @Test
+    void givenNewRaceWithoutSettings_whenPlan_thenTheBlockerNamesEveryOpenSetting() {
+        // given
+        race(match("HOM", "AWY"), spa, gtr, "S01").setSettings(null);
+
+        // when
+        var plan = service.plan(new TrailerScope.MatchdayScope(matchday.getId()));
+
+        // then
+        assertThat(plan.blockers()).extracting(TrailerChecklistItem::message).contains(
+                "Setup of HOM vs AWY leg 1 is missing: Number of Laps, Required Pit Stops, Tyre Wear Multiplier, "
+                        + "Fuel Consumption Multiplier, Initial Fuel, Refueling Speed, Time of Day, Time Progression, Weather, "
+                        + "Available Tyres, Mandatory Tyres");
+        assertThat(plan.races()).isEmpty();
+    }
+
+    @Test
     void givenCarWithoutSceneImage_whenPlan_thenBlocker() {
         // given
         when(gallery.firstCarImage(gtr.getId(), CarImageKind.SCENE)).thenReturn(Optional.empty());
