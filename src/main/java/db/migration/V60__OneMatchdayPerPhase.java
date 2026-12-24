@@ -18,16 +18,6 @@ import org.flywaydb.core.api.migration.Context;
  */
 public class V60__OneMatchdayPerPhase extends BaseJavaMigration {
 
-    private static final List<String> HISTORY = List.of(
-            "SELECT matchday_id FROM discord_post WHERE matchday_id IS NOT NULL",
-            "SELECT matchday_id FROM race_penalty_revisions",
-            "SELECT matchday_id FROM race_disqualification_revisions",
-            "SELECT original_matchday_id FROM matchday_picks",
-            "SELECT original_matchday_id FROM incident_reports",
-            "SELECT original_matchday_id FROM pick_publication_attempts",
-            "SELECT id FROM matchdays WHERE picks_open = TRUE "
-                    + "OR pick_deadline IS NOT NULL OR scheduled_weekend IS NOT NULL");
-
     private static final String SAME_PAIRING = """
             SELECT COUNT(*) FROM matches a JOIN matches b
             ON a.home_team_id = b.home_team_id AND (a.away_team_id = b.away_team_id OR a.away_team_id IS NULL AND b.away_team_id IS NULL)
@@ -51,8 +41,7 @@ public class V60__OneMatchdayPerPhase extends BaseJavaMigration {
 
     /** Also runs after a backup import, because an older archive brings the matchdays per group back. */
     public static void merge(Connection connection) throws SQLException {
-        var bound = new HashSet<String>();
-        for (var select : HISTORY) bound.addAll(ids(connection, select));
+        var bound = matchdaysWithHistory(connection);
         for (var sameLabel : matchdaysByLabel(connection).values()) {
             var target = sameLabel.stream().filter(bound::contains).findFirst().orElse(sameLabel.getFirst());
             for (var matchday : sameLabel) {
@@ -114,6 +103,19 @@ public class V60__OneMatchdayPerPhase extends BaseJavaMigration {
                 return rows.getInt(1) > 0;
             }
         }
+    }
+
+    private static Set<String> matchdaysWithHistory(Connection connection) throws SQLException {
+        var days = new HashSet<String>();
+        days.addAll(ids(connection, "SELECT matchday_id FROM discord_post WHERE matchday_id IS NOT NULL"));
+        days.addAll(ids(connection, "SELECT matchday_id FROM race_penalty_revisions"));
+        days.addAll(ids(connection, "SELECT matchday_id FROM race_disqualification_revisions"));
+        days.addAll(ids(connection, "SELECT original_matchday_id FROM matchday_picks"));
+        days.addAll(ids(connection, "SELECT original_matchday_id FROM incident_reports"));
+        days.addAll(ids(connection, "SELECT original_matchday_id FROM pick_publication_attempts"));
+        days.addAll(ids(connection, "SELECT id FROM matchdays WHERE picks_open = TRUE "
+                + "OR pick_deadline IS NOT NULL OR scheduled_weekend IS NOT NULL"));
+        return days;
     }
 
     private static Set<String> ids(Connection connection, String sql) throws SQLException {
