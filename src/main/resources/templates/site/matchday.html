@@ -13,7 +13,7 @@
     <div class="section">
         <div class="match-grid race-grid">
             <article class="match-card race-card" th:each="race, i : ${races}">
-                <h2 class="race-number" th:text="${'Race ' + i.count}"></h2>
+                <h2 class="race-number" th:text="${race.groupName == null ? 'Race ' + i.count : 'Race ' + i.count + ' · ' + race.groupName}"></h2>
                 <div class="match-teams">
                     <span th:class="${race.homeTeamWon ? 'match-team match-team-winner' : 'match-team'}"
                           th:text="${race.homeTeamShortName}"></span>

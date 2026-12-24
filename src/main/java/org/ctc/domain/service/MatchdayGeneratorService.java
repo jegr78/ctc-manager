@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
+import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.SeasonPhaseGroupRepository;
@@ -28,7 +30,7 @@ public class MatchdayGeneratorService {
 	private final SeasonPhaseGroupRepository seasonPhaseGroupRepository;
 
 	/**
-	 * Generates matchdays for the given phase and optional group.
+	 * Generates the schedule of the given phase or of one of its groups. Groups share the matchdays "MD 1", "MD 2" and so on.
 	 *
 	 * <p>Layout validation:
 	 * <ul>
@@ -37,7 +39,6 @@ public class MatchdayGeneratorService {
 	 * </ul>
 	 *
 	 * <p>Teams are sourced from {@link PhaseTeamRepository} (not {@code season.getEligibleTeams()}).
-	 * Generated matchdays are linked to both {@code phase} and, for GROUPS layout, to the {@code group}.
 	 *
 	 * <p>Runs READ_COMMITTED to see matchdays that a parallel call created while this one waited for the season lock.
 	 */
@@ -66,12 +67,13 @@ public class MatchdayGeneratorService {
 					"Generator does not support Swiss format — use Swiss Rounds instead");
 		}
 
-		// Pre-existing matchdays check per phase/group
-		var existing = groupId != null
-				? matchdayRepository.findByPhaseIdAndGroupIdOrderBySortIndexAsc(phaseId, groupId)
-				: matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId);
-		if (!existing.isEmpty()) {
-			throw new IllegalStateException("Phase/group already has matchdays — delete them first");
+		var matchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId);
+		var groups = PhaseGroups.of(phase, phaseTeamRepository.findByPhaseId(phaseId));
+		boolean scheduled = groupId == null ? !matchdays.isEmpty()
+				: matchdays.stream().flatMap(matchday -> matchday.getMatches().stream()).anyMatch(match -> groups.contains(match, groupId));
+		if (scheduled) {
+			throw new IllegalStateException(groupId == null ? "Phase already has matchdays — delete them first"
+					: "Group already has matches — delete them first");
 		}
 
 		var rosterRows = groupId != null
@@ -82,37 +84,28 @@ public class MatchdayGeneratorService {
 			throw new IllegalStateException("Need at least 2 teams to generate matchdays");
 		}
 
-		SeasonPhaseGroup group = groupId != null
-				? seasonPhaseGroupRepository.findById(groupId)
-						.orElseThrow(() -> new EntityNotFoundException("SeasonPhaseGroup", groupId))
-				: null;
-
 		List<List<int[]>> rounds = circleMethod(teams.size(), numberOfRounds);
 
 		int sortIndex = 1;
 		for (var round : rounds) {
-			var matchday = new Matchday(phase, "MD " + sortIndex, sortIndex);
-			if (group != null) {
-				matchday.setGroup(group);
-			}
-			matchday = matchdayRepository.save(matchday);
-			createMatchesForRound(matchday, round, teams, false);
+			createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams, false);
 			sortIndex++;
 		}
 
 		if (homeAndAway) {
 			for (var round : rounds) {
-				var matchday = new Matchday(phase, "MD " + sortIndex, sortIndex);
-				if (group != null) {
-					matchday.setGroup(group);
-				}
-				matchday = matchdayRepository.save(matchday);
-				createMatchesForRound(matchday, round, teams, true);
+				createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams, true);
 				sortIndex++;
 			}
 		}
 
 		log.info("Generated {} matchdays for phase {} group {}", sortIndex - 1, phaseId, groupId);
+	}
+
+	private Matchday matchday(SeasonPhase phase, List<Matchday> existing, int number) {
+		var label = "MD " + number;
+		return existing.stream().filter(matchday -> matchday.getLabel().strip().equalsIgnoreCase(label)).findFirst()
+				.orElseGet(() -> matchdayRepository.save(new Matchday(phase, label, number)));
 	}
 
 	@Transactional(readOnly = true)

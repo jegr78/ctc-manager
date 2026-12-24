@@ -333,11 +333,12 @@ class ImportE2eTest extends PlaywrightConfig {
 	}
 
 	@Test
-	void givenSeasonWithGroups_whenSelected_thenGroupsAreNamedAndCreationLinksToTheMatchdayForm() {
+	void givenSwissSeasonWithGroups_whenSelected_thenGroupsAreNamedAndCreationLinksToTheMatchdayForm() {
 		// given
 		var season = helper.createSeason("Test Group Import " + UUID.randomUUID().toString().substring(0, 8));
 		var regular = season.getPhases().getFirst();
 		regular.setLayout(PhaseLayout.GROUPS);
+		regular.setFormat(org.ctc.domain.model.SeasonFormat.SWISS);
 		regular = phases.save(regular);
 		var group = phaseGroups.save(new SeasonPhaseGroup(regular, "Test Group 1", 0));
 		page.navigate(url("/admin/import"));

@@ -46,6 +46,7 @@ public class CsvImportService {
 	private final RaceLineupRepository raceLineupRepository;
 	private final PsnAliasRepository psnAliasRepository;
 	private final SeasonPhaseService seasonPhaseService;
+	private final org.ctc.domain.service.MatchGroupService matchGroups;
     private final org.ctc.domain.service.IncidentLifecycleGuard incidentGuard;
     private final org.ctc.domain.service.RacePenaltyLifecycleGuard penaltyGuard;
     private final org.ctc.domain.service.RaceDisqualificationLifecycleGuard disqualificationGuard;
@@ -310,6 +311,11 @@ public class CsvImportService {
                 continue;
             }
             var match = findPairing(matchday, home, away).orElse(null);
+            var rejection = match == null ? matchGroups.rejection(matchday, home, away) : null;
+            if (rejection != null) {
+                errors.add(rejection);
+                continue;
+            }
             if (match != null && !overwrite) {
                 errors.add("Match already exists: " + home.getShortName() + " vs "
                         + away.getShortName() + " on " + matchday.getLabel());
@@ -652,11 +658,11 @@ public class CsvImportService {
 		// phase is never reused and PLAYOFF indexes (>= 100) never shift the REGULAR ones.
 		var phase = labelPhase(season, metadata);
 		var phaseMatchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId());
-		if (phase.getLayout() == PhaseLayout.GROUPS && !phase.getGroups().isEmpty()) {
-			throw new ValidationException("This season has groups. Select an existing matchday of the group for the import");
+		if (seasonPhaseService.keepsMatchdaysPerGroup(phase)) {
+			throw new ValidationException("This Swiss phase has groups. Select an existing round of the group for the import");
 		}
 		return phaseMatchdays.stream()
-				.filter(md -> md.getLabel().equals(metadata.matchdayLabel()))
+				.filter(md -> md.getLabel().strip().equalsIgnoreCase(metadata.matchdayLabel().strip()))
 				.findFirst()
 				.orElseGet(() -> {
 					var maxIndex = phaseMatchdays.stream()
@@ -745,7 +751,7 @@ public class CsvImportService {
 			matchday = matchdayRepository.findById(metadata.matchdayId()).orElse(null);
 		} else {
 			matchday = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(labelPhase(season, metadata).getId()).stream()
-					.filter(md -> md.getLabel().equals(metadata.matchdayLabel()))
+					.filter(md -> md.getLabel().strip().equalsIgnoreCase(metadata.matchdayLabel().strip()))
 					.findFirst().orElse(null);
 		}
 		if (matchday == null) {

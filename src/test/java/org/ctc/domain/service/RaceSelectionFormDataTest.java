@@ -29,6 +29,7 @@ class RaceSelectionFormDataTest {
     @Mock RaceLineupRepository raceLineupRepository;
     @Mock SeasonRepository seasonRepository;
     @Mock RaceCarSelectionService carSelections;
+    @Mock MatchGroupService matchGroups;
     @InjectMocks RaceFormDataService forms;
     Season season;
     Matchday matchday;
@@ -65,7 +66,7 @@ class RaceSelectionFormDataTest {
         lenient().when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
         lenient().when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
         lenient().when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
-        lenient().when(teamRepository.findAll()).thenReturn(List.of(home));
+        lenient().when(teamRepository.existsById(home.getId())).thenReturn(true);
         lenient().when(carRepository.findById(car.getId())).thenReturn(Optional.of(car));
         lenient().when(carSelections.availability(any(), any(), any())).thenReturn(new RaceCarSelectionService.Availability(
                 CarPoolMode.CATEGORY_POOL, CarPoolState.FROZEN, List.of(choice), Set.of(), Set.of()));
@@ -90,9 +91,7 @@ class RaceSelectionFormDataTest {
     void givenSubmittedContext_whenRebuildingChoices_thenUseSubmittedHomeEntryAndOwnRaceExclusion() {
         // given
         UUID submittedHome = UUID.randomUUID();
-        var submitted = new Team("Test submitted context", "T-SUBMIT");
-        submitted.setId(submittedHome);
-        org.mockito.Mockito.when(teamRepository.findAll()).thenReturn(List.of(home, submitted));
+        org.mockito.Mockito.when(teamRepository.existsById(submittedHome)).thenReturn(true);
         // when
         var form = forms.getSubmittedRaceFormData(matchday.getId(), submittedHome, race.getId(), entry.getId(), car.getId(), null);
         // then

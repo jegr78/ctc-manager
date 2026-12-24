@@ -78,8 +78,8 @@
             if (season.selectedOptions[0].dataset.hasGroups === 'true') {
                 groupMatchday.href = '/admin/matchdays/new?seasonId=' + encodeURIComponent(seasonId);
                 groupMatchday.hidden = false;
-                regularStatus = ready ? 'Choose an existing matchday, or create one in its group.'
-                    : 'This season has groups. Create the matchday in its group to continue.';
+                regularStatus = ready ? 'Choose an existing round, or create one in its group.'
+                    : 'This Swiss season has groups. Create the round in its group to continue.';
                 return;
             }
             toggle.hidden = false;

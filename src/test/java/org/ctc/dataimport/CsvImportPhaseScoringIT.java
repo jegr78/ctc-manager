@@ -112,9 +112,10 @@ class CsvImportPhaseScoringIT {
 	}
 
 	@Test
-	void givenGroupPhase_whenImportedByMatchdayLabel_thenRejectedBecauseTheGroupIsUnknown() {
+	void givenSwissGroupPhase_whenImportedByMatchdayLabel_thenRejectedBecauseTheGroupIsUnknown() {
 		// given
 		regular.setLayout(PhaseLayout.GROUPS);
+		regular.setFormat(org.ctc.domain.model.SeasonFormat.SWISS);
 		seasonPhaseService.createGroup(regular.getId(), "Test_PhaseScoring G " + id, 0);
 		entityManager.flush();
 		entityManager.clear();
@@ -123,7 +124,7 @@ class CsvImportPhaseScoringIT {
 		assertThatThrownBy(() -> importScorecard(new CsvImportService.ImportMetadata(season.getId(),
 				"Test_PhaseScoring New " + id, null, null, null, null)))
 				.isInstanceOf(ValidationException.class)
-				.hasMessage("This season has groups. Select an existing matchday of the group for the import");
+				.hasMessage("This Swiss phase has groups. Select an existing round of the group for the import");
 		assertThat(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(regular.getId())).isEmpty();
 	}
 

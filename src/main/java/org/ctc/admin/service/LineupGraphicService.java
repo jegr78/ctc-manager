@@ -77,11 +77,7 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 			homePosition = homeSeed.map(PlayoffSeed::getSeed).orElse(0);
 			awayPosition = awaySeed.map(PlayoffSeed::getSeed).orElse(0);
 		} else {
-			var phase = race.getMatchday().getPhase();
-			var group = race.getMatchday().getGroup();
-			var standings = standingsService.officialStandings(
-					phase.getId(),
-					group != null ? group.getId() : null);
+			var standings = standingsService.officialStandings(race);
 			for (int i = 0; i < standings.size(); i++) {
 				if (standings.get(i).getTeam().getId().equals(homeTeam.getId())) {
 					homePosition = i + 1;
@@ -94,7 +90,7 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 
 		String seasonName = race.getPlayoffMatchup() != null
 				? race.getPlayoffMatchup().getRound().getPlayoff().getName()
-				: season.getName();
+				: season.title();
 
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));

@@ -64,7 +64,7 @@
         <img th:if="${data.ctcLogoBase64 != null}" th:src="${data.ctcLogoBase64}" alt="CTC" class="ctc-logo">
         <div class="header-center">
             <div class="title" th:text="${data.matchdayLabel + ' Results'}"></div>
-            <div class="subtitle" th:text="${data.seasonName + ' ' + data.seasonYear}"></div>
+            <div class="subtitle" th:text="${data.seasonTitle}"></div>
         </div>
         <img th:if="${data.ctcLogoBase64 != null}" th:src="${data.ctcLogoBase64}" alt="CTC" class="ctc-logo">
     </div>

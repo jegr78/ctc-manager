@@ -79,7 +79,7 @@ class RaceControllerCalendarTest {
 		when(discordPostService.canPostRaceResultToForum(any(), any()))
 				.thenReturn(new MatchPreviewPreFlightResult(false, "No race results yet"));
 		var controller = new RaceController(
-				raceService, raceFormDataService, raceCalendarService,
+				raceService, raceFormDataService, org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class), raceCalendarService,
 				raceAttachmentService, raceGraphicService,
 				discordPostService, org.mockito.Mockito.mock(org.ctc.discord.service.DiscordPostListService.class), discordGlobalConfigService,
 				org.mockito.Mockito.mock(RacecastResultService.class),

@@ -23,22 +23,23 @@
                     <option value="">-- Select matchday --</option>
                     <option th:each="md : ${matchdays}" th:value="${md.id}"
                             th:attr="data-season-id=${md.season.id}"
-                            th:text="${md.season.displayLabel + ' — ' + md.label + (md.group != null ? ' (' + md.group.name + ')' : '')}"></option>
+                            th:text="${md.season.displayLabel + ' — ' + md.phase.title() + ' — ' + md.label + (md.group != null ? ' (' + md.group.name + ')' : '')}"></option>
                 </select>
             </div>
+            <p th:if="${teams.isEmpty()}" class="text-dim form-hint--sm">Choose a matchday to load its teams.</p>
             <div class="form-row">
                 <div class="form-group">
                     <label for="homeTeamId">Home Team</label>
                     <select id="homeTeamId" th:field="*{homeTeamId}" required>
                         <option value="">-- Select team --</option>
-                        <option th:each="t : ${teams}" th:value="${t.id}" th:text="${t.shortName + ' - ' + t.name}"></option>
+                        <option th:each="t : ${teams}" th:value="${t.id}" th:attr="data-group=${t.groupId}" th:text="${t.label}"></option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label for="awayTeamId">Away Team</label>
                     <select id="awayTeamId" th:field="*{awayTeamId}" required>
                         <option value="">-- Select team --</option>
-                        <option th:each="t : ${teams}" th:value="${t.id}" th:text="${t.shortName + ' - ' + t.name}"></option>
+                        <option th:each="t : ${teams}" th:value="${t.id}" th:attr="data-group=${t.groupId}" th:text="${t.label}"></option>
                     </select>
                 </div>
             </div>
@@ -217,6 +218,7 @@
             </div></div>
         </form>
     </div>
+    <script th:src="@{/admin/js/team-groups.js}"></script>
     <script th:src="@{/admin/js/race-setup.js}"></script>
     <script th:src="@{/admin/js/tyre-inputs.js}"></script>
 </section>

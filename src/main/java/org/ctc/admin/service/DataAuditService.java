@@ -1,20 +1,5 @@
 package org.ctc.admin.service;
 
-import org.ctc.domain.model.TimeProgressionMode;
-
-import static org.ctc.admin.dto.DataAuditFinding.Category.PAIRING;
-import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_METADATA;
-import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_POOL;
-import static org.ctc.admin.dto.DataAuditFinding.Category.PHASE_GROUP;
-import static org.ctc.admin.dto.DataAuditFinding.Category.PLAYOFF;
-import static org.ctc.admin.dto.DataAuditFinding.Category.PUBLIC_URL;
-import static org.ctc.admin.dto.DataAuditFinding.Category.RACE_SETTINGS;
-import static org.ctc.admin.dto.DataAuditFinding.Category.STALE_AGGREGATE;
-import static org.ctc.admin.dto.DataAuditFinding.Category.SUCCESSION;
-import static org.ctc.admin.dto.DataAuditFinding.Resolution.AMBIGUOUS;
-import static org.ctc.admin.dto.DataAuditFinding.Resolution.RECONSTRUCTIBLE;
-import static org.ctc.admin.dto.DataAuditFinding.Resolution.UNDETERMINABLE;
-
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -33,15 +18,17 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.admin.dto.DataAuditFinding;
 import org.ctc.admin.dto.DataAuditFinding.Category;
+import org.ctc.admin.dto.DataAuditFinding;
 import org.ctc.admin.dto.DataAuditReport;
+import org.ctc.domain.model.CarPoolMode;
+import org.ctc.domain.model.CarPoolState;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
-import org.ctc.domain.model.PhaseTeam;
-import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PhaseLayout;
+import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.SeasonFormat;
@@ -52,10 +39,9 @@ import org.ctc.domain.model.SiteSlugKind;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.TieBreakRules;
-import org.ctc.domain.model.CarPoolMode;
-import org.ctc.domain.model.CarPoolState;
-import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.model.TimeProgressionMode;
 import org.ctc.domain.repository.CarRepository;
+import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
@@ -63,15 +49,27 @@ import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.PsnAliasRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.repository.SiteSlugRepository;
 import org.ctc.domain.repository.TeamRepository;
-import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.SeasonCarPoolService;
 import org.ctc.sitegen.SiteSlugger;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_METADATA;
+import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_POOL;
+import static org.ctc.admin.dto.DataAuditFinding.Category.PAIRING;
+import static org.ctc.admin.dto.DataAuditFinding.Category.PHASE_GROUP;
+import static org.ctc.admin.dto.DataAuditFinding.Category.PLAYOFF;
+import static org.ctc.admin.dto.DataAuditFinding.Category.PUBLIC_URL;
+import static org.ctc.admin.dto.DataAuditFinding.Category.RACE_SETTINGS;
+import static org.ctc.admin.dto.DataAuditFinding.Category.STALE_AGGREGATE;
+import static org.ctc.admin.dto.DataAuditFinding.Category.SUCCESSION;
+import static org.ctc.admin.dto.DataAuditFinding.Resolution.AMBIGUOUS;
+import static org.ctc.admin.dto.DataAuditFinding.Resolution.RECONSTRUCTIBLE;
+import static org.ctc.admin.dto.DataAuditFinding.Resolution.UNDETERMINABLE;
 
 @Slf4j
 @Service
@@ -615,11 +613,17 @@ public class DataAuditService {
 								phaseName(matchday.getGroup().getPhase()), phaseName(matchday.getPhase())),
 						"Assign the matchday to a group of its own phase"));
 			} else if (matchday.getGroup() == null && matchday.getPhase().getLayout() == PhaseLayout.GROUPS
+					&& matchday.getPhase().getFormat() == SeasonFormat.SWISS
 					&& !matchday.getPhase().getGroups().isEmpty()) {
 				out.add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS, describe(matchday),
-						"The matchday of phase %s has no group, so the group standings skip its matches"
+						"The Swiss round of phase %s has no group, so the round editor skips it"
 								.formatted(phaseName(matchday.getPhase())),
 						"Edit the matchday and choose its group"));
+			} else if (matchday.getGroup() != null && matchday.getPhase().getFormat() != SeasonFormat.SWISS) {
+				out.add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS, describe(matchday),
+						"The matchday belongs to group '%s' only, although all groups of phase %s share their matchdays"
+								.formatted(matchday.getGroup().getName(), phaseName(matchday.getPhase())),
+						"Move its matches to the matchday of the same name and delete it, or keep it when its picks or posts must stay"));
 			}
 		}
 		Map<UUID, Map<UUID, PhaseTeam>> rosters = new HashMap<>();
@@ -659,6 +663,16 @@ public class DataAuditService {
 			}
 			Map<UUID, UUID> succession = successions.computeIfAbsent(phase.getSeason().getId(),
 					ignored -> phase.getSeason().buildSuccessionMap());
+			PhaseTeam homePlace = place(roster, succession, match.getHomeTeam());
+			PhaseTeam awayPlace = place(roster, succession, match.getAwayTeam());
+			if (homePlace != null && awayPlace != null && homePlace.getGroup() != null && awayPlace.getGroup() != null
+					&& !homePlace.getGroup().getId().equals(awayPlace.getGroup().getId())) {
+				out.add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS, describe(match),
+						"%s and %s play in different groups, so only the table of group '%s' counts the match".formatted(
+								team(match.getHomeTeam()), team(match.getAwayTeam()), homePlace.getGroup().getName()),
+						"Decide the group of both teams, or correct the pairing"));
+				continue;
+			}
 			for (Team team : new Team[] {match.getHomeTeam(), match.getAwayTeam()}) {
 				if (team == null) {
 					continue;
@@ -684,6 +698,10 @@ public class DataAuditService {
 				}
 			}
 		}
+	}
+
+	private static PhaseTeam place(Map<UUID, PhaseTeam> roster, Map<UUID, UUID> succession, Team team) {
+		return team == null ? null : roster.get(succession.getOrDefault(team.getId(), team.getId()));
 	}
 
 	private static void auditSuccession(List<SeasonTeam> seasonTeams, List<PhaseTeam> phaseTeams,

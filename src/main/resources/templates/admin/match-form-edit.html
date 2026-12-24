@@ -14,6 +14,7 @@
         <a href="#match-broadcast">Preview &amp; stream</a>
         <a href="#match-roles">Event roles</a>
         <a th:unless="${match.bye}" href="#match-decision">Walkover</a>
+        <a th:unless="${moveTargets.isEmpty()}" href="#match-matchday">Matchday</a>
         <a th:if="${scoreClearable}" href="#match-score">Score</a>
     </nav>
     <div class="card">
@@ -77,6 +78,20 @@
                     <a th:href="@{/admin/matches/{id}(id=${match.id})}" class="btn btn-secondary" data-testid="match-edit-cancel">Cancel</a>
                 </div>
             </div>
+        </form>
+    </div>
+    <div th:unless="${moveTargets.isEmpty()}" id="match-matchday" class="card mt-md">
+        <h2>Matchday</h2>
+        <form th:action="@{/admin/matches/{id}/move(id=${match.id})}" method="post">
+            <div class="form-group">
+                <label for="moveMatchdayId">Move to</label>
+                <select id="moveMatchdayId" name="matchdayId" required aria-describedby="move-hint">
+                    <option value="">-- Select matchday --</option>
+                    <option th:each="md : ${moveTargets}" th:value="${md.id}" th:text="${md.group == null ? md.label : md.label + ' (' + md.group.name + ')'}"></option>
+                </select>
+                <p id="move-hint" class="text-dim form-hint--sm">The match keeps its legs, lineups and results. Save other changes on this page first.</p>
+            </div>
+            <button type="submit" class="btn btn-secondary" data-testid="match-move">Move match</button>
         </form>
     </div>
     <div th:if="${scoreClearable}" id="match-score" class="card mt-md">

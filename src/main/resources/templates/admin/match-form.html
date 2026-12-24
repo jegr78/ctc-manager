@@ -17,14 +17,14 @@
                     <label for="homeTeamId">Home team</label>
                     <select id="homeTeamId" name="homeTeamId" required>
                         <option value="">-- Select --</option>
-                        <option th:each="t : ${teams}" th:value="${t.id}" th:text="${t.shortName + ' — ' + t.name}"></option>
+                        <option th:each="t : ${teams}" th:value="${t.id}" th:attr="data-group=${t.groupId}" th:text="${t.label}"></option>
                     </select>
                 </div>
                 <div class="form-group" id="awayTeamGroup">
                     <label for="awayTeamId">Away team</label>
                     <select id="awayTeamId" name="awayTeamId" aria-describedby="away-team-hint">
                         <option value="">-- Select --</option>
-                        <option th:each="t : ${teams}" th:value="${t.id}" th:text="${t.shortName + ' — ' + t.name}"></option>
+                        <option th:each="t : ${teams}" th:value="${t.id}" th:attr="data-group=${t.groupId}" th:text="${t.label}"></option>
                     </select>
                     <p id="away-team-hint" class="text-dim form-hint--sm">Leave blank if the opponent is not yet known.</p>
                 </div>
@@ -47,6 +47,7 @@
         </div>
     </form>
 
+    <script th:src="@{/admin/js/team-groups.js}" defer></script>
     <script th:src="@{/admin/js/match-editor.js}" defer></script>
 </section>
 </body>

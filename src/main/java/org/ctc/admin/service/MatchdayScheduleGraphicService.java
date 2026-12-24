@@ -1,6 +1,7 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.repository.SeasonTeamRepository;
@@ -25,7 +26,12 @@ public class MatchdayScheduleGraphicService extends AbstractMatchdayGraphicServi
 	}
 
 	public byte[] generateSchedule(Matchday matchday) throws IOException {
-		var data = prepareBaseContext(matchday);
+		return generateSchedule(matchday, null);
+	}
+
+	/** Only the matches of the group; null shows all of them. */
+	public byte[] generateSchedule(Matchday matchday, UUID groupId) throws IOException {
+		var data = prepareBaseContext(matchday, groupId);
 
 		var ctx = new Context();
 		ctx.setVariable("data", data);

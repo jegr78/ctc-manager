@@ -19,8 +19,10 @@ import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.service.MatchGroupService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +33,7 @@ public class SeasonWorkspaceService {
     private static final Set<String> SECTIONS = Set.of("seasons", "matchdays", "races", "playoffs", "standings", "info-graphics");
     private final SeasonRepository seasonRepository;
     private final MatchdayRepository matchdayRepository;
+    private final MatchGroupService matchGroups;
 
     public Workspace build(Map<String, Object> model) {
         var section = (String) model.get("activeRoute");
@@ -48,7 +51,28 @@ public class SeasonWorkspaceService {
                 selected == null ? "/admin/seasons" : "/admin/seasons/" + selected.id(),
                 "/admin/matchdays" + query, "/admin/races" + query,
                 "/admin/playoffs" + query, "/admin/standings" + query, "/admin/info-graphics" + query,
-                selected == null ? null : "/admin/seasons/" + selected.id() + "/edit");
+                selected == null ? null : "/admin/seasons/" + selected.id() + "/edit",
+                context(model));
+    }
+
+    /** Phase, matchday and group of the shown race, match or matchday, or null when the page has none. */
+    private String context(Map<String, Object> model) {
+        if (model.get("race") instanceof Race race && race.getMatchday() != null) {
+            return context(race.getMatchday(), matchGroups.groupOf(race));
+        }
+        if (model.get("match") instanceof Match match) {
+            return context(match.getMatchday(), matchGroups.groupOf(match));
+        }
+        if (model.get("matchday") instanceof Matchday matchday) return context(matchday, matchday.getGroup());
+        if (model.get("raceForm") instanceof RaceForm form && form.getMatchdayId() != null) {
+            return matchdayRepository.findById(form.getMatchdayId()).map(day -> context(day, day.getGroup())).orElse(null);
+        }
+        return null;
+    }
+
+    private static String context(Matchday matchday, SeasonPhaseGroup group) {
+        var text = matchday.getPhase().title() + " · " + matchday.getLabel();
+        return group == null ? text : text + " · " + group.getName();
     }
 
     public String destination(UUID seasonId, String section) {
@@ -95,5 +119,5 @@ public class SeasonWorkspaceService {
     public record SeasonOption(UUID id, String label, boolean active) {}
     public record Workspace(SeasonOption selectedSeason, List<SeasonOption> seasons, String section,
                             String overviewUrl, String matchdaysUrl, String racesUrl,
-                            String playoffsUrl, String standingsUrl, String infoGraphicsUrl, String settingsUrl) {}
+                            String playoffsUrl, String standingsUrl, String infoGraphicsUrl, String settingsUrl, String context) {}
 }

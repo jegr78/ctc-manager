@@ -34,7 +34,7 @@ class PickTargetServiceTest {
     final PickAccessService access = mock(PickAccessService.class);
     final PickSessionEpoch epoch = new PickSessionEpoch();
     final PickTargetService service = new PickTargetService(seasons, races, picks, entityManager,
-            new PickDeadlinePolicy(Clock.fixed(PickSubmissionServiceTest.NOW, ZoneOffset.UTC)), access, epoch);
+            new PickDeadlinePolicy(Clock.fixed(PickSubmissionServiceTest.NOW, ZoneOffset.UTC)), access, epoch, new MatchGroupService(mock(org.ctc.domain.repository.PhaseTeamRepository.class)));
     final Season season = new Season("Test_PickTarget");
     final Team home = new Team();
     final Team away = new Team();
@@ -232,9 +232,9 @@ class PickTargetServiceTest {
         // given
         race.getMatch().setAwayTeam(null);
         // when / then
-        assertThat(PickTargetService.label(season, race, List.of(race))).contains("T-HOME vs TBD");
+        assertThat(PickTargetService.label(season, race, List.of(race), null)).contains("T-HOME vs TBD");
         race.getMatch().setBye(true);
-        assertThat(PickTargetService.label(season, race, List.of(race))).contains("T-HOME vs Bye");
+        assertThat(PickTargetService.label(season, race, List.of(race), null)).contains("T-HOME vs Bye");
     }
 
     @Test

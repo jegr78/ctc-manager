@@ -25,10 +25,6 @@ public record StatsPeriod(StatsSeason season, List<StatsSeason> seasons, boolean
     public record StatsSeason(UUID id, String label, String title) {
         public static StatsSeason of(Season season) { return new StatsSeason(season.getId(), season.getDisplayLabel(), title(season)); }
 
-        /** The season name, with its year in parentheses unless the name already contains it. */
-        public static String title(Season season) {
-            String year = String.valueOf(season.getYear());
-            return season.getName().contains(year) ? season.getName() : season.getName() + " (" + year + ")";
-        }
+        public static String title(Season season) { return season.title(); }
     }
 }

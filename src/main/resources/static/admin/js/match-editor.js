@@ -10,4 +10,5 @@
     }
     bye.addEventListener('change', updateMatchType);
     updateMatchType();
+    window.ctcTeamGroups?.(document.getElementById('homeTeamId'), awayTeam);
 })();

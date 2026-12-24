@@ -657,7 +657,6 @@ public class TestDataService {
 		seedSwissSeason(s2, s2Teams, s2TeamDrivers, homePositions, awayPositions, fastestLapPositions, raceScoring);
 
 		// Round Robin (S1 2023 Group A): 3 matchdays, 3 matches per MD, 2 races per match
-		// sortIndexOffset=0 → sortIndex 1,2,3 — labels "Group A — Matchday 1/2/3"
 		var s1aTeamDrivers = new java.util.LinkedHashMap<Team, Driver[]>();
 		s1aTeamDrivers.put(findParent.apply("ADR"), s4TeamDrivers.get(findParent.apply("ADR")));
 		s1aTeamDrivers.put(findParent.apply("ICL"), s4TeamDrivers.get(findParent.apply("ICL")));
@@ -666,13 +665,10 @@ public class TestDataService {
 		s1aTeamDrivers.put(findParent.apply("HMS"), s4TeamDrivers.get(findParent.apply("HMS")));
 		s1aTeamDrivers.put(findSub.apply("VRX A"), s4TeamDrivers.get(findSub.apply("VRX A")));
 		var s1aTeams = new java.util.ArrayList<>(s1aTeamDrivers.keySet());
-		// Group A: sortIndex 1, 2, 3 — labels "Group A — Matchday 1/2/3"
-		seedRoundRobinSeason(s1, s1Regular, s1GroupA, /*sortIndexOffset=*/ 0,
-				/*groupLabel=*/ "Group A",
+		seedRoundRobinSeason(s1Regular,
 				s1aTeams, s1aTeamDrivers, homePositions, awayPositions, fastestLapPositions, raceScoring);
 
 		// Round Robin (S1 2023 Group B): 3 matchdays, 3 matches per MD, 2 races per match
-		// sortIndexOffset=3 → sortIndex 4,5,6 — labels "Group B — Matchday 1/2/3"
 		var s1bTeamDrivers = new java.util.LinkedHashMap<Team, Driver[]>();
 		s1bTeamDrivers.put(findParent.apply("EGP"), s4TeamDrivers.get(findParent.apply("EGP")));
 		s1bTeamDrivers.put(findParent.apply("PWR"), s4TeamDrivers.get(findParent.apply("PWR")));
@@ -681,9 +677,7 @@ public class TestDataService {
 		s1bTeamDrivers.put(findSub.apply("SGM S"), s4TeamDrivers.get(findSub.apply("SGM S")));
 		s1bTeamDrivers.put(findSub.apply("TBR R"), s4TeamDrivers.get(findSub.apply("TBR R")));
 		var s1bTeams = new java.util.ArrayList<>(s1bTeamDrivers.keySet());
-		// Group B: sortIndex 4, 5, 6 — labels "Group B — Matchday 1/2/3"
-		seedRoundRobinSeason(s1, s1Regular, s1GroupB, /*sortIndexOffset=*/ 3,
-				/*groupLabel=*/ "Group B",
+		seedRoundRobinSeason(s1Regular,
 				s1bTeams, s1bTeamDrivers, homePositions, awayPositions, fastestLapPositions, raceScoring);
 
 		log.info("Seeded matchdays and results: {} matchdays, {} races, {} results",
@@ -745,23 +739,19 @@ public class TestDataService {
 		}
 	}
 
-	private void seedRoundRobinSeason(Season season, SeasonPhase phase, SeasonPhaseGroup group,
-	                                  int sortIndexOffset, String groupLabel,
+	/** Both groups play on the same three matchdays. */
+	private void seedRoundRobinSeason(SeasonPhase phase,
 	                                  java.util.List<Team> teams,
 	                                  java.util.Map<Team, Driver[]> teamDrivers,
 	                                  int[][] homePositions, int[][] awayPositions, int[] fastestLapPositions,
 	                                  RaceScoring raceScoring) {
 		// 3 matchdays, 3 matches per MD (6 teams), 2 races per match
 		for (int mdIndex = 0; mdIndex < 3; mdIndex++) {
-			int sortIndex = sortIndexOffset + mdIndex + 1;        // Group A: 1,2,3 — Group B: 4,5,6
-			String label = groupLabel != null
-					? "%s — Matchday %d".formatted(groupLabel, mdIndex + 1)
-					: "Matchday %d".formatted(mdIndex + 1);
-			var matchday = new Matchday(phase, label, sortIndex);
-			if (group != null) {
-				matchday.setGroup(group);
-			}
-			var md = matchdayRepository.save(matchday);
+			int sortIndex = mdIndex + 1;
+			String label = "Matchday %d".formatted(sortIndex);
+			var md = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
+					.filter(matchday -> matchday.getLabel().equals(label)).findFirst()
+					.orElseGet(() -> matchdayRepository.save(new Matchday(phase, label, sortIndex)));
 			// Round-robin pairing: pair team[i] with team[5-i], rotating each matchday
 			for (int matchIdx = 0; matchIdx < 3; matchIdx++) {
 				int homeIdx = matchIdx;

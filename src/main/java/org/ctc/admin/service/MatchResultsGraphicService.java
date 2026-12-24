@@ -95,7 +95,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", match.getMatchday().getLabel());
-		ctx.setVariable("seasonName", season.getName());
+		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("homeCardBase64", homeCardBase64);
 		ctx.setVariable("awayCardBase64", awayCardBase64);
 		ctx.setVariable("homeTotal", homeTotal);

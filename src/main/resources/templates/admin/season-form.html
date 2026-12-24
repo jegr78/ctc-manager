@@ -42,7 +42,7 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
                     </div>
                     <div class="form-group">
                         <label for="description">Description</label>
-                        <input type="text" id="description" th:field="*{description}" placeholder="e.g. Group A" th:attr="aria-invalid=${#fields.hasErrors('description')},aria-describedby=${#fields.hasErrors('description') ? 'description-error' : null}">
+                        <input type="text" id="description" th:field="*{description}" placeholder="e.g. Season 1 - 2023" th:attr="aria-invalid=${#fields.hasErrors('description')},aria-describedby=${#fields.hasErrors('description') ? 'description-error' : null}">
                         <p id="description-error" class="field-error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">
                         </p>
                     </div>

@@ -211,12 +211,12 @@ class OverlayGraphicServiceTest {
 		race.setHomeTeamOverride(home);
 		race.setAwayTeamOverride(away);
 		when(seasonTeamRepository.findBySeasonId(season.getId())).thenReturn(List.copyOf(season.getSeasonTeams()));
-		when(standingsService.calculateStandings(eq(matchday.getPhase().getId()), eq(group.getId()))).thenReturn(List.of());
+		when(standingsService.calculateStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of());
 
 		// when
 		service.generateOverlay(race);
 
 		// then
-		verify(standingsService).calculateStandings(eq(matchday.getPhase().getId()), eq(group.getId()));
+		verify(standingsService).calculateStandings(eq(matchday.getPhase().getId()), isNull());
 	}
 }

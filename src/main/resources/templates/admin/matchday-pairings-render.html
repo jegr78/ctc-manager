@@ -55,7 +55,8 @@
         .team-name { font-size: 29px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .team-record { font-size: 18px; font-weight: 700; color: #f5c542; letter-spacing: 2px; }
 
-        .vs { width: 70px; flex: 0 0 70px; text-align: center; font-size: 30px; font-weight: 900; color: #f5c542; }
+        .vs { width: 130px; flex: 0 0 130px; text-align: center; font-size: 30px; font-weight: 900; color: #f5c542; }
+        .group { display: block; margin-top: 6px; font-size: 18px; line-height: 1.15; color: #cfcfd6; letter-spacing: 1px; white-space: normal; overflow-wrap: anywhere; }
     </style>
 </head>
 <body>
@@ -63,7 +64,7 @@
         <img th:if="${data.ctcLogoBase64 != null}" th:src="${data.ctcLogoBase64}" alt="CTC" class="ctc-logo">
         <div class="header-center">
             <div class="title" th:text="${data.matchdayLabel + ' Pairings'}"></div>
-            <div class="subtitle" th:text="${data.seasonName + ' ' + data.seasonYear}"></div>
+            <div class="subtitle" th:text="${data.seasonTitle}"></div>
         </div>
         <img th:if="${data.ctcLogoBase64 != null}" th:src="${data.ctcLogoBase64}" alt="CTC" class="ctc-logo">
     </div>
@@ -78,7 +79,7 @@
                     <span class="team-record" th:text="${m.homeRecord}"></span>
                 </div>
             </div>
-            <span class="vs">VS</span>
+            <span class="vs">VS<small class="group" th:if="${m.groupName != null}" th:text="${m.groupName}"></small></span>
             <div class="team-bar away" th:style="'--c: ' + ${m.awayPrimaryColor ?: '#5a5a64'} + ';'">
                 <div class="team-info away">
                     <span class="team-name" th:text="${m.awayTeamName}"></span>

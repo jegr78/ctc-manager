@@ -175,6 +175,8 @@ class TrailerPlanServiceTest {
         // given
         var playoff = new org.ctc.domain.model.Playoff();
         playoff.setId(UUID.randomUUID());
+        playoff.setName("Test_Trailer Playoff");
+        playoff.setPhase(org.ctc.domain.service.PhaseTestFixtures.regularPhase(new org.ctc.domain.model.Season("Test_Trailer Season", 2027, 1), null, null));
         var round = new org.ctc.domain.model.PlayoffRound();
         round.setId(UUID.randomUUID());
         round.setPlayoff(playoff);

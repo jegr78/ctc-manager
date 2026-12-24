@@ -165,47 +165,21 @@ class TestDataServiceIntegrationTest {
 	}
 
 	@Test
-	void givenDevSeed_whenStarted_thenConsolidated2023HasSixMatchdays() {
+	void givenDevSeed_whenStarted_thenBothGroupsOf2023ShareThreeMatchdays() {
 		// given
 		var season = findSeason(2023, 1);
-		// when — 3 matchdays per group × 2 groups (Group A + Group B)
+		// when
 		var matchdays = matchdayRepository.findAll().stream()
 				.filter(md -> md.getSeason().getId().equals(season.getId()))
 				.filter(md -> md.getLabel().contains("Matchday"))
-				.count();
-		// then
-		assertThat(matchdays).isEqualTo(6);
-	}
-
-	@Test
-	void givenDevSeed_whenStarted_thenConsolidated2023MatchdaysSplitEvenlyByGroup() {
-		// given
-		var season = findSeason(2023, 1);
-		// when
-		var matchdaysByGroup = matchdayRepository.findAll().stream()
-				.filter(md -> md.getSeason().getId().equals(season.getId()))
-				.filter(md -> md.getLabel().contains("Matchday"))
-				.filter(md -> md.getGroup() != null)
-				.collect(java.util.stream.Collectors.groupingBy(
-						md -> md.getGroup().getName(), java.util.stream.Collectors.counting()));
-		// then
-		assertThat(matchdaysByGroup).containsEntry("Group A", 3L)
-				.containsEntry("Group B", 3L);
-	}
-
-	@Test
-	void givenDevSeed_whenStarted_thenConsolidated2023MatchdaySortIndicesDoNotCollide() {
-		// given — D-13 + W-1: Group A uses sortIndex 1..3, Group B uses 4..6 (no collision)
-		var season = findSeason(2023, 1);
-		// when
-		var sortIndices = matchdayRepository.findAll().stream()
-				.filter(md -> md.getSeason().getId().equals(season.getId()))
-				.filter(md -> md.getLabel().contains("Matchday"))
-				.map(Matchday::getSortIndex)
-				.sorted()
+				.sorted(java.util.Comparator.comparingInt(Matchday::getSortIndex))
 				.toList();
-		// then — exactly 6 distinct values [1, 2, 3, 4, 5, 6]
-		assertThat(sortIndices).containsExactly(1, 2, 3, 4, 5, 6);
+		// then
+		assertThat(matchdays).extracting(md -> md.getSortIndex() + " " + md.getLabel())
+				.containsExactly("1 Matchday 1", "2 Matchday 2", "3 Matchday 3");
+		assertThat(matchdays).extracting(Matchday::getGroup).as("own group").containsOnlyNulls();
+		assertThat(matchdays).as("three matches per group").allSatisfy(md ->
+				assertThat(matchRepository.findByMatchdayId(md.getId())).hasSize(6));
 	}
 
 	@Test

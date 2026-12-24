@@ -1,28 +1,28 @@
 package org.ctc.domain.service;
 
-import java.util.UUID;
-import java.util.List;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.model.MatchdayPick;
 import org.ctc.domain.model.PickState;
 import org.ctc.domain.model.PickTargetRules;
-import org.ctc.domain.picks.ChannelPickActor;
-import org.ctc.domain.picks.HomeRaceTarget;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
-import lombok.RequiredArgsConstructor;
-import org.ctc.domain.repository.SeasonRepository;
-import org.ctc.domain.repository.RaceRepository;
-import org.ctc.domain.repository.MatchdayPickRepository;
-import org.ctc.domain.model.MatchdayPick;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.picks.AuthorizedPickActor;
+import org.ctc.domain.picks.ChannelPickActor;
+import org.ctc.domain.picks.HomeRaceTarget;
 import org.ctc.domain.picks.ManagementPickActor;
-import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.repository.MatchdayPickRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.SeasonRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +37,7 @@ public class PickTargetService {
     private final PickDeadlinePolicy deadlines;
     private final PickAccessService access;
     private final PickSessionEpoch epoch;
+    private final MatchGroupService matchGroups;
 
     @Transactional(readOnly = true)
     public List<HomeRaceTarget> listHomeRaces(ChannelPickActor actor) {
@@ -61,6 +62,7 @@ public class PickTargetService {
             var season = seasons.findById(binding.seasonId()).orElse(null);
             if (season == null) continue;
             var rows = races.findByMatchdaySeasonId(season.getId());
+            var groups = matchGroups.raceGroupNames(rows);
             for (var race : rows) {
                 if (!includeClosed && !race.getMatchday().isPicksOpen()) continue;
                 if (!PickAccessService.servesHome(binding.teamId(), race)) continue;
@@ -71,19 +73,19 @@ public class PickTargetService {
                 var state = pick == null ? PickState.MISSING : pick.getState();
                 var decision = deadlines.assess(new PickDeadlinePolicy.Context(eligible, race.getMatchday().isPicksOpen(),
                         pick != null && pick.isManualClosed(), org.ctc.domain.model.MatchdayPickWindowRules.deadline(race)));
-                result.putIfAbsent(race.getId(), new HomeRaceTarget(race.getId(), label(season, race, rows), state,
+                result.putIfAbsent(race.getId(), new HomeRaceTarget(race.getId(), label(season, race, rows, groups.get(race.getId())), state,
                         pick == null ? 0 : pick.getVersion(), decision.editable(), decision.reason()));
             }
         }
         return result.values().stream().sorted(Comparator.comparing(HomeRaceTarget::label).thenComparing(HomeRaceTarget::raceId)).toList();
     }
 
-    public static String label(Season season, Race race, List<Race> rows) {
+    public static String label(Season season, Race race, List<Race> rows, String groupName) {
         var phase = race.getMatchday().getPhase();
         var parts = new ArrayList<String>();
         parts.add(season.getDisplayLabel());
         parts.add(phase.getLabel() == null || phase.getLabel().isBlank() ? phase.getPhaseType().name() : phase.getLabel());
-        if (race.getMatchday().getGroup() != null) parts.add(race.getMatchday().getGroup().getName());
+        if (groupName != null) parts.add(groupName);
         parts.add(race.getMatchday().getLabel());
         parts.add(race.getHomeTeam().getShortName() + " vs " + race.awayLabel());
         var legs = rows.stream().filter(other -> Objects.equals(pairingId(other), pairingId(race))).toList();

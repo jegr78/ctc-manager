@@ -33,6 +33,11 @@ class MatchServicePreviewDiffPublishTest {
 	@Mock
 	private ApplicationEventPublisher eventPublisher;
 
+	@Mock
+	private MatchGroupService matchGroups;
+	@Mock
+	private org.ctc.domain.repository.PickPublicationAttemptRepository publications;
+
 	@InjectMocks
 	private MatchService service;
 

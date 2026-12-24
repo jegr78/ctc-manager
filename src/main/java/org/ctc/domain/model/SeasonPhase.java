@@ -79,6 +79,16 @@ public class SeasonPhase extends BaseEntity {
 		return phaseType == PhaseType.PLAYOFF || layout == PhaseLayout.BRACKET;
 	}
 
+	/** The label, or a readable name of the phase type without one. */
+	public String title() {
+		if (label != null && !label.isBlank()) return label;
+		return switch (phaseType) {
+			case REGULAR -> "Regular season";
+			case PLAYOFF -> "Playoff";
+			case PLACEMENT -> "Placement";
+		};
+	}
+
 	public SeasonPhase(Season season, PhaseType phaseType, PhaseLayout layout, int sortIndex) {
 		this.season = season;
 		this.phaseType = phaseType;

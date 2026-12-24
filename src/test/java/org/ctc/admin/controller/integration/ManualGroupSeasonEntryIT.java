@@ -7,6 +7,7 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.Team;
@@ -33,6 +34,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -57,6 +59,7 @@ class ManualGroupSeasonEntryIT {
     @Autowired private MatchdayRepository matchdayRepository;
     @Autowired private MatchRepository matchRepository;
     @Autowired private RaceRepository raceRepository;
+    @Autowired private org.ctc.domain.repository.RaceLineupRepository raceLineupRepository;
     @Autowired private SeasonPhaseService seasonPhaseService;
     @Autowired private SeasonManagementService seasonManagementService;
     @Autowired private StandingsService standingsService;
@@ -100,7 +103,7 @@ class ManualGroupSeasonEntryIT {
         testHelper.createSeasonDriver(season, opponentDriver, opponent);
 
         // when
-        saveMatchday("Test_MG Matchday 1", null, groupOne.getId()).andExpect(status().is3xxRedirection());
+        saveMatchday("Test_MG Matchday 1", null, null).andExpect(status().is3xxRedirection());
         var matchday = onlyMatchday();
         mockMvc.perform(get("/admin/matches/new").param("matchdayId", matchday.getId().toString()))
                 .andExpect(status().isOk())
@@ -131,78 +134,168 @@ class ManualGroupSeasonEntryIT {
     }
 
     @Test
-    void givenGroupSeason_whenMatchdaySavedWithoutGroup_thenFormAsksForTheGroup() throws Exception {
+    void givenGroupSeason_whenMatchdaySavedTwiceUnderOneName_thenTheSecondIsRejected() throws Exception {
+        // given
+        saveMatchday("Test_MG MD 1", null, null).andExpect(status().is3xxRedirection());
+
         // when / then
-        saveMatchday("Test_MG No Group", null, null)
+        saveMatchday("test_mg md 1", null, null)
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Choose the group this matchday belongs to")))
-                .andExpect(content().string(containsString(groupTwo.getId().toString())));
-        assertThat(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(regular.getId())).isEmpty();
+                .andExpect(content().string(containsString("One matchday holds the matches of all groups of its phase")));
+        assertThat(onlyMatchday().getGroup()).as("own group").isNull();
     }
 
     @Test
-    void givenMatchdayWithoutGroup_whenEdited_thenGroupCanBeAddedEvenWithMatches() throws Exception {
-        // given
-        var matchday = matchdayRepository.save(new Matchday(regular, "Test_MG Legacy", 1));
-        matchday.getMatches().add(testHelper.createMatch(matchday, replaced, opponent));
-
+    void givenGroupSeason_whenCreatedInlineOnTheImportPage_thenAllGroupsShareIt() throws Exception {
         // when
-        saveMatchday("Test_MG Legacy", matchday.getId(), groupOne.getId()).andExpect(status().is3xxRedirection());
-
-        // then
-        assertThat(onlyMatchday().getGroup().getId()).isEqualTo(groupOne.getId());
-    }
-
-    @Test
-    void givenGroupMatchdayWithMatches_whenChangedToAGroupWithoutItsTeams_thenRejected() throws Exception {
-        // given
-        saveMatchday("Test_MG Fixed", null, groupOne.getId());
-        var matchday = onlyMatchday();
-        matchday.getMatches().add(testHelper.createMatch(matchday, replaced, opponent));
-
-        // when / then
-        saveMatchday("Test_MG Fixed", matchday.getId(), groupTwo.getId())
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Test_MGO, which has no place in group")))
-                .andExpect(content().string(containsString("aria-describedby=\"group-hint group-error\"")));
-        assertThat(onlyMatchday().getGroup().getId()).isEqualTo(groupOne.getId());
-    }
-
-    @Test
-    void givenMatchdayInTheWrongGroup_whenChangedToTheGroupOfItsTeams_thenSavedWithItsMatches() throws Exception {
-        // given
-        saveMatchday("Test_MG Wrong", null, groupTwo.getId());
-        var matchday = onlyMatchday();
-        matchday.getMatches().add(testHelper.createMatch(matchday, replaced, opponent));
-
-        // when
-        saveMatchday("Test_MG Wrong", matchday.getId(), groupOne.getId()).andExpect(status().is3xxRedirection());
-
-        // then
-        assertThat(onlyMatchday().getGroup().getId()).isEqualTo(groupOne.getId());
-        assertThat(onlyMatchday().getMatches()).hasSize(1);
-    }
-
-    @Test
-    void givenGroupOfAnotherSeason_whenMatchdaySaved_thenRejected() throws Exception {
-        // given
-        var otherPhase = testHelper.createSeason("Test_Manual_Other").getPhases().getFirst();
-        var foreign = seasonPhaseService.createGroup(otherPhase.getId(), "Test Foreign Group", 0);
-
-        // when / then
-        saveMatchday("Test_MG Foreign", null, foreign.getId())
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("The group does not belong to the phase of this matchday")));
-        assertThat(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(regular.getId())).isEmpty();
-    }
-
-    @Test
-    void givenGroupSeason_whenCreatedInlineOnTheImportPage_thenRejectedInsteadOfLosingTheGroup() throws Exception {
-        // when / then
         mockMvc.perform(post("/admin/matchdays/create-inline").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"seasonId\":\"" + season.getId() + "\",\"label\":\"Test_MG Inline\"}"))
-                .andExpect(status().isBadRequest());
-        assertThat(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(regular.getId())).isEmpty();
+                .andExpect(status().isCreated());
+
+        // then
+        assertThat(onlyMatchday().getGroup()).isNull();
+    }
+
+    @Test
+    void givenSwissGroups_whenRoundSaved_thenItNeedsAGroupThatHoldsItsTeams() throws Exception {
+        // given
+        regular.setFormat(SeasonFormat.SWISS);
+        seasonPhaseRepository.save(regular);
+
+        // when / then
+        saveMatchday("Test_MG Round", null, null)
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Choose the group this matchday belongs to")));
+        saveMatchday("Test_MG Round", null, groupTwo.getId()).andExpect(status().is3xxRedirection());
+        var round = onlyMatchday();
+        round.getMatches().add(testHelper.createMatch(round, replaced, opponent));
+        saveMatchday("Test_MG Round", round.getId(), groupOne.getId()).andExpect(status().is3xxRedirection());
+        assertThat(onlyMatchday().getGroup().getId()).isEqualTo(groupOne.getId());
+        saveMatchday("Test_MG Round", round.getId(), groupTwo.getId())
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Test_MGO, which has no place in group")));
+    }
+
+    @Test
+    void givenTeamsOfTwoGroups_whenMatchCreated_thenItIsRejectedAndTheFormNamesTheGroups() throws Exception {
+        // given
+        var stranger = teamInGroupTwo();
+        var matchday = matchdayRepository.save(new Matchday(regular, "Test_MG Mixed", 1));
+
+        // when / then
+        mockMvc.perform(get("/admin/matches/new").param("matchdayId", matchday.getId().toString()))
+                .andExpect(content().string(containsString("Test_MGS — Test Manual Stranger (Test Group 2)")))
+                .andExpect(content().string(containsString("data-group=\"" + groupOne.getId() + "\"")));
+        mockMvc.perform(post("/admin/matches/save").param("matchdayId", matchday.getId().toString())
+                        .param("homeTeamId", replaced.getId().toString()).param("awayTeamId", stranger.getId().toString()))
+                .andExpect(flash().attribute("errorMessage",
+                        "Test_MGO plays in Test Group 1 and Test_MGS in Test Group 2. A match needs two teams of one group"));
+        assertThat(matchRepository.findByMatchdayId(matchday.getId())).isEmpty();
+    }
+
+    @Test
+    void givenScoredMatchOnTheWrongMatchday_whenMoved_thenLegsAndScoreFollow() throws Exception {
+        // given
+        var wrong = matchdayRepository.save(new Matchday(regular, "Test_MG Wrong", 1));
+        var right = matchdayRepository.save(new Matchday(regular, "Test_MG Right", 2));
+        var match = testHelper.createMatch(wrong, replaced, opponent);
+        match.setHomeScore(60);
+        match.setAwayScore(40);
+        matchRepository.save(match);
+        var race = testHelper.createRace(wrong, match);
+
+        // when
+        mockMvc.perform(post("/admin/matches/{id}/move", match.getId()).param("matchdayId", right.getId().toString()))
+                .andExpect(flash().attribute("successMessage", "Match moved to Test_MG Right"));
+
+        // then
+        var moved = matchRepository.findById(match.getId()).orElseThrow();
+        assertThat(moved.getMatchday().getId()).isEqualTo(right.getId());
+        assertThat(moved.getHomeScore()).isEqualTo(60);
+        assertThat(raceRepository.findById(race.getId()).orElseThrow().getMatchday().getId()).as("leg").isEqualTo(right.getId());
+    }
+
+    @Test
+    void givenTargetMatchdayWithTheSamePairing_whenMatchMoved_thenRejected() throws Exception {
+        // given
+        var from = matchdayRepository.save(new Matchday(regular, "Test_MG From", 1));
+        var to = matchdayRepository.save(new Matchday(regular, "Test_MG To", 2));
+        var match = testHelper.createMatch(from, replaced, opponent);
+        testHelper.createMatch(to, opponent, replaced);
+
+        // when / then
+        mockMvc.perform(post("/admin/matches/{id}/move", match.getId()).param("matchdayId", to.getId().toString()))
+                .andExpect(flash().attribute("errorMessage", "Test_MG To already has this match"));
+        assertThat(matchRepository.findById(match.getId()).orElseThrow().getMatchday().getId()).isEqualTo(from.getId());
+    }
+
+    @Test
+    void givenDriverWhoFieldsForASisterTeamThere_whenMatchMoved_thenRejected() throws Exception {
+        // given
+        var sister = testHelper.createSubTeam("Test Manual Sister", "Test_MGO 2", replaced);
+        var from = matchdayRepository.save(new Matchday(regular, "Test_MG From", 1));
+        var to = matchdayRepository.save(new Matchday(regular, "Test_MG To", 2));
+        var match = testHelper.createMatch(from, replaced, opponent);
+        var driver = testHelper.createDriver("Test_MG_Both", "Test Manual Both");
+        raceLineupRepository.save(new org.ctc.domain.model.RaceLineup(testHelper.createRace(from, match), driver, replaced));
+        raceLineupRepository.save(new org.ctc.domain.model.RaceLineup(
+                testHelper.createRace(to, testHelper.createMatch(to, sister, null)), driver, sister));
+
+        // when / then
+        mockMvc.perform(post("/admin/matches/{id}/move", match.getId()).param("matchdayId", to.getId().toString()))
+                .andExpect(flash().attribute("errorMessage", "Test_MG_Both already drives for Test_MGO 2 on Test_MG To"));
+    }
+
+    @Test
+    void givenMatchWithADiscordChannel_whenMoved_thenRejected() throws Exception {
+        // given
+        var from = matchdayRepository.save(new Matchday(regular, "Test_MG From", 1));
+        var to = matchdayRepository.save(new Matchday(regular, "Test_MG To", 2));
+        var match = testHelper.createMatch(from, replaced, opponent);
+        match.setDiscordChannelId("123");
+        matchRepository.save(match);
+
+        // when / then
+        mockMvc.perform(post("/admin/matches/{id}/move", match.getId()).param("matchdayId", to.getId().toString()))
+                .andExpect(flash().attribute("errorMessage", "The match has a Discord channel named after its matchday"));
+    }
+
+    @Test
+    void givenATeamWithoutAGroup_whenPlacedAwayFromItsOpponent_thenRejected() {
+        // given
+        var placeless = testHelper.createTeam("Test Manual Placeless", "Test_MGP");
+        season.addTeam(placeless);
+        seasonRepository.save(season);
+        var matchday = matchdayRepository.save(new Matchday(regular, "Test_MG MD", 1));
+        testHelper.createMatch(matchday, placeless, opponent);
+
+        // when / then
+        assertThatThrownBy(() -> seasonPhaseService.assignTeamsToPhase(regular.getId(), java.util.List.of(
+                new SeasonPhaseService.Assignment(successor.getId(), true, groupOne.getId()),
+                new SeasonPhaseService.Assignment(opponent.getId(), true, groupOne.getId()),
+                new SeasonPhaseService.Assignment(placeless.getId(), true, groupTwo.getId()))))
+                .hasMessage("Test_MGP has 1 match against teams of another group. Move its opponents too, or delete these matches first");
+    }
+
+    @Test
+    void givenGroupsWithAMatchday_whenChangedToSwiss_thenRejected() {
+        // given
+        matchdayRepository.save(new Matchday(regular, "Test_MG MD", 1));
+
+        // when / then
+        assertThatThrownBy(() -> seasonPhaseService.update(regular.getId(), PhaseLayout.GROUPS, SeasonFormat.SWISS, null, null,
+                null, null, null, 1, null, null, null, null))
+                .hasMessageStartingWith("This phase with groups has 1 matchdays. Swiss groups keep their own rounds");
+    }
+
+    private Team teamInGroupTwo() {
+        var team = testHelper.createTeam("Test Manual Stranger", "Test_MGS");
+        season.addTeam(team);
+        seasonRepository.save(season);
+        var place = new PhaseTeam(regular, team);
+        place.setGroup(groupTwo);
+        phaseTeamRepository.save(place);
+        return team;
     }
 
     @Test

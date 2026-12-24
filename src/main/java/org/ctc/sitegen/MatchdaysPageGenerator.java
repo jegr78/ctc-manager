@@ -1,7 +1,5 @@
 package org.ctc.sitegen;
 
-import static org.springframework.util.StringUtils.hasText;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,15 +11,18 @@ import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonPhaseGroupRepository;
-import org.ctc.domain.service.SeasonPhaseService;
+import org.ctc.domain.service.MatchGroupService;
+import org.ctc.domain.service.MatchdayService;
 import org.ctc.domain.service.PickDisclosureService;
+import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.ctc.sitegen.model.GroupSubTabView;
 import org.ctc.sitegen.model.PhaseTabView;
 import org.ctc.sitegen.model.RaceView;
+import org.ctc.sitegen.model.SiteSlugs;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
+import static org.springframework.util.StringUtils.hasText;
 
 @Slf4j
 @Service
@@ -39,6 +40,8 @@ public class MatchdaysPageGenerator {
     private final SeasonPhaseGroupRepository seasonPhaseGroupRepository;
     private final PickDisclosureService disclosure;
     private final org.ctc.domain.service.ScoringService scoring;
+    private final MatchdayService matchdayService;
+    private final MatchGroupService matchGroups;
 
     public void generateIndex(GenerationContext ctx, SiteGeneratorService.GenerationResult result) throws IOException {
         var season = ctx.season();
@@ -75,7 +78,7 @@ public class MatchdaysPageGenerator {
                     String groupSlug = siteSlugger.slugify(group.getName());
                     String groupFileBase = phaseFileBase + "-group-" + groupSlug;
                     writeIndexVariant(ctx, dir, groupFileBase + ".html",
-                            matchdayRepository.findByPhaseIdAndGroupIdOrderBySortIndexAsc(phase.getId(), group.getId()),
+                            matchdayService.findByPhaseIdAndGroupId(phase.getId(), group.getId()),
                             allPhases, phase, group.getId(),
                             false, showPhaseTabs, result);
                 }
@@ -200,9 +203,10 @@ public class MatchdaysPageGenerator {
             var sourceRaces = raceRepository.findByMatchdayId(matchday.getId());
             var representedMatches = sourceRaces.stream().filter(org.ctc.domain.model.WalkoverScoring::isWalkover)
                     .filter(r -> r.getMatch() != null).map(r -> r.getMatch().getId()).collect(java.util.stream.Collectors.toSet());
+            var raceGroups = matchday.getGroup() == null ? matchGroups.raceGroupNames(sourceRaces) : java.util.Map.<java.util.UUID, String>of();
             var raceViews = sourceRaces.stream()
                     .filter(r -> !org.ctc.domain.model.WalkoverScoring.isWalkover(r) || walkoverPairings.add(org.ctc.domain.model.WalkoverScoring.pairingId(r)))
-                    .map(r -> toRaceView(r, season, "../driver/", allLineups, ctx.slugs())).toList();
+                    .map(r -> toRaceView(r, season, "../driver/", allLineups, ctx.slugs()).inGroup(raceGroups.get(r.getId()))).toList();
             var allViews = new java.util.ArrayList<>(raceViews);
             for (var match : matchday.getMatches()) {
                 if (match.getWalkoverTeam() != null && !representedMatches.contains(match.getId()) && walkoverPairings.add(match.getId())) {
@@ -210,7 +214,8 @@ public class MatchdaysPageGenerator {
                     allViews.add(new RaceView(match.getHomeTeam().getShortName() + (match.isWalkoverFor(match.getHomeTeam()) ? " (w.o.)" : ""),
                             match.getAwayTeam().getShortName() + (match.isWalkoverFor(match.getAwayTeam()) ? " (w.o.)" : ""),
                             null, null, home, away, true, home > away, away > home, java.util.List.of(), null,
-                            RacePenaltyTotals.calculate(home, away, 0, 0)));
+                            RacePenaltyTotals.calculate(home, away, 0, 0))
+                            .inGroup(matchday.getGroup() != null ? null : matchGroups.matchGroupNames(java.util.List.of(match)).get(match.getId())));
                 }
             }
             context.setVariable("races", allViews);
@@ -228,6 +233,26 @@ public class MatchdaysPageGenerator {
             templateWriter.write("site/matchday", context, dir.resolve(siteSlugger.matchdayFile(matchday)),
                     ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
             result.incrementPages();
+        }
+        generateRedirects(ctx, matchdays, files, result);
+    }
+
+    /** Pages at the addresses from the time when every group had its own matchday; a real page keeps its address. */
+    private void generateRedirects(GenerationContext ctx, List<Matchday> matchdays, java.util.Set<String> files,
+                                   SiteGeneratorService.GenerationResult result) throws IOException {
+        var dir = ctx.outPath().resolve("season").resolve(siteSlugger.slugify(ctx.season().getDisplayLabel())).resolve("matchday");
+        for (var matchday : matchdays) {
+            var phase = matchday.getPhase();
+            if (phase.getLayout() != PhaseLayout.GROUPS || phase.isBracket()) continue;
+            for (var file : siteSlugger.formerMatchdayFiles(matchday, seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId()))) {
+                if (!files.add(file)) continue;
+                var context = new Context(Locale.ENGLISH);
+                context.setVariable("target", siteSlugger.matchdayFile(matchday));
+                context.setVariable("title", siteSlugger.matchdayTitle(matchday));
+                templateWriter.write("site/matchday-redirect", context, dir.resolve(file), ctx.outPath(),
+                        ctx.activeSeasonSlug(), ctx.activeSeasonName());
+                result.incrementPages();
+            }
         }
     }
 
@@ -298,7 +323,7 @@ public class MatchdaysPageGenerator {
         boolean awayTeamWon = hasResults && (awayTotal > homeTotal || tieBreakWinner.isPresent() && !homeTieBreak);
         return new RaceView(homeShortName, awayShortName,
                 publicPick.trackName(), publicPick.carName(), homeTotal, awayTotal, hasResults,
-                homeTeamWon, awayTeamWon, results, publicPick.poolEntryLabel(), totals, tieBreakWinner.isPresent());
+                homeTeamWon, awayTeamWon, results, publicPick.poolEntryLabel(), totals, tieBreakWinner.isPresent(), null);
     }
 
 }

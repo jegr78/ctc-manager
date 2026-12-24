@@ -48,6 +48,11 @@ class MatchServiceTest {
 	@Mock private org.ctc.discord.service.DiscordCategoryResolver categoryResolver;
 	@org.mockito.Spy private java.time.Clock clock = java.time.Clock.systemUTC();
 
+	@Mock
+	private MatchGroupService matchGroups;
+	@Mock
+	private org.ctc.domain.repository.PickPublicationAttemptRepository publications;
+
 	@InjectMocks
 	private MatchService service;
 

@@ -130,6 +130,19 @@ public class MatchController {
 	private void addEditContext(Model model, Match match) {
 		model.addAttribute("match", match);
 		model.addAttribute("scoreClearable", matchService.isScoreClearable(match));
+		model.addAttribute("moveTargets", matchService.moveTargets(match));
+	}
+
+	@PostMapping("/{id}/move")
+	public String move(@PathVariable UUID id, @RequestParam UUID matchdayId, RedirectAttributes redirectAttributes) {
+		try {
+			var match = matchService.moveToMatchday(id, matchdayId);
+			redirectAttributes.addFlashAttribute("successMessage", "Match moved to " + match.getMatchday().getLabel());
+			return "redirect:/admin/matches/" + id;
+		} catch (BusinessRuleException e) {
+			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+			return "redirect:/admin/matches/" + id + "/edit";
+		}
 	}
 
 	@PostMapping("/{id}/clear-score")

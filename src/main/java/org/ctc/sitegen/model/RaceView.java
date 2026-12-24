@@ -6,13 +6,18 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
                        int awayTotal, boolean hasResults,
                        boolean homeTeamWon, boolean awayTeamWon,
                        List<ResultView> results, String poolEntryLabel, org.ctc.domain.model.RacePenaltyTotals penaltyTotals,
-                       boolean tieBreak) {
+                       boolean tieBreak, String groupName) {
 
     public RaceView(String homeTeamShortName, String awayTeamShortName, String track, String car, int homeTotal,
                     int awayTotal, boolean hasResults, boolean homeTeamWon, boolean awayTeamWon,
                     List<ResultView> results, String poolEntryLabel, org.ctc.domain.model.RacePenaltyTotals penaltyTotals) {
         this(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, false);
+                results, poolEntryLabel, penaltyTotals, false, null);
+    }
+
+    public RaceView inGroup(String group) {
+        return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
+                results, poolEntryLabel, penaltyTotals, tieBreak, group);
     }
 
     public boolean isTeamOnlyResult() { return hasResults && results.isEmpty(); }

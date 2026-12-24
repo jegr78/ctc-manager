@@ -37,7 +37,7 @@
             </thead>
             <tbody>
                 <tr th:each="race : ${races}" data-list-entry
-                    th:data-search="${race.matchday.season.displayLabel + ' ' + race.matchday.label + ' ' + (race.homeTeam?.shortName ?: '') + ' ' + (race.awayTeam?.shortName ?: '') + ' ' + (race.track?.name ?: '') + ' ' + (race.car?.displayName ?: '') + ' ' + (raceCarPresentations?.get(race.id)?.poolEntryLabel ?: '')}">
+                    th:data-search="${race.matchday.season.displayLabel + ' ' + race.matchday.label + ' ' + (raceGroups.get(race.id) ?: '') + ' ' + (race.homeTeam?.shortName ?: '') + ' ' + (race.awayTeam?.shortName ?: '') + ' ' + (race.track?.name ?: '') + ' ' + (race.car?.displayName ?: '') + ' ' + (raceCarPresentations?.get(race.id)?.poolEntryLabel ?: '')}">
                     <td class="text-dim text-sm">
                         <a th:href="@{/admin/seasons/{id}(id=${race.matchday.season.id})}" class="detail-link"
                            th:text="${race.matchday.season.displayLabel}"></a>
@@ -45,6 +45,7 @@
                     <td>
                         <a th:href="@{/admin/matchdays/{id}(id=${race.matchday.id})}" class="detail-link"
                            th:text="${race.matchday.label}"></a>
+                        <span th:if="${raceGroups.containsKey(race.id)}" class="badge badge-inactive badge--inline" th:text="${raceGroups.get(race.id)}"></span>
                     </td>
                     <td class="text-dim text-sm text-nowrap"
                         th:data-utc-time="${race.dateTime}" th:data-sort-value="${race.dateTime}"

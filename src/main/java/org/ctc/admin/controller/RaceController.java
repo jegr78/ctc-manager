@@ -1,9 +1,8 @@
 package org.ctc.admin.controller;
 
-import org.springframework.validation.BindingResult;
 import jakarta.validation.Valid;
-
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -11,9 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.MatchPreviewPreFlightResult;
 import org.ctc.admin.dto.RaceForm;
 import org.ctc.admin.dto.RaceResultForm;
-import org.ctc.admin.service.RaceGraphicService;
-import org.ctc.admin.service.LiveResultPrefillService;
 import org.ctc.admin.service.LiveLinkAdminService;
+import org.ctc.admin.service.LiveResultPrefillService;
+import org.ctc.admin.service.RaceGraphicService;
 import org.ctc.admin.service.RacecastReviewService;
 import org.ctc.dataimport.exception.AuthGoogleApiException;
 import org.ctc.dataimport.exception.GoogleApiException;
@@ -28,6 +27,7 @@ import org.ctc.discord.service.DiscordPostService;
 import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.service.MatchGroupService;
 import org.ctc.domain.service.RaceAttachmentService;
 import org.ctc.domain.service.RaceCalendarService;
 import org.ctc.domain.service.RaceFormDataService;
@@ -37,6 +37,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -49,6 +50,7 @@ public class RaceController {
 
 	private final RaceService raceService;
 	private final RaceFormDataService raceFormDataService;
+	private final MatchGroupService matchGroups;
 	private final RaceCalendarService raceCalendarService;
 	private final RaceAttachmentService raceAttachmentService;
 	private final RaceGraphicService raceGraphicService;
@@ -66,6 +68,7 @@ public class RaceController {
 	                   Model model) {
 		var data = raceService.getRaceListData(matchdayId, seasonId);
 		model.addAttribute("races", data.races());
+		model.addAttribute("raceGroups", matchGroups.raceGroupNames(data.races()));
         model.addAttribute("raceCarPresentations", data.carPresentations());
 		model.addAttribute("raceScores", data.raceScores());
 		model.addAttribute("matchday", data.matchday());
@@ -418,6 +421,12 @@ public class RaceController {
 		UUID matchdayId = raceService.deleteRace(id);
 		redirectAttributes.addFlashAttribute("successMessage", "Race deleted");
 		return "redirect:/admin/races?matchdayId=" + matchdayId;
+	}
+
+	@GetMapping("/team-choices")
+	@ResponseBody
+	public List<MatchGroupService.TeamChoice> teamChoices(@RequestParam UUID matchdayId) {
+		return raceFormDataService.getTeamChoices(matchdayId);
 	}
 
 	@GetMapping("/used-selections")

@@ -41,6 +41,9 @@ class MatchdayServiceTest {
     @Mock private org.ctc.domain.repository.MatchRepository matchRepository;
     @Mock private jakarta.persistence.EntityManager entityManager;
 
+    @Mock
+    private MatchGroupService matchGroups;
+
     @InjectMocks
     private MatchdayService service;
 
@@ -340,7 +343,7 @@ class MatchdayServiceTest {
         void givenMatchdayWithNonByeMatchesAndSchedule_whenGetMatchdayDetail_thenHasMatchesTrueAndHasScheduleTrue() {
             // given
             var matchdayId = UUID.randomUUID();
-            var matchday = new Matchday();
+            var matchday = new Matchday(PhaseTestFixtures.regularPhase(new Season("Test_Detail", 2026, 1), null, null), "MD", 1);
             matchday.setId(matchdayId);
 
             var homeTeam = new Team("Home", "HOM");
@@ -375,7 +378,7 @@ class MatchdayServiceTest {
         void givenMatchdayWithAllByeMatches_whenGetMatchdayDetail_thenHasMatchesFalse() {
             // given
             var matchdayId = UUID.randomUUID();
-            var matchday = new Matchday();
+            var matchday = new Matchday(PhaseTestFixtures.regularPhase(new Season("Test_Detail", 2026, 1), null, null), "MD", 1);
             matchday.setId(matchdayId);
 
             var homeTeam = new Team("Home", "HOM");
@@ -400,7 +403,7 @@ class MatchdayServiceTest {
         void givenMatchdayWithPartialSchedule_whenGetMatchdayDetail_thenScheduleMissingCountCorrect() {
             // given
             var matchdayId = UUID.randomUUID();
-            var matchday = new Matchday();
+            var matchday = new Matchday(PhaseTestFixtures.regularPhase(new Season("Test_Detail", 2026, 1), null, null), "MD", 1);
             matchday.setId(matchdayId);
 
             var homeTeam = new Team("Home", "HOM");
@@ -459,7 +462,7 @@ class MatchdayServiceTest {
         void givenMatchdayWithResults_whenGetMatchdayDetail_thenHasResultsTrue() {
             // given
             var matchdayId = UUID.randomUUID();
-            var matchday = new Matchday();
+            var matchday = new Matchday(PhaseTestFixtures.regularPhase(new Season("Test_Detail", 2026, 1), null, null), "MD", 1);
             matchday.setId(matchdayId);
 
             var homeTeam = new Team("Home", "HOM");
@@ -508,22 +511,27 @@ class MatchdayServiceTest {
     }
 
     @Test
-    void givenPhaseAndGroupId_whenFindByPhaseIdAndGroupId_thenReturnsGroupMatchdaysOnly() {
+    void givenSharedMatchdays_whenFindByPhaseIdAndGroupId_thenOnlyThoseWithAMatchOfTheGroup() {
         // given
-        var phaseId = UUID.randomUUID();
-        var groupId = UUID.randomUUID();
-        var groupMd = new Matchday();
-        groupMd.setId(UUID.randomUUID());
-        groupMd.setLabel("Group A MD-1");
-        when(matchdayRepository.findByPhaseIdAndGroupIdOrderBySortIndexAsc(phaseId, groupId))
-                .thenReturn(List.of(groupMd));
+        var phase = PhaseTestFixtures.regularPhase(new Season("Test_Shared", 2023, 1), null, null);
+        phase.setId(UUID.randomUUID());
+        var group = new org.ctc.domain.model.SeasonPhaseGroup(phase, "Group 1", 0);
+        group.setId(UUID.randomUUID());
+        var team = new Team("Test Home", "T-HOM");
+        team.setId(UUID.randomUUID());
+        var place = new org.ctc.domain.model.PhaseTeam(phase, team);
+        place.setGroup(group);
+        var played = new Matchday(phase, "MD 1", 1);
+        played.getMatches().add(new Match(played, team, null));
+        var otherGroup = new Matchday(phase, "MD 2", 2);
+        when(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId())).thenReturn(List.of(played, otherGroup));
+        when(matchGroups.of(phase)).thenReturn(PhaseGroups.of(phase, List.of(place)));
 
         // when
-        var result = service.findByPhaseIdAndGroupId(phaseId, groupId);
+        var result = service.findByPhaseIdAndGroupId(phase.getId(), group.getId());
 
         // then
-        assertThat(result).containsExactly(groupMd);
-        verify(matchdayRepository).findByPhaseIdAndGroupIdOrderBySortIndexAsc(phaseId, groupId);
+        assertThat(result).containsExactly(played);
     }
 
 }

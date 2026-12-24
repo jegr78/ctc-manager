@@ -32,6 +32,9 @@ class RaceFormDataServiceTest {
     @Mock private RaceCarSelectionService carSelections;
     @Mock private SeasonRepository seasonRepository;
 
+    @Mock
+    private MatchGroupService matchGroups;
+
     @InjectMocks
     private RaceFormDataService service;
 
@@ -61,9 +64,8 @@ class RaceFormDataServiceTest {
         // matchday's season is derived from phase.season; wire a phase.
         matchday.setPhase(PhaseTestFixtures.regularPhase(season, null, null));
 
+        when(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(matchday));
         when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
-        when(matchdayRepository.findAll()).thenReturn(List.of(matchday));
-        when(teamRepository.findAll()).thenReturn(List.of());
 
         // when
         var result = service.getNewRaceFormData(matchday.getId());
@@ -83,7 +85,6 @@ class RaceFormDataServiceTest {
     void givenNullMatchdayId_whenGetNewRaceFormData_thenReturnsEmptyPools() {
         // given
         when(matchdayRepository.findAll()).thenReturn(List.of());
-        when(teamRepository.findAll()).thenReturn(List.of());
 
         // when
         var result = service.getNewRaceFormData(null);
@@ -121,9 +122,10 @@ class RaceFormDataServiceTest {
         race.setSettings(settings);
 
         when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
-        when(matchdayRepository.findAll()).thenReturn(List.of(matchday));
-        when(teamRepository.findAll()).thenReturn(List.of(homeTeam, awayTeam));
-        when(raceRepository.findByMatchdaySeasonId(any())).thenReturn(List.of());
+        when(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(matchday));
+        when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
+        when(matchGroups.teamChoices(matchday)).thenReturn(List.of(new MatchGroupService.TeamChoice(homeTeam.getId(), "HOM", null, null)));
+        when(teamRepository.findById(awayTeam.getId())).thenReturn(Optional.of(awayTeam));
 
         // when
         var result = service.getRaceFormData(race.getId());
@@ -135,7 +137,8 @@ class RaceFormDataServiceTest {
         assertThat(result.data().homeTeamId()).isEqualTo(homeTeam.getId());
         assertThat(result.data().awayTeamId()).isEqualTo(awayTeam.getId());
         assertThat(result.matchdays()).hasSize(1);
-        assertThat(result.teams()).hasSize(2);
+        assertThat(result.teams()).as("the roster and the race's own team without a place")
+                .extracting(MatchGroupService.TeamChoice::id).containsExactly(homeTeam.getId(), awayTeam.getId());
     }
 
 
@@ -279,8 +282,8 @@ class RaceFormDataServiceTest {
         race.setMatch(match);
 
         when(raceRepository.findById(race.getId())).thenReturn(Optional.of(race));
-        when(matchdayRepository.findAll()).thenReturn(List.of(matchday));
-        when(teamRepository.findAll()).thenReturn(List.of());
+        when(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(matchday));
+        when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
 
         // when
         var result = service.getRaceFormData(race.getId());

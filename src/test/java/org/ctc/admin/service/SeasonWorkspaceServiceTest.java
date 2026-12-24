@@ -28,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class SeasonWorkspaceServiceTest {
     @Mock SeasonRepository seasons;
     @Mock MatchdayRepository matchdays;
+    @Mock org.ctc.domain.service.MatchGroupService matchGroups;
     @InjectMocks SeasonWorkspaceService service;
     Season season;
 
@@ -43,10 +44,10 @@ class SeasonWorkspaceServiceTest {
     @Test
     void givenRaceAndDifferentFilter_whenBuild_thenResourceSeasonDeterminesNavigation() {
         // given
-        var phase = new SeasonPhase();
-        phase.setSeason(season);
+        var phase = new SeasonPhase(season, org.ctc.domain.model.PhaseType.REGULAR, org.ctc.domain.model.PhaseLayout.LEAGUE, 0);
         var matchday = new Matchday();
         matchday.setPhase(phase);
+        matchday.setLabel("Test MD");
         var race = new Race();
         race.setMatchday(matchday);
         when(seasons.findAll()).thenReturn(List.of(season));
@@ -61,6 +62,7 @@ class SeasonWorkspaceServiceTest {
         assertThat(workspace.standingsUrl()).isEqualTo("/admin/standings?seasonId=" + season.getId());
         assertThat(workspace.infoGraphicsUrl()).isEqualTo("/admin/info-graphics?seasonId=" + season.getId());
         assertThat(workspace.section()).isEqualTo("races");
+        assertThat(workspace.context()).isEqualTo("Regular season · Test MD");
     }
 
     @Test
@@ -80,10 +82,10 @@ class SeasonWorkspaceServiceTest {
     @Test
     void givenRaceForm_whenBuild_thenSeasonIsResolvedFromItsMatchday() {
         // given
-        var phase = new SeasonPhase();
-        phase.setSeason(season);
+        var phase = new SeasonPhase(season, org.ctc.domain.model.PhaseType.REGULAR, org.ctc.domain.model.PhaseLayout.LEAGUE, 0);
         var matchday = new Matchday();
         matchday.setPhase(phase);
+        matchday.setLabel("Test MD");
         var form = new RaceForm();
         form.setMatchdayId(UUID.randomUUID());
         when(matchdays.findById(form.getMatchdayId())).thenReturn(Optional.of(matchday));

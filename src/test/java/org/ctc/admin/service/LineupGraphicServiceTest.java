@@ -320,13 +320,13 @@ class LineupGraphicServiceTest {
 		driver.setPsnId("TestDriver");
 		var lineup = new RaceLineup(race, driver, home);
 		when(raceLineupRepository.findByRaceId(race.getId())).thenReturn(List.of(lineup));
-		when(standingsService.officialStandings(eq(matchday.getPhase().getId()), isNull())).thenReturn(List.of());
+		when(standingsService.officialStandings(race)).thenReturn(List.of());
 
 		// when — renderScreenshot may throw after standings call; catch and verify standings fired
 		try { service.generateLineup(race); } catch (Exception ignored) {}
 
 		// then
-		verify(standingsService).officialStandings(eq(matchday.getPhase().getId()), isNull());
+		verify(standingsService).officialStandings(race);
 	}
 
 	@Test

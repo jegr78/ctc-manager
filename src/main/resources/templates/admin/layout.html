@@ -103,6 +103,7 @@
                         <strong th:if="${seasonWorkspace.selectedSeason != null}" th:text="${seasonWorkspace.selectedSeason.label}"></strong>
                         <strong th:unless="${seasonWorkspace.selectedSeason != null}">Choose a season</strong>
                         <span th:if="${seasonWorkspace.selectedSeason != null and seasonWorkspace.selectedSeason.active}" class="badge badge-active">Active season</span>
+                        <span th:if="${seasonWorkspace.context != null}" class="season-context-place" th:text="${seasonWorkspace.context}"></span>
                     </div>
                     <form th:if="${!seasonWorkspace.seasons.isEmpty()}" th:action="@{/admin/workspace}" method="get" class="season-context-switch">
                         <input type="hidden" name="section" th:value="${seasonWorkspace.section}">

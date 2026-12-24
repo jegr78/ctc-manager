@@ -17,6 +17,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class MatchdayGeneratorServiceTest {
 
 	@Autowired
+	private jakarta.persistence.EntityManager entityManager;
+
+	@Autowired
 	private MatchdayGeneratorService matchdayGeneratorService;
 	@Autowired
 	private SeasonRepository seasonRepository;
@@ -441,23 +444,28 @@ class MatchdayGeneratorServiceTest {
 	}
 
 	@Test
-	void givenGroupsPhaseGroupA_whenGenerate_thenMatchdaysHavePhaseIdAndGroupId() {
+	void givenGroupsPhase_whenBothGroupsGenerate_thenTheyShareTheMatchdays() {
 		// given — GROUPS layout, groupId non-null (valid)
 		var phase = buildGroupsPhase();
 		var groupA = phase.getGroups().get(0);
+		var groupB = phase.getGroups().get(1);
 		addTeamsToPhase(phase, groupA, 4);
+		addTeamsToPhase(phase, groupB, 4);
 
 		// when
-		matchdayGeneratorService.generate(phase.getId(), groupA.getId(), 3, false);
+		matchdayGeneratorService.generate(phase.getId(), groupA.getId(), 2, false);
+		entityManager.flush();
+		entityManager.clear();
+		matchdayGeneratorService.generate(phase.getId(), groupB.getId(), 3, false);
+		entityManager.flush();
+		entityManager.clear();
 
-		// then — each generated matchday links to phase AND to groupA
-		var matchdays = matchdayRepository.findByPhaseIdAndGroupIdOrderBySortIndexAsc(phase.getId(), groupA.getId());
-		assertThat(matchdays).hasSize(3);
+		// then
+		var matchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId());
+		assertThat(matchdays).extracting(md -> md.getLabel() + ": " + md.getMatches().size())
+				.containsExactly("MD 1: 4", "MD 2: 4", "MD 3: 2");
 		for (var md : matchdays) {
-			assertThat(md.getPhase()).isNotNull();
-			assertThat(md.getPhase().getId()).isEqualTo(phase.getId());
-			assertThat(md.getGroup()).isNotNull();
-			assertThat(md.getGroup().getId()).isEqualTo(groupA.getId());
+			assertThat(md.getGroup()).as("a shared matchday belongs to no group").isNull();
 		}
 	}
 

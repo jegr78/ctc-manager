@@ -106,8 +106,7 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 	private List<TeamStanding> recordStandings(Matchday matchday) {
 		var phase = matchday.getPhase();
 		if (!phase.isBracket()) {
-			var group = matchday.getGroup();
-			return standingsService.calculateStandings(phase.getId(), group != null ? group.getId() : null);
+			return standingsService.calculateStandings(phase.getId(), null);
 		}
 		return phase.getSeason().getPhases().stream()
 				.filter(candidate -> candidate.getPhaseType() == PhaseType.REGULAR)

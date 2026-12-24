@@ -16,6 +16,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 @Tag("e2e")
 class MatchEditorsE2ETest extends PlaywrightConfig {
+    @Autowired private org.ctc.domain.repository.SeasonPhaseRepository phases;
+    @Autowired private org.ctc.domain.repository.SeasonPhaseGroupRepository groups;
+    @Autowired private org.ctc.domain.repository.PhaseTeamRepository roster;
     @Autowired TestHelper helper;
     @Autowired MatchRepository matches;
 
@@ -95,5 +98,63 @@ class MatchEditorsE2ETest extends PlaywrightConfig {
         assertNull(created.getAwayTeam());
         page.navigate(url("/admin/matches/" + created.getId() + "/edit"));
         assertThat(page.locator("#match-decision")).hasCount(0);
+    }
+
+    @Test
+    void givenTwoGroups_whenHomeTeamChosen_thenOnlyItsGroupOffersOpponentsAndTheMatchCanMove() {
+        // given
+        var suffix = UUID.randomUUID().toString().substring(0, 8);
+        var season = helper.createSeason("Test Group Pairing " + suffix);
+        var phase = phases.findBySeasonIdAndPhaseType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR).orElseThrow();
+        phase.setLayout(org.ctc.domain.model.PhaseLayout.GROUPS);
+        phases.save(phase);
+        org.ctc.domain.model.SeasonPhaseGroup group = null;
+        var teams = new org.ctc.domain.model.Team[4];
+        for (int index = 0; index < 4; index++) {
+            if (index % 2 == 0) group = groups.save(new org.ctc.domain.model.SeasonPhaseGroup(phase, "Test Group " + (index / 2 + 1), index));
+            teams[index] = helper.createTeam("Test Pairing " + suffix + index, "TGP" + suffix + index);
+            var place = new org.ctc.domain.model.PhaseTeam(phase, teams[index]);
+            place.setGroup(group);
+            roster.save(place);
+        }
+        var first = helper.createMatchdayInRegularPhase(season, "Test Pairing MD 1", 1);
+        var second = helper.createMatchdayInRegularPhase(season, "Test Pairing MD 2", 2);
+        page.navigate(url("/admin/matches/new?matchdayId=" + first.getId()));
+
+        // when
+        page.locator("#homeTeamId").selectOption(teams[2].getId().toString());
+
+        // then
+        assertThat(page.locator("#awayTeamId option[value='" + teams[0].getId() + "']")).isDisabled();
+        assertThat(page.locator("#awayTeamId option[value='" + teams[2].getId() + "']")).isDisabled();
+        assertThat(page.locator("#awayTeamId option[value='" + teams[3].getId() + "']")).isEnabled();
+
+        // when
+        page.locator("#awayTeamId").selectOption(teams[3].getId().toString());
+        page.locator(".entity-editor-actions button").click();
+
+        // then
+        assertThat(page.locator("[data-testid='match-group']")).hasText("Test Group 2");
+
+        // when
+        page.locator("[data-testid='match-row-detail-link']").click();
+        assertThat(page.locator(".season-context-place")).hasText("Regular season · Test Pairing MD 1 · Test Group 2");
+        var match = matches.findByMatchdayId(first.getId()).getFirst();
+        page.navigate(url("/admin/matches/" + match.getId() + "/edit"));
+        page.locator("#moveMatchdayId").selectOption(second.getId().toString());
+        page.locator("[data-testid='match-move']").click();
+
+        // then
+        assertThat(page.locator(".season-context-place")).hasText("Regular season · Test Pairing MD 2 · Test Group 2");
+
+        // when
+        page.navigate(url("/admin/races/new"));
+        page.locator("#matchdayId").selectOption(first.getId().toString());
+        page.locator("#homeTeamId").selectOption(teams[0].getId().toString());
+
+        // then
+        assertThat(page.locator("#homeTeamId option")).hasCount(5);
+        assertThat(page.locator("#awayTeamId option[value='" + teams[1].getId() + "']")).isEnabled();
+        assertThat(page.locator("#awayTeamId option[value='" + teams[2].getId() + "']")).isDisabled();
     }
 }
