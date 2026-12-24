@@ -269,4 +269,29 @@ class RaceSetupEditorsE2ETest extends PlaywrightConfig {
         assertThat(label).hasText("Number of Laps");
         assertThat(page.locator("#distanceUnit")).hasValue("LAPS");
     }
+
+    @org.junit.jupiter.api.Test
+    void givenRaceWithoutTyres_whenChoosingAllAtOnce_thenTheyAreStoredWithoutAMandatoryOne() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test Tyres " + UUID.randomUUID().toString().substring(0, 8));
+        var edit = url("/admin/races/" + fixture.race().getId() + "/edit");
+        page.navigate(edit);
+        var status = page.locator("#tyre-choice-status");
+        assertThat(status).containsText("No tyres chosen yet");
+
+        // when
+        page.locator("#availableTyres-RS").check();
+        page.locator("#mandatoryTyres-RS").check();
+        assertThat(status).hasText("Available: Racing Soft. Mandatory: Racing Soft.");
+        page.locator("[data-all-tyres]").click();
+
+        // then
+        assertThat(status).hasText("Available: Racing Soft, Racing Medium, Racing Hard. Mandatory: none.");
+        page.locator("#race-settings").scrollIntoViewIfNeeded();
+        page.locator(".entity-editor-actions button").click();
+        assertThat(page).hasURL(url("/admin/races?matchdayId=" + fixture.matchday().getId()));
+        page.navigate(edit);
+        assertThat(status).hasText("Available: Racing Soft, Racing Medium, Racing Hard. Mandatory: none.");
+        assertThat(page.locator("#mandatoryTyres input:checked")).hasCount(0);
+    }
 }

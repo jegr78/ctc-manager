@@ -19,8 +19,11 @@ public record PickSetupSnapshot(UUID trackId, UUID carId, UUID entryId, RaceSett
                 LobbyRulesProfile.from(race));
     }
 
+    /** The race form stores 0 pit stops by default, so that value alone is no setup. */
     public boolean configured() {
-        return trackId != null || carId != null || entryId != null || !settings.equals(RaceSettingsValues.from((RaceSettings) null));
+        var empty = RaceSettingsValues.from((RaceSettings) null);
+        return trackId != null || carId != null || entryId != null
+                || !settings.equals(empty) && !settings.equals(empty.withRequiredPitStops(0));
     }
 
     public boolean matches(PickPayload payload) {

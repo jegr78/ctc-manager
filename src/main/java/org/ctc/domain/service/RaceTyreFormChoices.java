@@ -47,5 +47,17 @@ public final class RaceTyreFormChoices {
             available = List.copyOf(available); mandatory = List.copyOf(mandatory);
             selectedAvailable = Set.copyOf(selectedAvailable); selectedMandatory = Set.copyOf(selectedMandatory);
         }
+
+        /** What a save would store, in words. */
+        public String getSummary() {
+            if (retainedAvailable != null || retainedMandatory != null) return "Replace the selection that is no longer available.";
+            if (selectedAvailable.isEmpty()) return "No tyres chosen yet. Setup graphics and the trailer need them.";
+            return "Available: " + labels(available, selectedAvailable) + ". Mandatory: "
+                    + (selectedMandatory.contains("None") ? "none" : labels(mandatory, selectedMandatory)) + ".";
+        }
+
+        private static String labels(List<PickTyre> choices, Set<String> selected) {
+            return choices.stream().filter(tyre -> selected.contains(tyre.name())).map(PickTyre::getLabel).collect(Collectors.joining(", "));
+        }
     }
 }

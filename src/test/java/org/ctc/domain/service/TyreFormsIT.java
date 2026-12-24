@@ -32,9 +32,7 @@ class TyreFormsIT extends TyrePersistenceIT {
         var page = editor();
         // then
         assertThat(options(page, "availableTyres")).containsExactlyInAnyOrder("RS", "RM", "RH", "SS", "SM", "SH");
-        assertThat(options(page, "mandatoryTyres")).containsExactly("None");
-        assertThat(Jsoup.parse(page).select("select#availableTyres[multiple]")).hasSize(1);
-        assertThat(Jsoup.parse(page).select("select#mandatoryTyres[multiple]")).hasSize(1);
+        assertThat(options(page, "mandatoryTyres")).as("no tyre is available yet").isEmpty();
     }
 
     @Test
@@ -51,7 +49,7 @@ class TyreFormsIT extends TyrePersistenceIT {
         var page = editor();
         // then
         assertThat(options(page, "availableTyres")).containsExactlyInAnyOrder("RS", "RM", "RH");
-        assertThat(options(page, "mandatoryTyres")).containsExactly("None");
+        assertThat(options(page, "mandatoryTyres")).isEmpty();
     }
 
     @Test
@@ -62,7 +60,7 @@ class TyreFormsIT extends TyrePersistenceIT {
         var page = editor();
         // then
         assertThat(options(page, "availableTyres")).containsExactlyInAnyOrder("RS", "RM", "RH");
-        assertThat(options(page, "mandatoryTyres")).containsExactly("None");
+        assertThat(options(page, "mandatoryTyres")).isEmpty();
     }
 
     @Test
@@ -78,8 +76,8 @@ class TyreFormsIT extends TyrePersistenceIT {
             assertThat(settings.getMandatoryTyres()).isEqualTo("RH");
         });
         var page = editor();
-        assertThat(options(page, "mandatoryTyres")).containsExactlyInAnyOrder("None", "RH");
-        assertThat(Jsoup.parse(page).select("#availableTyres option[selected]").eachAttr("value")).containsExactly("RH");
+        assertThat(options(page, "mandatoryTyres")).containsExactly("RH");
+        assertThat(Jsoup.parse(page).select("#availableTyres input[checked]").eachAttr("value")).containsExactly("RH");
     }
 
     @Test
@@ -90,7 +88,7 @@ class TyreFormsIT extends TyrePersistenceIT {
         // then
         var page = mvc.perform(get("/admin/races/{id}/edit", fixture.race().getId()).flashAttrs(response.getFlashMap()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(Jsoup.parse(page).select("#mandatoryTyres option[selected]").eachAttr("value")).containsExactly("SS");
+        assertThat(Jsoup.parse(page).select("#mandatoryTyres input[checked]").eachAttr("value")).containsExactly("SS");
         tx.executeWithoutResult(status -> assertThat(entityManager.find(Race.class, fixture.race().getId()).getSettings()).isNull());
     }
 
@@ -109,7 +107,7 @@ class TyreFormsIT extends TyrePersistenceIT {
             assertThat(settings.getMandatoryTyres()).isEqualTo("SM");
         });
         var page = editor();
-        assertThat(Jsoup.parse(page).select("#availableTyres option[selected]").eachAttr("value"))
+        assertThat(Jsoup.parse(page).select("#availableTyres input[checked]").eachAttr("value"))
                 .containsExactlyInAnyOrder("SS", "SM", "SH");
     }
 
@@ -124,7 +122,7 @@ class TyreFormsIT extends TyrePersistenceIT {
         // then
         var page = mvc.perform(get("/admin/races/{id}/edit", fixture.race().getId()).flashAttrs(response.getFlashMap()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(Jsoup.parse(page).select("#availableTyres option[selected]").eachAttr("value"))
+        assertThat(Jsoup.parse(page).select("#availableTyres input[checked]").eachAttr("value"))
                 .containsExactlyInAnyOrder("RS", "SS");
         tx.executeWithoutResult(status -> assertThat(entityManager.find(Race.class, fixture.race().getId()).getSettings()).isNull());
     }
@@ -143,9 +141,47 @@ class TyreFormsIT extends TyrePersistenceIT {
         var page = mvc.perform(get("/admin/races/{id}/edit", fixture.race().getId()).flashAttrs(response.getFlashMap()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var document = Jsoup.parse(page);
-        assertThat(document.select("#availableTyres option[selected]").eachAttr("value")).containsExactly(submitted);
+        assertThat(document.select("#availableTyres input[checked]").eachAttr("value")).containsExactly(submitted);
         assertThat(document.select("img[onerror]")).isEmpty();
         tx.executeWithoutResult(status -> assertThat(entityManager.find(Race.class, fixture.race().getId()).getSettings()).isNull());
+    }
+
+    @Test
+    void givenRaceWithoutTyres_whenOpeningAndSaving_thenBothSayThatTheyAreStillOpen() throws Exception {
+        // given / when
+        var page = Jsoup.parse(editor());
+        // then
+        assertThat(page.select("#availableTyres input[checked]")).isEmpty();
+        assertThat(page.select("#tyre-choice-status").text()).startsWith("No tyres chosen yet.");
+        mvc.perform(save(new String[]{""}, "")).andExpect(flash().attribute("successMessage",
+                org.hamcrest.Matchers.endsWith(". Still empty: Available Tyres, Mandatory Tyres")));
+    }
+
+    @Test
+    void givenNoPitStopValue_whenOpeningAndSaving_thenItIsZero() throws Exception {
+        // given / when
+        assertThat(Jsoup.parse(editor()).select("#numberOfRequiredPitStops").attr("value")).isEqualTo("0");
+        var request = save(new String[]{"RS"}, "");
+        mvc.perform(request.with(sent -> { sent.setParameter("numberOfRequiredPitStops", ""); return sent; }))
+                .andExpect(flash().attributeExists("successMessage"));
+        // then
+        tx.executeWithoutResult(status -> assertThat(entityManager.find(Race.class, fixture.race().getId()).getSettings()
+                .getNumberOfRequiredPitStops()).isZero());
+    }
+
+    @Test
+    void givenAllRacingTyresAndNoneMandatory_whenSaving_thenStoreBothAndSummarizeThem() throws Exception {
+        // given / when
+        mvc.perform(save(new String[]{"RS", "RM", "RH"}, "")).andExpect(flash().attribute("successMessage",
+                org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Still empty"))));
+        // then
+        tx.executeWithoutResult(status -> {
+            var settings = entityManager.find(Race.class, fixture.race().getId()).getSettings();
+            assertThat(settings.getAvailableTyres()).isEqualTo("RS, RM, RH, I, W");
+            assertThat(settings.getMandatoryTyres()).isEqualTo("None");
+        });
+        assertThat(Jsoup.parse(editor()).select("#tyre-choice-status").text())
+                .isEqualTo("Available: Racing Soft, Racing Medium, Racing Hard. Mandatory: none.");
     }
 
     private MockHttpServletRequestBuilder save(String[] available, String... mandatory) {
@@ -174,7 +210,7 @@ class TyreFormsIT extends TyrePersistenceIT {
     }
 
     private static Set<String> options(String page, String field) {
-        return Jsoup.parse(page).select("select#" + field + " option").stream().map(option -> option.attr("value"))
+        return Jsoup.parse(page).select("#" + field + " input[type=checkbox]").stream().map(option -> option.attr("value"))
                 .filter(value -> !value.isEmpty()).collect(Collectors.toSet());
     }
 }
