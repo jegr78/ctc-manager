@@ -19,7 +19,6 @@ import org.ctc.domain.model.Car;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
 import org.ctc.domain.model.Race;
-import org.ctc.domain.model.RaceSettings;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.Track;
@@ -136,7 +135,7 @@ public class TrailerPlanService {
             for (int i = 0; i < races.size(); i++) {
                 var race = races.get(i);
                 int leg = i + 1;
-                var missing = missing(race);
+                var missing = race.missingSetup();
                 if (!missing.isEmpty()) {
                     blockers.add(new TrailerChecklistItem("Setup of " + pairing + " leg " + leg + " is missing: " + String.join(", ", missing),
                             "/admin/races/" + race.getId() + "/edit"));
@@ -166,15 +165,6 @@ public class TrailerPlanService {
         if (!needingCutout.isEmpty() && !model.isAvailable()) blockers.add(new TrailerChecklistItem("Cutout model not installed", null));
         if (music.list().isEmpty()) blockers.add(new TrailerChecklistItem("No music in the library", "/admin/music"));
         return new TrailerPlan(scope, title, seasonLabel, overview, scenes, blockers, needingCutout);
-    }
-
-    private static List<String> missing(Race race) {
-        var missing = new ArrayList<String>();
-        if (race.getTrack() == null) missing.add("Track");
-        if (race.getCar() == null) missing.add("Car");
-        var unit = race.getMatchday().getSeason().getRaceDistanceUnit();
-        missing.addAll(race.getSettings() == null ? new RaceSettings(race).missing(unit) : race.getSettings().missing(unit));
-        return missing;
     }
 
     private static void addRows(MatchdayGraphicData overview, Map<UUID, List<Race>> races, List<Pairing> pairings) {

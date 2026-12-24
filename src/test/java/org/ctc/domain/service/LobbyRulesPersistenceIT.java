@@ -85,6 +85,20 @@ class LobbyRulesPersistenceIT extends PickPersistenceIT {
     }
 
     @Test
+    void givenRaceWithOnlyTheDefaultPitStops_whenChangingProfile_thenAccepted() {
+        // given
+        tx.executeWithoutResult(status -> {
+            var race = entityManager.find(Race.class, fixture.race().getId()); var setup = new RaceSettings(race);
+            setup.setNumberOfRequiredPitStops(0); race.setSettings(setup); entityManager.persist(setup);
+        });
+        // when
+        rules.changeProfile(fixture.season().getId(), LobbyRulesProfile.CTC_2027, LobbyRulesProfile.LEGACY);
+        // then
+        tx.executeWithoutResult(status -> assertThat(entityManager.find(Season.class, fixture.season().getId()).getLobbyRulesProfile())
+                .isEqualTo(LobbyRulesProfile.LEGACY));
+    }
+
+    @Test
     void givenPrivate2027History_whenChangingProfile_thenRejectAndKeepCapturedSubmission() {
         // given
         var request = UUID.randomUUID();

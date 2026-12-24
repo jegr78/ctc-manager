@@ -319,11 +319,19 @@ public class RaceService {
             }
             log.info("Saved race: {} vs {} ({})", homeTeam.getShortName(), awayTeam != null ? awayTeam.getShortName() : "bye", matchday.getLabel());
             return new SaveResult(true,
-                    "Race saved: " + homeTeam.getShortName() + " vs " + (awayTeam != null ? awayTeam.getShortName() : "bye"),
+                    "Race saved: " + homeTeam.getShortName() + " vs " + (awayTeam != null ? awayTeam.getShortName() : "bye")
+                            + openSetup(race),
                     race.getId(), matchdayId);
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }
+    }
+
+    /** Names what is still open once a setup was started, because setup graphics and the trailer wait for all of it. */
+    private static String openSetup(Race race) {
+        if (race.getTrack() == null && race.getCar() == null) return "";
+        var missing = race.missingSetup();
+        return missing.isEmpty() ? "" : ". Still empty: " + String.join(", ", missing);
     }
 
 	@Transactional

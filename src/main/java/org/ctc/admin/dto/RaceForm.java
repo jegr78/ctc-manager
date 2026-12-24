@@ -49,7 +49,7 @@ public class RaceForm {
 	private Integer refuelingSpeed;
 	@Size(max = 100, message = "Use at most {max} characters.")
 	private String initialFuel;
-	private Integer numberOfRequiredPitStops;
+	private Integer numberOfRequiredPitStops = 0;
 	private TimeProgressionMode timeProgressionMode = TimeProgressionMode.MULTIPLIER;
     private Integer timeProgressionMultiplier;
 	@Size(max = 255, message = "Use at most {max} characters.")
@@ -67,4 +67,9 @@ public class RaceForm {
 	public void startInstant(Instant start) {
 		dateTime = start == null ? null : LocalDateTime.ofInstant(start, ZoneOffset.UTC);
 	}
+
+    /** An empty field means that no pit stop is required. */
+    public void setNumberOfRequiredPitStops(Integer stops) {
+        numberOfRequiredPitStops = java.util.Objects.requireNonNullElse(stops, 0);
+    }
 }

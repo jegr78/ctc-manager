@@ -146,6 +146,21 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
     }
 
     @Test
+    void givenOnlyTheDefaultPitStops_whenApproving_thenNoReplacementConsentIsNeeded() throws Exception {
+        // given
+        submit();
+        tx.executeWithoutResult(status -> {
+            var race = entityManager.find(Race.class, fixture.race().getId()); var setup = new RaceSettings(race);
+            setup.setNumberOfRequiredPitStops(0); race.setSettings(setup); entityManager.persist(setup);
+        });
+        assertThat(admin.detail(fixture.race().getId()).requiresReplacement()).isFalse();
+        // when
+        mvc.perform(decision(PickReviewForm.Action.APPROVE, "Test approval")).andExpect(status().is3xxRedirection());
+        // then
+        assertThat(admin.detail(fixture.race().getId()).row().state()).isEqualTo(PickState.APPROVED);
+    }
+
+    @Test
     void givenDifferingPreconfiguredSettings_whenApproving_thenRequireExplicitReplacementAndCurrentFingerprint() throws Exception {
         // given
         submit();

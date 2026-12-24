@@ -269,4 +269,57 @@ class RaceSetupEditorsE2ETest extends PlaywrightConfig {
         assertThat(label).hasText("Number of Laps");
         assertThat(page.locator("#distanceUnit")).hasValue("LAPS");
     }
+
+    @org.junit.jupiter.api.Test
+    void givenRaceWithoutTyres_whenChoosingAllAtOnce_thenTheyAreStoredWithoutAMandatoryOne() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test Tyres " + UUID.randomUUID().toString().substring(0, 8));
+        var edit = url("/admin/races/" + fixture.race().getId() + "/edit");
+        page.navigate(edit);
+        var status = page.locator("#tyre-choice-status");
+        assertThat(status).containsText("No tyres chosen yet");
+
+        // when
+        page.locator("#availableTyres-RS").check();
+        page.locator("#mandatoryTyres-RS").check();
+        assertThat(status).hasText("Available: Racing Soft. Mandatory: Racing Soft.");
+        page.locator("[data-all-tyres]").click();
+
+        // then
+        assertThat(status).hasText("Available: Racing Soft, Racing Medium, Racing Hard. Mandatory: none.");
+        page.locator("#race-settings").scrollIntoViewIfNeeded();
+        page.locator(".entity-editor-actions button").click();
+        assertThat(page).hasURL(url("/admin/races?matchdayId=" + fixture.matchday().getId()));
+        page.navigate(edit);
+        assertThat(status).hasText("Available: Racing Soft, Racing Medium, Racing Hard. Mandatory: none.");
+        assertThat(page.locator("#mandatoryTyres input:checked")).hasCount(0);
+    }
+
+    @org.junit.jupiter.api.Test
+    void givenOlderTyreText_whenTickingItAgain_thenItIsNeverOfferedAsMandatory() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test Old Tyres " + UUID.randomUUID().toString().substring(0, 8));
+        transaction.executeWithoutResult(tx -> {
+            var race = races.findById(fixture.race().getId()).orElseThrow();
+            var settings = new org.ctc.domain.model.RaceSettings(race);
+            settings.setAvailableTyres("Test Softs");
+            settings.setMandatoryTyres("None");
+            race.setSettings(settings);
+        });
+        page.navigate(url("/admin/races/" + fixture.race().getId() + "/edit"));
+        var saved = page.locator("#availableTyres-saved");
+        var status = page.locator("#tyre-choice-status");
+        assertThat(status).hasText("This older text is kept until you choose tyres.");
+
+        // when
+        saved.uncheck();
+        saved.check();
+
+        // then
+        assertThat(status).hasText("This older text is kept until you choose tyres.");
+        assertThat(page.locator("#mandatoryTyres input[type=checkbox]")).hasCount(0);
+        page.locator("#availableTyres-RM").check();
+        assertThat(saved).not().isChecked();
+        assertThat(status).hasText("Available: Racing Medium. Mandatory: none.");
+    }
 }

@@ -3109,3 +3109,8 @@ table.race-summary-table { min-width: 1040px; }
 .live-link { margin-top: 16px; }
 .live-link__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .live-link code { overflow-wrap: anywhere; }
+
+.race-setup-editor .pick-check-option { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; cursor: pointer; }
+.race-setup-editor .pick-check-option input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; margin: 0; padding: 0; accent-color: var(--accent); }
+.race-setup-editor .tyre-choice-label { display: block; font-size: 13px; color: var(--text-label); }
+.race-setup-editor .tyre-choice-status { margin: 8px 0 12px; }

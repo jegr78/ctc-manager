@@ -153,6 +153,16 @@ public class Race extends BaseEntity {
 		return null;
 	}
 
+	/** The form labels of everything that setup graphics and the trailer still need. */
+	public List<String> missingSetup() {
+		var missing = new ArrayList<String>();
+		if (track == null) missing.add("Track");
+		if (car == null) missing.add("Car");
+		var unit = matchday.getSeason().getRaceDistanceUnit();
+		missing.addAll((settings == null ? new RaceSettings(this) : settings).missing(unit));
+		return missing;
+	}
+
 	public boolean hasAllSettings() {
 		return settings != null && settings.isComplete();
 	}

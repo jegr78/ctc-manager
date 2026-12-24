@@ -3,52 +3,63 @@
         const available = form.querySelector('[data-available-tyres]');
         const mandatory = form.querySelector('[data-mandatory-tyres]');
         const status = form.querySelector('[data-tyre-choice-status]');
+        const all = form.querySelector('[data-all-tyres]');
         if (!available || !mandatory) return;
 
-        function choices() {
-            const selected = available instanceof HTMLSelectElement
-                ? Array.from(available.selectedOptions)
-                : Array.from(available.querySelectorAll('input[name="availableTyres"]:checked'));
-            const values = selected.filter(input => input.dataset.tyreFamily).map(input => ({
-                value: input.value,
-                label: input instanceof HTMLOptionElement ? input.textContent : input.labels[0].querySelector('span').textContent,
-                family: input.dataset.tyreFamily
-            }));
-            return new Map(values.map(value => [value.value, value]));
+        const boxes = () => Array.from(available.querySelectorAll('input[type="checkbox"]'));
+        const label = input => input.closest('label').querySelector('span').textContent;
+        const ticked = group => Array.from(group.querySelectorAll('input[type="checkbox"]:checked'));
+
+        function mandatoryOption(value, text, checked) {
+            const option = document.createElement('label');
+            option.className = 'pick-check-option';
+            const input = document.createElement('input');
+            input.type = 'checkbox'; input.name = 'mandatoryTyres'; input.value = value;
+            input.id = mandatory.id + '-' + value; input.checked = checked;
+            option.htmlFor = input.id;
+            const span = document.createElement('span'); span.textContent = text;
+            option.append(input, span);
+            return option;
+        }
+
+        function summarize() {
+            if (!status) return;
+            const chosen = ticked(available);
+            const required = ticked(mandatory);
+            const families = new Set(chosen.map(input => input.dataset.tyreFamily));
+            status.textContent = !chosen.length ? 'No tyres chosen yet. Setup graphics and the trailer need them.'
+                : ticked(form).some(input => input.id.endsWith('Tyres-saved')) ? 'This older text is kept until you choose tyres.'
+                : families.size > 1 ? 'Choose either Racing or Sports tyres, not both.'
+                : 'Available: ' + chosen.map(label).join(', ') + '. Mandatory: '
+                    + (required.length ? required.map(label).join(', ') : 'none') + '.';
         }
 
         function update() {
-            const selected = choices();
-            const families = new Set(Array.from(selected.values()).map(value => value.family));
-            const valid = families.size === 1;
-            const values = valid ? Array.from(selected.values()) : [];
-            if (mandatory instanceof HTMLSelectElement) {
-                const retained = new Set(Array.from(mandatory.selectedOptions).map(option => option.value));
-                const keep = values.some(value => retained.has(value.value));
-                mandatory.replaceChildren(new Option('None', 'None', false, !keep));
-                values.forEach(value => mandatory.add(new Option(value.label, value.value, false, retained.has(value.value))));
-            } else {
-                const retained = new Set(Array.from(mandatory.querySelectorAll('input[name="mandatoryTyres"]:checked')).map(input => input.value));
-                const marker = document.createElement('input');
-                marker.type = 'hidden'; marker.name = '_mandatoryTyres'; marker.value = 'on';
-                mandatory.replaceChildren(marker);
-                values.forEach(value => {
-                    const label = document.createElement('label');
-                    label.className = 'pick-check-option';
-                    const input = document.createElement('input');
-                    input.type = 'checkbox'; input.name = 'mandatoryTyres'; input.value = value.value;
-                    input.id = mandatory.id + '-' + value.value; input.checked = retained.has(value.value);
-                    label.htmlFor = input.id;
-                    const text = document.createElement('span'); text.textContent = value.label;
-                    label.append(input, text); mandatory.append(label);
-                });
-            }
-            if (status) status.textContent = valid
-                ? 'Mandatory choices updated from your available dry tyres.' + (families.has('RACING') ? ' Racing also includes Intermediate and Wet.' : '')
-                : 'Choose available dry compounds from one family before choosing mandatory tyres.';
+            const required = new Set(ticked(mandatory).map(input => input.value));
+            const chosen = ticked(available).filter(input => input.dataset.tyreFamily);
+            const oneFamily = new Set(chosen.map(input => input.dataset.tyreFamily)).size === 1;
+            const marker = document.createElement('input');
+            marker.type = 'hidden'; marker.name = '_mandatoryTyres'; marker.value = 'on';
+            mandatory.replaceChildren(marker, ...(oneFamily ? chosen : [])
+                .map(input => mandatoryOption(input.value, label(input), required.has(input.value))));
+            summarize();
         }
 
-        // Preserve rejected values on initial render; only an explicit availability change replaces them.
-        available.addEventListener('change', update);
+        available.addEventListener('change', event => {
+            // A saved text that is no known compound cannot be combined with compounds.
+            boxes().filter(input => input !== event.target && !input.dataset.tyreFamily !== !event.target.dataset.tyreFamily)
+                .forEach(input => { input.checked = false; });
+            update();
+        });
+        mandatory.addEventListener('change', summarize);
+        form.querySelector('[data-update-mandatory]')?.remove();
+        if (all) {
+            all.hidden = false;
+            all.addEventListener('click', () => {
+                boxes().forEach(input => { input.checked = input.dataset.tyreFamily === 'RACING'; });
+                ticked(mandatory).forEach(input => { input.checked = false; });
+                update();
+            });
+        }
     });
 })();

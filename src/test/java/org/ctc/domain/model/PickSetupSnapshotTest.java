@@ -62,4 +62,17 @@ class PickSetupSnapshotTest {
             assertThat(PickSetupSnapshot.from(race).fingerprint()).as("setup field %s", i).isNotEqualTo(fingerprint);
         }
     }
+
+    @Test
+    void givenOnlyTheDefaultPitStops_whenAskingForASetup_thenThereIsNone() {
+        // given
+        var race = new Race(); var settings = new RaceSettings(race); race.setSettings(settings);
+        settings.setNumberOfRequiredPitStops(0);
+        // when / then
+        assertThat(PickSetupSnapshot.from(race).configured()).isFalse();
+        settings.setNumberOfRequiredPitStops(1);
+        assertThat(PickSetupSnapshot.from(race).configured()).as("a chosen pit stop").isTrue();
+        settings.setNumberOfRequiredPitStops(0); settings.setNumberOfLaps(12);
+        assertThat(PickSetupSnapshot.from(race).configured()).as("laps beside the default").isTrue();
+    }
 }

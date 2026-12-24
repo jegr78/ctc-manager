@@ -20,7 +20,7 @@ final class NativeTyreInputs {
                 && Objects.equals(carId, race.getCar() == null ? null : race.getCar().getId());
         if (selected.isEmpty() || required.isEmpty()) {
             if (saved != null && sameContext && Objects.equals(available, saved.getAvailableTyres())
-                    && Objects.equals(mandatory, saved.getMandatoryTyres())) {
+                    && sameRequirement(mandatory, saved.getMandatoryTyres())) {
                 return new Values(saved.getAvailableTyres(), saved.getMandatoryTyres());
             }
             throw new BusinessRuleException("Choose known tyre compounds, or keep the unchanged saved tyre selection");
@@ -35,6 +35,15 @@ final class NativeTyreInputs {
                 : preserve(null, PickTyreSelection.withAutomaticWetTyres(profile, selected.get()), false);
         String resolvedMandatory = preserve(saved == null ? null : saved.getMandatoryTyres(), required.get(), true);
         return new Values(resolvedAvailable, resolvedMandatory);
+    }
+
+    /** The form has no field for "None", so an empty submission stands for every spelling of it. */
+    private static boolean sameRequirement(String submitted, String saved) {
+        return Objects.equals(submitted, saved) || none(submitted) && none(saved);
+    }
+
+    private static boolean none(String text) {
+        return text == null || text.isBlank() || text.equalsIgnoreCase("None");
     }
 
     private static boolean sameDrySelection(String saved, Set<PickTyre> submitted) {

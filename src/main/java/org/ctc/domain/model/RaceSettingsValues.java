@@ -33,6 +33,11 @@ public record RaceSettingsValues(Integer laps, Integer tyreWear, Integer fuelCon
                         settings.getAvailableTyres(), settings.getMandatoryTyres(), settings.getStartType(), settings.getSlipstream());
     }
 
+    RaceSettingsValues withRequiredPitStops(Integer stops) {
+        return new RaceSettingsValues(laps, tyreWear, fuelConsumption, refuelingSpeed, initialFuel, stops, timeProgressionMode,
+                timeProgressionMultiplier, weather, timeOfDay, availableTyres, mandatoryTyres, startType, slipstream);
+    }
+
     private static String tyreText(Set<PickTyre> tyres) {
         return Arrays.stream(PickTyre.values()).filter(tyres::contains).map(Enum::name).collect(Collectors.joining(", "));
     }

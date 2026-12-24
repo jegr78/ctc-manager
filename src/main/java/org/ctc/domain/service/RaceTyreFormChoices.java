@@ -47,5 +47,20 @@ public final class RaceTyreFormChoices {
             available = List.copyOf(available); mandatory = List.copyOf(mandatory);
             selectedAvailable = Set.copyOf(selectedAvailable); selectedMandatory = Set.copyOf(selectedMandatory);
         }
+
+        /** The current selection in words; {@code tyre-inputs.js} writes the same sentences. */
+        public String getSummary() {
+            if (retainedAvailable != null || retainedMandatory != null) return "This older text is kept until you choose tyres.";
+            if (selectedAvailable.isEmpty()) return "No tyres chosen yet. Setup graphics and the trailer need them.";
+            if (available.stream().filter(tyre -> selectedAvailable.contains(tyre.name())).map(PickTyre::getFamily).distinct().count() > 1) {
+                return "Choose either Racing or Sports tyres, not both.";
+            }
+            return "Available: " + labels(available, selectedAvailable) + ". Mandatory: "
+                    + (selectedMandatory.contains("None") ? "none" : labels(mandatory, selectedMandatory)) + ".";
+        }
+
+        private static String labels(List<PickTyre> choices, Set<String> selected) {
+            return choices.stream().filter(tyre -> selected.contains(tyre.name())).map(PickTyre::getLabel).collect(Collectors.joining(", "));
+        }
     }
 }

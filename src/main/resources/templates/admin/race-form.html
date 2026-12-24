@@ -172,33 +172,39 @@
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label for="availableTyres">Available Tyres</label>
-                    <p class="text-dim">Choose dry compounds from one family. Racing automatically includes Intermediate and Wet. Sports requires an explicit One-Make under CTC 2027. Refresh choices after changing the entry.</p>
+                    <span class="tyre-choice-label" id="availableTyres-label">Available Tyres</span>
                     <input type="hidden" name="_availableTyres" value="on">
-                    <select id="availableTyres" name="availableTyres" multiple size="5" th:errorclass="input-error" data-available-tyres>
-                        <option th:if="${tyreForm.retainedAvailable != null}" th:value="${tyreForm.retainedAvailable}" selected
-                                th:text="${'Saved or submitted selection: ' + tyreForm.retainedAvailable}"></option>
-                        <option th:each="tyre : ${tyreForm.available}" th:value="${tyre.name()}" th:text="${tyre.label}"
-                                th:selected="${tyreForm.selectedAvailable.contains(tyre.name())}" th:attr="data-tyre-family=${tyre.family.name()}"></option>
-                    </select>
+                    <div id="availableTyres" role="group" aria-labelledby="availableTyres-label" aria-describedby="tyre-choice-status" data-available-tyres>
+                        <label class="pick-check-option" for="availableTyres-saved" th:if="${tyreForm.retainedAvailable != null}">
+                            <input type="checkbox" id="availableTyres-saved" name="availableTyres" th:value="${tyreForm.retainedAvailable}" checked>
+                            <span th:text="${'Saved or submitted selection: ' + tyreForm.retainedAvailable}"></span></label>
+                        <label class="pick-check-option" th:each="tyre : ${tyreForm.available}" th:for="${'availableTyres-' + tyre.name()}">
+                            <input type="checkbox" th:id="${'availableTyres-' + tyre.name()}" name="availableTyres" th:value="${tyre.name()}"
+                                   th:checked="${tyreForm.selectedAvailable.contains(tyre.name())}" th:attr="data-tyre-family=${tyre.family.name()}">
+                            <span th:text="${tyre.label}"></span></label>
+                    </div>
+                    <p class="text-dim">Tick every tyre the drivers may use. Racing tyres include Intermediate and Wet. Refresh choices after changing the pool entry.</p>
                     <p class="field-error" th:if="${#fields.hasErrors('availableTyres')}" th:errors="*{availableTyres}"></p>
                 </div>
                 <div class="form-group">
-                    <label for="mandatoryTyres">Mandatory Tyres</label>
-                    <p class="text-dim">Choose None on its own, or available dry compounds. Intermediate and Wet cannot be mandatory.</p>
-                    <input type="hidden" name="_mandatoryTyres" value="on">
-                    <select id="mandatoryTyres" name="mandatoryTyres" multiple size="5" th:errorclass="input-error" data-mandatory-tyres>
-                        <option th:if="${tyreForm.retainedMandatory != null}" th:value="${tyreForm.retainedMandatory}" selected
-                                th:text="${'Unavailable saved or submitted selection: ' + tyreForm.retainedMandatory}"></option>
-                        <option value="None" th:selected="${tyreForm.selectedMandatory.contains('None')}">None</option>
-                        <option th:each="tyre : ${tyreForm.mandatory}" th:value="${tyre.name()}" th:text="${tyre.label}"
-                                th:selected="${tyreForm.selectedMandatory.contains(tyre.name())}"></option>
-                    </select>
+                    <span class="tyre-choice-label" id="mandatoryTyres-label">Mandatory Tyres</span>
+                    <div id="mandatoryTyres" role="group" aria-labelledby="mandatoryTyres-label" aria-describedby="tyre-choice-status" data-mandatory-tyres>
+                        <input type="hidden" name="_mandatoryTyres" value="on">
+                        <label class="pick-check-option" for="mandatoryTyres-saved" th:if="${tyreForm.retainedMandatory != null}">
+                            <input type="checkbox" id="mandatoryTyres-saved" name="mandatoryTyres" th:value="${tyreForm.retainedMandatory}" checked>
+                            <span th:text="${'Unavailable saved or submitted selection: ' + tyreForm.retainedMandatory}"></span></label>
+                        <label class="pick-check-option" th:each="tyre : ${tyreForm.mandatory}" th:for="${'mandatoryTyres-' + tyre.name()}">
+                            <input type="checkbox" th:id="${'mandatoryTyres-' + tyre.name()}" name="mandatoryTyres" th:value="${tyre.name()}"
+                                   th:checked="${tyreForm.selectedMandatory.contains(tyre.name())}">
+                            <span th:text="${tyre.label}"></span></label>
+                    </div>
+                    <p class="text-dim">Leave everything unticked when no tyre is mandatory. Only ticked available tyres appear here.</p>
                     <p class="field-error" th:if="${#fields.hasErrors('mandatoryTyres')}" th:errors="*{mandatoryTyres}"></p>
                 </div>
             </div>
-            <p class="text-dim" data-tyre-choice-status aria-live="polite">Mandatory choices follow the available dry compounds.</p>
-            <button type="submit" th:formaction="@{/admin/races/refresh-choices}" formnovalidate class="btn btn-secondary btn-sm">Update mandatory choices</button>
+            <p class="tyre-choice-status" id="tyre-choice-status" data-tyre-choice-status aria-live="polite" th:text="${tyreForm.summary}"></p>
+            <button type="button" class="btn btn-secondary btn-sm" data-all-tyres hidden>All racing tyres, none mandatory</button>
+            <button type="submit" th:formaction="@{/admin/races/refresh-choices}" formnovalidate class="btn btn-secondary btn-sm" data-update-mandatory>Update mandatory choices</button>
 
             </fieldset>
             <fieldset id="race-schedule"><legend>Schedule</legend>
