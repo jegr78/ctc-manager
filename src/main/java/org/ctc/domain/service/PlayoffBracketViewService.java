@@ -141,9 +141,13 @@ public class PlayoffBracketViewService {
 			return sections;
 		}
 
-		/** The places decided so far; empty for a bracket that only plays for the title. */
+		/** Whether the bracket plays for more than the title. */
+		public boolean playsForPlaces() {
+			return !rounds.isEmpty() && (rounds.getFirst().bestPlace() > 1 || sections().size() > 1);
+		}
+
+		/** The places decided so far. */
 		public List<PlaceView> places() {
-			if (rounds.isEmpty() || rounds.getFirst().bestPlace() == 1 && sections().size() == 1) return List.of();
 			var places = new ArrayList<PlaceView>();
 			for (var round : rounds) {
 				if (round.matchups().size() != 1 || !round.matchups().getFirst().complete()) continue;

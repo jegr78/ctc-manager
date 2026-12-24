@@ -221,6 +221,9 @@ class SiteGeneratorFixtureIsolationIT {
     private org.ctc.domain.service.PlayoffService playoffService;
 
     @Autowired
+    private org.ctc.domain.repository.PlayoffMatchupRepository playoffMatchupRepository;
+
+    @Autowired
     private SeasonTeamRepository seasonTeamRepository;
 
     @Autowired
@@ -1345,6 +1348,31 @@ class SiteGeneratorFixtureIsolationIT {
         assertFalse(Files.exists(seasonDir().resolve("matchdays-placement.html")));
         var tabs = Jsoup.parse(Files.readString(seasonDir().resolve("matchdays.html"))).select("a[href$=playoff.html]").eachText();
         assertTrue(tabs.contains("Placement Round " + uniqueSuffix), "the placement tab leads to the bracket page: " + tabs);
+    }
+
+    @Test
+    void givenDecidedFinalWithoutPlacementMatchesAndAPlacementBracket_whenGenerate_thenTheTableStartsWithTheChampion() throws IOException {
+        // given
+        var home = season.getTeams().get(0);
+        var away = season.getTeams().get(1);
+        var playoff = playoffService.createPlayoff(season.getId(), "Final " + uniqueSuffix, 2);
+        var placement = playoffService.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(
+                org.ctc.domain.model.PhaseType.PLACEMENT, "Placement " + uniqueSuffix, 2, 3,
+                org.ctc.domain.model.PlacementMatches.ALL, 1, raceScoring, matchScoring, null, null, null, null, false));
+        for (var bracket : java.util.List.of(playoff, placement)) {
+            var matchup = bracket.getRounds().getFirst().getMatchups().getFirst();
+            matchup.setTeam1(home);
+            matchup.setTeam2(away);
+            playoffMatchupRepository.saveAndFlush(matchup);
+            playoffService.setWinnerManually(matchup.getId(), home.getId(), "League record");
+        }
+
+        // when
+        siteGeneratorService.generate();
+
+        // then
+        var doc = Jsoup.parse(Files.readString(seasonDir().resolve("playoff.html")));
+        assertEquals(java.util.List.of("1", "2", "3", "4"), doc.select(".playoff-places tbody td:first-child").eachText());
     }
 
     // CLEAN-01: Stale file removal

@@ -136,7 +136,7 @@ public class DataAuditService {
 						|| phase.getPhaseType() == PhaseType.PLACEMENT && !phasesWithBracket.contains(phase.getId())))
 				.forEach(phase -> findings.get(PHASE_GROUP).add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS,
 						"Phase %s · %s".formatted(phaseName(phase), phase.getId()), "The phase has the BRACKET layout but no bracket",
-						"Choose the layout its matchdays were played in")));
+						"Delete the phase and create it again with its bracket, or as a table")));
 		auditHomeTracks(races, findings.get(RACE_SETTINGS));
         findings.get(Category.SEASON_CONFIGURATION).addAll(auditActiveSeasons(seasonRepository.findAll()));
 		auditSuccession(seasonTeamRepository.findAllForBackup(), phaseTeams, findings.get(SUCCESSION));

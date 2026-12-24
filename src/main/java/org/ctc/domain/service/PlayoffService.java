@@ -344,16 +344,17 @@ public class PlayoffService {
 	}
 
 	/** Whether the slot holds a team or can still get one; a bye beats nobody, so it leaves its placement slot open. */
-	private static boolean slotExpected(List<PlayoffMatchup> bracket, PlayoffMatchup matchup, boolean firstSlot) {
+	static boolean slotExpected(List<PlayoffMatchup> bracket, PlayoffMatchup matchup, boolean firstSlot) {
 		if (matchup.getSlot(firstSlot) != null) {
 			return true;
 		}
 		for (var feeder : bracket) {
-			if (feeder.feedsFirstSlot() != firstSlot || feeder.isComplete()) continue;
+			boolean sendsLoser = same(feeder.getLoserNextMatchup(), matchup);
+			if (feeder.feedsFirstSlot() != firstSlot || feeder.isComplete()
+					|| !sendsLoser && !same(feeder.getNextMatchup(), matchup)) continue;
 			boolean first = teamExpected(bracket, feeder, true);
 			boolean second = teamExpected(bracket, feeder, false);
-			if (same(feeder.getNextMatchup(), matchup) && (first || second)) return true;
-			if (same(feeder.getLoserNextMatchup(), matchup) && first && second) return true;
+			if (sendsLoser ? first && second : first || second) return true;
 		}
 		return false;
 	}
@@ -715,6 +716,10 @@ public class PlayoffService {
 	public record PlayoffListData(Playoff playoff, PlayoffBracketViewService.PlayoffBracketView bracketView,
 	                              List<Season> allSeasons, UUID selectedSeasonId, List<Playoff> brackets,
 	                              List<PlacementMatches> missingPlacementMatches, boolean hasPlayoff) {
+		/** The label of the match between the two semifinal losers of the shown bracket. */
+		public String semifinalLosersMatch() {
+			return PlayoffTreeBuilder.label(playoff.getBestPlace() + 2, 1);
+		}
 	}
 
 	public record MatchupDetailData(PlayoffMatchup matchup, List<Race> legs, Playoff playoff,

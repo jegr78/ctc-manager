@@ -51,6 +51,7 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
                         </div>
                     </div>
                     <p class="text-dim form-hint--sm" th:if="${phaseTypeReadonly}">Phase type is fixed after creation.</p>
+                    <p class="text-dim form-hint--sm" th:if="${phaseTypeReadonly and seasonPhaseForm.phaseType.name() == 'PLACEMENT'}">To change between a table and a bracket, delete the phase and create it again.</p>
                     <p class="text-dim form-hint--sm" th:unless="${phaseTypeReadonly}">A playoff is always a bracket. A placement phase is a bracket or a table.</p>
                     <div class="form-row configuration-grid" th:unless="${phaseTypeReadonly}" data-bracket-only>
                         <div class="form-group">
@@ -65,7 +66,7 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
                             <label for="placementMatches">Placement matches</label>
                             <select id="placementMatches" th:field="*{placementMatches}" aria-describedby="placementMatches-hint">
                                 <option value="NONE">None</option>
-                                <option value="THIRD_PLACE">3rd place match only</option>
+                                <option value="THIRD_PLACE">Semifinal losers only</option>
                                 <option value="ALL">Every place</option>
                             </select>
                             <p id="placementMatches-hint" class="text-dim form-hint--sm">Beaten teams play on for the places below.</p>

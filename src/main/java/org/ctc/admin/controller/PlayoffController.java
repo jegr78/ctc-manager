@@ -62,6 +62,7 @@ public class PlayoffController {
             model.addAttribute("playoff", data.playoff());
             model.addAttribute("brackets", data.brackets());
             model.addAttribute("bracket", data.bracketView());
+            model.addAttribute("semifinalLosersMatch", data.semifinalLosersMatch());
             model.addAttribute("missingPlacementMatches", data.missingPlacementMatches());
             model.addAttribute("roundTrailers", trailerViews.forPlayoff(data.playoff()));
         }

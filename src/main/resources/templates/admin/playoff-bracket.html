@@ -54,7 +54,7 @@
         </th:block>
     </div>
 
-    <div th:if="${bracket != null and !bracket.places().isEmpty()}" class="card">
+    <div th:if="${bracket != null and bracket.playsForPlaces() and !bracket.places().isEmpty()}" class="card">
         <h2>Final places</h2>
         <table class="final-places">
             <thead><tr><th scope="col">Place</th><th scope="col">Team</th></tr></thead>
@@ -65,9 +65,10 @@
     <div th:if="${playoff != null and !missingPlacementMatches.isEmpty()}" class="card">
         <h2>Placement matches</h2>
         <p class="text-dim mb-md">Beaten teams play on for the places below. Results stay, and teams beaten in decided matchups move to their placement match.</p>
-        <form th:action="@{/admin/playoffs/{id}/placement-matches(id=${playoff.id})}" method="post" class="actions">
+        <form th:action="@{/admin/playoffs/{id}/placement-matches(id=${playoff.id})}" method="post" class="actions"
+              onsubmit="return confirm('Add the placement matches? They cannot be removed again.')">
             <button th:each="option : ${missingPlacementMatches}" type="submit" name="placementMatches" th:value="${option}"
-                    class="btn btn-secondary" th:text="${option.name() == 'ALL' ? 'Play for every place' : 'Add 3rd place match'}"></button>
+                    class="btn btn-secondary" th:text="${option.name() == 'ALL' ? 'Play for every place' : 'Add ' + semifinalLosersMatch}"></button>
         </form>
     </div>
 

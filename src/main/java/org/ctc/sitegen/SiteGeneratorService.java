@@ -394,7 +394,8 @@ public class SiteGeneratorService {
         var ctx = new Context(Locale.ENGLISH);
         ctx.setVariable("season", season);
         ctx.setVariable("brackets", brackets);
-        ctx.setVariable("places", brackets.stream().flatMap(bracket -> bracket.places().stream()).toList());
+        ctx.setVariable("places", brackets.stream().anyMatch(PlayoffBracketViewService.PlayoffBracketView::playsForPlaces)
+                ? brackets.stream().flatMap(bracket -> bracket.places().stream()).toList() : java.util.List.of());
 
         ctx.setVariable("currentPage", "playoff");
         ctx.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));

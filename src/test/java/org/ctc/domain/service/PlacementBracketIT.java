@@ -35,6 +35,7 @@ class PlacementBracketIT {
 	@Autowired private PlayoffSeedingService seedingService;
 	@Autowired private PlayoffBracketViewService bracketViews;
 	@Autowired private StandingsService standingsService;
+	@Autowired private TeamStatsService teamStatsService;
 	@Autowired private SeasonPhaseService seasonPhaseService;
 	@Autowired private PlayoffRepository playoffRepository;
 	@Autowired private SeasonRepository seasonRepository;
@@ -84,7 +85,7 @@ class PlacementBracketIT {
 		var playoff = playoff(4, PlacementMatches.NONE);
 		seat(playoff, 0, 3, 1, 2);
 		playAll(playoff);
-		assertThat(bracketViews.getBracketView(playoff.getId()).places()).as("places without placement matches").isEmpty();
+		assertThat(bracketViews.getBracketView(playoff.getId()).playsForPlaces()).as("only the title is played for").isFalse();
 
 		// when
 		playoffService.addPlacementMatches(playoff.getId(), PlacementMatches.ALL);
@@ -126,8 +127,7 @@ class PlacementBracketIT {
 	void givenPlayoffAndPlacementRound_whenPlayed_thenPlacesFollowAndThePlayoffStaysTheSeasonsPlayoff() {
 		// given
 		var playoff = playoff(4, PlacementMatches.ALL);
-		var placement = playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLACEMENT,
-				"Test Placement Round " + id, 4, 5, PlacementMatches.ALL, 2, null, null, null, null, null, null, false));
+		var placement = placement(4, 5);
 		seat(playoff, 0, 3, 1, 2);
 		assertThatThrownBy(() -> seedingService.autoSeedBracket(placement.getId())).hasMessageContaining("needs seed numbers");
 		seat(placement, 4, 7, 5, 6);
@@ -148,7 +148,42 @@ class PlacementBracketIT {
 				.satisfies(row -> assertThat(row.getWins()).as("wins in the placement round").isEqualTo(2));
 		assertThat(playoffService.bracketPath(placement.getId())).isEqualTo("/admin/playoffs/" + placement.getId());
 		assertThatThrownBy(() -> seasonPhaseService.delete(placement.getPhase().getId()))
-				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("playoff bracket");
+				.isInstanceOf(BusinessRuleException.class).hasMessage("The bracket has decided matchups. Reopen them first.");
+		assertThat(teamStatsService.bracketResult(placement.getPhase().getId(), teams.get(6).getId())).contains("7th place");
+	}
+
+	@Test
+	void givenUndecidedBracketWithSeeds_whenItsPhaseIsDeleted_thenANewOneCanBeCreated() {
+		// given
+		var wrong = placement(4, 5);
+		seat(wrong, 4, 7, 5, 6);
+		seedingService.saveSeedNumbers(wrong.getId(), java.util.Map.of(teams.get(4).getId(), 1));
+		UUID wrongPhase = wrong.getPhase().getId();
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		seasonPhaseService.delete(wrongPhase);
+
+		// then
+		assertThat(playoffRepository.findAllBySeasonId(season.getId())).isEmpty();
+		assertThat(placement(8, 9).getRounds()).hasSize(7);
+	}
+
+	@Test
+	void givenABracketPhase_whenEdited_thenNameDatesAndDurationReachTheBracket() {
+		// given
+		var bracket = placement(4, 5);
+		var phase = bracket.getPhase();
+		var start = java.time.LocalDate.of(2023, 11, 1);
+
+		// when
+		seasonPhaseService.update(phase.getId(), phase.getLayout(), phase.getFormat(), null, null, start, start.plusDays(7), null, 2,
+				60, "Test Renamed Round", null);
+
+		// then
+		assertThat(bracket).extracting(Playoff::getName, Playoff::getStartDate, Playoff::getEndDate, Playoff::getEventDurationMinutes)
+				.containsExactly("Test Renamed Round", start, start.plusDays(7), 60);
 	}
 
 	@Test
@@ -206,6 +241,11 @@ class PlacementBracketIT {
 
 	private Playoff playoff(int numberOfTeams, PlacementMatches placement) {
 		return playoffService.createPlayoff(season.getId(), "Test Playoff " + id, numberOfTeams, placement, null, null, null, false);
+	}
+
+	private Playoff placement(int numberOfTeams, int bestPlace) {
+		return playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLACEMENT,
+				"Test Placement Round " + id, numberOfTeams, bestPlace, PlacementMatches.ALL, 2, null, null, null, null, null, null, false));
 	}
 
 	private void seat(Playoff playoff, Integer... slots) {

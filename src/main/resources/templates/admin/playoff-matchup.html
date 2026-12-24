@@ -131,7 +131,7 @@
         <p class="decision-history" th:text="${matchup.decisionHistory}"></p>
     </div>
 
-    <div th:if="${matchup.winner == null && !legs.isEmpty()}" class="card">
+    <div th:if="${matchup.winner == null && matchup.ready && !legs.isEmpty()}" class="card">
         <h2>Set Winner</h2>
         <p class="text-dim mb-md">Determine the winner from the recorded points or choose a team with a reason for the decision.</p>
         <div class="matchup-winner-actions">

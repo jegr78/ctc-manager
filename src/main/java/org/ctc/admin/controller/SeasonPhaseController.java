@@ -204,6 +204,12 @@ public class SeasonPhaseController {
         form.setEventDurationMinutes(phase.getEventDurationMinutes());
         form.setLabel(phase.getLabel());
         form.setSortIndex(phase.getSortIndex());
+        playoffService.findByPhaseId(phaseId).ifPresent(playoff -> {
+            form.setLabel(playoff.getName());
+            if (playoff.getStartDate() != null) form.setStartDate(playoff.getStartDate());
+            if (playoff.getEndDate() != null) form.setEndDate(playoff.getEndDate());
+            if (playoff.getEventDurationMinutes() != null) form.setEventDurationMinutes(playoff.getEventDurationMinutes());
+        });
 
         addFormModelAttributes(model, season, form);
         return "admin/season-phase-form";

@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -192,6 +193,15 @@ public class TeamStatsService {
 
     private List<StandingsService.TeamStanding> regularStandings(UUID seasonId) {
         return phases.findByType(seasonId, PhaseType.REGULAR).map(regular -> standings.officialStandings(regular.getId(), null)).orElse(List.of());
+    }
+
+    /** What a team, its sub-teams or the teams it replaced reached in the bracket of a phase; empty without a matchup. */
+    public Optional<String> bracketResult(UUID phaseId, UUID teamId) {
+        return playoffs.findByPhaseId(phaseId).map(playoff -> playoffResult(playoff.getRounds(), candidate -> {
+            if (candidate == null) return false;
+            var active = playoff.getSeason().activeTeam(candidate);
+            return active.getId().equals(teamId) || active.getParentOrSelf().getId().equals(teamId);
+        }));
     }
 
     /**
