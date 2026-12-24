@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.service.PlayoffBracketViewService;
 import org.ctc.sitegen.SiteSlugger;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +50,8 @@ public class CalendarRaceLinks {
             if (!generated.contains(season.getId())) {
                 return null;
             }
-            return "season/" + siteSlugger.slugify(season.getDisplayLabel()) + "/playoff.html#round-" + round.getRoundIndex();
+            return "season/" + siteSlugger.slugify(season.getDisplayLabel()) + "/playoff.html#"
+                    + PlayoffBracketViewService.anchor(round);
         }
         if (race.getMatchday() == null) {
             return null;

@@ -12,6 +12,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.service.MatchScoringService;
 import org.ctc.domain.service.MatchdayService;
@@ -76,7 +77,7 @@ public class SeasonPhaseController {
         model.addAttribute("currentGroupByTeamId", rosterState.currentGroupByTeamId());
 
         boolean isGroupsLayout = phase.getLayout() == PhaseLayout.GROUPS;
-        boolean isPlayoffLayout = phase.getPhaseType() == PhaseType.PLAYOFF;
+        boolean isPlayoffLayout = phase.isBracket();
         model.addAttribute("isGroupsLayout", isGroupsLayout);
         model.addAttribute("isPlayoffLayout", isPlayoffLayout);
 
@@ -124,7 +125,7 @@ public class SeasonPhaseController {
         model.addAttribute("currentGroupByTeamId", rosterState.currentGroupByTeamId());
 
         boolean isGroupsLayout = phase.getLayout() == PhaseLayout.GROUPS;
-        boolean isPlayoffLayout = phase.getPhaseType() == PhaseType.PLAYOFF;
+        boolean isPlayoffLayout = phase.isBracket();
         model.addAttribute("isGroupsLayout", isGroupsLayout);
         model.addAttribute("isPlayoffLayout", isPlayoffLayout);
 
@@ -169,6 +170,7 @@ public class SeasonPhaseController {
             form.setEventDurationMinutes(regular.getEventDurationMinutes());
             // dates and totalRounds intentionally NOT copied
         });
+        form.setPlacementMatches(PlacementMatches.ALL);
 
         addFormModelAttributes(model, season, form);
         return "admin/season-phase-form";
@@ -210,9 +212,9 @@ public class SeasonPhaseController {
     /**
      * POST /admin/seasons/{seasonId}/phases/save.
      *
-     * <p>Creates or updates a phase. PLAYOFF creation is auto-routed through
-     * {@link PlayoffService#createPlayoff} which atomically creates the SeasonPhase plus
-     * the playoff bracket. REGULAR/PLACEMENT creation goes through
+     * <p>Creates or updates a phase. A PLAYOFF phase and a PLACEMENT phase with the bracket layout go through
+     * {@link PlayoffService#createBracket}, which creates the SeasonPhase together with
+     * its bracket. Every other creation goes through
      * {@link SeasonPhaseService#create} with auto-derived sortIndex.
      *
      * <p>{@code phaseType} is immutable post-create; the update call ignores it.
@@ -241,20 +243,6 @@ public class SeasonPhaseController {
                 return "redirect:/admin/seasons/" + seasonId + "/phases/" + form.getId();
             }
 
-            // CREATE — PLAYOFF auto-routes via PlayoffService (which auto-creates the SeasonPhase).
-            if (form.getPhaseType() == PhaseType.PLAYOFF) {
-                var playoffName = hasText(form.getLabel())
-                        ? form.getLabel() : "Playoff";
-                var playoff = playoffService.createPlayoff(seasonId, playoffName,
-                        /* numberOfTeams */ 4,
-                        form.getStartDate(), form.getEndDate(),
-                        form.getEventDurationMinutes(), form.isTieBreakRaceWinner());
-                redirectAttributes.addFlashAttribute("successMessage", "Playoff phase created: " + playoff.getName());
-                return "redirect:/admin/seasons/" + seasonId;
-            }
-
-            // Standard CREATE for REGULAR / PLACEMENT.
-            int sortIndex = form.getSortIndex() != null ? form.getSortIndex() : autoSortIndex(form.getPhaseType());
             // Resolve scoring entities (nullable in DTO; service allows null for bootstrap phases)
             var raceScoring = form.getRaceScoringId() != null
                     ? raceScoringService.findById(form.getRaceScoringId())
@@ -262,6 +250,21 @@ public class SeasonPhaseController {
             var matchScoring = form.getMatchScoringId() != null
                     ? matchScoringService.findById(form.getMatchScoringId())
                     : null;
+            if (form.getPhaseType() == PhaseType.PLAYOFF
+                    || form.getPhaseType() == PhaseType.PLACEMENT && form.getLayout() == PhaseLayout.BRACKET) {
+                boolean playoffPhase = form.getPhaseType() == PhaseType.PLAYOFF;
+                var bracket = playoffService.createBracket(seasonId, new PlayoffService.BracketSetup(form.getPhaseType(),
+                        hasText(form.getLabel()) ? form.getLabel() : playoffPhase ? "Playoff" : "Placement",
+                        form.getNumberOfTeams(), playoffPhase || form.getBestPlace() == null ? 1 : form.getBestPlace(),
+                        form.getPlacementMatches(), form.getLegs(), raceScoring, matchScoring, form.getSortIndex(),
+                        form.getStartDate(), form.getEndDate(), form.getEventDurationMinutes(), form.isTieBreakRaceWinner()));
+                redirectAttributes.addFlashAttribute("successMessage", (playoffPhase ? "Playoff" : "Placement")
+                        + " phase created: " + bracket.getName());
+                return "redirect:/admin/seasons/" + seasonId + "/phases/" + bracket.getPhase().getId();
+            }
+
+            // Standard CREATE for REGULAR / PLACEMENT.
+            int sortIndex = form.getSortIndex() != null ? form.getSortIndex() : autoSortIndex(form.getPhaseType());
             var phase = seasonPhaseService.create(seasonId, form.getPhaseType(), form.getLayout(),
                     sortIndex, form.getLabel(), raceScoring, matchScoring,
                     form.getFormat(), form.getStartDate(), form.getEndDate(),
@@ -338,9 +341,11 @@ public class SeasonPhaseController {
         model.addAttribute("matchScorings", matchScoringService.findAll());
 
         model.addAttribute("phaseTypes", PhaseType.values());
-        boolean bracketAllowed = form.getId() != null && form.getPhaseType() == PhaseType.PLAYOFF;
+        boolean bracketAllowed = form.getId() == null || form.getPhaseType() == PhaseType.PLAYOFF || form.getLayout() == PhaseLayout.BRACKET;
+        boolean tableAllowed = form.getId() == null || form.getPhaseType() != PhaseType.PLACEMENT || form.getLayout() != PhaseLayout.BRACKET;
         model.addAttribute("phaseLayouts", java.util.Arrays.stream(PhaseLayout.values())
-                .filter(layout -> bracketAllowed || layout != PhaseLayout.BRACKET).toList());
+                .filter(layout -> layout == PhaseLayout.BRACKET ? bracketAllowed : tableAllowed).toList());
+        model.addAttribute("placementMatchOptions", PlacementMatches.values());
         model.addAttribute("seasonFormats", SeasonFormat.values());
         model.addAttribute("phaseTypeLabels", Map.of(
                 PhaseType.REGULAR, "Regular Season",

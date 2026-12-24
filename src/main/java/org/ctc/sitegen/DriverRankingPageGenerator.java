@@ -8,7 +8,6 @@ import java.nio.file.Path;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.service.DriverRankingService;
 import org.ctc.domain.service.DriverRankingService.DriverRanking;
@@ -69,7 +68,7 @@ public class DriverRankingPageGenerator {
         for (PhaseWithRanking entry : perPhaseRankings) {
             SeasonPhase p = entry.phase();
             List<DriverRanking> phaseRanking = entry.ranking();
-            if (phaseRanking.isEmpty() && p.getPhaseType() == PhaseType.PLAYOFF) {
+            if (phaseRanking.isEmpty() && p.isBracket()) {
                 // Codified rule: PLAYOFF with no driver data → no driver-ranking-playoff.html
                 // and PLAYOFF tab omitted from the row (handled in buildPhaseTabs below).
                 continue;
@@ -149,7 +148,7 @@ public class DriverRankingPageGenerator {
             SeasonPhase p = entry.phase();
             // Codified rule (mirrors the per-phase variant skip in generate()): PLAYOFF with no
             // driver data is omitted from the tab row, since the variant file is not generated.
-            if (entry.ranking().isEmpty() && p.getPhaseType() == PhaseType.PLAYOFF) {
+            if (entry.ranking().isEmpty() && p.isBracket()) {
                 continue;
             }
             String label = hasText(p.getLabel())

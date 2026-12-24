@@ -71,7 +71,7 @@ public class TestHelper {
 		raceRepository.deleteAll(raceRepository.findByMatchdaySeasonId(seasonId));
 		matchRepository.deleteAll(matchRepository.findByMatchdaySeasonId(seasonId));
 		matchdayRepository.deleteAll(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(seasonId));
-		playoffRepository.findBySeasonId(seasonId).ifPresent(playoffRepository::delete);
+		playoffRepository.deleteAll(playoffRepository.findAllBySeasonId(seasonId));
         playoffRepository.flush();
         var phases = seasonPhaseRepository.findBySeasonIdOrderBySortIndex(seasonId);
 		var raceScorings = phases.stream().map(SeasonPhase::getRaceScoring).filter(Objects::nonNull).toList();

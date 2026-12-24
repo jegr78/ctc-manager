@@ -16,7 +16,7 @@ import org.ctc.domain.model.SeasonPhase;
  */
 @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler",
-        "rounds", "seeds", "season"})
+        "rounds", "seeds", "season", "bestPlace", "mainRounds"})
 public abstract class PlayoffMixIn {
 
     @JsonIdentityReference(alwaysAsId = true)

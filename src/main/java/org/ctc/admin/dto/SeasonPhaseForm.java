@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.SeasonFormat;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -45,5 +46,11 @@ public class SeasonPhaseForm {
     private boolean tieBreakRaceWinner;
     private Integer eventDurationMinutes;
     private String label;            // optional, falls back to phaseType.displayName
+    // Only read when a phase with a bracket is created.
+    private int numberOfTeams = 4;
+    @NotNull
+    private PlacementMatches placementMatches = PlacementMatches.NONE;
+    private Integer bestPlace = 5;
+
     private Integer sortIndex;       // null → service auto-sets
 }

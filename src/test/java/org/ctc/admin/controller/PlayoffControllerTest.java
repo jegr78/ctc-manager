@@ -516,4 +516,19 @@ class PlayoffControllerTest {
                 .andExpect(content().string(containsString("retired in v1.9")))
                 .andExpect(content().string(containsString("Phase tabs")));
     }
+
+    @Test
+    void givenBracketWithoutPlacementMatches_whenAddedTwice_thenAddedOnceAndTheSecondIsRejected() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Placement Add");
+        var playoff = testHelper.createPlayoffInPhase(season, "Test Placement Add", 4);
+        var url = "/admin/playoffs/" + playoff.getId() + "/placement-matches";
+
+        // when / then
+        mockMvc.perform(post(url).param("placementMatches", "ALL"))
+                .andExpect(redirectedUrl("/admin/playoffs?seasonId=" + season.getId()))
+                .andExpect(flash().attribute("successMessage", "Placement matches added"));
+        mockMvc.perform(post(url).param("placementMatches", "ALL"))
+                .andExpect(flash().attribute("errorMessage", "The bracket already has these placement matches"));
+    }
 }

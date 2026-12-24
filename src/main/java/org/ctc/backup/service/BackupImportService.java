@@ -140,7 +140,7 @@ public class BackupImportService {
      * {@code SUPPORTED_SCHEMA_VERSIONS.toString()}, where {@code Set.of(1, 2)} produces
      * a hash-randomised order that breaks message-matching assertions.
      */
-    static final Set<Integer> SUPPORTED_SCHEMA_VERSIONS = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31));
+    static final Set<Integer> SUPPORTED_SCHEMA_VERSIONS = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32));
 
     /** Tables an older schema version never exported; they may be absent when the manifest announces no rows. */
     static final Set<String> INCIDENT_TABLES = Set.of("incident_match_contexts", "incident_report_windows", "incident_reports", "incident_report_revisions", "incident_report_events", "incident_deliveries", "incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications");
@@ -753,12 +753,12 @@ public class BackupImportService {
     /**
      * Wipes every table in {@link BackupSchema#getExportOrder()} reverse order.
      *
-     * <p>Step 0: NULL the 3 self-FK columns so the FK-reverse DELETE loop is safe
+     * <p>Step 0: NULL the 4 self-FK columns so the FK-reverse DELETE loop is safe
      * regardless of FK direction:
      * <ul>
      *   <li>{@code teams.parent_team_id} — sub-team → parent self-FK.</li>
      *   <li>{@code season_teams.successor_season_team_id} — successor self-FK.</li>
-     *   <li>{@code playoff_matchups.next_matchup_id} — bracket-progression self-FK.</li>
+     *   <li>{@code playoff_matchups.next_matchup_id} and {@code loser_next_matchup_id} — bracket-progression self-FKs.</li>
      * </ul>
      *
      * <p>Step 1: forward iteration over {@code getExportOrder().reversed()}, issuing
@@ -773,10 +773,10 @@ public class BackupImportService {
      * @param wipedCounts out-parameter map filled with {tableName → rows-deleted}
      */
     void wipeAllTables(Map<String, Long> wipedCounts) {
-        // 3 self-FK pre-step NULLs (teams.parent_team_id, season_teams.successor, playoff_matchups.next)
+        // 4 self-FK pre-step NULLs (teams.parent_team_id, season_teams.successor, playoff_matchups.next)
         entityManager.createNativeQuery("UPDATE teams SET parent_team_id = NULL").executeUpdate();
         entityManager.createNativeQuery("UPDATE season_teams SET successor_season_team_id = NULL").executeUpdate();
-        entityManager.createNativeQuery("UPDATE playoff_matchups SET next_matchup_id = NULL").executeUpdate();
+        entityManager.createNativeQuery("UPDATE playoff_matchups SET next_matchup_id = NULL, loser_next_matchup_id = NULL").executeUpdate();
 
         List<EntityRef> wipeOrder = backupSchema.getExportOrder().reversed();
         for (EntityRef ref : wipeOrder) {
@@ -853,6 +853,7 @@ public class BackupImportService {
         row = org.ctc.backup.schema.TrackEnvironmentArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.RaceStartArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.LineupPsnIdArchive.normalize(version, table, row);
+        row = org.ctc.backup.schema.PlacementBracketArchive.normalize(version, table, row);
         return org.ctc.backup.schema.TrackShortNameArchive.normalize(version, table, row);
     }
 
@@ -879,12 +880,12 @@ public class BackupImportService {
         }
         List<JsonNode> batch = new ArrayList<>(RESTORE_BATCH_SIZE);
         List<JsonNode> referencing = new ArrayList<>();
-        String selfReference = restorer.selfReferenceField();
+        List<String> selfReferences = restorer.selfReferenceFields();
         long[] rowIndex = {0L};
         long totalRows = readRows(zf, entry, inflatedBytes, row -> {
             JsonNode normalized = normalizeRestorableRow(schemaVersion, ref.tableName(), row);
             batch.add(normalized);
-            if (selfReference != null && normalized.hasNonNull(selfReference)) referencing.add(normalized);
+            if (selfReferences.stream().anyMatch(normalized::hasNonNull)) referencing.add(normalized);
             rowIndex[0]++;
             if (rowIndex[0] % FAIL_INJECT_INTERVAL == 0) {
                 failureInjector.maybeFailAt(ref.tableName(), (int) rowIndex[0]);

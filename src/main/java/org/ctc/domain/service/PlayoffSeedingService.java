@@ -172,7 +172,7 @@ public class PlayoffSeedingService {
 	 * <p><b>Manual flow (priority):</b> When manually-saved {@link PlayoffSeed} rows exist
 	 * (via {@link #saveSeedNumbers}), they are used directly.
 	 *
-	 * <p><b>Auto flow:</b> When NO manual seeds exist, Top-N teams are pulled from the
+	 * <p><b>Auto flow:</b> When NO manual seeds exist for a playoff, Top-N teams are pulled from the
 	 * REGULAR phase standings (combined-view across groups for GROUPS-layout). Each seeded
 	 * team is persisted as a {@link PlayoffSeed} row and added to the PLAYOFF phase's
 	 * {@link PhaseTeam} roster.
@@ -200,6 +200,9 @@ public class PlayoffSeedingService {
 				throw new IllegalStateException("No seed numbers assigned yet");
 			}
 			var playoff = playoffOpt.get();
+			if (playoff.getBestPlace() > 1) {
+				throw new IllegalStateException("A placement bracket needs seed numbers. The standings only fill the playoff");
+			}
 			var firstRoundOpt = playoff.getRounds().stream()
 					.filter(r -> r.getRoundIndex() == 0)
 					.findFirst();

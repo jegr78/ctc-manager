@@ -1160,6 +1160,9 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .playoff-round-nav { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
 .playoff-round-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 13px; text-decoration: none; }
 .playoff-round-nav a:hover { background: var(--bg-hover); }
+.playoff-places { max-width: 420px; margin-bottom: 32px; }
+.playoff-places h2, .playoff-bracket-title { margin: 24px 0 12px; font: 600 20px/1.4 system-ui, sans-serif; }
+.playoff-section-title { margin: 20px 0 4px; font: 600 16px/1.4 system-ui, sans-serif; color: var(--text-dim); }
 .playoff-bracket { align-items: flex-start; gap: 16px; padding: 0 0 12px; }
 .playoff-round { display: block; flex: 1; min-width: 260px; scroll-margin-top: 24px; }
 .playoff-round > summary { display: flex; align-items: center; gap: 10px; padding: 16px 0; cursor: pointer; list-style: none; }

@@ -945,6 +945,35 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenABeatenTeamOutsideItsPlacementMatch_whenAudited_thenTheMissingPlaceIsReconstructibleAndAWrongOneAmbiguous() {
+		// given
+		List<PlayoffMatchup> bracket = bracket();
+		PlayoffMatchup semi = bracket.get(0);
+		PlayoffMatchup otherSemi = bracket.get(1);
+		playoffService.addPlacementMatches(semi.getRound().getPlayoff().getId(), org.ctc.domain.model.PlacementMatches.ALL);
+		decide(semi, alpha, 30, 20);
+		decide(otherSemi, charlie, 30, 20);
+		bracket.get(2).setTeam1(alpha);
+		bracket.get(2).setTeam2(charlie);
+		semi.getLoserNextMatchup().setTeam2(bravo);
+		flushAndClear();
+
+		// when
+		var missing = findings(PLAYOFF, semi.getId());
+		var wrong = findings(PLAYOFF, otherSemi.getId());
+
+		// then
+		assertThat(missing).as("beaten team without its placement match").singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).as("resolution").isEqualTo(RECONSTRUCTIBLE);
+			assertThat(finding.evidence()).as("evidence").startsWith("The loser " + bravo.getShortName() + " has not advanced to");
+		});
+		assertThat(wrong).as("placement slot held by another team").singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
+			assertThat(finding.evidence()).as("evidence").startsWith("The loser is Test_AUD_" + id + ", but " + bravo.getShortName());
+		});
+	}
+
+	@Test
 	void givenOneTeamInTwoFirstRoundSlots_whenAudited_thenAmbiguousNamingTheOtherMatchup() {
 		// given
 		List<PlayoffMatchup> bracket = bracket();
@@ -961,7 +990,7 @@ class DataAuditServiceIT {
 	}
 
 	@Test
-	void givenAPlacementPhaseWithBracketLayout_whenAudited_thenAmbiguousWithoutRepair() {
+	void givenAPlacementPhaseWithBracketLayoutButNoBracket_whenAudited_thenAmbiguousWithoutRepair() {
 		// given
 		var phase = new SeasonPhase(season, org.ctc.domain.model.PhaseType.PLACEMENT, org.ctc.domain.model.PhaseLayout.BRACKET, 50);
 		entityManager.persist(phase);
@@ -972,7 +1001,7 @@ class DataAuditServiceIT {
 
 		// then
 		assertThat(findings).as("bracket outside a playoff").singleElement().satisfies(finding ->
-				assertThat(finding.evidence()).isEqualTo("A phase that is no playoff has the BRACKET layout"));
+				assertThat(finding.evidence()).isEqualTo("The phase has the BRACKET layout but no bracket"));
 		assertThat(entityManager.find(SeasonPhase.class, phase.getId()).getLayout()).as("stored layout")
 				.isEqualTo(org.ctc.domain.model.PhaseLayout.BRACKET);
 	}

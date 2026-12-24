@@ -20,7 +20,7 @@ import org.ctc.domain.model.Team;
  */
 @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "officialHomeScore", "officialAwayScore",
-        "races", "complete", "ready"})
+        "races", "complete", "ready", "loser"})
 public abstract class PlayoffMatchupMixIn {
 
     @JsonIdentityReference(alwaysAsId = true)
@@ -40,4 +40,7 @@ public abstract class PlayoffMatchupMixIn {
 
     @JsonIdentityReference(alwaysAsId = true)
     abstract PlayoffMatchup getNextMatchup();
+
+    @JsonIdentityReference(alwaysAsId = true)
+    abstract PlayoffMatchup getLoserNextMatchup();
 }

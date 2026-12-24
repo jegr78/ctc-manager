@@ -119,7 +119,7 @@ class SiteGeneratorServiceIT {
                 java.util.Map.of(), java.util.Map.of(), List.of()));
         when(seasonRepository.findByActiveTrue()).thenReturn(java.util.Optional.empty());
         when(seasonRepository.findAll()).thenReturn(List.of(season));
-        when(playoffRepository.findBySeasonId(seasonId)).thenReturn(java.util.Optional.empty());
+        when(playoffRepository.findAllBySeasonId(seasonId)).thenReturn(List.of());
         when(seasonDriverRepository.findBySeasonId(seasonId)).thenReturn(List.of());
         when(seasonTeamRepository.findBySeasonId(seasonId)).thenReturn(List.of());
         // SiteSlugger is a collaborator; default Mockito returns null for slugify(...), which would

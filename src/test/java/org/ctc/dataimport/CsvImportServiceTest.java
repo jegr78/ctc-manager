@@ -705,7 +705,7 @@ class CsvImportServiceTest {
 		matchup.setTeam2(team2);
 
 		when(seasonRepository.findAll()).thenReturn(List.of(season));
-		when(playoffRepository.findBySeasonId(season.getId())).thenReturn(Optional.of(playoff));
+		when(playoffRepository.findAllBySeasonId(season.getId())).thenReturn(List.of(playoff));
 		when(playoffMatchupRepository.findByRoundPlayoffId(playoff.getId())).thenReturn(List.of(matchup));
 
 		// when

@@ -65,7 +65,7 @@ public class CsvImportService {
 	public List<PlayoffMatchupDto> getPlayoffMatchups() {
 		List<PlayoffMatchupDto> matchups = new ArrayList<>();
 		for (var season : seasonRepository.findAll()) {
-			playoffRepository.findBySeasonId(season.getId()).ifPresent(playoff -> {
+			playoffRepository.findAllBySeasonId(season.getId()).forEach(playoff -> {
 				var playoffMatchups = playoffMatchupRepository.findByRoundPlayoffId(playoff.getId());
 				for (var matchup : playoffMatchups) {
 					if (matchup.isReady() && !matchup.isComplete()) {
@@ -487,7 +487,7 @@ public class CsvImportService {
 			errors.add("The matchday does not belong to the selected season");
 		}
 		if (!metadata.isPlayoff()) {
-			if (matchday != null && matchday.getPhase().getPhaseType() == PhaseType.PLAYOFF) {
+			if (matchday != null && matchday.getPhase().isBracket()) {
 				errors.add("A playoff matchday needs a playoff matchup");
 			}
 			rejectIfAny(errors);
@@ -661,7 +661,7 @@ public class CsvImportService {
 				.orElseGet(() -> {
 					var maxIndex = phaseMatchdays.stream()
 							.mapToInt(Matchday::getSortIndex)
-							.max().orElse(phase.getPhaseType() == PhaseType.PLAYOFF ? 99 : 0);
+							.max().orElse(phase.isBracket() ? 99 : 0);
 					var md = new Matchday(phase, metadata.matchdayLabel(), maxIndex + 1);
 					return matchdayRepository.save(md);
 				});

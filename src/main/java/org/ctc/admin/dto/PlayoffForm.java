@@ -7,6 +7,7 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.ctc.domain.model.PlacementMatches;
 
 @Getter
 @Setter
@@ -19,6 +20,8 @@ public class PlayoffForm {
     @NotBlank
     private String name;
     private int numberOfTeams = 8;
+    @NotNull
+    private PlacementMatches placementMatches = PlacementMatches.NONE;
     private LocalDate startDate;
     private LocalDate endDate;
     private Integer eventDurationMinutes;

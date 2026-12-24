@@ -6,17 +6,25 @@
     <div class="toolbar">
         <h1>Playoffs</h1>
         <div class="actions">
-            <a th:if="${selectedSeasonId != null && playoff == null}"
+            <a th:if="${selectedSeasonId != null && !hasPlayoff}"
                th:href="@{/admin/playoffs/new(seasonId=${selectedSeasonId})}" class="btn btn-primary">+ New Playoff</a>
             <a th:if="${playoff != null}"
                th:href="@{/admin/playoffs/{id}/seed(id=${playoff.id})}" class="btn btn-secondary">Seeding</a>
         </div>
     </div>
 
+    <nav th:if="${brackets != null and brackets.size() > 1}" class="tab-nav" aria-label="Brackets of the season">
+        <a th:each="other : ${brackets}" th:href="@{/admin/playoffs/{id}(id=${other.id})}" class="tab-btn"
+           th:classappend="${other.id == playoff.id ? 'tab-active' : ''}"
+           th:attr="aria-current=${other.id == playoff.id ? 'page' : null}" th:text="${other.name}"></a>
+    </nav>
+
     <div th:if="${bracket != null}" class="card">
         <h2 th:text="${bracket.name}"></h2>
-        <div class="bracket" role="region" aria-label="Playoff bracket" tabindex="0">
-            <th:block th:each="round, roundStat : ${bracket.rounds}">
+        <th:block th:each="section : ${bracket.sections()}">
+        <h3 th:if="${section.title != null}" th:text="${section.title}"></h3>
+        <div class="bracket" role="region" th:aria-label="${section.title ?: 'Playoff bracket'}" tabindex="0">
+            <th:block th:each="round, roundStat : ${section.rounds}">
             <div th:if="${!roundStat.first}" class="bracket-connector"></div>
             <div class="bracket-round">
                 <div class="bracket-round-label" th:text="${round.label}"></div>
@@ -43,9 +51,26 @@
             </div>
             </th:block>
         </div>
+        </th:block>
     </div>
 
-    <!-- Round Configuration (Legs per round) -->
+    <div th:if="${bracket != null and !bracket.places().isEmpty()}" class="card">
+        <h2>Final places</h2>
+        <table class="final-places">
+            <thead><tr><th scope="col">Place</th><th scope="col">Team</th></tr></thead>
+            <tbody><tr th:each="place : ${bracket.places()}"><td th:text="${place.place}"></td><td th:text="${place.teamShortName}"></td></tr></tbody>
+        </table>
+    </div>
+
+    <div th:if="${playoff != null and !missingPlacementMatches.isEmpty()}" class="card">
+        <h2>Placement matches</h2>
+        <p class="text-dim mb-md">Beaten teams play on for the places below. Results stay, and teams beaten in decided matchups move to their placement match.</p>
+        <form th:action="@{/admin/playoffs/{id}/placement-matches(id=${playoff.id})}" method="post" class="actions">
+            <button th:each="option : ${missingPlacementMatches}" type="submit" name="placementMatches" th:value="${option}"
+                    class="btn btn-secondary" th:text="${option.name() == 'ALL' ? 'Play for every place' : 'Add 3rd place match'}"></button>
+        </form>
+    </div>
+
     <div th:if="${playoff != null}" class="card">
         <h2>Round Configuration</h2>
         <div class="table-scroll">

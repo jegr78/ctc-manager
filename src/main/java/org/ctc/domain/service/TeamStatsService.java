@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -140,7 +141,8 @@ public class TeamStatsService {
         var row = table.get(index);
         var season = seasonRows.findById(seasonId).orElseThrow();
         Predicate<Team> own = candidate -> candidate != null && season.activeTeam(candidate).getId().equals(team.getId());
-        var playoffResult = playoffs.findBySeasonId(seasonId).map(playoff -> playoffResult(playoff.getRounds(), own)).orElse(null);
+        var playoffResult = playoffs.findAllBySeasonId(seasonId).stream().map(playoff -> playoffResult(playoff.getRounds(), own))
+                .filter(Objects::nonNull).findFirst().orElse(null);
         return new TeamStats(team.getId(), team.getName(), period, index + 1, table.size(),
                 row.getGroup() == null ? null : row.getGroup().getName(), row.getPlayed(), row.getWins(), row.getDraws(),
                 row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints(), races(Map.of(seasonId, own)),
@@ -192,21 +194,31 @@ public class TeamStatsService {
         return phases.findByType(seasonId, PhaseType.REGULAR).map(regular -> standings.officialStandings(regular.getId(), null)).orElse(List.of());
     }
 
-    /** "Champion" for the winner of the highest round, otherwise the label of the last round the team played; null without a matchup. */
+    /**
+     * "Champion" for the winner of the final, the place of a decided placement match, otherwise the label of the last
+     * round the team reached on the way to the best place; null without a matchup.
+     */
     static String playoffResult(List<PlayoffRound> rounds, Predicate<Team> own) {
-        PlayoffRound reached = null;
-        PlayoffMatchup last = null;
-        for (var round : rounds) {
+        int bestPlace = rounds.stream().min(Comparator.comparingInt(PlayoffRound::getRoundIndex)).map(PlayoffRound::getBestPlace).orElse(1);
+        PlayoffMatchup last = null, lastOnMainPath = null;
+        for (var round : rounds.stream().sorted(Comparator.comparingInt(PlayoffRound::getRoundIndex)).toList()) {
             for (var matchup : round.getMatchups()) {
-                if ((own.test(matchup.getTeam1()) || own.test(matchup.getTeam2())) && (reached == null || round.getRoundIndex() > reached.getRoundIndex())) {
-                    reached = round;
-                    last = matchup;
-                }
+                if (!own.test(matchup.getTeam1()) && !own.test(matchup.getTeam2())) continue;
+                last = matchup;
+                if (round.getBestPlace() == bestPlace) lastOnMainPath = matchup;
             }
         }
-        if (reached == null) return null;
-        int finalIndex = rounds.stream().mapToInt(PlayoffRound::getRoundIndex).max().orElse(reached.getRoundIndex());
-        return reached.getRoundIndex() == finalIndex && own.test(last.getWinner()) ? "Champion" : reached.getLabel();
+        if (last == null) return null;
+        var round = last.getRound();
+        if (round.getBestPlace() > 1 && round.getMatchups().size() == 1 && last.getWinner() != null) {
+            return ordinal(own.test(last.getWinner()) ? round.getBestPlace() : round.getBestPlace() + 1) + " place";
+        }
+        if (lastOnMainPath == null) return round.getLabel();
+        var reached = lastOnMainPath.getRound();
+        int finalIndex = rounds.stream().filter(candidate -> candidate.getBestPlace() == bestPlace)
+                .mapToInt(PlayoffRound::getRoundIndex).max().orElse(reached.getRoundIndex());
+        return bestPlace == 1 && reached.getRoundIndex() == finalIndex && own.test(lastOnMainPath.getWinner())
+                ? "Champion" : reached.getLabel();
     }
 
     private int races(Map<UUID, Predicate<Team>> ownBySeason) {
@@ -247,7 +259,7 @@ public class TeamStatsService {
         return -1;
     }
 
-    private static String ordinal(int rank) {
+    static String ordinal(int rank) {
         String suffix = rank % 100 >= 11 && rank % 100 <= 13 ? "th" : switch (rank % 10) { case 1 -> "st"; case 2 -> "nd"; case 3 -> "rd"; default -> "th"; };
         return rank + suffix;
     }

@@ -385,18 +385,16 @@ public class SiteGeneratorService {
 
     private void generatePlayoffBracket(Path outPath, Season season, String activeSeasonSlug,
                                          String activeSeasonName, GenerationResult result) throws IOException {
-        var playoffOpt = playoffRepository.findBySeasonId(season.getId());
-		if (playoffOpt.isEmpty()) {
-			return;
-		}
-
-        var playoff = playoffOpt.get();
-        var bracket = playoffBracketViewService.getBracketView(playoff.getId());
+        var brackets = playoffRepository.findAllBySeasonId(season.getId()).stream()
+                .map(playoff -> playoffBracketViewService.getBracketView(playoff.getId())).toList();
+        if (brackets.isEmpty()) {
+            return;
+        }
 
         var ctx = new Context(Locale.ENGLISH);
         ctx.setVariable("season", season);
-        ctx.setVariable("playoff", playoff);
-        ctx.setVariable("bracket", bracket);
+        ctx.setVariable("brackets", brackets);
+        ctx.setVariable("places", brackets.stream().flatMap(bracket -> bracket.places().stream()).toList());
 
         ctx.setVariable("currentPage", "playoff");
         ctx.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
@@ -662,8 +660,7 @@ public class SiteGeneratorService {
     }
 
     private String resolvePlayoffSeasonSlug(Season season) {
-        var directPlayoff = playoffRepository.findBySeasonId(season.getId());
-        if (directPlayoff.isPresent()) {
+        if (!playoffRepository.findAllBySeasonId(season.getId()).isEmpty()) {
             return siteSlugger.slugify(season.getDisplayLabel());
         }
         return null;

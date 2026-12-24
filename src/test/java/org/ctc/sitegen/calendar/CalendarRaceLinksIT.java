@@ -86,6 +86,27 @@ class CalendarRaceLinksIT {
 	}
 
 	@Test
+	void givenRaceOfAPlacementBracket_whenResolving_thenLinksItsRoundOnThePlayoffPage() {
+		// given
+		var fixture = fixture("Test_CalPlacement_" + id);
+		var bracket = playoffService.createBracket(fixture.season().getId(), new PlayoffService.BracketSetup(
+				org.ctc.domain.model.PhaseType.PLACEMENT, "Test_Placement_" + id, 4, 5, org.ctc.domain.model.PlacementMatches.ALL,
+				1, null, null, null, null, null, null, false));
+		var matchup = bracket.getRounds().getFirst().getMatchups().getFirst();
+		matchup.setTeam1(fixture.homeTeam());
+		matchup.setTeam2(fixture.awayTeam());
+		playoffMatchupRepository.save(matchup);
+		tag(playoffService.addRaceToMatchup(matchup.getId(), "t", "c", START), "pl-" + id);
+
+		// when
+		var links = raceLinks.resolve(List.of(fixture.season()));
+
+		// then
+		assertThat(links).as("placement race links its round").singleElement().extracting(RaceLink::href).asString()
+				.endsWith("/playoff.html#placement-round-0");
+	}
+
+	@Test
 	void givenRaceOfSeasonNotGenerated_whenResolving_thenNoLink() {
 		// given
 		var fixture = fixture("Test_CalOther_" + id);

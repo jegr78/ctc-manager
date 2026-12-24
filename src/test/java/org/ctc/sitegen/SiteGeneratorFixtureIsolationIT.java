@@ -218,6 +218,9 @@ class SiteGeneratorFixtureIsolationIT {
     private PlayoffRepository playoffRepository;
 
     @Autowired
+    private org.ctc.domain.service.PlayoffService playoffService;
+
+    @Autowired
     private SeasonTeamRepository seasonTeamRepository;
 
     @Autowired
@@ -1319,6 +1322,30 @@ class SiteGeneratorFixtureIsolationIT {
                 "Season with playoff should show Playoff link in subnav");
     }
 
+    @Test
+    void givenPlayoffAndPlacementBracket_whenGenerate_thenOnePageShowsBothAndNoPlacementTableExists() throws IOException {
+        // given
+        playoffService.createPlayoff(season.getId(), "Final Four " + uniqueSuffix, 4, org.ctc.domain.model.PlacementMatches.ALL,
+                null, null, null, false);
+        playoffService.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(
+                org.ctc.domain.model.PhaseType.PLACEMENT, "Placement Round " + uniqueSuffix, 4, 5,
+                org.ctc.domain.model.PlacementMatches.ALL, 1, raceScoring, matchScoring, null, null, null, null, false));
+
+        // when
+        siteGeneratorService.generate();
+
+        // then
+        var doc = Jsoup.parse(Files.readString(seasonDir().resolve("playoff.html")));
+        assertEquals(java.util.List.of("Semifinal", "Final", "3rd Place Match", "Places 5-8", "5th Place Match", "7th Place Match"),
+                doc.select(".playoff-round .bracket-round-label").eachText());
+        assertEquals(java.util.List.of("Places 3-4", "Places 7-8"), doc.select(".playoff-section-title").eachText());
+        var ids = doc.select(".playoff-round").eachAttr("id");
+        assertEquals(ids.size(), java.util.Set.copyOf(ids).size(), "round anchors are unique");
+        assertFalse(Files.exists(seasonDir().resolve("standings-placement.html")));
+        assertFalse(Files.exists(seasonDir().resolve("matchdays-placement.html")));
+        var tabs = Jsoup.parse(Files.readString(seasonDir().resolve("matchdays.html"))).select("a[href$=playoff.html]").eachText();
+        assertTrue(tabs.contains("Placement Round " + uniqueSuffix), "the placement tab leads to the bracket page: " + tabs);
+    }
 
     // CLEAN-01: Stale file removal
 

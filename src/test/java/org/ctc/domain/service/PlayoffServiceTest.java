@@ -878,35 +878,35 @@ class PlayoffServiceTest {
 	}
 
 	@Nested
-	class SeasonIdLookups {
+	class BracketPaths {
 
 		@Test
-		void givenPlayoff_whenGetSeasonIdForPlayoff_thenReturnsCorrectSeasonId() {
+		void givenPlayoff_whenBracketPathRead_thenLeadsToThePlayoffPageOfTheSeason() {
 			// given
 			var playoff = playoffService.createPlayoff(season.getId(), "Lookup Test", 4);
 
 			// when / then
-			assertEquals(season.getId(), playoffService.getSeasonIdForPlayoff(playoff.getId()));
+			assertEquals("/admin/playoffs?seasonId=" + season.getId(), playoffService.bracketPath(playoff.getId()));
 		}
 
 		@Test
-		void givenMatchup_whenGetSeasonIdForMatchup_thenReturnsCorrectSeasonId() {
+		void givenMatchup_whenBracketPathRead_thenLeadsToThePlayoffPageOfTheSeason() {
 			// given
 			var playoff = playoffService.createPlayoff(season.getId(), "Matchup Lookup Test", 4);
 			var matchupId = playoff.getRounds().get(0).getMatchups().get(0).getId();
 
 			// when / then
-			assertEquals(season.getId(), playoffService.getSeasonIdForMatchup(matchupId));
+			assertEquals("/admin/playoffs?seasonId=" + season.getId(), playoffService.bracketPathForMatchup(matchupId));
 		}
 
 		@Test
-		void givenRound_whenGetSeasonIdForRound_thenReturnsCorrectSeasonId() {
+		void givenRound_whenBracketPathRead_thenLeadsToThePlayoffPageOfTheSeason() {
 			// given
 			var playoff = playoffService.createPlayoff(season.getId(), "Round Lookup Test", 4);
 			var roundId = playoff.getRounds().get(0).getId();
 
 			// when / then
-			assertEquals(season.getId(), playoffService.getSeasonIdForRound(roundId));
+			assertEquals("/admin/playoffs?seasonId=" + season.getId(), playoffService.bracketPathForRound(roundId));
 		}
 	}
 

@@ -105,7 +105,7 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 	/** The table the records come from; a playoff race shows the regular season records. */
 	private List<TeamStanding> recordStandings(Matchday matchday) {
 		var phase = matchday.getPhase();
-		if (phase.getPhaseType() != PhaseType.PLAYOFF) {
+		if (!phase.isBracket()) {
 			var group = matchday.getGroup();
 			return standingsService.calculateStandings(phase.getId(), group != null ? group.getId() : null);
 		}

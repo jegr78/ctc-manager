@@ -14,6 +14,7 @@ import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -28,11 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PlayoffService {
 
-	private static final Map<Integer, List<String>> DEFAULT_ROUND_LABELS = Map.of(
-			2, List.of("Final"),
-			4, List.of("Semifinal", "Final"),
-			8, List.of("Quarterfinal", "Semifinal", "Final")
-	);
+	private static final Set<Integer> TEAM_COUNTS = Set.of(2, 4, 8);
+	private static final int MAX_BEST_PLACE = 99;
 	private static final Pattern LEG_NUMBER = Pattern.compile("- Leg (\\d{1,3})$");
 
 	private final PlayoffRepository playoffRepository;
@@ -46,6 +44,7 @@ public class PlayoffService {
 	private final ScoringService scoringService;
 	private final PlayoffBracketViewService playoffBracketViewService;
 	private final SeasonPhaseService seasonPhaseService;
+	private final PlayoffTreeBuilder treeBuilder;
 	private final RaceLineupRepository raceLineupRepository;
     private final PlayoffCarSelectionService carSelections;
     private final RacePenaltyLifecycleGuard penaltyGuard;
@@ -55,86 +54,108 @@ public class PlayoffService {
 	private static final Pattern CONTROL_CHARACTERS = Pattern.compile("\\p{Cntrl}|[\\u2028\\u2029]");
 
 	/**
-	 * Creates a playoff for a season. Atomically auto-creates a PLAYOFF
-	 * {@link org.ctc.domain.model.SeasonPhase} (BRACKET layout, sortIndex 10) if one does
-	 * not exist, copies scoring from the REGULAR phase, and wires up rounds and matchups
-	 * for {@code numberOfTeams} ∈ {2, 4, 8}.
-	 *
-	 * @throws BusinessRuleException when the season already has a playoff
-	 *         (HTTP 409 via {@link org.ctc.admin.controller.GlobalExceptionHandler}).
-	 * @throws IllegalArgumentException when {@code numberOfTeams} is not 2, 4, or 8.
+	 * What a new bracket looks like. {@code bestPlace} is the place its winner takes, {@code legs} the number of legs
+	 * of every round; a null {@code sortIndex} uses the default order of the phase type.
 	 */
+	public record BracketSetup(PhaseType phaseType, String name, int numberOfTeams, int bestPlace,
+	                           PlacementMatches placementMatches, int legs, RaceScoring raceScoring,
+	                           MatchScoring matchScoring, Integer sortIndex, LocalDate startDate, LocalDate endDate,
+	                           Integer eventDurationMinutes, boolean tieBreakRaceWinner) {
+	}
+
+	/** Creates a playoff without placement matches; its phase takes the scoring of the REGULAR phase. */
 	@Transactional
 	public Playoff createPlayoff(UUID seasonId, String name, int numberOfTeams) {
-		if (!DEFAULT_ROUND_LABELS.containsKey(numberOfTeams)) {
-			throw new IllegalArgumentException("Number of teams must be 2, 4 or 8, got: " + numberOfTeams);
-		}
+		return createPlayoff(seasonId, name, numberOfTeams, null, null, null, false);
+	}
 
-		if (playoffRepository.findBySeasonId(seasonId).isPresent()) {
+	/**
+	 * Creates the bracket of a PLAYOFF or PLACEMENT phase together with the phase. A PLAYOFF phase that has no bracket
+	 * yet is reused and keeps its scoring.
+	 *
+	 * @throws BusinessRuleException when the season already has the phase or its bracket.
+	 * @throws IllegalArgumentException when the setup names an unsupported size, place, leg count or phase type.
+	 */
+	@Transactional
+	public Playoff createBracket(UUID seasonId, BracketSetup setup) {
+		requireSupported(setup);
+		boolean playoffPhase = setup.phaseType() == PhaseType.PLAYOFF;
+		if (playoffPhase && playoffRepository.findBySeasonId(seasonId).isPresent()) {
 			throw new BusinessRuleException("Season already has a playoff phase");
 		}
-
 		Season season = seasonRepository.findById(seasonId)
 				.orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
 
-		SeasonPhase regular = seasonPhaseService.findRegularPhase(seasonId);
+		int sortIndex = setup.sortIndex() != null ? setup.sortIndex() : playoffPhase ? 10 : 20;
+		var phase = (playoffPhase ? seasonPhaseService.findByType(seasonId, PhaseType.PLAYOFF) : Optional.<SeasonPhase>empty())
+				.orElseGet(() -> seasonPhaseService.create(seasonId, setup.phaseType(), PhaseLayout.BRACKET, sortIndex,
+						setup.name(), setup.raceScoring(), setup.matchScoring(), SeasonFormat.LEAGUE,
+						/*startDate*/ null, /*endDate*/ null, /*totalRounds*/ null, setup.legs(), /*eventDurationMinutes*/ null));
+		seasonPhaseService.applyTieBreakRule(phase, setup.tieBreakRaceWinner());
 
-		// Find-or-create PLAYOFF SeasonPhase: BRACKET layout, LEAGUE format,
-		// sortIndex=10, scoring copied from REGULAR phase.
-		SeasonPhase phase = seasonPhaseService.findByType(seasonId, PhaseType.PLAYOFF)
-				.orElseGet(() -> seasonPhaseService.create(
-						seasonId,
-						PhaseType.PLAYOFF,
-						PhaseLayout.BRACKET,
-						/*sortIndex*/ 10,
-						name,
-						regular.getRaceScoring(),
-						regular.getMatchScoring(),
-						SeasonFormat.LEAGUE,
-						/*startDate*/ null,
-						/*endDate*/ null,
-						/*totalRounds*/ null,
-						/*legs*/ 1,
-						/*eventDurationMinutes*/ null));
-
-		Playoff playoff = new Playoff(phase, name);
+		var playoff = new Playoff(phase, setup.name());
+		playoff.setStartDate(setup.startDate());
+		playoff.setEndDate(setup.endDate());
+		playoff.setEventDurationMinutes(setup.eventDurationMinutes());
 		playoff = playoffRepository.save(playoff);
+		treeBuilder.build(playoff, setup.numberOfTeams(), setup.bestPlace(), setup.placementMatches(), setup.legs());
 
-		List<String> labels = DEFAULT_ROUND_LABELS.get(numberOfTeams);
-		int numRounds = labels.size();
-
-		// Create rounds and matchups
-		List<List<PlayoffMatchup>> allRoundMatchups = new ArrayList<>();
-		for (int r = 0; r < numRounds; r++) {
-			PlayoffRound round = new PlayoffRound(playoff, labels.get(r), r);
-			round = playoffRoundRepository.save(round);
-			playoff.getRounds().add(round);
-
-			int matchupsInRound = numberOfTeams / (int) Math.pow(2, r + 1);
-			List<PlayoffMatchup> matchups = new ArrayList<>();
-			for (int m = 0; m < matchupsInRound; m++) {
-				PlayoffMatchup matchup = new PlayoffMatchup(round, m);
-				matchup = playoffMatchupRepository.save(matchup);
-				round.getMatchups().add(matchup);
-				matchups.add(matchup);
-			}
-			allRoundMatchups.add(matchups);
-		}
-
-		// Wire nextMatchup links: each pair of matchups in round N feeds into one matchup in round N+1
-		for (int r = 0; r < numRounds - 1; r++) {
-			List<PlayoffMatchup> currentRound = allRoundMatchups.get(r);
-			List<PlayoffMatchup> nextRound = allRoundMatchups.get(r + 1);
-			for (int m = 0; m < currentRound.size(); m++) {
-				PlayoffMatchup matchup = currentRound.get(m);
-				matchup.setNextMatchup(nextRound.get(m / 2));
-				playoffMatchupRepository.save(matchup);
-			}
-		}
-
-		log.info("Created playoff '{}' for season '{}' with {} teams, {} rounds, linked to PLAYOFF phase {}",
-				sanitize(name), sanitize(season.getName()), numberOfTeams, numRounds, phase.getId());
+		log.info("Created bracket '{}' for season '{}' with {} teams from place {}, {} rounds, linked to {} phase {}",
+				sanitize(setup.name()), sanitize(season.getName()), setup.numberOfTeams(), setup.bestPlace(),
+				playoff.getRounds().size(), phase.getPhaseType(), phase.getId());
 		return playoff;
+	}
+
+	private static void requireSupported(BracketSetup setup) {
+		if (!TEAM_COUNTS.contains(setup.numberOfTeams())) {
+			throw new IllegalArgumentException("Number of teams must be 2, 4 or 8, got: " + setup.numberOfTeams());
+		}
+		if (setup.legs() < 1 || setup.legs() > 2) {
+			throw new IllegalArgumentException("A bracket is played with 1 or 2 races per match");
+		}
+		switch (setup.phaseType()) {
+			case PLAYOFF -> {
+				if (setup.bestPlace() != 1) throw new IllegalArgumentException("A playoff plays for place 1");
+			}
+			case PLACEMENT -> {
+				if (setup.bestPlace() < 2 || setup.bestPlace() > MAX_BEST_PLACE) {
+					throw new IllegalArgumentException("The best place of a placement bracket must be between 2 and " + MAX_BEST_PLACE);
+				}
+			}
+			case REGULAR -> throw new IllegalArgumentException("A regular season has no bracket");
+		}
+	}
+
+	/** The placement matches that can still be added to the bracket. */
+	@Transactional(readOnly = true)
+	public List<PlacementMatches> missingPlacementMatches(UUID playoffId) {
+		return missingPlacementMatches(findPlayoff(playoffId));
+	}
+
+	private static List<PlacementMatches> missingPlacementMatches(Playoff playoff) {
+		var open = playoff.getMainRounds().stream().filter(round -> round.getMatchups().size() > 1
+				&& round.getMatchups().stream().allMatch(matchup -> matchup.getLoserNextMatchup() == null)).toList();
+		if (open.isEmpty()) return List.of();
+		boolean thirdPlace = open.stream().anyMatch(round -> round.getMatchups().size() == 2);
+		return thirdPlace && open.size() > 1 ? List.of(PlacementMatches.ALL, PlacementMatches.THIRD_PLACE)
+				: List.of(PlacementMatches.ALL);
+	}
+
+	/** Adds missing placement rounds to an existing bracket and seats the beaten teams of decided matchups there. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public Playoff addPlacementMatches(UUID playoffId, PlacementMatches placementMatches) {
+		var playoff = findPlayoff(playoffId);
+		carSelections.lock(playoff);
+		if (!missingPlacementMatches(playoff).contains(placementMatches)) {
+			throw new BusinessRuleException("The bracket already has these placement matches");
+		}
+		int added = treeBuilder.addPlacementRounds(playoff, placementMatches);
+		log.info("Added {} placement rounds to playoff {}", added, playoffId);
+		return playoff;
+	}
+
+	private Playoff findPlayoff(UUID playoffId) {
+		return playoffRepository.findById(playoffId).orElseThrow(() -> new EntityNotFoundException("Playoff", playoffId));
 	}
 
 	/**
@@ -236,7 +257,7 @@ public class PlayoffService {
 
 	/**
 	 * Reopens a decided matchup for a new decision. Rejected while a later matchup has results or a
-	 * winner; otherwise the advancement into the successor and the revoked team's lineups there are
+	 * winner; otherwise both teams lose their slots in the following matchups and their lineups there are
 	 * removed, while results, schedules and the decision history stay.
 	 */
 	@Transactional
@@ -250,19 +271,13 @@ public class PlayoffService {
 		if (previousWinner == null) {
 			throw new IllegalStateException("The matchup is not decided");
 		}
-		for (var later = matchup.getNextMatchup(); later != null; later = later.getNextMatchup()) {
-			if (later.getWinner() != null || !allLegsUnscored(raceRepository.findByPlayoffMatchupId(later.getId()))) {
-				throw new IllegalStateException("A later matchup already has results or a winner. This needs a bracket correction");
-			}
+		if (laterMatchups(matchup).stream().anyMatch(later -> later.getWinner() != null
+				|| !allLegsUnscored(raceRepository.findByPlayoffMatchupId(later.getId())))) {
+			throw new IllegalStateException("A later matchup already has results or a winner. This needs a bracket correction");
 		}
 
-        var next = matchup.getNextMatchup();
-        if (next != null) {
-            Team advanced = feedsFirstSlot(matchup) ? next.getTeam1() : next.getTeam2();
-            if (advanced != null && advanced.getId().equals(previousWinner.getId())) {
-                validateAdvancement(matchup, null);
-            }
-        }
+		var revoked = seated(advancements(matchup, previousWinner));
+		validateAdvancement(matchup, revoked.stream().map(Advancement::vacated).toList());
 		appendHistory(matchup, "REOPENED", previousWinner, reopenReason);
 		matchup.setWinner(null);
 		matchup.setDecisionReason(null);
@@ -270,7 +285,7 @@ public class PlayoffService {
 		matchup.setBye(false);
 		matchup.setWalkoverTeam(null);
 		playoffMatchupRepository.save(matchup);
-		revokeAdvancement(matchup, previousWinner);
+		revoked.forEach(this::revoke);
 		log.info("Matchup {} reopened, previous winner {}", matchupId, previousWinner.getShortName());
 	}
 
@@ -324,12 +339,31 @@ public class PlayoffService {
 		if (!legs.isEmpty()) {
 			return "A matchup with legs cannot be a bye";
 		}
-		boolean firstSlotOpen = matchup.getTeam1() == null;
-		boolean awaitsFeeder = playoffMatchupRepository.findByRoundPlayoffId(matchup.getRound().getPlayoff().getId()).stream()
-				.anyMatch(feeder -> feeder.getNextMatchup() != null
-						&& feeder.getNextMatchup().getId().equals(matchup.getId())
-						&& feedsFirstSlot(feeder) == firstSlotOpen);
-		return awaitsFeeder ? "The open slot waits for the winner of an earlier matchup" : null;
+		var bracket = playoffMatchupRepository.findByRoundPlayoffId(matchup.getRound().getPlayoff().getId());
+		return slotExpected(bracket, matchup, matchup.getTeam1() == null) ? "The open slot waits for a team of an earlier matchup" : null;
+	}
+
+	/** Whether the slot holds a team or can still get one; a bye beats nobody, so it leaves its placement slot open. */
+	private static boolean slotExpected(List<PlayoffMatchup> bracket, PlayoffMatchup matchup, boolean firstSlot) {
+		if (matchup.getSlot(firstSlot) != null) {
+			return true;
+		}
+		for (var feeder : bracket) {
+			if (feeder.feedsFirstSlot() != firstSlot || feeder.isComplete()) continue;
+			boolean first = teamExpected(bracket, feeder, true);
+			boolean second = teamExpected(bracket, feeder, false);
+			if (same(feeder.getNextMatchup(), matchup) && (first || second)) return true;
+			if (same(feeder.getLoserNextMatchup(), matchup) && first && second) return true;
+		}
+		return false;
+	}
+
+	private static boolean teamExpected(List<PlayoffMatchup> bracket, PlayoffMatchup matchup, boolean firstSlot) {
+		return matchup.getRound().getRoundIndex() == 0 || slotExpected(bracket, matchup, firstSlot);
+	}
+
+	private static boolean same(PlayoffMatchup first, PlayoffMatchup second) {
+		return first != null && first.getId().equals(second.getId());
 	}
 
 	private static String walkoverRejection(PlayoffMatchup matchup, List<Race> legs) {
@@ -398,14 +432,58 @@ public class PlayoffService {
 		return stripped;
 	}
 
-    private void validateAdvancement(PlayoffMatchup matchup, Team winner) {
-        var next = matchup.getNextMatchup();
-        if (next == null) return;
-        carSelections.requireValid(matchup.getRound().getPlayoff(), List.of(
-                new PlayoffCarSelectionService.Participants(next,
-                        feedsFirstSlot(matchup) ? winner : next.getTeam1(),
-                        feedsFirstSlot(matchup) ? next.getTeam2() : winner)));
-    }
+	/** The slot of a following matchup that a team of a decided matchup takes. */
+	private record Advancement(PlayoffMatchup target, boolean firstSlot, Team team) {
+		Advancement vacated() {
+			return new Advancement(target, firstSlot, null);
+		}
+	}
+
+	/** The winner's slot and, where beaten teams play on, the loser's slot. */
+	private static List<Advancement> advancements(PlayoffMatchup matchup, Team winner) {
+		var taken = new ArrayList<Advancement>();
+		boolean firstSlot = matchup.feedsFirstSlot();
+		if (matchup.getNextMatchup() != null) {
+			taken.add(new Advancement(matchup.getNextMatchup(), firstSlot, winner));
+		}
+		boolean winnerIsTeam1 = matchup.getTeam1() != null && matchup.getTeam1().getId().equals(winner.getId());
+		var loser = winnerIsTeam1 ? matchup.getTeam2() : matchup.getTeam1();
+		if (matchup.getLoserNextMatchup() != null && loser != null) {
+			taken.add(new Advancement(matchup.getLoserNextMatchup(), firstSlot, loser));
+		}
+		return taken;
+	}
+
+	private static List<Advancement> seated(List<Advancement> advancements) {
+		return advancements.stream().filter(advancement -> {
+			var holder = advancement.target().getSlot(advancement.firstSlot());
+			return holder != null && holder.getId().equals(advancement.team().getId());
+		}).toList();
+	}
+
+	private static Collection<PlayoffMatchup> laterMatchups(PlayoffMatchup matchup) {
+		var found = new LinkedHashMap<UUID, PlayoffMatchup>();
+		var open = new ArrayDeque<PlayoffMatchup>(List.of(matchup));
+		while (!open.isEmpty()) {
+			var current = open.poll();
+			for (var next : Arrays.asList(current.getNextMatchup(), current.getLoserNextMatchup())) {
+				if (next != null && found.putIfAbsent(next.getId(), next) == null) open.add(next);
+			}
+		}
+		return found.values();
+	}
+
+	private void validateAdvancement(PlayoffMatchup matchup, Team winner) {
+		validateAdvancement(matchup, advancements(matchup, winner));
+	}
+
+	private void validateAdvancement(PlayoffMatchup matchup, List<Advancement> changes) {
+		if (changes.isEmpty()) return;
+		carSelections.requireValid(matchup.getRound().getPlayoff(), changes.stream()
+				.map(change -> new PlayoffCarSelectionService.Participants(change.target(),
+						change.firstSlot() ? change.team() : change.target().getTeam1(),
+						change.firstSlot() ? change.target().getTeam2() : change.team())).toList());
+	}
 
 	private void decide(PlayoffMatchup matchup, Team winner, String reason) {
 		decide(matchup, winner, reason, "DECIDED");
@@ -418,42 +496,22 @@ public class PlayoffService {
 		playoffMatchupRepository.save(matchup);
         pickWindows.closeCompletedForSeason(matchup.getRound().getPlayoff().getSeason().getId());
 
-		PlayoffMatchup next = matchup.getNextMatchup();
-		if (next != null) {
-			if (feedsFirstSlot(matchup)) {
-				next.setTeam1(winner);
-			} else {
-				next.setTeam2(winner);
-			}
-			playoffMatchupRepository.save(next);
+		for (var advancement : advancements(matchup, winner)) {
+			advancement.target().setSlot(advancement.firstSlot(), advancement.team());
+			playoffMatchupRepository.save(advancement.target());
 		}
 	}
 
-	private void revokeAdvancement(PlayoffMatchup matchup, Team previousWinner) {
-		PlayoffMatchup next = matchup.getNextMatchup();
-		if (next == null) {
-			return;
-		}
-		Team advanced = feedsFirstSlot(matchup) ? next.getTeam1() : next.getTeam2();
-		if (advanced == null || !advanced.getId().equals(previousWinner.getId())) {
-			return;
-		}
-		if (feedsFirstSlot(matchup)) {
-			next.setTeam1(null);
-		} else {
-			next.setTeam2(null);
-		}
-		playoffMatchupRepository.save(next);
-		UUID revokedClub = previousWinner.getParentOrSelf().getId();
-		for (Race race : raceRepository.findByPlayoffMatchupId(next.getId())) {
+	private void revoke(Advancement advancement) {
+		var target = advancement.target();
+		target.setSlot(advancement.firstSlot(), null);
+		playoffMatchupRepository.save(target);
+		UUID revokedClub = advancement.team().getParentOrSelf().getId();
+		for (Race race : raceRepository.findByPlayoffMatchupId(target.getId())) {
 			raceLineupRepository.findByRaceId(race.getId()).stream()
 					.filter(lineup -> lineup.getTeam().getParentOrSelf().getId().equals(revokedClub))
 					.forEach(raceLineupRepository::delete);
 		}
-	}
-
-	private static boolean feedsFirstSlot(PlayoffMatchup matchup) {
-		return matchup.getBracketPosition() % 2 == 0;
 	}
 
 	private static void appendHistory(PlayoffMatchup matchup, String action, Team winner, String reason) {
@@ -484,12 +542,18 @@ public class PlayoffService {
 	public Playoff createPlayoff(UUID seasonId, String name, int numberOfTeams,
 	                             LocalDate startDate, LocalDate endDate,
 	                             Integer eventDurationMinutes, boolean tieBreakRaceWinner) {
-		var playoff = createPlayoff(seasonId, name, numberOfTeams);
-		seasonPhaseService.applyTieBreakRule(playoff.getPhase(), tieBreakRaceWinner);
-		playoff.setStartDate(startDate);
-		playoff.setEndDate(endDate);
-		playoff.setEventDurationMinutes(eventDurationMinutes);
-		return playoffRepository.save(playoff);
+		return createPlayoff(seasonId, name, numberOfTeams, PlacementMatches.NONE, startDate, endDate, eventDurationMinutes,
+				tieBreakRaceWinner);
+	}
+
+	@Transactional
+	public Playoff createPlayoff(UUID seasonId, String name, int numberOfTeams, PlacementMatches placementMatches,
+	                             LocalDate startDate, LocalDate endDate,
+	                             Integer eventDurationMinutes, boolean tieBreakRaceWinner) {
+		var regular = seasonPhaseService.findRegularPhase(seasonId);
+		return createBracket(seasonId, new BracketSetup(PhaseType.PLAYOFF, name, numberOfTeams, 1, placementMatches, 1,
+				regular.getRaceScoring(), regular.getMatchScoring(), null, startDate, endDate, eventDurationMinutes,
+				tieBreakRaceWinner));
 	}
 
 	@Transactional(readOnly = true)
@@ -504,27 +568,21 @@ public class PlayoffService {
 					.findFirst().orElse(null);
 		}
 
-		Playoff playoff = null;
-		PlayoffBracketViewService.PlayoffBracketView bracketView = null;
-		if (effectiveSeasonId != null) {
-			var optPlayoff = playoffRepository.findBySeasonId(effectiveSeasonId);
-			if (optPlayoff.isPresent()) {
-				playoff = optPlayoff.get();
-				bracketView = playoffBracketViewService.getBracketView(playoff.getId());
-			}
-		}
-
-		return new PlayoffListData(playoff, bracketView, allSeasons, effectiveSeasonId);
+		var brackets = effectiveSeasonId == null ? List.<Playoff>of() : playoffRepository.findAllBySeasonId(effectiveSeasonId);
+		return listData(brackets.isEmpty() ? null : brackets.getFirst(), brackets, effectiveSeasonId, allSeasons);
 	}
 
 	@Transactional(readOnly = true)
 	public PlayoffListData getPlayoffDetailData(UUID playoffId) {
-		var playoff = playoffRepository.findById(playoffId)
-				.orElseThrow(() -> new EntityNotFoundException("Playoff", playoffId));
-		var allSeasons = seasonRepository.findAll();
-		var bracketView = playoffBracketViewService.getBracketView(playoffId);
-		UUID effectiveSeasonId = playoff.getSeason() != null ? playoff.getSeason().getId() : null;
-		return new PlayoffListData(playoff, bracketView, allSeasons, effectiveSeasonId);
+		var playoff = findPlayoff(playoffId);
+		UUID seasonId = playoff.getSeason().getId();
+		return listData(playoff, playoffRepository.findAllBySeasonId(seasonId), seasonId, seasonRepository.findAll());
+	}
+
+	private PlayoffListData listData(Playoff playoff, List<Playoff> brackets, UUID seasonId, List<Season> allSeasons) {
+		return new PlayoffListData(playoff, playoff == null ? null : playoffBracketViewService.getBracketView(playoff.getId()),
+				allSeasons, seasonId, brackets, playoff == null ? List.of() : missingPlacementMatches(playoff),
+				brackets.stream().anyMatch(bracket -> bracket.getPhase().getPhaseType() == PhaseType.PLAYOFF));
 	}
 
 	@Transactional
@@ -623,22 +681,26 @@ public class PlayoffService {
 		return matchday;
 	}
 
-	public UUID getSeasonIdForPlayoff(UUID playoffId) {
-		return playoffRepository.findById(playoffId)
-				.orElseThrow(() -> new EntityNotFoundException("Playoff", playoffId))
-				.getSeason().getId();
+	/** The admin page of the bracket: the season's playoff page, or its own page for a placement bracket. */
+	@Transactional(readOnly = true)
+	public String bracketPath(UUID playoffId) {
+		return bracketPath(findPlayoff(playoffId));
 	}
 
-	public UUID getSeasonIdForMatchup(UUID matchupId) {
-		return playoffMatchupRepository.findById(matchupId)
-				.orElseThrow(() -> new EntityNotFoundException("PlayoffMatchup", matchupId))
-				.getRound().getPlayoff().getSeason().getId();
+	@Transactional(readOnly = true)
+	public String bracketPathForMatchup(UUID matchupId) {
+		return bracketPath(playoffMatchupRepository.findById(matchupId)
+				.orElseThrow(() -> new EntityNotFoundException("PlayoffMatchup", matchupId)).getRound().getPlayoff());
 	}
 
-	public UUID getSeasonIdForRound(UUID roundId) {
-		return playoffRoundRepository.findById(roundId)
-				.orElseThrow(() -> new EntityNotFoundException("PlayoffRound", roundId))
-				.getPlayoff().getSeason().getId();
+	@Transactional(readOnly = true)
+	public String bracketPathForRound(UUID roundId) {
+		return bracketPath(findRoundById(roundId).getPlayoff());
+	}
+
+	private static String bracketPath(Playoff playoff) {
+		return playoff.getPhase().getPhaseType() == PhaseType.PLAYOFF
+				? "/admin/playoffs?seasonId=" + playoff.getSeason().getId() : "/admin/playoffs/" + playoff.getId();
 	}
 
 	/**
@@ -651,7 +713,8 @@ public class PlayoffService {
 	}
 
 	public record PlayoffListData(Playoff playoff, PlayoffBracketViewService.PlayoffBracketView bracketView,
-	                              List<Season> allSeasons, UUID selectedSeasonId) {
+	                              List<Season> allSeasons, UUID selectedSeasonId, List<Playoff> brackets,
+	                              List<PlacementMatches> missingPlacementMatches, boolean hasPlayoff) {
 	}
 
 	public record MatchupDetailData(PlayoffMatchup matchup, List<Race> legs, Playoff playoff,

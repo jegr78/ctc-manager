@@ -16,7 +16,7 @@ import lombok.ToString;
 @Getter
 @Setter
 @NoArgsConstructor
-@ToString(exclude = {"round", "team1", "team2", "winner", "walkoverTeam", "nextMatchup", "races"})
+@ToString(exclude = {"round", "team1", "team2", "winner", "walkoverTeam", "nextMatchup", "loserNextMatchup", "races"})
 public class PlayoffMatchup extends BaseEntity {
 
     @Column(name = "pick_deadline_override")
@@ -53,6 +53,11 @@ public class PlayoffMatchup extends BaseEntity {
 	@JoinColumn(name = "next_matchup_id")
 	private PlayoffMatchup nextMatchup;
 
+	/** The placement matchup the beaten team moves on to. */
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "loser_next_matchup_id")
+	private PlayoffMatchup loserNextMatchup;
+
 	private Integer homeScore;
 
 	private Integer awayScore;
@@ -84,6 +89,31 @@ public class PlayoffMatchup extends BaseEntity {
 
 	public boolean isComplete() {
 		return winner != null;
+	}
+
+	/** The beaten team of a decided matchup; null while undecided and after a bye. */
+	public Team getLoser() {
+		if (winner == null || bye) {
+			return null;
+		}
+		return team1 != null && team1.getId().equals(winner.getId()) ? team2 : team1;
+	}
+
+	/** Whether the teams of this matchup move on to the first slot of the next one. */
+	public boolean feedsFirstSlot() {
+		return bracketPosition % 2 == 0;
+	}
+
+	public Team getSlot(boolean first) {
+		return first ? team1 : team2;
+	}
+
+	public void setSlot(boolean first, Team team) {
+		if (first) {
+			team1 = team;
+		} else {
+			team2 = team;
+		}
 	}
 
 	public boolean isReady() {

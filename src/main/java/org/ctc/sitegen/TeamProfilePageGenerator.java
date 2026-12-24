@@ -86,7 +86,7 @@ public class TeamProfilePageGenerator {
 
         var profileStandings = new ArrayList<>(standings);
         for (SeasonPhase p : allPhases) {
-            if (p.getPhaseType() == PhaseType.PLAYOFF) continue;
+            if (p.isBracket()) continue;
             var phaseStandings = p.getId().equals(regularPhase.getId()) ? standings : phaseStandingsMap.get(p.getId());
             profileStandings.addAll(unplayedRoster(p, phaseStandings));
         }

@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -52,10 +53,16 @@ public class PlayoffBracketViewService {
 				List<Race> legs = TieBreakRule.ordered(racesByMatchup.getOrDefault(matchup.getId(), List.of()));
 				matchupViews.add(buildMatchupView(matchup, legs, seedsByTeamId));
 			}
-			roundViews.add(new RoundView(round.getLabel(), round.getRoundIndex(), matchupViews));
+			roundViews.add(new RoundView(round.getLabel(), round.getRoundIndex(), matchupViews, round.getBestPlace(), anchor(round)));
 		}
 
 		return new PlayoffBracketView(playoff.getId(), playoff.getName(), roundViews);
+	}
+
+	/** The ID of a round on the public playoff page, which shows every bracket of the season. */
+	public static String anchor(PlayoffRound round) {
+		boolean placement = round.getPlayoff().getPhase().getPhaseType() == PhaseType.PLACEMENT;
+		return (placement ? "placement-round-" : "round-") + round.getRoundIndex();
 	}
 
 	private MatchupView buildMatchupView(PlayoffMatchup matchup, List<Race> legs,
@@ -116,9 +123,51 @@ public class PlayoffBracketViewService {
 	}
 
 	public record PlayoffBracketView(UUID playoffId, String name, List<RoundView> rounds) {
+
+		/** The rounds on the way to the best place, then one section for each group of beaten teams that plays on. */
+		public List<SectionView> sections() {
+			if (rounds.isEmpty()) return List.of();
+			int bestPlace = rounds.getFirst().bestPlace();
+			var main = rounds.stream().filter(round -> round.bestPlace() == bestPlace).toList();
+			var sections = new ArrayList<SectionView>();
+			sections.add(new SectionView(null, main));
+			for (var round : main.reversed()) {
+				int first = bestPlace + round.matchups().size();
+				int last = first + round.matchups().size() - 1;
+				var played = rounds.stream().filter(candidate -> round.matchups().size() > 1
+						&& candidate.bestPlace() >= first && candidate.bestPlace() <= last).toList();
+				if (!played.isEmpty()) sections.add(new SectionView("Places %d-%d".formatted(first, last), played));
+			}
+			return sections;
+		}
+
+		/** The places decided so far; empty for a bracket that only plays for the title. */
+		public List<PlaceView> places() {
+			if (rounds.isEmpty() || rounds.getFirst().bestPlace() == 1 && sections().size() == 1) return List.of();
+			var places = new ArrayList<PlaceView>();
+			for (var round : rounds) {
+				if (round.matchups().size() != 1 || !round.matchups().getFirst().complete()) continue;
+				var match = round.matchups().getFirst();
+				places.add(new PlaceView(round.bestPlace(), match.team1IsWinner() ? match.team1ShortName() : match.team2ShortName()));
+				var loser = match.team1IsWinner() ? match.team2ShortName() : match.team1ShortName();
+				if (loser != null) places.add(new PlaceView(round.bestPlace() + 1, loser));
+			}
+			places.sort(Comparator.comparingInt(PlaceView::place));
+			return places;
+		}
 	}
 
-	public record RoundView(String label, int roundIndex, List<MatchupView> matchups) {
+	/** Rounds shown side by side; the title is null for the way to the best place. */
+	public record SectionView(String title, List<RoundView> rounds) {
+	}
+
+	public record PlaceView(int place, String teamShortName) {
+	}
+
+	public record RoundView(String label, int roundIndex, List<MatchupView> matchups, int bestPlace, String anchor) {
+		public RoundView(String label, int roundIndex, List<MatchupView> matchups) {
+			this(label, roundIndex, matchups, 1, "round-" + roundIndex);
+		}
 	}
 
 	public record MatchupView(UUID matchupId, int bracketPosition, UUID team1Id, UUID team2Id, String team1ShortName,

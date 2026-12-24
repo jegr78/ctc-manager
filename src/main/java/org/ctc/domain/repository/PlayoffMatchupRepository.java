@@ -28,10 +28,10 @@ public interface PlayoffMatchupRepository extends JpaRepository<PlayoffMatchup, 
 	/**
 	 * Full-table finder used by {@code BackupExportService}.
 	 *
-	 * <p>Eager-fetches the five {@code @ManyToOne} associations: {@code round},
-	 * {@code team1}, {@code team2}, {@code winner}, {@code nextMatchup} (self-FK).
+	 * <p>Eager-fetches the six {@code @ManyToOne} associations: {@code round},
+	 * {@code team1}, {@code team2}, {@code winner}, {@code nextMatchup} and {@code loserNextMatchup} (self-FKs).
 	 */
-	@EntityGraph(attributePaths = {"round", "team1", "team2", "winner", "nextMatchup"})
+	@EntityGraph(attributePaths = {"round", "team1", "team2", "winner", "nextMatchup", "loserNextMatchup"})
 	@Query("SELECT e FROM PlayoffMatchup e")
 	List<PlayoffMatchup> findAllForBackup();
 }

@@ -265,7 +265,7 @@ public class StandingsService {
 	 * Calculates alltime standings restricted to the given seasons.
 	 * Used by the site generator to exclude Test seasons from public pages.
 	 *
-	 * <p>Aggregation spans ALL phases of each season (REGULAR + PLAYOFF + PLACEMENT). A PLAYOFF phase
+	 * <p>Aggregation spans ALL phases of each season (REGULAR + PLAYOFF + PLACEMENT). A bracket phase
 	 * contributes each decided playoff matchup as one game, see {@link #playoffStandings(SeasonPhase)}.
 	 */
 	@Transactional(readOnly = true)
@@ -274,7 +274,7 @@ public class StandingsService {
 
 		for (Season season : seasons) {
 			for (SeasonPhase phase : seasonPhaseService.findAllPhases(season.getId())) {
-				List<TeamStanding> phaseStandings = phase.getPhaseType() == PhaseType.PLAYOFF
+				List<TeamStanding> phaseStandings = phase.isBracket()
 						? playoffStandings(phase)
 						: calculateStandings(phase.getId(), null);
 				if (phaseStandings.isEmpty()) {
