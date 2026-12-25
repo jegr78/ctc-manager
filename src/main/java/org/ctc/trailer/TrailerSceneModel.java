@@ -98,6 +98,7 @@ public class TrailerSceneModel {
         vars.put("awayLogo", race.awayLogo());
         vars.put("homeStanding", race.homeStanding());
         vars.put("awayStanding", race.awayStanding());
+        vars.put("groupName", race.groupName());
         var legs = race.legNumbers();
         vars.put("legLabel", legs.size() == 1 ? "LEG " + legs.getFirst()
                 : "LEGS " + String.join(" & ", legs.stream().map(String::valueOf).toList()));

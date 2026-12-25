@@ -13,6 +13,9 @@ import org.ctc.domain.model.CarImage;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.ImageSource;
 import org.ctc.domain.model.MusicTrack;
+import org.ctc.domain.model.PhaseLayout;
+import org.ctc.domain.model.PhaseTeam;
+import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.Track;
 import org.ctc.domain.model.TrackImage;
 import org.ctc.domain.model.TrackImageKind;
@@ -68,6 +71,15 @@ class TrailerPlanServiceIT {
         race.setSettings(helper.completeRaceSettings(race));
         fixture.match().setHomeScore(10);
         fixture.match().setAwayScore(8);
+        var phase = fixture.matchday().getPhase();
+        phase.setLayout(PhaseLayout.GROUPS);
+        var group = new SeasonPhaseGroup(phase, "Test Group 1", 0);
+        entities.persist(group);
+        for (var team : List.of(fixture.homeTeam(), fixture.awayTeam())) {
+            var member = new PhaseTeam(phase, team);
+            member.setGroup(group);
+            entities.persist(member);
+        }
         entities.flush();
         entities.clear();
         for (String path : List.of("/uploads/tracks/test/logo.png", "/uploads/track-images/test/BACKGROUND.jpg",
@@ -87,6 +99,7 @@ class TrailerPlanServiceIT {
             assertThat(scene.trackShortName()).isEqualTo("SPA");
             assertThat(scene.carName()).isEqualTo("Test_Trailer GT-R");
             assertThat(scene.legNumbers()).containsExactly(1);
+            assertThat(scene.groupName()).isEqualTo("Test Group 1");
         });
         assertThat(plan.carsNeedingCutout()).containsExactly(car.getId());
         assertThat(plan.title()).isEqualTo("Test_Trailer MD1");

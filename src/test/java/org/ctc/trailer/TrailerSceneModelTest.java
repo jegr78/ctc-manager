@@ -165,6 +165,7 @@ class TrailerSceneModelTest {
                 org.assertj.core.groups.Tuple.tuple("Weather", "S01"));
         assertThat(tiles).extracting(TrailerSceneModel.Tile::span).containsExactly(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 5);
         assertThat(settings.get("carName")).isEqualTo("Nissan GT-R NISMO GT3 '18");
+        assertThat(settings.get("groupName")).isEqualTo("Test Group 1");
     }
 
     @Test
@@ -172,7 +173,7 @@ class TrailerSceneModelTest {
         // given
         var long60 = "Test_" + "X".repeat(55);
         var scene = new TrailerRaceScene(UUID.randomUUID(), "LNG vs OTH", long60, "Test_Other", "logo", "logo", List.of(1),
-                content(), trackId, "Michelin Raceway Road Atlanta", null, carId, "Y".repeat(45), "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS);
+                content(), trackId, "Michelin Raceway Road Atlanta", null, carId, "Y".repeat(45), "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS, "Test Group 1");
 
         // when
         var vars = model.scenes(plan(scene)).get(2).variables();
@@ -213,7 +214,7 @@ class TrailerSceneModelTest {
 
     private TrailerRaceScene scene(String shortName, List<Integer> legs) {
         return new TrailerRaceScene(UUID.randomUUID(), "HOM vs AWY", "Test_Home", "Test_Away", "logo", "logo", legs, content(),
-                trackId, "Circuit de Spa-Francorchamps", shortName, carId, "Nissan GT-R NISMO GT3 '18", "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS);
+                trackId, "Circuit de Spa-Francorchamps", shortName, carId, "Nissan GT-R NISMO GT3 '18", "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS, "Test Group 1");
     }
 
     private PickPublicationContent content() {
