@@ -4,7 +4,7 @@
     <a th:href="@{/admin/matchdays/{id}(id=${window.matchdayId})}" class="back-link">&larr; Back to Matchday</a>
     <h1>Match picks deadline</h1>
     <div class="card">
-        <p>This exception applies to both legs of this match. It does not open a closed matchday or extend another match's deadline.</p>
+        <p>This exception applies to both races of this match. It does not open a closed matchday or extend another match's deadline.</p>
         <p>Matchday default: <span th:text="${window.defaultDeadline != null ? #temporals.format(window.defaultDeadline, 'dd MMM yyyy HH:mm') + ' Europe/Berlin' : 'No cutoff'}"></span></p>
         <form method="post" th:action="${window.playoff ? '/admin/pick-windows/playoffs/' + window.id : '/admin/pick-windows/matches/' + window.id}" th:object="${form}">
             <input type="hidden" th:field="*{expectedVersion}"><input type="hidden" th:field="*{expectedScope}"><input type="hidden" th:field="*{expectedGeneration}">

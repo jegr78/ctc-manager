@@ -22,8 +22,8 @@
     <div class="card mb-md matchup-summary">
         <p class="text-dim" th:text="${playoff.name}"></p>
         <dl>
-            <div><dt>Format</dt><dd th:text="|Best of ${matchup.round.bestOfLegs} legs|"></dd></div>
-            <div><dt>Legs created</dt><dd th:text="${legs.size()}"></dd></div>
+            <div><dt>Format</dt><dd th:text="|Best of ${matchup.round.bestOfLegs} races|"></dd></div>
+            <div><dt>Races created</dt><dd th:text="${legs.size()}"></dd></div>
             <div><dt>Status</dt><dd th:text="${matchup.winner != null ? 'Decided' : (matchup.team1 != null and matchup.team2 != null ? 'Ready to play' : 'Awaiting teams')}"></dd></div>
         </dl>
     </div>
@@ -37,12 +37,12 @@
     <th:block th:if="${liveLink != null}"><div th:replace="~{admin/fragments/live-link :: block}"></div></th:block>
 
     <div class="card">
-        <h2>Legs</h2>
+        <h2>Races</h2>
         <p th:if="${racecastReference != null}" class="text-dim">
             <span id="racecast-reference-label">racecast reference</span>
             <code data-testid="racecast-reference" aria-labelledby="racecast-reference-label" th:text="${racecastReference}"></code>
         </p>
-        <div class="table-scroll" th:if="${!legs.isEmpty()}" tabindex="0" role="region" aria-label="Playoff matchup legs">
+        <div class="table-scroll" th:if="${!legs.isEmpty()}" tabindex="0" role="region" aria-label="Playoff matchup races">
         <table th:if="${!legs.isEmpty()}">
             <thead>
                 <tr>
@@ -56,7 +56,7 @@
             </thead>
             <tbody>
                 <tr th:each="leg, iter : ${legs}">
-                    <th scope="row" th:text="|Leg ${iter.count}|"></th>
+                    <th scope="row" th:text="|Race ${iter.count}|"></th>
                     <td th:text="${leg.track?.name ?: '-'}"></td>
                     <td th:text="${leg.car?.displayName ?: '-'}"></td>
                     <td th:data-utc-time="${leg.dateTime}"
@@ -67,22 +67,22 @@
                               th:text="${leg.results.size() + ' Results'}"></span>
                     </td>
                     <td class="actions">
-                        <a th:href="@{/admin/races/{id}(id=${leg.id})}" class="detail-link" th:attr="aria-label=|View leg ${iter.count}|">View</a>
-                        <a th:href="@{/admin/races/{id}/results(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Results for leg ${iter.count}|">Results</a>
-                        <a th:if="${liveAvailable}" th:href="@{/admin/races/{id}/live(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Live positions for leg ${iter.count}|">Live positions</a>
+                        <a th:href="@{/admin/races/{id}(id=${leg.id})}" class="detail-link" th:attr="aria-label=|View race ${iter.count}|">View</a>
+                        <a th:href="@{/admin/races/{id}/results(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Results for race ${iter.count}|">Results</a>
+                        <a th:if="${liveAvailable}" th:href="@{/admin/races/{id}/live(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Live positions for race ${iter.count}|">Live positions</a>
                     </td>
                 </tr>
             </tbody>
         </table>
         </div>
-        <div th:if="${legs.isEmpty()}" class="empty-state"><p>No legs created yet.</p></div>
+        <div th:if="${legs.isEmpty()}" class="empty-state"><p>No races created yet.</p></div>
     </div>
 
     <div th:if="${matchup.winner == null && matchup.team1 != null && matchup.team2 != null && legs.size() < matchup.round.bestOfLegs}" class="card">
-        <h2>Add New Leg</h2>
+        <h2>Add New Race</h2>
         <form th:action="@{/admin/playoffs/matchup/{id}/add-race(id=${matchup.id})}" method="post">
-            <p class="text-dim mb-md">Create the next leg, then open its race to select a track and car, set the date and prepare the lineup.</p>
-            <button type="submit" class="btn btn-primary">Add Leg</button>
+            <p class="text-dim mb-md">Create the next race, then open it to select a track and car, set the date and prepare the lineup.</p>
+            <button type="submit" class="btn btn-primary">Add Race</button>
         </form>
     </div>
 
@@ -98,7 +98,7 @@
 
     <div th:if="${walkoverAllowed}" class="card">
         <h2>Walkover</h2>
-        <p class="text-dim">Decides the matchup for the opponent of the team that forfeits it. Only possible before any leg has results.</p>
+        <p class="text-dim">Decides the matchup for the opponent of the team that forfeits it. Only possible before any race has results.</p>
         <form th:action="@{/admin/playoffs/matchup/{id}/walkover(id=${matchup.id})}" method="post"
               onsubmit="return confirm('Decide the matchup by walkover?')">
             <div class="form-group">
@@ -143,7 +143,7 @@
             <form th:action="@{/admin/playoffs/matchup/{id}/set-winner(id=${matchup.id})}" method="post"
                   onsubmit="return confirm('Set winner manually?')">
                 <div class="form-group">
-                    <label for="winnerReason">Reason (required unless the winner leads on points after every leg)</label>
+                    <label for="winnerReason">Reason (required unless the winner leads on points after every race)</label>
                     <input id="winnerReason" type="text" name="reason" maxlength="500">
                 </div>
                 <div class="actions">

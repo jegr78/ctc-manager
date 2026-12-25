@@ -31,7 +31,7 @@ class TimeProgressionGraphicsE2ETest extends PlaywrightConfig {
         Path output = Path.of(".screenshots/time-progression-graphics");
         var standings = mock(StandingsService.class);
         var settingsService = new SettingsGraphicService(engine, standings, mock(PlayoffSeedRepository.class), org.ctc.testsupport.TestTeamCards.stub(), output.toString());
-        var lobbyService = new LobbySettingsGraphicService(engine, output.toString());
+        var lobbyService = new LobbySettingsGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), output.toString());
         var season = new Season("Test Time", 2026, 1);
         season.setId(UUID.randomUUID());
         var race = new Race();

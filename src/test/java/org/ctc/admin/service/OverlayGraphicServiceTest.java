@@ -198,7 +198,7 @@ class OverlayGraphicServiceTest {
 		matchup.setTeam2(away);
 		var race = new Race();
 		race.setId(UUID.randomUUID());
-		race.setMatchday(new Matchday(playoff, "Final - Leg 1", 0));
+		race.setMatchday(new Matchday(playoff, "Final - Race 1", 0));
 		race.setPlayoffMatchup(matchup);
 		var homeRecord = new StandingsService.TeamStanding(home);
 		homeRecord.addWin();

@@ -31,7 +31,7 @@ class LiveTelemetryMemoryTest {
 
         // then
         assertThat(memory.snapshot(race)).as("the forgotten leg has no telemetry").isEmpty();
-        assertThat(memory.snapshot(other)).as("another leg keeps its telemetry").isPresent();
+        assertThat(memory.snapshot(other)).as("another race keeps its telemetry").isPresent();
     }
 
     @Test

@@ -158,7 +158,7 @@ class LineupSubmissionIT {
     void givenUnpublishedSettings_whenTeamSubmits_thenReject() {
         // when / then
         assertThatThrownBy(() -> submit(firstRace, first, 0, UUID.randomUUID(), sixDrivers(), false))
-                .isInstanceOf(BusinessRuleException.class).hasMessage("Opens when the settings for this leg are published");
+                .isInstanceOf(BusinessRuleException.class).hasMessage("Opens when the settings for this race are published");
         assertThat(submissions.findByRaceIdAndTeamId(firstRace, first)).isEmpty();
     }
 
@@ -365,7 +365,7 @@ class LineupSubmissionIT {
                 applies.apply(submission(derby, first).getId(), receipt.version(), 1, Map.of(), true, manager));
         // then
         if (rejected) assertThat(failure).as("his result counts for the sister team").isInstanceOf(BusinessRuleException.class)
-                .hasMessage(psnId(scorer) + " already scored for the opponent in this leg; correct his team in the race lineup first");
+                .hasMessage(psnId(scorer) + " already scored for the opponent in this race; correct his team in the race lineup first");
         else assertThat(failure).as("own or unassigned scorer").isNull();
         assertThat(raceLineups.findByRaceId(derby)).as("lineup rows").hasSize(rejected ? 0 : 1);
     }
@@ -466,7 +466,7 @@ class LineupSubmissionIT {
         lineupSubmissions.decideWindow(firstRace, LineupWindowKind.CLOSE, 1, manager, "Lineups agreed in the match channel");
         // when / then
         assertThatThrownBy(() -> submit(firstRace, first, 0, UUID.randomUUID(), sixDrivers(), false))
-                .hasMessage("Management closed lineups for this leg");
+                .hasMessage("Management closed lineups for this race");
         assertThatThrownBy(() -> lineupSubmissions.decideWindow(firstRace, LineupWindowKind.OPEN, 1, manager, "Stale"))
                 .as("a stale window version is rejected").hasMessage("The lineup window changed; reload before deciding");
     }

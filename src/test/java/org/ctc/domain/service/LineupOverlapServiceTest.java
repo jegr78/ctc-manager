@@ -84,7 +84,7 @@ class LineupOverlapServiceTest {
         // when
         var conflicts = service.conflicts(firstLeg, Map.of(driver.getId(), first), row -> row.getRace() == firstLeg);
         // then
-        assertThat(conflicts).as("the same team on another leg, another organisation and replaced rows are allowed").isEmpty();
+        assertThat(conflicts).as("the same team on another race, another organisation and replaced rows are allowed").isEmpty();
     }
 
     @Test

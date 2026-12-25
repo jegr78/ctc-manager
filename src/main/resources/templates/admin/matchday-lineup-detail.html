@@ -36,7 +36,7 @@
                     </select>
                 </div>
             </fieldset>
-            <div th:if="${lineup.hasResults}" class="form-group"><label class="pick-check-option" for="lineup-results-consent"><input id="lineup-results-consent" type="checkbox" th:field="*{resultsConsent}"><span>This leg already has results. Change its lineup anyway.</span></label></div>
+            <div th:if="${lineup.hasResults}" class="form-group"><label class="pick-check-option" for="lineup-results-consent"><input id="lineup-results-consent" type="checkbox" th:field="*{resultsConsent}"><span>This race already has results. Change its lineup anyway.</span></label></div>
             <button type="submit" class="btn btn-primary" th:text="${'Apply revision ' + lineup.latestRevision}">Apply</button>
         </form>
     </div>
@@ -76,17 +76,17 @@
         </form>
     </div>
     <div class="card" id="lineup-window">
-        <h2>Lineup window for this leg</h2>
-        <p class="text-dim mb-md">Lineups open for both teams when the settings of this leg are published. Opening here replaces that condition; closing stops team submissions. The deadline one hour before the start always applies to teams.</p>
+        <h2>Lineup window for this race</h2>
+        <p class="text-dim mb-md">Lineups open for both teams when the settings of this race are published. Opening here replaces that condition; closing stops team submissions. The deadline one hour before the start always applies to teams.</p>
         <div th:object="${windowForm}">
             <div th:if="${#fields.hasErrors('*')}" class="field-error" role="alert"><p>The window decision was not saved.</p><ul><li th:each="error : ${#fields.errors('*')}" th:text="${error}"></li></ul></div>
         </div>
-        <p th:unless="${lineup.participantsKnown}" class="text-dim">This leg waits for a team. The window can be decided once both teams are known.</p>
+        <p th:unless="${lineup.participantsKnown}" class="text-dim">This race waits for a team. The window can be decided once both teams are known.</p>
         <form th:if="${lineup.participantsKnown}" th:object="${windowForm}" th:action="@{/admin/matchday-lineups/{race}/{team}/window(race=${lineup.row.raceId},team=${lineup.row.teamId})}" method="post" class="entity-editor-form">
             <input type="hidden" th:field="*{expectedSequence}"><input type="hidden" th:field="*{expectedGeneration}">
             <fieldset><legend>Decision</legend>
                 <div class="form-group"><label for="window-kind">Decision</label>
-                    <select id="window-kind" th:field="*{kind}"><option value="OPEN">Open lineups for this leg</option><option value="CLOSE">Close lineups for this leg</option></select>
+                    <select id="window-kind" th:field="*{kind}"><option value="OPEN">Open lineups for this race</option><option value="CLOSE">Close lineups for this race</option></select>
                 </div>
                 <div class="form-group"><label for="window-reason">Reason</label><textarea id="window-reason" th:field="*{reason}" maxlength="500" rows="2" required></textarea><span class="field-error" th:errors="*{reason}"></span></div>
             </fieldset>

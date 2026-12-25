@@ -327,6 +327,20 @@ public class StandingsService {
 		return !match.isBye() && (match.getWalkoverTeam() != null || match.getHomeScore() != null && match.getAwayScore() != null);
 	}
 
+	/** The name of the race's group, or null in a phase without groups. */
+	@Transactional(readOnly = true)
+	public String groupNameOf(Race race) {
+		var group = groupsOf(race.getMatchday().getPhase()).of(race);
+		return group == null ? null : group.getName();
+	}
+
+	/** Like {@link #groupNameOf(Race)} for a whole match. */
+	@Transactional(readOnly = true)
+	public String groupNameOf(Match match) {
+		var group = groupsOf(match.getMatchday().getPhase()).of(match);
+		return group == null ? null : group.getName();
+	}
+
 	/** The team's position in the race's group or phase with which the matchday started, or 0 without one. */
 	@Transactional(readOnly = true)
 	public int positionBefore(Race race, Team team) {

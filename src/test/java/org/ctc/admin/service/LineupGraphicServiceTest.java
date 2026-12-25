@@ -375,7 +375,7 @@ class LineupGraphicServiceTest {
 		matchup.setWalkoverTeam(away);
 		var race = new Race();
 		race.setId(UUID.randomUUID());
-		race.setMatchday(new Matchday(phase, "Final - Leg 1", 0));
+		race.setMatchday(new Matchday(phase, "Final - Race 1", 0));
 		race.setPlayoffMatchup(matchup);
 		Path cardDir = tempDir.resolve("team-cards").resolve(season.getId().toString());
 		Files.createDirectories(cardDir);

@@ -321,7 +321,7 @@ class PlayoffServiceTest {
 			// then
 			var resolved = playoffMatchupRepository.findById(matchupId).orElseThrow();
 			assertEquals(teams.get(0).getId(), resolved.getWinner().getId(), "team 0 driver won the race");
-			assertEquals("Tie-break: race winner of leg 1", resolved.getDecisionReason());
+			assertEquals("Tie-break: winner of race 1", resolved.getDecisionReason());
 			assertTrue(resolved.isDecidedByTieBreak(), "decision is marked as tie-break");
 			assertEquals(resolved.getHomeScore(), resolved.getAwayScore(), "scores stay tied");
 			assertEquals(teams.get(0).getId(), resolved.getNextMatchup().getTeam1().getId(), "winner advanced");
@@ -486,7 +486,7 @@ class PlayoffServiceTest {
 			assertNotNull(race.getId());
 			assertNotNull(race.getMatchday());
 			assertEquals(matchup.getId(), race.getPlayoffMatchup().getId());
-			assertTrue(race.getMatchday().getLabel().contains("Leg 1"));
+			assertTrue(race.getMatchday().getLabel().contains("Race 1"));
 		}
 
 		@Test
@@ -504,14 +504,14 @@ class PlayoffServiceTest {
 			var second = playoffService.addRaceToMatchup(round.getMatchups().get(1).getId(), null, null, null).getMatchday();
 
 			// then
-			assertEquals(round.getLabel() + " 1 - Leg 1", first.getLabel());
-			assertEquals(round.getLabel() + " 2 - Leg 1", second.getLabel());
+			assertEquals(round.getLabel() + " 1 - Race 1", first.getLabel());
+			assertEquals(round.getLabel() + " 2 - Race 1", second.getLabel());
 			var slugger = new org.ctc.sitegen.SiteSlugger();
 			assertNotEquals(slugger.matchdayFile(first), slugger.matchdayFile(second));
 		}
 
 		@org.junit.jupiter.params.ParameterizedTest
-		@org.junit.jupiter.params.provider.ValueSource(strings = {"Semifinal - Leg 1", "Renamed by hand"})
+		@org.junit.jupiter.params.provider.ValueSource(strings = {"Semifinal - Race 1", "Semifinal - Leg 1", "Renamed by hand"})
 		void givenFirstLegWithAnotherLabel_whenALegIsAdded_thenItIsTheSecond(String label) {
 			// given
 			var round = playoffService.createPlayoff(season.getId(), "Leg Label Test", 4).getRounds().get(0);
@@ -525,7 +525,7 @@ class PlayoffServiceTest {
 			var second = playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
 
 			// then
-			assertEquals(round.getLabel() + " 2 - Leg 2", second.getMatchday().getLabel());
+			assertEquals(round.getLabel() + " 2 - Race 2", second.getMatchday().getLabel());
 		}
 
 		@Test
@@ -546,7 +546,7 @@ class PlayoffServiceTest {
 			var again = playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
 
 			// then
-			assertEquals(round.getLabel() + " - Leg 1", again.getMatchday().getLabel());
+			assertEquals(round.getLabel() + " - Race 1", again.getMatchday().getLabel());
 			assertEquals(firstDay, again.getMatchday().getId());
 			assertNull(again.getMatchday().getPickDeadline());
 		}
@@ -596,8 +596,8 @@ class PlayoffServiceTest {
 
 			// then
 			assertNotEquals(race1.getId(), race2.getId());
-			assertTrue(race1.getMatchday().getLabel().contains("Leg 1"));
-			assertTrue(race2.getMatchday().getLabel().contains("Leg 2"));
+			assertTrue(race1.getMatchday().getLabel().contains("Race 1"));
+			assertTrue(race2.getMatchday().getLabel().contains("Race 2"));
 		}
 	}
 

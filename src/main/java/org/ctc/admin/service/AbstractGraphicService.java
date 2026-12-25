@@ -5,7 +5,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.model.Match;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.TieBreakRule;
 import org.springframework.core.io.ClassPathResource;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -20,7 +24,7 @@ public abstract class AbstractGraphicService {
 	protected static final String CTC_LOGO_CLASSPATH = "static/admin/img/ctc-logo-white.png";
 
 	/** Driver rows per team on lineup and result graphics. */
-	protected static int teamDrivers(org.ctc.domain.model.Race race) {
+	protected static int teamDrivers(Race race) {
 		return race.getMatchday().getSeason().getLineupSize();
 	}
 
@@ -45,6 +49,25 @@ public abstract class AbstractGraphicService {
                     org.ctc.domain.model.PickPublicationAttempt.manifestHash(source), known ? builtinFields : java.util.Set.of());
         } finally { Files.deleteIfExists(temporary); }
     }
+
+	private static final Pattern NUMBERED_LABEL = Pattern.compile(".*- (?:Race|Leg) \\d{1,3}");
+
+	/** "MD 1 · Group 1 · Race 2"; an automatic playoff label already carries the number. */
+	static String matchdayContext(Race race, String groupName) {
+		var matchday = race.getMatchday();
+		String label = matchday.labelWithGroup(groupName);
+		var matchup = race.getPlayoffMatchup();
+		if (matchup == null && race.getMatch() == null
+				|| matchup != null && NUMBERED_LABEL.matcher(matchday.getLabel()).matches()) return label;
+		var legs = matchup != null ? matchup.getRaces() : race.getMatch().getRaces();
+		int planned = matchup != null ? matchup.getRound().getBestOfLegs() : matchday.getPhase().getLegs();
+		int number = TieBreakRule.legNumber(legs, race);
+		return number > 0 && Math.max(legs.size(), planned) > 1 ? label + " · Race " + number : label;
+	}
+
+	static String matchdayContext(Match match, String groupName) {
+		return match.getMatchday().labelWithGroup(groupName);
+	}
 
 	protected void renderScreenshot(String html, Path outputFile) throws IOException {
 		SandboxedHtmlRenderer.screenshot(html, 1920, 1080, false, outputFile);

@@ -81,7 +81,7 @@ class RacecastReviewServiceIT {
                 .containsExactly(2, 1, 3);
         assertThat(prefill.rows()).extracting(RaceResultForm::isFastestLap).containsExactly(true, false, false);
         assertThat(prefill.notes()).containsExactly(
-                "P2 Test_RcReview_Outsider is not in this leg's lineup.",
+                "P2 Test_RcReview_Outsider is not in this race's lineup.",
                 "P3 Test_RcReview_H2x matches no driver. Similar: Test_RcReview_H2. Add the name as an alias and reload.",
                 "Test_RcReview_A1 has no position in the classification.");
     }
@@ -98,7 +98,7 @@ class RacecastReviewServiceIT {
         // then
         assertThat(prefill.rows()).extracting(RaceResultForm::getQualiPosition)
                 .as("the editor's team-order placeholders are no qualifying result, the admin enters it").containsExactly(0, 0);
-        assertThat(prefill.notes()).containsExactly("racecast sent no qualifying order for this leg. Enter the qualifying positions.");
+        assertThat(prefill.notes()).containsExactly("racecast sent no qualifying order for this race. Enter the qualifying positions.");
     }
 
     @Test

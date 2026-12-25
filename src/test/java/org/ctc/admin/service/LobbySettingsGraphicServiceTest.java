@@ -40,7 +40,7 @@ class LobbySettingsGraphicServiceTest {
     @org.junit.jupiter.params.provider.CsvSource({"'SS, SM, SH',SM,Sports", "'RS, RM, RH, I, W',RM,Racing"})
     void givenSavedOneMakeTyres_whenRenderingLobby_thenShowActualFamilyAndKeepExactCompoundText(String available, String mandatory, String family) throws Exception {
         // given
-        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = oneMakeRace(); race.getSettings().setAvailableTyres(available); race.getSettings().setMandatoryTyres(mandatory);
         doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
                 .when(service).renderScreenshot(anyString(), any(Path.class));
@@ -58,7 +58,7 @@ class LobbySettingsGraphicServiceTest {
     @org.junit.jupiter.params.provider.CsvSource({"'RS, I',I,false", "'RS, W',W,false", "'RS, SS',None,false", "SS,None,true"})
     void givenInvalidTyreSettings_whenRenderingLobby_thenRejectBeforeAnyGraphic(String available, String mandatory, boolean category) throws Exception {
         // given
-        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = oneMakeRace(); race.getSettings().setAvailableTyres(available); race.getSettings().setMandatoryTyres(mandatory);
         if (category) race.getCarPoolEntry().setOneMakeCar(null);
         // when / then
@@ -72,7 +72,7 @@ class LobbySettingsGraphicServiceTest {
     void givenSelectedCarMetadata_whenRenderingLobby_thenUseOnlySupportedGt7CategoryRegardlessOfPoolName(
             CarCategory category, String expected) throws Exception {
         // given
-        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = oneMakeRace(); race.getCar().setCategory(category); race.getCar().setName("Test misleading Gr.1 name");
         race.getCarPoolEntry().setLabel("Test misleading Gr.B pool");
         doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
@@ -100,7 +100,7 @@ class LobbySettingsGraphicServiceTest {
     @Test
     void givenLegacyRaceWithForbiddenStart_whenRendering_thenRejectBeforeProducingAGraphic() throws Exception {
         // given
-        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), "Test graphic bytes"); return null; })
                 .when(service).renderScreenshot(anyString(), any(Path.class));
         var race = readyRace(); race.getSettings().setStartType(RaceStartType.ROLLING);
@@ -113,7 +113,7 @@ class LobbySettingsGraphicServiceTest {
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void givenBuiltinPublicationTemplate_whenRendering_thenFreezeProvenFieldsAndBytesOutsideTheInternalCache(boolean equal) throws Exception {
         // given
-        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = readyRace();
         race.setCar(new Car("Test private lobby car", "Must stay omitted"));
         race.getSettings().setTimeProgressionMode(equal ? TimeProgressionMode.EQUAL_CONDITIONS : TimeProgressionMode.MULTIPLIER);
@@ -149,7 +149,7 @@ class LobbySettingsGraphicServiceTest {
     @Test
     void givenManagedRaceAndUnknownCustomTemplate_whenPublishing_thenKeepExplicitOutputWithoutInferringPublicFields() throws Exception {
         // given
-        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = readyRace();
          service.saveTemplate("<html><p th:text='${v.weather}'></p></html>");
         doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
@@ -163,7 +163,7 @@ class LobbySettingsGraphicServiceTest {
     @Test
     void givenUnenrolledRaceAndCustomTemplate_whenPublishing_thenPreserveLegacyOutputWithoutClaimingAnyDisclosedFields() throws Exception {
         // given
-        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = readyRace();
         service.saveTemplate("<html><p>Test legacy custom output</p></html>");
         doAnswer(call -> {
@@ -181,7 +181,7 @@ class LobbySettingsGraphicServiceTest {
     void givenEqualAndZero_whenRendering_thenTemplateReceivesDistinctValues() throws Exception {
         // given
         var engine = mock(TemplateEngine.class);
-        var service = spy(new LobbySettingsGraphicService(engine, directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         doNothing().when(service).renderScreenshot(anyString(), any(Path.class));
         when(engine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
         var race = readyRace();
@@ -196,6 +196,7 @@ class LobbySettingsGraphicServiceTest {
         var contexts = ArgumentCaptor.forClass(Context.class);
         verify(engine, times(2)).process(anyString(), contexts.capture());
         assertThat(((java.util.Map<?, ?>) contexts.getAllValues().get(0).getVariable("v")).get("equalConditionsMode")).isEqualTo("On");
+        assertThat(contexts.getAllValues().get(0).getVariable("matchdayContext")).isEqualTo(race.getMatchday().getLabel());
         assertThat(((java.util.Map<?, ?>) contexts.getAllValues().get(1).getVariable("v")).get("equalConditionsMode")).isEqualTo("Off");
         assertThat(((java.util.Map<?, ?>) contexts.getAllValues().get(0).getVariable("v")).get("timeSpeed")).isEqualTo("Equal Conditions");
         assertThat(((java.util.Map<?, ?>) contexts.getAllValues().get(1).getVariable("v")).get("timeSpeed")).isEqualTo("0x");
@@ -205,7 +206,7 @@ class LobbySettingsGraphicServiceTest {
     void givenVersionedRaceRules_whenRenderingLobby_thenShowCapturedChoicesAndPreserveAllOtherLeagueSettings(
             LobbyRulesProfile profile, RaceStartType start, RaceSlipstream slipstream, String flags) throws Exception {
         // given
-        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), directory.toString()));
+        var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = readyRace(); race.getMatchday().getSeason().setLobbyRulesProfile(profile);
         race.getSettings().setStartType(start); race.getSettings().setSlipstream(slipstream);
         doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })

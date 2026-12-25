@@ -85,7 +85,7 @@ class MatchdayLineupControllerIT {
                 .andExpect(status().isOk()).andExpect(view().name("admin/matchday-lineups"))
                 .andExpect(content().string(containsString(fixture.homeTeam().getShortName() + " vs " + fixture.awayTeam().getShortName() + " (home)")))
                 .andExpect(content().string(containsString(fixture.awayTeam().getShortName() + " vs " + fixture.homeTeam().getShortName() + " (away)")))
-                .andExpect(content().string(containsString("Opens when the settings for this leg are published")));
+                .andExpect(content().string(containsString("Opens when the settings for this race are published")));
     }
 
     @Test
@@ -131,7 +131,7 @@ class MatchdayLineupControllerIT {
         // when
         mvc.perform(post(detail + "/window").param("kind", "OPEN").param("expectedSequence", "0")
                         .param("expectedGeneration", epoch.managementGeneration()).param("reason", "Settings posted manually"))
-                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("successMessage", "Lineups opened for this leg until its deadline."));
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("successMessage", "Lineups opened for this race until its deadline."));
         // then
         mvc.perform(get(detail)).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Opened by development-manager: Settings posted manually")))
@@ -174,7 +174,7 @@ class MatchdayLineupControllerIT {
                 .andExpect(content().string(not(containsString("Save window decision"))));
         mvc.perform(post(detail + "/window").param("kind", "OPEN").param("expectedSequence", "0")
                         .param("expectedGeneration", epoch.managementGeneration()).param("reason", "Open early"))
-                .andExpect(status().isOk()).andExpect(content().string(containsString("This leg still waits for a team")));
+                .andExpect(status().isOk()).andExpect(content().string(containsString("This race still waits for a team")));
         assertThat(windows.existsByRaceId(leg)).as("no permanent decision protects the incomplete leg").isFalse();
         playoffService.declareWalkover(semiFinal, away, "Did not start");
         assertThat(tx.<UUID>execute(status -> matchups.findById(finale).orElseThrow().getTeam1().getId()))

@@ -23,6 +23,10 @@ public final class IncidentThreadProjection {
         var facts=revision.getPayload();if(facts==null)throw unavailable();
         return render(operation.getCaseReference(),operation.getPartyLabel(),facts,operation.getPairingLabel(),operation.getRaceLabel(),operation.getPresentationVersion());
     }
+    /** Labels frozen as "Leg 1 · …" keep their published text; newer ones start with the word the line already names. */
+    private static String raceLine(String raceLabel) {
+        return raceLabel.startsWith("Race ") ? raceLabel.substring("Race ".length()) : raceLabel;
+    }
     public static Payload render(String caseReference,String partyLabel,IncidentPayload facts) {
         return render(caseReference, partyLabel, facts, null, null);
     }
@@ -34,7 +38,7 @@ public final class IncidentThreadProjection {
         if ((pairingLabel == null) != (raceLabel == null)) throw unavailable();
         if (pairingLabel != null && (pairingLabel.isBlank() || raceLabel.isBlank() || pairingLabel.length() > 1000 || raceLabel.length() > 1000)) throw unavailable();
         String identity = pairingLabel == null ? "" : "Pairing: " + escapedLabel(validText(pairingLabel).replace('\r', ' ').replace('\n', ' '))
-                + "\nRace: " + escapedLabel(validText(raceLabel).replace('\r', ' ').replace('\n', ' ')) + "\n";
+                + "\nRace: " + escapedLabel(validText(raceLine(raceLabel)).replace('\r', ' ').replace('\n', ' ')) + "\n";
         if(caseReference==null || caseReference.isBlank() || partyLabel==null || partyLabel.isBlank() || facts==null)throw unavailable();
         String label=validText(partyLabel).replace('\r',' ').replace('\n',' ');
         String title=bounded("Incident "+caseReference+" · "+label,100);
@@ -47,7 +51,7 @@ public final class IncidentThreadProjection {
             title = bounded(context, 100 - reference.length() - 3) + " · " + reference;
             body = validText("**Incident " + escapedLabel(reference) + "**\n"
                     + "**Pairing:** " + escapedLabel(validText(pairingLabel).replace('\r', ' ').replace('\n', ' '))
-                    + "\n**Race:** " + escapedLabel(validText(raceLabel).replace('\r', ' ').replace('\n', ' '))
+                    + "\n**Race:** " + escapedLabel(validText(raceLine(raceLabel)).replace('\r', ' ').replace('\n', ' '))
                     + "\n**Reporting party:** " + escapedLabel(label)
                     + "\n\n**Involved drivers**\n" + facts.getInvolvedDrivers() + "\n\n**Replay timestamp**\n" + facts.getReplayTimestamp()
                     + "\n\n**Description**\n" + facts.getDescription() + "\n\n**Evidence references**\n" + facts.getEvidenceLinks());

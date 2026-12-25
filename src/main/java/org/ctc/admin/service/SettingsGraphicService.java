@@ -99,6 +99,7 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
+		ctx.setVariable("matchdayContext", matchdayContext(race, standingsService.groupNameOf(race)));
 		String seasonName = race.getPlayoffMatchup() != null
 				? race.getPlayoffMatchup().getRound().getPlayoff().getName()
 				: season.title();

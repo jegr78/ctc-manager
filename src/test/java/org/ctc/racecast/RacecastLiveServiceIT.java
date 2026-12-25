@@ -118,7 +118,7 @@ class RacecastLiveServiceIT {
         // then
         assertThat(score(legView.widgets().get("live-score")))
                 .as("leg 2 live: A1 wins 20, H1 second 17, still in the match's home/away order")
-                .containsExactly("Test_RcLive_HOM · Leg 2=17", "Test_RcLive_AWY · Leg 2=20");
+                .containsExactly("Test_RcLive_HOM · Race 2=17", "Test_RcLive_AWY · Race 2=20");
         assertThat(score(totalView.widgets().get("live-score")))
                 .as("leg 1 stored 25 (20+3+2) to 19 (17+2), plus leg 2 live")
                 .containsExactly("Test_RcLive_HOM · Total=42", "Test_RcLive_AWY · Total=39");
@@ -469,7 +469,7 @@ class RacecastLiveServiceIT {
 
         // then
         assertThat(score(answer.widgets().get("live-score")))
-                .as("team1 first although it drives away in this leg: away 17 for P2, home 20 for P1")
+                .as("team1 first although it drives away in this race: away 17 for P2, home 20 for P1")
                 .containsExactly("Test_RcLivePo_AWY=17", "Test_RcLivePo_HOM=20");
     }
 

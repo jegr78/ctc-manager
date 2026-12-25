@@ -1063,4 +1063,25 @@ class StandingsServiceTest {
         assertThat(standing.getPoints()).as("3 regular + 3 playoff win points").isEqualTo(6);
         assertThat(standing.getPointsFor()).as("70 regular + 80 playoff").isEqualTo(150);
     }
+
+    @Test
+    void givenRaceOfAGroupedTeam_whenGroupNameOf_thenItsGroupOrNullWithoutGroups() {
+        // given
+        var season = new Season("Test", 2026, 1);
+        season.setId(UUID.randomUUID());
+        var team = new Team("Test Home", "THM");
+        team.setId(UUID.randomUUID());
+        var matchday = PhaseTestFixtures.matchdayInRegularPhase(season, "MD1", 1);
+        var race = new Race();
+        race.setMatchday(matchday);
+        race.setHomeTeamOverride(team);
+        var place = new PhaseTeam(matchday.getPhase(), team);
+        place.setGroup(new SeasonPhaseGroup(matchday.getPhase(), "Test Group 1", 0));
+        when(phaseTeamRepository.findByPhaseId(matchday.getPhase().getId())).thenReturn(List.of(place));
+
+        // when / then
+        assertThat(standingsService.groupNameOf(race)).isEqualTo("Test Group 1");
+        place.setGroup(null);
+        assertThat(standingsService.groupNameOf(race)).isNull();
+    }
 }

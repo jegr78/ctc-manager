@@ -183,7 +183,7 @@ public class RaceLineupService {
 		for (var entry : guestAssignments.entrySet()) fielded.put(entry.getKey(), team(entry.getValue()));
 		for (var team : fielded.values()) {
 			if (!LineupTargetRules.competes(race, team)) {
-				throw new BusinessRuleException(team.getShortName() + " does not race in this leg. Select one of its two teams");
+				throw new BusinessRuleException(team.getShortName() + " does not take part in this race. Select one of its two teams");
 			}
 		}
 		overlaps.requireNone(race, fielded, row -> true);

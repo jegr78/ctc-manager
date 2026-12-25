@@ -58,7 +58,7 @@ public class LiveEntryAdminService {
                 .orElseThrow(() -> new EntityNotFoundException("Live pairing of race", raceId));
         int index = IntStream.range(0, board.legs().size())
                 .filter(i -> board.legs().get(i).raceId().equals(raceId)).findFirst()
-                .orElseThrow(() -> new EntityNotFoundException("Live leg of race", raceId));
+                .orElseThrow(() -> new EntityNotFoundException("Live race", raceId));
         return page(board, index);
     }
 
@@ -141,7 +141,7 @@ public class LiveEntryAdminService {
         var second = board.second().shortName();
         var rows = leg.rows().stream().map(row -> pageRow(leg, row)).toList();
         int legCount = board.legs().size();
-        var chatLine = "Provisional: %s %d : %d %s · Leg %d".formatted(first, leg.legPoints()[0], leg.legPoints()[1],
+        var chatLine = "Provisional: %s %d : %d %s · Race %d".formatted(first, leg.legPoints()[0], leg.legPoints()[1],
                 second, index + 1) + (legCount > 1 ? " · Total %d : %d".formatted(board.total()[0], board.total()[1]) : "");
         return new LivePage(leg.raceId(), board.seasonId(), board.title(), index + 1, legCount, first, second, leg.saved(),
                 leg.mode(), leg.revision(), telemetryLabel(leg.telemetry()), rows, leg.warnings(), leg.legPoints(),

@@ -398,7 +398,7 @@ class PickInteractionHandlerTest {
     final UUID race = UUID.randomUUID(), season = UUID.randomUUID(), team = UUID.randomUUID(), car = UUID.randomUUID(), track = UUID.randomUUID();
     final ChannelPickActor channel = new ChannelPickActor("100", "200", "300", Set.of(new ChannelPickActor.Binding(season, team)));
     final AuthorizedPickActor actor = new AuthorizedPickActor(race, season, team, "300", new AuthorizedPickActor.ChannelContext("100", "200", 0, team));
-    HomeRaceTarget target = new HomeRaceTarget(race, "Test season 2026 | League | Matchday 2 | vs T-AWAY | Leg 2", PickState.MISSING, 0, true, "Before the deadline");
+    HomeRaceTarget target = new HomeRaceTarget(race, "Test season 2026 | League | Matchday 2 | vs T-AWAY | Race 2", PickState.MISSING, 0, true, "Before the deadline");
     PickTeamView view;
     Response response;
     String eventUser = "300", eventChannel = "200";
@@ -423,7 +423,7 @@ class PickInteractionHandlerTest {
         command();
         // then
         assertThat(response.text).isEmpty();
-        assertThat(response.last().content()).contains("Test season 2026", "Matchday 2", "T-AWAY", "Leg 2");
+        assertThat(response.last().content()).contains("Test season 2026", "Matchday 2", "T-AWAY", "Race 2");
         assertThat(response.last().selection().options()).hasSize(1);
         verifyNoInteractions(submissions);
     }
@@ -434,7 +434,7 @@ class PickInteractionHandlerTest {
         // given
         complete(progression);
         var summary = response.last();
-        assertThat(summary.content()).contains("Test season 2026", "Matchday 2", "Leg 2", "Track: Test track", "Car: Test car",
+        assertThat(summary.content()).contains("Test season 2026", "Matchday 2", "Race 2", "Track: Test track", "Car: Test car",
                 "Laps: 12", "Tyre wear: 2", "Fuel consumption: 3", "Refuelling speed: 4", "Initial fuel: Default",
                 "Required pit stops: 1", "Weather: Preset S01", "Time of day: Sunset", "Available tyres: RS, RM, I, W", "Mandatory tyres: None");
         assertThat(summary.content()).contains(progression.equals("equal") ? "Time progression: Equal Conditions" : "Time progression: " + progression + "x");
@@ -442,7 +442,7 @@ class PickInteractionHandlerTest {
         String confirm = button("Confirm submission");
         // when
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
-        assertThat(response.last().content()).contains("Saved revision 1", "Leg 2", "Matchday 2");
+        assertThat(response.last().content()).contains("Saved revision 1", "Race 2", "Matchday 2");
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         // then
         var ids = ArgumentCaptor.forClass(UUID.class); var payloads = ArgumentCaptor.forClass(PickPayload.class);

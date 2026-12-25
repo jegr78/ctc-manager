@@ -264,6 +264,21 @@ class SettingsGraphicServiceTest {
         org.assertj.core.api.Assertions.assertThat(document.select("img[src=x], [onerror]")).isEmpty();
     }
 
+    @Test
+    void givenRaceInAGroup_whenRendering_thenTheGroupStandsBesideTheMatchday() throws Exception {
+        // given
+        service = spy(service);
+        var race = createReadyRace(false);
+        when(standingsService.groupNameOf(race)).thenReturn("Test Group 1");
+        doAnswer(call -> { Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
+                .when(service).renderScreenshot(anyString(), any(Path.class));
+        // when
+        var graphic = service.renderPublication(race);
+        // then
+        var document = org.jsoup.Jsoup.parse(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8));
+        org.assertj.core.api.Assertions.assertThat(document.select(".matchday").text()).isEqualTo("MD1 · Test Group 1");
+    }
+
 	private Race createReadyRace(boolean groupAttached) throws IOException {
 		var season = new Season("S", 2026, 1); season.setId(UUID.randomUUID());
 		var home = new Team("H", "H"); home.setId(UUID.randomUUID());

@@ -4,7 +4,7 @@
 <section class="entity-editor lineup-review-workspace">
     <p th:if="${overview.matchdayId != null}"><a class="back-link" th:href="@{/admin/matchdays/{id}(id=${overview.matchdayId})}">Back to matchday</a></p>
     <h1>Team lineups</h1>
-    <p class="text-dim mb-md">Teams submit lineups for each leg in their private Discord channel with /lineup. Applying a submission writes the race lineup; publishing lineups remains a separate action. Applied lineups appear on the website with the next site generation, also before the leg's deadline.</p>
+    <p class="text-dim mb-md">Teams submit lineups for each race in their private Discord channel with /lineup. Applying a submission writes the race lineup; publishing lineups remains a separate action. Applied lineups appear on the website with the next site generation, also before the race's deadline.</p>
     <form th:action="@{/admin/matchday-lineups}" method="get" class="card entity-editor-form">
         <fieldset><legend>Season and matchday</legend>
             <div class="form-group"><label for="lineup-season">Season</label>
@@ -20,10 +20,10 @@
         </fieldset><button type="submit" class="btn btn-secondary">Show lineups</button>
     </form>
     <div class="card" th:if="${overview.seasonId != null}">
-        <h2 th:text="${'Lineups per leg and team (' + overview.rows.size() + ')'}"></h2>
-        <p th:if="${overview.rows.isEmpty()}" class="text-dim">No unfinished legs or lineup submissions match this selection.</p>
-        <div th:unless="${overview.rows.isEmpty()}" class="table-scroll" role="region" aria-label="Team lineups per leg" tabindex="0">
-            <table><thead><tr><th scope="col">Leg</th><th scope="col">Team</th><th scope="col">Status</th><th scope="col">Checks</th><th scope="col">Window</th><th scope="col">Deadline</th><th scope="col">Details</th></tr></thead>
+        <h2 th:text="${'Lineups per race and team (' + overview.rows.size() + ')'}"></h2>
+        <p th:if="${overview.rows.isEmpty()}" class="text-dim">No unfinished races or lineup submissions match this selection.</p>
+        <div th:unless="${overview.rows.isEmpty()}" class="table-scroll" role="region" aria-label="Team lineups per race" tabindex="0">
+            <table><thead><tr><th scope="col">Race</th><th scope="col">Team</th><th scope="col">Status</th><th scope="col">Checks</th><th scope="col">Window</th><th scope="col">Deadline</th><th scope="col">Details</th></tr></thead>
                 <tbody><tr th:each="row : ${overview.rows}" data-testid="lineup-row">
                     <td th:text="${row.label}"></td>
                     <td th:text="${row.team}"></td>

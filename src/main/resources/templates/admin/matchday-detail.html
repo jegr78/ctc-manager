@@ -12,7 +12,7 @@
         <div>
             <a th:href="@{/admin/matchdays(seasonId=${matchday.season.id})}" class="back-link">&larr; Back to Matchdays</a>
             <h1 th:text="${matchday.label}"></h1>
-            <span class="text-dim" th:text="${matchday.season.displayLabel + ' · ' + matchday.phase.title() + ' · ' + matchday.phase.legs + ' Leg(s)'}"></span>
+            <span class="text-dim" th:text="${matchday.season.displayLabel + ' · ' + matchday.phase.title() + ' · ' + matchday.phase.legs + ' Race(s)'}"></span>
         </div>
         <div class="actions">
             <a th:href="@{/admin/matchdays/{id}/edit(id=${matchday.id})}" class="btn btn-primary">Edit</a>
@@ -27,7 +27,7 @@
 
     <div class="workspace-summary" aria-label="Matchday summary">
         <div><span>Matches</span><strong th:text="${matchday.matches.size()}"></strong></div>
-        <div><span>Legs per match</span><strong th:text="${matchday.phase.legs}"></strong></div>
+        <div><span>Races per match</span><strong th:text="${matchday.phase.legs}"></strong></div>
         <div><span>Schedule</span><strong th:text="${hasSchedule ? 'Available' : 'Not scheduled'}"></strong></div>
         <div><span>Results</span><strong th:text="${hasResults ? 'Available' : 'Awaiting results'}"></strong></div>
     </div>
@@ -99,7 +99,7 @@
                             <span th:if="${matchGroups.containsKey(match.id)}" class="badge badge-inactive" data-testid="match-group" th:text="${matchGroups.get(match.id)}"></span>
                             <span th:if="${matchday.phase.legs > 1}" class="badge"
                                   th:classappend="${match.races.size() >= matchday.phase.legs ? 'badge-active' : 'badge-inactive'}"
-                                  th:text="${match.races.size() + '/' + matchday.phase.legs + ' Legs'}"></span>
+                                  th:text="${match.races.size() + '/' + matchday.phase.legs + ' Races'}"></span>
                             <span th:if="${matchday.phase.legs <= 1 && match.officialHomeScore == null && !match.bye && match.walkoverTeam == null}" class="badge badge-inactive">Open</span>
                             <th:block th:with="lineups=${lineupStatus[match.id]}" th:if="${lineupStatus.containsKey(match.id)}">
                                 <span th:if="${lineups.complete}" class="badge badge-active" data-testid="match-lineups" th:text="|Lineups ${lineups.entered}/${lineups.races}|"></span>
@@ -114,7 +114,7 @@
                     <div th:if="${matchday.phase.legs > 1 && !match.races.isEmpty()}" class="legs-container">
                         <div th:each="race, iter : ${legsByMatch[match.id]}" class="leg-row"
                              th:styleappend="${!iter.last ? 'border-bottom:1px solid var(--border);' : ''}">
-                            <div class="leg-label" th:text="'Leg ' + ${iter.count}"></div>
+                            <div class="leg-label" th:text="'Race ' + ${iter.count}"></div>
                             <div class="leg-detail" th:with="carPresentation=${raceCarPresentations?.get(race.id)}">
                                 <span th:text="${(race.track?.name ?: '') + (race.car != null ? ' · ' + race.car.displayName : '')}"></span>
                                 <small th:if="${carPresentation?.poolEntryLabel != null}" class="pool-entry-label" th:text="${'Pool entry: ' + carPresentation.poolEntryLabel}"></small>
@@ -127,7 +127,7 @@
                         </div>
                         <div th:if="${match.races.size() < matchday.phase.legs}" class="leg-add-row">
                             <form th:action="@{/admin/matches/{id}/add-leg(id=${match.id})}" method="post" class="form-inline">
-                                <button type="submit" class="btn btn-secondary btn-sm">+ Add Leg</button>
+                                <button type="submit" class="btn btn-secondary btn-sm">+ Add Race</button>
                             </form>
                         </div>
                         <div th:if="${match.officialHomeScore != null && !match.bye}" class="leg-download-row">

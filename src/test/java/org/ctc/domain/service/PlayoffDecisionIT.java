@@ -105,7 +105,7 @@ class PlayoffDecisionIT {
 		// when / then
 		assertThatThrownBy(() -> playoffService.determineWinner(semi.getId()))
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessage("Every scheduled leg needs results before the winner is determined");
+				.hasMessage("Every scheduled race needs results before the winner is determined");
 		assertThat(stored(semi).getWinner()).as("winner").isNull();
 	}
 
@@ -267,7 +267,7 @@ class PlayoffDecisionIT {
 		// when / then
 		assertThatThrownBy(() -> playoffService.setWinnerManually(semi.getId(), bravo.getId(), " "))
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessage("A winner that is not the points leader of all scheduled legs needs a reason");
+				.hasMessage("A winner that is not the points leader of all scheduled races needs a reason");
 		playoffService.setWinnerManually(semi.getId(), bravo.getId(), "Alpha disqualified for an illegal car");
 		var stored = stored(semi);
 		assertThat(stored.getWinner().getId()).as("winner").isEqualTo(bravo.getId());
@@ -284,7 +284,7 @@ class PlayoffDecisionIT {
 		// when / then
 		assertThatThrownBy(() -> playoffService.setWinnerManually(semi.getId(), alpha.getId(), null))
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessage("A winner that is not the points leader of all scheduled legs needs a reason");
+				.hasMessage("A winner that is not the points leader of all scheduled races needs a reason");
 		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Bravo withdrew before leg 2");
 		assertThat(stored(semi).getWinner().getId()).as("early decision with reason").isEqualTo(alpha.getId());
 	}

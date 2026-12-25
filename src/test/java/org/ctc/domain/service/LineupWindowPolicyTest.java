@@ -47,7 +47,7 @@ class LineupWindowPolicyTest {
         var unpublished = new LineupWindowPolicy.Context(true, false, null, START);
         var opened = new LineupWindowPolicy.Context(true, false, LineupWindowKind.OPEN, START);
         // when / then
-        assertThat(policy.assessAt(unpublished, DEADLINE.minusSeconds(60)).reason()).isEqualTo("Opens when the settings for this leg are published");
+        assertThat(policy.assessAt(unpublished, DEADLINE.minusSeconds(60)).reason()).isEqualTo("Opens when the settings for this race are published");
         assertThat(policy.assessAt(opened, DEADLINE.minusSeconds(60)).editable()).as("management opening replaces the publication").isTrue();
     }
 
@@ -57,7 +57,7 @@ class LineupWindowPolicyTest {
         var decision = policy.assessAt(new LineupWindowPolicy.Context(true, true, LineupWindowKind.CLOSE, START), DEADLINE.minusSeconds(60));
         // then
         assertThat(decision.editable()).isFalse();
-        assertThat(decision.reason()).isEqualTo("Management closed lineups for this leg");
+        assertThat(decision.reason()).isEqualTo("Management closed lineups for this race");
     }
 
     @Test
@@ -66,7 +66,7 @@ class LineupWindowPolicyTest {
         var decision = policy.assessAt(new LineupWindowPolicy.Context(false, true, LineupWindowKind.OPEN, START), DEADLINE.minusSeconds(60));
         // then
         assertThat(decision.editable()).isFalse();
-        assertThat(decision.reason()).isEqualTo("The leg is not open for lineups");
+        assertThat(decision.reason()).isEqualTo("The race is not open for lineups");
     }
 
     @Test

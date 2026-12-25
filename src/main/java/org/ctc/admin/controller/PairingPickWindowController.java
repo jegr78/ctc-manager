@@ -48,7 +48,7 @@ public class PairingPickWindowController {
             model.addAttribute("window", windows.pairing(id, playoff));
             return "admin/pairing-pick-window-form";
         }
-        flash.addFlashAttribute("successMessage", "Match picks deadline saved for both legs.");
+        flash.addFlashAttribute("successMessage", "Match picks deadline saved for both races.");
         return playoff ? "redirect:/admin/playoffs/matchup/" + id : "redirect:/admin/matches/" + id;
     }
 }

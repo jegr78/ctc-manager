@@ -68,7 +68,7 @@
                             <div class="swiss-team" th:text="${match.homeTeam.shortName}"></div>
                             <div class="swiss-team" th:text="${awayName}"></div>
                         </th:block>
-                        <p class="text-dim" th:if="${pairing.resultEntryRequired and match.officialHomeScore == null}">Enter each leg's driver results to retain its team penalty points.</p>
+                        <p class="text-dim" th:if="${pairing.resultEntryRequired and match.officialHomeScore == null}">Enter each race's driver results to retain its team penalty points.</p>
                         <div th:if="${pairing.dateTime != null}" class="text-dim swiss-pairing-date">
                             <span th:data-utc-time="${pairing.dateTime}"
                                   th:text="${#temporals.format(pairing.dateTime, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></span>

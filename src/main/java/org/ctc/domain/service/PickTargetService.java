@@ -89,7 +89,7 @@ public class PickTargetService {
         parts.add(race.getMatchday().getLabel());
         parts.add(race.getHomeTeam().getShortName() + " vs " + race.awayLabel());
         var legs = rows.stream().filter(other -> Objects.equals(pairingId(other), pairingId(race))).toList();
-        parts.add("Leg " + TieBreakRule.legNumber(legs, race));
+        parts.add("Race " + TieBreakRule.legNumber(legs, race));
         return String.join(" | ", parts);
     }
 

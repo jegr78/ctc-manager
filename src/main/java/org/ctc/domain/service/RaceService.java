@@ -411,13 +411,13 @@ public class RaceService {
 		}
 		var legs = raceRepository.findByMatchId(race.getMatch().getId());
         if (legs.stream().anyMatch(penaltyGuard::protects) || legs.stream().anyMatch(disqualificationGuard::protects)) {
-            throw new BusinessRuleException("Quick scores cannot replace a match with penalty or DSQ history; enter or correct each leg's driver results");
+            throw new BusinessRuleException("Quick scores cannot replace a match with penalty or DSQ history; enter or correct each race's driver results");
         }
 		if (legs.stream().anyMatch(leg -> !leg.getResults().isEmpty())) {
 			throw new BusinessRuleException("This match has driver results. Correct them instead of entering a quick score");
 		}
 		if (homeScore == awayScore && race.getMatch().getMatchday().getPhase().isTieBreakRaceWinner()) {
-			throw new BusinessRuleException("Enter driver results for at least one leg to break the tie");
+			throw new BusinessRuleException("Enter driver results for at least one race to break the tie");
 		}
 		race.getMatch().setHomeScore(race.hasTeamOverrides() ? awayScore : homeScore);
 		race.getMatch().setAwayScore(race.hasTeamOverrides() ? homeScore : awayScore);

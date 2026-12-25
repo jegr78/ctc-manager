@@ -32,6 +32,7 @@
   .h-league { font-family: 'Conthrax', sans-serif; font-size: 22px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; color: #f2f2f5; }
   .h-year { font-size: 15px; color: #9a9aa6; margin-top: 3px; letter-spacing: 1px; }
   .h-center { flex: 1; text-align: center; }
+  .h-matchday { font-size: 17px; color: #9a9aa6; margin-top: 3px; }
   .h-title {
     font-family: 'Conthrax', sans-serif; font-size: 38px; font-weight: 900; letter-spacing: 2.5px;
     text-transform: uppercase; color: #f2f2f5; display: inline-flex; align-items: center; gap: 16px; white-space: nowrap;
@@ -75,6 +76,7 @@
     </div>
     <div class="h-center">
       <div class="h-title">Lobby Settings</div>
+      <div class="h-matchday" th:text="${matchdayContext}">MD 1</div>
     </div>
     <div class="h-right">
       <img th:if="${ctcLogoBase64 != null}" th:src="${ctcLogoBase64}" alt="CTC" src="../../static/admin/img/ctc-logo-white.png">

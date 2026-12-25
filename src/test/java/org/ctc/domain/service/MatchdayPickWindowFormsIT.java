@@ -52,7 +52,7 @@ class MatchdayPickWindowFormsIT extends PickPersistenceIT {
     void givenMatchDeadlineForm_whenSavingAndClearingAnException_thenKeepItsMatchdayDefaultAndBothLegsScope() throws Exception {
         String path = "/admin/pick-windows/matches/" + fixture.match().getId();
         var doc = page(path);
-        assertThat(doc.text()).contains("both legs", "does not open a closed matchday", "Matchday default");
+        assertThat(doc.text()).contains("both races", "does not open a closed matchday", "Matchday default");
         mvc.perform(tokens(path, doc).param("pickDeadlineOverride", "2036-01-01T20:00"))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/admin/matches/" + fixture.match().getId()));
         assertThat(windows.readPairing(fixture.match().getId(), false).override()).isEqualTo(java.time.LocalDateTime.of(2036, 1, 1, 20, 0));

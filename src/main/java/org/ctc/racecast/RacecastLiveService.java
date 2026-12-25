@@ -77,7 +77,7 @@ public class RacecastLiveService {
         if (Math.floorMod(now.getEpochSecond() / VIEW_SECONDS, 2) == 0) {
             int number = pairing.legs().indexOf(leg) + 1;
             return new WidgetValues(1, Map.of(LIVE_SCORE,
-                    score(pairing, " · Leg " + number, shown.legPoints(), !shown.saved())));
+                    score(pairing, " · Race " + number, shown.legPoints(), !shown.saved())));
         }
         return new WidgetValues(1, Map.of(LIVE_SCORE, score(pairing, " · Total", board.total(), !board.allSaved())));
     }
@@ -117,7 +117,7 @@ public class RacecastLiveService {
 
     /** The widget value before any live call: the first view with zero points. */
     public static WidgetValue sample(RacecastEventService.Pairing pairing) {
-        return score(pairing, pairing.legs().size() == 1 ? "" : " · Leg 1", new int[]{0, 0}, false);
+        return score(pairing, pairing.legs().size() == 1 ? "" : " · Race 1", new int[]{0, 0}, false);
     }
 
     private static WidgetValue score(RacecastEventService.Pairing pairing, String view, int[] points, boolean provisional) {

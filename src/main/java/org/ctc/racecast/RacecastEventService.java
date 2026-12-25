@@ -175,7 +175,7 @@ public class RacecastEventService {
     }
 
     private static String legTitle(int index, Race leg) {
-        return RacecastText.limit("Leg " + (index + 1) + ": " + leg.getHomeTeam().getShortName() + " vs "
+        return RacecastText.limit("Race " + (index + 1) + ": " + leg.getHomeTeam().getShortName() + " vs "
                 + leg.getAwayTeam().getShortName(), RACE_TITLE_MAX);
     }
 }

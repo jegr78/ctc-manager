@@ -77,7 +77,7 @@ class LegOrderPagesIT {
 		entityManager.clear();
 
 		// when
-		var links = raceLinks("/admin/playoffs/matchup/" + matchup.getId(), "a[aria-label^=View leg]");
+		var links = raceLinks("/admin/playoffs/matchup/" + matchup.getId(), "a[aria-label^=View race]");
 
 		// then
 		assertThat(links).as("playoff matchup page")

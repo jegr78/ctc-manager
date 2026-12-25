@@ -61,13 +61,16 @@ class RacePenaltyGraphicsIT extends RacePenaltyFixture {
         // when / then
         tx.executeWithoutResult(status -> {
             var race = raceRows.findById(raceId).orElseThrow();
-            var results = new ResultsGraphicService(engine, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), cards.toString());
-            var provisional = new ProvisionalScoresGraphicService(engine, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), cards.toString(), null);
-            var matchResults = new MatchResultsGraphicService(engine, scoring, org.ctc.testsupport.TestTeamCards.stub(), cards.toString());
+            var standings = org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class);
+            org.mockito.Mockito.when(standings.groupNameOf(race)).thenReturn("Test Group 1");
+            var results = new ResultsGraphicService(engine, standings, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), cards.toString());
+            var provisional = new ProvisionalScoresGraphicService(engine, standings, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), cards.toString(), null);
+            var matchResults = new MatchResultsGraphicService(engine, standings, scoring, org.ctc.testsupport.TestTeamCards.stub(), cards.toString());
             try {
                 var html = results.buildHtml(race);
                 var document = Jsoup.parse(html);
                 assertThat(document.select(".team-total")).extracting(element -> element.text()).containsExactly(String.valueOf(70 + extra), "70");
+                assertThat(document.select(".matchday").text()).endsWith(" · Test Group 1");
                 assertThat(document.select(".penalty-summary").text()).contains("Gross " + (80 + extra) + "; penalty total 20; net deduction 10; official " + (70 + extra), "Gross 70; penalty total 10; net deduction 0; official 70");
                 assertThat(html).doesNotContain("DistinctivePrivatePenaltyReason", "DistinctivePrivateManager");
                 Files.createDirectories(Path.of(".screenshots"));
@@ -77,8 +80,15 @@ class RacePenaltyGraphicsIT extends RacePenaltyFixture {
                 assertThat(context.getVariableNames()).doesNotContain("race", "history", "reason", "actorId");
                 var provisionalHtml = engine.process("admin/provisional-scores-render", context);
                 assertThat(provisionalHtml).doesNotContain("DistinctivePrivatePenaltyReason", "DistinctivePrivateManager").contains("net deduction 10; official " + (70 + extra));
+                assertThat(Jsoup.parse(provisionalHtml).select(".matchday").text()).endsWith(" · Test Group 1");
                 if (extra == 0) SandboxedHtmlRenderer.screenshot(provisionalHtml, 1920, 1080, false, Path.of(".screenshots/team-penalties-provisional.png"));
-                var rows = matchResults.buildRaceRows(matches.findById(matchId).orElseThrow());
+                var match = matches.findById(matchId).orElseThrow();
+                org.mockito.Mockito.when(standings.groupNameOf(match)).thenReturn("Test Group 1");
+                assertThat(Jsoup.parse(matchResults.buildHtml(match)).select(".matchday").text()).endsWith(" · Test Group 1");
+                var portrait = matchResults.buildPortraitHtml(match);
+                assertThat(Jsoup.parse(portrait).select(".title").text()).endsWith(" · Test Group 1");
+                if (extra == 0) SandboxedHtmlRenderer.screenshot(portrait, 1080, 1350, false, Path.of(".screenshots/match-results-portrait.png"));
+                var rows = matchResults.buildRaceRows(match);
                 assertThat(rows).hasSize(1); assertThat(rows.getFirst().homePoints()).isEqualTo(70 + extra); assertThat(rows.getFirst().awayPoints()).isEqualTo(70);
             } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
         });

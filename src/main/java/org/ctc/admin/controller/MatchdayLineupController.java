@@ -78,7 +78,7 @@ public class MatchdayLineupController {
         try {
             service.decideWindow(raceId, form, principal);
             redirect.addFlashAttribute("successMessage", form.getKind() == LineupWindowKind.OPEN
-                    ? "Lineups opened for this leg until its deadline." : "Lineups closed for this leg.");
+                    ? "Lineups opened for this race until its deadline." : "Lineups closed for this race.");
             return redirect(raceId, teamId);
         } catch (BusinessRuleException rejected) {
             result.reject("window", rejected.getMessage());

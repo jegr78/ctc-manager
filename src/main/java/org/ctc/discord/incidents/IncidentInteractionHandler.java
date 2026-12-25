@@ -141,7 +141,7 @@ public class IncidentInteractionHandler implements PickGatewayInteractionHandler
         var buttons = navigation(session, "races", view.races().size(), page); buttons.add(button(session, "menu", "Back"));
         var selection = new PickGatewayMessage.Selection(session.action(new Action("race", SELECT, rows.stream().map(IncidentReporterView.RaceChoice::id).toList(), 0)),
                 "Choose concrete race", rows.stream().map(row -> new PickGatewayModal.Option(option(row.label()), row.id().toString())).toList());
-        send(reply, escape(view.label()) + "\nChoose the concrete race or leg for this report.", buttons, selection);
+        send(reply, escape(view.label()) + "\nChoose the race for this report.", buttons, selection);
     }
 
     private void cases(Session session, IncidentReporterView view, int requested, PickGatewayResponse.Continuation reply) {

@@ -349,7 +349,7 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
         var overview = admin.overview(fixture.season().getId(), fixture.matchday().getId(), PickState.SUBMITTED);
         // then
         assertThat(overview.rows()).hasSize(1); assertThat(overview.rows().getFirst().raceId()).isEqualTo(fixture.race().getId());
-        assertThat(overview.rows().getFirst().label()).contains(fixture.matchday().getLabel(), "Leg 1");
+        assertThat(overview.rows().getFirst().label()).contains(fixture.matchday().getLabel(), "Race 1");
         assertThat(admin.overview(fixture.season().getId(), fixture.matchday().getId(), PickState.MISSING).rows()).isEmpty();
         assertThatThrownBy(() -> admin.overview(UUID.randomUUID(), fixture.matchday().getId(), null)).isInstanceOf(BusinessRuleException.class);
         mvc.perform(get("/admin/matchday-picks").param("seasonId", fixture.season().getId().toString())

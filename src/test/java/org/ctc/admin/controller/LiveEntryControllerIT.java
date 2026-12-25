@@ -113,7 +113,7 @@ class LiveEntryControllerIT {
                 .andExpect(content().string(containsString(">telemetry<")))
                 .andExpect(content().string(containsString(">no sender<")))
                 .andExpect(content().string(containsString(
-                        "Provisional: " + homeShort + " 20 : 17 " + awayShort + " · Leg 1 · Total 20 : 17")))
+                        "Provisional: " + homeShort + " 20 : 17 " + awayShort + " · Race 1 · Total 20 : 17")))
                 .andExpect(content().string(containsString("Telemetry 0 s ago")));
     }
 
@@ -343,7 +343,7 @@ class LiveEntryControllerIT {
         mvc.perform(get(path() + "/state.json"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.chatLine").value(
-                        "Provisional: " + homeShort + " 20 : 17 " + awayShort + " · Leg 1 · Total 20 : 17"))
+                        "Provisional: " + homeShort + " 20 : 17 " + awayShort + " · Race 1 · Total 20 : 17"))
                 .andExpect(jsonPath("$.rows[0].driverId").value(home1.getId().toString()))
                 .andExpect(jsonPath("$.rows[0].sourceLabel").value("telemetry"))
                 .andExpect(jsonPath("$.legPoints[0]").value(20));

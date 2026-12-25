@@ -221,7 +221,7 @@ public class IncidentReportService {
                 || race.getHomeTeam() == null || race.getAwayTeam() == null
                 || !report.getOriginalHomeTeam().getId().equals(race.getHomeTeam().getId())
                 || !report.getOriginalAwayTeam().getId().equals(race.getAwayTeam().getId())) {
-            throw new BusinessRuleException("The original incident race identity changed; preserve its leg and participants");
+            throw new BusinessRuleException("The original incident race identity changed; preserve its number and participants");
         }
     }
 }

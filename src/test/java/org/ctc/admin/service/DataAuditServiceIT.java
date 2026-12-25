@@ -150,7 +150,7 @@ class DataAuditServiceIT {
         // then
         assertThat(findings).as("row of a team outside the race").anySatisfy(finding -> {
             assertThat(finding.subject()).isEqualTo("Driver Test_Sister_" + id + " in race " + race.getId());
-            assertThat(finding.evidence()).contains("TS2" + id + ", which does not race in this leg");
+            assertThat(finding.evidence()).contains("TS2" + id + ", which does not take part in this race");
         });
         assertThat(findings).as("row without a result").noneMatch(finding -> finding.subject().contains("Test_Leftover_" + id));
         assertThat(findings).as("row of a racing team").noneMatch(finding -> finding.subject().contains("Test_Racing_" + id));
@@ -271,7 +271,7 @@ class DataAuditServiceIT {
         entityManager.flush(); entityManager.clear();
         // when
         var findings = dataAuditService.audit().findings(PLAYOFF).stream()
-                .filter(finding -> finding.evidence().contains("differs from the race winner")).toList();
+                .filter(finding -> finding.evidence().contains("differs from the winner")).toList();
         // then
         assertThat(findings).as("advice to reopen the matchup").hasSize(reported ? 1 : 0);
     }
@@ -307,7 +307,7 @@ class DataAuditServiceIT {
         // when / then
         assertThat(dataAuditService.audit().findings(PAIRING)).anySatisfy(f -> {
             assertThat(f.subject()).contains(fixture.match().getId().toString());
-            assertThat(f.evidence()).contains("differs from the race winner");
+            assertThat(f.evidence()).contains("differs from the winner");
         });
     }
 
@@ -572,7 +572,7 @@ class DataAuditServiceIT {
 		// then
 		assertThat(findings).as("stale match aggregate").singleElement().satisfies(finding -> {
 			assertThat(finding.resolution()).as("resolution").isEqualTo(RECONSTRUCTIBLE);
-			assertThat(finding.evidence()).as("evidence").isEqualTo("Stored 99:0, the scored legs give " + legs);
+			assertThat(finding.evidence()).as("evidence").isEqualTo("Stored 99:0, the scored races give " + legs);
 		});
 	}
 
@@ -591,7 +591,7 @@ class DataAuditServiceIT {
 		// then
 		assertThat(findings).as("quick-scored match").singleElement().satisfies(finding -> {
 			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
-			assertThat(finding.evidence()).as("evidence").startsWith("Stored 30:10 without any scored leg");
+			assertThat(finding.evidence()).as("evidence").startsWith("Stored 30:10 without any scored race");
 		});
 	}
 
@@ -656,7 +656,7 @@ class DataAuditServiceIT {
 		// then
 		assertThat(findings).as("leg orientation").singleElement().satisfies(finding -> {
 			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
-			assertThat(finding.evidence()).as("evidence").isEqualTo("Leg orientation %s vs %s, the match is %s vs %s"
+			assertThat(finding.evidence()).as("evidence").isEqualTo("Race orientation %s vs %s, the match is %s vs %s"
 					.formatted(charlie.getShortName(), alpha.getShortName(), alpha.getShortName(), bravo.getShortName()));
 		});
 	}

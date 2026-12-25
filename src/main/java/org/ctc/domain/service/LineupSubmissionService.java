@@ -90,7 +90,7 @@ public class LineupSubmissionService {
             requireGeneration(actor);
             var team = PickAccessService.participant(race, teamId);
             if (!LineupTargetRules.isOpenTarget(race, team) && submissions.findByRaceIdAndTeamId(raceId, teamId).isEmpty()) {
-                throw new BusinessRuleException("This leg no longer accepts lineups");
+                throw new BusinessRuleException("This race no longer accepts lineups");
             }
             return store(race, team, expectedVersion, requestId, canonical(race, team, payload, true), LineupActorKind.MANAGEMENT, actorId, why);
         });
@@ -105,7 +105,7 @@ public class LineupSubmissionService {
             requireGeneration(actor);
             var race = lock(raceId);
             if (!LineupTargetRules.hasBothParticipants(race)) {
-                throw new BusinessRuleException("This leg still waits for a team; decide the lineup window once both teams are known");
+                throw new BusinessRuleException("This race still waits for a team; decide the lineup window once both teams are known");
             }
             int current = windows.findFirstByRaceIdOrderBySequenceNumberDesc(raceId).map(LineupWindowEvent::getSequenceNumber).orElse(0);
             if (current != expectedSequence) throw new BusinessRuleException("The lineup window changed; reload before deciding");

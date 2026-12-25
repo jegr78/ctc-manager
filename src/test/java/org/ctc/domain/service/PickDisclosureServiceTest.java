@@ -71,7 +71,7 @@ class PickDisclosureServiceTest {
         // when
         var projection = assertDoesNotThrow(() -> service.forPublic(race.getId()));
         // then
-        assertThat(projection.trackName()).as("an aggregated score from another leg does not finish this leg").isNull();
+        assertThat(projection.trackName()).as("an aggregated score from another race does not finish this race").isNull();
     }
 
     @Test

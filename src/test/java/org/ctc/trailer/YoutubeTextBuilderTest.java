@@ -23,7 +23,7 @@ class YoutubeTextBuilderTest {
 
         // then
         assertThat(text.title()).isEqualTo("Matchday 3 · Season 2027 | Community Team Cup Trailer");
-        assertThat(text.description()).contains("HOM vs AWY (Test Group 1): Circuit de Spa-Francorchamps · Super Formula SF23 '23 (legs 1 & 2)");
+        assertThat(text.description()).contains("HOM vs AWY (Test Group 1): Circuit de Spa-Francorchamps · Super Formula SF23 '23 (races 1 & 2)");
         assertThat(text.description().strip()).endsWith("Music: Heat Warning by Jeremy Korpas, YouTube Audio Library");
     }
 

@@ -162,7 +162,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         assertThat(current().payload()).isNull();
         // when
         first.dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
-        assertThat(first.response.last().content()).contains("Saved revision 1", fixture.matchday().getLabel(), "Leg 1");
+        assertThat(first.response.last().content()).contains("Saved revision 1", fixture.matchday().getLabel(), "Race 1");
         first.dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         stale.dispatch(PickGatewayInteraction.Kind.BUTTON, staleConfirm, Map.of());
         // then
@@ -349,13 +349,13 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         var home = new Driver("12345"); home.command(); home.select(returnLeg);
         assertThat(home.response.allText()).contains("unavailable").doesNotContain("Saved revision");
         var away = new Driver("12346", awayChannel, returnLeg); away.command(); away.select(returnLeg);
-        assertThat(away.response.allText()).contains("MISSING", "Leg 2", "deadline has passed");
+        assertThat(away.response.allText()).contains("MISSING", "Race 2", "deadline has passed");
         tx.executeWithoutResult(status -> entityManager.find(Race.class, returnLeg).getMatch().setPickDeadlineOverride(LocalDateTime.of(2035, 1, 1, 12, 0)));
         away.complete(); away.click("Confirm submission");
         var saved = reader.load(access.authorizeChannel(GUILD, awayChannel, "12346"), returnLeg);
         assertThat(saved.receipt().revisionNumber()).isEqualTo(1);
         assertThat(saved.matchdayOpen()).isTrue();
-        assertThat(saved.target().label()).contains("Leg 2");
+        assertThat(saved.target().label()).contains("Race 2");
         tx.executeWithoutResult(status -> {
             var race = races.findById(returnLeg).orElseThrow();
             assertThat(race.getMatchday().getPickDeadline()).isEqualTo(LocalDateTime.of(2020, 1, 1, 12, 0));

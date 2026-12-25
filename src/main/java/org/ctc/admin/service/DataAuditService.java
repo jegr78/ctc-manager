@@ -380,17 +380,17 @@ public class DataAuditService {
 	private static void auditAggregate(String subject, int[] legs, Integer home, Integer away, boolean decided,
 			List<DataAuditFinding> out) {
 		if (legs != null && (!Objects.equals(home, legs[0]) || !Objects.equals(away, legs[1]))) {
-			String evidence = "Stored %s, the scored legs give %d:%d".formatted(score(home, away), legs[0], legs[1]);
+			String evidence = "Stored %s, the scored races give %d:%d".formatted(score(home, away), legs[0], legs[1]);
 			if (decided) {
 				out.add(new DataAuditFinding(STALE_AGGREGATE, AMBIGUOUS, subject, evidence + "; the matchup is decided",
 						"Decide whether to reopen the matchup; recomputing it may change the winner"));
 			} else {
 				out.add(new DataAuditFinding(STALE_AGGREGATE, RECONSTRUCTIBLE, subject, evidence,
-						"Recompute the stored totals from the legs"));
+						"Recompute the stored totals from the races"));
 			}
 		} else if (legs == null && (home != null || away != null)) {
 			out.add(new DataAuditFinding(STALE_AGGREGATE, AMBIGUOUS, subject,
-					"Stored %s without any scored leg (quick score or legacy result)".formatted(score(home, away)),
+					"Stored %s without any scored race (quick score or legacy result)".formatted(score(home, away)),
 					"Confirm the result and enter its race results, or clear the stored totals"));
 		}
 	}
@@ -451,7 +451,7 @@ public class DataAuditService {
 			out.add(new DataAuditFinding(PAIRING, AMBIGUOUS, describe(first),
 					"%d matches for one pairing on this matchday%s: %s".formatted(pairing.size(),
 							reversed ? ", in both orientations" : "", ids(pairing, Match::getId)),
-					"Decide which match keeps the legs and results, and merge the others into it"));
+					"Decide which match keeps the races and results, and merge the others into it"));
 		}
 	}
 
@@ -475,7 +475,7 @@ public class DataAuditService {
 					.map(decision -> decision.side() == TieBreakRule.Side.HOME ? matchup.getTeam1() : matchup.getTeam2()).toList();
 			if (!possible.isEmpty() && possible.stream().noneMatch(team -> team.getId().equals(winner.getId()))) {
 				out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, describe(matchup),
-						"The tie-break winner differs from the race winner of the deciding leg",
+						"The tie-break winner differs from the winner of the deciding race",
 						"Reopen the matchup and determine the winner again."));
 			}
 		}
@@ -503,12 +503,12 @@ public class DataAuditService {
 			if (winner == null) {
 				out.add(new DataAuditFinding(PAIRING, expected.isPresent() ? RECONSTRUCTIBLE : UNDETERMINABLE, describe(match),
 						"A tied match without a tie-break winner in a phase with the tie-break rule",
-						expected.isPresent() ? "Save the results of the deciding leg again to store the tie-break winner."
-								: "Enter driver results for at least one leg; do not invent a winner."));
+						expected.isPresent() ? "Save the results of the deciding race again to store the tie-break winner."
+								: "Enter driver results for at least one race; do not invent a winner."));
 			} else if (expected.isPresent() && !expected.get().getId().equals(winner.getId())) {
 				out.add(new DataAuditFinding(PAIRING, RECONSTRUCTIBLE, describe(match),
-						"The stored tie-break winner differs from the race winner of the deciding leg",
-						"Save the results of the deciding leg again to recompute the tie-break winner."));
+						"The stored tie-break winner differs from the winner of the deciding race",
+						"Save the results of the deciding race again to recompute the tie-break winner."));
 			}
 		}
 	}
@@ -543,9 +543,9 @@ public class DataAuditService {
 					+ race.getTrack().getId(), race);
 			if (earlier != null) {
 				out.add(new DataAuditFinding(RACE_SETTINGS, AMBIGUOUS, describe(race),
-						"%s uses %s at home more than once this season, also in leg %s".formatted(team(race.getHomeTeam()),
+						"%s uses %s at home more than once this season, also in race %s".formatted(team(race.getHomeTeam()),
 								race.getTrack().getName(), earlier.getId()),
-						"Review the original track choices of both legs"));
+						"Review the original track choices of both races"));
 			}
 		}
 	}
@@ -565,28 +565,28 @@ public class DataAuditService {
 			Match match = race.getMatch();
 			if (match != null && race.getPlayoffMatchup() != null && !sameContest(match, race.getPlayoffMatchup())) {
 				out.get(PHASE_GROUP).add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS, describe(race),
-						"The leg belongs to match %s and to playoff matchup %s, which differ in phase or teams"
+						"The race belongs to match %s and to playoff matchup %s, which differ in phase or teams"
 								.formatted(match.getId(), race.getPlayoffMatchup().getId()),
-						"Decide which of the two the leg belongs to"));
+						"Decide which of the two the race belongs to"));
 			}
 			if (match != null && !match.getMatchday().getId().equals(race.getMatchday().getId())) {
 				out.get(PHASE_GROUP).add(new DataAuditFinding(PHASE_GROUP, RECONSTRUCTIBLE, describe(race),
-						"The leg is on matchday '%s', its match on '%s'".formatted(race.getMatchday().getLabel(),
+						"The race is on matchday '%s', its match on '%s'".formatted(race.getMatchday().getLabel(),
 								match.getMatchday().getLabel()),
-						"Move the leg to the matchday of its match"));
+						"Move the race to the matchday of its match"));
 			}
 			if (race.getPlayoffMatchup() != null && !race.getMatchday().getPhase().getId()
 					.equals(race.getPlayoffMatchup().getRound().getPlayoff().getPhase().getId())) {
 				out.get(PHASE_GROUP).add(new DataAuditFinding(PHASE_GROUP, AMBIGUOUS, describe(race),
-						"The playoff leg is on matchday '%s' of phase %s, not in the playoff's phase".formatted(
+						"The playoff race is on matchday '%s' of phase %s, not in the playoff's phase".formatted(
 								race.getMatchday().getLabel(), phaseName(race.getMatchday().getPhase())),
-						"Decide which matchday of the playoff phase the leg belongs to"));
+						"Decide which matchday of the playoff phase the race belongs to"));
 			}
 			if (match != null && race.hasTeamOverrides() && !overridesSwapMatchTeams(race, match)) {
 				out.get(PAIRING).add(new DataAuditFinding(PAIRING, AMBIGUOUS, describe(race),
-						"Leg orientation %s vs %s, the match is %s vs %s".formatted(team(race.getHomeTeam()),
+						"Race orientation %s vs %s, the match is %s vs %s".formatted(team(race.getHomeTeam()),
 								team(race.getAwayTeam()), team(match.getHomeTeam()), team(match.getAwayTeam())),
-						"Decide the leg's orientation; an overridden leg names the match teams swapped"));
+						"Decide the race's orientation; an overridden race names the match teams swapped"));
 			}
 		}
 	}
@@ -820,7 +820,7 @@ public class DataAuditService {
 		String subject = describe(matchup);
 		if (matchup.isBye() && (matchup.getTeam1() != null && matchup.getTeam2() != null || !legs.of(matchup).isEmpty())) {
 			out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, subject,
-					"Marked as a bye but has two teams or scheduled legs",
+					"Marked as a bye but has two teams or scheduled races",
 					"Decide whether the matchup is a bye or a played matchup"));
 		}
 		if (matchup.getWalkoverTeam() != null && !isParticipant(matchup, matchup.getWalkoverTeam())) {
@@ -1009,7 +1009,7 @@ public class DataAuditService {
 	}
 
 	private static String describe(Race race) {
-		return "Leg %s on %s".formatted(race.getId(), describe(race.getMatchday()));
+		return "Race %s on %s".formatted(race.getId(), describe(race.getMatchday()));
 	}
 
 	private static String describe(PlayoffMatchup matchup) {

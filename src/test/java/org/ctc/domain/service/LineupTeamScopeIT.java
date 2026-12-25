@@ -90,7 +90,7 @@ class LineupTeamScopeIT {
 		assertThatThrownBy(() -> lineupService.saveLineup(race.getId(), kind.endsWith("guest") ? Map.of() : assignment,
 				kind.endsWith("guest") ? assignment : Map.of())).as("points of %s would count for the opponent", kind)
 				.isInstanceOf(BusinessRuleException.class)
-				.hasMessage(team.getShortName() + " does not race in this leg. Select one of its two teams");
+				.hasMessage(team.getShortName() + " does not take part in this race. Select one of its two teams");
 		assertThat(lineups.findByRaceId(race.getId())).as("lineup").extracting(row -> row.getDriver().getId())
 				.containsExactly(rivalDriver.getId());
 	}
