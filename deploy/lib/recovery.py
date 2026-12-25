@@ -409,7 +409,8 @@ class NativeRuntime:
     def stop_app(self):
         self.compose(['stop', 'app'])
         state = self.container('app')['State']
-        if state['Running'] or state.get('OOMKilled') or state.get('ExitCode') in [137, 139]:
+        # OOMKilled also stays set after a killed child such as ffmpeg; the exit code speaks for the app.
+        if state['Running'] or state.get('ExitCode') in [137, 139]:
             raise ValueError('application did not stop cleanly before capture')
 
     def start_app(self):

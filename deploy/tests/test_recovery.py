@@ -822,12 +822,16 @@ class SourceRuntimeGuardTest(unittest.TestCase):
                 self.info[key] = previous
 
     def test_forced_or_failed_stop_refuses_capture(self):
-        for state in [{'Running': True}, {'Running': False, 'OOMKilled': True},
+        for state in [{'Running': True}, {'Running': False, 'OOMKilled': True, 'ExitCode': 137},
                       {'Running': False, 'ExitCode': 137}, {'Running': False, 'ExitCode': 139}]:
             with self.subTest(state=state):
                 self.app['State'] = state
                 with self.assertRaisesRegex(ValueError, 'stop cleanly'):
                     self.runtime.stop_app()
+
+    def test_clean_stop_after_a_killed_child_process_allows_capture(self):
+        self.app['State'] = {'Running': False, 'OOMKilled': True, 'ExitCode': 143}
+        self.runtime.stop_app()
 
 class IntegrationResumeTest(unittest.TestCase):
     def setUp(self):
