@@ -34,6 +34,11 @@ public final class LineupTargetRules {
         return scoresFor(team, race.getHomeTeam()) || scoresFor(team, race.getAwayTeam());
     }
 
+    /** Whether a lineup row belongs to this side; a sub-team racing its own parent counts for itself only. */
+    public static boolean fieldedFor(Team fielded, Team side, Team opponent) {
+        return scoresFor(fielded, side) && (fielded.getId().equals(side.getId()) || !fielded.getId().equals(opponent.getId()));
+    }
+
     private static boolean scoresFor(Team fielded, Team side) {
         return side != null && (side.getId().equals(fielded.getId())
                 || fielded.getParentTeam() != null && side.getId().equals(fielded.getParentTeam().getId()));

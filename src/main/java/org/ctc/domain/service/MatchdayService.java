@@ -19,6 +19,7 @@ import org.ctc.domain.exception.DuplicateMatchdayException;
 import org.ctc.domain.exception.DuplicateSortOrderException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.ValidationException;
+import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
@@ -120,12 +121,12 @@ public class MatchdayService {
         }
     }
 
-    /** Matches without an opponent, without a race or decided by walkover need no lineup and have no status. */
+    /** Matches without an opponent, without a race, decided by walkover or by a quick score alone need no lineup. */
     private static Map<UUID, LineupStatus> lineupStatus(Matchday matchday, List<RaceLineup> lineups) {
         var byRace = lineups.stream().collect(Collectors.groupingBy(row -> row.getRace().getId()));
         var status = new HashMap<UUID, LineupStatus>();
         for (var match : matchday.getMatches()) {
-            if (!match.hasTwoTeams() || match.getWalkoverTeam() != null || match.getRaces().isEmpty()) continue;
+            if (!match.hasTwoTeams() || match.getWalkoverTeam() != null || match.getRaces().isEmpty() || onlyQuickScore(match)) continue;
             var missing = TieBreakRule.ordered(match.getRaces()).stream()
                     .filter(race -> !hasBothLineups(race, byRace.getOrDefault(race.getId(), List.of()))).toList();
             status.put(match.getId(), new LineupStatus(match.getRaces().size() - missing.size(), match.getRaces().size(),
@@ -135,9 +136,15 @@ public class MatchdayService {
     }
 
     private static boolean hasBothLineups(Race race, List<RaceLineup> rows) {
-        return Stream.of(race.getHomeTeam(), race.getAwayTeam()).allMatch(team -> rows.stream()
-                .anyMatch(row -> row.getTeam().getId().equals(team.getId()) || row.getTeam().getParentTeam() != null
-                        && row.getTeam().getParentTeam().getId().equals(team.getId())));
+        var home = race.getHomeTeam();
+        var away = race.getAwayTeam();
+        return rows.stream().anyMatch(row -> LineupTargetRules.fieldedFor(row.getTeam(), home, away))
+                && rows.stream().anyMatch(row -> LineupTargetRules.fieldedFor(row.getTeam(), away, home));
+    }
+
+    private static boolean onlyQuickScore(Match match) {
+        return match.getHomeScore() != null && match.getAwayScore() != null
+                && match.getRaces().stream().allMatch(race -> race.getResults().isEmpty());
     }
 
     /** The groups with a match on this matchday; a matchday of one group needs no separate graphics. */

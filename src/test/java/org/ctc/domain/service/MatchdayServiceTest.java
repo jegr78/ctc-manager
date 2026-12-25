@@ -404,6 +404,52 @@ class MatchdayServiceTest {
             assertThat(status).as("matches that need no lineup").doesNotContainKeys(walkover.getId(), open.getId(), withoutRace.getId());
         }
 
+        @Test
+        void givenParentAgainstItsOwnSubTeam_whenGetMatchdayDetail_thenOneLineupCountsForOneSideOnly() {
+            // given
+            var matchday = new Matchday(PhaseTestFixtures.regularPhase(new Season("Test_Lineups_Sub", 2026, 1), null, null), "MD", 1);
+            matchday.setId(UUID.randomUUID());
+            var parent = team("Parent", "PAR");
+            var sub = team("Parent B", "PAR B");
+            sub.setParentTeam(parent);
+            var match = match(matchday, parent, sub, 1);
+            var race = match.getRaces().getFirst();
+            when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
+            when(raceLineupRepository.findByRaceMatchdayId(matchday.getId())).thenReturn(
+                    List.of(new RaceLineup(race, new Driver(), sub)),
+                    List.of(new RaceLineup(race, new Driver(), sub), new RaceLineup(race, new Driver(), parent)));
+
+            // when
+            var onlySub = service.getMatchdayDetail(matchday.getId()).lineupStatus().get(match.getId());
+            var both = service.getMatchdayDetail(matchday.getId()).lineupStatus().get(match.getId());
+
+            // then
+            assertThat(onlySub.isComplete()).as("the parent has no lineup").isFalse();
+            assertThat(both.isComplete()).as("both are entered").isTrue();
+        }
+
+        @Test
+        void givenQuickScore_whenGetMatchdayDetail_thenOnlyDriverResultsAskForALineup() {
+            // given
+            var matchday = new Matchday(PhaseTestFixtures.regularPhase(new Season("Test_Lineups_Quick", 2026, 1), null, null), "MD", 1);
+            matchday.setId(UUID.randomUUID());
+            var quick = match(matchday, team("Home", "HOM"), team("Away", "AWY"), 1);
+            var driven = match(matchday, team("Home 2", "HO2"), team("Away 2", "AW2"), 1);
+            for (var match : List.of(quick, driven)) {
+                match.setHomeScore(80);
+                match.setAwayScore(70);
+            }
+            driven.getRaces().getFirst().getResults().add(new RaceResult());
+            when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
+            when(raceLineupRepository.findByRaceMatchdayId(matchday.getId())).thenReturn(List.of());
+
+            // when
+            var status = service.getMatchdayDetail(matchday.getId()).lineupStatus();
+
+            // then
+            assertThat(status).containsOnlyKeys(driven.getId());
+        }
+
         private Team team(String name, String shortName) {
             var team = new Team(name, shortName);
             team.setId(UUID.randomUUID());
