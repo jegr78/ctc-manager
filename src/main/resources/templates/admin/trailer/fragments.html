@@ -32,12 +32,12 @@
   .footer { position: absolute; left: 112px; right: 112px; top: 982px; display: flex; justify-content: space-between;
             font-family: "Barlow Condensed"; font-weight: 600; font-size: 26px; letter-spacing: 5px; color: var(--grey); }
   .footer .hot { color: #fff; }
-  .tag { position: absolute; left: 112px; display: flex; height: 64px; font-family: "Barlow Condensed"; font-weight: 700;
+  .tag { position: absolute; left: 112px; max-width: 920px; display: flex; height: 64px; font-family: "Barlow Condensed"; font-weight: 700;
          font-size: 36px; letter-spacing: 3px; }
   .tag > span { padding: 0 22px; line-height: 64px; }
   .tag .a { background: var(--yellow); color: #0b0b0b; flex: none; }
-  .tag .b { background: #fff; color: #0b0b0b; max-width: 520px; }
-  .tag .c { background: var(--card); color: #fff; max-width: 300px; text-transform: uppercase; }
+  .tag .b { background: #fff; color: #0b0b0b; max-width: 520px; min-width: 0; }
+  .tag .c { background: var(--card); color: #fff; min-width: 0; text-transform: uppercase; }
 </style>
 </head>
 <body>

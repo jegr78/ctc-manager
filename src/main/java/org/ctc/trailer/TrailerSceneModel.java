@@ -49,7 +49,8 @@ public class TrailerSceneModel {
         var overview = new HashMap<String, Object>();
         overview.put("pairings", plan.overview().matches());
         int count = plan.overview().matches().size();
-        overview.put("pairingsSize", count <= 4 ? "rows-few" : count <= 8 ? "rows-many" : "rows-dense");
+        boolean grouped = plan.overview().matches().stream().anyMatch(row -> row.groupName() != null);
+        overview.put("pairingsSize", (count <= 4 ? "rows-few" : count <= 8 ? "rows-many" : "rows-dense") + (grouped ? " with-groups" : ""));
         scenes.add(scene("overview", scenes.size(), TrailerPlanService.OVERVIEW, PLAIN_LAYERS, common, overview));
         for (var race : plan.races()) {
             var shared = raceVariables(race);

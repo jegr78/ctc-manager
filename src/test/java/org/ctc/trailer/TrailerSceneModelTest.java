@@ -195,6 +195,19 @@ class TrailerSceneModelTest {
         assertThat(overview.get("pairingsSize")).isEqualTo("rows-few");
     }
 
+    @Test
+    void givenPairingWithAGroup_whenScenes_thenTheOverviewReservesItsSpace() {
+        // given
+        var row = new MatchdayGraphicData.MatchGraphicRow("Test_Home", "HOM", "logo", "#000", "#111", "#222", 1, "1-0-0",
+                "Test_Away", "AWY", "logo", "#000", "#111", "#222", 2, "0-1-0", null, null, null, UUID.randomUUID(), "Test Group 1");
+        var overview = new MatchdayGraphicData("Test_Trailer MD1", "Test_Trailer Season", "2027", null, null, List.of(row));
+        var plan = new TrailerPlan(new TrailerScope.MatchdayScope(UUID.randomUUID()), "Test_Trailer MD1", "Test_Trailer Season", overview,
+                List.of(), List.of(), Set.of());
+
+        // when / then
+        assertThat(model.scenes(plan).get(1).variables().get("pairingsSize")).isEqualTo("rows-few with-groups");
+    }
+
     private TrailerPlan plan(TrailerRaceScene... scenes) {
         var row = new MatchdayGraphicData.MatchGraphicRow("Test_Home", "HOM", "logo", "#000", "#111", "#222", 1, "1-0-0",
                 "Test_Away", "AWY", "logo", "#000", "#111", "#222", 2, "0-1-0", null, null, null, UUID.randomUUID());

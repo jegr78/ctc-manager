@@ -126,7 +126,7 @@ class TrailerSceneRendererE2ETest {
 
     private TrailerPlan plan(String homeTeam, String carName) {
         var row = new MatchdayGraphicData.MatchGraphicRow(homeTeam, "HOM", null, "#000", "#111", "#222", 1, "1-0-0",
-                "Test_Away", "AWY", null, "#000", "#111", "#222", 2, "0-1-0", null, null, null, UUID.randomUUID());
+                "Test_Away", "AWY", null, "#000", "#111", "#222", 2, "0-1-0", null, null, null, UUID.randomUUID(), "Test Group 1");
         var overview = new MatchdayGraphicData("Test_Trailer MD1", "Test_Trailer Season", "2027", null, null, List.of(row));
         var content = new PickPublicationContent(trackId, carId, null, "Michelin Raceway Road Atlanta", carName, null,
                 12, 2, 3, 4, "Default", 1, TimeProgressionMode.MULTIPLIER, 1, "S01, S02, S03, S04, S05, S06, S07, S08", "Afternoon",

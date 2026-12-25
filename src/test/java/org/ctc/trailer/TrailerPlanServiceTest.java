@@ -77,6 +77,7 @@ class TrailerPlanServiceTest {
         // then
         assertThat(plan.races()).singleElement().satisfies(scene -> {
             assertThat(scene.legNumbers()).containsExactly(1, 2);
+            assertThat(scene.groupName()).as("group of merged legs").isEqualTo("Test Group 1");
             assertThat(scene.trackShortName()).isEqualTo("SPA");
             assertThat(scene.carName()).isEqualTo("GT-R NISMO GT3 '18");
             assertThat(scene.homeStanding()).isEqualTo("P1 · 1-0-0");
@@ -449,7 +450,7 @@ class TrailerPlanServiceTest {
         match.setId(UUID.randomUUID());
         matchday.getMatches().add(match);
         rows.add(new MatchdayGraphicData.MatchGraphicRow("Test_" + home, home, "logo-" + home, "#000", "#111", "#222", 1, "1-0-0",
-                "Test_" + away, away, "logo-" + away, "#000", "#111", "#222", 2, "0-1-0", null, null, null, match.getId()));
+                "Test_" + away, away, "logo-" + away, "#000", "#111", "#222", 2, "0-1-0", null, null, null, match.getId(), "Test Group 1"));
         return match;
     }
 
