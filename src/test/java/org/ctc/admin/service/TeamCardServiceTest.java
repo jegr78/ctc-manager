@@ -149,9 +149,9 @@ class TeamCardServiceTest {
 		var including = fixture.service.cardsAfter(fixture.matchday, fixture.home, fixture.away);
 
 		// then
-		assertThat(decoded(before.home())).as("card before the matchday").isEqualTo("Home null null");
+		assertThat(decoded(before.home())).as("card before the matchday").isEqualTo("Home 0 0 - 0 - 0");
 		assertThat(decoded(including.home())).as("card including the matchday").isEqualTo("Home 3 1 - 0 - 0");
-		assertThat(decoded(including.away())).as("team without a result").isEqualTo("Away null null");
+		assertThat(decoded(including.away())).as("team without a result").isEqualTo("Away 0 0 - 0 - 0");
 	}
 
 	@Test
@@ -165,7 +165,7 @@ class TeamCardServiceTest {
 		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
 
 		// then
-		assertThat(fixture.rendered).as("rendered cards").containsExactly("Home null null", "Away null null");
+		assertThat(fixture.rendered).as("rendered cards").containsExactly("Home 0 0 - 0 - 0", "Away 0 0 - 0 - 0");
 	}
 
 	@Test

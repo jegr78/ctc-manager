@@ -134,8 +134,8 @@ public class TeamCardService implements TemplateManageable {
 		ctx.setVariable("teamName", team.isSubTeam() ? team.getParentTeam().getName() : team.getName());
 		ctx.setVariable("subTeamLabel", subTeamLabel);
 		ctx.setVariable("rating", seasonTeam.getRating());
-		ctx.setVariable("points", teamStanding != null ? teamStanding.getPoints() : null);
-		ctx.setVariable("record", teamStanding != null ? teamStanding.getMatchRecord() : null);
+		ctx.setVariable("points", teamStanding != null ? teamStanding.getPoints() : 0);
+		ctx.setVariable("record", teamStanding != null ? teamStanding.getMatchRecord() : "0 - 0 - 0");
 		String primaryColor = seasonTeam.getEffectivePrimaryColor();
 		String secondaryColor = seasonTeam.getEffectiveSecondaryColor();
 		String accentColor = seasonTeam.getEffectiveAccentColor();

@@ -85,21 +85,18 @@ class GraphicStandingsTemplateTest {
                 .isEqualTo(record == null ? List.of() : List.of(record, record));
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = "2 - 0 - 0")
-    void givenRecordOrNone_whenRenderingATeamCard_thenPointsAndRecordAppearOnlyWithAResult(String record) {
+    @Test
+    void givenSeasonStart_whenRenderingATeamCard_thenPointsAndRecordStayWithZeros() {
         // given
         var context = new Context();
-        context.setVariable("points", record == null ? null : 6);
-        context.setVariable("record", record);
+        context.setVariable("points", 0);
+        context.setVariable("record", "0 - 0 - 0");
 
         // when
         var page = render("team-card", context);
 
         // then
-        assertThat(page.select(".stat").eachText()).as("points and record")
-                .isEqualTo(record == null ? List.of() : List.of("POINTS 6", "RECORD 2 - 0 - 0"));
+        assertThat(page.select(".stat").eachText()).as("points and record").containsExactly("POINTS 0", "RECORD 0 - 0 - 0");
     }
 
     @ParameterizedTest
