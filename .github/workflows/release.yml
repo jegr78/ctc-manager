@@ -68,6 +68,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OWNER_REPO: ${{ github.repository }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          TRIGGER_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: SHA=$(git rev-parse HEAD) bash scripts/ci/release-gate.sh
 
       - name: Setup JDK 25

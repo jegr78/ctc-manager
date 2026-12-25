@@ -65,6 +65,11 @@ class ReleaseScriptsTest {
 				  echo "HTTP 502: Bad Gateway" >&2
 				  exit 1
 				fi
+				if [ -f "$FAKE_DIR/$file-stale.json" ]; then
+				  printf '[%s]' "$(cat "$FAKE_DIR/$file-stale.json")"
+				  [ -f "$FAKE_DIR/stale.forever" ] || rm "$FAKE_DIR/$file-stale.json"
+				  exit 0
+				fi
 				printf '[%s]' "$(cat "$FAKE_DIR/$file.json")"
 				""");
 		Files.setPosixFilePermissions(gh, PosixFilePermissions.fromString("rwxr-xr-x"));
@@ -221,6 +226,113 @@ class ReleaseScriptsTest {
 			// then
 			assertThat(run.exit()).as("gate exit code when the jobs API fails").isNotZero();
 			assertThat(run.outputs()).as("gate outputs when the jobs API fails").doesNotContainKey("decision");
+		}
+
+		@Test
+		void givenTheTriggeringRunIsStillReportedAsRunning_whenGated_thenItReadsAgainAndReleases() throws Exception {
+			// given
+			String sha = commitAndPush("fix: a bug");
+			greenRuns();
+			staleRuns(run(1, CI, "in_progress", null), run(2, CODEQL, "completed", "success"));
+
+			// when
+			var run = triggeredGate(sha, 1, 1);
+
+			// then
+			assertThat(run.exit()).as("gate exit code: %s", run.output()).isZero();
+			assertThat(run.outputs()).as("gate decision").containsEntry("decision", "release");
+		}
+
+		@Test
+		void givenTheTriggeringRunStaysUnfinished_whenGated_thenTheGateFailsVisibly() throws Exception {
+			// given
+			String sha = commitAndPush("fix: a bug");
+			greenRuns();
+			staleRuns(run(1, CI, "in_progress", null), run(2, CODEQL, "completed", "success"));
+			Files.writeString(bin.resolve("stale.forever"), "");
+
+			// when
+			var run = triggeredGate(sha, 1, 1);
+
+			// then
+			assertThat(run.exit()).as("gate exit code").isNotZero();
+			assertThat(run.output()).as("error").contains(CI + "=unsettled", "Start the release by hand");
+			assertThat(run.outputs()).as("gate outputs").doesNotContainKey("decision");
+		}
+
+		@Test
+		void givenAnotherRunOrANewerAttemptIsRunning_whenGated_thenSkipWithoutWaiting() throws Exception {
+			// given
+			String sha = commitAndPush("fix: a bug");
+			greenRuns();
+			runs(run(1, CI, "in_progress", null), run(2, CODEQL, "completed", "success"));
+
+			// when
+			var otherRun = triggeredGate(sha, 2, 1);
+			runs(run(1, CI, "in_progress", null).replace("\"id\":1,", "\"id\":1,\"run_attempt\":2,"), run(2, CODEQL, "completed", "success"));
+			var newerAttempt = triggeredGate(sha, 1, 1);
+
+			// then
+			assertThat(otherRun.outputs()).as("CodeQL triggered while CI runs").containsEntry("decision", "skip");
+			assertThat(newerAttempt.outputs()).as("the run was started again").containsEntry("decision", "skip");
+		}
+
+		@Test
+		void givenTheListLacksTheTriggeringRunOrShowsItsFailedFirstAttempt_whenGated_thenItReadsAgainAndReleases() throws Exception {
+			// given
+			String sha = commitAndPush("fix: a bug");
+			greenRuns();
+			runs(run(1, CI, "completed", "success").replace("\"id\":1,", "\"id\":1,\"run_attempt\":2,"), run(2, CODEQL, "completed", "success"));
+
+			// when
+			staleRuns(run(2, CODEQL, "completed", "success"));
+			var lacking = triggeredGate(sha, 1, 2);
+			staleRuns(run(1, CI, "completed", "failure"), run(2, CODEQL, "completed", "success"));
+			var firstAttempt = triggeredGate(sha, 1, 2);
+
+			// then
+			assertThat(lacking.outputs()).as("run missing at first: %s", lacking.output()).containsEntry("decision", "release");
+			assertThat(firstAttempt.outputs()).as("first attempt listed: %s", firstAttempt.output()).containsEntry("decision", "release");
+		}
+
+		@Test
+		void givenACompletedRunWithAJobStillReportedAsRunning_whenGated_thenItReadsAgainAndReleases() throws Exception {
+			// given
+			String sha = commitAndPush("fix: a bug");
+			greenRuns();
+			Files.writeString(bin.resolve("jobs-1-stale.json"), "{\"jobs\":[" + job("build-and-test", "completed", "success") + ","
+					+ job("docker-build", "in_progress", null) + "]}");
+
+			// when
+			var run = triggeredGate(sha, 1, 1);
+
+			// then
+			assertThat(run.outputs()).as("gate decision: %s", run.output()).containsEntry("decision", "release");
+		}
+
+		@Test
+		void givenARunGitHubMarkedAsStale_whenGatedByHand_thenSkipWithThatReason() throws Exception {
+			// given
+			String sha = commitAndPush("fix: a bug");
+			greenRuns();
+			runs(run(1, CI, "completed", "stale"), run(2, CODEQL, "completed", "success"));
+
+			// when
+			var run = gate(sha);
+
+			// then
+			assertThat(run.outputs()).as("gate decision").containsEntry("decision", "skip");
+			assertThat(run.output()).as("skip notice").contains(CI + "=stale");
+		}
+
+		private void staleRuns(String... runs) throws IOException {
+			Files.writeString(bin.resolve("runs-stale.json"), "{\"workflow_runs\":[" + String.join(",", runs) + "]}");
+		}
+
+		private Run triggeredGate(String sha, int runId, int attempt) throws Exception {
+			return script("release-gate.sh", Map.of("SHA", sha, "REQUIRED_JOBS", REQUIRED, "OWNER_REPO", "owner/repo",
+					"TRIGGER_RUN_ID", String.valueOf(runId), "TRIGGER_RUN_ATTEMPT", String.valueOf(attempt),
+					"UNSETTLED_READS", "3", "UNSETTLED_WAIT", "0"));
 		}
 
 		private void greenRuns() throws IOException {
