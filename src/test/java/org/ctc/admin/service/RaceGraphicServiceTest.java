@@ -38,6 +38,11 @@ class RaceGraphicServiceTest {
 	@Mock
 	private OverlayGraphicService overlayGraphicService;
 
+	@Mock
+	private TeamCardService teamCardService;
+	@Mock
+	private org.springframework.transaction.PlatformTransactionManager transactions;
+
 	@InjectMocks
 	private RaceGraphicService service;
 
@@ -63,6 +68,11 @@ class RaceGraphicServiceTest {
         // when
         service.generateResults(race.getId());
         // then
+        var order = org.mockito.Mockito.inOrder(teamCardService, transactions, scoreLocks);
+        order.verify(teamCardService).renderAhead(java.util.List.of(race.getId()), true);
+        order.verify(transactions).getTransaction(argThat(definition -> definition.getIsolationLevel()
+                == org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED));
+        order.verify(scoreLocks).lockRace(race.getId());
         verify(raceAttachmentRepository).save(original);
         assertThat(race.getAttachments()).containsExactly(original);
     }

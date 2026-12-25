@@ -27,7 +27,7 @@ class ResultsGraphicServiceTest {
 	Path tempDir;
 
 	private ResultsGraphicService createService() {
-		return new ResultsGraphicService(null, scoringService, raceLineupRepository, tempDir.toString());
+		return new ResultsGraphicService(null, scoringService, raceLineupRepository, org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString());
 	}
 
 	private RaceResult createResult(Race race, String psnId, String nickname, Team team, int position, int pointsTotal) {
@@ -69,6 +69,7 @@ class ResultsGraphicServiceTest {
         var html = createService().buildHtml(fixture.race());
         // then
         assertThat(html).as("badge on the away card").contains("TIE-BREAK");
+        assertThat(html).as("cards including the matchday").contains(org.ctc.testsupport.TestTeamCards.AFTER).doesNotContain(org.ctc.testsupport.TestTeamCards.BEFORE);
         assertThat(org.jsoup.Jsoup.parse(html).select(".footer .team-total.winner").text()).as("away total marked").isEqualTo("40");
         assertThat(org.jsoup.Jsoup.parse(html).select(".footer .team-total.winner")).hasSize(1);
     }

@@ -9,6 +9,8 @@ import java.util.UUID;
 import org.ctc.domain.model.*;
 import org.ctc.domain.service.ScoringService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,7 +24,7 @@ class MatchResultsGraphicServiceTest {
 	Path tempDir;
 
 	private MatchResultsGraphicService createService() {
-		return new MatchResultsGraphicService(null, scoringService, tempDir.toString());
+		return new MatchResultsGraphicService(null, scoringService, org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString());
 	}
 
 	private long createdRaces;
@@ -69,7 +71,7 @@ class MatchResultsGraphicServiceTest {
         var html = createService().buildHtml(match);
         // then
         var doc = org.jsoup.Jsoup.parse(html);
-        assertThat(html).contains("TIE-BREAK");
+        assertThat(html).contains("TIE-BREAK").contains(org.ctc.testsupport.TestTeamCards.AFTER).doesNotContain(org.ctc.testsupport.TestTeamCards.BEFORE);
         assertThat(doc.select(".footer .team-total.winner")).as("only the tie-break winner is marked").hasSize(1);
         assertThat(doc.select(".footer .team-total").first().hasClass("winner")).as("home won").isTrue();
     }
@@ -91,6 +93,29 @@ class MatchResultsGraphicServiceTest {
         // then
         assertThat(html).doesNotContain("TIE-BREAK");
         assertThat(org.jsoup.Jsoup.parse(html).select(".footer .team-total.winner")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"52, 38, 52 38", ", , ''"})
+    void givenNoDriverResults_whenBuildHtml_thenOnlyAStoredScoreIsTheTotal(Integer home, Integer away, String totals) throws Exception {
+        // given
+        var season = new Season("Test quick score"); season.setId(UUID.randomUUID());
+        var day = org.ctc.domain.service.PhaseTestFixtures.matchdayInRegularPhase(season, "Test round", 1);
+        var first = new Team("Test home", "TQH"); first.setId(UUID.randomUUID());
+        var second = new Team("Test away", "TQA"); second.setId(UUID.randomUUID());
+        var match = new Match(day, first, second); match.setId(UUID.randomUUID());
+        match.setHomeScore(home); match.setAwayScore(away);
+        var race = new Race(); race.setMatch(match); race.setMatchday(day); match.getRaces().add(race);
+        var cards = tempDir.resolve("team-cards").resolve(season.getId().toString()); Files.createDirectories(cards);
+        Files.write(cards.resolve("TQH.png"), new byte[]{1}); Files.write(cards.resolve("TQA.png"), new byte[]{1});
+        Files.copy(Path.of("src/main/resources/templates/admin/match-results-render.html"), tempDir.resolve("match-results-template.html"));
+
+        // when
+        var doc = org.jsoup.Jsoup.parse(createService().buildHtml(match));
+
+        // then
+        assertThat(doc.select(".footer .team-total").text().strip()).as("totals").isEqualTo(totals);
+        assertThat(doc.select(".footer .team-total.winner")).as("winner").hasSize(home == null ? 0 : 1);
     }
 
     @Test

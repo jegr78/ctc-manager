@@ -37,6 +37,7 @@ class SettingsGraphicServiceTest {
 	Path tempDir;
 
 	private StandingsService standingsService;
+	private final TeamCardService cards = org.ctc.testsupport.TestTeamCards.stub();
 	private PlayoffSeedRepository playoffSeedRepository;
 	private TemplateEngine templateEngine;
 	private SettingsGraphicService service;
@@ -47,7 +48,7 @@ class SettingsGraphicServiceTest {
 		playoffSeedRepository = mock(PlayoffSeedRepository.class);
 		templateEngine = mock(TemplateEngine.class);
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
-		service = new SettingsGraphicService(templateEngine, standingsService, playoffSeedRepository, tempDir.toString());
+		service = new SettingsGraphicService(templateEngine, standingsService, playoffSeedRepository, cards, tempDir.toString());
 	}
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -161,6 +162,7 @@ class SettingsGraphicServiceTest {
 		// then
 		verify(standingsService).positionBefore(race, race.getHomeTeam());
 		verify(standingsService).positionBefore(race, race.getAwayTeam());
+		verify(cards).cardsBefore(race.getMatchday(), race.getHomeTeam(), race.getAwayTeam());
 	}
 
     @Test

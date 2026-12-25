@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.awaitility.Awaitility;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.PlaywrightScreenshotter;
+import org.ctc.admin.service.TeamCardRenderer;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.RaceLineup;
@@ -51,6 +52,7 @@ class RacecastGraphicRenderingIT {
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
 
     @MockitoBean PlaywrightScreenshotter screenshotter;
+    @MockitoBean TeamCardRenderer cardRenderer;
     @Autowired RacecastResultGraphics graphics;
     @Autowired RacecastResultService results;
     @Autowired RacecastResultDraftRepository drafts;
@@ -73,10 +75,15 @@ class RacecastGraphicRenderingIT {
     final List<Path> created = new ArrayList<>();
     final AtomicInteger screenshots = new AtomicInteger();
     final AtomicReference<Boolean> inTransaction = new AtomicReference<>();
+    final List<Boolean> cardsInTransaction = java.util.Collections.synchronizedList(new ArrayList<>());
     volatile CountDownLatch gate = new CountDownLatch(0);
 
     @BeforeEach
     void pairing() throws IOException {
+        when(cardRenderer.render(anyString())).thenAnswer(call -> {
+            cardsInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return PNG;
+        });
         when(screenshotter.apply(anyString())).thenAnswer(call -> {
             screenshots.incrementAndGet();
             inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
@@ -130,6 +137,7 @@ class RacecastGraphicRenderingIT {
         // then
         Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> graphics.graphic(draft, 1).isPresent());
         assertThat(inTransaction.get()).as("Playwright never holds a database connection").isFalse();
+        assertThat(cardsInTransaction).as("neither for the two team cards").containsExactly(false, false);
     }
 
     @Test

@@ -87,8 +87,9 @@ class DiscordPostServiceTeamCardsIT {
 	private String uploadDir;
 
 	@BeforeEach
-	void resetWireMock() {
+	void resetWireMock() throws Exception {
 		wm.resetAll();
+		when(teamCardService.cardBefore(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(PNG_BYTES);
 	}
 
 	private Match seedMatchWithChannel(String suffix, String webhookUrl) {
@@ -135,6 +136,8 @@ class DiscordPostServiceTeamCardsIT {
 			DiscordPost saved = service.postTeamCards(match);
 
 			assertThat(saved.getMessageId()).isEqualTo("msg-tc-1");
+			verify(teamCardService, org.mockito.Mockito.times(2)).cardBefore(org.mockito.ArgumentMatchers.any(SeasonTeam.class),
+					org.mockito.ArgumentMatchers.argThat(matchday -> matchday.getId().equals(match.getMatchday().getId())));
 			assertThat(saved.getAttachmentsReplacedAt()).isNotNull();
 			verify(teamCardService, org.mockito.Mockito.never())
 					.generateCard(org.mockito.ArgumentMatchers.any(SeasonTeam.class));
@@ -216,18 +219,5 @@ class DiscordPostServiceTeamCardsIT {
 		} finally {
 			Files.deleteIfExists(card);
 		}
-	}
-
-	@Test
-	void givenAttackerControlledCardPath_whenPostTeamCards_thenSecurityException() throws Exception {
-		String webhookPath = "/webhooks/704/tok-tc";
-		Match match = seedMatchWithChannel("D5", wm.baseUrl() + webhookPath);
-		when(teamCardService.cardExists(org.mockito.ArgumentMatchers.any(SeasonTeam.class)))
-				.thenReturn(true);
-		when(teamCardService.getCardPath(org.mockito.ArgumentMatchers.any(SeasonTeam.class)))
-				.thenReturn("/uploads/../../../etc/passwd");
-
-		assertThatThrownBy(() -> service.postTeamCards(match))
-				.isInstanceOf(SecurityException.class);
 	}
 }

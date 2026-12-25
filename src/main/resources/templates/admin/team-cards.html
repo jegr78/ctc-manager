@@ -16,12 +16,45 @@
                             th:selected="${s.id == selectedSeasonId}"></option>
                 </select>
             </div>
+            <div th:if="${season != null and !#lists.isEmpty(matchdayChoices)}" class="form-group">
+                <label for="matchdayId">Points and record</label>
+                <select name="matchdayId" id="matchdayId">
+                    <option value="">Current table</option>
+                    <option th:each="m : ${matchdayChoices}" th:value="${m.id}" th:text="${m.label}"
+                            th:selected="${selectedMatchday != null and m.id == selectedMatchday.id}"></option>
+                </select>
+            </div>
             <button type="submit" class="btn btn-secondary">Show Cards</button>
         </form>
         <p id="team-cards-season-hint" class="text-dim form-hint--sm">Choose the season whose team cards you want to manage.</p>
     </div>
 
-    <div th:if="${season != null and !cardStates.isEmpty()}" class="card mb-md">
+    <div th:if="${selectedMatchday != null and !matchdayCards.isEmpty()}" class="card mb-md" id="matchday-cards">
+        <div class="toolbar">
+            <div>
+                <h2 th:text="${season.displayLabel + ' · ' + selectedMatchday.label}"></h2>
+                <p class="text-dim">Cards are rendered from the results entered now, so a corrected result needs no new card. The ZIP can take half a minute.</p>
+            </div>
+            <div class="actions">
+                <a th:href="@{/admin/tools/team-cards/matchday/{m}/download-all(m=${selectedMatchday.id}, seasonId=${season.id})}" class="btn btn-secondary" data-cards-zip>Download ZIP</a>
+            </div>
+        </div>
+        <div class="table-scroll" role="region" aria-label="Team cards before the matchday" tabindex="0">
+            <table>
+                <thead><tr><th scope="col">Team</th><th scope="col" class="td-right">Points</th><th scope="col">Record</th><th scope="col">Card</th></tr></thead>
+                <tbody>
+                    <tr th:each="c : ${matchdayCards}">
+                        <td><strong th:text="${c.seasonTeam.team.shortName}"></strong> <span class="text-dim" th:text="${c.seasonTeam.team.name}"></span></td>
+                        <td class="td-right" th:text="${c.points}"></td>
+                        <td th:text="${c.record}"></td>
+                        <td><a th:href="@{/admin/tools/team-cards/matchday/{m}/{id}(m=${selectedMatchday.id}, id=${c.seasonTeam.id})}" class="btn btn-secondary btn-sm" data-card-download th:attr="aria-label=|Download card for ${c.seasonTeam.team.name}|">Download PNG</a></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div th:if="${season != null and selectedMatchday == null and !cardStates.isEmpty()}" class="card mb-md">
         <div class="toolbar">
             <div>
                 <h2 th:text="${season.displayLabel}"></h2>
@@ -39,7 +72,7 @@
     </div>
     <p id="card-generation-status" class="team-card-generation-status" role="status" aria-live="polite" aria-atomic="true" hidden></p>
 
-    <div th:if="${season != null and !cardStates.isEmpty()}" class="team-cards-grid">
+    <div th:if="${season != null and selectedMatchday == null and !cardStates.isEmpty()}" class="team-cards-grid">
         <article th:each="cs : ${cardStates}" class="card team-card-item" th:data-season-team-id="${cs.seasonTeam().id}" th:attr="aria-labelledby=|team-card-heading-${cs.seasonTeam().id}|">
             <h2 th:id="|team-card-heading-${cs.seasonTeam().id}|" th:text="${cs.seasonTeam().team.shortName}"></h2>
             <p class="text-dim team-card-full-name" th:text="${cs.seasonTeam().team.name}"></p>

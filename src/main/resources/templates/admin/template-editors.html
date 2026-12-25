@@ -101,8 +101,8 @@
                         <tr><td><code>rating</code></td><td>Team rating (Integer or null)</td></tr>
                         <tr><td><code>teamName</code></td><td>Team display name</td></tr>
                         <tr><td><code>subTeamLabel</code></td><td>Sub-team suffix (e.g. "A", "1") or null</td></tr>
-                        <tr><td><code>points</code></td><td>Current season points</td></tr>
-                        <tr><td><code>record</code></td><td>W - L - D record</td></tr>
+                        <tr><td><code>points</code></td><td>Season points; 0 before the first result</td></tr>
+                        <tr><td><code>record</code></td><td>W - L - D record; 0 - 0 - 0 before the first result</td></tr>
                         <tr><td><code>primaryColor</code></td><td>Primary color hex</td></tr>
                         <tr><td><code>secondaryColor</code></td><td>Secondary color hex</td></tr>
                         <tr><td><code>accentColor</code></td><td>Accent color hex</td></tr>
@@ -384,8 +384,8 @@
                         <tr><td><code>seasonName</code></td><td>Season name for footer</td></tr>
                         <tr><td><code>homeCardBase64</code></td><td>Home team card PNG as data URI</td></tr>
                         <tr><td><code>awayCardBase64</code></td><td>Away team card PNG as data URI</td></tr>
-                        <tr><td><code>homeTotal</code></td><td>Home team total points (sum of all races)</td></tr>
-                        <tr><td><code>awayTotal</code></td><td>Away team total points (sum of all races)</td></tr>
+                        <tr><td><code>homeTotal</code></td><td>Home team total points (sum of all races, else the stored score; empty without one)</td></tr>
+                        <tr><td><code>awayTotal</code></td><td>Away team total points (sum of all races, else the stored score; empty without one)</td></tr>
                         <tr><td><code>homeIsWinner</code></td><td>True if home has more points, or won the tie on tie-break</td></tr>
                         <tr><td><code>awayIsWinner</code></td><td>True if away has more points, or won the tie on tie-break</td></tr>
                         <tr><td><code>homeIsTieBreakWinner / awayIsTieBreakWinner</code></td><td>True if that team won the tied match on tie-break</td></tr>
@@ -583,10 +583,10 @@
                         <tr><td><code>data.matches</code></td><td>List of match rows</td></tr>
                         <tr><td><code>m.homeTeamShortName</code></td><td>Home team short name</td></tr>
                         <tr><td><code>m.homeRecord</code></td><td>Home record (W-L-D); empty before the first result</td></tr>
-                        <tr><td><code>m.homeScore</code></td><td>Home total points (Integer)</td></tr>
+                        <tr><td><code>m.homeScore</code></td><td>Home total points (Integer), null for a pairing without a score; check <code>m.homeScore != null</code></td></tr>
                         <tr><td><code>m.awayTeamShortName</code></td><td>Away team short name</td></tr>
                         <tr><td><code>m.awayRecord</code></td><td>Away record (W-L-D); empty before the first result</td></tr>
-                        <tr><td><code>m.awayScore</code></td><td>Away total points (Integer)</td></tr>
+                        <tr><td><code>m.awayScore</code></td><td>Away total points (Integer), null for a pairing without a score</td></tr>
                     </tbody>
                 </table>
                 <div class="editor-tips">

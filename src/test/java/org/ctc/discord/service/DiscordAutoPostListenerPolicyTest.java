@@ -1,5 +1,7 @@
 package org.ctc.discord.service;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,7 +13,11 @@ import org.ctc.discord.event.ChannelCreatedEvent;
 import org.ctc.discord.event.MatchPreviewFieldsChangedEvent;
 import org.ctc.discord.event.MatchScheduleFieldsChangedEvent;
 import org.ctc.domain.model.Match;
+import org.ctc.admin.service.TeamCardService;
+import org.ctc.discord.model.DiscordPostType;
+import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.repository.MatchRepository;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.ctc.integration.OutboundPolicy;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -32,7 +38,7 @@ class DiscordAutoPostListenerPolicyTest {
 			listener.onScheduleFieldsChanged(new MatchScheduleFieldsChangedEvent(matchId));
 			listener.onMatchPreviewFieldsChanged(new MatchPreviewFieldsChangedEvent(matchId));
 			// then
-			verifyNoInteractions(context.getBean(DiscordPostService.class));
+			verifyNoInteractions(context.getBean(DiscordPostService.class), context.getBean(TeamCardService.class));
 		}
 	}
 
@@ -43,6 +49,7 @@ class DiscordAutoPostListenerPolicyTest {
 			var listener = context.getBean(DiscordAutoPostListener.class);
 			UUID matchId = UUID.fromString("5467cb0f-a793-4f9b-a7e4-10296d5c9dbc");
 			var match = new Match();
+			when(context.getBean(DiscordPostRepository.class).existsByPostTypeAndMatchId(DiscordPostType.MATCH_PREVIEW, matchId)).thenReturn(true);
 			when(context.getBean(MatchRepository.class).findById(matchId)).thenReturn(Optional.of(match));
 			// when
 			listener.onChannelCreated(new ChannelCreatedEvent(matchId));
@@ -53,6 +60,15 @@ class DiscordAutoPostListenerPolicyTest {
 			verify(posts).postTeamCards(match);
 			verify(posts).autoEditScheduleIfNeeded(match);
 			verify(posts).autoEditMatchPreviewIfNeeded(match);
+			var cards = context.getBean(TeamCardService.class);
+			var transactions = context.getBean(PlatformTransactionManager.class);
+			var order = inOrder(cards, transactions, posts);
+			order.verify(cards).renderAheadForMatch(matchId);
+			order.verify(transactions).getTransaction(any());
+			order.verify(posts).postTeamCards(match);
+			order.verify(cards).renderAheadForMatch(matchId);
+			order.verify(transactions).getTransaction(any());
+			order.verify(posts).autoEditMatchPreviewIfNeeded(match);
 		}
 	}
 
@@ -61,6 +77,9 @@ class DiscordAutoPostListenerPolicyTest {
 		context.registerBean(OutboundPolicy.class, () -> new OutboundPolicy(enabled, new MockEnvironment()));
 		context.registerBean(MatchRepository.class, () -> mock(MatchRepository.class));
 		context.registerBean(DiscordPostService.class, () -> mock(DiscordPostService.class));
+		context.registerBean(TeamCardService.class, () -> mock(TeamCardService.class));
+		context.registerBean(DiscordPostRepository.class, () -> mock(DiscordPostRepository.class));
+		context.registerBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
 		context.registerBean(DiscordAutoPostListener.class);
 		context.refresh();
 		return context;

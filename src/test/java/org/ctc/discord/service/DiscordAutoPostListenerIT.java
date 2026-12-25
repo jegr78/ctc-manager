@@ -103,6 +103,7 @@ class DiscordAutoPostListenerIT {
 				.thenReturn(true);
 		org.mockito.Mockito.when(teamCardService.getCardPath(org.mockito.ArgumentMatchers.any(SeasonTeam.class)))
 				.thenReturn("/uploads/team-cards/listener-dummy.png");
+		org.mockito.Mockito.when(teamCardService.cardBefore(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(new byte[] {1});
 		java.nio.file.Path dummy = java.nio.file.Path.of(uploadDir, "team-cards/listener-dummy.png")
 				.toAbsolutePath().normalize();
 		java.nio.file.Files.createDirectories(dummy.getParent());
@@ -237,8 +238,8 @@ class DiscordAutoPostListenerIT {
 		Match match = seedMatch("RT", "r-h", "r-a");
 		String webhookPath = "/webhooks/300/tok-rt";
 		stubChannelCreate("c-RT-LST", "w-RT", wm.baseUrl() + webhookPath);
-		org.mockito.Mockito.when(teamCardService.getCardPath(org.mockito.ArgumentMatchers.any(SeasonTeam.class)))
-				.thenReturn("/uploads/../../etc/passwd");
+		org.mockito.Mockito.when(teamCardService.cardBefore(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+				.thenThrow(new SecurityException("Test card failure"));
 
 		channelService.createMatchChannel(match);
 

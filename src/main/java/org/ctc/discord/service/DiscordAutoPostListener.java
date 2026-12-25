@@ -7,14 +7,20 @@ import org.ctc.discord.event.MatchPreviewFieldsChangedEvent;
 import org.ctc.discord.event.MatchScheduleFieldsChangedEvent;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.domain.model.Match;
+import org.ctc.admin.service.TeamCardService;
+import org.ctc.discord.model.DiscordPostType;
+import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.integration.OutboundPolicy;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
@@ -29,13 +35,20 @@ public class DiscordAutoPostListener {
 	private final DiscordPostService discordPostService;
 	private final MatchRepository matchRepository;
 	private final OutboundPolicy outboundPolicy;
+	private final TeamCardService teamCardService;
+	private final DiscordPostRepository discordPostRepository;
+	private final PlatformTransactionManager transactions;
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-	@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
 	public void onChannelCreated(ChannelCreatedEvent event) {
 		if (!outboundPolicy.isEnabled()) {
 			return;
 		}
+		teamCardService.renderAheadForMatch(event.matchId());
+		inNewTransaction(() -> postTeamCards(event));
+	}
+
+	private void postTeamCards(ChannelCreatedEvent event) {
 		Match match = matchRepository.findById(event.matchId()).orElse(null);
 		if (match == null) {
 			log.warn("Auto-post TEAM_CARDS skipped — match {} not found post-commit", event.matchId());
@@ -77,11 +90,17 @@ public class DiscordAutoPostListener {
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-	@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
 	public void onMatchPreviewFieldsChanged(MatchPreviewFieldsChangedEvent event) {
 		if (!outboundPolicy.isEnabled()) {
 			return;
 		}
+		if (discordPostRepository.existsByPostTypeAndMatchId(DiscordPostType.MATCH_PREVIEW, event.matchId())) {
+			teamCardService.renderAheadForMatch(event.matchId());
+		}
+		inNewTransaction(() -> editMatchPreview(event));
+	}
+
+	private void editMatchPreview(MatchPreviewFieldsChangedEvent event) {
 		Match match = matchRepository.findById(event.matchId()).orElse(null);
 		if (match == null) {
 			log.warn("Auto-edit MATCH_PREVIEW skipped — match {} not found post-commit", event.matchId());
@@ -97,6 +116,14 @@ public class DiscordAutoPostListener {
 			log.warn("Auto-edit MATCH_PREVIEW failed for match {}: {}", event.matchId(), e.toString());
 			recordRequestAttribute(AUTO_EDIT_ERROR_ATTRIBUTE, "transient");
 		}
+	}
+
+	/** The cards are rendered before this transaction, so no lock and no second connection waits for a browser. */
+	private void inNewTransaction(Runnable work) {
+		var transaction = new TransactionTemplate(transactions);
+		transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+		transaction.executeWithoutResult(status -> work.run());
 	}
 
 	private static void recordRequestAttribute(String name, String value) {

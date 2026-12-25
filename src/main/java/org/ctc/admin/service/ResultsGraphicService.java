@@ -30,13 +30,16 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 	private static final String CUSTOM_TEMPLATE_FILE = "results-template.html";
 
 	private final ScoringService scoringService;
+	private final TeamCardService teamCardService;
 	private final RaceLineupRepository raceLineupRepository;
 
 	public ResultsGraphicService(TemplateEngine templateEngine,
 	                             ScoringService scoringService,
 	                             RaceLineupRepository raceLineupRepository,
+	                             TeamCardService teamCardService,
 	                             @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
+		this.teamCardService = teamCardService;
 		this.scoringService = scoringService;
 		this.raceLineupRepository = raceLineupRepository;
 	}
@@ -79,14 +82,7 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 
 		var resultRows = buildResultRows(race);
 
-		String homeCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), homeTeam.getShortName()));
-		String awayCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), awayTeam.getShortName()));
-		if (homeCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + homeTeam.getShortName());
-		}
-		if (awayCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + awayTeam.getShortName());
-		}
+		var cards = teamCardService.cardsAfter(race.getMatchday(), homeTeam, awayTeam);
 
 		var penaltyTotals = scoringService.calculateRaceTotals(race, homeTeam.getId());
         int homeTotal = penaltyTotals.home().official();
@@ -102,8 +98,8 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 		ctx.setVariable("seasonName", seasonName);
 		ctx.setVariable("homeTeamName", homeTeam.getShortName());
         ctx.setVariable("awayTeamName", awayTeam.getShortName());
-		ctx.setVariable("homeCardBase64", homeCardBase64);
-		ctx.setVariable("awayCardBase64", awayCardBase64);
+		ctx.setVariable("homeCardBase64", cards.home());
+		ctx.setVariable("awayCardBase64", cards.away());
 		ctx.setVariable("homeTotal", homeTotal);
         ctx.setVariable("penaltyTotals", penaltyTotals);
 		ctx.setVariable("awayTotal", awayTotal);

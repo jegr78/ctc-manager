@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -71,6 +72,13 @@ public class Matchday extends BaseEntity {
 	 */
 	public Season getSeason() {
 		return phase != null ? phase.getSeason() : null;
+	}
+
+	/** The label, followed by the group unless the label names it as whole words; "D" is part of every "MD 1". */
+	public String getLabelWithGroup() {
+		if (group == null || Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(group.getName()) + "(?![\\p{L}\\p{N}])",
+				Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(label).find()) return label;
+		return label + " · " + group.getName();
 	}
 
 	/** Whether another matchday has the same sort order in this phase and, for matchdays of one group, in that group. */

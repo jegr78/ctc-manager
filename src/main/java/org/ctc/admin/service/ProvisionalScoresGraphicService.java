@@ -31,15 +31,18 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 	private static final String CUSTOM_TEMPLATE_FILE = "provisional-scores-template.html";
 
 	private final ScoringService scoringService;
+	private final TeamCardService teamCardService;
 	private final RaceLineupRepository raceLineupRepository;
 	private final PlaywrightScreenshotter screenshotter;
 
 	public ProvisionalScoresGraphicService(TemplateEngine templateEngine,
 	                                       ScoringService scoringService,
 	                                       RaceLineupRepository raceLineupRepository,
+	                                       TeamCardService teamCardService,
 	                                       @Value("${app.upload-dir:uploads}") String uploadDir,
 	                                       PlaywrightScreenshotter screenshotter) {
 		super(templateEngine, uploadDir);
+		this.teamCardService = teamCardService;
 		this.scoringService = scoringService;
 		this.raceLineupRepository = raceLineupRepository;
 		this.screenshotter = screenshotter;
@@ -113,20 +116,19 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 			throw new IllegalStateException("A draft graphic needs both teams and classified drivers");
 		}
 		int[] totals = scoringService.provisionalLegTotals(race, homeTeam.getId(), awayTeam.getId(), results);
-		Context ctx = buildContext(race, resolveRaceIndex(race), homeTeam, awayTeam, results, totals);
 		try {
-			return renderTemplate(ctx);
+			return renderTemplate(buildContext(race, resolveRaceIndex(race), homeTeam, awayTeam, results, totals));
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 	}
 
-	Context buildContext(Race race, int raceIndex, Team homeTeam, Team awayTeam) {
+	Context buildContext(Race race, int raceIndex, Team homeTeam, Team awayTeam) throws IOException {
 		return buildContext(race, raceIndex, homeTeam, awayTeam, race.getResults(), null);
 	}
 
 	private Context buildContext(Race race, int raceIndex, Team homeTeam, Team awayTeam, List<RaceResult> results,
-	                             int[] draftTotals) {
+	                             int[] draftTotals) throws IOException {
 		UUID homeTeamId = homeTeam.getId();
 		UUID raceId = race.getId();
 
@@ -152,14 +154,7 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		}
 
 		var season = race.getMatchday().getSeason();
-		String homeCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), homeTeam.getShortName()));
-		String awayCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), awayTeam.getShortName()));
-		if (homeCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + homeTeam.getShortName());
-		}
-		if (awayCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + awayTeam.getShortName());
-		}
+		var cards = teamCardService.cardsBefore(race.getMatchday(), homeTeam, awayTeam);
 
 		int homeOverallPtsRace = homeRows.stream().mapToInt(ProvisionalRow::ptsRace).sum();
 		int homeOverallPtsQuali = homeRows.stream().mapToInt(ProvisionalRow::ptsQuali).sum();
@@ -178,8 +173,8 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		ctx.setVariable("raceLabel", pairingLegs(race).size() > 1 ? "Race " + raceIndex : null);
 		ctx.setVariable("homeTeamName", homeTeam.getName());
 		ctx.setVariable("awayTeamName", awayTeam.getName());
-		ctx.setVariable("homeCardBase64", homeCardBase64);
-		ctx.setVariable("awayCardBase64", awayCardBase64);
+		ctx.setVariable("homeCardBase64", cards.home());
+		ctx.setVariable("awayCardBase64", cards.away());
 		ctx.setVariable("homeRows", homeRows);
 		ctx.setVariable("awayRows", awayRows);
 		ctx.setVariable("homeOverallPtsRace", homeOverallPtsRace);

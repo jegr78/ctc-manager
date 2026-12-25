@@ -273,6 +273,7 @@ class DiscordPostConcurrencyIT {
 		Path card = Files.createDirectories(Path.of(uploadDir)).resolve("test-concurrent-card.png");
 		Files.write(card, new byte[] {1});
 		when(teamCards.getCardPath(any())).thenReturn("/uploads/" + card.getFileName());
+		org.mockito.Mockito.when(teamCards.cardBefore(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(new byte[] {1});
 
 		// when
 		try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {

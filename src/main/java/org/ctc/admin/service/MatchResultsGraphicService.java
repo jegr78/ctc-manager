@@ -26,11 +26,14 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 	private static final String PORTRAIT_TEMPLATE = "admin/match-results-portrait-render";
 
 	private final ScoringService scoringService;
+	private final TeamCardService teamCardService;
 
 	public MatchResultsGraphicService(TemplateEngine templateEngine,
 	                                  ScoringService scoringService,
+	                                  TeamCardService teamCardService,
 	                                  @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
+		this.teamCardService = teamCardService;
 		this.scoringService = scoringService;
 	}
 
@@ -63,7 +66,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		return renderTemplate(buildContext(match));
 	}
 
-	private Context buildContext(Match match) {
+	private Context buildContext(Match match) throws IOException {
 		if (match.getHomeTeam() == null) {
 			throw new IllegalStateException("Match has no home team");
 		}
@@ -80,26 +83,27 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 
 		var raceRows = buildRaceRows(match);
 
-		String homeCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), homeTeam.getShortName()));
-		String awayCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), awayTeam.getShortName()));
-		if (homeCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + homeTeam.getShortName());
-		}
-		if (awayCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + awayTeam.getShortName());
-		}
+		var cards = teamCardService.cardsAfter(match.getMatchday(), homeTeam, awayTeam);
 
-		int homeTotal = raceRows.stream().mapToInt(RaceResultRow::homePoints).sum();
-		int awayTotal = raceRows.stream().mapToInt(RaceResultRow::awayPoints).sum();
+		boolean scored = !raceRows.isEmpty() || match.getHomeScore() != null && match.getAwayScore() != null;
+		int homeTotal = 0;
+		int awayTotal = 0;
+		if (!raceRows.isEmpty()) {
+			homeTotal = raceRows.stream().mapToInt(RaceResultRow::homePoints).sum();
+			awayTotal = raceRows.stream().mapToInt(RaceResultRow::awayPoints).sum();
+		} else if (scored) {
+			homeTotal = match.getHomeScore();
+			awayTotal = match.getAwayScore();
+		}
 
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", match.getMatchday().getLabel());
 		ctx.setVariable("seasonName", season.title());
-		ctx.setVariable("homeCardBase64", homeCardBase64);
-		ctx.setVariable("awayCardBase64", awayCardBase64);
-		ctx.setVariable("homeTotal", homeTotal);
-		ctx.setVariable("awayTotal", awayTotal);
+		ctx.setVariable("homeCardBase64", cards.home());
+		ctx.setVariable("awayCardBase64", cards.away());
+		ctx.setVariable("homeTotal", scored ? homeTotal : null);
+		ctx.setVariable("awayTotal", scored ? awayTotal : null);
 		var tieBreakWinner = match.getTieBreakWinner();
 		boolean homeTieBreak = homeTotal == awayTotal && tieBreakWinner != null && tieBreakWinner.getId().equals(homeTeam.getId());
 		boolean awayTieBreak = homeTotal == awayTotal && tieBreakWinner != null && tieBreakWinner.getId().equals(awayTeam.getId());

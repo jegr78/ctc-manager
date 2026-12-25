@@ -11,6 +11,7 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
+import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonFormat;
@@ -230,6 +231,97 @@ class SwissOfficialOrderIT {
 
 		// when / then
 		assertThat(standingsService.positionBefore(later, alpha)).as("place of the successor").isEqualTo(2);
+	}
+
+	@Test
+	void givenTwoMatchdays_whenReadingTheFiguresOfATeam_thenTheyFollowTheMatchday() {
+		// given
+		var second = playAnotherRound();
+		var first = entityManager.find(Matchday.class, matchday.getId());
+		var playoffDay = new Matchday(seasonPhaseService.create(season.getId(), PhaseType.PLACEMENT, PhaseLayout.LEAGUE, 5, "Test Placement " + id,
+				null, null, SeasonFormat.LEAGUE, null, null, null, 1, null), "Test_SwissOrder PL " + id, 1);
+
+		// when / then
+		assertThat(standingsService.standingAt(first, delta, false)).as("before the first matchday").isEmpty();
+		assertThat(standingsService.standingAt(first, delta, true)).as("after the first matchday")
+				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("0 - 2 - 0"));
+		assertThat(standingsService.standingAt(second, delta, false)).as("before the second matchday")
+				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("0 - 2 - 0"));
+		assertThat(standingsService.standingAt(playoffDay, delta, false)).as("another phase shows the regular season")
+				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("1 - 2 - 0"));
+	}
+
+	@Test
+	void givenTwoMatchdays_whenPagingTheTables_thenTheLastOneIsTheCurrentTable() {
+		// given
+		var second = playAnotherRound();
+
+		// when
+		var pages = standingsService.matchdayPages(regular.getId(), null);
+
+		// then
+		assertThat(pages).extracting(page -> page.matchday().getId(), StandingsService.MatchdayPage::current)
+				.containsExactly(org.assertj.core.groups.Tuple.tuple(matchday.getId(), false), org.assertj.core.groups.Tuple.tuple(second.getId(), true));
+		assertThat(standingsService.standingsThrough(second, null)).as("table of the last matchday")
+				.usingRecursiveFieldByFieldElementComparatorOnFields("points", "wins", "losses", "buchholz")
+				.isEqualTo(standingsService.officialStandings(regular.getId(), null));
+		assertThat(standingsService.standingsThrough(matchday, null)).as("table after the first matchday")
+				.allSatisfy(standing -> assertThat(standing.getPlayed()).isLessThanOrEqualTo(2));
+	}
+
+	@Test
+	void givenByesOfLaterMatchdays_whenPagingTheTables_thenTheLastMatchdayLeavesThemOut() {
+		// given
+		var stored = entityManager.find(Matchday.class, matchday.getId());
+		var later = new Matchday(stored.getPhase(), "Test_SwissOrder later " + id, stored.getSortIndex() + 5);
+		entityManager.persist(later);
+		var bye = new Match(later, entityManager.find(Team.class, delta.getId()), null);
+		bye.setBye(true);
+		matchRepository.saveAndFlush(bye);
+
+		// when
+		var pages = standingsService.matchdayPages(regular.getId(), null);
+
+		// then
+		assertThat(pages).extracting(StandingsService.MatchdayPage::label, StandingsService.MatchdayPage::current)
+				.containsExactly(org.assertj.core.groups.Tuple.tuple(stored.getLabel(), false),
+						org.assertj.core.groups.Tuple.tuple("Current table", true));
+		assertThat(standingsService.standingsThrough(stored, null)).filteredOn(row -> row.getTeam().getId().equals(delta.getId()))
+				.singleElement().satisfies(row -> assertThat(row.getWins()).as("no win from the later bye").isZero());
+		assertThat(standingsService.officialStandings(regular.getId(), null)).filteredOn(row -> row.getTeam().getId().equals(delta.getId()))
+				.singleElement().satisfies(row -> assertThat(row.getWins()).as("the current table counts it").isEqualTo(1));
+	}
+
+	@Test
+	void givenGroupsWithTheirOwnMatchdayUnderOneSortOrder_whenPagingTheCombinedTable_thenTheyCountTogether() {
+		// given
+		var second = playAnotherRound();
+		var phase = second.getPhase();
+		phase.setLayout(PhaseLayout.GROUPS);
+		phase.setFormat(SeasonFormat.LEAGUE);
+		var groupA = new SeasonPhaseGroup(phase, "Test Group A", 0);
+		var groupB = new SeasonPhaseGroup(phase, "Test Group B", 1);
+		entityManager.persist(groupA);
+		entityManager.persist(groupB);
+		var first = entityManager.find(Matchday.class, matchday.getId());
+		first.setGroup(groupA);
+		second.setGroup(groupB);
+		second.setSortIndex(first.getSortIndex());
+		entityManager.flush();
+
+		// when
+		var combined = standingsService.matchdayPages(phase.getId(), null);
+
+		// then
+		assertThat(combined).as("one page for both groups").singleElement()
+				.satisfies(page -> assertThat(page.label()).contains(first.getLabel(), second.getLabel()));
+		assertThat(standingsService.standingsThrough(first, null)).as("matches of both groups")
+				.usingRecursiveFieldByFieldElementComparatorOnFields("points", "wins", "losses")
+				.isEqualTo(standingsService.officialStandings(phase.getId(), null));
+		first.setGroup(null);
+		assertThat(standingsService.matchdayPages(phase.getId(), null)).as("a shared matchday and one of a group").hasSize(1);
+		assertThat(standingsService.matchdayPages(phase.getId(), groupB.getId())).as("only the matchday on which the group has a result")
+				.extracting(page -> page.matchday().getId()).containsExactly(second.getId());
 	}
 
 	@Test

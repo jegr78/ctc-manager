@@ -93,19 +93,11 @@ public abstract class AbstractGraphicService {
 		return null;
 	}
 
-	protected String sanitizeFilename(String name) {
-		return name.replaceAll("[^a-zA-Z0-9._-]", "_");
-	}
-
 	protected String processStringTemplate(String template, Context ctx) {
 		var engine = new SpringTemplateEngine();
 		var resolver = new StringTemplateResolver();
 		resolver.setTemplateMode(TemplateMode.HTML);
 		engine.setTemplateResolver(resolver);
 		return engine.process(template, ctx);
-	}
-
-	protected String buildCardPath(String seasonId, String teamShortName) {
-		return "/uploads/team-cards/" + seasonId + "/" + sanitizeFilename(teamShortName) + ".png";
 	}
 }

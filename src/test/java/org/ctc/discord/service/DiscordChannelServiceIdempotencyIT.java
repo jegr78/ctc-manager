@@ -103,6 +103,7 @@ class DiscordChannelServiceIdempotencyIT {
 		Mockito.when(teamCardService.cardExists(ArgumentMatchers.any(SeasonTeam.class))).thenReturn(true);
 		Mockito.when(teamCardService.getCardPath(ArgumentMatchers.any(SeasonTeam.class)))
 				.thenReturn("/uploads/team-cards/idempotency-dummy.png");
+		org.mockito.Mockito.when(teamCardService.cardBefore(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(new byte[] {1});
 		Path dummy = Path.of(uploadDir, "team-cards/idempotency-dummy.png").toAbsolutePath().normalize();
 		Files.createDirectories(dummy.getParent());
 		if (!Files.exists(dummy)) {

@@ -49,7 +49,7 @@ class ProvisionalScoresGraphicServiceTest {
 	private ProvisionalScoresGraphicService createService() {
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html><body>provisional</body></html>");
 		when(screenshotter.apply(anyString())).thenReturn(new byte[]{0x01, 0x02, 0x03});
-		return new ProvisionalScoresGraphicService(templateEngine, scoringService, raceLineupRepository, tempDir.toString(), screenshotter);
+		return new ProvisionalScoresGraphicService(templateEngine, scoringService, raceLineupRepository, org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString(), screenshotter);
 	}
 
 	private Race createValidRace(UUID seasonId, Team homeTeam, Team awayTeam, int homeDrivers, int awayDrivers) throws IOException {
@@ -254,8 +254,8 @@ class ProvisionalScoresGraphicServiceTest {
 		assertThat((int) ctx.getVariable("awayOverallTotal")).isEqualTo(42);
 		assertThat(ctx.getVariable("homeTeamName")).isEqualTo("Home");
 		assertThat(ctx.getVariable("awayTeamName")).isEqualTo("Away");
-		assertThat(ctx.getVariable("homeCardBase64")).isNotNull();
-		assertThat(ctx.getVariable("awayCardBase64")).isNotNull();
+		assertThat(ctx.getVariable("homeCardBase64")).as("card before the matchday").isEqualTo(org.ctc.testsupport.TestTeamCards.BEFORE);
+		assertThat(ctx.getVariable("awayCardBase64")).as("card before the matchday").isEqualTo(org.ctc.testsupport.TestTeamCards.BEFORE);
 		assertThat(ctx.getVariable("ctcLogoBase64")).isNotNull();
 		assertThat(ctx.getVariable("fontBase64")).isNotNull();
 		assertThat(ctx.getVariable("seasonYear")).isNotNull();

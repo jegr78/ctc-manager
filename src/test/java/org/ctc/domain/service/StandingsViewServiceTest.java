@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Season;
@@ -48,7 +50,7 @@ class StandingsViewServiceTest {
 		when(driverRankingService.calculateAlltimeRanking()).thenReturn(List.of());
 
 		// when
-		var view = service.buildView(null, null, "alltime");
+		var view = service.buildView(null, null, "alltime", null);
 
 		// then
 		assertThat(view.isAlltime()).isTrue();
@@ -79,7 +81,7 @@ class StandingsViewServiceTest {
 		when(driverRankingService.calculateRankingForPhase(phase.getId())).thenReturn(List.of());
 
 		// when
-		var view = service.buildView(phaseId, groupId, null);
+		var view = service.buildView(phaseId, groupId, null, null);
 
 		// then
 		assertThat(view.hasRegularPhase()).isTrue();
@@ -105,7 +107,7 @@ class StandingsViewServiceTest {
 		when(driverRankingService.calculateRankingForPhase(phase.getId())).thenReturn(List.of());
 
 		// when
-		var view = service.buildView(null, null, seasonId.toString());
+		var view = service.buildView(null, null, seasonId.toString(), null);
 
 		// then
 		assertThat(view.hasRegularPhase()).isTrue();
@@ -124,7 +126,7 @@ class StandingsViewServiceTest {
 		when(seasonPhaseService.findAllPhases(seasonId)).thenReturn(List.of());
 
 		// when
-		var view = service.buildView(null, null, seasonId.toString());
+		var view = service.buildView(null, null, seasonId.toString(), null);
 
 		// then
 		assertThat(view.hasRegularPhase()).isFalse();
@@ -138,7 +140,7 @@ class StandingsViewServiceTest {
 	void givenMalformedLegacySeasonId_whenBuildView_thenReturnsBarePageWithoutSelection() {
 		// given — string that fails UUID parsing
 		// when
-		var view = service.buildView(null, null, "not-a-uuid");
+		var view = service.buildView(null, null, "not-a-uuid", null);
 
 		// then
 		assertThat(view.selectedSeason()).isNull();
@@ -164,7 +166,7 @@ class StandingsViewServiceTest {
 		when(driverRankingService.calculateRankingForPhase(phase.getId())).thenReturn(List.of());
 
 		// when
-		var view = service.buildView(null, null, null);
+		var view = service.buildView(null, null, null, null);
 
 		// then
 		assertThat(view.hasRegularPhase()).isTrue();
@@ -177,13 +179,50 @@ class StandingsViewServiceTest {
 		when(seasonManagementService.findActiveSeason()).thenReturn(Optional.empty());
 
 		// when
-		var view = service.buildView(null, null, null);
+		var view = service.buildView(null, null, null, null);
 
 		// then
 		assertThat(view.hasRegularPhase()).isFalse();
 		assertThat(view.phase()).isNull();
 		assertThat(view.selectedSeason()).isNull();
 		assertThat(view.standings()).isNull();
+	}
+
+	@Test
+	void givenEarlierMatchday_whenBuildView_thenTablesStopThereAndLinksLeadOn() {
+		// given
+		UUID phaseId = UUID.randomUUID();
+		var season = new Season("Test-Paging", 2099, 6);
+		setId(season, UUID.randomUUID());
+		var phase = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.LEAGUE, 0);
+		setId(phase, phaseId);
+		var first = new Matchday(phase, "MD 1", 1);
+		setId(first, UUID.randomUUID());
+		var second = new Matchday(phase, "MD 2", 2);
+		setId(second, UUID.randomUUID());
+		when(seasonPhaseService.findById(phaseId)).thenReturn(phase);
+		when(seasonManagementService.findByIdOptional(season.getId())).thenReturn(Optional.of(season));
+		when(seasonPhaseService.findAllPhases(season.getId())).thenReturn(List.of(phase));
+		when(standingsService.matchdayPages(phaseId, null)).thenReturn(List.of(
+				new StandingsService.MatchdayPage(first, "MD 1", false), new StandingsService.MatchdayPage(second, "MD 2", true)));
+		var past = List.of(new StandingsService.TeamStanding(new Team("Test team", "T-ONE")));
+		when(standingsService.standingsThrough(first, null)).thenReturn(past);
+
+		// when
+		var view = service.buildView(phaseId, null, null, first.getId());
+		var current = service.buildView(phaseId, null, null, second.getId());
+
+		// then
+		assertThat(view.standings()).isSameAs(past);
+		assertThat(view.matchdays().isPast()).isTrue();
+		assertThat(view.matchdays().getPrevious()).isNull();
+		assertThat(view.matchdays().getNext().href()).as("the last matchday is the current table")
+				.isEqualTo("/admin/standings?phase=" + phaseId);
+		assertThat(view.groupTabMatchdayId()).isEqualTo(first.getId());
+		assertThat(current.matchdays().isPast()).isFalse();
+		assertThat(current.matchdays().getPrevious().href()).endsWith("&matchday=" + first.getId());
+		verify(driverRankingService).calculateRankingThrough(first);
+		verify(standingsService).officialStandings(phaseId, null);
 	}
 
 	@Test
@@ -205,7 +244,7 @@ class StandingsViewServiceTest {
 		when(driverRankingService.calculateRankingForPhase(phase.getId())).thenReturn(List.of());
 
 		// when
-		var view = service.buildView(phaseId, null, null);
+		var view = service.buildView(phaseId, null, null, null);
 
 		// then
 		assertThat(view.combinedView()).isTrue();
@@ -229,7 +268,7 @@ class StandingsViewServiceTest {
 		when(driverRankingService.calculateRankingForPhase(phase.getId())).thenReturn(List.of());
 
 		// when
-		var view = service.buildView(phaseId, groupId, null);
+		var view = service.buildView(phaseId, groupId, null, null);
 
 		// then
 		assertThat(view.showBuchholz()).isTrue();
@@ -249,7 +288,7 @@ class StandingsViewServiceTest {
 		when(seasonManagementService.findByIdOptional(season.getId())).thenReturn(Optional.of(season));
 		when(seasonPhaseService.findAllPhases(season.getId())).thenReturn(List.of(phase));
 		// when
-		var view = service.buildView(phaseId, null, null);
+		var view = service.buildView(phaseId, null, null, null);
 		// then
 		assertThat(view.showBuchholz()).isTrue();
 		verify(standingsService).officialStandings(phase.getId(), null);

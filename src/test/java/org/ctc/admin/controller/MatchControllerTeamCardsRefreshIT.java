@@ -90,6 +90,7 @@ class MatchControllerTeamCardsRefreshIT {
 		when(teamCardService.cardExists(any(SeasonTeam.class))).thenReturn(true);
 		when(teamCardService.getCardPath(any(SeasonTeam.class)))
 				.thenReturn("/uploads/team-cards/dummy.png");
+		when(teamCardService.cardBefore(any(), any())).thenReturn(new byte[] {1});
 	}
 
 	@AfterEach

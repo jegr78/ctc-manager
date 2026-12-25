@@ -261,6 +261,12 @@ public class StandingsService {
 		return officialStandings(phaseId, groupId, matchday -> true);
 	}
 
+	/** The published order of today; empty before the first result, byes alone make no table. */
+	@Transactional(readOnly = true)
+	public List<TeamStanding> standingsSoFar(UUID phaseId, UUID groupId) {
+		return standingsAfterFirstResult(phaseId, groupId, matchday -> true);
+	}
+
 	/** The published order with which the matchday started; empty before the first result, byes alone make no table. */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> standingsBefore(Matchday matchday, UUID groupId) {
@@ -271,8 +277,54 @@ public class StandingsService {
 	/** The published order including the matchday, without later ones; empty before the first result. */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> standingsThrough(Matchday matchday, UUID groupId) {
-		return standingsAfterFirstResult(matchday.getPhase().getId(), groupId,
-				other -> other.getSortIndex() < matchday.getSortIndex() || other.getId().equals(matchday.getId()));
+		return standingsAfterFirstResult(matchday.getPhase().getId(), groupId, upTo(matchday));
+	}
+
+	/** Matchdays up to and including this one; matchdays with the same sort order are one step. */
+	static Predicate<Matchday> upTo(Matchday matchday) {
+		return other -> other.getSortIndex() <= matchday.getSortIndex();
+	}
+
+	/** A table to show: after a matchday, or the current one, which has no matchday when later byes already count in it. */
+	public record MatchdayPage(Matchday matchday, String label, boolean current) {
+
+		public boolean shows(UUID matchdayId) {
+			return matchday != null && matchday.getId().equals(matchdayId);
+		}
+	}
+
+	/**
+	 * The tables of a phase or group, one per step with a result of its own, in order; the last one is the current
+	 * table. A bracket has none.
+	 */
+	@Transactional(readOnly = true)
+	public List<MatchdayPage> matchdayPages(UUID phaseId, UUID groupId) {
+		var phase = seasonPhaseService.findById(phaseId);
+		if (phase.isBracket()) return List.of();
+		var groups = groupsOf(phase);
+		var matches = matchRepository.findByMatchdayPhaseId(phaseId).stream()
+				.filter(match -> groupId == null || groups.contains(match, groupId)).toList();
+		var steps = new TreeMap<Integer, Map<UUID, Matchday>>();
+		matches.stream().filter(StandingsService::hasResult).map(Match::getMatchday)
+				.forEach(matchday -> steps.computeIfAbsent(matchday.getSortIndex(), index -> new HashMap<>())
+						.putIfAbsent(matchday.getId(), matchday));
+		if (steps.isEmpty()) return List.of();
+		boolean laterByes = matches.stream()
+				.anyMatch(match -> match.isBye() && match.getMatchday().getSortIndex() > steps.lastKey());
+		var pages = new ArrayList<MatchdayPage>();
+		steps.forEach((index, step) -> {
+			var matchdays = step.values().stream()
+					.sorted(Comparator.comparing(Matchday::getLabelWithGroup).thenComparing(Matchday::getId)).toList();
+			String label = matchdays.size() == 1 && groupId == null ? matchdays.getFirst().getLabelWithGroup()
+					: matchdays.stream().map(Matchday::getLabel).distinct().collect(Collectors.joining(" / "));
+			pages.add(new MatchdayPage(matchdays.getFirst(), label, !laterByes && index.equals(steps.lastKey())));
+		});
+		if (laterByes) pages.add(new MatchdayPage(null, "Current table", true));
+		return pages;
+	}
+
+	private static boolean hasResult(Match match) {
+		return !match.isBye() && (match.getWalkoverTeam() != null || match.getHomeScore() != null && match.getAwayScore() != null);
 	}
 
 	/** The team's position in the race's group or phase with which the matchday started, or 0 without one. */
@@ -286,12 +338,30 @@ public class StandingsService {
 		return ranked.indexOf(phase.getSeason().activeTeam(team).getId()) + 1;
 	}
 
+	/**
+	 * The figures of a team in the regular phase with which the matchday started, or including the matchday. A
+	 * matchday of another phase comes after the whole regular phase. A replaced team has those of its successor.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<TeamStanding> standingAt(Matchday matchday, Team team, boolean includingMatchday) {
+		var season = seasonPhaseService.findById(matchday.getPhase().getId()).getSeason();
+		var regular = seasonPhaseService.findRegularPhase(season.getId());
+		List<TeamStanding> table;
+		if (!regular.getId().equals(matchday.getPhase().getId())) {
+			table = standingsSoFar(regular.getId(), null);
+		} else {
+			table = includingMatchday ? standingsThrough(matchday, null) : standingsBefore(matchday, null);
+		}
+		var teamId = season.activeTeam(team).getId();
+		return table.stream().filter(standing -> standing.getTeam().getId().equals(teamId)).findFirst();
+	}
+
 	private List<TeamStanding> standingsAfterFirstResult(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
 		var groups = groupsOf(seasonPhaseService.findById(phaseId));
 		boolean started = matchRepository.findByMatchdayPhaseId(phaseId).stream()
-				.filter(match -> !match.isBye() && counted.test(match.getMatchday()))
+				.filter(match -> counted.test(match.getMatchday()))
 				.filter(match -> groupId == null || groups.contains(match, groupId))
-				.anyMatch(match -> match.getWalkoverTeam() != null || match.getHomeScore() != null && match.getAwayScore() != null);
+				.anyMatch(StandingsService::hasResult);
 		return started ? officialStandings(phaseId, groupId, counted) : List.of();
 	}
 

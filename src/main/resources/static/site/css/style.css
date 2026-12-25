@@ -1355,3 +1355,8 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
     .calendar-day-event.is-past { background: var(--border); }
     .calendar-next-title { font-size: 20px; }
 }
+
+.matchday-pager { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-bottom: 16px; }
+.matchday-pager-all[open] { flex-basis: 100%; }
+.matchday-pager-all > summary { cursor: pointer; padding: 8px 12px; font-weight: 600; }
+.matchday-pager-list { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
