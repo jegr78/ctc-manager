@@ -1574,15 +1574,6 @@ a.season-header-title:hover {
     font-size: 12px;
 }
 
-/* Lineup entry */
-.lineup-entry {
-    margin-bottom: 12px;
-}
-
-.lineup-entry h3 {
-    margin-bottom: 4px;
-}
-
 /* Single-leg row */
 .single-leg-row {
     display: flex;

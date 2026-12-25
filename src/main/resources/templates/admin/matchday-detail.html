@@ -51,7 +51,6 @@
         <a href="#matchday-matches">Matches</a>
         <a href="#matchday-picks">Picks</a>
         <a href="#matchday-graphics">Graphics</a>
-        <a th:if="${!lineupsByTeam.isEmpty()}" href="#matchday-lineup">Lineups</a>
         <a th:if="${matchdayDiscordActive}" href="#matchday-discord">Discord</a>
     </nav>
     <div class="card">
@@ -102,6 +101,11 @@
                                   th:classappend="${match.races.size() >= matchday.phase.legs ? 'badge-active' : 'badge-inactive'}"
                                   th:text="${match.races.size() + '/' + matchday.phase.legs + ' Legs'}"></span>
                             <span th:if="${matchday.phase.legs <= 1 && match.officialHomeScore == null && !match.bye && match.walkoverTeam == null}" class="badge badge-inactive">Open</span>
+                            <th:block th:with="lineups=${lineupStatus[match.id]}" th:if="${lineupStatus.containsKey(match.id)}">
+                                <span th:if="${lineups.complete}" class="badge badge-active" data-testid="match-lineups" th:text="|Lineups ${lineups.entered}/${lineups.races}|"></span>
+                                <a th:unless="${lineups.complete}" th:href="@{/admin/races/{id}/lineup(id=${lineups.missingRaceId})}" class="badge badge-warning" data-testid="match-lineups"
+                                   th:title="|Enter the missing lineup of ${match.homeTeam.shortName} vs ${match.awayTeam.shortName}|" th:text="|Lineups ${lineups.entered}/${lineups.races}|"></a>
+                            </th:block>
                             <a th:href="@{/admin/matches/{id}(id=${match.id})}"
                                class="btn btn-xs btn-secondary"
                                data-testid="match-row-detail-link">&rarr; Detail</a>
@@ -215,20 +219,6 @@
             <th:block th:with="view=${trailer}, key='matchday-trailer'">
                 <div th:replace="~{admin/fragments/trailer-section :: controls}"></div>
             </th:block>
-        </div>
-
-        <div th:if="${!lineupsByTeam.isEmpty()}" class="detail-section mt-lg" id="matchday-lineup">
-            <h2>Lineup</h2>
-            <div th:each="entry : ${lineupsByTeam}" class="lineup-entry">
-                <h3 th:text="${entry.key}"></h3>
-                <div class="chip-list">
-                    <span th:each="lu : ${entry.value}" class="chip">
-                        <span th:text="${lu.shownPsnId()}"></span>
-                        <span class="guest-marker" th:if="${lu.guest}" aria-label="Guest driver">&#x2605;</span>
-                        <span class="guest-label" th:if="${lu.guest}" th:text="${lu.team.shortName}"></span>
-                    </span>
-                </div>
-            </div>
         </div>
 
         <div th:if="${matchdayDiscordActive}" class="detail-section mt-lg" id="matchday-discord">

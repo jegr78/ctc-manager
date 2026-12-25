@@ -156,7 +156,6 @@ class LineupPsnIdIT {
 		assertThat(page("/admin/races/" + fixture.race().getId() + "/results").select(".results-driver-name").text()).isEqualTo(former);
 		var resultId = entityManager.find(Race.class, fixture.race().getId()).getResults().getFirst().getId();
 		assertThat(page("/admin/races/" + fixture.race().getId() + "/results/" + resultId + "/disqualification").text()).contains(former).doesNotContain(current);
-		assertThat(page("/admin/matchdays/" + fixture.matchday().getId()).select("#matchday-lineup").text()).contains(former).doesNotContain(current);
 		assertThat(page("/admin/standings?seasonId=" + fixture.season().getId()).text()).contains(current).doesNotContain(former);
 	}
 
