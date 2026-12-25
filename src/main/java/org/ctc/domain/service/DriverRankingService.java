@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,16 @@ public class DriverRankingService {
 	 */
 	@Transactional(readOnly = true)
 	public List<DriverRanking> calculateRankingForPhase(UUID phaseId) {
+		return calculateRankingForPhase(phaseId, matchday -> true);
+	}
+
+	/** The ranking of the matchday's phase including the matchday, without later ones. */
+	@Transactional(readOnly = true)
+	public List<DriverRanking> calculateRankingThrough(Matchday matchday) {
+		return calculateRankingForPhase(matchday.getPhase().getId(), StandingsService.upTo(matchday));
+	}
+
+	private List<DriverRanking> calculateRankingForPhase(UUID phaseId, Predicate<Matchday> counted) {
 		var phase = seasonPhaseService.findById(phaseId);
 		UUID seasonId = phase.getSeason().getId();
 
@@ -49,6 +60,7 @@ public class DriverRankingService {
 				all.add(result);
 			}
 		}
+		all.removeIf(result -> result.getRace().getMatchday() != null && !counted.test(result.getRace().getMatchday()));
 
 		var playedRaces = playedRaces(all.stream());
 		raceRepository.findWithResultsByIdIn(playedRaces);

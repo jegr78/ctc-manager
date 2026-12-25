@@ -5,6 +5,7 @@ import static org.springframework.util.StringUtils.hasText;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.StandingsView;
@@ -35,7 +36,7 @@ public class StandingsViewService {
 	private final SeasonPhaseService seasonPhaseService;
 
 	@Transactional(readOnly = true)
-	public StandingsView buildView(UUID phase, UUID group, String seasonId) {
+	public StandingsView buildView(UUID phase, UUID group, String seasonId, UUID matchday) {
 		var seasons = seasonManagementService.findAll();
 
 		if ("alltime".equals(seasonId)) {
@@ -53,7 +54,9 @@ public class StandingsViewService {
 					false,
 					false,
 					false,
-					false);
+					false,
+					MatchdayPager.NONE,
+					null);
 		}
 
 		// Resolution priority: explicit phase param > legacy seasonId param > active season fallback
@@ -82,7 +85,7 @@ public class StandingsViewService {
 			// No selection — bare page with dropdown only.
 			return new StandingsView(
 					seasons, false, null, seasonId, List.of(), null, List.of(), null,
-					null, null, false, false, false, false);
+					null, null, false, false, false, false, MatchdayPager.NONE, null);
 		}
 
 		final UUID finalResolvedSeasonId = resolvedSeasonId;
@@ -94,7 +97,7 @@ public class StandingsViewService {
 			// Legacy ?seasonId= but season has no REGULAR phase.
 			return new StandingsView(
 					seasons, false, selectedSeason, seasonId, allPhases, null, List.of(), null,
-					List.of(), null, false, false, false, false);
+					List.of(), null, false, false, false, false, MatchdayPager.NONE, null);
 		}
 
 		// Eager-fetch groups now that the phase is resolved (inside the readOnly transaction).
@@ -105,14 +108,25 @@ public class StandingsViewService {
 		boolean showGroupColumn = combinedView;
 		boolean showBuchholz = StandingsService.ranksByBuchholz(resolvedPhase, group);
 
-		var standings = standingsService.officialStandings(resolvedPhase.getId(), group);
-		var driverRanking = driverRankingService.calculateRankingForPhase(resolvedPhase.getId());
+		var pages = standingsService.matchdayPages(resolvedPhase.getId(), group);
+		int selected = IntStream.range(0, pages.size())
+				.filter(i -> pages.get(i).matchday().getId().equals(matchday)).findFirst().orElse(Math.max(0, pages.size() - 1));
+		var past = pages.isEmpty() || pages.get(selected).current() ? null : pages.get(selected).matchday();
+		String address = "/admin/standings?phase=" + resolvedPhase.getId() + (group != null ? "&group=" + group : "");
+		var pager = MatchdayPager.of(pages, selected,
+				page -> page.current() ? address : address + "&matchday=" + page.matchday().getId());
+
+		var standings = past != null ? standingsService.standingsThrough(past, group)
+				: standingsService.officialStandings(resolvedPhase.getId(), group);
+		var driverRanking = past != null ? driverRankingService.calculateRankingThrough(past)
+				: driverRankingService.calculateRankingForPhase(resolvedPhase.getId());
 
 		log.debug("Standings for phase={} group={}: combinedView={} showBuchholz={} showGroupColumn={}",
 				resolvedPhase.getId(), sanitize(group), combinedView, showBuchholz, showGroupColumn);
 
 		return new StandingsView(
 				seasons, false, selectedSeason, seasonId, allPhases, resolvedPhase, groups, group,
-				standings, driverRanking, true, combinedView, showGroupColumn, showBuchholz);
+				standings, driverRanking, true, combinedView, showGroupColumn, showBuchholz, pager,
+				past != null && past.getGroup() == null ? past.getId() : null);
 	}
 }

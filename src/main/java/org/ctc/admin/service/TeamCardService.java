@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Matchday;
@@ -60,6 +61,7 @@ public class TeamCardService implements TemplateManageable {
 	private final TransactionTemplate readOnly;
 	private final Path uploadDir;
 	private final RenderedCards renderedCards = new RenderedCards();
+	private final ReentrantLock rendering = new ReentrantLock();
 
 	public TeamCardService(TemplateEngine templateEngine,
 	                       StandingsService standingsService,
@@ -104,14 +106,25 @@ public class TeamCardService implements TemplateManageable {
 		return cardHtml(seasonTeam, standingsService.standingAt(matchday, team, includingMatchday).orElse(null));
 	}
 
+	/** The card with the figures the team had when the matchday started; nothing is stored. */
+	public byte[] cardBefore(SeasonTeam seasonTeam, Matchday matchday) throws IOException {
+		return rendered(cardHtml(seasonTeam, standingsService.standingAt(matchday, seasonTeam.getTeam(), false).orElse(null)));
+	}
+
+	/** Renders one card at a time, because every rendering starts a browser of its own. */
 	private byte[] rendered(String html) throws IOException {
 		String key = sha256(html);
-		byte[] png = renderedCards.get(key);
-		if (png == null) {
-			png = renderer.render(html);
-			renderedCards.put(key, png);
+		rendering.lock();
+		try {
+			byte[] png = renderedCards.get(key);
+			if (png == null) {
+				png = renderer.render(html);
+				renderedCards.put(key, png);
+			}
+			return png;
+		} finally {
+			rendering.unlock();
 		}
-		return png;
 	}
 
 	/**
@@ -204,20 +217,21 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	public List<String> generateAllCards(Season season) throws IOException {
+		var paths = new ArrayList<String>();
+		for (var seasonTeam : teamsWithCard(season)) {
+			paths.add(generateCard(seasonTeam));
+		}
+		return paths;
+	}
+
+	/** The season's teams without the parents whose sub-teams take part themselves. */
+	static List<SeasonTeam> teamsWithCard(Season season) {
 		var seasonTeamIds = season.getSeasonTeams().stream()
 				.map(st -> st.getTeam().getId())
 				.collect(java.util.stream.Collectors.toSet());
-
-		var paths = new ArrayList<String>();
-		for (var seasonTeam : season.getSeasonTeams()) {
-			var team = seasonTeam.getTeam();
-			boolean hasSubTeamsInSeason = team.getSubTeams().stream()
-					.anyMatch(sub -> seasonTeamIds.contains(sub.getId()));
-			if (!hasSubTeamsInSeason) {
-				paths.add(generateCard(seasonTeam));
-			}
-		}
-		return paths;
+		return season.getSeasonTeams().stream()
+				.filter(st -> st.getTeam().getSubTeams().stream().noneMatch(sub -> seasonTeamIds.contains(sub.getId())))
+				.toList();
 	}
 
 	public String getCardPath(SeasonTeam seasonTeam) {

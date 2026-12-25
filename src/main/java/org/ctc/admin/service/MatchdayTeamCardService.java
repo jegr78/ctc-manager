@@ -1,0 +1,80 @@
+package org.ctc.admin.service;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import lombok.RequiredArgsConstructor;
+import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.repository.MatchdayRepository;
+import org.ctc.domain.service.StandingsService;
+import org.springframework.stereotype.Service;
+
+/** Team cards with the points and record a team had before a regular-season matchday, rendered on request. */
+@Service
+@RequiredArgsConstructor
+public class MatchdayTeamCardService {
+
+	private final MatchdayRepository matchdays;
+	private final StandingsService standings;
+	private final TeamCardService teamCards;
+
+	public record Choice(UUID id, String label) {
+	}
+
+	public record MatchdayCard(SeasonTeam seasonTeam, int points, String record) {
+	}
+
+	public List<Choice> choices(Season season) {
+		return regularMatchdays(season).stream()
+				.map(matchday -> new Choice(matchday.getId(), "Before " + matchday.getLabel()
+						+ (matchday.getGroup() == null || matchday.getLabel().contains(matchday.getGroup().getName())
+						? "" : " · " + matchday.getGroup().getName())))
+				.toList();
+	}
+
+	public Matchday find(Season season, UUID matchdayId) {
+		return regularMatchdays(season).stream().filter(matchday -> matchday.getId().equals(matchdayId)).findFirst()
+				.orElseThrow(() -> new EntityNotFoundException("Matchday", matchdayId));
+	}
+
+	public List<MatchdayCard> cards(Season season, Matchday matchday) {
+		return TeamCardService.teamsWithCard(season).stream().map(seasonTeam -> {
+			var standing = standings.standingAt(matchday, seasonTeam.getTeam(), false);
+			return new MatchdayCard(seasonTeam, standing.map(StandingsService.TeamStanding::getPoints).orElse(0),
+					standing.map(StandingsService.TeamStanding::getMatchRecord).orElse("0 - 0 - 0"));
+		}).toList();
+	}
+
+	public byte[] card(SeasonTeam seasonTeam, UUID matchdayId) throws IOException {
+		return teamCards.cardBefore(seasonTeam, find(seasonTeam.getSeason(), matchdayId));
+	}
+
+	public byte[] zip(Season season, UUID matchdayId) throws IOException {
+		var matchday = find(season, matchdayId);
+		var buffer = new ByteArrayOutputStream();
+		var written = new HashSet<String>();
+		try (var zip = new ZipOutputStream(buffer)) {
+			for (var seasonTeam : TeamCardService.teamsWithCard(season)) {
+				String name = seasonTeam.getTeam().getShortName() + "-card.png";
+				if (!written.add(name)) continue;
+				zip.putNextEntry(new ZipEntry(name));
+				zip.write(teamCards.cardBefore(seasonTeam, matchday));
+				zip.closeEntry();
+			}
+		}
+		return buffer.toByteArray();
+	}
+
+	private List<Matchday> regularMatchdays(Season season) {
+		return matchdays.findBySeasonIdOrderBySortIndexAsc(season.getId()).stream()
+				.filter(matchday -> matchday.getPhase().getPhaseType() == PhaseType.REGULAR).toList();
+	}
+}

@@ -11,6 +11,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.service.MatchdayTeamCardService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
@@ -19,6 +20,8 @@ import org.ctc.domain.service.TeamManagementService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -36,12 +39,14 @@ public class TeamCardController {
 	private final SeasonManagementService seasonManagementService;
 	private final TeamManagementService teamManagementService;
 	private final TeamCardService teamCardService;
+	private final MatchdayTeamCardService matchdayTeamCards;
 
 	@Value("${app.upload-dir:uploads}")
 	private String uploadDir;
 
 	@GetMapping
-	public String index(@RequestParam(required = false) UUID seasonId, Model model) {
+	public String index(@RequestParam(required = false) UUID seasonId,
+	                    @RequestParam(required = false) UUID matchdayId, Model model) {
 		var seasons = seasonManagementService.findAll();
 		var activeSeason = seasonId != null
 				? seasonManagementService.findByIdOptional(seasonId).orElse(null)
@@ -56,6 +61,14 @@ public class TeamCardController {
 			)).toList();
 			model.addAttribute("season", activeSeason);
 			model.addAttribute("cardStates", cardStates);
+			var choices = matchdayTeamCards.choices(activeSeason);
+			model.addAttribute("matchdayChoices", choices);
+			// The form still sends the matchday of the previous season after a season change.
+			var selected = choices.stream().filter(choice -> choice.id().equals(matchdayId)).findFirst().orElse(null);
+			if (selected != null) {
+				model.addAttribute("selectedMatchday", selected);
+				model.addAttribute("matchdayCards", matchdayTeamCards.cards(activeSeason, matchdayTeamCards.find(activeSeason, selected.id())));
+			}
 		}
 
 		model.addAttribute("seasons", seasons);
@@ -109,6 +122,28 @@ public class TeamCardController {
 				.header(HttpHeaders.CONTENT_DISPOSITION,
 						"attachment; filename=\"" + seasonTeam.getTeam().getShortName() + "-card.png\"")
 				.body(new FileSystemResource(file));
+	}
+
+	@GetMapping("/matchday/{matchdayId}/{seasonTeamId}")
+	public ResponseEntity<byte[]> downloadForMatchday(@PathVariable UUID matchdayId, @PathVariable UUID seasonTeamId) throws IOException {
+		var seasonTeam = teamManagementService.findSeasonTeamById(seasonTeamId);
+		byte[] png = matchdayTeamCards.card(seasonTeam, matchdayId);
+		return attachment(png, MediaType.IMAGE_PNG, seasonTeam.getTeam().getShortName() + "-card.png");
+	}
+
+	@GetMapping("/matchday/{matchdayId}/download-all")
+	public ResponseEntity<byte[]> downloadAllForMatchday(@PathVariable UUID matchdayId, @RequestParam UUID seasonId) throws IOException {
+		var season = seasonManagementService.findById(seasonId);
+		var label = matchdayTeamCards.find(season, matchdayId).getLabel();
+		byte[] zip = matchdayTeamCards.zip(season, matchdayId);
+		return attachment(zip, MediaType.APPLICATION_OCTET_STREAM,
+				"team-cards-" + (season.getName() + "-before-" + label).replaceAll("[^a-zA-Z0-9-]", "_") + ".zip");
+	}
+
+	private static ResponseEntity<byte[]> attachment(byte[] content, MediaType type, String filename) {
+		return ResponseEntity.ok().contentType(type).cacheControl(CacheControl.noStore())
+				.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
+				.body(content);
 	}
 
 	@GetMapping("/download-all")

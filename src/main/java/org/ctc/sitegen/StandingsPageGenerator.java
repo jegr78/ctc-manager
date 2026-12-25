@@ -6,11 +6,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.SeasonPhaseGroupRepository;
+import org.ctc.domain.service.MatchdayPager;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.model.GenerationContext;
@@ -71,6 +73,7 @@ public class StandingsPageGenerator {
             writeStandingsFile(ctx, allPhases, phase, /* groupId */ null,
                     phaseFileBase, /* isLegacyView */ false,
                     showPhaseTabs, dir, result);
+            writePastMatchdays(ctx, allPhases, phase, null, phaseFileBase, showPhaseTabs, dir, result);
 
             // 2b) Per-group variants for GROUPS-layout phases
             if (phase.getLayout() == PhaseLayout.GROUPS) {
@@ -80,9 +83,31 @@ public class StandingsPageGenerator {
                     writeStandingsFile(ctx, allPhases, phase, group.getId(),
                             groupFileBase, /* isLegacyView */ false,
                             showPhaseTabs, dir, result);
+                    writePastMatchdays(ctx, allPhases, phase, group.getId(), groupFileBase, showPhaseTabs, dir, result);
                 }
             }
         }
+    }
+
+    /** One page per earlier matchday; the last matchday with results has the current table. */
+    private void writePastMatchdays(GenerationContext ctx, List<SeasonPhase> allPhases, SeasonPhase phase, UUID groupId,
+                                    String fileBaseName, boolean showPhaseTabs, Path dir,
+                                    SiteGeneratorService.GenerationResult result) throws IOException {
+        // MatchdaysPageGenerator reports matchdays that share an address.
+        var files = new HashSet<String>();
+        for (var page : standingsService.matchdayPages(phase.getId(), groupId)) {
+            if (!page.current() && files.add(siteSlugger.matchdayFile(page.matchday()))) {
+                writeStandingsFile(ctx, allPhases, phase, groupId, fileBaseName,
+                        groupId == null && phase.getPhaseType() == PhaseType.REGULAR, showPhaseTabs, dir, result, page.matchday());
+            }
+        }
+    }
+
+    private void writeStandingsFile(GenerationContext ctx, List<SeasonPhase> allPhases,
+                                    SeasonPhase phase, UUID groupId, String fileBaseName,
+                                    boolean isLegacyView, boolean showPhaseTabs,
+                                    Path dir, SiteGeneratorService.GenerationResult result) throws IOException {
+        writeStandingsFile(ctx, allPhases, phase, groupId, fileBaseName, isLegacyView, showPhaseTabs, dir, result, null);
     }
 
     /**
@@ -95,17 +120,28 @@ public class StandingsPageGenerator {
      *     "standings-regular", "standings-regular-group-group-a")
      * @param isLegacyView true for the legacy {@code standings.html} (combined REGULAR view);
      *     drives the legacy URL pattern in the phase-tab href computation
+     * @param past nullable; the matchday after which the table stops, written to {@code <base>-after-<matchday>.html}
      */
     private void writeStandingsFile(GenerationContext ctx, List<SeasonPhase> allPhases,
                                     SeasonPhase phase, UUID groupId, String fileBaseName,
                                     boolean isLegacyView, boolean showPhaseTabs,
-                                    Path dir, SiteGeneratorService.GenerationResult result) throws IOException {
+                                    Path dir, SiteGeneratorService.GenerationResult result, Matchday past) throws IOException {
         var season = ctx.season();
         var seasonSlug = siteSlugger.slugify(season.getDisplayLabel());
         boolean isGroupsLayout = phase.getLayout() == PhaseLayout.GROUPS;
         boolean isCombinedView = groupId == null;
         boolean useBuchholz = StandingsService.ranksByBuchholz(phase, groupId);
-        List<StandingsService.TeamStanding> standings = standingsService.officialStandings(phase.getId(), groupId);
+        List<StandingsService.TeamStanding> standings = past != null ? standingsService.standingsThrough(past, groupId)
+                : standingsService.officialStandings(phase.getId(), groupId);
+        // Past pages belong to the phase's own files, also when the current table is the legacy standings.html.
+        String pastBase = groupId == null ? "standings-" + phaseSlug(phase) : fileBaseName;
+        String currentHref = isLegacyView ? "standings.html" : fileBaseName + ".html";
+        var pages = standingsService.matchdayPages(phase.getId(), groupId);
+        int selected = IntStream.range(0, pages.size())
+                .filter(i -> past != null && pages.get(i).matchday().getId().equals(past.getId()))
+                .findFirst().orElse(Math.max(0, pages.size() - 1));
+        var pager = MatchdayPager.of(pages, selected,
+                page -> page.current() ? currentHref : pastBase + "-after-" + siteSlugger.matchdayFile(page.matchday()));
 
         // empty-state: build 0-point roster from PhaseTeam rows when standings list is empty
         boolean emptyState = standings.isEmpty();
@@ -159,7 +195,8 @@ public class StandingsPageGenerator {
         tplCtx.setVariable("hasPlayoff", ctx.hasPlayoff());
         tplCtx.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
         tplCtx.setVariable("breadcrumbCurrent", "Standings");
-        tplCtx.setVariable("pageTitle", "Standings " + season.getDisplayLabel());
+        tplCtx.setVariable("matchdays", pager);
+        tplCtx.setVariable("pageTitle", "Standings " + (past != null ? "after " + pager.getLabel() + " " : "") + season.getDisplayLabel());
         tplCtx.setVariable("showPhaseTabs", showPhaseTabs);
         tplCtx.setVariable("phaseTabs", phaseTabs);
         tplCtx.setVariable("showGroupTabs", showGroupTabs);
@@ -170,7 +207,7 @@ public class StandingsPageGenerator {
         tplCtx.setVariable("emptyStateHeading", "No results recorded yet.");
         tplCtx.setVariable("emptyStateBody", "Standings will appear once race results are recorded.");
 
-        templateWriter.write("site/standings", tplCtx, dir.resolve(fileBaseName + ".html"),
+        templateWriter.write("site/standings", tplCtx, dir.resolve(past != null ? pastBase + "-after-" + siteSlugger.matchdayFile(past) : fileBaseName + ".html"),
                 ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
         result.incrementPages();
     }

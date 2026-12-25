@@ -252,6 +252,54 @@ class SwissOfficialOrderIT {
 	}
 
 	@Test
+	void givenTwoMatchdays_whenPagingTheTables_thenTheLastOneIsTheCurrentTable() {
+		// given
+		var second = playAnotherRound();
+
+		// when
+		var pages = standingsService.matchdayPages(regular.getId(), null);
+
+		// then
+		assertThat(pages).extracting(page -> page.matchday().getId(), StandingsService.MatchdayPage::current)
+				.containsExactly(org.assertj.core.groups.Tuple.tuple(matchday.getId(), false), org.assertj.core.groups.Tuple.tuple(second.getId(), true));
+		assertThat(standingsService.standingsThrough(second, null)).as("table of the last matchday")
+				.usingRecursiveFieldByFieldElementComparatorOnFields("points", "wins", "losses", "buchholz")
+				.isEqualTo(standingsService.officialStandings(regular.getId(), null));
+		assertThat(standingsService.standingsThrough(matchday, null)).as("table after the first matchday")
+				.allSatisfy(standing -> assertThat(standing.getPlayed()).isLessThanOrEqualTo(2));
+	}
+
+	@Test
+	void givenGroupsWithTheirOwnMatchdayUnderOneSortOrder_whenPagingTheCombinedTable_thenTheyCountTogether() {
+		// given
+		var second = playAnotherRound();
+		var phase = second.getPhase();
+		phase.setLayout(PhaseLayout.GROUPS);
+		phase.setFormat(SeasonFormat.LEAGUE);
+		var groupA = new SeasonPhaseGroup(phase, "Test Group A", 0);
+		var groupB = new SeasonPhaseGroup(phase, "Test Group B", 1);
+		entityManager.persist(groupA);
+		entityManager.persist(groupB);
+		var first = entityManager.find(Matchday.class, matchday.getId());
+		first.setGroup(groupA);
+		second.setGroup(groupB);
+		second.setSortIndex(first.getSortIndex());
+		entityManager.flush();
+
+		// when
+		var combined = standingsService.matchdayPages(phase.getId(), null);
+
+		// then
+		assertThat(combined).as("one page for both groups").singleElement()
+				.satisfies(page -> assertThat(page.label()).isEqualTo(first.getLabel()));
+		assertThat(standingsService.standingsThrough(first, null)).as("matches of both groups")
+				.usingRecursiveFieldByFieldElementComparatorOnFields("points", "wins", "losses")
+				.isEqualTo(standingsService.officialStandings(phase.getId(), null));
+		assertThat(standingsService.matchdayPages(phase.getId(), groupB.getId())).extracting(page -> page.matchday().getId())
+				.containsExactly(second.getId());
+	}
+
+	@Test
 	void givenGroups_whenReadingTheTableBeforeAMatchday_thenEachGroupStartsWithItsOwnFirstResult() {
 		// given
 		var second = playAnotherRound();

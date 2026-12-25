@@ -161,4 +161,15 @@ class DiscordPostServiceLineupsBundleIT {
 				.isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("Configure lineups for all races first");
 	}
+
+	@Test
+	void givenGraphicPathOutsideTheUploads_whenPostLineups_thenSecurityException() throws Exception {
+		// given
+		Match match = seedMatchWith2Races("L4", wm.baseUrl() + "/webhooks/813/tok-lb4", true);
+		org.mockito.Mockito.when(lineupGraphicService.generateLineup(org.mockito.ArgumentMatchers.any()))
+				.thenReturn("/uploads/../../../etc/passwd");
+
+		// when / then
+		assertThatThrownBy(() -> service.postLineups(match)).isInstanceOf(SecurityException.class);
+	}
 }

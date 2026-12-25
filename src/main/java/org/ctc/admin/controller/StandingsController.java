@@ -31,11 +31,14 @@ public class StandingsController {
 	public String standings(@RequestParam(required = false) UUID phase,
 	                        @RequestParam(required = false) UUID group,
 	                        @RequestParam(required = false) String seasonId,
+	                        @RequestParam(required = false) UUID matchday,
 	                        Model model) {
-		var view = standingsViewService.buildView(phase, group, seasonId);
+		var view = standingsViewService.buildView(phase, group, seasonId, matchday);
 
 		model.addAttribute("seasons", view.seasons());
 		model.addAttribute("isAlltime", view.isAlltime());
+		model.addAttribute("matchdays", view.matchdays());
+		model.addAttribute("groupTabMatchdayId", view.groupTabMatchdayId());
 		model.addAttribute("hasRegularPhase", view.hasRegularPhase());
 
 		if (view.selectedSeason() != null) {
@@ -65,7 +68,7 @@ public class StandingsController {
 			model.addAttribute("selectedGroupId", view.selectedGroupId());
 		}
 
-		model.addAttribute("socialStandings", socialShares.standings(view.selectedGroupId() == null ? view.phase() : null, view.standings()));
+		model.addAttribute("socialStandings", socialShares.standings(view.selectedGroupId() == null && !view.matchdays().isPast() ? view.phase() : null, view.standings()));
 		return "admin/standings";
 	}
 

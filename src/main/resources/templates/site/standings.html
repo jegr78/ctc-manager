@@ -6,7 +6,7 @@
     <header class="standings-heading brand-stage">
         <p class="season-brand">COMMUNITY TEAM CUP</p>
         <h1>Team standings</h1>
-        <p class="text-dim" th:text="${season.displayLabel}"></p>
+        <p class="text-dim" th:text="${matchdays.past ? season.displayLabel + ' · after ' + matchdays.label : season.displayLabel}"></p>
     </header><nav th:if="${showPhaseTabs}" class="phase-tab-row" role="tablist" aria-label="Phase navigation">
         <div class="phase-tab-row-inner">
             <a th:each="t : ${phaseTabs}"
@@ -25,6 +25,16 @@
                th:attr="aria-selected=${g.active} ? 'true' : 'false', aria-controls=${g.ariaControlsId}"
                th:text="${g.label}">Group</a>
         </div>
+    </nav><nav th:if="${matchdays.available}" class="matchday-pager" aria-label="Matchday navigation">
+        <details class="matchday-pager-all">
+            <summary th:text="${'After ' + matchdays.label}">After matchday</summary>
+            <div class="matchday-pager-list">
+                <a th:each="t : ${matchdays.tabs}" th:href="@{${t.href}}" th:class="${t.active} ? 'group-tab active' : 'group-tab'"
+                   th:attr="aria-current=${t.active ? 'page' : null}" th:text="${t.label}">Matchday</a>
+            </div>
+        </details>
+        <a th:if="${matchdays.previous != null}" th:href="@{${matchdays.previous.href}}" class="group-tab" rel="prev" th:text="${'← ' + matchdays.previous.label}"></a>
+        <a th:if="${matchdays.next != null}" th:href="@{${matchdays.next.href}}" class="group-tab" rel="next" th:text="${matchdays.next.label + ' →'}"></a>
     </nav>
     <div class="section"><div th:if="${emptyState}" class="empty-phase-banner">
             <h2 th:text="${emptyStateHeading}">No results recorded yet.</h2>

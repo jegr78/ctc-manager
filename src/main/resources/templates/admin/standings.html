@@ -45,15 +45,27 @@
 
     <nav th:if="${phase != null and phase.layout.name() == 'GROUPS'}"
          class="tab-nav tabs-secondary" aria-label="Standings groups">
-        <a th:href="@{/admin/standings(phase=${phase.id})}"
+        <a th:href="${groupTabMatchdayId != null} ? @{/admin/standings(phase=${phase.id}, matchday=${groupTabMatchdayId})} : @{/admin/standings(phase=${phase.id})}"
            th:classappend="${selectedGroupId == null ? 'tab-active' : ''}"
            class="tab-btn" th:attr="aria-current=${selectedGroupId == null ? 'page' : null}">Combined</a>
         <a th:each="g : ${groups}"
-           th:href="@{/admin/standings(phase=${phase.id}, group=${g.id})}"
+           th:href="${groupTabMatchdayId != null} ? @{/admin/standings(phase=${phase.id}, group=${g.id}, matchday=${groupTabMatchdayId})} : @{/admin/standings(phase=${phase.id}, group=${g.id})}"
            th:classappend="${selectedGroupId != null and selectedGroupId == g.id ? 'tab-active' : ''}"
            class="tab-btn"
            th:attr="aria-current=${selectedGroupId != null and selectedGroupId == g.id ? 'page' : null}"
            th:text="${g.name}">Group A</a>
+    </nav>
+
+    <nav th:if="${matchdays.available}" class="matchday-pager" aria-label="Matchday navigation">
+        <details class="matchday-pager-all">
+            <summary th:text="${'After ' + matchdays.label}">After matchday</summary>
+            <div class="matchday-pager-list">
+                <a th:each="t : ${matchdays.tabs}" th:href="@{${t.href}}" th:class="${t.active} ? 'tab-btn tab-active' : 'tab-btn'"
+                   th:attr="aria-current=${t.active ? 'page' : null}" th:text="${t.label}">Matchday</a>
+            </div>
+        </details>
+        <a th:if="${matchdays.previous != null}" th:href="@{${matchdays.previous.href}}" class="btn btn-secondary btn-sm" rel="prev" th:text="${'← ' + matchdays.previous.label}"></a>
+        <a th:if="${matchdays.next != null}" th:href="@{${matchdays.next.href}}" class="btn btn-secondary btn-sm" rel="next" th:text="${matchdays.next.label + ' →'}"></a>
     </nav>
 
     <div th:if="${selectedSeason == null and !isAlltime}" class="card empty-state mt-md">
@@ -71,7 +83,7 @@
 
     <div th:if="${(phase != null and !#lists.isEmpty(standings)) or (isAlltime and standings != null and !standings.isEmpty())}" class="card admin-list standings-list mt-md" data-admin-list data-unit="team" data-plural="teams">
         <h2 th:if="${isAlltime}">Team standings, all-time</h2>
-        <h2 th:unless="${isAlltime}">Team standings</h2>
+        <h2 th:unless="${isAlltime}" th:text="${matchdays.past ? 'Team standings after ' + matchdays.label : 'Team standings'}">Team standings</h2>
         <p class="standings-legend text-dim">MP: matches played · W: wins · D: draws · L: losses · Pts: match points</p>
         <p th:if="${showBuchholz}" class="standings-legend text-dim">Buchholz is the sum of opponents' match points.</p>
         <div class="admin-list-controls standings-list-controls" data-list-tools hidden>
@@ -126,7 +138,7 @@
         <div class="section-header mb-sm">
             <div>
                 <h2 th:if="${isAlltime}" class="form-group--inline">Driver ranking, all-time</h2>
-                <h2 th:unless="${isAlltime}" class="form-group--inline">Driver ranking</h2>
+                <h2 th:unless="${isAlltime}" class="form-group--inline" th:text="${matchdays.past ? 'Driver ranking after ' + matchdays.label : 'Driver ranking'}">Driver ranking</h2>
             </div>
         </div>
         <p class="standings-legend text-dim">Best Pos.: best race finish · Avg: average points per race · ★: guest appearance</p>

@@ -6,6 +6,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.service.DriverRankingService.DriverRanking;
+import org.ctc.domain.service.MatchdayPager;
 import org.ctc.domain.service.StandingsService.TeamStanding;
 
 /**
@@ -27,6 +28,8 @@ import org.ctc.domain.service.StandingsService.TeamStanding;
  *   <li>{@code standings} / {@code driverRanking} — the rendered tables.</li>
  *   <li>{@code hasRegularPhase} / {@code combinedView} / {@code showGroupColumn} /
  *       {@code showBuchholz} — template-rendering flags.</li>
+ *   <li>{@code matchdays} — the tables of the phase's matchdays; {@code groupTabMatchdayId} keeps a past
+ *       matchday that all groups share when switching groups.</li>
  * </ul>
  */
 public record StandingsView(
@@ -43,5 +46,7 @@ public record StandingsView(
 		boolean hasRegularPhase,
 		boolean combinedView,
 		boolean showGroupColumn,
-		boolean showBuchholz) {
+		boolean showBuchholz,
+		MatchdayPager matchdays,
+		UUID groupTabMatchdayId) {
 }

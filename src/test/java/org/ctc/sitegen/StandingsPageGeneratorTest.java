@@ -102,6 +102,25 @@ class StandingsPageGeneratorTest {
     }
 
     @Test
+    void givenSeasonWithSeveralMatchdays_whenGenerate_thenEveryMatchdayHasItsTableAndAllLinksExist() throws IOException {
+        // given
+        Path dir = tempDir.resolve("season").resolve("2026-4-regular-season");
+        var current = Jsoup.parse(Files.readString(dir.resolve("standings.html")));
+
+        // when
+        var links = current.select(".matchday-pager-list a").eachAttr("href");
+        var first = Jsoup.parse(Files.readString(dir.resolve(links.getFirst())));
+
+        // then
+        assertThat(links).hasSizeGreaterThan(1).doesNotHaveDuplicates().allSatisfy(href -> assertThat(dir.resolve(href)).exists());
+        assertThat(links.getLast()).as("the last matchday has the current table").isEqualTo("standings.html");
+        assertThat(first.select(".standings-table tbody tr td:nth-child(3)").eachText())
+                .as("matches played after the first matchday").isNotEmpty().allSatisfy(played -> assertThat(Integer.parseInt(played)).isLessThanOrEqualTo(1));
+        assertThat(first.select("a[rel=next]").attr("href")).isEqualTo(links.get(1));
+        assertThat(first.select("a[rel=prev]")).isEmpty();
+    }
+
+    @Test
     void givenLeagueStandings_whenGenerate_thenMobileDetailsPreserveScoresAndProfileLinks() throws IOException {
         // given
         Document doc = Jsoup.parse(Files.readString(tempDir.resolve("season")

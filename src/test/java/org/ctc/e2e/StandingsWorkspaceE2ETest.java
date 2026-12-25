@@ -79,13 +79,13 @@ class StandingsWorkspaceE2ETest extends PlaywrightConfig {
             if (index == 26) ranking.markGuestAppearance();
             drivers.add(ranking);
         }
-        when(viewService.buildView(nullable(UUID.class), nullable(UUID.class), nullable(String.class)))
+        when(viewService.buildView(nullable(UUID.class), nullable(UUID.class), nullable(String.class), nullable(UUID.class)))
                 .thenAnswer(invocation -> {
                     boolean alltime = "alltime".equals(invocation.getArgument(2));
                     return new StandingsView(List.of(season), alltime, alltime ? null : season,
                             alltime ? "alltime" : season.getId().toString(), List.of(phase), alltime ? null : phase,
                             List.of(group), invocation.getArgument(1), standings, drivers,
-                            !alltime, showGroup, showGroup, showBuchholz);
+                            !alltime, showGroup, showGroup, showBuchholz, org.ctc.domain.service.MatchdayPager.NONE, null);
                 });
     }
 

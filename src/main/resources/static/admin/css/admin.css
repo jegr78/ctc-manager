@@ -3114,3 +3114,9 @@ table.race-summary-table { min-width: 1040px; }
 .race-setup-editor .pick-check-option input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; margin: 0; padding: 0; accent-color: var(--accent); }
 .race-setup-editor .tyre-choice-label { display: block; font-size: 13px; color: var(--text-label); }
 .race-setup-editor .tyre-choice-status { margin: 8px 0 12px; }
+
+.matchday-pager { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-bottom: 16px; }
+.matchday-pager-all[open] { flex-basis: 100%; }
+.matchday-pager-all > summary { cursor: pointer; padding: 8px 12px; font-weight: 600; }
+.matchday-pager-list { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+.matchday-pager { margin-top: 16px; }

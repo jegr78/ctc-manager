@@ -98,6 +98,30 @@ class TeamCardControllerTest {
 	}
 
 	@Test
+	void givenMatchday_whenChoosingItAndDownloadingACard_thenThePageShowsItsFiguresAndTheCardIsRendered() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test_TC_Matchday Season");
+		var team = testHelper.createTeam("TC Matchday Team", "TCM");
+		season.addTeam(team);
+		var matchday = testHelper.createMatchdayInRegularPhase(season, "TC MD 1", 1);
+		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), team.getId()).orElseThrow();
+		when(teamCardService.cardBefore(any(), any())).thenReturn(new byte[] {9});
+
+		// when / then
+		mockMvc.perform(get("/admin/tools/team-cards").param("seasonId", season.getId().toString())
+						.param("matchdayId", matchday.getId().toString()))
+				.andExpect(status().isOk())
+				.andExpect(content().string(org.hamcrest.Matchers.containsString("0 - 0 - 0")));
+		mockMvc.perform(get("/admin/tools/team-cards/matchday/{m}/{t}", matchday.getId(), seasonTeam.getId()))
+				.andExpect(status().isOk())
+				.andExpect(content().bytes(new byte[] {9}));
+		mockMvc.perform(get("/admin/tools/team-cards/matchday/{m}/download-all", matchday.getId())
+						.param("seasonId", season.getId().toString()))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("before-TC_MD_1.zip")));
+	}
+
+	@Test
 	void givenSeasonTeam_whenGenerateCard_thenRedirectsWithSuccess() throws Exception {
 		// given
 		var season = testHelper.createSeason("Test_TC_Gen Season");
