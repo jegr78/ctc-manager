@@ -18,6 +18,7 @@
   .meta { position: absolute; left: 112px; right: 112px; top: 340px; display: flex; gap: 40px; font-family: "Barlow Condensed";
           font-weight: 700; font-size: 34px; letter-spacing: 3px; text-transform: uppercase; }
   .meta .leg { color: var(--yellow); flex: none; }
+  .meta .group { color: var(--grey); flex: none; max-width: 560px; }
   .meta .what { min-width: 0; }
   .divider { position: absolute; left: 112px; right: 112px; top: 404px; height: 6px; background: linear-gradient(90deg, #fff 92%, var(--yellow) 92%); }
   .tiles { position: absolute; left: 112px; right: 112px; top: 440px; display: grid; grid-template-columns: repeat(5, 1fr);
@@ -44,7 +45,7 @@
         <div class="team away"><img th:if="${awayLogo != null}" th:src="${awayLogo}" alt="">
             <div class="name"><div class="clip" th:text="${awayTeam}">Away</div><div class="standing clip" th:if="${awayStanding != null}" th:text="${awayStanding}">SEED 2</div></div></div>
     </div>
-    <div class="meta"><span class="leg" th:text="${legLabel}">LEG 1</span><span class="what clip" th:text="${carName + ' · ' + (subline != null ? subline : headline)}">Car · Track</span></div>
+    <div class="meta"><span class="leg" th:text="${legLabel}">LEG 1</span><span class="group clip" th:if="${groupName != null}" th:text="${groupName}">Group 1</span><span class="what clip" th:text="${carName + ' · ' + (subline != null ? subline : headline)}">Car · Track</span></div>
     <div class="divider"></div>
     <div class="tiles">
         <div class="tile" th:each="tile : ${tiles}" th:classappend="${tile.span > 1 ? 'span-' + tile.span : ''}">

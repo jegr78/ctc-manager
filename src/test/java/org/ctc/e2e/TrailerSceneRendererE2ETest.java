@@ -126,13 +126,13 @@ class TrailerSceneRendererE2ETest {
 
     private TrailerPlan plan(String homeTeam, String carName) {
         var row = new MatchdayGraphicData.MatchGraphicRow(homeTeam, "HOM", null, "#000", "#111", "#222", 1, "1-0-0",
-                "Test_Away", "AWY", null, "#000", "#111", "#222", 2, "0-1-0", null, null, null, UUID.randomUUID());
+                "Test_Away", "AWY", null, "#000", "#111", "#222", 2, "0-1-0", null, null, null, UUID.randomUUID(), "Test Group 1");
         var overview = new MatchdayGraphicData("Test_Trailer MD1", "Test_Trailer Season", "2027", null, null, List.of(row));
         var content = new PickPublicationContent(trackId, carId, null, "Michelin Raceway Road Atlanta", carName, null,
                 12, 2, 3, 4, "Default", 1, TimeProgressionMode.MULTIPLIER, 1, "S01, S02, S03, S04, S05, S06, S07, S08", "Afternoon",
                 "RS, RM, RH, IM, W", "RM", LobbyRulesProfile.LEGACY, RaceStartType.values()[0], RaceSlipstream.values()[0]);
         var scene = new TrailerRaceScene(UUID.randomUUID(), "HOM vs AWY", homeTeam, "Test_Away", null, null, List.of(1), content,
-                trackId, "Michelin Raceway Road Atlanta", null, carId, carName, "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS);
+                trackId, "Michelin Raceway Road Atlanta", null, carId, carName, "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS, "Test Group 1");
         return new TrailerPlan(new TrailerScope.MatchdayScope(UUID.randomUUID()), "Test_Trailer MD1", "Test_Trailer Season",
                 overview, List.of(scene), List.of(), Set.of());
     }

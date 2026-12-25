@@ -22,7 +22,10 @@
   .team .short { font-family: "Conthrax"; font-size: 34px; line-height: 1.1; }
   .rows-dense .team .short { font-size: 26px; }
   .team .meta { font-family: "Barlow Condensed"; font-weight: 600; font-size: 22px; letter-spacing: 3px; color: var(--grey); }
-  .vs { font-family: "Barlow Condensed"; font-weight: 700; font-size: 30px; letter-spacing: 4px; color: var(--yellow); text-align: center; }
+  .vs { font-family: "Barlow Condensed"; font-weight: 700; font-size: 30px; letter-spacing: 4px; color: var(--yellow); text-align: center; line-height: 1.1; }
+  .with-groups .pairing { grid-template-columns: 1fr 160px 1fr; }
+  .vs .group { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px;
+               font-size: 22px; letter-spacing: 2px; color: #fff; text-transform: uppercase; }
 </style>
 </head>
 <body th:class="${'layer-' + layer}">
@@ -42,7 +45,7 @@
                     <div class="meta clip" th:text="${row.homeTeamName}">Home team</div>
                 </div>
             </div>
-            <div class="vs">VS</div>
+            <div class="vs">VS<span class="group" th:if="${row.groupName != null}" th:text="${row.groupName}">Group 1</span></div>
             <div class="team away">
                 <img th:if="${row.awayLogoBase64 != null}" th:src="${row.awayLogoBase64}" alt="">
                 <div class="text">

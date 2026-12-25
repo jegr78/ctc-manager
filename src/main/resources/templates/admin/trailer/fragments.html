@@ -14,8 +14,8 @@
   body { position: relative; color: #fff; font-family: "Barlow", sans-serif; }
   body.layer-background { background: var(--bg); }
   .watermark { position: absolute; right: -230px; top: 50px; width: 980px; height: 980px; opacity: .07; }
-  .brand { position: absolute; left: 112px; top: 88px; height: 97px; padding: 0 8px; background: #000;
-           display: flex; align-items: center; gap: 12px; }
+  .brand { position: absolute; left: 112px; top: 88px; height: 97px; display: flex; align-items: center; gap: 12px;
+           filter: drop-shadow(0 2px 8px rgba(0,0,0,.75)); }
   .brand img { width: 86px; height: 86px; }
   .brand .name { font-family: "Conthrax"; line-height: .9; }
   .brand .name b { display: block; font-weight: normal; font-size: 47px; letter-spacing: 1px; }
@@ -32,6 +32,12 @@
   .footer { position: absolute; left: 112px; right: 112px; top: 982px; display: flex; justify-content: space-between;
             font-family: "Barlow Condensed"; font-weight: 600; font-size: 26px; letter-spacing: 5px; color: var(--grey); }
   .footer .hot { color: #fff; }
+  .tag { position: absolute; left: 112px; max-width: 920px; display: flex; height: 64px; font-family: "Barlow Condensed"; font-weight: 700;
+         font-size: 36px; letter-spacing: 3px; }
+  .tag > span { padding: 0 22px; line-height: 64px; }
+  .tag .a { background: var(--yellow); color: #0b0b0b; flex: none; }
+  .tag .b { background: #fff; color: #0b0b0b; max-width: 520px; min-width: 0; }
+  .tag .c { background: var(--card); color: #fff; min-width: 0; text-transform: uppercase; }
 </style>
 </head>
 <body>
@@ -40,5 +46,6 @@
     <img th:src="${ctcLogo}" alt="">
     <div class="name"><b>COMMUNITY</b><span>TEAM CUP</span></div>
 </div>
+<div th:fragment="tag" class="tag"><span class="a" th:text="${legLabel}">LEG 1</span><span class="b clip" th:text="${pairing}">HOM vs AWY</span><span class="c clip" th:if="${groupName != null}" th:text="${groupName}">Group 1</span></div>
 </body>
 </html>

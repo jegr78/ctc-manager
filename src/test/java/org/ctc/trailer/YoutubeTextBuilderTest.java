@@ -21,7 +21,7 @@ class YoutubeTextBuilderTest {
 
         // then
         assertThat(text.title()).isEqualTo("Matchday 3 · Season 2027 | Community Team Cup Trailer");
-        assertThat(text.description()).contains("HOM vs AWY: Circuit de Spa-Francorchamps · Super Formula SF23 '23 (legs 1 & 2)");
+        assertThat(text.description()).contains("HOM vs AWY (Test Group 1): Circuit de Spa-Francorchamps · Super Formula SF23 '23 (legs 1 & 2)");
         assertThat(text.description().strip()).endsWith("Music: Heat Warning by Jeremy Korpas, YouTube Audio Library");
     }
 
@@ -35,9 +35,22 @@ class YoutubeTextBuilderTest {
         assertThat(text.asFile()).startsWith("Title: Matchday 3").contains("\n\nDescription:\n");
     }
 
+    @Test
+    void givenPhaseWithoutGroups_whenBuild_thenThePairingStandsAlone() {
+        // when
+        var text = YoutubeTextBuilder.build(plan(null), music("Test Run", "Jeremy Korpas", null));
+
+        // then
+        assertThat(text.description()).contains("HOM vs AWY: Circuit de Spa-Francorchamps");
+    }
+
     private static TrailerPlan plan() {
+        return plan("Test Group 1");
+    }
+
+    private static TrailerPlan plan(String group) {
         var scene = new TrailerRaceScene(UUID.randomUUID(), "HOM vs AWY", "Home", "Away", null, null, List.of(1, 2), null,
-                UUID.randomUUID(), "Circuit de Spa-Francorchamps", "SPA", UUID.randomUUID(), "Super Formula SF23 '23", null, null, org.ctc.domain.model.RaceDistanceUnit.LAPS);
+                UUID.randomUUID(), "Circuit de Spa-Francorchamps", "SPA", UUID.randomUUID(), "Super Formula SF23 '23", null, null, org.ctc.domain.model.RaceDistanceUnit.LAPS, group);
         var overview = new MatchdayGraphicData("Matchday 3", "Season 2027", "2027", null, null, List.of());
         return new TrailerPlan(new TrailerScope.MatchdayScope(UUID.randomUUID()), "Matchday 3", "Season 2027", overview, List.of(scene),
                 List.of(), Set.of());

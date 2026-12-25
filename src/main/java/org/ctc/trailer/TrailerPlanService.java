@@ -68,7 +68,7 @@ public class TrailerPlanService {
     }
 
     private record Pairing(String homeShort, String awayShort, String homeName, String awayName, String homeLogo, String awayLogo,
-                           String homeStanding, String awayStanding, List<Race> races) {
+                           String homeStanding, String awayStanding, String groupName, List<Race> races) {
     }
 
     private TrailerPlan build(TrailerScope scope, boolean full) {
@@ -157,7 +157,7 @@ public class TrailerPlanService {
                 if (checkedCars.add(car.getId())) checkCar(car, blockers, needingCutout);
                 previous = new TrailerRaceScene(race.getId(), pairing, row.homeName(), row.awayName(), row.homeLogo(), row.awayLogo(),
                         List.of(leg), content, track.getId(), track.getName(), track.getDisplayShortName(), car.getId(), car.getName(),
-                        row.homeStanding(), row.awayStanding(), race.getMatchday().getSeason().getRaceDistanceUnit());
+                        row.homeStanding(), row.awayStanding(), race.getMatchday().getSeason().getRaceDistanceUnit(), row.groupName());
                 scenes.add(previous);
             }
         }
@@ -174,7 +174,7 @@ public class TrailerPlanService {
             if (legs == null) continue;
             pairings.add(new Pairing(row.homeTeamShortName(), row.awayTeamShortName(), row.homeTeamName(), row.awayTeamName(),
                     row.homeLogoBase64(), row.awayLogoBase64(), standing(positionPrefix, row.homeSeed(), row.homeRecord()),
-                    standing(positionPrefix, row.awaySeed(), row.awayRecord()), legs));
+                    standing(positionPrefix, row.awaySeed(), row.awayRecord()), row.groupName(), legs));
         }
     }
 
@@ -184,7 +184,7 @@ public class TrailerPlanService {
     }
 
     private static Pairing light(String homeShort, String awayShort, List<Race> races) {
-        return new Pairing(homeShort, awayShort, homeShort, awayShort, null, null, null, null, races);
+        return new Pairing(homeShort, awayShort, homeShort, awayShort, null, null, null, null, null, races);
     }
 
     /** "P1 · 4-1-0" or "SEED 1"; parts without a position or a record are left out, and null means neither is known. */
@@ -232,6 +232,6 @@ public class TrailerPlanService {
     private static TrailerRaceScene withLegs(TrailerRaceScene scene, List<Integer> legs) {
         return new TrailerRaceScene(scene.raceId(), scene.pairingLabel(), scene.homeTeam(), scene.awayTeam(), scene.homeLogo(),
                 scene.awayLogo(), List.copyOf(legs), scene.content(), scene.trackId(), scene.trackName(), scene.trackShortName(),
-                scene.carId(), scene.carName(), scene.homeStanding(), scene.awayStanding(), scene.distanceUnit());
+                scene.carId(), scene.carName(), scene.homeStanding(), scene.awayStanding(), scene.distanceUnit(), scene.groupName());
     }
 }

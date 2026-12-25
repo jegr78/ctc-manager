@@ -165,6 +165,7 @@ class TrailerSceneModelTest {
                 org.assertj.core.groups.Tuple.tuple("Weather", "S01"));
         assertThat(tiles).extracting(TrailerSceneModel.Tile::span).containsExactly(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 5);
         assertThat(settings.get("carName")).isEqualTo("Nissan GT-R NISMO GT3 '18");
+        assertThat(settings.get("groupName")).isEqualTo("Test Group 1");
     }
 
     @Test
@@ -172,7 +173,7 @@ class TrailerSceneModelTest {
         // given
         var long60 = "Test_" + "X".repeat(55);
         var scene = new TrailerRaceScene(UUID.randomUUID(), "LNG vs OTH", long60, "Test_Other", "logo", "logo", List.of(1),
-                content(), trackId, "Michelin Raceway Road Atlanta", null, carId, "Y".repeat(45), "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS);
+                content(), trackId, "Michelin Raceway Road Atlanta", null, carId, "Y".repeat(45), "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS, "Test Group 1");
 
         // when
         var vars = model.scenes(plan(scene)).get(2).variables();
@@ -194,6 +195,19 @@ class TrailerSceneModelTest {
         assertThat(overview.get("pairingsSize")).isEqualTo("rows-few");
     }
 
+    @Test
+    void givenPairingWithAGroup_whenScenes_thenTheOverviewReservesItsSpace() {
+        // given
+        var row = new MatchdayGraphicData.MatchGraphicRow("Test_Home", "HOM", "logo", "#000", "#111", "#222", 1, "1-0-0",
+                "Test_Away", "AWY", "logo", "#000", "#111", "#222", 2, "0-1-0", null, null, null, UUID.randomUUID(), "Test Group 1");
+        var overview = new MatchdayGraphicData("Test_Trailer MD1", "Test_Trailer Season", "2027", null, null, List.of(row));
+        var plan = new TrailerPlan(new TrailerScope.MatchdayScope(UUID.randomUUID()), "Test_Trailer MD1", "Test_Trailer Season", overview,
+                List.of(), List.of(), Set.of());
+
+        // when / then
+        assertThat(model.scenes(plan).get(1).variables().get("pairingsSize")).isEqualTo("rows-few with-groups");
+    }
+
     private TrailerPlan plan(TrailerRaceScene... scenes) {
         var row = new MatchdayGraphicData.MatchGraphicRow("Test_Home", "HOM", "logo", "#000", "#111", "#222", 1, "1-0-0",
                 "Test_Away", "AWY", "logo", "#000", "#111", "#222", 2, "0-1-0", null, null, null, UUID.randomUUID());
@@ -213,7 +227,7 @@ class TrailerSceneModelTest {
 
     private TrailerRaceScene scene(String shortName, List<Integer> legs) {
         return new TrailerRaceScene(UUID.randomUUID(), "HOM vs AWY", "Test_Home", "Test_Away", "logo", "logo", legs, content(),
-                trackId, "Circuit de Spa-Francorchamps", shortName, carId, "Nissan GT-R NISMO GT3 '18", "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS);
+                trackId, "Circuit de Spa-Francorchamps", shortName, carId, "Nissan GT-R NISMO GT3 '18", "SEED 1 · 4-1-0", "SEED 2 · 3-2-0", org.ctc.domain.model.RaceDistanceUnit.LAPS, "Test Group 1");
     }
 
     private PickPublicationContent content() {
