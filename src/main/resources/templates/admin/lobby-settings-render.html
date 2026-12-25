@@ -87,7 +87,7 @@
       <section class="section">
         <header class="sec-head"><span class="sec-tick"></span><span class="sec-title">General</span></header>
         <div class="sec-rows">
-          <div class="row"><span class="set-label">Room Mode</span><span class="set-value">Practice / Qualifier / Race</span></div>
+          <div class="row"><span class="set-label">Room Mode</span><span class="set-value" th:text="${v.roomMode} ?: 'Practice / Qualifier / Race'">Practice / Qualifier / Race</span></div>
           <div class="row"><span class="set-label">Room Privacy</span><span class="set-value">Private</span></div>
           <div class="row"><span class="set-label">Room Name</span><span class="set-value" th:text="${v.roomName} ?: 'CTC – 2026 – MD4 – P1R vs. VEZ'">CTC – 2026 – MD4 – P1R vs. VEZ</span></div>
           <div class="row"><span class="set-label">Race Type</span><span class="set-value">Race for Real</span></div>

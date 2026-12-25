@@ -135,7 +135,8 @@ class LobbySettingsGraphicServiceTest {
         var document = org.jsoup.Jsoup.parse(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8));
         var values = document.select(".row").stream().collect(java.util.stream.Collectors.toMap(
                 row -> row.select(".set-label").text(), row -> row.select(".set-value").text(), (first, next) -> first));
-        assertThat(values).containsEntry("No. of Laps", equal ? "—" : "5").containsEntry("Time Limit", equal ? "5 min" : "—").containsEntry("Tyre Wear Rate", "2×")
+        assertThat(values).containsEntry("No. of Laps", equal ? "—" : "5").containsEntry("Time Limit", equal ? "5 min" : "—")
+                .containsEntry("Room Mode", equal ? "Practice / Qualifier / Endurance Race" : "Practice / Qualifier / Race").containsEntry("Tyre Wear Rate", "2×")
                 .containsEntry("Fuel Consumption Rate", "2×").containsEntry("Refuelling Speed", "1 Litre/sec")
                 .containsEntry("Initial Fuel", "Full").containsEntry("Preset Weather", "Clear").containsEntry("Time of the Day", "Day")
                 .containsEntry("Usable Tyre & Types", "RH").containsEntry("Required Tyre Type", "RH");

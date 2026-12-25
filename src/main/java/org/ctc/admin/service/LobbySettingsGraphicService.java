@@ -67,6 +67,7 @@ public class LobbySettingsGraphicService extends AbstractGraphicService implemen
 		WeatherDisplay weather = parseWeather(settings.getWeather());
 
 		Map<String, Object> v = new HashMap<>();
+		v.put("roomMode", season.getRaceDistanceUnit().getRoomMode());
 		v.put("roomName", buildRoomName(season.getYear(), race.getMatchday().getLabel(), home, away));
 		v.put("track", race.getTrack().getName());
         v.put("categoryFilter", org.ctc.domain.service.RaceCarPresentation.lobbyCategory(race.getCar()));
