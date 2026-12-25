@@ -283,6 +283,7 @@ public class TemplatePreviewService {
         var ctx = new Context();
         ctx.setVariable("seasonYear", "2026");
         ctx.setVariable("matchdayName", "MD 1");
+        ctx.setVariable("matchdayContext", "MD 1 · Group 1 · Leg 2");
         ctx.setVariable("seasonName", "Season 2026");
         ctx.setVariable("homeCardBase64", buildPlaceholderCard("#E63946", "ALF"));
         ctx.setVariable("awayCardBase64", buildPlaceholderCard("#1D3557", "BRV"));

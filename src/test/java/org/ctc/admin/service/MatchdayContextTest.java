@@ -1,0 +1,63 @@
+package org.ctc.admin.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.util.UUID;
+import org.ctc.domain.model.Match;
+import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.service.PhaseTestFixtures;
+import org.junit.jupiter.api.Test;
+
+class MatchdayContextTest {
+
+    private final Matchday matchday = PhaseTestFixtures.matchdayInRegularPhase(new Season("Test", 2026, 1), "MD 1", 1);
+    private final Match match = new Match(matchday, new Team("Home", "HOM"), new Team("Away", "AWY"));
+
+    @Test
+    void givenTwoLegsInAGroup_whenMatchdayContext_thenGroupAndLegFollowTheMatchday() {
+        // given
+        var second = leg(Instant.parse("2026-03-01T21:00:00Z"));
+        var first = leg(Instant.parse("2026-03-01T20:00:00Z"));
+
+        // when / then
+        assertThat(AbstractGraphicService.matchdayContext(first, "Group 1")).isEqualTo("MD 1 · Group 1 · Leg 1");
+        assertThat(AbstractGraphicService.matchdayContext(second, null)).isEqualTo("MD 1 · Leg 2");
+    }
+
+    @Test
+    void givenSingleLeg_whenMatchdayContext_thenTheLegIsNamedOnlyInAPhaseWithSeveral() {
+        // given
+        var race = leg(null);
+
+        // when / then
+        assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo("MD 1");
+        matchday.getPhase().setLegs(2);
+        assertThat(AbstractGraphicService.matchdayContext(race, null)).as("the other leg is not entered yet").isEqualTo("MD 1 · Leg 1");
+    }
+
+    @Test
+    void givenPlayoffLeg_whenMatchdayContext_thenTheLabelIsNotRepeated() {
+        // given
+        var race = new Race();
+        race.setMatchday(new Matchday(matchday.getPhase(), "Final - Leg 1", 1));
+        race.setPlayoffMatchup(new PlayoffMatchup());
+
+        // when / then
+        assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo("Final - Leg 1");
+    }
+
+    private Race leg(Instant start) {
+        var race = new Race();
+        race.setId(UUID.randomUUID());
+        race.setMatchday(matchday);
+        race.setMatch(match);
+        race.setDateTime(start);
+        match.getRaces().add(race);
+        return race;
+    }
+}

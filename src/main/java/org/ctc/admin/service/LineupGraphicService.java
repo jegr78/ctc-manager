@@ -84,6 +84,7 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
+		ctx.setVariable("matchdayContext", matchdayContext(race, standingsService.groupNameOf(race)));
 		ctx.setVariable("seasonName", seasonName);
 		ctx.setVariable("homeCardBase64", cards.home());
 		ctx.setVariable("awayCardBase64", cards.away());

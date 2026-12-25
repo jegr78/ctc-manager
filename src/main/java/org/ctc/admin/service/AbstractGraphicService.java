@@ -4,8 +4,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Base64;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.TieBreakRule;
 import org.springframework.core.io.ClassPathResource;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -20,7 +23,7 @@ public abstract class AbstractGraphicService {
 	protected static final String CTC_LOGO_CLASSPATH = "static/admin/img/ctc-logo-white.png";
 
 	/** Driver rows per team on lineup and result graphics. */
-	protected static int teamDrivers(org.ctc.domain.model.Race race) {
+	protected static int teamDrivers(Race race) {
 		return race.getMatchday().getSeason().getLineupSize();
 	}
 
@@ -45,6 +48,19 @@ public abstract class AbstractGraphicService {
                     org.ctc.domain.model.PickPublicationAttempt.manifestHash(source), known ? builtinFields : java.util.Set.of());
         } finally { Files.deleteIfExists(temporary); }
     }
+
+	/** "MD 1 · Group 1 · Leg 2"; a playoff matchday already names its leg. */
+	static String matchdayContext(Race race, String groupName) {
+		var parts = new ArrayList<String>();
+		parts.add(race.getMatchday().getLabel());
+		if (groupName != null) parts.add(groupName);
+		var match = race.getMatch();
+		if (match != null && race.getPlayoffMatchup() == null) {
+			int leg = TieBreakRule.legNumber(match.getRaces(), race);
+			if (leg > 0 && (match.getRaces().size() > 1 || race.getMatchday().getPhase().getLegs() > 1)) parts.add("Leg " + leg);
+		}
+		return String.join(" · ", parts);
+	}
 
 	protected void renderScreenshot(String html, Path outputFile) throws IOException {
 		SandboxedHtmlRenderer.screenshot(html, 1920, 1080, false, outputFile);
