@@ -72,6 +72,22 @@ class MusicLibraryE2ETest extends PlaywrightConfig {
         assertThat(page.getByLabel("MP3 file")).hasAttribute("aria-describedby", "music-file-hint");
     }
 
+    @Test
+    void givenTwoTracks_whenPlayingTheSecond_thenTheFirstPauses() throws Exception {
+        // given
+        for (String title : List.of("Test_E2E One", "Test_E2E Two")) {
+            library.upload(new org.springframework.mock.web.MockMultipartFile("file", "s.mp3", "audio/mpeg", sineMp3()), title, "Test Artist", null);
+        }
+        page.navigate(url("/admin/music"));
+        var first = page.getByLabel("Play Test_E2E One");
+        var second = page.getByLabel("Play Test_E2E Two");
+        // when
+        for (var player : List.of(first, second)) player.evaluate("p => { p.muted = true; p.loop = true; return p.play(); }");
+        // then
+        org.assertj.core.api.Assertions.assertThat(second.evaluate("p => p.paused")).as("second plays").isEqualTo(false);
+        page.waitForCondition(() -> Boolean.TRUE.equals(first.evaluate("p => p.paused")));
+    }
+
     private byte[] sineMp3() throws Exception {
         Path out = Files.createTempFile("test-sine", ".mp3");
         try {
