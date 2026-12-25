@@ -27,7 +27,7 @@ class ResultsGraphicServiceTest {
 	Path tempDir;
 
 	private ResultsGraphicService createService() {
-		return new ResultsGraphicService(null, scoringService, raceLineupRepository, tempDir.toString());
+		return new ResultsGraphicService(null, scoringService, raceLineupRepository, org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString());
 	}
 
 	private RaceResult createResult(Race race, String psnId, String nickname, Team team, int position, int pointsTotal) {

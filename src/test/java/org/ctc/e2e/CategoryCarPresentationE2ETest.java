@@ -269,7 +269,7 @@ class CategoryCarPresentationE2ETest extends PlaywrightConfig {
     static class InspectableSettings extends SettingsGraphicService {
         String html;
         InspectableSettings(TemplateEngine engine, StandingsService standings, PlayoffSeedRepository seeds, String output) {
-            super(engine, standings, seeds, output);
+            super(engine, standings, seeds, org.ctc.testsupport.TestTeamCards.stub(), output);
         }
         @Override
         protected void renderScreenshot(String content, Path output) throws IOException {

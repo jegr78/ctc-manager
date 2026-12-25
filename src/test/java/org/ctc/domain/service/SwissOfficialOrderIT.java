@@ -11,6 +11,7 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
+import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonFormat;
@@ -230,6 +231,24 @@ class SwissOfficialOrderIT {
 
 		// when / then
 		assertThat(standingsService.positionBefore(later, alpha)).as("place of the successor").isEqualTo(2);
+	}
+
+	@Test
+	void givenTwoMatchdays_whenReadingTheFiguresOfATeam_thenTheyFollowTheMatchday() {
+		// given
+		var second = playAnotherRound();
+		var first = entityManager.find(Matchday.class, matchday.getId());
+		var playoffDay = new Matchday(seasonPhaseService.create(season.getId(), PhaseType.PLACEMENT, PhaseLayout.LEAGUE, 5, "Test Placement " + id,
+				null, null, SeasonFormat.LEAGUE, null, null, null, 1, null), "Test_SwissOrder PL " + id, 1);
+
+		// when / then
+		assertThat(standingsService.standingAt(first, delta, false)).as("before the first matchday").isEmpty();
+		assertThat(standingsService.standingAt(first, delta, true)).as("after the first matchday")
+				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("0 - 2 - 0"));
+		assertThat(standingsService.standingAt(second, delta, false)).as("before the second matchday")
+				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("0 - 2 - 0"));
+		assertThat(standingsService.standingAt(playoffDay, delta, false)).as("another phase shows the regular season")
+				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("1 - 2 - 0"));
 	}
 
 	@Test

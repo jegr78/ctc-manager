@@ -24,13 +24,16 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 	private static final String CUSTOM_TEMPLATE_FILE = "settings-template.html";
 
 	private final StandingsService standingsService;
+	private final TeamCardService teamCardService;
 	private final PlayoffSeedRepository playoffSeedRepository;
 
 	public SettingsGraphicService(TemplateEngine templateEngine,
 	                              StandingsService standingsService,
 	                              PlayoffSeedRepository playoffSeedRepository,
+	                              TeamCardService teamCardService,
 	                              @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
+		this.teamCardService = teamCardService;
 		this.standingsService = standingsService;
 		this.playoffSeedRepository = playoffSeedRepository;
 	}
@@ -77,14 +80,7 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
         org.ctc.domain.service.LobbyRulesPolicy.requireCurrent(season, profile, settings.getStartType(), settings.getSlipstream());
         org.ctc.domain.service.RaceTyrePolicy.require(season, race.getCarPoolEntry(), race.getCar(), org.ctc.domain.model.RaceSettingsValues.from(settings));
 
-		String homeCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), homeTeam.getShortName()));
-		String awayCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), awayTeam.getShortName()));
-		if (homeCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + homeTeam.getShortName());
-		}
-		if (awayCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + awayTeam.getShortName());
-		}
+		var cards = teamCardService.cardsBefore(race.getMatchday(), homeTeam, awayTeam);
 
 		int homePosition = 0;
 		int awayPosition = 0;
@@ -107,8 +103,8 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 				? race.getPlayoffMatchup().getRound().getPlayoff().getName()
 				: season.title();
 		ctx.setVariable("seasonName", seasonName);
-		ctx.setVariable("homeCardBase64", homeCardBase64);
-		ctx.setVariable("awayCardBase64", awayCardBase64);
+		ctx.setVariable("homeCardBase64", cards.home());
+		ctx.setVariable("awayCardBase64", cards.away());
 		ctx.setVariable("homePosition", homePosition);
 		ctx.setVariable("awayPosition", awayPosition);
 		ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));

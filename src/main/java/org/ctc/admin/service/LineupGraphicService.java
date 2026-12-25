@@ -25,6 +25,7 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 	private static final String CUSTOM_TEMPLATE_FILE = "lineup-template.html";
 
 	private final StandingsService standingsService;
+	private final TeamCardService teamCardService;
 	private final RaceLineupRepository raceLineupRepository;
 	private final PlayoffSeedRepository playoffSeedRepository;
 
@@ -32,8 +33,10 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 	                            StandingsService standingsService,
 	                            RaceLineupRepository raceLineupRepository,
 	                            PlayoffSeedRepository playoffSeedRepository,
+	                            TeamCardService teamCardService,
 	                            @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
+		this.teamCardService = teamCardService;
 		this.standingsService = standingsService;
 		this.raceLineupRepository = raceLineupRepository;
 		this.playoffSeedRepository = playoffSeedRepository;
@@ -58,14 +61,7 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 		}
 		var pairings = buildPairings(lineups, homeTeam, awayTeam, teamDrivers(race));
 
-		String homeCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), homeTeam.getShortName()));
-		String awayCardBase64 = encodeCardBase64(buildCardPath(season.getId().toString(), awayTeam.getShortName()));
-		if (homeCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + homeTeam.getShortName());
-		}
-		if (awayCardBase64 == null) {
-			throw new IllegalStateException("Team card not found for " + awayTeam.getShortName());
-		}
+		var cards = teamCardService.cardsBefore(race.getMatchday(), homeTeam, awayTeam);
 
 		int homePosition = 0;
 		int awayPosition = 0;
@@ -89,8 +85,8 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
 		ctx.setVariable("seasonName", seasonName);
-		ctx.setVariable("homeCardBase64", homeCardBase64);
-		ctx.setVariable("awayCardBase64", awayCardBase64);
+		ctx.setVariable("homeCardBase64", cards.home());
+		ctx.setVariable("awayCardBase64", cards.away());
 		ctx.setVariable("homePosition", homePosition);
 		ctx.setVariable("awayPosition", awayPosition);
 		ctx.setVariable("pairings", pairings);

@@ -61,9 +61,9 @@ class RacePenaltyGraphicsIT extends RacePenaltyFixture {
         // when / then
         tx.executeWithoutResult(status -> {
             var race = raceRows.findById(raceId).orElseThrow();
-            var results = new ResultsGraphicService(engine, scoring, lineups, cards.toString());
-            var provisional = new ProvisionalScoresGraphicService(engine, scoring, lineups, cards.toString(), null);
-            var matchResults = new MatchResultsGraphicService(engine, scoring, cards.toString());
+            var results = new ResultsGraphicService(engine, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), cards.toString());
+            var provisional = new ProvisionalScoresGraphicService(engine, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), cards.toString(), null);
+            var matchResults = new MatchResultsGraphicService(engine, scoring, org.ctc.testsupport.TestTeamCards.stub(), cards.toString());
             try {
                 var html = results.buildHtml(race);
                 var document = Jsoup.parse(html);

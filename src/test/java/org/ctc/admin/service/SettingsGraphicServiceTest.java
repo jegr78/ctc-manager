@@ -47,7 +47,7 @@ class SettingsGraphicServiceTest {
 		playoffSeedRepository = mock(PlayoffSeedRepository.class);
 		templateEngine = mock(TemplateEngine.class);
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
-		service = new SettingsGraphicService(templateEngine, standingsService, playoffSeedRepository, tempDir.toString());
+		service = new SettingsGraphicService(templateEngine, standingsService, playoffSeedRepository, org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString());
 	}
 
     @org.junit.jupiter.params.ParameterizedTest

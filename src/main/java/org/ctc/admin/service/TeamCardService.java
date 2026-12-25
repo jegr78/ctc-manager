@@ -8,12 +8,18 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
+import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -38,29 +44,79 @@ public class TeamCardService implements TemplateManageable {
 	private final TemplateEngine templateEngine;
 	private final StandingsService standingsService;
 	private final SeasonPhaseService seasonPhaseService;
+	private final SeasonTeamRepository seasonTeamRepository;
 	private final Path uploadDir;
+	private final RenderedCards renderedCards = new RenderedCards();
 
 	public TeamCardService(TemplateEngine templateEngine,
 	                       StandingsService standingsService,
 	                       SeasonPhaseService seasonPhaseService,
+	                       SeasonTeamRepository seasonTeamRepository,
 	                       @Value("${app.upload-dir:uploads}") String uploadDir) {
 		this.templateEngine = templateEngine;
 		this.standingsService = standingsService;
 		this.seasonPhaseService = seasonPhaseService;
+		this.seasonTeamRepository = seasonTeamRepository;
 		this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
 	}
 
+	/** The cards of both teams as data URIs. */
+	public record CardPair(String home, String away) {}
+
+	/** Both cards with the figures the teams had when the matchday started. */
+	public CardPair cardsBefore(Matchday matchday, Team home, Team away) throws IOException {
+		return new CardPair(cardImage(matchday, home, false), cardImage(matchday, away, false));
+	}
+
+	/** Both cards with the figures including the matchday. */
+	public CardPair cardsAfter(Matchday matchday, Team home, Team away) throws IOException {
+		return new CardPair(cardImage(matchday, home, true), cardImage(matchday, away, true));
+	}
+
+	private String cardImage(Matchday matchday, Team team, boolean includingMatchday) throws IOException {
+		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(matchday.getSeason().getId(), team.getId())
+				.filter(this::cardExists)
+				.orElseThrow(() -> new IllegalStateException("Team card not found for " + team.getShortName()));
+		String html = cardHtml(seasonTeam, standingsService.standingAt(matchday, team, includingMatchday).orElse(null));
+		byte[] png = renderedCards.get(html);
+		if (png == null) {
+			png = renderCard(html);
+			renderedCards.put(html, png);
+		}
+		return "data:image/png;base64," + Base64.getEncoder().encodeToString(png);
+	}
+
+	byte[] renderCard(String html) throws IOException {
+		Path temporary = Files.createTempFile("team-card-", ".png");
+		try {
+			renderCardScreenshotWithRetry(html, temporary);
+			return Files.readAllBytes(temporary);
+		} finally {
+			Files.deleteIfExists(temporary);
+		}
+	}
+
 	public String generateCard(SeasonTeam seasonTeam) throws IOException {
+		var regularPhase = seasonPhaseService.findRegularPhase(seasonTeam.getSeason().getId());
+		var teamStanding = standingsService.standingsSoFar(regularPhase.getId(), null).stream()
+				.filter(standing -> standing.getTeam().getId().equals(seasonTeam.getTeam().getId()))
+				.findFirst().orElse(null);
+		String html = cardHtml(seasonTeam, teamStanding);
+
+		Path outputFile = uploadDir.resolve(getCardStoragePath(seasonTeam));
+		// NP: uploadDir is an absolute configured path; storagePath is always non-empty —
+		// outputFile is never a root path, so getParent() is guaranteed non-null.
+		// See config/spotbugs-exclude.xml TeamCardService NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE entry.
+		Files.createDirectories(outputFile.getParent());
+
+		renderCardScreenshotWithRetry(html, outputFile);
+
+		log.info("Generated team card: {}", outputFile);
+		return getCardPath(seasonTeam);
+	}
+
+	private String cardHtml(SeasonTeam seasonTeam, TeamStanding teamStanding) throws IOException {
 		var team = seasonTeam.getTeam();
-		var season = seasonTeam.getSeason();
-
-		var regularPhase = seasonPhaseService.findRegularPhase(season.getId());
-		var standings = standingsService.standingsSoFar(regularPhase.getId(), null);
-		var teamStanding = standings.stream()
-				.filter(s -> s.getTeam().getId().equals(team.getId()))
-				.findFirst()
-				.orElse(null);
-
 		String logoBase64 = encodeLogoBase64(seasonTeam.getEffectiveLogoUrl());
 		String fontBase64 = encodeFontBase64();
 
@@ -93,19 +149,7 @@ public class TeamCardService implements TemplateManageable {
 		ctx.setVariable("logoBase64", logoBase64);
 		ctx.setVariable("fontBase64", fontBase64);
 
-		String html = renderTemplate(ctx);
-
-		String storagePath = getCardStoragePath(seasonTeam);
-		Path outputFile = uploadDir.resolve(storagePath);
-		// NP: uploadDir is an absolute configured path; storagePath is always non-empty —
-		// outputFile is never a root path, so getParent() is guaranteed non-null.
-		// See config/spotbugs-exclude.xml TeamCardService NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE entry.
-		Files.createDirectories(outputFile.getParent());
-
-		renderCardScreenshotWithRetry(html, outputFile);
-
-		log.info("Generated team card: {}", outputFile);
-		return getCardPath(seasonTeam);
+		return renderTemplate(ctx);
 	}
 
 	// Resource-race defense: under heavy parallel-fork load, Chromium occasionally aborts the
@@ -299,5 +343,24 @@ public class TeamCardService implements TemplateManageable {
 	@Override
 	public String customTemplateFile() {
 		return CUSTOM_TEMPLATE_FILE;
+	}
+
+	/** The last rendered cards by their complete HTML, because every graphic of a matchday shows the same ones. */
+	private static final class RenderedCards {
+		private static final int LIMIT = 24;
+		private final Map<String, byte[]> images = new LinkedHashMap<>(LIMIT, 0.75f, true) {
+			@Override
+			protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {
+				return size() > LIMIT;
+			}
+		};
+
+		synchronized byte[] get(String html) {
+			return images.get(html);
+		}
+
+		synchronized void put(String html, byte[] png) {
+			images.put(html, png);
+		}
 	}
 }

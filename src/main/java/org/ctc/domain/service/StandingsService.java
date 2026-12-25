@@ -292,6 +292,24 @@ public class StandingsService {
 		return ranked.indexOf(phase.getSeason().activeTeam(team).getId()) + 1;
 	}
 
+	/**
+	 * The figures of a team in the regular phase with which the matchday started, or including the matchday. A
+	 * matchday of another phase comes after the whole regular phase. A replaced team has those of its successor.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<TeamStanding> standingAt(Matchday matchday, Team team, boolean includingMatchday) {
+		var season = seasonPhaseService.findById(matchday.getPhase().getId()).getSeason();
+		var regular = seasonPhaseService.findRegularPhase(season.getId());
+		List<TeamStanding> table;
+		if (!regular.getId().equals(matchday.getPhase().getId())) {
+			table = standingsSoFar(regular.getId(), null);
+		} else {
+			table = includingMatchday ? standingsThrough(matchday, null) : standingsBefore(matchday, null);
+		}
+		var teamId = season.activeTeam(team).getId();
+		return table.stream().filter(standing -> standing.getTeam().getId().equals(teamId)).findFirst();
+	}
+
 	private List<TeamStanding> standingsAfterFirstResult(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
 		var groups = groupsOf(seasonPhaseService.findById(phaseId));
 		boolean started = matchRepository.findByMatchdayPhaseId(phaseId).stream()

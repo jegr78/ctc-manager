@@ -19,7 +19,7 @@ class TemplatePreviewServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TemplatePreviewService(new TeamCardService(null, null, null, "uploads"));
+        service = new TemplatePreviewService(new TeamCardService(null, null, null, null, "uploads"));
     }
 
     @ParameterizedTest
