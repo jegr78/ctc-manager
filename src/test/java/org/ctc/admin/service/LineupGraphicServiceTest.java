@@ -90,7 +90,7 @@ class LineupGraphicServiceTest {
 	}
 
 	@Test
-	void givenPsnIdChosenForTheMatch_whenBuildPairings_thenItReplacesTheCurrentIdAndANicknameThatRepeatsIt() {
+	void givenPsnIdChosenForTheMatch_whenBuildPairings_thenItReplacesTheCurrentIdAndTheNicknameStays() {
 		// given
 		var service = createService();
 		var homeTeam = new Team("Home", "HOM");
@@ -107,7 +107,7 @@ class LineupGraphicServiceTest {
 
 		// then
 		assertThat(List.of(pairing.homeDriver(), pairing.homeNickname())).containsExactly("Former_1", "Nick");
-		assertThat(List.of(pairing.awayDriver(), pairing.awayNickname())).containsExactly("Former_2", "Former_2");
+		assertThat(List.of(pairing.awayDriver(), pairing.awayNickname())).containsExactly("Former_2", "Current_2");
 	}
 
 	@Test

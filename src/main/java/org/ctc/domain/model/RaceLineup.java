@@ -60,9 +60,9 @@ public class RaceLineup extends BaseEntity {
 		return psnId != null ? psnId : driver.getPsnId();
 	}
 
-	/** The nickname, or the shown PSN ID for a driver whose nickname is missing or only repeats his PSN ID. */
+	/** The nickname, or the shown PSN ID for a driver without one. */
 	public String shownNickname() {
 		var nickname = driver.getNickname();
-		return nickname == null || nickname.isBlank() || nickname.equals(driver.getPsnId()) ? shownPsnId() : nickname;
+		return nickname == null || nickname.isBlank() ? shownPsnId() : nickname;
 	}
 }
