@@ -14,16 +14,20 @@ import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import lombok.extern.slf4j.Slf4j;
 import org.ctc.util.LogSanitizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** Runs ffmpeg and ffprobe as child processes with argument lists, never through a shell. */
+@Slf4j
 @Component
 public class MediaTool {
 
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(30);
     private static final int STDERR_LINES = 20;
+    /** 128 plus SIGKILL, which the kernel sends when the container's memory limit is reached. */
+    private static final int KILLED = 137;
 
     private final String ffmpeg;
     private final String ffprobe;
@@ -39,7 +43,7 @@ public class MediaTool {
     }
 
     public void run(List<String> ffmpegArgs, Duration timeout) {
-        List<String> command = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-nostdin"));
+        List<String> command = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-nostdin", "-nostats"));
         command.addAll(ffmpegArgs);
         execute(command, timeout);
     }
@@ -103,6 +107,10 @@ public class MediaTool {
             process.destroyForcibly();
             Thread.currentThread().interrupt();
             throw new MediaToolException(command.getFirst() + " was interrupted", e);
+        }
+        if (process.exitValue() == KILLED) {
+            log.warn("{} was killed; its last output: {}", command.getFirst(), LogSanitizer.sanitize(stderr.text()));
+            throw new MediaToolException(command.getFirst() + " was stopped by the system, most likely because the memory ran out");
         }
         if (process.exitValue() != 0) {
             throw new MediaToolException(command.getFirst() + " failed with exit code " + process.exitValue()
