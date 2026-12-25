@@ -805,6 +805,16 @@ class RaceServiceTest {
         assertThat(data.canGenerateSettings()).as("settings graphic").isTrue();
         assertThat(data.canGenerateOverlay()).as("overlay graphic").isTrue();
         assertThat(data.cardsMissing()).as("both cards exist").isFalse();
+
+        // when
+        for (String file : List.of("lineup", "settings", "lobby-settings", "overlay")) {
+            race.getAttachments().add(new RaceAttachment(race, AttachmentType.FILE, file, "/uploads/races/x/" + file + ".png"));
+        }
+        var again = service.getRaceDetailData(race.getId());
+
+        // then
+        assertThat(List.of(again.canGenerateLineup(), again.canGenerateSettings(), again.canGenerateLobbySettings(), again.canGenerateOverlay()))
+                .as("existing graphics can be generated again").containsOnly(true);
     }
 
     private void completeSettings(Race race) {

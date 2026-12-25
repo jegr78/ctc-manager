@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import org.ctc.domain.model.AttachmentType;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -93,6 +96,7 @@ class RaceAttachmentServiceTest {
         var attachment = new RaceAttachment(race, AttachmentType.FILE, "screenshot.png", "/uploads/test.png");
         attachment.setId(attachmentId);
 
+        when(raceAttachmentRepository.findRaceId(attachmentId)).thenReturn(Optional.of(raceId));
         when(raceAttachmentRepository.findById(attachmentId)).thenReturn(Optional.of(attachment));
 
         // when
@@ -102,6 +106,24 @@ class RaceAttachmentServiceTest {
         assertThat(result).isEqualTo(raceId);
         verify(fileStorageService).deleteAfterCommit("/uploads/test.png");
         verify(raceAttachmentRepository).delete(attachment);
+    }
+
+    @Test
+    void givenAttachmentDeletedWhileWaitingForTheLock_whenDeleteAttachment_thenNothingElseIsDeleted() {
+        // given
+        var attachmentId = UUID.randomUUID();
+        var raceId = UUID.randomUUID();
+        when(raceAttachmentRepository.findRaceId(attachmentId)).thenReturn(Optional.of(raceId));
+        when(raceAttachmentRepository.findById(attachmentId)).thenReturn(Optional.empty());
+
+        // when / then
+        assertThatThrownBy(() -> service.deleteAttachment(attachmentId)).isInstanceOf(NoSuchElementException.class);
+        var order = inOrder(raceAttachmentRepository, scoreLocks);
+        order.verify(raceAttachmentRepository).findRaceId(attachmentId);
+        order.verify(scoreLocks).lockRace(raceId);
+        order.verify(raceAttachmentRepository).findById(attachmentId);
+        verify(raceAttachmentRepository, never()).delete(any());
+        verify(fileStorageService, never()).deleteAfterCommit(any());
     }
 
     @Test
@@ -115,6 +137,7 @@ class RaceAttachmentServiceTest {
         var attachment = new RaceAttachment(race, AttachmentType.LINK, "Replay", "https://youtube.com");
         attachment.setId(attachmentId);
 
+        when(raceAttachmentRepository.findRaceId(attachmentId)).thenReturn(Optional.of(raceId));
         when(raceAttachmentRepository.findById(attachmentId)).thenReturn(Optional.of(attachment));
 
         // when
@@ -255,6 +278,25 @@ class RaceAttachmentServiceTest {
             assertThat(response.getStatusCode().value()).isEqualTo(200);
             assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_OCTET_STREAM);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MD 1-TCR-KCR-Settings, settings.png, MD 1-TCR-KCR-Settings.png", "Report.PDF, report.pdf, Report.PDF",
+            "MD 1.5, lineup.png, MD 1.5.png", "notes, notes, notes"})
+    void givenAttachmentName_whenDownloadAttachment_thenTheFileKeepsItsExtension(String name, String stored, String expected,
+                                                                                 @TempDir Path tempDir) throws Exception {
+        // given
+        ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
+        Files.writeString(Files.createDirectories(tempDir.resolve("races")).resolve(stored), "content");
+        var attachmentId = UUID.randomUUID();
+        when(raceAttachmentRepository.findById(attachmentId)).thenReturn(
+                Optional.of(new RaceAttachment(new Race(), AttachmentType.FILE, name, "/uploads/races/" + stored)));
+
+        // when
+        var response = service.downloadAttachment(attachmentId);
+
+        // then
+        assertThat(response.getHeaders().getContentDisposition().getFilename()).isEqualTo(expected);
     }
 
     @Test

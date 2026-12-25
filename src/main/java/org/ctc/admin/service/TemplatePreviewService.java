@@ -146,6 +146,7 @@ public class TemplatePreviewService {
         ctx.setVariable("seasonYear", "2026");
         ctx.setVariable("seasonName", "Community Team Cup · 2026");
         var v = new HashMap<String, Object>();
+        v.put("roomMode", "Practice / Qualifier / Race");
         v.put("roomName", "CTC – Season – Matchday – Home vs. Away");
         v.put("track", "Track · Layout");
         v.put("categoryFilter", "Gr.3");

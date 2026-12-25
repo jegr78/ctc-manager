@@ -7,11 +7,13 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum RaceDistanceUnit {
-    LAPS("Laps", "Number of Laps"),
-    MINUTES("Race time", "Race Duration (minutes)");
+    LAPS("Laps", "Number of Laps", "Practice / Qualifier / Race"),
+    MINUTES("Race time", "Race Duration (minutes)", "Practice / Qualifier / Endurance Race");
 
     private final String label;
     private final String fieldLabel;
+    /** The GT7 room mode that races over this distance. */
+    private final String roomMode;
 
     /** The number below {@link #getLabel()}, such as "12" or "25 min". */
     public String value(Integer distance) {

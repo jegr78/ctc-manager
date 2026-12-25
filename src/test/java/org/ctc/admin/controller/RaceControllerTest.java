@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -794,6 +795,23 @@ class RaceControllerTest {
 			for (Path file : files) Files.deleteIfExists(file);
 			Files.deleteIfExists(cards);
 		}
+	}
+
+	@Test
+	void givenWalkoverWithAnExistingProvisionalGraphic_whenGetRaceDetail_thenTheDisabledButtonNamesTheReason() throws Exception {
+		// given
+		race.getMatch().setWalkoverTeam(race.getMatch().getHomeTeam());
+		matchRepository.save(race.getMatch());
+		race.getAttachments().add(new RaceAttachment(race, AttachmentType.FILE, "Provisional", "/uploads/races/" + race.getId() + "/provisional.png"));
+
+		// when
+		var html = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/races/" + race.getId()))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+		// then
+		var hint = html.select(".btn-with-hint:has(button:contains(Regenerate Provisional Graphic))");
+		assertEquals(1, hint.select("button[disabled]").size(), "existing graphic keeps its button");
+		assertTrue(hint.text().contains("No results entered."), hint.text());
 	}
 
 	@Test

@@ -81,6 +81,8 @@ public class RaceGraphicService {
                         race.getAttachments().add(created); return created;
                     });
             attachment.setName(attachmentName);
+            // An unchanged row would keep the time of the first image; auditing stores the current one.
+            attachment.setUpdatedAt(null);
             raceAttachmentRepository.save(attachment);
         } catch (IOException e) {
             log.error("{} generation failed for race {}", suffix, raceId, e);

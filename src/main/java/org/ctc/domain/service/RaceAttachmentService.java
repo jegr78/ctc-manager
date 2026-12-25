@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
@@ -70,9 +72,13 @@ public class RaceAttachmentService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public UUID deleteAttachment(UUID attachmentId) {
-        var attachment = raceAttachmentRepository.findById(attachmentId).orElseThrow();
-        UUID raceId = attachment.getRace().getId();
+        // A second submit waits at the lock and must not find the row the first one deletes.
+        UUID raceId = raceAttachmentRepository.findRaceId(attachmentId).orElseThrow();
         scoreLocks.lockRace(raceId);
+        var attachment = raceAttachmentRepository.findById(attachmentId).orElseThrow();
+        var race = attachment.getRace();
+        // The race cascades to its attachments and would store a deleted one again.
+        race.getAttachments().removeIf(row -> attachmentId.equals(row.getId()));
         if (attachment.getType() == AttachmentType.FILE) {
             fileStorageService.deleteAfterCommit(attachment.getUrl());
         }
@@ -113,13 +119,20 @@ public class RaceAttachmentService {
         String contentType = probed != null ? probed : "application/octet-stream";
 
         // SECU-05: sanitize filename to prevent header injection
-        String safeName = attachment.getName().replaceAll("[\\r\\n\";]", "_");
+        String safeName = withExtension(attachment.getName(), file).replaceAll("[\\r\\n\";]", "_");
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + safeName + "\"")
                 .body(new FileSystemResource(file));
+    }
+
+    /** Generated graphics are named without an extension; the stored file has it. */
+    private static String withExtension(String name, Path file) {
+        String extension = StringUtils.getFilenameExtension(file.toString());
+        return extension == null || name.toLowerCase(Locale.ROOT).endsWith("." + extension.toLowerCase(Locale.ROOT))
+                ? name : name + "." + extension;
     }
 
 }
