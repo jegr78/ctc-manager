@@ -103,8 +103,8 @@ class TrailerPlanServiceTest {
         // then
         assertThat(plan.blockers()).as("leg numbers").filteredOn(item -> item.message().endsWith("is missing: Initial Fuel"))
                 .extracting(item -> item.message() + " " + item.fixUrl()).containsExactly(
-                        "Setup of HOM vs AWY leg 1 is missing: Initial Fuel /admin/races/" + databaseSecond.getId() + "/edit",
-                        "Setup of HOM vs AWY leg 2 is missing: Initial Fuel /admin/races/" + databaseFirst.getId() + "/edit");
+                        "Setup of HOM vs AWY race 1 is missing: Initial Fuel /admin/races/" + databaseSecond.getId() + "/edit",
+                        "Setup of HOM vs AWY race 2 is missing: Initial Fuel /admin/races/" + databaseFirst.getId() + "/edit");
     }
 
     @Test
@@ -219,7 +219,7 @@ class TrailerPlanServiceTest {
 
         // then
         assertThat(plan.blockers()).singleElement().satisfies(item -> {
-            assertThat(item.message()).isEqualTo("Setup of HOM vs AWY leg 2 is missing: Weather");
+            assertThat(item.message()).isEqualTo("Setup of HOM vs AWY race 2 is missing: Weather");
             assertThat(item.fixUrl()).isEqualTo("/admin/races/" + second.getId() + "/edit");
         });
     }
@@ -271,7 +271,7 @@ class TrailerPlanServiceTest {
 
         // then
         assertThat(plan.blockers()).extracting(TrailerChecklistItem::message)
-                .contains("Setup of HOM vs AWY leg 1 is missing: Track, Car");
+                .contains("Setup of HOM vs AWY race 1 is missing: Track, Car");
         assertThat(plan.races()).isEmpty();
     }
 
@@ -319,7 +319,7 @@ class TrailerPlanServiceTest {
 
         // then
         assertThat(checklist.blockers()).extracting(TrailerChecklistItem::message)
-                .containsExactly("Setup of HOM vs AWY leg 1 is missing: Number of Laps");
+                .containsExactly("Setup of HOM vs AWY race 1 is missing: Number of Laps");
         assertThat(checklist.races()).hasSize(1);
         verify(matchdayOverview, never()).prepareBaseContext(any(org.ctc.domain.model.Matchday.class));
     }
@@ -334,7 +334,7 @@ class TrailerPlanServiceTest {
 
         // then
         assertThat(plan.blockers()).extracting(TrailerChecklistItem::message).contains(
-                "Setup of HOM vs AWY leg 1 is missing: Number of Laps, Required Pit Stops, Tyre Wear Multiplier, "
+                "Setup of HOM vs AWY race 1 is missing: Number of Laps, Required Pit Stops, Tyre Wear Multiplier, "
                         + "Fuel Consumption Multiplier, Initial Fuel, Refueling Speed, Time of Day, Time Progression, Weather, "
                         + "Available Tyres, Mandatory Tyres");
         assertThat(plan.races()).isEmpty();
@@ -352,7 +352,7 @@ class TrailerPlanServiceTest {
 
         // then
         assertThat(plan.blockers()).extracting(TrailerChecklistItem::message)
-                .contains("Setup of HOM vs AWY leg 1 is missing: Race Duration (minutes)");
+                .contains("Setup of HOM vs AWY race 1 is missing: Race Duration (minutes)");
         assertThat(plan.races()).singleElement().satisfies(scene ->
                 assertThat(scene.distanceUnit()).isEqualTo(org.ctc.domain.model.RaceDistanceUnit.MINUTES));
     }

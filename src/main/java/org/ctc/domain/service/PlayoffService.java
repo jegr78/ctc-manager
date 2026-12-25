@@ -31,7 +31,7 @@ public class PlayoffService {
 
 	private static final Set<Integer> TEAM_COUNTS = Set.of(2, 4, 8);
 	private static final int MAX_BEST_PLACE = 99;
-	private static final Pattern LEG_NUMBER = Pattern.compile("- Leg (\\d{1,3})$");
+	private static final Pattern LEG_NUMBER = Pattern.compile("- (?:Race|Leg) (\\d{1,3})$");
 
 	private final PlayoffRepository playoffRepository;
     private final PickWindowService pickWindows;
@@ -191,7 +191,7 @@ public class PlayoffService {
 			throw new IllegalStateException("No races found for matchup");
 		}
 		if (!allLegsScored(legs)) {
-			throw new IllegalStateException("Every scheduled leg needs results before the winner is determined");
+			throw new IllegalStateException("Every scheduled race needs results before the winner is determined");
 		}
 
 		int[] totals = totals(matchup, legs);
@@ -211,7 +211,7 @@ public class PlayoffService {
 			Team tieBreakWinner = sideTeam(matchup, decision.get().side());
 			validateAdvancement(matchup, tieBreakWinner);
 			matchup.setDecidedByTieBreak(true);
-			decide(matchup, tieBreakWinner, "Tie-break: race winner of leg " + TieBreakRule.legNumber(legs, decision.get().race()));
+			decide(matchup, tieBreakWinner, "Tie-break: winner of race " + TieBreakRule.legNumber(legs, decision.get().race()));
 			log.info("Matchup {} decided by tie-break for {}", matchupId, tieBreakWinner.getShortName());
 			return;
 		}
@@ -246,7 +246,7 @@ public class PlayoffService {
 		boolean pointsLeader = scored && (isTeam1 ? totals[0] > totals[1] : totals[1] > totals[0]) || tieBreakLeader;
 		String decisionReason = normalizedReason(reason);
 		if (!pointsLeader && decisionReason == null) {
-			throw new IllegalStateException("A winner that is not the points leader of all scheduled legs needs a reason");
+			throw new IllegalStateException("A winner that is not the points leader of all scheduled races needs a reason");
 		}
 
         validateAdvancement(matchup, winner);
@@ -337,7 +337,7 @@ public class PlayoffService {
 			return "A bye needs exactly one team in the matchup";
 		}
 		if (!legs.isEmpty()) {
-			return "A matchup with legs cannot be a bye";
+			return "A matchup with races cannot be a bye";
 		}
 		var bracket = playoffMatchupRepository.findByRoundPlayoffId(matchup.getRound().getPlayoff().getId());
 		return slotExpected(bracket, matchup, matchup.getTeam1() == null) ? "The open slot waits for a team of an earlier matchup" : null;
@@ -618,7 +618,7 @@ public class PlayoffService {
 		var legs = raceRepository.findByPlayoffMatchupId(matchupId);
 		int maxLegs = matchup.getRound().getBestOfLegs();
 		if (legs.size() >= maxLegs) {
-			throw new IllegalStateException("Maximum number of legs reached (" + maxLegs + ")");
+			throw new IllegalStateException("Maximum number of races reached (" + maxLegs + ")");
 		}
 
 		int legNumber = nextLegNumber(legs);
@@ -658,7 +658,7 @@ public class PlayoffService {
 	private static String legLabel(PlayoffMatchup matchup, int legNumber) {
 		var round = matchup.getRound();
 		String position = round.getMatchups().size() > 1 ? " " + (matchup.getBracketPosition() + 1) : "";
-		return round.getLabel() + position + " - Leg " + legNumber;
+		return round.getLabel() + position + " - Race " + legNumber;
 	}
 
 	/** Reuses the matchday that a deleted leg left empty, otherwise creates one in the PLAYOFF phase. */

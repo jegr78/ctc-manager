@@ -166,7 +166,7 @@ class CsvImportTransactionIT {
 
 		// then
 		List<Race> races = raceRepository.findByMatchId(fixture.match().getId());
-		assertThat(races).as("overwrite keeps the scheduled leg and its setup").singleElement()
+		assertThat(races).as("overwrite keeps the scheduled race and its setup").singleElement()
 				.extracting(Race::getId).isEqualTo(fixture.race().getId());
 		assertThat(resultCount(races.getFirst().getId())).isEqualTo(2);
 	}

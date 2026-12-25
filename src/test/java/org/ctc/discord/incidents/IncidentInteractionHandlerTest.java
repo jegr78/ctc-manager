@@ -36,7 +36,7 @@ class IncidentInteractionHandlerTest {
     final AuthorizedIncidentActor actor = new AuthorizedIncidentActor(context, GUILD, CHANNEL, USER,
             new IncidentParty(IncidentPartyType.TEAM, UUID.randomUUID(), "Test reporting team", "500000000000000005"));
     final IncidentPayload payload = new IncidentPayload("Test involved guest", "00:00", "Test private incident marker", "https://example.invalid/video");
-    final IncidentReporterView.RaceChoice choice = new IncidentReporterView.RaceChoice(race, "Test season | Test matchday 2 | T-HOME vs T-AWAY | Leg 1");
+    final IncidentReporterView.RaceChoice choice = new IncidentReporterView.RaceChoice(race, "Test season | Test matchday 2 | T-HOME vs T-AWAY | Race 1");
     IncidentReporterView view;
     Response response;
     String eventUser = USER, eventChannel = CHANNEL;
@@ -181,7 +181,7 @@ class IncidentInteractionHandlerTest {
     @ValueSource(strings = {"00:00", "lap 3 near the finish", "1:23.456"})
     void givenCompleteFourFieldDraft_whenConfirmingTwice_thenSaveOnlyAfterConfirmationWithOneDurableRequest(String replay) {
         complete(fields(payload.getInvolvedDrivers(), replay, payload.getDescription(), payload.getEvidenceLinks()));
-        assertThat(last().content()).contains("Test matchday 2", "Leg 1", "Test reporting team", replay, "Test private incident marker");
+        assertThat(last().content()).contains("Test matchday 2", "Race 1", "Test reporting team", replay, "Test private incident marker");
         verifyNoInteractions(reports); String confirm = button("Confirm report");
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         assertThat(last().content()).contains("Stored", "INC-test", "pending");
@@ -194,7 +194,7 @@ class IncidentInteractionHandlerTest {
 
     @Test
     void givenSeveralRaces_whenStarting_thenSelectOnlyAServerOfferedRaceBeforeTheForm() {
-        var other = new IncidentReporterView.RaceChoice(UUID.randomUUID(), "Test matchday 2 | Leg 2");
+        var other = new IncidentReporterView.RaceChoice(UUID.randomUUID(), "Test matchday 2 | Race 2");
         view = new IncidentReporterView(context, window, 7, true, view.label(), List.of(choice, other), List.of());
         command(); click("New report"); assertThat(last().selection().options()).hasSize(2);
         String selection = last().selection().id(); dispatch(PickGatewayInteraction.Kind.SELECT, selection, Map.of("selection", List.of(UUID.randomUUID().toString())));

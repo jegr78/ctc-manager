@@ -21,7 +21,7 @@ public final class YoutubeTextBuilder {
                 .append(plan.title()).append(" of ").append(plan.seasonLabel()).append(" in the Community Team Cup.\n\n");
         for (var race : plan.races()) {
             description.append(race.pairingLabel()).append(race.groupName() == null ? "" : " (" + race.groupName() + ")").append(": ").append(race.trackName()).append(" · ").append(race.carName())
-                    .append(" (").append(race.legNumbers().size() == 1 ? "leg " : "legs ")
+                    .append(" (").append(race.legNumbers().size() == 1 ? "race " : "races ")
                     .append(String.join(" & ", race.legNumbers().stream().map(String::valueOf).toList())).append(")\n");
         }
         description.append("\nGame on!\n\nMusic: ").append(musicLine(music)).append("\n");

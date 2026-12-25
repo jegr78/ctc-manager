@@ -137,7 +137,7 @@ public class TrailerPlanService {
                 int leg = i + 1;
                 var missing = race.missingSetup();
                 if (!missing.isEmpty()) {
-                    blockers.add(new TrailerChecklistItem("Setup of " + pairing + " leg " + leg + " is missing: " + String.join(", ", missing),
+                    blockers.add(new TrailerChecklistItem("Setup of " + pairing + " race " + leg + " is missing: " + String.join(", ", missing),
                             "/admin/races/" + race.getId() + "/edit"));
                     previous = null;
                     continue;

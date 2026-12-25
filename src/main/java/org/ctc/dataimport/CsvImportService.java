@@ -333,9 +333,9 @@ public class CsvImportService {
                     var targetIds = previous.stream().map(Race::getId).collect(Collectors.toSet());
                     var elsewhere = playoffLegs.stream().filter(leg -> !targetIds.contains(leg.getId())).toList();
                     if (!elsewhere.isEmpty()) {
-                        errors.add("The playoff matchup already has " + elsewhere.size() + " leg(s) on "
+                        errors.add("The playoff matchup already has " + elsewhere.size() + " race(s) on "
                                 + elsewhere.stream().map(leg -> leg.getMatchday().getLabel()).distinct().sorted().collect(Collectors.joining(", "))
-                                + ". Enter their results in the race editor or delete those legs before importing.");
+                                + ". Enter their results in the race editor or delete those races before importing.");
                         continue;
                     }
                 }
@@ -365,7 +365,7 @@ public class CsvImportService {
         }
         if (previous.stream().anyMatch(race -> race.getPlayoffMatchup() != null
                 && !race.getPlayoffMatchup().getId().equals(metadata.playoffMatchupId()))) {
-            throw new ImportRejectedException(List.of("The pairing's legs belong to another playoff matchup"));
+            throw new ImportRejectedException(List.of("The pairing's races belong to another playoff matchup"));
         }
     }
 
@@ -423,7 +423,7 @@ public class CsvImportService {
     }
 
     private static ImportRejectedException ambiguousCategoryOverwrite() {
-        return new ImportRejectedException(List.of("The category pool selection overwrite is ambiguous. For protected selections, private picks, penalty corrections and incident cases, match each leg to a distinct home team or edit its results individually."));
+        return new ImportRejectedException(List.of("The category pool selection overwrite is ambiguous. For protected selections, private picks, penalty corrections and incident cases, match each race to a distinct home team or edit its results individually."));
     }
 
     private record PairingPlan(Match match, Team home, Team away, Map<Integer, List<ImportRow>> rows,

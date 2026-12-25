@@ -261,7 +261,7 @@ class PlayoffControllerTest {
                 // then
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/playoffs/matchup/" + matchup.getId()))
-                .andExpect(flash().attribute("successMessage", "Leg added"));
+                .andExpect(flash().attribute("successMessage", "Race added"));
     }
 
     @Test

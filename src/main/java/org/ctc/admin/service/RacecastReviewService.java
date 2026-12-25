@@ -73,7 +73,7 @@ public class RacecastReviewService {
                 byDriver.put(row.getDriverId(), row);
             }
             if (row == null) {
-                notes.add("P%d %s is not in this leg's lineup.".formatted(line.pos(), name));
+                notes.add("P%d %s is not in this race's lineup.".formatted(line.pos(), name));
                 continue;
             }
             row.setPosition(line.pos());
@@ -81,7 +81,7 @@ public class RacecastReviewService {
             placed.add(row.getDriverId());
         }
         var grid = review.grid();
-        if (grid.isEmpty()) notes.add("racecast sent no qualifying order for this leg. Enter the qualifying positions.");
+        if (grid.isEmpty()) notes.add("racecast sent no qualifying order for this race. Enter the qualifying positions.");
         for (var row : rows) {
             if (row.getDriverId() == null) continue;
             if (!grid.isEmpty()) {

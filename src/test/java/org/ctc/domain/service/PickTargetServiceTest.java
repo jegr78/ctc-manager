@@ -221,7 +221,7 @@ class PickTargetServiceTest {
         // then
         assertThat(targets).hasSize(1);
         assertThat(targets.getFirst().raceId()).isEqualTo(race.getId());
-        assertThat(targets.getFirst().label()).contains(season.getDisplayLabel(), "Test phase", "Test group", "Test Target", "T-AWAY", "Leg 1");
+        assertThat(targets.getFirst().label()).contains(season.getDisplayLabel(), "Test phase", "Test group", "Test Target", "T-AWAY", "Race 1");
         assertThat(targets.getFirst().state()).isEqualTo(PickState.MISSING);
         assertThat(targets.getFirst().version()).isZero();
         assertThat(targets.getFirst().editable()).isTrue();
@@ -250,7 +250,7 @@ class PickTargetServiceTest {
         var targets = service.listHomeRaces(parentChannel);
         // then
         assertThat(targets).extracting(HomeRaceTarget::raceId).containsExactly(race.getId());
-        assertThat(targets.getFirst().label()).contains("T-HOME vs T-AWAY", "Leg 1");
+        assertThat(targets.getFirst().label()).contains("T-HOME vs T-AWAY", "Race 1");
     }
 
     @Test
@@ -357,7 +357,7 @@ class PickTargetServiceTest {
         // then
         assertThat(listed).extracting(org.ctc.domain.picks.HomeRaceTarget::raceId).containsExactlyInAnyOrder(race.getId(), returning.getId());
         assertThat(listed.stream().filter(row -> row.raceId().equals(returning.getId())).findFirst().orElseThrow().label())
-                .contains(second.getDisplayLabel(), "Second matchday", "T-AWAY", "Leg 2");
+                .contains(second.getDisplayLabel(), "Second matchday", "T-AWAY", "Race 2");
     }
 
     @Test

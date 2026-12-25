@@ -117,7 +117,7 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
         assertThat(bracket.getByRole(com.microsoft.playwright.options.AriaRole.LINK)).hasCount(3);
 
         // when
-        var legs = page.getByLabel("Legs in " + round.getLabel(), new com.microsoft.playwright.Page.GetByLabelOptions().setExact(true));
+        var legs = page.getByLabel("Races in " + round.getLabel(), new com.microsoft.playwright.Page.GetByLabelOptions().setExact(true));
         legs.selectOption("2");
         page.navigate(url(path));
 
@@ -127,7 +127,7 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
         // when
         legs.selectOption("2");
         page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
-                new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save legs in " + round.getLabel()).setExact(true)).click();
+                new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save races in " + round.getLabel()).setExact(true)).click();
         page.navigate(url(path));
 
         // then
@@ -148,13 +148,13 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
             nativePage.navigate(url("/admin/playoffs/matchup/" + matchupId));
             assertThat(nativePage.locator("input[name='track'], input[name='car'], input[name='dateTime']")).hasCount(0);
             nativePage.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
-                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("Add Leg").setExact(true)).click();
-            assertThat(nativePage.locator(".alert-success")).containsText("Leg added");
+                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("Add Race").setExact(true)).click();
+            assertThat(nativePage.locator(".alert-success")).containsText("Race added");
             assertThat(nativePage.locator("tbody tr")).hasCount(1);
             var legs = playoffService.getMatchupDetail(matchupId).legs();
             assertEquals(1, legs.size());
             assertThat(nativePage.getByRole(com.microsoft.playwright.options.AriaRole.LINK,
-                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("View leg 1").setExact(true)))
+                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("View race 1").setExact(true)))
                     .hasAttribute("href", "/admin/races/" + legs.getFirst().getId());
             assertFalse((Boolean) nativePage.evaluate("document.documentElement.scrollWidth > innerWidth"));
         }

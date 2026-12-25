@@ -141,7 +141,7 @@ public class LineupTargetService {
         parts.add(team.getShortName() + " vs " + (opponent != null ? opponent.getShortName() : race.isBye() ? "Bye" : "TBD")
                 + (home ? " (home)" : " (away)"));
         var legs = legs(race);
-        if (legs.size() > 1) parts.add("Leg " + (legs.indexOf(race) + 1) + "/" + legs.size());
+        if (legs.size() > 1) parts.add("Race " + (legs.indexOf(race) + 1) + "/" + legs.size());
         parts.add(start(race.getDateTime()));
         return String.join(" | ", parts);
     }

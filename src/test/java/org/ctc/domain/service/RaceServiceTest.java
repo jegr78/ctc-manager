@@ -480,7 +480,7 @@ class RaceServiceTest {
         // when / then
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.quickScore(raceId, 40, 40))
                 .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class)
-                .hasMessage("Enter driver results for at least one leg to break the tie");
+                .hasMessage("Enter driver results for at least one race to break the tie");
         assertThat(race.getMatch().getHomeScore()).as("score unchanged").isZero();
         verify(scoringService, never()).aggregateMatchScores(any());
     }
@@ -776,7 +776,7 @@ class RaceServiceTest {
         matchup.setTeam2(awayTeam);
         var race = new Race();
         race.setId(UUID.randomUUID());
-        race.setMatchday(new Matchday(PhaseTestFixtures.playoffPhase(season, "Test Playoffs", null, null), "Final - Leg 1", 0));
+        race.setMatchday(new Matchday(PhaseTestFixtures.playoffPhase(season, "Test Playoffs", null, null), "Final - Race 1", 0));
         race.setPlayoffMatchup(matchup);
         race.setTrack(new Track("Test Track"));
         race.setCar(new Car("Test", "Car"));

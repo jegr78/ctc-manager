@@ -43,7 +43,7 @@
     </section>
 
     <section class="live-legs-section" aria-labelledby="live-legs-heading">
-        <h2 id="live-legs-heading">Legs</h2>
+        <h2 id="live-legs-heading">Races</h2>
         <ol class="live-legs" id="live-legs">
             <li th:each="leg : ${board.legs}" th:classappend="${leg.current} ? 'live-leg--current'">
                 <span class="live-leg__label" th:text="${leg.label}"></span>

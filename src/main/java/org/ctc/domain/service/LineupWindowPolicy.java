@@ -22,11 +22,11 @@ public class LineupWindowPolicy {
     public Decision assess(Context context) { return assessAt(context, clock.instant()); }
 
     public Decision assessAt(Context context, Instant at) {
-        if (!context.targetValid()) return new Decision(false, "The leg is not open for lineups", null);
+        if (!context.targetValid()) return new Decision(false, "The race is not open for lineups", null);
         Instant deadline = deadline(context.start());
-        if (context.override() == LineupWindowKind.CLOSE) return new Decision(false, "Management closed lineups for this leg", deadline);
+        if (context.override() == LineupWindowKind.CLOSE) return new Decision(false, "Management closed lineups for this race", deadline);
         if (context.override() == null && !context.settingsPublished()) {
-            return new Decision(false, "Opens when the settings for this leg are published", deadline);
+            return new Decision(false, "Opens when the settings for this race are published", deadline);
         }
         if (deadline != null && !at.isBefore(deadline)) return new Decision(false, "The lineup deadline has passed", deadline);
         return new Decision(true, deadline == null ? "Open, no start time scheduled" : "Open until the deadline", deadline);

@@ -1176,7 +1176,7 @@ public class DiscordPostService {
 					: 1;
 			String matchSlug = teamSlugOrFallback(race.getMatch());
 			String filename = "race-result-" + race.getMatchday().getLabel()
-					+ "-" + matchSlug + "-leg-" + legNumber + ".png";
+					+ "-" + matchSlug + "-race-" + legNumber + ".png";
 			NamedAttachment attachment = new NamedAttachment(filename, png);
 			return postOrEdit(
 					creds.id(),

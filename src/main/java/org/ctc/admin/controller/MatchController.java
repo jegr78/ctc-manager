@@ -82,7 +82,7 @@ public class MatchController {
 	public String addLeg(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
 		try {
 			var match = matchService.addLeg(id);
-			redirectAttributes.addFlashAttribute("successMessage", "Leg added");
+			redirectAttributes.addFlashAttribute("successMessage", "Race added");
 			return "redirect:/admin/matchdays/" + match.getMatchday().getId();
 		} catch (IllegalStateException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());

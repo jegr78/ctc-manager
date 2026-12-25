@@ -264,7 +264,7 @@ public class MatchService {
 		}
 		var legs = raceRepository.findByMatchId(matchId);
 		for (var leg : legs) {
-			if (rejection == null && leg.getPlayoffMatchup() != null) rejection = "The legs of a playoff matchup keep their matchday";
+			if (rejection == null && leg.getPlayoffMatchup() != null) rejection = "The races of a playoff matchup keep their matchday";
 			if (rejection == null && publications.existsByRaceId(leg.getId())) {
 				rejection = "The settings of this match were published for its matchday";
 			}
@@ -473,7 +473,7 @@ public class MatchService {
 		int maxLegs = matchday.getPhase().getLegs();
 
 		if (match.getRaces().size() >= maxLegs) {
-			throw new IllegalStateException("Maximum legs reached (" + maxLegs + ")");
+			throw new IllegalStateException("Maximum races reached (" + maxLegs + ")");
 		}
 
 		var race = new Race();

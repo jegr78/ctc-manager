@@ -27,7 +27,7 @@ class LineupTargetRulesTest {
         // when / then
         assertThat(LineupTargetRules.isOpenTarget(race, first)).isTrue();
         assertThat(LineupTargetRules.isOpenTarget(race, other)).as("away teams submit too").isTrue();
-        assertThat(LineupTargetRules.isOpenTarget(race, second)).as("a sister team does not play this leg").isFalse();
+        assertThat(LineupTargetRules.isOpenTarget(race, second)).as("a sister team does not play this race").isFalse();
     }
 
     @Test

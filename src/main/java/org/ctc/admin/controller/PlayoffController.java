@@ -140,7 +140,7 @@ public class PlayoffController {
                                RedirectAttributes redirectAttributes) {
         var round = playoffService.setRoundLegs(roundId, bestOfLegs);
         redirectAttributes.addFlashAttribute("successMessage",
-                round.getLabel() + ": " + bestOfLegs + " Leg(s)");
+                round.getLabel() + ": " + bestOfLegs + " Race(s)");
         return "redirect:" + playoffService.bracketPathForRound(roundId);
     }
 
@@ -231,7 +231,7 @@ public class PlayoffController {
     public String addRace(@PathVariable UUID matchupId, RedirectAttributes redirectAttributes) {
         try {
             playoffService.addRaceToMatchup(matchupId, null, null, null);
-            redirectAttributes.addFlashAttribute("successMessage", "Leg added");
+            redirectAttributes.addFlashAttribute("successMessage", "Race added");
         } catch (IllegalStateException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }

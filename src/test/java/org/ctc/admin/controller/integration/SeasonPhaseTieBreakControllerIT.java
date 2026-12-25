@@ -47,7 +47,7 @@ class SeasonPhaseTieBreakControllerIT {
         mockMvc.perform(get("/admin/seasons/{sid}/phases/{pid}/edit", phase.getSeason().getId(), phase.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<label for=\"tieBreakRaceWinner1\">Tie-break by race winner</label>")))
-                .andExpect(content().string(containsString("A tied match goes to the team whose driver wins the first leg with results.")));
+                .andExpect(content().string(containsString("A tied match goes to the team whose driver wins the first race with results.")));
     }
 
     @Test

@@ -44,11 +44,11 @@ class MatchdayContextTest {
     void givenPlayoffLeg_whenMatchdayContext_thenTheLabelIsNotRepeated() {
         // given
         var race = new Race();
-        race.setMatchday(new Matchday(matchday.getPhase(), "Final - Leg 1", 1));
+        race.setMatchday(new Matchday(matchday.getPhase(), "Final - Race 1", 1));
         race.setPlayoffMatchup(new PlayoffMatchup());
 
         // when / then
-        assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo("Final - Leg 1");
+        assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo("Final - Race 1");
     }
 
     @Test

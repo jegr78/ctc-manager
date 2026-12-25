@@ -148,7 +148,7 @@ class BackupPlayoffOutcomeRoundTripIT {
 
         // then
         assertThat(labels).as("labels after restore").satisfiesExactly(
-                first -> assertThat(first).endsWith(" 8 - Leg 9"), second -> assertThat(second).endsWith(" 9 - Leg 9"));
+                first -> assertThat(first).endsWith(" 8 - Race 9"), second -> assertThat(second).endsWith(" 9 - Race 9"));
     }
 
     private Race legWithSharedLabel(PlayoffMatchup matchup) {

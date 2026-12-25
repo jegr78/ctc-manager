@@ -76,7 +76,7 @@ class TrailerSceneModelTest {
         assertThat(visual.get("headline")).isEqualTo("SPA");
         assertThat(visual.get("subline")).isEqualTo("Circuit de Spa-Francorchamps");
         assertThat(visual.get("headlineSize")).isEqualTo("fit-xl");
-        assertThat(visual.get("legLabel")).isEqualTo("LEGS 1 & 2");
+        assertThat(visual.get("legLabel")).isEqualTo("RACES 1 & 2");
         assertThat(visual.get("homeShort")).isEqualTo("HOM");
         assertThat(visual.get("awayShort")).isEqualTo("AWY");
         assertThat(visual.get("homeStanding")).isEqualTo("SEED 1 · 4-1-0");
@@ -126,7 +126,7 @@ class TrailerSceneModelTest {
         assertThat(visual.get("headline")).isEqualTo("Circuit de Spa-Francorchamps");
         assertThat(visual.get("subline")).isNull();
         assertThat(visual.get("headlineSize")).isEqualTo("fit-s");
-        assertThat(visual.get("legLabel")).isEqualTo("LEG 2");
+        assertThat(visual.get("legLabel")).isEqualTo("RACE 2");
     }
 
     @Test

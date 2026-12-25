@@ -241,7 +241,7 @@ class IncidentInteractionIT extends IncidentIntakeIntegrationFixture {
             second.setDateTime(Instant.parse("2035-01-01T20:00:00Z")); em.persist(second);
         });
         var client = flow().command().click("New report"); var options = client.message().selection().options();
-        assertThat(options).hasSize(2); assertThat(options.getFirst().label()).contains("Leg 1"); assertThat(options.getLast().label()).contains("Leg 2");
+        assertThat(options).hasSize(2); assertThat(options.getFirst().label()).contains("Race 1"); assertThat(options.getLast().label()).contains("Race 2");
         assertThat(options.getFirst().label()).isNotEqualTo(options.getLast().label());
     }
 

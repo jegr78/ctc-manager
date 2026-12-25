@@ -45,7 +45,7 @@
         <div class="team away"><img th:if="${awayLogo != null}" th:src="${awayLogo}" alt="">
             <div class="name"><div class="clip" th:text="${awayTeam}">Away</div><div class="standing clip" th:if="${awayStanding != null}" th:text="${awayStanding}">SEED 2</div></div></div>
     </div>
-    <div class="meta"><span class="leg" th:text="${legLabel}">LEG 1</span><span class="group clip" th:if="${groupName != null}" th:text="${groupName}">Group 1</span><span class="what clip" th:text="${carName + ' · ' + (subline != null ? subline : headline)}">Car · Track</span></div>
+    <div class="meta"><span class="leg" th:text="${legLabel}">RACE 1</span><span class="group clip" th:if="${groupName != null}" th:text="${groupName}">Group 1</span><span class="what clip" th:text="${carName + ' · ' + (subline != null ? subline : headline)}">Car · Track</span></div>
     <div class="divider"></div>
     <div class="tiles">
         <div class="tile" th:each="tile : ${tiles}" th:classappend="${tile.span > 1 ? 'span-' + tile.span : ''}">

@@ -69,10 +69,10 @@ public class LineupApplyService {
             var race = submission.getRace();
             var team = PickAccessService.participant(race, submission.getTeam().getId());
             if (!LineupTargetRules.isOpenTarget(race, team) && race.getResults().isEmpty()) {
-                throw new BusinessRuleException("The team no longer plays this leg");
+                throw new BusinessRuleException("The team no longer plays this race");
             }
             if (!race.getResults().isEmpty() && !resultsConsent) {
-                throw new BusinessRuleException("This leg already has results; confirm that the lineup should change anyway");
+                throw new BusinessRuleException("This race already has results; confirm that the lineup should change anyway");
             }
             var lineup = revisions.findBySubmissionIdAndRevisionNumber(submissionId, revisionNumber)
                     .orElseThrow(() -> new BusinessRuleException("Lineup revision is unavailable")).lineup();
@@ -93,8 +93,8 @@ public class LineupApplyService {
                         : drivers.findById(entry.driverId()).orElseThrow(() -> new BusinessRuleException(entry.psnId() + " no longer exists; correct the lineup first"));
                 var earlier = applying.putIfAbsent(driver.getId(), entry.psnId());
                 if (earlier != null) throw new BusinessRuleException(earlier + " and " + entry.psnId() + " are the same driver; link each proposal to a driver outside this lineup");
-                if (roster.containsKey(driver.getId())) throw new BusinessRuleException(driver.getPsnId() + " is in the opponent's lineup for this leg");
-                if (guests.containsKey(driver.getId())) throw new BusinessRuleException(driver.getPsnId() + " is already a guest in this leg");
+                if (roster.containsKey(driver.getId())) throw new BusinessRuleException(driver.getPsnId() + " is in the opponent's lineup for this race");
+                if (guests.containsKey(driver.getId())) throw new BusinessRuleException(driver.getPsnId() + " is already a guest in this race");
                 if (rows.stream().noneMatch(row -> row.getDriver().getId().equals(driver.getId()))) requireOwnResult(race, team, driver);
                 roster.put(driver.getId(), team.getId());
             }
@@ -121,7 +121,7 @@ public class LineupApplyService {
                 .map(result -> ScoringService.isDriverInTeam(result, race, home.getId(), null))
                 .filter(countsForHome -> countsForHome != team.getId().equals(home.getId()))
                 .ifPresent(countsForHome -> {
-                    throw new BusinessRuleException(driver.getPsnId() + " already scored for the opponent in this leg; correct his team in the race lineup first");
+                    throw new BusinessRuleException(driver.getPsnId() + " already scored for the opponent in this race; correct his team in the race lineup first");
                 });
     }
 

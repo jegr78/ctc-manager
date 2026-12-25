@@ -304,7 +304,7 @@ class CsvImportTargetValidationIT {
 
 		// then
 		assertThat(rejection.getErrors()).as("errors").containsExactly(
-				"The pairing's legs belong to another playoff matchup");
+				"The pairing's races belong to another playoff matchup");
 		assertThat(raceRepository.findByPlayoffMatchupId(semi.getId())).as("the other matchup keeps its leg").hasSize(1);
 		assertThat(raceRepository.findByPlayoffMatchupId(decider.getId())).as("no leg for this matchup").isEmpty();
 	}
@@ -350,7 +350,7 @@ class CsvImportTargetValidationIT {
 
 		// then
 		assertThat(rejection.getErrors()).singleElement().asString().as("names the existing leg")
-				.startsWith("The playoff matchup already has 1 leg(s) on ");
+				.startsWith("The playoff matchup already has 1 race(s) on ");
 		assertThat(raceRepository.findByPlayoffMatchupId(matchup.getId())).as("no second leg").hasSize(1);
 	}
 

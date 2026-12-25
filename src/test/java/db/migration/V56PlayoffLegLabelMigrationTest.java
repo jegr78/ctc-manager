@@ -43,7 +43,7 @@ class V56PlayoffLegLabelMigrationTest {
         }
 
         // when
-        Flyway.configure().dataSource(url, user, password).load().migrate();
+        Flyway.configure().dataSource(url, user, password).target("56").load().migrate();
 
         // then
         var labels = new TreeMap<Integer, String>();

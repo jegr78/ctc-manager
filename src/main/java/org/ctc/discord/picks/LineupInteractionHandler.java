@@ -60,7 +60,7 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 var channel = access.authorizeChannel(event.guildId(), event.channelId(), event.userId());
                 if (event.kind() == COMMAND) {
                     var rows = targets.list(channel);
-                    if (rows.isEmpty()) { continuation.replyPrivate("No legs accept lineups in this channel right now."); return; }
+                    if (rows.isEmpty()) { continuation.replyPrivate("No races accept lineups in this channel right now."); return; }
                     targetPage(sessions.create(event), rows, 0, continuation);
                 } else {
                     sessions.withAction(event, (session, action) -> { handle(event, session, action, channel, continuation); return true; });
@@ -144,7 +144,7 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
             case "confirm" -> confirm(session, channel, reply);
             case "next-leg" -> {
                 var next = targets.nextLeg(channel, session.raceId, session.teamId).orElse(null);
-                if (next == null) { reply.replyPrivate("The next leg does not accept lineups right now. Use /lineup to choose another leg."); return; }
+                if (next == null) { reply.replyPrivate("The next race does not accept lineups right now. Use /lineup to choose another race."); return; }
                 var view = targets.load(channel, next.raceId(), next.teamId());
                 var carried = new ArrayList<>(session.selected.values());
                 session.raceId = next.raceId();
@@ -152,7 +152,7 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 start(session, view);
                 session.selected.clear();
                 carried.stream().filter(session.choices::contains).forEach(choice -> session.selected.put(choice.driverId(), choice));
-                review(session, "Prefilled with the lineup of the previous leg.", reply);
+                review(session, "Prefilled with the lineup of the previous race.", reply);
             }
             default -> throw new BusinessRuleException("Invalid dialog stage");
         }
@@ -186,8 +186,8 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         receipt.warnings().forEach(warning -> text.append("\nNote: ").append(escape(warning)));
         text.append("\nUse /lineup to retrieve the current submission.");
         var buttons = new ArrayList<PickGatewayMessage.Button>();
-        if (hasNextLeg(session, channel)) buttons.add(button(session, "next-leg", "Use this lineup for the next leg"));
-        buttons.add(button(session, "targets", "Choose another leg"));
+        if (hasNextLeg(session, channel)) buttons.add(button(session, "next-leg", "Use this lineup for the next race"));
+        buttons.add(button(session, "targets", "Choose another race"));
         send(reply, text.toString(), buttons, null);
     }
 
@@ -214,7 +214,7 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         var buttons = new ArrayList<PickGatewayMessage.Button>();
         if (target.editable()) buttons.add(button(session, "edit", view.current() == null ? "Enter lineup" : "Replace lineup"));
         buttons.add(button(session, "view", "Refresh"));
-        buttons.add(button(session, "targets", "Choose another leg"));
+        buttons.add(button(session, "targets", "Choose another race"));
         send(reply, text.toString(), buttons, null);
     }
 
@@ -230,7 +230,7 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         if (page > 0) buttons.add(new PickGatewayMessage.Button(session.action(new Action("targets", BUTTON, page - 1, List.of(), List.of())), "Previous"));
         if (page + 1 < pages) buttons.add(new PickGatewayMessage.Button(session.action(new Action("targets", BUTTON, page + 1, List.of(), List.of())), "Next"));
         var selection = shown.isEmpty() ? null : new PickGatewayMessage.Selection(session.action(new Action("target", SELECT, page, shown, List.of())),
-                "Choose a leg", shown.stream().map(row -> new PickGatewayModal.Option(optionLabel(row.label()), key(row))).toList());
+                "Choose a race", shown.stream().map(row -> new PickGatewayModal.Option(optionLabel(row.label()), key(row))).toList());
         send(reply, text.toString(), buttons, selection);
     }
 

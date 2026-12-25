@@ -309,7 +309,7 @@ class DiscordPostServiceForumThreadIT {
 		String expectedFilename = "race-result-" + race.getMatchday().getLabel()
 				+ "-" + race.getMatch().getHomeTeam().getShortName()
 				+ "-vs-" + race.getMatch().getAwayTeam().getShortName()
-				+ "-leg-1.png";
+				+ "-race-1.png";
 		wm.verify(postRequestedFor(urlPathEqualTo(webhookPath))
 				.withRequestBodyPart(aMultipart("files[0]")
 						.withHeader("Content-Disposition",
@@ -334,7 +334,7 @@ class DiscordPostServiceForumThreadIT {
 
 		// then
 		wm.verify(postRequestedFor(urlPathEqualTo(webhookPath)).withRequestBodyPart(aMultipart("files[0]")
-				.withHeader("Content-Disposition", com.github.tomakehurst.wiremock.client.WireMock.containing("-leg-2.png")).build()));
+				.withHeader("Content-Disposition", com.github.tomakehurst.wiremock.client.WireMock.containing("-race-2.png")).build()));
 	}
 
 	@Test

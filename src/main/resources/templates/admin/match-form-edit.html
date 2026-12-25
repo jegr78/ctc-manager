@@ -89,7 +89,7 @@
                     <option value="">-- Select matchday --</option>
                     <option th:each="md : ${moveTargets}" th:value="${md.id}" th:text="${md.group == null ? md.label : md.label + ' (' + md.group.name + ')'}"></option>
                 </select>
-                <p id="move-hint" class="text-dim form-hint--sm">The match keeps its legs, lineups and results. Save other changes on this page first.</p>
+                <p id="move-hint" class="text-dim form-hint--sm">The match keeps its races, lineups and results. Save other changes on this page first.</p>
             </div>
             <button type="submit" class="btn btn-secondary" data-testid="match-move">Move match</button>
         </form>

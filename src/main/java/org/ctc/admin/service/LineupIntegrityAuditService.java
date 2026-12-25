@@ -75,7 +75,7 @@ public class LineupIntegrityAuditService {
                     .noneMatch(result -> result.getDriver().getId().equals(row.getDriver().getId()))) continue;
             findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS,
                     "Driver " + row.getDriver().getPsnId() + " in race " + race.getId(),
-                    "The driver is stored for " + row.getTeam().getShortName() + ", which does not race in this leg. "
+                    "The driver is stored for " + row.getTeam().getShortName() + ", which does not take part in this race. "
                             + "His points count for the away team.",
                     "Open the race lineup editor and select the driver for the team he raced for. Results are not changed automatically."));
         }

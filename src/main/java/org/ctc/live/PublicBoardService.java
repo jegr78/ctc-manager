@@ -91,7 +91,7 @@ public class PublicBoardService {
     }
 
     private static String label(int index) {
-        return "Leg " + (index + 1);
+        return "Race " + (index + 1);
     }
 
     private static String status(LegView leg, Board board) {

@@ -53,7 +53,7 @@ class RacecastEventServiceIT {
                 .as("legs follow the tie-break leg order: date and time first")
                 .containsExactly(secondLeg.getId().toString(), firstLeg.getId().toString());
         assertThat(event.races()).extracting(EventInfo.EventRace::title)
-                .containsExactly("Leg 1: Test_RcEvent_AWY vs Test_RcEvent_HOM", "Leg 2: Test_RcEvent_HOM vs Test_RcEvent_AWY");
+                .containsExactly("Race 1: Test_RcEvent_AWY vs Test_RcEvent_HOM", "Race 2: Test_RcEvent_HOM vs Test_RcEvent_AWY");
         assertThat(event.title()).isEqualTo("Test_RcEvent MD1 · Test_RcEvent_HOM vs Test_RcEvent_AWY");
     }
 
