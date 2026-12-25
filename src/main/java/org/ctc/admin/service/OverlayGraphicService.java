@@ -134,8 +134,9 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		return standing.getWins() + "-" + standing.getLosses() + "-" + standing.getDraws();
 	}
 
-	/** Without a race number the matchday fills the panel; only a short one fits in the large size. */
+	/** The size of the matchday in its panel: large for a short one without race number, small for a very long one. */
 	static String titleClass(RaceHeader header) {
+		if (header.matchday().length() > 36) return "long";
 		if (header.race() != null) return "";
 		return header.matchday().length() <= 8 ? "large" : "alone";
 	}

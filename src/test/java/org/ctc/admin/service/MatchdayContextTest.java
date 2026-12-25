@@ -14,6 +14,8 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.service.PhaseTestFixtures;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class MatchdayContextTest {
 
@@ -42,15 +44,14 @@ class MatchdayContextTest {
         assertThat(AbstractGraphicService.matchdayContext(race, null)).as("the other leg is not entered yet").isEqualTo("MD 1 · Race 1");
     }
 
-    @Test
-    void givenPlayoffLeg_whenMatchdayContext_thenTheLabelIsNotRepeated() {
+    @ParameterizedTest
+    @CsvSource({"Final - Race 1, 2, Final · Race 1", "Final- Race 1, 2, Final · Race 1", "Final - Race 1, 1, Final", "Final, 1, Final", "Final, 2, Final · Race 1"})
+    void givenPlayoffLeg_whenMatchdayContext_thenTheNumberDependsOnTheRacesOfTheRound(String label, int races, String expected) {
         // given
-        var race = new Race();
-        race.setMatchday(new Matchday(matchday.getPhase(), "Final - Race 1", 1));
-        race.setPlayoffMatchup(new PlayoffMatchup());
+        var race = playoffLeg(label, races);
 
         // when / then
-        assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo("Final - Race 1");
+        assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo(expected);
     }
 
     @Test
@@ -75,9 +76,7 @@ class MatchdayContextTest {
     void givenRacesWithAndWithoutNumber_whenRaceHeader_thenMatchdayAndNumberAreSeparate() {
         // given
         var only = leg(Instant.parse("2026-03-01T20:00:00Z"));
-        var playoff = new Race();
-        playoff.setMatchday(new Matchday(matchday.getPhase(), "Semifinal 2 - Race 1", 1));
-        playoff.setPlayoffMatchup(new PlayoffMatchup());
+        var playoff = playoffLeg("Semifinal 2 - Race 1", 2);
 
         // when / then
         assertThat(AbstractGraphicService.raceHeader(only, "Group 1")).isEqualTo(new AbstractGraphicService.RaceHeader("MD 1 · Group 1", null));
@@ -100,6 +99,16 @@ class MatchdayContextTest {
         // when / then
         assertThat(AbstractGraphicService.matchdayContext(match, "Group 1")).isEqualTo("MD 1 · Group 1");
         assertThat(AbstractGraphicService.matchdayContext(match, null)).isEqualTo("MD 1");
+    }
+
+    private Race playoffLeg(String label, int races) {
+        var round = new PlayoffRound();
+        round.setBestOfLegs(races);
+        var race = new Race();
+        race.setMatchday(new Matchday(matchday.getPhase(), label, 1));
+        race.setPlayoffMatchup(new PlayoffMatchup(round, 0));
+        race.getPlayoffMatchup().getRaces().add(race);
+        return race;
     }
 
     private Race leg(Instant start) {

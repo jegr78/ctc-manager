@@ -10,6 +10,8 @@ import org.ctc.domain.service.PhaseTestFixtures;
 import org.ctc.domain.service.StandingsService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
@@ -193,7 +195,9 @@ class OverlayGraphicServiceTest {
 		var regular = PhaseTestFixtures.groupsRegularPhase(season, null, null, "Group A", "Group B");
 		var playoff = PhaseTestFixtures.playoffPhase(season, "Test Playoffs", null, null);
 		season.getPhases().addAll(List.of(regular, playoff));
-		var matchup = new PlayoffMatchup();
+		var round = new org.ctc.domain.model.PlayoffRound();
+		round.setBestOfLegs(2);
+		var matchup = new PlayoffMatchup(round, 0);
 		matchup.setTeam1(home);
 		matchup.setTeam2(away);
 		var race = new Race();
@@ -246,17 +250,26 @@ class OverlayGraphicServiceTest {
 		race.setAwayTeamOverride(away);
 		when(seasonTeamRepository.findBySeasonId(season.getId())).thenReturn(List.copyOf(season.getSeasonTeams()));
 		when(standingsService.standingsBefore(eq(matchday), isNull())).thenReturn(List.of());
+		when(standingsService.groupNameOf(race)).thenReturn("Group A");
 
 		// when
 		service.generateOverlay(race);
 
 		// then
 		verify(standingsService).standingsBefore(eq(matchday), isNull());
+		var context = org.mockito.ArgumentCaptor.forClass(Context.class);
+		verify(templateEngine).process(anyString(), context.capture());
+		assertThat(context.getValue().getVariable("matchdayTitle")).isEqualTo("MD1 · Group A");
+		assertThat(context.getValue().getVariable("raceNumber")).as("only race").isNull();
 	}
 
-	@org.junit.jupiter.params.ParameterizedTest
-	@org.junit.jupiter.params.provider.CsvSource({"MD 1,,large", "Quarterfinal 4,,alone", "MD 1,Race 2,''"})
-	void givenHeader_whenTitleClass_thenOnlyAShortTitleWithoutNumberIsLarge(String matchday, String race, String expected) {
-		assertThat(OverlayGraphicService.titleClass(new AbstractGraphicService.RaceHeader(matchday, race))).isEqualTo(expected);
+	@ParameterizedTest
+	@CsvSource({"MD 1,,large", "Quarterfinal 4,,alone", "MD 1,Race 2,''", "Test-Season Relegation Matchday 10 · Group 1,Race 2,long"})
+	void givenHeader_whenTitleClass_thenTheSizeFollowsLengthAndNumber(String matchday, String race, String expected) {
+		// given
+		var header = new AbstractGraphicService.RaceHeader(matchday, race);
+
+		// when / then
+		assertThat(OverlayGraphicService.titleClass(header)).isEqualTo(expected);
 	}
 }

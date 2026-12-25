@@ -65,7 +65,9 @@
         .race-panel { left: 703px; width: 390px; }
         .commentator-panel { left: 1120px; width: 140px; }
         .stripe { position: absolute; top: 0; bottom: 0; width: 5px; background: #fff; }
-        .stripe.accent { width: 11px; background: #ffdd00; }
+        .stripe.after-session { left: 698px; }
+        .stripe.after-race { left: 1093px; }
+        .stripe.accent { left: 1104px; width: 11px; background: #ffdd00; }
 
         .ctc-logo { width: 80px; height: 80px; object-fit: contain; flex-shrink: 0; }
         .ctc-text-block { display: flex; flex-direction: column; gap: 4px; }
@@ -77,6 +79,7 @@
         .matchday-title { font-size: 24px; letter-spacing: 2px; color: #c9c9d2; }
         .matchday-title.alone { font-size: 25px; color: #fff; }
         .matchday-title.large { font-size: 40px; color: #fff; }
+        .matchday-title.long { font-size: 16px; letter-spacing: 1px; color: #fff; }
         .race-number { font-size: 40px; letter-spacing: 3px; color: #fff; }
         .commentator-img { width: 112px; height: 112px; object-fit: contain; }
     </style>
@@ -117,15 +120,15 @@
                 </div>
             </div>
             <div class="panel session-panel"></div>
-            <div class="stripe" style="left: 698px"></div>
+            <div class="stripe after-session"></div>
             <div class="panel race-panel">
                 <div class="race-info">
                     <span class="matchday-title" th:classappend="${matchdayTitleClass}" th:text="${matchdayTitle}"></span>
                     <span class="race-number" th:if="${raceNumber != null}" th:text="${raceNumber}"></span>
                 </div>
             </div>
-            <div class="stripe" style="left: 1093px"></div>
-            <div class="stripe accent" style="left: 1104px"></div>
+            <div class="stripe after-race"></div>
+            <div class="stripe accent"></div>
             <div class="panel commentator-panel">
                 <img th:if="${commentatorBase64 != null}" th:src="${commentatorBase64}" alt="" class="commentator-img">
             </div>

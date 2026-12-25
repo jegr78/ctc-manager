@@ -621,6 +621,7 @@ public class PlayoffService {
 			throw new IllegalStateException("Maximum number of races reached (" + maxLegs + ")");
 		}
 
+		numberUnnumberedLeg(matchup, legs);
 		int legNumber = nextLegNumber(legs);
 		var matchday = legMatchday(matchup, legNumber);
 
@@ -655,10 +656,26 @@ public class PlayoffService {
 	}
 
 	/** Names the bracket position when the round has several matchups, because each leg is a matchday with its own page. */
-	private static String legLabel(PlayoffMatchup matchup, int legNumber) {
+	private static String pairingLabel(PlayoffMatchup matchup) {
 		var round = matchup.getRound();
 		String position = round.getMatchups().size() > 1 ? " " + (matchup.getBracketPosition() + 1) : "";
-		return round.getLabel() + position + " - Race " + legNumber;
+		return round.getLabel() + position;
+	}
+
+	/** Only a round with several races numbers them. */
+	private static String legLabel(PlayoffMatchup matchup, int legNumber) {
+		String pairing = pairingLabel(matchup);
+		return matchup.getRound().getBestOfLegs() > 1 ? pairing + " - Race " + legNumber : pairing;
+	}
+
+	/** The only race of a matchup gets its number once the round has several races and another one is added. */
+	private void numberUnnumberedLeg(PlayoffMatchup matchup, List<Race> legs) {
+		if (legs.size() != 1) return;
+		var matchday = legs.getFirst().getMatchday();
+		String numbered = legLabel(matchup, 1);
+		boolean taken = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(matchday.getPhase().getId()).stream()
+				.anyMatch(day -> day.getLabel().equals(numbered));
+		if (matchday.getLabel().equals(pairingLabel(matchup)) && !taken) matchday.setLabel(numbered);
 	}
 
 	/** Reuses the matchday that a deleted leg left empty, otherwise creates one in the PLAYOFF phase. */
