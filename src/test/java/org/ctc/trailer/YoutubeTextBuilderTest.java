@@ -36,6 +36,15 @@ class YoutubeTextBuilderTest {
     }
 
     @Test
+    void givenCreditWithoutTheTitle_whenBuild_thenItFollowsTitleAndArtist() {
+        // when
+        var text = YoutubeTextBuilder.build(plan(), music("Groove Tube", "Audio Hertz", "YT Audio Library"));
+
+        // then
+        assertThat(text.description().strip()).endsWith("Music: Groove Tube by Audio Hertz, YT Audio Library");
+    }
+
+    @Test
     void givenPhaseWithoutGroups_whenBuild_thenThePairingStandsAlone() {
         // when
         var text = YoutubeTextBuilder.build(plan(null), music("Test Run", "Jeremy Korpas", null));

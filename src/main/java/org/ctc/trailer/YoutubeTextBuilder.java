@@ -1,5 +1,6 @@
 package org.ctc.trailer;
 
+import java.util.Locale;
 import org.ctc.domain.model.MusicTrack;
 
 /** Suggested YouTube title and description for a trailer; the description ends with the music credit. */
@@ -23,9 +24,15 @@ public final class YoutubeTextBuilder {
                     .append(" (").append(race.legNumbers().size() == 1 ? "leg " : "legs ")
                     .append(String.join(" & ", race.legNumbers().stream().map(String::valueOf).toList())).append(")\n");
         }
-        String credit = music.getCredit() != null && !music.getCredit().isBlank() ? music.getCredit()
-                : music.getTitle() + " by " + music.getArtist();
-        description.append("\nGame on!\n\nMusic: ").append(credit).append("\n");
+        description.append("\nGame on!\n\nMusic: ").append(musicLine(music)).append("\n");
         return new YoutubeText(title, description.toString());
+    }
+
+    /** Title and artist followed by the credit; a credit that already names the title stands alone. */
+    private static String musicLine(MusicTrack music) {
+        String credit = music.getCredit();
+        String track = music.getTitle() + " by " + music.getArtist();
+        if (credit == null || credit.isBlank()) return track;
+        return credit.toLowerCase(Locale.ROOT).contains(music.getTitle().toLowerCase(Locale.ROOT)) ? credit : track + ", " + credit;
     }
 }

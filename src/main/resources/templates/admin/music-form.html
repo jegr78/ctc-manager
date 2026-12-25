@@ -31,7 +31,7 @@
                     <label for="music-credit">Credit for the YouTube description</label>
                     <textarea id="music-credit" th:field="*{credit}" maxlength="500" rows="2"
                               th:attr="aria-invalid=${#fields.hasErrors('credit')},aria-describedby=${#fields.hasErrors('credit') ? 'music-credit-hint music-credit-error' : 'music-credit-hint'}"></textarea>
-                    <small class="form-hint" id="music-credit-hint">Optional. Without it the description names title and artist.</small>
+                    <small class="form-hint" id="music-credit-hint">Optional, such as the source. It follows title and artist; a credit that already names the title replaces them.</small>
                     <p id="music-credit-error" class="field-error" th:if="${#fields.hasErrors('credit')}" th:errors="*{credit}"></p>
                 </div>
                 </th:block>
