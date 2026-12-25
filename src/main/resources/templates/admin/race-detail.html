@@ -163,7 +163,7 @@
         <span th:if="${!canGenerateProvisional}" class="btn-with-hint">
             <button class="btn btn-secondary" disabled th:text="${provisionalExists ? 'Regenerate Provisional Graphic' : 'Generate Provisional Graphic'}">Generate Provisional Graphic</button>
             <small class="text-dim">
-                <span th:if="${resultsMissing}">No results entered.</span>
+                <span th:if="${race.results.isEmpty()}">No results entered.</span>
                 <span th:if="${cardsMissing}">Team cards missing.</span>
             </small>
         </span>
@@ -188,6 +188,7 @@
             <button class="btn btn-secondary" disabled th:text="${lobbySettingsExist ? 'Regenerate Lobby Settings Graphic' : 'Generate Lobby Settings Graphic'}">Generate Lobby Settings Graphic</button>
             <small class="text-dim">
                 <span th:if="${lobbySettingsMissing}">Settings incomplete.</span>
+                <span th:if="${race.homeTeam == null || race.awayTeam == null}">Teams missing.</span>
             </small>
         </span>
 

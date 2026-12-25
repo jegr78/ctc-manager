@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import org.ctc.domain.model.AttachmentType;
@@ -105,6 +106,24 @@ class RaceAttachmentServiceTest {
         assertThat(result).isEqualTo(raceId);
         verify(fileStorageService).deleteAfterCommit("/uploads/test.png");
         verify(raceAttachmentRepository).delete(attachment);
+    }
+
+    @Test
+    void givenAttachmentDeletedWhileWaitingForTheLock_whenDeleteAttachment_thenNothingElseIsDeleted() {
+        // given
+        var attachmentId = UUID.randomUUID();
+        var raceId = UUID.randomUUID();
+        when(raceAttachmentRepository.findRaceId(attachmentId)).thenReturn(Optional.of(raceId));
+        when(raceAttachmentRepository.findById(attachmentId)).thenReturn(Optional.empty());
+
+        // when / then
+        assertThatThrownBy(() -> service.deleteAttachment(attachmentId)).isInstanceOf(NoSuchElementException.class);
+        var order = inOrder(raceAttachmentRepository, scoreLocks);
+        order.verify(raceAttachmentRepository).findRaceId(attachmentId);
+        order.verify(scoreLocks).lockRace(raceId);
+        order.verify(raceAttachmentRepository).findById(attachmentId);
+        verify(raceAttachmentRepository, never()).delete(any());
+        verify(fileStorageService, never()).deleteAfterCommit(any());
     }
 
     @Test
