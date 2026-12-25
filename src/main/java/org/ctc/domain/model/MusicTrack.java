@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
-/** A music file that trailers can play; {@code credit} is copied into the YouTube description. */
+/** A music file that trailers can play; {@code credit} goes into the YouTube description. */
 @Entity
 @Table(name = "music_tracks")
 @Getter

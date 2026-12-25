@@ -20,7 +20,7 @@ public class WebConfig implements WebMvcConfigurer {
 	private final SeasonWorkspaceInterceptor seasonWorkspaceInterceptor;
 
 	/** Upload folders whose files get a fresh random name on every store and therefore never change content. */
-	static final List<String> CATALOG_FOLDERS = List.of("cars", "tracks", "car-images", "track-images");
+	static final List<String> CATALOG_FOLDERS = List.of("cars", "tracks", "car-images", "track-images", "music");
 
 	@Value("${app.upload-dir:uploads}")
 	private String uploadDir;

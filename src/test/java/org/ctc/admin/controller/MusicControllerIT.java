@@ -118,6 +118,64 @@ class MusicControllerIT {
         assertThat(files.exists(track.getFilePath())).as("file deleted after commit").isFalse();
     }
 
+    @Test
+    void givenStoredTrack_whenEditing_thenTheTextsChangeAndTheFileStays() throws Exception {
+        // given
+        var track = library.upload(new MockMultipartFile("file", "e.mp3", "audio/mpeg", sineMp3(1)), "Test_Edit", "A", "Old credit");
+        String edit = "/admin/music/" + track.getId() + "/edit";
+
+        // when
+        var form = Jsoup.parse(mvc.perform(get(edit)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        mvc.perform(post(edit).param("title", " Test_Edited ").param("artist", "B").param("credit", " "))
+                .andExpect(redirectedUrl("/admin/music"))
+                .andExpect(flash().attribute("successMessage", "Saved \"Test_Edited\"."));
+
+        // then
+        assertThat(form.select("#music-title").attr("value")).isEqualTo("Test_Edit");
+        assertThat(form.select("#music-artist").attr("value")).isEqualTo("A");
+        assertThat(form.select("#music-credit").text()).isEqualTo("Old credit");
+        var stored = repository.findById(track.getId()).orElseThrow();
+        assertThat(java.util.Arrays.asList(stored.getTitle(), stored.getArtist(), stored.getCredit())).containsExactly("Test_Edited", "B", null);
+        assertThat(stored.getFilePath()).isEqualTo(track.getFilePath());
+        assertThat(files.exists(stored.getFilePath())).as("file kept").isTrue();
+    }
+
+    @Test
+    void givenEmptyTitle_whenEditing_thenTheFormShowsTheErrorAndNothingChanges() throws Exception {
+        // given
+        var track = library.upload(new MockMultipartFile("file", "e.mp3", "audio/mpeg", sineMp3(1)), "Test_Keep", "A", null);
+
+        // when
+        var form = Jsoup.parse(mvc.perform(post("/admin/music/" + track.getId() + "/edit").param("title", " ").param("artist", "B"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(form.select("#music-title-error").text()).isNotBlank();
+        assertThat(form.select("#music-title").attr("aria-describedby")).isEqualTo("music-title-error");
+        assertThat(form.select("#music-artist").attr("value")).as("submitted artist stays").isEqualTo("B");
+        assertThat(repository.findById(track.getId()).orElseThrow().getTitle()).isEqualTo("Test_Keep");
+    }
+
+    @Test
+    void givenUnknownTrack_whenEditing_thenNotFound() throws Exception {
+        // when / then
+        mvc.perform(get("/admin/music/" + java.util.UUID.randomUUID() + "/edit")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void givenStoredTrack_whenThePlayerSeeks_thenThePartOfTheFileIsServed() throws Exception {
+        // given
+        var track = library.upload(new MockMultipartFile("file", "p.mp3", "audio/mpeg", sineMp3(1)), "Test_Play", "A", null);
+        var page = Jsoup.parse(mvc.perform(get("/admin/music")).andReturn().getResponse().getContentAsString());
+        String source = page.select("[data-music-track]:contains(Test_Play) audio").attr("src");
+
+        // when / then
+        mvc.perform(get(source).header("Range", "bytes=100-199"))
+                .andExpect(status().isPartialContent())
+                .andExpect(result -> assertThat(result.getResponse().getContentType()).isEqualTo("audio/mpeg"))
+                .andExpect(result -> assertThat(result.getResponse().getContentAsByteArray()).hasSize(100));
+    }
+
     private byte[] sineMp3(int seconds) throws Exception {
         Path out = dir.resolve("sine-" + seconds + ".mp3");
         media.run(List.of("-f", "lavfi", "-i", "sine=d=" + seconds, "-y", out.toString()), Duration.ofSeconds(30));

@@ -58,9 +58,7 @@ public class MusicLibraryService {
                 throw new BusinessRuleException("The MP3 file could not be read.");
             }
             var track = new MusicTrack();
-            track.setTitle(title.trim());
-            track.setArtist(artist.trim());
-            track.setCredit(credit == null || credit.isBlank() ? null : credit.trim());
+            describe(track, title, artist, credit);
             track.setFilePath(path);
             track.setDurationSeconds((int) Math.max(1, Math.round(millis / 1000.0)));
             var saved = transactions.execute(status -> repository.saveAndFlush(track));
@@ -72,9 +70,22 @@ public class MusicLibraryService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public MusicTrack get(UUID id) {
+        return repository.findById(id).orElseThrow(() -> new EntityNotFoundException("MusicTrack", id));
+    }
+
+    @Transactional
+    public MusicTrack update(UUID id, String title, String artist, String credit) {
+        var track = get(id);
+        describe(track, title, artist, credit);
+        log.info("Updated music track {} by {}", LogSanitizer.sanitize(track.getTitle()), LogSanitizer.sanitize(track.getArtist()));
+        return track;
+    }
+
     @Transactional
     public void delete(UUID id) {
-        var track = repository.findById(id).orElseThrow(() -> new EntityNotFoundException("MusicTrack", id));
+        var track = get(id);
         repository.delete(track);
         files.deleteAfterCommit(track.getFilePath());
         log.info("Deleted music track {}", LogSanitizer.sanitize(track.getTitle()));
@@ -91,6 +102,12 @@ public class MusicLibraryService {
 
     public Path resolveFile(MusicTrack track) {
         return files.resolve(track.getFilePath());
+    }
+
+    private static void describe(MusicTrack track, String title, String artist, String credit) {
+        track.setTitle(title.trim());
+        track.setArtist(artist.trim());
+        track.setCredit(credit == null || credit.isBlank() ? null : credit.trim());
     }
 
     private static byte[] readMp3(MultipartFile file) {

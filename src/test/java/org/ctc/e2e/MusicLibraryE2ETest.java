@@ -36,7 +36,7 @@ class MusicLibraryE2ETest extends PlaywrightConfig {
     }
 
     @Test
-    void givenNoJavaScript_whenUploadingAndDeleting_thenNativeFormsWork() throws Exception {
+    void givenNoJavaScript_whenUploadingEditingAndDeleting_thenNativeFormsWork() throws Exception {
         try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false))) {
             // given
             var nativePage = context.newPage();
@@ -52,6 +52,13 @@ class MusicLibraryE2ETest extends PlaywrightConfig {
             assertThat(nativePage.locator(".alert-success")).containsText("Test_E2E Sine");
             var row = nativePage.locator("[data-music-track]", new com.microsoft.playwright.Page.LocatorOptions().setHasText("Test_E2E Sine"));
             assertThat(row).containsText("0:02");
+            // when
+            row.getByLabel("Edit Test_E2E Sine").click();
+            nativePage.getByLabel("Artist").fill("Test Editor");
+            nativePage.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
+                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save")).click();
+            // then
+            assertThat(row).containsText("Test Editor");
             // when
             row.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
                     new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Delete Test_E2E Sine")).click();
@@ -70,6 +77,22 @@ class MusicLibraryE2ETest extends PlaywrightConfig {
         // then
         assertThat(page.locator("#music-file")).isFocused();
         assertThat(page.getByLabel("MP3 file")).hasAttribute("aria-describedby", "music-file-hint");
+    }
+
+    @Test
+    void givenTwoTracks_whenPlayingTheSecond_thenTheFirstPauses() throws Exception {
+        // given
+        for (String title : List.of("Test_E2E One", "Test_E2E Two")) {
+            library.upload(new org.springframework.mock.web.MockMultipartFile("file", "s.mp3", "audio/mpeg", sineMp3()), title, "Test Artist", null);
+        }
+        page.navigate(url("/admin/music"));
+        var first = page.getByLabel("Play Test_E2E One");
+        var second = page.getByLabel("Play Test_E2E Two");
+        // when
+        for (var player : List.of(first, second)) player.evaluate("p => { p.muted = true; p.loop = true; return p.play(); }");
+        // then
+        org.assertj.core.api.Assertions.assertThat(second.evaluate("p => p.paused")).as("second plays").isEqualTo(false);
+        page.waitForCondition(() -> Boolean.TRUE.equals(first.evaluate("p => p.paused")));
     }
 
     private byte[] sineMp3() throws Exception {
