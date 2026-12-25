@@ -40,6 +40,17 @@ class MediaToolTest {
     }
 
     @Test
+    void givenProcessKilledByTheSystem_whenRun_thenTheMessageNamesTheMemory() throws Exception {
+        // given
+        Path script = Files.writeString(dir.resolve("killed.sh"), "#!/bin/sh\nkill -9 $$\n");
+        assertThat(script.toFile().setExecutable(true)).isTrue();
+
+        // when / then
+        assertThatThrownBy(() -> new MediaTool(script.toString(), "ffprobe").run(List.of(), Duration.ofSeconds(10)))
+                .isInstanceOf(MediaToolException.class).hasMessageContaining("memory ran out");
+    }
+
+    @Test
     void givenSlowCommand_whenTimeoutExceeded_thenProcessDestroyedAndThrows() {
         // given
         Path out = dir.resolve("long.wav");

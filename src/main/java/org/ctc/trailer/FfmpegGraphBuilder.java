@@ -5,12 +5,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /** Builds the ffmpeg argument lists for one scene clip and for the final trailer; pure functions without I/O. */
 public final class FfmpegGraphBuilder {
 
     static final int FPS = 30;
     static final double CROSSFADE = 0.5;
+    private static final int CROSSFADE_FRAMES = (int) (CROSSFADE * FPS);
     private static final double SLIDE = 0.4;
     private static final double FADE_OUT = 2.0;
 
@@ -46,36 +48,39 @@ public final class FfmpegGraphBuilder {
         return List.copyOf(args);
     }
 
-    /** All scene clips joined by cross-fades, with the music looped, cut to the video and faded out at the end. */
-    public static List<String> finalArgs(List<Path> clips, List<Duration> lengths, Path music, Path out) {
-        Duration total = totalLength(lengths);
-        double totalSeconds = total.toMillis() / 1000.0;
-        var args = new ArrayList<String>();
-        for (var clip : clips) args.addAll(List.of("-i", clip.toAbsolutePath().toString()));
-        args.addAll(List.of("-stream_loop", "-1"));
-        args.addAll(List.of("-i", music.toAbsolutePath().toString()));
-        var graph = new StringBuilder();
-        if (clips.size() == 1) {
-            graph.append("[0:v]null[v];");
-        } else {
-            double elapsed = 0;
-            String previous = "0:v";
-            for (int i = 1; i < clips.size(); i++) {
-                elapsed += lengths.get(i - 1).toMillis() / 1000.0;
-                String label = i == clips.size() - 1 ? "v" : "x" + i;
-                graph.append("[").append(previous).append("][").append(i).append(":v]xfade=transition=fade:duration=")
-                        .append(seconds(CROSSFADE)).append(":offset=").append(seconds(elapsed - i * CROSSFADE)).append("[").append(label).append("];");
-                previous = label;
-            }
+    /**
+     * One clip from the end of the fade that opened it up to and including the fade into the next clip, which is null
+     * for the last one. Only two clips are open at a time, because ffmpeg's memory grows with every open clip.
+     */
+    public static List<String> segmentArgs(Path clip, Path next, Duration length, boolean first, Path out) {
+        int start = first ? 0 : CROSSFADE_FRAMES;
+        var args = new ArrayList<>(List.of("-i", clip.toAbsolutePath().toString()));
+        String cut = "[0:v]trim=start_frame=" + start + ",setpts=PTS-STARTPTS";
+        String graph = cut + "[v]";
+        if (next != null) {
+            args.addAll(List.of("-t", seconds(CROSSFADE), "-i", next.toAbsolutePath().toString()));
+            double offset = (Math.round(length.toMillis() * FPS / 1000.0) - start - CROSSFADE_FRAMES) / (double) FPS;
+            graph = cut + "[a];[a][1:v]xfade=transition=fade:duration=" + seconds(CROSSFADE) + ":offset=" + seconds(offset) + "[v]";
         }
-        double fade = Math.min(FADE_OUT, totalSeconds / 2);
-        graph.append("[").append(clips.size()).append(":a]atrim=0:").append(seconds(totalSeconds))
-                .append(",asetpts=PTS-STARTPTS,afade=t=out:st=").append(seconds(totalSeconds - fade)).append(":d=")
-                .append(seconds(fade)).append("[a]");
-        args.addAll(List.of("-filter_complex", graph.toString(), "-map", "[v]", "-map", "[a]", "-t", seconds(totalSeconds),
-                "-r", String.valueOf(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-y", out.toAbsolutePath().toString()));
+        args.addAll(List.of("-filter_complex", graph, "-map", "[v]", "-r", String.valueOf(FPS), "-c:v", "libx264", "-preset", "medium",
+                "-crf", "20", "-pix_fmt", "yuv420p", "-an", "-y", out.toAbsolutePath().toString()));
         return List.copyOf(args);
+    }
+
+    /** The content of the file that names the segments next to it for {@link #finalArgs}. */
+    public static String segmentList(List<Path> segments) {
+        return segments.stream().map(segment -> "file '" + segment.getFileName() + "'\n").collect(Collectors.joining());
+    }
+
+    /** The listed segments in a row without another encoding, with the music looped, cut to the video and faded out. */
+    public static List<String> finalArgs(Path segmentList, Duration total, Path music, Path out) {
+        double totalSeconds = total.toMillis() / 1000.0;
+        double fade = Math.min(FADE_OUT, totalSeconds / 2);
+        String graph = "[1:a]atrim=0:" + seconds(totalSeconds) + ",asetpts=PTS-STARTPTS,afade=t=out:st="
+                + seconds(totalSeconds - fade) + ":d=" + seconds(fade) + "[a]";
+        return List.of("-f", "concat", "-i", segmentList.toAbsolutePath().toString(), "-stream_loop", "-1", "-i",
+                music.toAbsolutePath().toString(), "-filter_complex", graph, "-map", "0:v", "-map", "[a]", "-t", seconds(totalSeconds),
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-y", out.toAbsolutePath().toString());
     }
 
     public static Duration totalLength(List<Duration> lengths) {

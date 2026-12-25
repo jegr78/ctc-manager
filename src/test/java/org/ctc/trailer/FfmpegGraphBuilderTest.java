@@ -29,62 +29,58 @@ class FfmpegGraphBuilderTest {
     }
 
     @Test
-    void givenTwoScenes_whenFinalArgs_thenXfadeAtBoundaryMinusHalfSecond() {
+    void givenFirstScene_whenSegmentArgs_thenItKeepsItsStartAndFadesIntoTheNext() {
         // when
-        var args = FfmpegGraphBuilder.finalArgs(List.of(DIR.resolve("a.mp4"), DIR.resolve("b.mp4")),
-                List.of(Duration.ofSeconds(4), Duration.ofSeconds(8)), DIR.resolve("m.mp3"), DIR.resolve("out.mp4"));
+        var args = FfmpegGraphBuilder.segmentArgs(DIR.resolve("a.mp4"), DIR.resolve("b.mp4"), Duration.ofSeconds(4), true, DIR.resolve("s.mp4"));
 
         // then
-        String graph = args.get(args.indexOf("-filter_complex") + 1);
-        assertThat(graph).contains("xfade=transition=fade:duration=0.500:offset=3.500");
+        assertThat(graph(args)).contains("trim=start_frame=0,", "xfade=transition=fade:duration=0.500:offset=3.500");
+        assertThat(args).containsSubsequence("-i", "/work/a.mp4", "-t", "0.500", "-i", "/work/b.mp4")
+                .containsSubsequence("-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p").endsWith("/work/s.mp4");
+    }
+
+    @Test
+    void givenMiddleAndLastScene_whenSegmentArgs_thenTheFadeThatOpenedThemIsCutOff() {
+        // when
+        var middle = FfmpegGraphBuilder.segmentArgs(DIR.resolve("b.mp4"), DIR.resolve("c.mp4"), Duration.ofSeconds(8), false, DIR.resolve("s.mp4"));
+        var last = FfmpegGraphBuilder.segmentArgs(DIR.resolve("c.mp4"), null, Duration.ofSeconds(6), false, DIR.resolve("s.mp4"));
+
+        // then
+        assertThat(graph(middle)).contains("trim=start_frame=15,", "offset=7.000");
+        assertThat(graph(last)).contains("trim=start_frame=15,").doesNotContain("xfade");
+        assertThat(last.stream().filter("-i"::equals)).as("the last scene opens one clip").hasSize(1);
+    }
+
+    @Test
+    void givenScenes_whenTotalLength_thenEveryCrossFadeOverlaps() {
         assertThat(FfmpegGraphBuilder.totalLength(List.of(Duration.ofSeconds(4), Duration.ofSeconds(8)))).isEqualTo(Duration.ofMillis(11_500));
     }
 
     @Test
-    void givenThreeScenes_whenFinalArgs_thenOffsetsAccumulate() {
+    void givenSegments_whenFinalArgs_thenVideoIsCopiedAndMusicLoopedCutAndFadedOut() {
         // when
-        var args = FfmpegGraphBuilder.finalArgs(List.of(DIR.resolve("a.mp4"), DIR.resolve("b.mp4"), DIR.resolve("c.mp4")),
-                List.of(Duration.ofSeconds(4), Duration.ofSeconds(8), Duration.ofSeconds(6)), DIR.resolve("m.mp3"),
-                DIR.resolve("out.mp4"));
+        var args = FfmpegGraphBuilder.finalArgs(DIR.resolve("segments.txt"), Duration.ofMillis(11_500), DIR.resolve("m.mp3"), DIR.resolve("out.mp4"));
 
         // then
-        String graph = args.get(args.indexOf("-filter_complex") + 1);
-        assertThat(graph).contains("offset=3.500", "offset=11.000");
-    }
-
-    @Test
-    void givenMusicShorterThanVideo_whenFinalArgs_thenStreamLoopPresent() {
-        // when
-        var args = FfmpegGraphBuilder.finalArgs(List.of(DIR.resolve("a.mp4"), DIR.resolve("b.mp4")),
-                List.of(Duration.ofSeconds(40), Duration.ofSeconds(40)), DIR.resolve("m.mp3"), DIR.resolve("out.mp4"));
-
-        // then
-        assertThat(args).containsSubsequence("-stream_loop", "-1", "-i", "/work/m.mp3");
-    }
-
-    @Test
-    void givenMusicOfAnyLength_whenFinalArgs_thenLoopedAndCutWithFadeOutOverLastTwoSeconds() {
-        // when
-        var args = FfmpegGraphBuilder.finalArgs(List.of(DIR.resolve("a.mp4"), DIR.resolve("b.mp4")),
-                List.of(Duration.ofSeconds(4), Duration.ofSeconds(8)), DIR.resolve("m.mp3"), DIR.resolve("out.mp4"));
-
-        // then
-        assertThat(args).as("atrim cuts long music, so looping is always safe").containsSubsequence("-stream_loop", "-1", "-i", "/work/m.mp3");
-        String graph = args.get(args.indexOf("-filter_complex") + 1);
-        assertThat(graph).contains("atrim=0:11.500", "afade=t=out:st=9.500:d=2.000");
-        assertThat(args).containsSubsequence("-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-                "-movflags", "+faststart");
+        assertThat(FfmpegGraphBuilder.segmentList(List.of(DIR.resolve("segment-00.mp4"), DIR.resolve("segment-01.mp4"))))
+                .isEqualTo("file 'segment-00.mp4'\nfile 'segment-01.mp4'\n");
+        assertThat(args).as("atrim cuts long music, so looping is always safe")
+                .containsSubsequence("-f", "concat", "-i", "/work/segments.txt", "-stream_loop", "-1", "-i", "/work/m.mp3")
+                .containsSubsequence("-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart");
+        assertThat(graph(args)).contains("atrim=0:11.500", "afade=t=out:st=9.500:d=2.000");
     }
 
     @Test
     void givenVideoShorterThanFadeOut_whenFinalArgs_thenFadeCoversHalfTheVideoFromZero() {
         // when
-        var args = FfmpegGraphBuilder.finalArgs(List.of(DIR.resolve("a.mp4"), DIR.resolve("b.mp4")),
-                List.of(Duration.ofSeconds(1), Duration.ofSeconds(1)), DIR.resolve("m.mp3"), DIR.resolve("out.mp4"));
+        var args = FfmpegGraphBuilder.finalArgs(DIR.resolve("segments.txt"), Duration.ofMillis(1_500), DIR.resolve("m.mp3"), DIR.resolve("out.mp4"));
 
         // then
-        String graph = args.get(args.indexOf("-filter_complex") + 1);
-        assertThat(graph).contains("afade=t=out:st=0.750:d=0.750");
+        assertThat(graph(args)).contains("afade=t=out:st=0.750:d=0.750");
+    }
+
+    private static String graph(List<String> args) {
+        return args.get(args.indexOf("-filter_complex") + 1);
     }
 
     private static TrailerLayer layer(String scene, String name) {
