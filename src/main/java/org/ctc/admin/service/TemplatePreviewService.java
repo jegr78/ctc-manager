@@ -231,6 +231,9 @@ public class TemplatePreviewService {
         ctx.setVariable("awayRecord", match.awayRecord());
         ctx.setVariable("seasonYear", data.seasonYear());
         ctx.setVariable("matchdayName", data.matchdayLabel());
+        ctx.setVariable("matchdayTitle", data.matchdayLabel() + " · Group 1");
+        ctx.setVariable("raceNumber", "Race 2");
+        ctx.setVariable("matchdayTitleClass", "");
         ctx.setVariable("ctcLogoBase64", getLogoBase64());
         ctx.setVariable("vsBadgeBase64", getVsBadgeBase64());
         ctx.setVariable("commentatorBase64", getCommentatorBase64());

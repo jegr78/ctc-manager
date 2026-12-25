@@ -216,6 +216,8 @@ class OverlayGraphicServiceTest {
 		verify(templateEngine).process(anyString(), context.capture());
 		assertThat(context.getValue().getVariable("homeRecord")).as("regular season record").isEqualTo("2-1-0");
 		assertThat(context.getValue().getVariable("awayRecord")).as("regular season record").isEqualTo("0-0-1");
+		assertThat(context.getValue().getVariable("matchdayTitle")).isEqualTo("Final");
+		assertThat(context.getValue().getVariable("raceNumber")).isEqualTo("Race 1");
 	}
 
 	@Test
@@ -250,5 +252,11 @@ class OverlayGraphicServiceTest {
 
 		// then
 		verify(standingsService).standingsBefore(eq(matchday), isNull());
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.CsvSource({"MD 1,,large", "Quarterfinal 4,,alone", "MD 1,Race 2,''"})
+	void givenHeader_whenTitleClass_thenOnlyAShortTitleWithoutNumberIsLarge(String matchday, String race, String expected) {
+		assertThat(OverlayGraphicService.titleClass(new AbstractGraphicService.RaceHeader(matchday, race))).isEqualTo(expected);
 	}
 }

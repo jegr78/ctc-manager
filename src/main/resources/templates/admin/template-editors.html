@@ -164,6 +164,8 @@
                     <tbody>
                         <tr><td><code>seasonYear</code></td><td>Year from season name</td></tr>
                         <tr><td><code>matchdayName</code></td><td>Matchday label (e.g. "MD 1")</td></tr>
+                        <tr><td><code>matchdayTitle</code></td><td>Matchday with its group where the phase has groups (e.g. "MD 1 · Group 1")</td></tr>
+                        <tr><td><code>raceNumber</code></td><td>Race number (e.g. "Race 2"); empty for the only race of a match</td></tr>
                         <tr><td><code>matchdayContext</code></td><td>Matchday label with group and race number where the season has them (e.g. "MD 1 · Group 1 · Race 2")</td></tr>
                         <tr><td><code>seasonName</code></td><td>Season name for footer</td></tr>
                         <tr><td><code>homeCardBase64</code></td><td>Home team card PNG as data URI</td></tr>
@@ -671,6 +673,8 @@
                         <li>The checkered preview background simulates transparency</li>
                         <li>Use team colors for gradient effects with <code>color-mix()</code></li>
                         <li>Middle area should remain empty/transparent for stream content</li>
+                        <li>The bottom bar covers the GT7 HUD: keep its position, size and slant</li>
+                        <li>racecast writes the session on the yellow panel, so it stays empty</li>
                     </ul>
                 </div>
             </div>

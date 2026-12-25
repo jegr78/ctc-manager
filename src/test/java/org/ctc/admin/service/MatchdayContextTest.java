@@ -72,6 +72,21 @@ class MatchdayContextTest {
     }
 
     @Test
+    void givenRacesWithAndWithoutNumber_whenRaceHeader_thenMatchdayAndNumberAreSeparate() {
+        // given
+        var only = leg(Instant.parse("2026-03-01T20:00:00Z"));
+        var playoff = new Race();
+        playoff.setMatchday(new Matchday(matchday.getPhase(), "Semifinal 2 - Race 1", 1));
+        playoff.setPlayoffMatchup(new PlayoffMatchup());
+
+        // when / then
+        assertThat(AbstractGraphicService.raceHeader(only, "Group 1")).isEqualTo(new AbstractGraphicService.RaceHeader("MD 1 · Group 1", null));
+        assertThat(AbstractGraphicService.raceHeader(playoff, null)).isEqualTo(new AbstractGraphicService.RaceHeader("Semifinal 2", "Race 1"));
+        leg(Instant.parse("2026-03-01T21:00:00Z"));
+        assertThat(AbstractGraphicService.raceHeader(only, null).race()).isEqualTo("Race 1");
+    }
+
+    @Test
     void givenLabelThatNamesTheGroup_whenMatchdayContext_thenTheGroupIsNotRepeated() {
         // given
         matchday.setLabel("Group 1 Round 1");
