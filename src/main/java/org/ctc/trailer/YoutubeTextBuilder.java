@@ -1,6 +1,6 @@
 package org.ctc.trailer;
 
-import java.util.Locale;
+import java.util.regex.Pattern;
 import org.ctc.domain.model.MusicTrack;
 
 /** Suggested YouTube title and description for a trailer; the description ends with the music credit. */
@@ -33,6 +33,8 @@ public final class YoutubeTextBuilder {
         String credit = music.getCredit();
         String track = music.getTitle() + " by " + music.getArtist();
         if (credit == null || credit.isBlank()) return track;
-        return credit.toLowerCase(Locale.ROOT).contains(music.getTitle().toLowerCase(Locale.ROOT)) ? credit : track + ", " + credit;
+        boolean namesTitle = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(music.getTitle()) + "(?![\\p{L}\\p{N}])",
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(credit).find();
+        return namesTitle ? credit : track + ", " + credit;
     }
 }

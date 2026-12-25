@@ -132,6 +132,7 @@ class MusicControllerIT {
 
         // then
         assertThat(form.select("#music-title").attr("value")).isEqualTo("Test_Edit");
+        assertThat(form.select("#music-artist").attr("value")).isEqualTo("A");
         assertThat(form.select("#music-credit").text()).isEqualTo("Old credit");
         var stored = repository.findById(track.getId()).orElseThrow();
         assertThat(java.util.Arrays.asList(stored.getTitle(), stored.getArtist(), stored.getCredit())).containsExactly("Test_Edited", "B", null);
@@ -150,6 +151,8 @@ class MusicControllerIT {
 
         // then
         assertThat(form.select("#music-title-error").text()).isNotBlank();
+        assertThat(form.select("#music-title").attr("aria-describedby")).isEqualTo("music-title-error");
+        assertThat(form.select("#music-artist").attr("value")).as("submitted artist stays").isEqualTo("B");
         assertThat(repository.findById(track.getId()).orElseThrow().getTitle()).isEqualTo("Test_Keep");
     }
 

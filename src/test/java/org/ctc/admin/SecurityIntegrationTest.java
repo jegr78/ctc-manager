@@ -57,12 +57,13 @@ class SecurityIntegrationTest {
 		void givenCatalogAndGraphicUploads_whenFetching_thenCacheOnlyTheImmutableCatalogFilesPrivately() throws Exception {
 			// given
 			var root = java.nio.file.Path.of("target/security-test-uploads");
-			for (String path : List.of("cars/c1/1a2b3c4d_car1.png", "track-images/t1/1a2b3c4d_map.png", "graphics/settings.png")) {
+			for (String path : List.of("cars/c1/1a2b3c4d_car1.png", "track-images/t1/1a2b3c4d_map.png", "music/m1/1a2b3c4d_track.mp3", "graphics/settings.png")) {
 				java.nio.file.Files.createDirectories(root.resolve(path).getParent());
 				java.nio.file.Files.write(root.resolve(path), TestImages.png(2, 2));
 			}
 			// when / then
-			for (String catalog : List.of("/uploads/cars/c1/1a2b3c4d_car1.png", "/uploads/track-images/t1/1a2b3c4d_map.png")) {
+			for (String catalog : List.of("/uploads/cars/c1/1a2b3c4d_car1.png", "/uploads/track-images/t1/1a2b3c4d_map.png",
+					"/uploads/music/m1/1a2b3c4d_track.mp3")) {
 				mockMvc.perform(get(catalog))
 						.andExpect(status().isOk())
 						.andExpect(header().string("Cache-Control", "max-age=2592000, private"));

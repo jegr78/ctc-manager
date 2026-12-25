@@ -36,7 +36,7 @@ class MusicLibraryE2ETest extends PlaywrightConfig {
     }
 
     @Test
-    void givenNoJavaScript_whenUploadingAndDeleting_thenNativeFormsWork() throws Exception {
+    void givenNoJavaScript_whenUploadingEditingAndDeleting_thenNativeFormsWork() throws Exception {
         try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false))) {
             // given
             var nativePage = context.newPage();
@@ -52,6 +52,13 @@ class MusicLibraryE2ETest extends PlaywrightConfig {
             assertThat(nativePage.locator(".alert-success")).containsText("Test_E2E Sine");
             var row = nativePage.locator("[data-music-track]", new com.microsoft.playwright.Page.LocatorOptions().setHasText("Test_E2E Sine"));
             assertThat(row).containsText("0:02");
+            // when
+            row.getByLabel("Edit Test_E2E Sine").click();
+            nativePage.getByLabel("Artist").fill("Test Editor");
+            nativePage.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
+                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save")).click();
+            // then
+            assertThat(row).containsText("Test Editor");
             // when
             row.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
                     new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Delete Test_E2E Sine")).click();

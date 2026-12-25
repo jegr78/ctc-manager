@@ -8,6 +8,8 @@ import java.util.UUID;
 import org.ctc.admin.dto.MatchdayGraphicData;
 import org.ctc.domain.model.MusicTrack;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class YoutubeTextBuilderTest {
 
@@ -35,13 +37,18 @@ class YoutubeTextBuilderTest {
         assertThat(text.asFile()).startsWith("Title: Matchday 3").contains("\n\nDescription:\n");
     }
 
-    @Test
-    void givenCreditWithoutTheTitle_whenBuild_thenItFollowsTitleAndArtist() {
+    @ParameterizedTest
+    @CsvSource({
+            "Groove Tube, YT Audio Library, 'Groove Tube by Audio Hertz, YT Audio Library'",
+            "Tube, YouTube Audio Library, 'Tube by Audio Hertz, YouTube Audio Library'",
+            "Tube, 'TUBE (Audio Hertz)', TUBE (Audio Hertz)",
+            "What? (Live), 'What? (Live) from YouTube', What? (Live) from YouTube"})
+    void givenCredit_whenBuild_thenItFollowsTitleAndArtistUnlessItNamesTheTitle(String title, String credit, String expected) {
         // when
-        var text = YoutubeTextBuilder.build(plan(), music("Groove Tube", "Audio Hertz", "YT Audio Library"));
+        var text = YoutubeTextBuilder.build(plan(), music(title, "Audio Hertz", credit));
 
         // then
-        assertThat(text.description().strip()).endsWith("Music: Groove Tube by Audio Hertz, YT Audio Library");
+        assertThat(text.description().strip()).endsWith("Music: " + expected);
     }
 
     @Test

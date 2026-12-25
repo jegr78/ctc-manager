@@ -10,7 +10,7 @@
                 <legend>Title and credits</legend>
                 <div class="form-group">
                     <audio class="music-player" controls preload="none" th:src="@{${track.url}}" aria-label="Play this track"></audio>
-                    <p class="form-hint" th:text="|Length ${track.duration}. To use another MP3 file, add it as new music and delete this one.|"></p>
+                    <p class="form-hint" th:text="|Length ${track.duration}. To use another MP3 file, add it as new music and delete this one. A trailer keeps its texts until you render it again.|"></p>
                 </div>
                 <th:block th:fragment="fields">
                 <div class="form-row">
