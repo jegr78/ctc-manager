@@ -4,7 +4,7 @@ import static org.ctc.util.LogSanitizer.sanitize;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,7 +60,7 @@ public class MatchdayService {
 
     public record MatchdayListData(List<Matchday> matchdays, UUID selectedSeasonId, List<Season> seasons) {}
 
-    public record MatchdayDetailData(Matchday matchday, Map<String, List<RaceLineup>> lineupsByTeam,
+    public record MatchdayDetailData(Matchday matchday, Map<UUID, LineupStatus> lineupStatus,
                                       boolean hasMatches, boolean hasSchedule, long scheduleMissingCount,
                                       boolean hasResults, Map<UUID, RaceCarPresentation> carPresentations,
                                       Map<UUID, List<Race>> legsByMatch, Map<UUID, String> matchGroups,
@@ -98,11 +98,6 @@ public class MatchdayService {
         var matchday = matchdayRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Matchday", id));
         var lineups = raceLineupRepository.findByRaceMatchdayId(id);
-        var lineupsByTeam = lineups.stream()
-                .collect(Collectors.groupingBy(
-                        lu -> lu.getTeam().getShortName(),
-                        LinkedHashMap::new,
-                        Collectors.toList()));
         var nonByeMatches = matchday.getMatches().stream().filter(m -> !m.isBye()).toList();
         boolean hasMatches = !nonByeMatches.isEmpty();
         boolean hasSchedule = nonByeMatches.stream()
@@ -112,10 +107,37 @@ public class MatchdayService {
         long scheduleMissingCount = nonByeMatches.size() - matchesWithDateTime;
         boolean hasResults = nonByeMatches.stream()
                 .anyMatch(m -> m.getWalkoverTeam() != null || m.getHomeScore() != null && m.getAwayScore() != null);
-        return new MatchdayDetailData(matchday, lineupsByTeam, hasMatches, hasSchedule, scheduleMissingCount, hasResults,
+        return new MatchdayDetailData(matchday, lineupStatus(matchday, lineups), hasMatches, hasSchedule, scheduleMissingCount, hasResults,
                 RaceCarPresentation.forRaces(matchday.getRaces()),
                 matchday.getMatches().stream().collect(Collectors.toMap(Match::getId, match -> TieBreakRule.ordered(match.getRaces()))),
                 matchGroups.matchGroupNames(matchday.getMatches()), shownGroups(matchday));
+    }
+
+    /** How many races of a match have a lineup for both teams, and the first race without one. */
+    public record LineupStatus(long entered, int races, UUID missingRaceId) {
+        public boolean isComplete() {
+            return missingRaceId == null;
+        }
+    }
+
+    /** Matches without an opponent, without a race or decided by walkover need no lineup and have no status. */
+    private static Map<UUID, LineupStatus> lineupStatus(Matchday matchday, List<RaceLineup> lineups) {
+        var byRace = lineups.stream().collect(Collectors.groupingBy(row -> row.getRace().getId()));
+        var status = new HashMap<UUID, LineupStatus>();
+        for (var match : matchday.getMatches()) {
+            if (!match.hasTwoTeams() || match.getWalkoverTeam() != null || match.getRaces().isEmpty()) continue;
+            var missing = TieBreakRule.ordered(match.getRaces()).stream()
+                    .filter(race -> !hasBothLineups(race, byRace.getOrDefault(race.getId(), List.of()))).toList();
+            status.put(match.getId(), new LineupStatus(match.getRaces().size() - missing.size(), match.getRaces().size(),
+                    missing.isEmpty() ? null : missing.getFirst().getId()));
+        }
+        return status;
+    }
+
+    private static boolean hasBothLineups(Race race, List<RaceLineup> rows) {
+        return Stream.of(race.getHomeTeam(), race.getAwayTeam()).allMatch(team -> rows.stream()
+                .anyMatch(row -> row.getTeam().getId().equals(team.getId()) || row.getTeam().getParentTeam() != null
+                        && row.getTeam().getParentTeam().getId().equals(team.getId())));
     }
 
     /** The groups with a match on this matchday; a matchday of one group needs no separate graphics. */

@@ -70,7 +70,7 @@ public class MatchdayController {
         var matchday = data.matchday();
         model.addAttribute("matchday", matchday);
         model.addAttribute("deletionWarning", matchdayService.deletionWarnings(java.util.List.of(matchday)).get(id));
-        model.addAttribute("lineupsByTeam", data.lineupsByTeam());
+        model.addAttribute("lineupStatus", data.lineupStatus());
         model.addAttribute("raceCarPresentations", data.carPresentations());
         model.addAttribute("legsByMatch", data.legsByMatch());
         model.addAttribute("matchGroups", data.matchGroups());

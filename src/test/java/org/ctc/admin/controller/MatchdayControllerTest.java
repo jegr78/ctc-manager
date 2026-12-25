@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.hamcrest.Matchers.containsString;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -77,6 +78,24 @@ class MatchdayControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/matchday-detail"))
                 .andExpect(model().attributeExists("matchday"));
+    }
+
+    @Test
+    void givenRaceWithoutLineup_whenGetMatchdayDetail_thenTheMatchLinksToItsLineupEditor() throws Exception {
+        // given
+        var fixture = testHelper.createFullSeasonFixture("Test_MDL");
+        fixture.match().getRaces().add(fixture.race());
+        fixture.matchday().getMatches().add(fixture.match());
+
+        // when
+        var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/matchdays/" + fixture.matchday().getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+        // then
+        var lineups = page.select("[data-testid=match-lineups]");
+        assertThat(lineups.text()).isEqualTo("Lineups 0/1");
+        assertThat(lineups.attr("href")).isEqualTo("/admin/races/" + fixture.race().getId() + "/lineup");
+        assertThat(page.select("#matchday-lineup, a[href='#matchday-lineup']")).as("the driver list is gone").isEmpty();
     }
 
     @Test
