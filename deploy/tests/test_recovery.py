@@ -823,7 +823,8 @@ class SourceRuntimeGuardTest(unittest.TestCase):
 
     def test_forced_or_failed_stop_refuses_capture(self):
         for state in [{'Running': True}, {'Running': False, 'OOMKilled': True, 'ExitCode': 137},
-                      {'Running': False, 'ExitCode': 137}, {'Running': False, 'ExitCode': 139}]:
+                      *({'Running': False, 'ExitCode': code} for code in [1, 3, 134, 137, 139]),
+                      {'Running': False}]:
             with self.subTest(state=state):
                 self.app['State'] = state
                 with self.assertRaisesRegex(ValueError, 'stop cleanly'):

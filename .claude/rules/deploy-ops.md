@@ -29,6 +29,8 @@ paths:
   stops the app, writes an update unit and rolls back by itself on any later failure: a changed `flyway_schema_history` or database image restores the unit in place, otherwise it
   switches back. Integrations stay paused while the release starts and after any rollback or
   restore; a failed update unit only restarts the previous release and changes no setting.
+  Only the app's exit codes 0 and 143 count as a clean stop before a capture; `OOMKilled` says nothing
+  about the app, because Docker also sets it when a child such as ffmpeg was killed.
   `SIGTERM` raises `KeyboardInterrupt` in every operation, so cleanup belongs in `finally`; wrap a
   repeatable Docker step of a cleanup in `recovery.finish`, because the signal also kills its client. `restore` compares the unit's `installationId` with the configured one and makes every
   image of the release's Compose file local before its first deletion; a local image needs no registry, so a
