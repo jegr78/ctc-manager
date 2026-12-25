@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
@@ -113,13 +115,20 @@ public class RaceAttachmentService {
         String contentType = probed != null ? probed : "application/octet-stream";
 
         // SECU-05: sanitize filename to prevent header injection
-        String safeName = attachment.getName().replaceAll("[\\r\\n\";]", "_");
+        String safeName = withExtension(attachment.getName(), file).replaceAll("[\\r\\n\";]", "_");
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + safeName + "\"")
                 .body(new FileSystemResource(file));
+    }
+
+    /** Generated graphics are named without an extension; the stored file has it. */
+    private static String withExtension(String name, Path file) {
+        String extension = StringUtils.getFilenameExtension(file.toString());
+        return extension == null || name.toLowerCase(Locale.ROOT).endsWith("." + extension.toLowerCase(Locale.ROOT))
+                ? name : name + "." + extension;
     }
 
 }

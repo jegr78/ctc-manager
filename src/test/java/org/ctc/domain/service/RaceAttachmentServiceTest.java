@@ -13,6 +13,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -255,6 +257,25 @@ class RaceAttachmentServiceTest {
             assertThat(response.getStatusCode().value()).isEqualTo(200);
             assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_OCTET_STREAM);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MD 1-TCR-KCR-Settings, settings.png, MD 1-TCR-KCR-Settings.png", "Report.PDF, report.pdf, Report.PDF",
+            "MD 1.5, lineup.png, MD 1.5.png", "notes, notes, notes"})
+    void givenAttachmentName_whenDownloadAttachment_thenTheFileKeepsItsExtension(String name, String stored, String expected,
+                                                                                 @TempDir Path tempDir) throws Exception {
+        // given
+        ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
+        Files.writeString(Files.createDirectories(tempDir.resolve("races")).resolve(stored), "content");
+        var attachmentId = UUID.randomUUID();
+        when(raceAttachmentRepository.findById(attachmentId)).thenReturn(
+                Optional.of(new RaceAttachment(new Race(), AttachmentType.FILE, name, "/uploads/races/" + stored)));
+
+        // when
+        var response = service.downloadAttachment(attachmentId);
+
+        // then
+        assertThat(response.getHeaders().getContentDisposition().getFilename()).isEqualTo(expected);
     }
 
     @Test
