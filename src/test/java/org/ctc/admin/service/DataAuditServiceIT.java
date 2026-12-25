@@ -770,6 +770,20 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenMatchdayNotLoadedYet_whenComparingSortOrders_thenItsStoredValuesDecide() {
+		// given
+		var first = matchdayRepository.save(new Matchday(regular, "Test_Audit Lazy A " + id, 7));
+		var same = matchdayRepository.save(new Matchday(regular, "Test_Audit Lazy B " + id, 7));
+		var later = matchdayRepository.save(new Matchday(regular, "Test_Audit Lazy C " + id, 8));
+		flushAndClear();
+		var loaded = matchdayRepository.findById(first.getId()).orElseThrow();
+
+		// when / then
+		assertThat(loaded.sharesSortOrderWith(matchdayRepository.getReferenceById(same.getId()))).as("same number").isTrue();
+		assertThat(loaded.sharesSortOrderWith(matchdayRepository.getReferenceById(later.getId()))).as("later number").isFalse();
+	}
+
+	@Test
 	void givenSwissRoundWithoutGroup_whenAudited_thenAmbiguous() {
 		// given
 		regular.setLayout(PhaseLayout.GROUPS);

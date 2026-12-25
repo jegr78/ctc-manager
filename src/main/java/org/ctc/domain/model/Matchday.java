@@ -75,7 +75,9 @@ public class Matchday extends BaseEntity {
 
 	/** Whether another matchday has the same sort order in this phase and, for matchdays of one group, in that group. */
 	public boolean sharesSortOrderWith(Matchday other) {
-		return sortIndex == other.sortIndex && phase.getId().equals(other.phase.getId())
-				&& Objects.equals(group == null ? null : group.getId(), other.group == null ? null : other.group.getId());
+		// Only getters load a Hibernate proxy; its fields stay empty.
+		var otherGroup = other.getGroup();
+		return sortIndex == other.getSortIndex() && phase.getId().equals(other.getPhase().getId())
+				&& Objects.equals(group == null ? null : group.getId(), otherGroup == null ? null : otherGroup.getId());
 	}
 }
