@@ -78,7 +78,7 @@ public class Race extends BaseEntity {
     private List<RacePenaltyRevision> penaltyRevisions = new ArrayList<>();
 
 	@OneToMany(mappedBy = "race", cascade = CascadeType.ALL, orphanRemoval = true)
-	@OrderBy("createdAt DESC")
+	@OrderBy("updatedAt DESC")
 	private List<RaceAttachment> attachments = new ArrayList<>();
 
 	// Convenience delegation methods — resolve teams from override, Match, or PlayoffMatchup

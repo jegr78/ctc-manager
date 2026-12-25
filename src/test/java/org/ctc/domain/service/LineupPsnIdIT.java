@@ -286,7 +286,8 @@ class LineupPsnIdIT {
 		var unchanged = submit(former);
 
 		// then
-		assertThat(changed).startsWith("Lineup saved: 1 drivers assigned. Existing graphics of this match still show the earlier PSN ID.");
+		assertThat(changed).startsWith("Lineup saved: 1 drivers assigned. Existing graphics of this match still show the earlier PSN ID.")
+				.endsWith("Generate them again on the race page.");
 		assertThat(unchanged).isEqualTo("Lineup saved: 1 drivers assigned");
 	}
 

@@ -46,6 +46,7 @@ class RaceGraphicRegenerationIT {
 
     @AfterEach
     void cleanUp() {
+        if (fixture == null) return;
         helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
         teams.deleteAll(List.of(fixture.homeTeam(), fixture.awayTeam()));
     }

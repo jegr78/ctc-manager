@@ -1,6 +1,7 @@
 package org.ctc.domain.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.ctc.domain.model.RaceAttachment;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -17,4 +18,7 @@ public interface RaceAttachmentRepository extends JpaRepository<RaceAttachment, 
 	@EntityGraph(attributePaths = {"race"})
 	@Query("SELECT e FROM RaceAttachment e")
 	List<RaceAttachment> findAllForBackup();
+
+    @Query("select a.race.id from RaceAttachment a where a.id = :id")
+    Optional<UUID> findRaceId(UUID id);
 }

@@ -95,6 +95,7 @@ class RaceAttachmentServiceTest {
         var attachment = new RaceAttachment(race, AttachmentType.FILE, "screenshot.png", "/uploads/test.png");
         attachment.setId(attachmentId);
 
+        when(raceAttachmentRepository.findRaceId(attachmentId)).thenReturn(Optional.of(raceId));
         when(raceAttachmentRepository.findById(attachmentId)).thenReturn(Optional.of(attachment));
 
         // when
@@ -117,6 +118,7 @@ class RaceAttachmentServiceTest {
         var attachment = new RaceAttachment(race, AttachmentType.LINK, "Replay", "https://youtube.com");
         attachment.setId(attachmentId);
 
+        when(raceAttachmentRepository.findRaceId(attachmentId)).thenReturn(Optional.of(raceId));
         when(raceAttachmentRepository.findById(attachmentId)).thenReturn(Optional.of(attachment));
 
         // when

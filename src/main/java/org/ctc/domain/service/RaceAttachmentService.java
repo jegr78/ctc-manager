@@ -72,10 +72,11 @@ public class RaceAttachmentService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public UUID deleteAttachment(UUID attachmentId) {
+        // A second submit waits at the lock and must not find the row the first one deletes.
+        UUID raceId = raceAttachmentRepository.findRaceId(attachmentId).orElseThrow();
+        scoreLocks.lockRace(raceId);
         var attachment = raceAttachmentRepository.findById(attachmentId).orElseThrow();
         var race = attachment.getRace();
-        UUID raceId = race.getId();
-        scoreLocks.lockRace(raceId);
         // The race cascades to its attachments and would store a deleted one again.
         race.getAttachments().removeIf(row -> attachmentId.equals(row.getId()));
         if (attachment.getType() == AttachmentType.FILE) {
