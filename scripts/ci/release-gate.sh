@@ -7,11 +7,16 @@
 # A check that is still running, failed, was cancelled or is missing, and a revision that master
 # has moved past, are skips; a later run releases the newer revision. Any API or git failure
 # fails the script.
+# TRIGGER_RUN_ID and TRIGGER_RUN_ATTEMPT name the completed run that started this gate. GitHub's API
+# can report it as unfinished for a while and no later run would release the revision, so the gate
+# reads again until that run is completed and fails when it stays unfinished.
 set -euo pipefail
 shopt -s inherit_errexit
 
 : "${OWNER_REPO:?}" "${SHA:?}" "${REQUIRED_JOBS:?}"
 OUTPUT="${GITHUB_OUTPUT:-/dev/stdout}"
+STALE_READS="${STALE_READS:-20}"
+STALE_WAIT="${STALE_WAIT:-15}"
 
 decide() {
   echo "decision=$1" >> "${OUTPUT}"
@@ -35,28 +40,38 @@ if [ -n "${foreign}" ]; then
   decide skip "master has moved on to ${tip}"
 fi
 
-runs=$(gh api --method GET "repos/${OWNER_REPO}/actions/runs" -f head_sha="${SHA}" -f event=push \
-  -f branch=master -f per_page=100 --paginate --slurp) || exit 1
-latest=$(printf '%s' "${runs}" | REQUIRED_JOBS="${REQUIRED_JOBS}" perl -MJSON::PP -0777 -ne '
-  my %latest;
-  for my $page (@{ JSON::PP->new->decode($_) }) {
-    for my $run (@{ $page->{workflow_runs} }) {
-      my $current = $latest{ $run->{path} };
-      $latest{ $run->{path} } = $run if !$current || $run->{id} > $current->{id};
+for ((read = 1; ; read++)); do
+  runs=$(gh api --method GET "repos/${OWNER_REPO}/actions/runs" -f head_sha="${SHA}" -f event=push \
+    -f branch=master -f per_page=100 --paginate --slurp) || exit 1
+  latest=$(printf '%s' "${runs}" | REQUIRED_JOBS="${REQUIRED_JOBS}" \
+    TRIGGER_RUN_ID="${TRIGGER_RUN_ID:-0}" TRIGGER_RUN_ATTEMPT="${TRIGGER_RUN_ATTEMPT:-0}" perl -MJSON::PP -0777 -ne '
+    my %latest;
+    for my $page (@{ JSON::PP->new->decode($_) }) {
+      for my $run (@{ $page->{workflow_runs} }) {
+        my $current = $latest{ $run->{path} };
+        $latest{ $run->{path} } = $run if !$current || $run->{id} > $current->{id};
+      }
     }
-  }
-  my %seen;
-  for my $line (split /\n/, $ENV{REQUIRED_JOBS}) {
-    next if $line eq "";
-    my ($path) = split /:/, $line, 2;
-    next if $seen{$path}++;
-    my $run = $latest{$path};
-    my $state = !$run ? "missing"
-      : $run->{status} ne "completed" ? "pending"
-      : ($run->{conclusion} // "") eq "success" ? "success"
-      : $run->{conclusion};
-    print "$path=", ($run ? $run->{id} : 0), "=$state\n";
-  }')
+    my %seen;
+    for my $line (split /\n/, $ENV{REQUIRED_JOBS}) {
+      next if $line eq "";
+      my ($path) = split /:/, $line, 2;
+      next if $seen{$path}++;
+      my $run = $latest{$path};
+      my $state = !$run ? "missing"
+        : $run->{status} ne "completed"
+          ? ($run->{id} == $ENV{TRIGGER_RUN_ID} && ($run->{run_attempt} // 1) <= $ENV{TRIGGER_RUN_ATTEMPT} ? "stale" : "pending")
+        : ($run->{conclusion} // "") eq "success" ? "success"
+        : $run->{conclusion};
+      print "$path=", ($run ? $run->{id} : 0), "=$state\n";
+    }')
+  [[ "${latest}" == *=stale* ]] || break
+  if [ "${read}" -ge "${STALE_READS}" ]; then
+    echo "::error::GitHub still reports the completed run ${TRIGGER_RUN_ID} as unfinished; start the release by hand"
+    exit 1
+  fi
+  sleep "${STALE_WAIT}"
+done
 
 states=""
 while IFS='=' read -r path run_id state; do
