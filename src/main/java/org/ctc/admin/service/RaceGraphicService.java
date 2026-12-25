@@ -1,6 +1,7 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,24 +27,29 @@ public class RaceGraphicService {
     private final SettingsGraphicService settingsGraphicService;
     private final LobbySettingsGraphicService lobbySettingsGraphicService;
     private final OverlayGraphicService overlayGraphicService;
+    private final TeamCardService teamCardService;
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void generateLineup(UUID raceId) {
+        teamCardService.renderAhead(List.of(raceId), false);
         generateAndSaveGraphic(raceId, "Lineups", lineupGraphicService::generateLineup);
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void generateResults(UUID raceId) {
+        teamCardService.renderAhead(List.of(raceId), true);
         generateAndSaveGraphic(raceId, "Results", resultsGraphicService::generateResults);
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void generateProvisional(UUID raceId) {
+        teamCardService.renderAhead(List.of(raceId), false);
         generateAndSaveGraphic(raceId, "Provisional", provisionalScoresGraphicService::generateProvisionalFile);
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void generateSettings(UUID raceId) {
+        teamCardService.renderAhead(List.of(raceId), false);
         generateAndSaveGraphic(raceId, "Settings", settingsGraphicService::generateSettings);
     }
 

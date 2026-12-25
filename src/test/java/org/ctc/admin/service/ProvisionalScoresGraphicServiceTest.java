@@ -254,8 +254,8 @@ class ProvisionalScoresGraphicServiceTest {
 		assertThat((int) ctx.getVariable("awayOverallTotal")).isEqualTo(42);
 		assertThat(ctx.getVariable("homeTeamName")).isEqualTo("Home");
 		assertThat(ctx.getVariable("awayTeamName")).isEqualTo("Away");
-		assertThat(ctx.getVariable("homeCardBase64")).isNotNull();
-		assertThat(ctx.getVariable("awayCardBase64")).isNotNull();
+		assertThat(ctx.getVariable("homeCardBase64")).as("card before the matchday").isEqualTo(org.ctc.testsupport.TestTeamCards.BEFORE);
+		assertThat(ctx.getVariable("awayCardBase64")).as("card before the matchday").isEqualTo(org.ctc.testsupport.TestTeamCards.BEFORE);
 		assertThat(ctx.getVariable("ctcLogoBase64")).isNotNull();
 		assertThat(ctx.getVariable("fontBase64")).isNotNull();
 		assertThat(ctx.getVariable("seasonYear")).isNotNull();

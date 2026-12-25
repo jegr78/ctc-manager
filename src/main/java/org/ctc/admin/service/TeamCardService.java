@@ -1,21 +1,29 @@
 package org.ctc.admin.service;
 
-import com.microsoft.playwright.PlaywrightException;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
@@ -23,6 +31,8 @@ import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
@@ -45,6 +55,9 @@ public class TeamCardService implements TemplateManageable {
 	private final StandingsService standingsService;
 	private final SeasonPhaseService seasonPhaseService;
 	private final SeasonTeamRepository seasonTeamRepository;
+	private final RaceRepository races;
+	private final TeamCardRenderer renderer;
+	private final TransactionTemplate readOnly;
 	private final Path uploadDir;
 	private final RenderedCards renderedCards = new RenderedCards();
 
@@ -52,11 +65,18 @@ public class TeamCardService implements TemplateManageable {
 	                       StandingsService standingsService,
 	                       SeasonPhaseService seasonPhaseService,
 	                       SeasonTeamRepository seasonTeamRepository,
+	                       RaceRepository races,
+	                       TeamCardRenderer renderer,
+	                       PlatformTransactionManager transactions,
 	                       @Value("${app.upload-dir:uploads}") String uploadDir) {
 		this.templateEngine = templateEngine;
 		this.standingsService = standingsService;
 		this.seasonPhaseService = seasonPhaseService;
 		this.seasonTeamRepository = seasonTeamRepository;
+		this.races = races;
+		this.renderer = renderer;
+		this.readOnly = new TransactionTemplate(transactions);
+		this.readOnly.setReadOnly(true);
 		this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
 	}
 
@@ -74,25 +94,56 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	private String cardImage(Matchday matchday, Team team, boolean includingMatchday) throws IOException {
+		return "data:image/png;base64," + Base64.getEncoder().encodeToString(rendered(matchdayCardHtml(matchday, team, includingMatchday)));
+	}
+
+	private String matchdayCardHtml(Matchday matchday, Team team, boolean includingMatchday) throws IOException {
 		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(matchday.getSeason().getId(), team.getId())
 				.filter(this::cardExists)
 				.orElseThrow(() -> new IllegalStateException("Team card not found for " + team.getShortName()));
-		String html = cardHtml(seasonTeam, standingsService.standingAt(matchday, team, includingMatchday).orElse(null));
-		byte[] png = renderedCards.get(html);
-		if (png == null) {
-			png = renderCard(html);
-			renderedCards.put(html, png);
-		}
-		return "data:image/png;base64," + Base64.getEncoder().encodeToString(png);
+		return cardHtml(seasonTeam, standingsService.standingAt(matchday, team, includingMatchday).orElse(null));
 	}
 
-	byte[] renderCard(String html) throws IOException {
-		Path temporary = Files.createTempFile("team-card-", ".png");
+	private byte[] rendered(String html) throws IOException {
+		String key = sha256(html);
+		byte[] png = renderedCards.get(key);
+		if (png == null) {
+			png = renderer.render(html);
+			renderedCards.put(key, png);
+		}
+		return png;
+	}
+
+	/**
+	 * Renders the cards of these races before the caller opens a transaction or takes a lock, so its graphics find them
+	 * ready. The races are read in a thread and session of their own, because the caller must load them after its lock.
+	 * A failure is left to the graphic itself, which reports it.
+	 */
+	public void renderAhead(Collection<UUID> raceIds, boolean includingMatchday) {
 		try {
-			renderCardScreenshotWithRetry(html, temporary);
-			return Files.readAllBytes(temporary);
-		} finally {
-			Files.deleteIfExists(temporary);
+			var cards = CompletableFuture.supplyAsync(() -> readOnly.execute(status -> raceIds.stream()
+					.flatMap(id -> races.findById(id).stream())
+					.filter(race -> race.getHomeTeam() != null && race.getAwayTeam() != null)
+					.flatMap(race -> Stream.of(race.getHomeTeam(), race.getAwayTeam())
+							.map(team -> {
+								try {
+									return matchdayCardHtml(race.getMatchday(), team, includingMatchday);
+								} catch (IOException e) {
+									throw new UncheckedIOException(e);
+								}
+							}))
+					.distinct().toList()), Thread::startVirtualThread).join();
+			for (var html : cards) rendered(html);
+		} catch (IOException | RuntimeException e) {
+			log.debug("Team cards were not rendered ahead: {}", e.toString());
+		}
+	}
+
+	private static String sha256(String text) {
+		try {
+			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
 		}
 	}
 
@@ -109,7 +160,7 @@ public class TeamCardService implements TemplateManageable {
 		// See config/spotbugs-exclude.xml TeamCardService NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE entry.
 		Files.createDirectories(outputFile.getParent());
 
-		renderCardScreenshotWithRetry(html, outputFile);
+		Files.write(outputFile, renderer.render(html));
 
 		log.info("Generated team card: {}", outputFile);
 		return getCardPath(seasonTeam);
@@ -150,34 +201,6 @@ public class TeamCardService implements TemplateManageable {
 		ctx.setVariable("fontBase64", fontBase64);
 
 		return renderTemplate(ctx);
-	}
-
-	// Resource-race defense: under heavy parallel-fork load, Chromium occasionally aborts the
-	// screenshot capture with "Protocol error (Page.captureScreenshot): Unable to capture screenshot".
-	// The root mitigation lives in surefire/failsafe (DevDataSeeder skipped via
-	// app.seed-on-startup=false); this retry is the safety-net for the remaining tail.
-	private void renderCardScreenshotWithRetry(String html, Path outputFile) {
-		try {
-			SandboxedHtmlRenderer.screenshot(html, 1080, 1920, false, outputFile);
-		} catch (PlaywrightException e) {
-			if (!isChromiumCaptureRace(e)) {
-				throw e;
-			}
-			log.warn("Chromium capture-screenshot race on first attempt ({}) — retrying after 500ms",
-					e.getMessage().lines().findFirst().orElse(""));
-			try {
-				Thread.sleep(500);
-			} catch (InterruptedException ie) {
-				Thread.currentThread().interrupt();
-				throw e;
-			}
-			SandboxedHtmlRenderer.screenshot(html, 1080, 1920, false, outputFile);
-		}
-	}
-
-	private static boolean isChromiumCaptureRace(PlaywrightException e) {
-		String msg = e.getMessage();
-		return msg != null && msg.contains("Protocol error (Page.captureScreenshot)");
 	}
 
 	public List<String> generateAllCards(Season season) throws IOException {
@@ -345,7 +368,7 @@ public class TeamCardService implements TemplateManageable {
 		return CUSTOM_TEMPLATE_FILE;
 	}
 
-	/** The last rendered cards by their complete HTML, because every graphic of a matchday shows the same ones. */
+	/** The last rendered cards by the hash of their complete HTML, because every graphic of a matchday shows the same ones. */
 	private static final class RenderedCards {
 		private static final int LIMIT = 24;
 		private final Map<String, byte[]> images = new LinkedHashMap<>(LIMIT, 0.75f, true) {
@@ -355,12 +378,12 @@ public class TeamCardService implements TemplateManageable {
 			}
 		};
 
-		synchronized byte[] get(String html) {
-			return images.get(html);
+		synchronized byte[] get(String key) {
+			return images.get(key);
 		}
 
-		synchronized void put(String html, byte[] png) {
-			images.put(html, png);
+		synchronized void put(String key, byte[] png) {
+			images.put(key, png);
 		}
 	}
 }

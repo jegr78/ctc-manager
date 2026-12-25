@@ -69,6 +69,7 @@ class ResultsGraphicServiceTest {
         var html = createService().buildHtml(fixture.race());
         // then
         assertThat(html).as("badge on the away card").contains("TIE-BREAK");
+        assertThat(html).as("cards including the matchday").contains(org.ctc.testsupport.TestTeamCards.AFTER).doesNotContain(org.ctc.testsupport.TestTeamCards.BEFORE);
         assertThat(org.jsoup.Jsoup.parse(html).select(".footer .team-total.winner").text()).as("away total marked").isEqualTo("40");
         assertThat(org.jsoup.Jsoup.parse(html).select(".footer .team-total.winner")).hasSize(1);
     }

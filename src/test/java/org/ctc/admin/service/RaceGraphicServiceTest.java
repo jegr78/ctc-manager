@@ -38,6 +38,9 @@ class RaceGraphicServiceTest {
 	@Mock
 	private OverlayGraphicService overlayGraphicService;
 
+	@Mock
+	private TeamCardService teamCardService;
+
 	@InjectMocks
 	private RaceGraphicService service;
 
@@ -63,6 +66,9 @@ class RaceGraphicServiceTest {
         // when
         service.generateResults(race.getId());
         // then
+        var order = org.mockito.Mockito.inOrder(teamCardService, scoreLocks);
+        order.verify(teamCardService).renderAhead(java.util.List.of(race.getId()), true);
+        order.verify(scoreLocks).lockRace(race.getId());
         verify(raceAttachmentRepository).save(original);
         assertThat(race.getAttachments()).containsExactly(original);
     }

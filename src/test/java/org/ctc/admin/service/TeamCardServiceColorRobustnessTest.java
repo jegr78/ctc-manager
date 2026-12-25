@@ -21,6 +21,9 @@ class TeamCardServiceColorRobustnessTest {
 				mock(StandingsService.class),
 				mock(SeasonPhaseService.class),
 				null,
+				null,
+				null,
+				null,
 				"uploads");
 	}
 

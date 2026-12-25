@@ -857,7 +857,9 @@ public class DiscordPostService {
         if (principal == null && environment.acceptsProfiles(Profiles.of("dev", "local"))) name = "development-manager";
         var actor = new ManagementPickActor(name);
         try {
-            return pickPublications.publish(match.getRaces().stream().map(Race::getId).toList(), output, actor, rows -> {
+            var raceIds = match.getRaces().stream().map(Race::getId).toList();
+            if (output != PickPublicationOutput.LOBBY_SETTINGS) teamCardService.renderAhead(raceIds, false);
+            return pickPublications.publish(raceIds, output, actor, rows -> {
                 try { return preparePickBundle(match.getId(), rows, output); }
                 catch (IOException failure) { throw new UncheckedIOException(failure); }
             });

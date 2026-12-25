@@ -102,8 +102,8 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("homeCardBase64", cards.home());
 		ctx.setVariable("awayCardBase64", cards.away());
-		ctx.setVariable("homeTotal", scored ? String.valueOf(homeTotal) : null);
-		ctx.setVariable("awayTotal", scored ? String.valueOf(awayTotal) : null);
+		ctx.setVariable("homeTotal", scored ? homeTotal : null);
+		ctx.setVariable("awayTotal", scored ? awayTotal : null);
 		var tieBreakWinner = match.getTieBreakWinner();
 		boolean homeTieBreak = homeTotal == awayTotal && tieBreakWinner != null && tieBreakWinner.getId().equals(homeTeam.getId());
 		boolean awayTieBreak = homeTotal == awayTotal && tieBreakWinner != null && tieBreakWinner.getId().equals(awayTeam.getId());

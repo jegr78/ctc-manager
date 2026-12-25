@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.PlaywrightScreenshotter;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
+import org.ctc.admin.service.TeamCardService;
 import org.ctc.backup.event.BackupImportSucceededEvent;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.domain.model.RaceLineup;
@@ -49,6 +50,7 @@ public class RacecastResultGraphics {
     private final RaceLineupRepository lineups;
     private final DriverRepository drivers;
     private final ProvisionalScoresGraphicService graphics;
+    private final TeamCardService teamCards;
     private final PlaywrightScreenshotter screenshotter;
     private final RacecastGraphicFiles files;
     private final TransactionTemplate readOnly;
@@ -63,7 +65,7 @@ public class RacecastResultGraphics {
     @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The collaborators are shared Spring singletons by design.")
     public RacecastResultGraphics(RacecastResultDraftRepository drafts, RacecastResultService results, RaceRepository races,
                                   RaceLineupRepository lineups, DriverRepository drivers,
-                                  ProvisionalScoresGraphicService graphics, PlaywrightScreenshotter screenshotter,
+                                  ProvisionalScoresGraphicService graphics, TeamCardService teamCards, PlaywrightScreenshotter screenshotter,
                                   RacecastGraphicFiles files, ImportLockService imports, PickSessionEpoch epoch,
                                   PlatformTransactionManager transactions) {
         this.imports = imports;
@@ -74,6 +76,7 @@ public class RacecastResultGraphics {
         this.lineups = lineups;
         this.drivers = drivers;
         this.graphics = graphics;
+        this.teamCards = teamCards;
         this.screenshotter = screenshotter;
         this.files = files;
         this.readOnly = new TransactionTemplate(transactions);
@@ -141,6 +144,8 @@ public class RacecastResultGraphics {
     public boolean render(UUID draftId, int revision) {
         long generation = epoch.getAsLong();
         try {
+            var raceIds = readOnly.execute(status -> drafts.findById(draftId).stream().map(draft -> draft.getRaceId()).toList());
+            teamCards.renderAhead(Objects.requireNonNull(raceIds), false);
             var html = readOnly.execute(status -> draftHtml(draftId, revision));
             var png = html == null ? null : screenshotter.apply(html);
             if (!imports.tryEnterWriter()) return false;

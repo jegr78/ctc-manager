@@ -131,6 +131,22 @@ class GraphicStandingsTemplateTest {
         assertThat(page.select("span.points").eachText()).as("a driver's real 0 stays, the empty slot has none").containsExactly("0");
     }
 
+    @Test
+    void givenUnknownQualifyingOrder_whenRenderingTheProvisionalScores_thenThePositionStaysEmpty() {
+        // given
+        var context = new Context();
+        context.setVariable("homeRows", List.of(new ProvisionalScoresGraphicService.ProvisionalRow("Test_Driver", 1, 0, false, 20, 0, 0, 20, false)));
+        context.setVariable("awayRows", List.of(new ProvisionalScoresGraphicService.ProvisionalRow("Test_Rival", 2, 3, false, 17, 0, 0, 17, false)));
+        context.setVariable("penaltyTotals", null);
+
+        // when
+        var page = render("provisional-scores", context);
+
+        // then
+        assertThat(page.select("tbody tr td:nth-child(3)")).as("qualifying positions").extracting(org.jsoup.nodes.Element::text)
+                .contains("", "3").doesNotContain("0");
+    }
+
     private static Document matchday(String template, int position, String record) {
         var row = new MatchGraphicRow("Test Alpha", "T-A", null, "#fff", "#000", "#f00", position, record,
                 "Test Bravo", "T-B", null, "#000", "#fff", "#00f", position, record, null, 1, 2, UUID.randomUUID());

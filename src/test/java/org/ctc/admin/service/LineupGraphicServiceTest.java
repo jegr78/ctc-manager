@@ -295,7 +295,8 @@ class LineupGraphicServiceTest {
 		var playoffSeedRepository = mock(PlayoffSeedRepository.class);
 		var templateEngine = mock(TemplateEngine.class);
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
-		var service = new LineupGraphicService(templateEngine, standingsService, raceLineupRepository, playoffSeedRepository, org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString());
+		var cards = org.ctc.testsupport.TestTeamCards.stub();
+		var service = new LineupGraphicService(templateEngine, standingsService, raceLineupRepository, playoffSeedRepository, cards, tempDir.toString());
 
 		var season = new Season("Test", 2026, 1);
 		season.setId(UUID.randomUUID());
@@ -327,6 +328,7 @@ class LineupGraphicServiceTest {
 		// then
 		verify(standingsService).positionBefore(race, race.getHomeTeam());
 		verify(standingsService).positionBefore(race, race.getAwayTeam());
+		verify(cards).cardsBefore(race.getMatchday(), home, away);
 	}
 
 	@Test

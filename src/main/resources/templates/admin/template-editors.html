@@ -583,10 +583,10 @@
                         <tr><td><code>data.matches</code></td><td>List of match rows</td></tr>
                         <tr><td><code>m.homeTeamShortName</code></td><td>Home team short name</td></tr>
                         <tr><td><code>m.homeRecord</code></td><td>Home record (W-L-D); empty before the first result</td></tr>
-                        <tr><td><code>m.homeScore</code></td><td>Home total points (Integer)</td></tr>
+                        <tr><td><code>m.homeScore</code></td><td>Home total points (Integer), null for a pairing without a score; check <code>m.homeScore != null</code></td></tr>
                         <tr><td><code>m.awayTeamShortName</code></td><td>Away team short name</td></tr>
                         <tr><td><code>m.awayRecord</code></td><td>Away record (W-L-D); empty before the first result</td></tr>
-                        <tr><td><code>m.awayScore</code></td><td>Away total points (Integer)</td></tr>
+                        <tr><td><code>m.awayScore</code></td><td>Away total points (Integer), null for a pairing without a score</td></tr>
                     </tbody>
                 </table>
                 <div class="editor-tips">

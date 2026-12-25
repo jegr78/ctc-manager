@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.PlaywrightScreenshotter;
+import org.ctc.admin.service.TeamCardRenderer;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -44,6 +45,7 @@ class RacecastResultGraphicsIT {
     private static final Pattern OVERALL = Pattern.compile("Overall</td>(?:\\s*<td[^>]*>[^<]*</td>){4}\\s*<td>(\\d+)</td>");
 
     @MockitoBean PlaywrightScreenshotter screenshotter;
+    @MockitoBean TeamCardRenderer cardRenderer;
     @Autowired RacecastResultGraphics graphics;
     @Autowired RacecastResultService results;
     @Autowired RacecastLiveService live;
@@ -60,6 +62,7 @@ class RacecastResultGraphicsIT {
 
     @BeforeEach
     void pairing() throws IOException {
+        when(cardRenderer.render(anyString())).thenReturn(PNG);
         when(screenshotter.apply(anyString())).thenReturn(PNG);
         var fixture = helper.createFullSeasonFixture("Test_RcGraphic");
         leg = fixture.race();

@@ -71,7 +71,7 @@ class MatchResultsGraphicServiceTest {
         var html = createService().buildHtml(match);
         // then
         var doc = org.jsoup.Jsoup.parse(html);
-        assertThat(html).contains("TIE-BREAK");
+        assertThat(html).contains("TIE-BREAK").contains(org.ctc.testsupport.TestTeamCards.AFTER).doesNotContain(org.ctc.testsupport.TestTeamCards.BEFORE);
         assertThat(doc.select(".footer .team-total.winner")).as("only the tie-break winner is marked").hasSize(1);
         assertThat(doc.select(".footer .team-total").first().hasClass("winner")).as("home won").isTrue();
     }
