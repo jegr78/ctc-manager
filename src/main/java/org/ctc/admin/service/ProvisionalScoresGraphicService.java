@@ -17,6 +17,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.service.ScoringService;
+import org.ctc.domain.service.StandingsService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
@@ -35,13 +36,17 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 	private final RaceLineupRepository raceLineupRepository;
 	private final PlaywrightScreenshotter screenshotter;
 
+	private final StandingsService standingsService;
+
 	public ProvisionalScoresGraphicService(TemplateEngine templateEngine,
+	                                       StandingsService standingsService,
 	                                       ScoringService scoringService,
 	                                       RaceLineupRepository raceLineupRepository,
 	                                       TeamCardService teamCardService,
 	                                       @Value("${app.upload-dir:uploads}") String uploadDir,
 	                                       PlaywrightScreenshotter screenshotter) {
 		super(templateEngine, uploadDir);
+		this.standingsService = standingsService;
 		this.teamCardService = teamCardService;
 		this.scoringService = scoringService;
 		this.raceLineupRepository = raceLineupRepository;
@@ -170,6 +175,7 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
+		ctx.setVariable("matchdayContext", matchdayContext(race, standingsService.groupNameOf(race)));
 		ctx.setVariable("raceLabel", pairingLegs(race).size() > 1 ? "Race " + raceIndex : null);
 		ctx.setVariable("homeTeamName", homeTeam.getName());
 		ctx.setVariable("awayTeamName", awayTeam.getName());

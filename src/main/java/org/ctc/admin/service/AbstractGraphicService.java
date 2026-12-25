@@ -7,6 +7,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Base64;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.TieBreakRule;
 import org.springframework.core.io.ClassPathResource;
@@ -60,6 +61,11 @@ public abstract class AbstractGraphicService {
 			if (leg > 0 && (match.getRaces().size() > 1 || race.getMatchday().getPhase().getLegs() > 1)) parts.add("Leg " + leg);
 		}
 		return String.join(" · ", parts);
+	}
+
+	static String matchdayContext(Match match, String groupName) {
+		String matchday = match.getMatchday().getLabel();
+		return groupName == null ? matchday : matchday + " · " + groupName;
 	}
 
 	protected void renderScreenshot(String html, Path outputFile) throws IOException {

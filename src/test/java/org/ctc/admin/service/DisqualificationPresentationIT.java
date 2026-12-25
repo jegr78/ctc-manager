@@ -73,8 +73,8 @@ class DisqualificationPresentationIT extends RacePenaltyFixture {
         // when / then
         tx.executeWithoutResult(status -> {
             var race = raceRows.findById(raceId).orElseThrow();
-            var results = new ResultsGraphicService(engine, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString());
-            var provisional = new ProvisionalScoresGraphicService(engine, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString(), null);
+            var results = new ResultsGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString());
+            var provisional = new ProvisionalScoresGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString(), null);
             try {
                 var directory = output.resolve("team-cards").resolve(seasonId.toString()); Files.createDirectories(directory);
                 var pixel = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3N8AAAAASUVORK5CYII=");

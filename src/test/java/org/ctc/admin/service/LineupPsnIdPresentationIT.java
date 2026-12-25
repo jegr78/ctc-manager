@@ -57,14 +57,14 @@ class LineupPsnIdPresentationIT extends RacePenaltyFixture {
                         .resolve("matchday").resolve(slugger.matchdayFile(race.getMatchday())));
                 assertThat(Jsoup.parse(page).select(".result-driver-name").eachText()).as("matchday page").contains("Test_Former_Id");
 
-                var results = new ResultsGraphicService(engine, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString());
+                var results = new ResultsGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString());
                 assertThat(results.buildResultRows(race).getFirst().homeDriver()).as("results graphic").isEqualTo("Test_Former_Id");
 
                 var directory = output.resolve("team-cards").resolve(seasonId.toString());
                 Files.createDirectories(directory);
                 for (var team : List.of(race.getHomeTeam(), race.getAwayTeam()))
                     Files.write(directory.resolve(team.getShortName().replaceAll("[^a-zA-Z0-9._-]", "_") + ".png"), new byte[]{1});
-                var provisional = new ProvisionalScoresGraphicService(engine, scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString(), null);
+                var provisional = new ProvisionalScoresGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString(), null);
                 assertThat(engine.process("admin/provisional-scores-render", provisional.buildContext(race, 1, race.getHomeTeam(), race.getAwayTeam())))
                         .as("provisional scores graphic").contains("Test_Former_Id");
             } catch (java.io.IOException failure) {

@@ -49,7 +49,7 @@ class ProvisionalScoresGraphicServiceTest {
 	private ProvisionalScoresGraphicService createService() {
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html><body>provisional</body></html>");
 		when(screenshotter.apply(anyString())).thenReturn(new byte[]{0x01, 0x02, 0x03});
-		return new ProvisionalScoresGraphicService(templateEngine, scoringService, raceLineupRepository, org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString(), screenshotter);
+		return new ProvisionalScoresGraphicService(templateEngine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), scoringService, raceLineupRepository, org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString(), screenshotter);
 	}
 
 	private Race createValidRace(UUID seasonId, Team homeTeam, Team awayTeam, int homeDrivers, int awayDrivers) throws IOException {

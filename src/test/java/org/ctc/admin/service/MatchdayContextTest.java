@@ -51,6 +51,13 @@ class MatchdayContextTest {
         assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo("Final - Leg 1");
     }
 
+    @Test
+    void givenMatch_whenMatchdayContext_thenOnlyTheGroupFollows() {
+        // when / then
+        assertThat(AbstractGraphicService.matchdayContext(match, "Group 1")).isEqualTo("MD 1 · Group 1");
+        assertThat(AbstractGraphicService.matchdayContext(match, null)).isEqualTo("MD 1");
+    }
+
     private Race leg(Instant start) {
         var race = new Race();
         race.setId(UUID.randomUUID());

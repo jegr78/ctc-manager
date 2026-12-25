@@ -9,6 +9,7 @@ import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.service.StandingsService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -23,9 +24,13 @@ public class LobbySettingsGraphicService extends AbstractGraphicService implemen
 	private static final String CUSTOM_TEMPLATE_FILE = "lobby-settings-template.html";
 	private static final String DASH = "—";
 
+	private final StandingsService standingsService;
+
 	public LobbySettingsGraphicService(TemplateEngine templateEngine,
+	                                   StandingsService standingsService,
 	                                   @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
+		this.standingsService = standingsService;
 	}
 
     public org.ctc.domain.picks.RenderedPickGraphic renderPublication(Race race) throws IOException {
@@ -102,6 +107,7 @@ public class LobbySettingsGraphicService extends AbstractGraphicService implemen
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
+		ctx.setVariable("matchdayContext", matchdayContext(race, standingsService.groupNameOf(race)));
 		ctx.setVariable("v", v);
 
         return ctx;

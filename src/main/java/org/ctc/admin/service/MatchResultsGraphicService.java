@@ -12,6 +12,7 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.WalkoverScoring;
 import org.ctc.domain.service.ScoringService;
+import org.ctc.domain.service.StandingsService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
@@ -28,11 +29,15 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 	private final ScoringService scoringService;
 	private final TeamCardService teamCardService;
 
+	private final StandingsService standingsService;
+
 	public MatchResultsGraphicService(TemplateEngine templateEngine,
+	                                  StandingsService standingsService,
 	                                  ScoringService scoringService,
 	                                  TeamCardService teamCardService,
 	                                  @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
+		this.standingsService = standingsService;
 		this.teamCardService = teamCardService;
 		this.scoringService = scoringService;
 	}
@@ -99,6 +104,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", match.getMatchday().getLabel());
+		ctx.setVariable("matchdayContext", matchdayContext(match, standingsService.groupNameOf(match)));
 		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("homeCardBase64", cards.home());
 		ctx.setVariable("awayCardBase64", cards.away());
