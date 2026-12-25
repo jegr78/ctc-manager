@@ -14,6 +14,7 @@ import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.PhaseTestFixtures;
@@ -36,7 +37,7 @@ class TeamCardServiceTest {
 	@TempDir
 	Path tempDir;
 
-	private final TeamCardService service = new TeamCardService(null, null, null, null, null, null, null, "uploads");
+	private final TeamCardService service = new TeamCardService(null, null, null, null, null, null, null, null, "uploads");
 
 	@Test
 	void givenTeamWithSimpleShortName_whenGetCardPath_thenReturnsExpectedPath() {
@@ -117,7 +118,7 @@ class TeamCardServiceTest {
 		var renderer = mock(TeamCardRenderer.class);
 		when(renderer.render("<html></html>")).thenReturn(new byte[]{1});
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
-		var testService = new TeamCardService(templateEngine, standingsService, seasonPhaseService, null, null, renderer, null, tempDir.toString());
+		var testService = new TeamCardService(templateEngine, standingsService, seasonPhaseService, null, null, null, renderer, null, tempDir.toString());
 
 		var season = new Season("Test", 2026, 1);
 		season.setId(UUID.randomUUID());
@@ -197,6 +198,25 @@ class TeamCardServiceTest {
 	}
 
 	@Test
+	void givenMatchRenderedAhead_whenReadingBothCards_thenNothingIsRenderedAgain() throws Exception {
+		// given
+		var fixture = new MatchdayCards();
+		when(fixture.standings.standingAt(any(), any(), anyBoolean())).thenReturn(Optional.empty());
+		var match = new org.ctc.domain.model.Match(fixture.matchday, fixture.home, fixture.away);
+		match.setId(UUID.randomUUID());
+		when(fixture.matches.findById(match.getId())).thenReturn(Optional.of(match));
+
+		// when
+		fixture.service.renderAheadForMatch(match.getId());
+		int ahead = fixture.rendered.size();
+		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
+
+		// then
+		assertThat(ahead).as("cards rendered ahead").isEqualTo(2);
+		assertThat(fixture.rendered).as("cards rendered in total").hasSize(2);
+	}
+
+	@Test
 	void givenNoStoredCard_whenRenderingAhead_thenTheErrorIsLeftToTheGraphic() {
 		assertThatNoException().isThrownBy(() -> {
 			var fixture = new MatchdayCards();
@@ -225,6 +245,7 @@ class TeamCardServiceTest {
 	private final class MatchdayCards {
 		final StandingsService standings = mock(StandingsService.class);
 		final RaceRepository races = mock(RaceRepository.class);
+		final MatchRepository matches = mock(MatchRepository.class);
 		final Team home = team("Home", "HOM");
 		final Team away = team("Away", "AWY");
 		final Matchday matchday;
@@ -251,7 +272,7 @@ class TeamCardServiceTest {
 				rendered.add(html);
 				return html.getBytes(StandardCharsets.UTF_8);
 			});
-			service = new TeamCardService(templates, standings, mock(SeasonPhaseService.class), seasonTeams, races, renderer,
+			service = new TeamCardService(templates, standings, mock(SeasonPhaseService.class), seasonTeams, races, matches, renderer,
 					mock(PlatformTransactionManager.class), tempDir.toString());
 			var directory = Files.createDirectories(tempDir.resolve("team-cards").resolve(season.getId().toString()));
 			Files.createFile(directory.resolve("HOM.png"));

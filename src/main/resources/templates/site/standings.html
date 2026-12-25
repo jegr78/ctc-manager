@@ -27,7 +27,7 @@
         </div>
     </nav><nav th:if="${matchdays.available}" class="matchday-pager" aria-label="Matchday navigation">
         <details class="matchday-pager-all">
-            <summary th:text="${'After ' + matchdays.label}">After matchday</summary>
+            <summary th:text="${matchdays.title}">After matchday</summary>
             <div class="matchday-pager-list">
                 <a th:each="t : ${matchdays.tabs}" th:href="@{${t.href}}" th:class="${t.active} ? 'group-tab active' : 'group-tab'"
                    th:attr="aria-current=${t.active ? 'page' : null}" th:text="${t.label}">Matchday</a>

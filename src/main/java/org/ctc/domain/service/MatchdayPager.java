@@ -4,12 +4,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
-/** Links from one matchday's table to the others. The last matchday with results links to the current table. */
+/** Links from one matchday's table to the others. The last tab links to the current table. */
 public record MatchdayPager(List<Tab> tabs, int selected) {
 
 	public static final MatchdayPager NONE = new MatchdayPager(List.of(), 0);
 
-	public record Tab(String label, String href, boolean active) {
+	public record Tab(String label, String title, String href, boolean active) {
 	}
 
 	public MatchdayPager {
@@ -20,7 +20,9 @@ public record MatchdayPager(List<Tab> tabs, int selected) {
 	                               Function<StandingsService.MatchdayPage, String> href) {
 		var tabs = new ArrayList<Tab>();
 		for (int i = 0; i < pages.size(); i++) {
-			tabs.add(new Tab(pages.get(i).label(), href.apply(pages.get(i)), i == selected));
+			var page = pages.get(i);
+			String title = page.matchday() == null ? page.label() : "After " + page.label();
+			tabs.add(new Tab(page.label(), title, href.apply(page), i == selected));
 		}
 		return new MatchdayPager(tabs, selected);
 	}
@@ -40,6 +42,10 @@ public record MatchdayPager(List<Tab> tabs, int selected) {
 
 	public Tab getNext() {
 		return isPast() ? tabs.get(selected + 1) : null;
+	}
+
+	public String getTitle() {
+		return tabs.isEmpty() ? null : tabs.get(selected).title();
 	}
 
 	public String getLabel() {

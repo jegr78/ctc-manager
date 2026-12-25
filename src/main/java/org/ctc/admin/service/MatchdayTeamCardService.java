@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import lombok.RequiredArgsConstructor;
@@ -34,9 +36,7 @@ public class MatchdayTeamCardService {
 
 	public List<Choice> choices(Season season) {
 		return regularMatchdays(season).stream()
-				.map(matchday -> new Choice(matchday.getId(), "Before " + matchday.getLabel()
-						+ (matchday.getGroup() == null || matchday.getLabel().contains(matchday.getGroup().getName())
-						? "" : " · " + matchday.getGroup().getName())))
+				.map(matchday -> new Choice(matchday.getId(), "Before " + matchday.getLabelWithGroup()))
 				.toList();
 	}
 
@@ -46,10 +46,12 @@ public class MatchdayTeamCardService {
 	}
 
 	public List<MatchdayCard> cards(Season season, Matchday matchday) {
+		var table = standings.standingsBefore(matchday, null).stream()
+				.collect(Collectors.toMap(standing -> standing.getTeam().getId(), Function.identity()));
 		return TeamCardService.teamsWithCard(season).stream().map(seasonTeam -> {
-			var standing = standings.standingAt(matchday, seasonTeam.getTeam(), false);
-			return new MatchdayCard(seasonTeam, standing.map(StandingsService.TeamStanding::getPoints).orElse(0),
-					standing.map(StandingsService.TeamStanding::getMatchRecord).orElse("0 - 0 - 0"));
+			var standing = table.get(season.activeTeam(seasonTeam.getTeam()).getId());
+			return standing == null ? new MatchdayCard(seasonTeam, 0, "0 - 0 - 0")
+					: new MatchdayCard(seasonTeam, standing.getPoints(), standing.getMatchRecord());
 		}).toList();
 	}
 

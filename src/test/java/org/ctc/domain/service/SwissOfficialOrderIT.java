@@ -270,6 +270,29 @@ class SwissOfficialOrderIT {
 	}
 
 	@Test
+	void givenByesOfLaterMatchdays_whenPagingTheTables_thenTheLastMatchdayLeavesThemOut() {
+		// given
+		var stored = entityManager.find(Matchday.class, matchday.getId());
+		var later = new Matchday(stored.getPhase(), "Test_SwissOrder later " + id, stored.getSortIndex() + 5);
+		entityManager.persist(later);
+		var bye = new Match(later, entityManager.find(Team.class, delta.getId()), null);
+		bye.setBye(true);
+		matchRepository.saveAndFlush(bye);
+
+		// when
+		var pages = standingsService.matchdayPages(regular.getId(), null);
+
+		// then
+		assertThat(pages).extracting(StandingsService.MatchdayPage::label, StandingsService.MatchdayPage::current)
+				.containsExactly(org.assertj.core.groups.Tuple.tuple(stored.getLabel(), false),
+						org.assertj.core.groups.Tuple.tuple("Current table", true));
+		assertThat(standingsService.standingsThrough(stored, null)).filteredOn(row -> row.getTeam().getId().equals(delta.getId()))
+				.singleElement().satisfies(row -> assertThat(row.getWins()).as("no win from the later bye").isZero());
+		assertThat(standingsService.officialStandings(regular.getId(), null)).filteredOn(row -> row.getTeam().getId().equals(delta.getId()))
+				.singleElement().satisfies(row -> assertThat(row.getWins()).as("the current table counts it").isEqualTo(1));
+	}
+
+	@Test
 	void givenGroupsWithTheirOwnMatchdayUnderOneSortOrder_whenPagingTheCombinedTable_thenTheyCountTogether() {
 		// given
 		var second = playAnotherRound();
@@ -291,12 +314,14 @@ class SwissOfficialOrderIT {
 
 		// then
 		assertThat(combined).as("one page for both groups").singleElement()
-				.satisfies(page -> assertThat(page.label()).isEqualTo(first.getLabel()));
+				.satisfies(page -> assertThat(page.label()).contains(first.getLabel(), second.getLabel()));
 		assertThat(standingsService.standingsThrough(first, null)).as("matches of both groups")
 				.usingRecursiveFieldByFieldElementComparatorOnFields("points", "wins", "losses")
 				.isEqualTo(standingsService.officialStandings(phase.getId(), null));
-		assertThat(standingsService.matchdayPages(phase.getId(), groupB.getId())).extracting(page -> page.matchday().getId())
-				.containsExactly(second.getId());
+		first.setGroup(null);
+		assertThat(standingsService.matchdayPages(phase.getId(), null)).as("a shared matchday and one of a group").hasSize(1);
+		assertThat(standingsService.matchdayPages(phase.getId(), groupB.getId())).as("only the matchday on which the group has a result")
+				.extracting(page -> page.matchday().getId()).containsExactly(second.getId());
 	}
 
 	@Test

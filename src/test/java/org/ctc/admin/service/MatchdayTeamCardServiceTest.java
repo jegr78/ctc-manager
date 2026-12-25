@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.zip.ZipInputStream;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -54,13 +53,22 @@ class MatchdayTeamCardServiceTest {
 	}
 
 	@Test
+	void givenGroupsWithOneLetter_whenListingTheChoices_thenEachNamesItsGroup() {
+		// given
+		var groupD = new org.ctc.domain.model.SeasonPhaseGroup(matchday.getPhase(), "D", 0);
+		matchday.setGroup(groupD);
+
+		// when / then
+		assertThat(service.choices(season)).extracting(MatchdayTeamCardService.Choice::label).containsExactly("Before MD 2 · D");
+	}
+
+	@Test
 	void givenTableBeforeTheMatchday_whenListingTheCards_thenTheyShowItsFigures() {
 		// given
 		var standing = new StandingsService.TeamStanding(other);
 		standing.addWin();
 		standing.addMatchPoints(3);
-		when(standings.standingAt(any(), any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(Optional.empty());
-		when(standings.standingAt(matchday, other, false)).thenReturn(Optional.of(standing));
+		when(standings.standingsBefore(matchday, null)).thenReturn(List.of(standing));
 
 		// when
 		var cards = service.cards(season, matchday);

@@ -280,48 +280,46 @@ public class StandingsService {
 		return standingsAfterFirstResult(matchday.getPhase().getId(), groupId, upTo(matchday));
 	}
 
-	/** Matchdays up to and including this one; the matchdays of other groups with the same sort order belong to it. */
+	/** Matchdays up to and including this one; matchdays with the same sort order are one step. */
 	static Predicate<Matchday> upTo(Matchday matchday) {
-		return other -> other.getSortIndex() < matchday.getSortIndex() || other.getId().equals(matchday.getId())
-				|| other.getSortIndex() == matchday.getSortIndex() && matchday.getGroup() != null && other.getGroup() != null
-				&& !other.getGroup().getId().equals(matchday.getGroup().getId());
+		return other -> other.getSortIndex() <= matchday.getSortIndex();
 	}
 
-	/** A matchday whose table can be shown; the last one has the current table. */
+	/** A table to show: after a matchday, or the current one, which has no matchday when later byes already count in it. */
 	public record MatchdayPage(Matchday matchday, String label, boolean current) {
+
+		public boolean shows(UUID matchdayId) {
+			return matchday != null && matchday.getId().equals(matchdayId);
+		}
 	}
 
 	/**
-	 * The matchdays of a phase with a result, in order. The combined view lists matchdays that the groups hold under
-	 * the same sort order once. A bracket has no table and no pages.
+	 * The tables of a phase or group, one per step with a result of its own, in order; the last one is the current
+	 * table. A bracket has none.
 	 */
 	@Transactional(readOnly = true)
 	public List<MatchdayPage> matchdayPages(UUID phaseId, UUID groupId) {
-		if (seasonPhaseService.findById(phaseId).isBracket()) return List.of();
-		var byId = new LinkedHashMap<UUID, Matchday>();
-		matchRepository.findByMatchdayPhaseId(phaseId).stream().filter(StandingsService::hasResult).map(Match::getMatchday)
-				.filter(matchday -> groupId == null || matchday.getGroup() == null || matchday.getGroup().getId().equals(groupId))
-				.sorted(Comparator.comparingInt(Matchday::getSortIndex)
-						.thenComparing(matchday -> matchday.getGroup() == null ? "" : matchday.getGroup().getName())
-						.thenComparing(Matchday::getLabel))
-				.forEach(matchday -> byId.putIfAbsent(matchday.getId(), matchday));
-		var shown = new ArrayList<Matchday>();
-		var labels = new ArrayList<String>();
-		for (var matchday : byId.values()) {
-			var last = shown.isEmpty() ? null : shown.getLast();
-			if (last != null && last.getSortIndex() == matchday.getSortIndex() && upTo(last).test(matchday)) {
-				labels.set(labels.size() - 1, last.getLabel());
-				continue;
-			}
-			shown.add(matchday);
-			var group = groupId == null ? matchday.getGroup() : null;
-			labels.add(group == null || matchday.getLabel().contains(group.getName())
-					? matchday.getLabel() : matchday.getLabel() + " · " + group.getName());
-		}
+		var phase = seasonPhaseService.findById(phaseId);
+		if (phase.isBracket()) return List.of();
+		var groups = groupsOf(phase);
+		var matches = matchRepository.findByMatchdayPhaseId(phaseId).stream()
+				.filter(match -> groupId == null || groups.contains(match, groupId)).toList();
+		var steps = new TreeMap<Integer, Map<UUID, Matchday>>();
+		matches.stream().filter(StandingsService::hasResult).map(Match::getMatchday)
+				.forEach(matchday -> steps.computeIfAbsent(matchday.getSortIndex(), index -> new HashMap<>())
+						.putIfAbsent(matchday.getId(), matchday));
+		if (steps.isEmpty()) return List.of();
+		boolean laterByes = matches.stream()
+				.anyMatch(match -> match.isBye() && match.getMatchday().getSortIndex() > steps.lastKey());
 		var pages = new ArrayList<MatchdayPage>();
-		for (int i = 0; i < shown.size(); i++) {
-			pages.add(new MatchdayPage(shown.get(i), labels.get(i), i == shown.size() - 1));
-		}
+		steps.forEach((index, step) -> {
+			var matchdays = step.values().stream()
+					.sorted(Comparator.comparing(Matchday::getLabelWithGroup).thenComparing(Matchday::getId)).toList();
+			String label = matchdays.size() == 1 && groupId == null ? matchdays.getFirst().getLabelWithGroup()
+					: matchdays.stream().map(Matchday::getLabel).distinct().collect(Collectors.joining(" / "));
+			pages.add(new MatchdayPage(matchdays.getFirst(), label, !laterByes && index.equals(steps.lastKey())));
+		});
+		if (laterByes) pages.add(new MatchdayPage(null, "Current table", true));
 		return pages;
 	}
 

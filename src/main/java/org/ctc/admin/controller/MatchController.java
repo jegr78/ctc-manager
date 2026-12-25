@@ -226,6 +226,7 @@ public class MatchController {
 	@PostMapping("/{id}/post-team-cards")
 	public String postTeamCards(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
 		try {
+			teamCardService.renderAheadForMatch(id);
 			discordPostService.postTeamCards(matchService.findById(id));
 			redirectAttributes.addFlashAttribute("successMessage", "Team cards posted.");
 		} catch (BusinessRuleException e) {
@@ -338,6 +339,7 @@ public class MatchController {
 			SeasonTeam away = resolveSeasonTeam(match, match.getAwayTeam().getId());
 			teamCardService.generateCard(home);
 			teamCardService.generateCard(away);
+			teamCardService.renderAheadForMatch(id);
 			discordPostService.postTeamCards(match);
 			redirectAttributes.addFlashAttribute("successMessage", "Team cards regenerated and re-posted.");
 		} catch (BusinessRuleException e) {

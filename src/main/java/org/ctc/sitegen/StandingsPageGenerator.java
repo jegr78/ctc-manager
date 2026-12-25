@@ -138,7 +138,7 @@ public class StandingsPageGenerator {
         String currentHref = isLegacyView ? "standings.html" : fileBaseName + ".html";
         var pages = standingsService.matchdayPages(phase.getId(), groupId);
         int selected = IntStream.range(0, pages.size())
-                .filter(i -> past != null && pages.get(i).matchday().getId().equals(past.getId()))
+                .filter(i -> past != null && pages.get(i).shows(past.getId()))
                 .findFirst().orElse(Math.max(0, pages.size() - 1));
         var pager = MatchdayPager.of(pages, selected,
                 page -> page.current() ? currentHref : pastBase + "-after-" + siteSlugger.matchdayFile(page.matchday()));

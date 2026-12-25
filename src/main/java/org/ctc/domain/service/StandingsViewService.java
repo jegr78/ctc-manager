@@ -110,7 +110,7 @@ public class StandingsViewService {
 
 		var pages = standingsService.matchdayPages(resolvedPhase.getId(), group);
 		int selected = IntStream.range(0, pages.size())
-				.filter(i -> pages.get(i).matchday().getId().equals(matchday)).findFirst().orElse(Math.max(0, pages.size() - 1));
+				.filter(i -> pages.get(i).shows(matchday)).findFirst().orElse(Math.max(0, pages.size() - 1));
 		var past = pages.isEmpty() || pages.get(selected).current() ? null : pages.get(selected).matchday();
 		String address = "/admin/standings?phase=" + resolvedPhase.getId() + (group != null ? "&group=" + group : "");
 		var pager = MatchdayPager.of(pages, selected,

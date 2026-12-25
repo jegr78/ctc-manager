@@ -1,7 +1,6 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,18 +11,21 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.SeasonPhaseService;
@@ -57,6 +59,7 @@ public class TeamCardService implements TemplateManageable {
 	private final SeasonPhaseService seasonPhaseService;
 	private final SeasonTeamRepository seasonTeamRepository;
 	private final RaceRepository races;
+	private final MatchRepository matches;
 	private final TeamCardRenderer renderer;
 	private final TransactionTemplate readOnly;
 	private final Path uploadDir;
@@ -68,6 +71,7 @@ public class TeamCardService implements TemplateManageable {
 	                       SeasonPhaseService seasonPhaseService,
 	                       SeasonTeamRepository seasonTeamRepository,
 	                       RaceRepository races,
+	                       MatchRepository matches,
 	                       TeamCardRenderer renderer,
 	                       PlatformTransactionManager transactions,
 	                       @Value("${app.upload-dir:uploads}") String uploadDir) {
@@ -76,6 +80,7 @@ public class TeamCardService implements TemplateManageable {
 		this.seasonPhaseService = seasonPhaseService;
 		this.seasonTeamRepository = seasonTeamRepository;
 		this.races = races;
+		this.matches = matches;
 		this.renderer = renderer;
 		this.readOnly = new TransactionTemplate(transactions);
 		this.readOnly.setReadOnly(true);
@@ -127,25 +132,52 @@ public class TeamCardService implements TemplateManageable {
 		}
 	}
 
-	/**
-	 * Renders the cards of these races before the caller opens a transaction or takes a lock, so its graphics find them
-	 * ready. The races are read in a thread and session of their own, because the caller must load them after its lock.
-	 * A failure is left to the graphic itself, which reports it.
-	 */
+	/** Renders the cards the graphics of these races show, see {@link #renderAhead(Callable)}. */
 	public void renderAhead(Collection<UUID> raceIds, boolean includingMatchday) {
+		renderAhead(() -> {
+			var cards = new LinkedHashSet<String>();
+			for (var id : raceIds) {
+				var race = races.findById(id).orElse(null);
+				if (race == null || race.getHomeTeam() == null || race.getAwayTeam() == null) continue;
+				for (var team : List.of(race.getHomeTeam(), race.getAwayTeam())) {
+					cards.add(matchdayCardHtml(race.getMatchday(), team, includingMatchday));
+				}
+			}
+			return cards;
+		});
+	}
+
+	/** Renders the cards both teams had before the match, and the stored card of a team without one. */
+	public void renderAheadForMatch(UUID matchId) {
+		renderAhead(() -> {
+			var cards = new LinkedHashSet<String>();
+			var match = matches.findById(matchId).orElse(null);
+			if (match == null || !match.hasTwoTeams()) return cards;
+			var matchday = match.getMatchday();
+			for (var team : List.of(match.getHomeTeam(), match.getAwayTeam())) {
+				var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(matchday.getSeason().getId(), team.getId()).orElse(null);
+				if (seasonTeam == null) continue;
+				cards.add(cardHtml(seasonTeam, standingsService.standingAt(matchday, team, false).orElse(null)));
+				if (!cardExists(seasonTeam)) cards.add(currentCardHtml(seasonTeam));
+			}
+			return cards;
+		});
+	}
+
+	/**
+	 * Fills the card cache before the caller opens a transaction or takes a lock, so its graphics find the cards ready.
+	 * The data is read in a thread and session of its own, because the caller must load it after its lock. A failure is
+	 * left to the graphic itself, which reports it.
+	 */
+	private void renderAhead(Callable<Set<String>> read) {
 		try {
-			var cards = CompletableFuture.supplyAsync(() -> readOnly.execute(status -> raceIds.stream()
-					.flatMap(id -> races.findById(id).stream())
-					.filter(race -> race.getHomeTeam() != null && race.getAwayTeam() != null)
-					.flatMap(race -> Stream.of(race.getHomeTeam(), race.getAwayTeam())
-							.map(team -> {
-								try {
-									return matchdayCardHtml(race.getMatchday(), team, includingMatchday);
-								} catch (IOException e) {
-									throw new UncheckedIOException(e);
-								}
-							}))
-					.distinct().toList()), Thread::startVirtualThread).join();
+			var cards = CompletableFuture.supplyAsync(() -> readOnly.execute(status -> {
+				try {
+					return read.call();
+				} catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			}), Thread::startVirtualThread).join();
 			for (var html : cards) rendered(html);
 		} catch (IOException | RuntimeException e) {
 			log.debug("Team cards were not rendered ahead: {}", e.toString());
@@ -160,12 +192,15 @@ public class TeamCardService implements TemplateManageable {
 		}
 	}
 
-	public String generateCard(SeasonTeam seasonTeam) throws IOException {
+	private String currentCardHtml(SeasonTeam seasonTeam) throws IOException {
 		var regularPhase = seasonPhaseService.findRegularPhase(seasonTeam.getSeason().getId());
-		var teamStanding = standingsService.standingsSoFar(regularPhase.getId(), null).stream()
+		return cardHtml(seasonTeam, standingsService.standingsSoFar(regularPhase.getId(), null).stream()
 				.filter(standing -> standing.getTeam().getId().equals(seasonTeam.getTeam().getId()))
-				.findFirst().orElse(null);
-		String html = cardHtml(seasonTeam, teamStanding);
+				.findFirst().orElse(null));
+	}
+
+	public String generateCard(SeasonTeam seasonTeam) throws IOException {
+		String html = currentCardHtml(seasonTeam);
 
 		Path outputFile = uploadDir.resolve(getCardStoragePath(seasonTeam));
 		// NP: uploadDir is an absolute configured path; storagePath is always non-empty —
@@ -173,7 +208,7 @@ public class TeamCardService implements TemplateManageable {
 		// See config/spotbugs-exclude.xml TeamCardService NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE entry.
 		Files.createDirectories(outputFile.getParent());
 
-		Files.write(outputFile, renderer.render(html));
+		Files.write(outputFile, rendered(html));
 
 		log.info("Generated team card: {}", outputFile);
 		return getCardPath(seasonTeam);
