@@ -55,14 +55,11 @@ public class TeamCardService implements TemplateManageable {
 		var season = seasonTeam.getSeason();
 
 		var regularPhase = seasonPhaseService.findRegularPhase(season.getId());
-		var standings = standingsService.calculateStandings(regularPhase.getId(), null);
+		var standings = standingsService.standingsSoFar(regularPhase.getId(), null);
 		var teamStanding = standings.stream()
 				.filter(s -> s.getTeam().getId().equals(team.getId()))
 				.findFirst()
 				.orElse(null);
-
-		int points = teamStanding != null ? teamStanding.getPoints() : 0;
-		String record = teamStanding != null ? teamStanding.getMatchRecord() : "0 - 0 - 0";
 
 		String logoBase64 = encodeLogoBase64(seasonTeam.getEffectiveLogoUrl());
 		String fontBase64 = encodeFontBase64();
@@ -81,8 +78,8 @@ public class TeamCardService implements TemplateManageable {
 		ctx.setVariable("teamName", team.isSubTeam() ? team.getParentTeam().getName() : team.getName());
 		ctx.setVariable("subTeamLabel", subTeamLabel);
 		ctx.setVariable("rating", seasonTeam.getRating());
-		ctx.setVariable("points", points);
-		ctx.setVariable("record", record);
+		ctx.setVariable("points", teamStanding != null ? teamStanding.getPoints() : null);
+		ctx.setVariable("record", teamStanding != null ? teamStanding.getMatchRecord() : null);
 		String primaryColor = seasonTeam.getEffectivePrimaryColor();
 		String secondaryColor = seasonTeam.getEffectiveSecondaryColor();
 		String accentColor = seasonTeam.getEffectiveAccentColor();

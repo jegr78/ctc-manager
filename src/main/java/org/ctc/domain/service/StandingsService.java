@@ -261,6 +261,12 @@ public class StandingsService {
 		return officialStandings(phaseId, groupId, matchday -> true);
 	}
 
+	/** The published order of today; empty before the first result, byes alone make no table. */
+	@Transactional(readOnly = true)
+	public List<TeamStanding> standingsSoFar(UUID phaseId, UUID groupId) {
+		return standingsAfterFirstResult(phaseId, groupId, matchday -> true);
+	}
+
 	/** The published order with which the matchday started; empty before the first result, byes alone make no table. */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> standingsBefore(Matchday matchday, UUID groupId) {

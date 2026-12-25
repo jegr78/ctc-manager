@@ -113,7 +113,7 @@ class TeamCardServiceTest {
 		var regularPhase = PhaseTestFixtures.regularPhase(season, null, null);
 		when(seasonPhaseService.findRegularPhase(season.getId())).thenReturn(regularPhase);
 		var standing = new TeamStanding(team);
-		when(standingsService.calculateStandings(eq(regularPhase.getId()), isNull()))
+		when(standingsService.standingsSoFar(eq(regularPhase.getId()), isNull()))
 				.thenReturn(List.of(standing));
 
 		// when
@@ -121,7 +121,7 @@ class TeamCardServiceTest {
 
 		// then
 		verify(seasonPhaseService).findRegularPhase(season.getId());
-		verify(standingsService).calculateStandings(eq(regularPhase.getId()), isNull());
+		verify(standingsService).standingsSoFar(eq(regularPhase.getId()), isNull());
 	}
 
 	@Test

@@ -8,6 +8,7 @@ import org.ctc.admin.dto.MatchdayGraphicData;
 import org.ctc.admin.dto.MatchdayGraphicData.MatchGraphicRow;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -82,6 +83,55 @@ class GraphicStandingsTemplateTest {
         // then
         assertThat(page.select(".team-record").eachText()).as("records")
                 .isEqualTo(record == null ? List.of() : List.of(record, record));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "2 - 0 - 0")
+    void givenRecordOrNone_whenRenderingATeamCard_thenPointsAndRecordAppearOnlyWithAResult(String record) {
+        // given
+        var context = new Context();
+        context.setVariable("points", record == null ? null : 6);
+        context.setVariable("record", record);
+
+        // when
+        var page = render("team-card", context);
+
+        // then
+        assertThat(page.select(".stat").eachText()).as("points and record")
+                .isEqualTo(record == null ? List.of() : List.of("POINTS 6", "RECORD 2 - 0 - 0"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"matchday-results", "playoff-round-results"})
+    void givenPairingWithoutScore_whenRenderingTheResults_thenItsScoreStaysEmpty(String template) {
+        // given
+        var open = new MatchGraphicRow("Test Alpha", "T-A", null, "#fff", "#000", "#f00", 0, null,
+                "Test Bravo", "T-B", null, "#000", "#fff", "#00f", 0, null, null, null, null, UUID.randomUUID());
+        var context = new Context();
+        context.setVariable("data", new MatchdayGraphicData("MD 1", "Test Season", "2026", null, null, List.of(open)));
+
+        // when
+        var page = render(template, context);
+
+        // then
+        assertThat(page.select(".score")).as("score of the open pairing").hasSize(1);
+        assertThat(page.select(".score").text()).as("score of the open pairing").isEmpty();
+    }
+
+    @Test
+    void givenEmptyDriverSlot_whenRenderingTheRaceResults_thenItShowsNoPoints() {
+        // given
+        var context = new Context();
+        context.setVariable("homeIsWinner", false);
+        context.setVariable("awayIsWinner", false);
+        context.setVariable("resultRows", List.of(new ResultsGraphicService.DriverResultRow("Test_Driver", "Test", 0, 0, "n/a", "", false, false)));
+
+        // when
+        var page = render("results", context);
+
+        // then
+        assertThat(page.select("span.points").eachText()).as("a driver's real 0 stays, the empty slot has none").containsExactly("0");
     }
 
     private static Document matchday(String template, int position, String record) {

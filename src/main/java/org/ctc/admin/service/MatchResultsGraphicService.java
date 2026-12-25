@@ -89,8 +89,16 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 			throw new IllegalStateException("Team card not found for " + awayTeam.getShortName());
 		}
 
-		int homeTotal = raceRows.stream().mapToInt(RaceResultRow::homePoints).sum();
-		int awayTotal = raceRows.stream().mapToInt(RaceResultRow::awayPoints).sum();
+		boolean scored = !raceRows.isEmpty() || match.getHomeScore() != null && match.getAwayScore() != null;
+		int homeTotal = 0;
+		int awayTotal = 0;
+		if (!raceRows.isEmpty()) {
+			homeTotal = raceRows.stream().mapToInt(RaceResultRow::homePoints).sum();
+			awayTotal = raceRows.stream().mapToInt(RaceResultRow::awayPoints).sum();
+		} else if (scored) {
+			homeTotal = match.getHomeScore();
+			awayTotal = match.getAwayScore();
+		}
 
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
@@ -98,8 +106,8 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("homeCardBase64", homeCardBase64);
 		ctx.setVariable("awayCardBase64", awayCardBase64);
-		ctx.setVariable("homeTotal", homeTotal);
-		ctx.setVariable("awayTotal", awayTotal);
+		ctx.setVariable("homeTotal", scored ? String.valueOf(homeTotal) : null);
+		ctx.setVariable("awayTotal", scored ? String.valueOf(awayTotal) : null);
 		var tieBreakWinner = match.getTieBreakWinner();
 		boolean homeTieBreak = homeTotal == awayTotal && tieBreakWinner != null && tieBreakWinner.getId().equals(homeTeam.getId());
 		boolean awayTieBreak = homeTotal == awayTotal && tieBreakWinner != null && tieBreakWinner.getId().equals(awayTeam.getId());

@@ -84,7 +84,7 @@
                 </div>
                 <div class="chip"><img th:if="${m.awayLogoBase64 != null}" th:src="${m.awayLogoBase64}" alt=""></div>
             </div>
-            <span class="score" th:text="${m.homeScore + ' : ' + m.awayScore}"></span>
+            <span class="score" th:text="${m.homeScore != null ? m.homeScore + ' : ' + m.awayScore : ''}"></span>
         </div>
     </div>
 </body>
