@@ -145,7 +145,7 @@ public class TemplatePreviewService {
         ctx.setVariable("ctcLogoBase64", getLogoBase64());
         ctx.setVariable("seasonYear", "2026");
         ctx.setVariable("seasonName", "Community Team Cup · 2026");
-        ctx.setVariable("matchdayContext", "MD 1 · Group 1 · Leg 2");
+        ctx.setVariable("matchdayContext", "MD 1 · Group 1 · Race 2");
         var v = new HashMap<String, Object>();
         v.put("roomMode", "Practice / Qualifier / Race");
         v.put("roomName", "CTC – Season – Matchday – Home vs. Away");
@@ -285,7 +285,7 @@ public class TemplatePreviewService {
         var ctx = new Context();
         ctx.setVariable("seasonYear", "2026");
         ctx.setVariable("matchdayName", "MD 1");
-        ctx.setVariable("matchdayContext", "MD 1 · Group 1 · Leg 2");
+        ctx.setVariable("matchdayContext", "MD 1 · Group 1 · Race 2");
         ctx.setVariable("seasonName", "Season 2026");
         ctx.setVariable("homeCardBase64", buildPlaceholderCard("#E63946", "ALF"));
         ctx.setVariable("awayCardBase64", buildPlaceholderCard("#1D3557", "BRV"));

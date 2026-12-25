@@ -25,8 +25,8 @@ class MatchdayContextTest {
         var first = leg(Instant.parse("2026-03-01T20:00:00Z"));
 
         // when / then
-        assertThat(AbstractGraphicService.matchdayContext(first, "Group 1")).isEqualTo("MD 1 · Group 1 · Leg 1");
-        assertThat(AbstractGraphicService.matchdayContext(second, null)).isEqualTo("MD 1 · Leg 2");
+        assertThat(AbstractGraphicService.matchdayContext(first, "Group 1")).isEqualTo("MD 1 · Group 1 · Race 1");
+        assertThat(AbstractGraphicService.matchdayContext(second, null)).isEqualTo("MD 1 · Race 2");
     }
 
     @Test
@@ -37,7 +37,7 @@ class MatchdayContextTest {
         // when / then
         assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo("MD 1");
         matchday.getPhase().setLegs(2);
-        assertThat(AbstractGraphicService.matchdayContext(race, null)).as("the other leg is not entered yet").isEqualTo("MD 1 · Leg 1");
+        assertThat(AbstractGraphicService.matchdayContext(race, null)).as("the other leg is not entered yet").isEqualTo("MD 1 · Race 1");
     }
 
     @Test

@@ -50,7 +50,7 @@ public abstract class AbstractGraphicService {
         } finally { Files.deleteIfExists(temporary); }
     }
 
-	/** "MD 1 · Group 1 · Leg 2"; a playoff matchday already names its leg. */
+	/** "MD 1 · Group 1 · Race 2"; a playoff matchday already names its race. */
 	static String matchdayContext(Race race, String groupName) {
 		var parts = new ArrayList<String>();
 		parts.add(race.getMatchday().getLabel());
@@ -58,7 +58,7 @@ public abstract class AbstractGraphicService {
 		var match = race.getMatch();
 		if (match != null && race.getPlayoffMatchup() == null) {
 			int leg = TieBreakRule.legNumber(match.getRaces(), race);
-			if (leg > 0 && (match.getRaces().size() > 1 || race.getMatchday().getPhase().getLegs() > 1)) parts.add("Leg " + leg);
+			if (leg > 0 && (match.getRaces().size() > 1 || race.getMatchday().getPhase().getLegs() > 1)) parts.add("Race " + leg);
 		}
 		return String.join(" · ", parts);
 	}
