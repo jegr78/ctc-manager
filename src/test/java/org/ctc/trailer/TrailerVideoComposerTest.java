@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -73,8 +74,13 @@ class TrailerVideoComposerTest {
         // then
         assertThat(commands).allSatisfy(args -> assertThat(args.stream().filter(arg -> arg.endsWith(".mp4")).toList())
                 .as("two clips and the output").hasSizeLessThanOrEqualTo(3));
-        assertThat(media.probeDuration(video).toMillis() / 1000.0).as("six 1.2 s scenes minus five 0.5 s cross-fades")
-                .isCloseTo(4.7, within(0.05));
+        assertThat(videoFrames(video)).as("six scenes of 36 frames minus five cross-fades of 15").isEqualTo(141);
+    }
+
+    private static int videoFrames(Path video) throws Exception {
+        var process = new ProcessBuilder("ffprobe", "-v", "error", "-count_packets", "-select_streams", "v:0", "-show_entries",
+                "stream=nb_read_packets", "-of", "csv=p=0", video.toString()).start();
+        return Integer.parseInt(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip());
     }
 
     private Path png(String name, Color color, boolean transparent) throws Exception {

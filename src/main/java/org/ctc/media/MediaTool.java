@@ -14,11 +14,13 @@ import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import lombok.extern.slf4j.Slf4j;
 import org.ctc.util.LogSanitizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** Runs ffmpeg and ffprobe as child processes with argument lists, never through a shell. */
+@Slf4j
 @Component
 public class MediaTool {
 
@@ -107,6 +109,7 @@ public class MediaTool {
             throw new MediaToolException(command.getFirst() + " was interrupted", e);
         }
         if (process.exitValue() == KILLED) {
+            log.warn("{} was killed; its last output: {}", command.getFirst(), LogSanitizer.sanitize(stderr.text()));
             throw new MediaToolException(command.getFirst() + " was stopped by the system, most likely because the memory ran out");
         }
         if (process.exitValue() != 0) {

@@ -48,6 +48,7 @@ public class TrailerVideoComposer {
             Path next = i + 1 < clips.size() ? clips.get(i + 1) : null;
             media.run(FfmpegGraphBuilder.segmentArgs(clips.get(i), next, lengths.get(i), i == 0, segment), SCENE_TIMEOUT);
             segments.add(segment);
+            Files.deleteIfExists(clips.get(i));
         }
         ctx.checkNotAbandoned();
         ctx.progress(steps, steps, "Adding the music");
