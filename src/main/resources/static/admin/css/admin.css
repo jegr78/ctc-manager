@@ -2283,7 +2283,8 @@ input:not([type='checkbox']):not([type='radio']):not([type='color']), select { b
 .catalog-run-failures { margin: 0 0 12px; padding-left: 20px; }
 .catalog-image-status { font-size: 12px; }
 .admin-list [hidden] { display: none; }
-.music-player { display: block; width: 260px; max-width: 100%; height: 40px; color-scheme: dark; }
+.music-player { display: block; width: 260px; max-width: 100%; height: 36px; color-scheme: dark; }
+.admin-list #musicTable { min-width: 980px; }
 .admin-list table { min-width: 680px; }
 .admin-list table th { text-transform: none; letter-spacing: 0; font-size: 13px; }
 .admin-list table td { padding-top: 8px; padding-bottom: 8px; }

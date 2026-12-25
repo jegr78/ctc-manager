@@ -29,7 +29,8 @@
     <div class="card admin-list-card">
         <h2>Library</h2>
         <p th:if="${musicTracks.isEmpty()}" class="empty-state">No music yet. Trailers need at least one track.</p>
-        <table th:unless="${musicTracks.isEmpty()}" id="musicTable">
+        <div th:unless="${musicTracks.isEmpty()}" class="table-scroll" tabindex="0" role="region" aria-label="Music library">
+        <table id="musicTable">
             <thead>
                 <tr>
                     <th scope="col">Title</th>
@@ -56,6 +57,7 @@
                 </tr>
             </tbody>
         </table>
+        </div>
     </div>
     <script defer th:src="@{/admin/js/music-player.js}"></script>
 </section>
