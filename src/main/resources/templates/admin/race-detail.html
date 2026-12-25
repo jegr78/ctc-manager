@@ -134,7 +134,7 @@
     <div class="action-bar">
         <!-- Lineup Button -->
         <form th:if="${canGenerateLineup}" th:action="@{/admin/races/{id}/generate-lineup(id=${race.id})}" method="post">
-            <button type="submit" class="btn btn-secondary">Generate Lineup Graphic</button>
+            <button type="submit" class="btn btn-secondary" th:text="${lineupExists ? 'Regenerate Lineup Graphic' : 'Generate Lineup Graphic'}">Generate Lineup Graphic</button>
         </form>
         <span th:if="${!canGenerateLineup && !lineupExists}" class="btn-with-hint">
             <button class="btn btn-secondary" disabled>Generate Lineup Graphic</button>
@@ -170,7 +170,7 @@
 
         <!-- Settings Button -->
         <form th:if="${canGenerateSettings}" th:action="@{/admin/races/{id}/generate-settings(id=${race.id})}" method="post">
-            <button type="submit" class="btn btn-secondary">Generate Settings Graphic</button>
+            <button type="submit" class="btn btn-secondary" th:text="${settingsExist ? 'Regenerate Settings Graphic' : 'Generate Settings Graphic'}">Generate Settings Graphic</button>
         </form>
         <span th:if="${!canGenerateSettings && !settingsExist}" class="btn-with-hint">
             <button class="btn btn-secondary" disabled>Generate Settings Graphic</button>
@@ -182,7 +182,7 @@
 
         <!-- Lobby Settings Button -->
         <form th:if="${canGenerateLobbySettings}" th:action="@{/admin/races/{id}/generate-lobby-settings(id=${race.id})}" method="post">
-            <button type="submit" class="btn btn-secondary">Generate Lobby Settings Graphic</button>
+            <button type="submit" class="btn btn-secondary" th:text="${lobbySettingsExist ? 'Regenerate Lobby Settings Graphic' : 'Generate Lobby Settings Graphic'}">Generate Lobby Settings Graphic</button>
         </form>
         <span th:if="${!canGenerateLobbySettings && !lobbySettingsExist}" class="btn-with-hint">
             <button class="btn btn-secondary" disabled>Generate Lobby Settings Graphic</button>
@@ -193,7 +193,7 @@
 
         <!-- Overlay Button -->
         <form th:if="${canGenerateOverlay}" th:action="@{/admin/races/{id}/generate-overlay(id=${race.id})}" method="post">
-            <button type="submit" class="btn btn-secondary" data-testid="generate-overlay">Generate Overlay Graphic</button>
+            <button type="submit" class="btn btn-secondary" data-testid="generate-overlay" th:text="${overlayExists ? 'Regenerate Overlay Graphic' : 'Generate Overlay Graphic'}">Generate Overlay Graphic</button>
         </form>
         <span th:if="${!canGenerateOverlay && !overlayExists}" class="btn-with-hint">
             <button class="btn btn-secondary" disabled>Generate Overlay Graphic</button>
@@ -251,7 +251,7 @@
                     <a th:if="${att.type.name() == 'FILE'}" th:href="${att.url}" target="_blank" class="detail-link" th:text="${att.name}"></a>
                     <span class="text-dim form-hint">
                         <span th:if="${att.type.name() == 'LINK'}" th:text="${att.url}"></span>
-                        <span th:text="${att.createdAt != null ? #temporals.format(att.createdAt, 'dd.MM.yyyy HH:mm') : ''}"></span>
+                        <span th:text="${att.updatedAt != null ? #temporals.format(att.updatedAt, 'dd.MM.yyyy HH:mm') : ''}"></span>
                     </span>
                 </div>
                 <div class="color-pair">

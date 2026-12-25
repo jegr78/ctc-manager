@@ -160,16 +160,16 @@ public class RaceService {
 		boolean homeTieBreakWinner = tieBreakWinner.filter(t -> race.getHomeTeam() != null && t.getId().equals(race.getHomeTeam().getId())).isPresent();
 		boolean awayTieBreakWinner = tieBreakWinner.isPresent() && !homeTieBreakWinner;
 		return new RaceDetailData(race, homeTotal, awayTotal, driverTeamMap, guestDriverMap,
-				hasLineup && hasHomeCard && hasAwayCard && !lineupExists,
+				hasLineup && hasHomeCard && hasAwayCard,
 				!hasLineup, !hasHomeCard || !hasAwayCard, lineupExists,
 				(hasResults || teamOnlyResult) && hasHomeCard && hasAwayCard,
 				!hasResults && !teamOnlyResult, resultsGraphicExists,
 				hasResults && hasHomeCard && hasAwayCard, provisionalGraphicExists,
-				hasAllSettings && hasHomeCard && hasAwayCard && !settingsGraphicExists,
+				hasAllSettings && hasHomeCard && hasAwayCard,
 				!hasAllSettings, settingsGraphicExists,
-				teamsPresent && !overlayExists, overlayExists,
+				teamsPresent, overlayExists,
 				calendarAvailable, hasCalendarEvent, canCreateCalendarEvent,
-				lobbySettingsReady && teamsPresent && !lobbySettingsGraphicExists,
+				lobbySettingsReady && teamsPresent,
 				!lobbySettingsReady, lobbySettingsGraphicExists, RaceCarPresentation.from(race), penaltyTotals,
 				homeTieBreakWinner, awayTieBreakWinner, driverPsnIds);
 	}
