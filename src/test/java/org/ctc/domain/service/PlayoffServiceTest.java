@@ -511,7 +511,7 @@ class PlayoffServiceTest {
 		}
 
 		@org.junit.jupiter.params.ParameterizedTest
-		@org.junit.jupiter.params.provider.ValueSource(strings = {"Semifinal - Race 1", "Renamed by hand"})
+		@org.junit.jupiter.params.provider.ValueSource(strings = {"Semifinal - Race 1", "Semifinal - Leg 1", "Renamed by hand"})
 		void givenFirstLegWithAnotherLabel_whenALegIsAdded_thenItIsTheSecond(String label) {
 			// given
 			var round = playoffService.createPlayoff(season.getId(), "Leg Label Test", 4).getRounds().get(0);

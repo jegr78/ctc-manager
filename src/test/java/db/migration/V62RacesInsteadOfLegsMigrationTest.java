@@ -30,8 +30,8 @@ class V62RacesInsteadOfLegsMigrationTest {
             sql.execute("insert into season_phases(id,season_id,sort_index,phase_type,layout) values('" + bracket + "','" + season + "',1,'PLAYOFF','BRACKET')");
             sql.execute("insert into playoffs(id,name,phase_id) values('" + playoff + "','Test playoff','" + bracket + "')");
             sql.execute("insert into playoff_rounds(id,playoff_id,label,round_index) values('" + round + "','" + playoff + "','Final',0)");
-            sql.execute("insert into playoff_matchups(id,round_id,bracket_position,decision_reason) values('" + UUID.randomUUID() + "','" + round
-                    + "',0,'Tie-break: race winner of leg 2')");
+            sql.execute("insert into playoff_matchups(id,round_id,bracket_position,decision_reason,decision_history) values('" + UUID.randomUUID() + "','" + round
+                    + "',0,'Tie-break: race winner of leg 2','DECIDED TST (20:20), reason: Tie-break: race winner of leg 2\nREOPENED TST, reason: Test leg 2')");
             sql.execute("insert into playoff_matchups(id,round_id,bracket_position,decision_reason) values('" + UUID.randomUUID() + "','" + round
                     + "',1,'Test own reason about leg 2')");
             int sort = 101;
@@ -51,6 +51,8 @@ class V62RacesInsteadOfLegsMigrationTest {
                 .as("own name outside a bracket").containsExactly("MD 1 - Leg 1");
         assertThat(column(url, user, password, "SELECT decision_reason FROM playoff_matchups ORDER BY bracket_position"))
                 .containsExactly("Tie-break: winner of race 2", "Test own reason about leg 2");
+        assertThat(column(url, user, password, "SELECT decision_history FROM playoff_matchups WHERE bracket_position = 0"))
+                .containsExactly("DECIDED TST (20:20), reason: Tie-break: winner of race 2\nREOPENED TST, reason: Test leg 2");
     }
 
     private static List<String> column(String url, String user, String password, String query) throws Exception {

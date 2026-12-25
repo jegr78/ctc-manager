@@ -771,7 +771,7 @@ and a bound private channel cannot be linked to a match.
 Saving reads current Discord permissions and stores the association. It creates no channel or message.
 
 Every member with current access to the bound private channel follows that team's workflow.
-Bind an organisation's shared team channel to its parent team: it then serves the home legs of every
+Bind an organisation's shared team channel to its parent team: it then serves the home races of every
 sub-team, and each target names the fielding team and its opponent. Manager roles and guessed team
 IDs do not select another team. Channel access and the target's effective home ownership are checked
 again when reading or confirming a target.
@@ -829,7 +829,7 @@ Settings-bearing publication uses the confirmed-content rules below; existing UR
 ### Private entry and recovery
 
 Run `/picks` in the bound team channel. Choose the exact home race using its season, matchday,
-opponent and leg. The private view shows the latest confirmed revision, author, server timestamp,
+opponent and race. The private view shows the latest confirmed revision, author, server timestamp,
 effective deadline, return reason and central matchday opening status. Valid deadlines and save times use Discord timestamps in each viewer's local timezone and locale; deadlines also show relative time. Berlin remains the management input timezone. Missing or DST-ambiguous deadlines remain explanatory text. Only open matchdays appear in the selector; an existing private receipt can still refresh read-only after closure.
 A closed target offers viewing without team editing. An approved target stays editable until its
 cutoff; a new submission waits for another approval.
@@ -872,7 +872,7 @@ should begin. The switch applies to every match. Completion of all matches close
 removing results later does not reopen it. Empty planned matchdays do not auto-close.
 
 For an individual extension, choose **Match picks deadline** in the match workspace or **Match
-deadline exception** in pick review. The override applies to both legs. Leave it empty to inherit
+deadline exception** in pick review. The override applies to both races. Leave it empty to inherit
 the matchday default. An exception does not open a closed matchday or affect another match.
 
 Choose a review decision and supply a reason. Returning an unapproved revision retains the
@@ -895,21 +895,21 @@ the decision history. Review and approval keep content private. Gateway startup 
 operator action, following the rollout checklist below.
 
 An open matchday allows teams to submit picks before agreeing the individual race date. Every
-unfinished leg of an open matchday is a target, including reversed home legs and generated pairings.
+unfinished race of an open matchday is a target, including reversed home races and generated pairings.
 
 ### Private lineups
 
 `/lineup` uses the same Gateway consumer, channel bindings and access checks as `/picks`. A channel
-bound to an organisation's parent team serves every leg in which one of its teams plays, home or
-away. Each target names the matchday, the fielding team, the opponent, the leg and the start time,
+bound to an organisation's parent team serves every race in which one of its teams plays, home or
+away. Each target names the matchday, the fielding team, the opponent, the race and the start time,
 so sub-teams sharing one channel stay distinguishable. Everyone in a shared organisation channel sees the
 lineups of all its teams, including both sides when two of its teams meet. Bind a sub-team to its
 own channel to keep its lineup apart; that channel then serves only that sub-team. Byes have no target; a walkover, a complete
-playoff pairing or recorded results close a leg.
+playoff pairing or recorded results close a race.
 
-A leg opens for both teams when its settings post is confirmed. Management can open or close a
-single leg with a reason from the lineup detail page; opening replaces the publication condition.
-Teams may submit until one hour before the leg's start in Europe/Berlin. Without a start time there
+A race opens for both teams when its settings post is confirmed. Management can open or close a
+single race with a reason from the lineup detail page; opening replaces the publication condition.
+Teams may submit until one hour before the race's start in Europe/Berlin. Without a start time there
 is no deadline. A start that falls into a clock change needs management review and accepts no team
 submissions. Moving the start moves the deadline.
 
@@ -917,7 +917,7 @@ Teams choose exactly the season's **Drivers per team** from the drivers register
 the organisation; each option names the team the driver is registered for. Pages hold 25 drivers.
 **New driver** adds a PSN ID with an optional display name; management registers that driver when
 applying. Guests cannot be submitted through Discord. Fewer drivers need an explicit confirmation,
-more are rejected. After confirming, **Use this lineup for the next leg** prefills the following leg
+more are rejected. After confirming, **Use this lineup for the next race** prefills the following race
 of the same pairing. A driver may field for only one team of an organisation on a matchday: the
 submission, the management apply and the race lineup editor reject a driver who already appears in
 a sister team's lineup or latest submission on that matchday. A driver registered for another
@@ -927,7 +927,7 @@ Teams may resubmit until the deadline, also after management applied an earlier 
 the deadline only management corrects a lineup, recording actor, reason, time and the full lineup.
 Open **Review team lineups** from a matchday or race workspace, or use `/admin/matchday-lineups`.
 **Apply** writes the latest revision into the race lineup. It replaces only the submitting team's
-drivers, keeps the opponent's drivers and all guests and aggregates scores again. A leg with results
+drivers, keeps the opponent's drivers and all guests and aggregates scores again. A race with results
 requires explicit consent. Applying never publishes; lineup graphics and posts remain explicit.
 Applied lineups appear on the website with the next site generation, also before the deadline.
 Backup schema 23 keeps submissions, revisions and window decisions; older schemas restore none.
@@ -1120,7 +1120,7 @@ Incident scope comes from the confirmed match context/window and does not requir
 or a private team-channel binding.
 
 Use `/incidents` in the bound regular or playoff match channel. Choose **New report**, select
-the concrete leg when needed, then **Enter report**. Select involved drivers from that race's lineup, including guests, and supply replay timestamp,
+the race when needed, then **Enter report**. Select involved drivers from that race's lineup, including guests, and supply replay timestamp,
 description and optional footage/links. `00:00` and free-text replay notation are accepted.
 Review every private summary page before **Confirm report**. Nothing is stored before this
 confirmation. The receipt confirms committed Manager storage and separately says neutral

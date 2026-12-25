@@ -51,5 +51,11 @@ public class V62__RacesInsteadOfLegs extends BaseJavaMigration {
                 WHERE decision_reason LIKE 'Tie-break: race winner of leg %'""")) {
             update.executeUpdate();
         }
+        try (var update = connection.prepareStatement("""
+                UPDATE playoff_matchups
+                SET decision_history = REPLACE(decision_history, ', reason: Tie-break: race winner of leg ', ', reason: Tie-break: winner of race ')
+                WHERE decision_history LIKE '%, reason: Tie-break: race winner of leg %'""")) {
+            update.executeUpdate();
+        }
     }
 }

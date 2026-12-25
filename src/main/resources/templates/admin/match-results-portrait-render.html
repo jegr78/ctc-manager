@@ -54,7 +54,7 @@
 <body>
     <div class="header">
         <img th:if="${ctcLogoBase64 != null}" th:src="${ctcLogoBase64}" alt="CTC" class="ctc-logo">
-        <div class="title" th:text="${matchdayName}"></div>
+        <div class="title" th:text="${matchdayContext}"></div>
         <div class="kicker">MATCH RESULTS</div>
         <div class="subtitle" th:text="${seasonName}"></div>
     </div>

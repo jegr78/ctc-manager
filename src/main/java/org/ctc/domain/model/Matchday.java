@@ -76,9 +76,14 @@ public class Matchday extends BaseEntity {
 
 	/** The label, followed by the group unless the label names it as whole words; "D" is part of every "MD 1". */
 	public String getLabelWithGroup() {
-		if (group == null || Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(group.getName()) + "(?![\\p{L}\\p{N}])",
+		return labelWithGroup(group == null ? null : group.getName());
+	}
+
+	/** Like {@link #getLabelWithGroup()} for the group of a pairing on a matchday that all groups share. */
+	public String labelWithGroup(String groupName) {
+		if (groupName == null || Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(groupName) + "(?![\\p{L}\\p{N}])",
 				Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(label).find()) return label;
-		return label + " · " + group.getName();
+		return label + " · " + groupName;
 	}
 
 	/** Whether another matchday has the same sort order in this phase and, for matchdays of one group, in that group. */

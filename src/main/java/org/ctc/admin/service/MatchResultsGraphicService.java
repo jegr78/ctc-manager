@@ -57,7 +57,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 
 	/** The match result as a 1080×1350 social media portrait, always from the bundled portrait template. */
 	public byte[] generateMatchResultsPortrait(Match match) throws IOException {
-		String html = templateEngine.process(PORTRAIT_TEMPLATE, buildContext(match));
+		String html = buildPortraitHtml(match);
 		Path tempFile = Files.createTempFile("match-results-portrait-", ".png");
 		try {
 			renderPortraitScreenshot(html, tempFile);
@@ -65,6 +65,10 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		} finally {
 			Files.deleteIfExists(tempFile);
 		}
+	}
+
+	String buildPortraitHtml(Match match) throws IOException {
+		return templateEngine.process(PORTRAIT_TEMPLATE, buildContext(match));
 	}
 
 	String buildHtml(Match match) throws IOException {

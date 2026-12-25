@@ -342,7 +342,7 @@ class ProvisionalScoresGraphicServiceTest {
 		var first = new Race();
 		first.setId(UUID.randomUUID());
 		first.setDateTime(java.time.Instant.parse("2026-12-05T20:00:00Z"));
-		var matchup = new org.ctc.domain.model.PlayoffMatchup();
+		var matchup = new org.ctc.domain.model.PlayoffMatchup(new org.ctc.domain.model.PlayoffRound(), 0);
 		matchup.getRaces().addAll(List.of(first, race));
 		race.setPlayoffMatchup(matchup);
 		race.setHomeTeamOverride(home);
@@ -355,6 +355,7 @@ class ProvisionalScoresGraphicServiceTest {
 		ArgumentCaptor<Context> captor = ArgumentCaptor.forClass(Context.class);
 		verify(templateEngine).process(anyString(), captor.capture());
 		assertThat(captor.getValue().getVariable("raceLabel")).as("leg of the playoff matchup").isEqualTo("Race 2");
+		assertThat(captor.getValue().getVariable("matchdayContext")).isEqualTo(race.getMatchday().getLabel() + " · Race 2");
 	}
 
 	@Test

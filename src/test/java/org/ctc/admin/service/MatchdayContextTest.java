@@ -3,10 +3,12 @@ package org.ctc.admin.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
@@ -49,6 +51,33 @@ class MatchdayContextTest {
 
         // when / then
         assertThat(AbstractGraphicService.matchdayContext(race, null)).isEqualTo("Final - Race 1");
+    }
+
+    @Test
+    void givenPlayoffLegsOnOneNamedMatchday_whenMatchdayContext_thenEachIsNumbered() {
+        // given
+        var matchup = new PlayoffMatchup();
+        matchup.setRound(new PlayoffRound());
+        var first = leg(Instant.parse("2026-03-01T20:00:00Z"));
+        var second = leg(Instant.parse("2026-03-01T21:00:00Z"));
+        for (var race : List.of(second, first)) {
+            race.setMatchday(new Matchday(matchday.getPhase(), "Playoffs", 1));
+            race.setPlayoffMatchup(matchup);
+            matchup.getRaces().add(race);
+        }
+
+        // when / then
+        assertThat(AbstractGraphicService.matchdayContext(first, null)).isEqualTo("Playoffs · Race 1");
+        assertThat(AbstractGraphicService.matchdayContext(second, null)).isEqualTo("Playoffs · Race 2");
+    }
+
+    @Test
+    void givenLabelThatNamesTheGroup_whenMatchdayContext_thenTheGroupIsNotRepeated() {
+        // given
+        matchday.setLabel("Group 1 Round 1");
+
+        // when / then
+        assertThat(AbstractGraphicService.matchdayContext(match, "Group 1")).isEqualTo("Group 1 Round 1");
     }
 
     @Test

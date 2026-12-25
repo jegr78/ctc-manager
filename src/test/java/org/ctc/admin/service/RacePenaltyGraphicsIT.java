@@ -82,7 +82,13 @@ class RacePenaltyGraphicsIT extends RacePenaltyFixture {
                 assertThat(provisionalHtml).doesNotContain("DistinctivePrivatePenaltyReason", "DistinctivePrivateManager").contains("net deduction 10; official " + (70 + extra));
                 assertThat(Jsoup.parse(provisionalHtml).select(".matchday").text()).endsWith(" · Test Group 1");
                 if (extra == 0) SandboxedHtmlRenderer.screenshot(provisionalHtml, 1920, 1080, false, Path.of(".screenshots/team-penalties-provisional.png"));
-                var rows = matchResults.buildRaceRows(matches.findById(matchId).orElseThrow());
+                var match = matches.findById(matchId).orElseThrow();
+                org.mockito.Mockito.when(standings.groupNameOf(match)).thenReturn("Test Group 1");
+                assertThat(Jsoup.parse(matchResults.buildHtml(match)).select(".matchday").text()).endsWith(" · Test Group 1");
+                var portrait = matchResults.buildPortraitHtml(match);
+                assertThat(Jsoup.parse(portrait).select(".title").text()).endsWith(" · Test Group 1");
+                if (extra == 0) SandboxedHtmlRenderer.screenshot(portrait, 1080, 1350, false, Path.of(".screenshots/match-results-portrait.png"));
+                var rows = matchResults.buildRaceRows(match);
                 assertThat(rows).hasSize(1); assertThat(rows.getFirst().homePoints()).isEqualTo(70 + extra); assertThat(rows.getFirst().awayPoints()).isEqualTo(70);
             } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
         });
