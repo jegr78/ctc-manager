@@ -13,6 +13,8 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.service.PhaseTestFixtures;
 import org.ctc.domain.service.StandingsService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.api.io.TempDir;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -90,7 +92,7 @@ class LineupGraphicServiceTest {
 	}
 
 	@Test
-	void givenPsnIdChosenForTheMatch_whenBuildPairings_thenItReplacesTheCurrentIdAndANicknameThatRepeatsIt() {
+	void givenPsnIdChosenForTheMatch_whenBuildPairings_thenItReplacesTheCurrentIdAndTheNicknameStays() {
 		// given
 		var service = createService();
 		var homeTeam = new Team("Home", "HOM");
@@ -107,7 +109,26 @@ class LineupGraphicServiceTest {
 
 		// then
 		assertThat(List.of(pairing.homeDriver(), pairing.homeNickname())).containsExactly("Former_1", "Nick");
-		assertThat(List.of(pairing.awayDriver(), pairing.awayNickname())).containsExactly("Former_2", "Former_2");
+		assertThat(List.of(pairing.awayDriver(), pairing.awayNickname())).containsExactly("Former_2", "Current_2");
+	}
+
+	@ParameterizedTest
+	@NullAndEmptySource
+	void givenPsnIdChosenForTheMatchAndNoNickname_whenBuildPairings_thenTheChosenIdIsShownForBoth(String nickname) {
+		// given
+		var service = createService();
+		var homeTeam = new Team("Home", "HOM");
+		homeTeam.setId(UUID.randomUUID());
+		var awayTeam = new Team("Away", "AWY");
+		awayTeam.setId(UUID.randomUUID());
+		var home = new RaceLineup(new Race(), new Driver("Current_1", nickname), homeTeam);
+		home.setPsnId("Former_1");
+
+		// when
+		var pairing = service.buildPairings(List.of(home), homeTeam, awayTeam, 1).getFirst();
+
+		// then
+		assertThat(List.of(pairing.homeDriver(), pairing.homeNickname())).containsExactly("Former_1", "Former_1");
 	}
 
 	@Test
