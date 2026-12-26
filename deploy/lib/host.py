@@ -21,7 +21,7 @@ CTC_HOME = '/home/ctc-manager'
 BACKUP_PARENT = '/mnt/backup'
 BACKUP = BACKUP_PARENT + '/ctc-manager'
 ROOT = Path(__file__).resolve().parents[1]
-TOOLS = ['python3', 'docker', 'sudo', 'systemctl', 'loginctl', 'tailscale', 'getent',
+TOOLS = ['python3', 'docker', 'docker-init', 'sudo', 'systemctl', 'loginctl', 'tailscale', 'getent',
          'id', 'findmnt', 'ss', 'stat', 'useradd', 'dockerd-rootless.sh', 'rootlesskit',
          'slirp4netns', 'newuidmap', 'newgidmap']
 

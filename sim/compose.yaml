@@ -34,6 +34,7 @@ services:
 
   app:
     build: ..
+    init: true
     environment:
       SPRING_PROFILES_ACTIVE: ${CTC_SIM_PROFILES:?run sim/ctc-sim.sh up}
       SPRING_SECURITY_USER_NAME: admin

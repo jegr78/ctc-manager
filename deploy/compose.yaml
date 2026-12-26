@@ -95,6 +95,8 @@ services:
     logging: *logging
   app:
     image: ${CTC_APP_IMAGE:?Select a released CTC digest}
+    # Java as PID 1 never reaps the browser processes that outlive their parent.
+    init: true
     restart: unless-stopped
     mem_limit: 3g
     env_file: ["${CTC_APP_ENV_FILE:?Missing private app environment}"]

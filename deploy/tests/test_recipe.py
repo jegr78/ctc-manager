@@ -319,6 +319,15 @@ else:
         self.assertEqual('service_completed_successfully', services['app']['depends_on']['credentials-init']['condition'])
         self.assertEqual('none', services['credentials-init']['network_mode'])
 
+    def test_every_compose_file_runs_the_app_below_an_init_process(self):
+        for name in ['deploy/compose.yaml', 'docker-compose.yml', 'docker-compose.prod.yml', 'sim/compose.yaml']:
+            with self.subTest(name):
+                result = subprocess.run(['docker', 'compose', '--env-file', '/dev/null', '-f', str(ROOT / name),
+                    'config', '--no-interpolate', '--no-path-resolution', '--format', 'json'], text=True, capture_output=True)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIs(True, json.loads(result.stdout)['services']['app'].get('init'),
+                              'Java as PID 1 never reaps the browser processes that outlive their parent')
+
     def test_compose_metrics_and_exporter_stay_private_with_previous_release_environment(self):
         environment = {**os.environ,
             'CTC_APP_IMAGE': self.config['appImage'], 'CTC_DATABASE_IMAGE': self.config['databaseImage'],
