@@ -121,7 +121,7 @@ public class ScorecardParser {
 	}
 
 	private void parseDriverRow(List<Object> row, String teamShortName, int rowNumber, ImportPreview preview) {
-		if (row.size() < 4) {
+		if (row.size() < (row.size() > 1 && ImportedPosition.isDns(cellToString(row.get(1))) ? 2 : 4)) {
 			preview.addError("Row " + rowNumber + ": Too few columns (expected at least 4: PSN ID, Position, Quali, FL)");
 			return;
 		}
@@ -133,11 +133,10 @@ public class ScorecardParser {
 		}
 
 		var positionStr = cellToString(row.get(1)).trim();
-		var qualiStr = cellToString(row.get(2)).trim();
 
 		var finish = ImportedPosition.parse(positionStr);
 		Integer position = parseIntSafe(finish.position(), "Position", rowNumber, preview);
-		Integer qualiPosition = finish.started() ? parseIntSafe(qualiStr, "Quali", rowNumber, preview) : Integer.valueOf(0);
+		Integer qualiPosition = finish.started() ? parseIntSafe(cellToString(row.get(2)).trim(), "Quali", rowNumber, preview) : Integer.valueOf(0);
 
 		if (position == null || qualiPosition == null) {
 			return;

@@ -51,7 +51,8 @@ class RaceResultRestorerTest {
                   "fastestLap": true,
                   "disqualified": false,
                   "outcome": "DNF",
-                  "racePointsSwitched": true,
+                  "dnfWithoutPoints": true,
+                  "dsqKeepsPoints": false,
                   "pointsRace": 18,
                   "pointsQuali": 6,
                   "pointsFl": 1,
@@ -80,7 +81,7 @@ class RaceResultRestorerTest {
                 .contains("points_fl")
                 .contains("points_total")
                 .contains("outcome")
-                .contains("race_points_switched");
+                .contains("dsq_keeps_points");
 
         PreparedStatement ps = mock(PreparedStatement.class);
         setterCaptor.getValue().setValues(ps, row);
@@ -93,6 +94,7 @@ class RaceResultRestorerTest {
         verify(ps).setBoolean(13, false);
         verify(ps).setString(14, "DNF");
         verify(ps).setBoolean(15, true);
+        verify(ps).setBoolean(16, false);
         verify(ps).setInt(7, 18);
         verify(ps).setInt(8, 6);
         verify(ps).setInt(9, 1);

@@ -5,8 +5,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.service.RaceDisqualificationService;
+import org.ctc.domain.service.RaceService;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.sitegen.MatchdaysPageGenerator;
 import org.ctc.sitegen.SiteGeneratorService;
@@ -45,12 +47,8 @@ class DisqualificationPresentationIT extends RacePenaltyFixture {
                 view.fingerprint(), view.generation(), "DistinctivePrivateDsqReason"), "DistinctivePrivateDsqManager"); return id;
     }
 
-    @Test
-    void givenSavedDsq_whenGeneratingPublicResults_thenShowDsqAndAdvancedPositionWithoutPrivateEvidence() throws Exception {
-        // given
-        dsq();
-        // when
-        var file = tx.execute(status -> {
+    private Path matchdayPage() {
+        return tx.execute(status -> {
             var season = seasons.findById(seasonId).orElseThrow();
             var slugs = new SiteSlugs(Map.of(homeId, "test-home", awayId, "test-away"),
                     Map.of(homeDriver, "test-home-driver", awayDriver, "test-away-driver"), List.of());
@@ -59,6 +57,47 @@ class DisqualificationPresentationIT extends RacePenaltyFixture {
             var day = raceRows.findById(raceId).orElseThrow().getMatchday();
             return output.resolve("season").resolve(slugger.slugify(season.getDisplayLabel())).resolve("matchday").resolve(slugger.slugify(day.getLabel()) + ".html");
         });
+    }
+
+    private void saveOutcomes() {
+        races.saveResults(raceId, List.of(new RaceService.RaceResultData(homeDriver, null, null, 1, 1, false, RaceOutcome.DNF, false, null),
+                new RaceService.RaceResultData(awayDriver, null, null, 0, 0, false, RaceOutcome.DNS, false, null)));
+    }
+
+    @Test
+    void givenDnfAndDns_whenShowingTheRace_thenWebsiteGraphicsAndAuditTellThemApart() throws Exception {
+        // given
+        saveOutcomes();
+        // when
+        var page = Jsoup.parse(Files.readString(matchdayPage()));
+        // then
+        assertThat(page.select(".result-position").eachText()).containsExactly("Position DNF", "Position DNS");
+        assertThat(page.select(".result-quali").eachText()).containsExactly("1", "–");
+        tx.executeWithoutResult(status -> {
+            var race = raceRows.findById(raceId).orElseThrow();
+            var results = new ResultsGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString());
+            var rows = results.buildResultRows(race);
+            assertThat(rows.getFirst().getHomeMarker()).isEqualTo("DNF");
+            assertThat(rows.getFirst().getAwayMarker()).isEqualTo("DNS");
+            assertThat(rows.getFirst().isHomeDisqualified()).as("read by custom templates").isFalse();
+        });
+        assertThat(audit.audit().sections().stream().flatMap(section -> section.findings().stream()).filter(f -> f.subject().contains(raceId.toString())))
+                .noneMatch(f -> f.category().name().equals("RESULT_POINTS"));
+
+        // when
+        jdbc.update("update race_results set outcome='FINISHED' where race_id=? and driver_id=?", raceId, awayDriver);
+
+        // then
+        assertThat(audit.audit().sections().stream().flatMap(section -> section.findings().stream()).filter(f -> f.subject().contains(raceId.toString())))
+                .anyMatch(f -> f.evidence().contains("not marked DNS"));
+    }
+
+    @Test
+    void givenSavedDsq_whenGeneratingPublicResults_thenShowDsqAndAdvancedPositionWithoutPrivateEvidence() throws Exception {
+        // given
+        dsq();
+        // when
+        var file = matchdayPage();
         // then
         var html = Files.readString(file); var document = Jsoup.parse(html);
         assertThat(document.select(".result-position").eachText()).contains("Position DSQ", "Position 1");

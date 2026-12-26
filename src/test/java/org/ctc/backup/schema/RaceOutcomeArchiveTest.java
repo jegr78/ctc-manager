@@ -25,7 +25,7 @@ class RaceOutcomeArchiveTest {
 
         // then
         assertThat(normalized.path("outcome").asText()).isEqualTo("FINISHED");
-        assertThat(normalized.path("racePointsSwitched").isBoolean()).isTrue();
+        assertThat(normalized.path("dnfWithoutPoints").isBoolean() && normalized.path("dsqKeepsPoints").isBoolean()).isTrue();
         assertThat(row.has("outcome")).isFalse();
     }
 
@@ -40,7 +40,8 @@ class RaceOutcomeArchiveTest {
 
     static Stream<Arguments> invalidRows() {
         return Stream.of(invalid("missing outcome", row -> row.remove("outcome")), invalid("DSQ is stored apart", row -> row.put("outcome", "DSQ")),
-                invalid("untyped switch", row -> row.put("racePointsSwitched", "true")), invalid("DNS with a position", row -> row.put("position", 4)),
+                invalid("untyped flag", row -> row.put("dnfWithoutPoints", "true")), invalid("DNF flag on a DNS", row -> row.put("dnfWithoutPoints", true)),
+                invalid("DSQ flag without a DSQ", row -> row.put("dsqKeepsPoints", true)), invalid("DNS with a position", row -> row.put("position", 4)),
                 invalid("DNS with points", row -> row.put("pointsTotal", 1)), invalid("DNS with a DSQ", row -> row.put("disqualified", true)));
     }
 
@@ -58,7 +59,7 @@ class RaceOutcomeArchiveTest {
     private static Arguments invalid(String name, Consumer<ObjectNode> change) { return Arguments.of(name, change); }
 
     private static ObjectNode dns() {
-        return JSON.createObjectNode().put("outcome", "DNS").put("racePointsSwitched", false).put("disqualified", false).put("fastestLap", false)
+        return JSON.createObjectNode().put("outcome", "DNS").put("dnfWithoutPoints", false).put("dsqKeepsPoints", false).put("disqualified", false).put("fastestLap", false)
                 .put("position", 0).put("qualiPosition", 0).put("pointsRace", 0).put("pointsQuali", 0).put("pointsFl", 0).put("pointsTotal", 0);
     }
 }

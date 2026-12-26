@@ -258,11 +258,11 @@ public class ScoringService {
     public record ScoredDriver(UUID resultId, UUID driverId, int position, int qualifyingPosition,
                                boolean fastestLap, int racePoints, int qualifyingPoints, int fastestLapPoints,
                                int totalPoints, boolean firstTeam, boolean disqualified,
-                               RaceOutcome outcome, boolean racePointsSwitched) {
+                               RaceOutcome outcome, boolean scoresRacePoints) {
         public ScoredDriver(UUID resultId, UUID driverId, int position, int qualifyingPosition, boolean fastestLap, int racePoints,
                             int qualifyingPoints, int fastestLapPoints, int totalPoints, boolean firstTeam, boolean disqualified) {
             this(resultId, driverId, position, qualifyingPosition, fastestLap, racePoints, qualifyingPoints, fastestLapPoints,
-                    totalPoints, firstTeam, disqualified, RaceOutcome.FINISHED, false);
+                    totalPoints, firstTeam, disqualified, RaceOutcome.FINISHED, !disqualified);
         }
     }
     public record RaceScoreSnapshot(RacePenaltyTotals totals, List<ScoredDriver> drivers) {
@@ -290,7 +290,7 @@ public class ScoringService {
                     result.getQualiPosition(), result.isFastestLap(), result.getPointsRace(), result.getPointsQuali(),
                     result.getPointsFl(), result.getPointsTotal(),
                     isDriverInTeam(result, current, firstTeamId, lineups.get(result.getDriver().getId())), result.isDisqualified(),
-                    result.getOutcome(), result.isRacePointsSwitched());
+                    result.getOutcome(), result.scoresRacePoints());
             drivers.add(driver);
             if (driver.firstTeam()) first = addPoints(first, driver.totalPoints());
             else second = addPoints(second, driver.totalPoints());

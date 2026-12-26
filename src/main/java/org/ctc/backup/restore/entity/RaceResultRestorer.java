@@ -34,8 +34,8 @@ public class RaceResultRestorer implements EntityRestorer {
     private static final String INSERT_SQL =
             "INSERT INTO race_results (id, race_id, driver_id, position, quali_position, "
           + "fastest_lap, points_race, points_quali, points_fl, points_total, "
-          + "created_at, updated_at, disqualified, outcome, race_points_switched) "
-          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+          + "created_at, updated_at, disqualified, outcome, dnf_without_points, dsq_keeps_points) "
+          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     @Override
     public String tableName() {
@@ -59,7 +59,8 @@ public class RaceResultRestorer implements EntityRestorer {
             ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
             ps.setBoolean(13, row.get("disqualified").booleanValue());
             ps.setString(14, row.get("outcome").textValue());
-            ps.setBoolean(15, row.get("racePointsSwitched").booleanValue());
+            ps.setBoolean(15, row.get("dnfWithoutPoints").booleanValue());
+            ps.setBoolean(16, row.get("dsqKeepsPoints").booleanValue());
         });
         log.debug("RaceResultRestorer: restored {} rows", rows.size());
     }

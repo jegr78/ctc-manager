@@ -269,6 +269,8 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
                               int ptsQuali, int ptsFl, int total, boolean isGuest) {
             this(driverName, position, qualiPosition, fastestLap, ptsRace, ptsQuali, ptsFl, total, isGuest, RaceOutcome.FINISHED);
         }
+        /** Saved custom templates still read this. */
+        public boolean isDisqualified() { return outcome == RaceOutcome.DSQ; }
         public String getClassificationLabel() { return outcome == RaceOutcome.FINISHED ? Integer.toString(position) : outcome.name(); }
 	}
 }

@@ -168,8 +168,9 @@ class DisqualificationCorrectionIT extends RacePenaltyFixture {
         assertThat(disqualifications.view(raceId, id).history()).hasSize(cleared ? 2 : 1); assertScores(cleared ? 160 : 80, cleared ? 140 : 150);
     }
 
-    @Test
-    void givenStandalonePlayoff_whenDisqualifyingWinner_thenReaggregateItsScoresAndRequireReopeningBeforeClearing() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void givenStandalonePlayoff_whenDisqualifyingWinner_thenReaggregateItsScoresAndRequireReopeningBeforeClearing(boolean editor) {
         // given
         var legId = tx.execute(status -> {
             var playoff = playoffs.createPlayoff(seasonId, "Test DSQ final", 2);
@@ -182,7 +183,9 @@ class DisqualificationCorrectionIT extends RacePenaltyFixture {
         });
         var id = tx.execute(status -> raceRows.findById(legId).orElseThrow().getResults().stream().filter(r -> r.getDriver().getId().equals(homeDriver)).findFirst().orElseThrow().getId());
         // when
-        disqualifications.save(legId, id, command(disqualifications.view(legId, id), true), "test-manager");
+        if (editor) races.saveResults(legId, List.of(new RaceService.RaceResultData(homeDriver, null, null, 1, 1, false,
+                org.ctc.domain.model.RaceOutcome.DSQ, false, "Test reason"), results(false).getLast()), "test-manager");
+        else disqualifications.save(legId, id, command(disqualifications.view(legId, id), true), "test-manager");
         var matchup = tx.execute(status -> {
             var race = raceRows.findById(legId).orElseThrow(); assertThat(race.getMatch()).isNull();
             assertThat(race.getPlayoffMatchup().getHomeScore()).isZero(); assertThat(race.getPlayoffMatchup().getAwayScore()).isEqualTo(80);

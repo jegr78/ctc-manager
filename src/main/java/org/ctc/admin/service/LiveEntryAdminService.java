@@ -47,7 +47,7 @@ public class LiveEntryAdminService {
     }
 
     /** {@code raceEditable} is false where fresh telemetry sets the race position in telemetry mode. */
-    public record PageRow(UUID driverId, String psnId, String teamShortName, Integer position, String sourceLabel,
+    public record PageRow(UUID driverId, String psnId, String teamShortName, Integer position, String outcome, String sourceLabel,
                           String shift, Integer qualiPosition, boolean fastestLap, int points, boolean raceEditable) {
     }
 
@@ -153,7 +153,7 @@ public class LiveEntryAdminService {
                 && !row.entered().equals(row.position()) ? "P" + row.entered() + " → P" + row.position() : null;
         boolean stale = leg.telemetry() != null && leg.telemetry().staleDrivers().contains(row.driverId());
         boolean editable = !leg.saved() && !leg.telemetryFixed().contains(row.driverId());
-        return new PageRow(row.driverId(), row.psnId(), row.teamShortName(), row.position(),
+        return new PageRow(row.driverId(), row.psnId(), row.teamShortName(), row.position(), row.outcome(),
                 sourceLabel(row.source(), stale), shift, row.qualiPosition(), row.fastestLap(), row.points(), editable);
     }
 

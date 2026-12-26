@@ -76,7 +76,7 @@ class DisqualificationBackupIT extends RacePenaltyFixture {
         assertThat(JSON.readTree(files.get("manifest.json")).path("schema_version").intValue()).isEqualTo(35);
         assertThat(JSON.readTree(files.get("manifest.json")).path("table_counts").size()).isEqualTo(56);
         assertThat(new String(files.get(RESULTS), java.nio.charset.StandardCharsets.UTF_8))
-                .doesNotContain("classificationPosition", "classificationLabel", "disqualificationRevisions");
+                .doesNotContain("classificationPosition", "classificationLabel", "positionLabel", "qualiLabel", "disqualificationRevisions");
         correct(false);
         // when
         var staged = backupImports.stage(upload(bytes)); backupImports.execute(staged.stagingId());
@@ -91,6 +91,30 @@ class DisqualificationBackupIT extends RacePenaltyFixture {
         });
         assertThat(JSON.readTree(unzip(archive()).get(HISTORY))).isEqualTo(JSON.readTree(files.get(HISTORY)));
         assertScores(0, 80);
+    }
+
+    @Test
+    void givenEveryRaceOutcome_whenRestoring_thenKeepThemExactly() throws Exception {
+        // given
+        races.saveResults(raceId, List.of(outcome(homeDriver, 1, org.ctc.domain.model.RaceOutcome.DSQ, true, "Test reason"),
+                outcome(awayDriver, 2, org.ctc.domain.model.RaceOutcome.DNF, false, null)), "trusted-manager");
+        var withDnf = archive();
+        races.saveResults(raceId, List.of(outcome(homeDriver, 1, org.ctc.domain.model.RaceOutcome.DSQ, true, null),
+                outcome(awayDriver, 0, org.ctc.domain.model.RaceOutcome.DNS, false, null)));
+        var withDns = archive();
+
+        // when / then
+        for (var saved : List.of(withDnf, withDns)) {
+            backupImports.execute(backupImports.stage(upload(saved)).stagingId());
+            assertThat(JSON.readTree(unzip(archive()).get(RESULTS))).isEqualTo(JSON.readTree(unzip(saved).get(RESULTS)));
+            assertScores(80, 0);
+        }
+        assertThat(new String(unzip(withDnf).get(RESULTS), java.nio.charset.StandardCharsets.UTF_8)).contains("DNF", "\"dnfWithoutPoints\"");
+    }
+
+    private static org.ctc.domain.service.RaceService.RaceResultData outcome(UUID driver, int position, org.ctc.domain.model.RaceOutcome outcome,
+                                                                             boolean points, String reason) {
+        return new org.ctc.domain.service.RaceService.RaceResultData(driver, "T-Driver", null, position, position, false, outcome, points, reason);
     }
 
     @ParameterizedTest

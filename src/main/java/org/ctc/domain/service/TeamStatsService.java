@@ -253,7 +253,7 @@ public class TeamStatsService {
             Map<UUID, Team> registered = new HashMap<>();
             for (var row : registrations.findBySeasonId(season.getKey())) registered.put(row.getDriver().getId(), row.getTeam());
             for (var result : results.findByRaceMatchdaySeasonId(season.getKey())) {
-                if (WalkoverScoring.isWalkover(result.getRace())) continue;
+                if (!WalkoverScoring.countsForDriverStatistics(result)) continue;
                 UUID driverId = result.getDriver().getId();
                 var team = fielded.getOrDefault(result.getRace().getId(), Map.of()).getOrDefault(driverId, registered.get(driverId));
                 if (season.getValue().test(team)) points.merge(result.getDriver().getPsnId(), result.getPointsTotal(), Integer::sum);

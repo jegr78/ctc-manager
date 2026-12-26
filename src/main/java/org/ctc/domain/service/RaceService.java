@@ -421,19 +421,15 @@ public class RaceService {
 			return Optional.empty();
 		}
 		boolean dsq = row.outcome() == RaceOutcome.DSQ;
-		boolean optional = dsq || row.outcome() == RaceOutcome.DNF;
-		boolean switched = optional && row.racePoints() != row.outcome().scoresByDefault();
 		if (!dsq) {
 			result.setOutcome(row.outcome());
+			result.setDnfWithoutPoints(row.outcome() == RaceOutcome.DNF && !row.racePoints());
 		} else if (result.getOutcome() == RaceOutcome.DNS) {
 			result.setOutcome(RaceOutcome.FINISHED);
 		}
-		if (dsq == result.isDisqualified()) {
-			result.setRacePointsSwitched(switched);
-			return Optional.empty();
-		}
-		result.setRacePointsSwitched(false);
-		return Optional.of(new RaceDisqualificationService.Change(row.driverId(), dsq, switched, row.reason()));
+		boolean keepsPoints = dsq && row.racePoints();
+		return dsq == result.isDisqualified() && keepsPoints == result.isDsqKeepsPoints() ? Optional.empty()
+				: Optional.of(new RaceDisqualificationService.Change(row.driverId(), dsq, keepsPoints, row.reason()));
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -741,11 +737,11 @@ public class RaceService {
 	public record ResultsFormData(RaceData data, Race race, RaceScoring raceScoring, RaceCarPresentation carPresentation, boolean lineupMissing) {
 	    public Map<UUID, ResultStatus> resultStatuses() {
             return race.getResults().stream().collect(java.util.stream.Collectors.toMap(r -> r.getDriver().getId(),
-                    r -> new ResultStatus(r.getId(), r.isDisqualified(), r.getClassificationLabel())));
+                    r -> new ResultStatus(r.getId(), r.isDisqualified(), r.getClassificationLabel(), r.isDsqKeepsPoints())));
         }
 	}
 
-    public record ResultStatus(UUID resultId, boolean disqualified, String classificationLabel) {}
+    public record ResultStatus(UUID resultId, boolean disqualified, String classificationLabel, boolean keepsPoints) {}
 
 	public record RaceFormData(RaceData data, List<Matchday> matchdays, List<MatchGroupService.TeamChoice> teams,
 	                           List<Car> seasonCars, List<Track> seasonTracks,

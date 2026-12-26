@@ -36,7 +36,7 @@
             <table class="live-table">
                 <thead><tr><th>Pos</th><th>Driver</th><th>Team</th><th>Quali</th><th>FL</th><th>Pts</th></tr></thead>
                 <tbody><tr th:each="row : ${live.rows}">
-                    <td th:text="${row.shownPosition()}"></td><td th:text="${row.psnId}"></td><td th:text="${row.teamShortName}"></td>
+                    <td th:text="${row.outcome} ?: ${row.position}"></td><td th:text="${row.psnId}"></td><td th:text="${row.teamShortName}"></td>
                     <td th:text="${row.qualiPosition}"></td><td th:text="${row.fastestLap} ? 'FL' : ''"></td><td th:text="${row.points}"></td>
                 </tr></tbody>
             </table>

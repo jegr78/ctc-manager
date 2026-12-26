@@ -56,9 +56,13 @@ public class RaceResult extends BaseEntity {
     @Column(nullable = false, length = 10)
     private RaceOutcome outcome = RaceOutcome.FINISHED;
 
-    /** Reverses whether the outcome scores race points: a DNF without or a DSQ with them. */
+    /** A retirement that does not score its position; a disconnect usually does. */
     @Column(nullable = false)
-    private boolean racePointsSwitched;
+    private boolean dnfWithoutPoints;
+
+    /** A disqualified driver who keeps his place and its race points. */
+    @Column(nullable = false)
+    private boolean dsqKeepsPoints;
 
     @OneToMany(mappedBy = "result")
     @OrderBy("revisionNumber ASC")
@@ -82,7 +86,7 @@ public class RaceResult extends BaseEntity {
     public RaceOutcome shownOutcome() { return disqualified ? RaceOutcome.DSQ : outcome; }
 
     public boolean scoresRacePoints() {
-        return shownOutcome().isPlaced() && shownOutcome().scoresByDefault() != racePointsSwitched;
+        return disqualified ? dsqKeepsPoints : outcome.isPlaced() && !dnfWithoutPoints;
     }
 
 	@Column(nullable = false)

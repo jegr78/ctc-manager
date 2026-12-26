@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.RaceResultForm;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.racecast.RacecastResultService;
@@ -75,6 +76,11 @@ public class RacecastReviewService {
             if (row == null) {
                 notes.add("P%d %s is not in this race's lineup.".formatted(line.pos(), name));
                 continue;
+            }
+            if (row.getOutcome() == RaceOutcome.DNS) {
+                row.setOutcome(RaceOutcome.FINISHED);
+                row.setRacePoints(true);
+                notes.add("%s was saved as DNS and is now placed P%d.".formatted(row.getDriverPsnId(), line.pos()));
             }
             row.setPosition(line.pos());
             row.setFastestLap(review.fastest() != null && review.fastest().equals(line.entry()));

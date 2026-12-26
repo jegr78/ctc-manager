@@ -210,7 +210,8 @@ public class DataAuditService {
                         result.getQualiPosition(), result.isFastestLap());
                 expected.setDisqualified(result.isDisqualified());
                 expected.setOutcome(result.getOutcome());
-                expected.setRacePointsSwitched(result.isRacePointsSwitched());
+                expected.setDnfWithoutPoints(result.isDnfWithoutPoints());
+                expected.setDsqKeepsPoints(result.isDsqKeepsPoints());
                 if (scoring != null && scoring.canParse()) scoringService.calculatePoints(expected, scoring);
                 boolean differs = scoring == null || !scoring.canParse() || expected.getPointsRace() != result.getPointsRace()
                         || expected.getPointsQuali() != result.getPointsQuali() || expected.getPointsFl() != result.getPointsFl()
@@ -227,6 +228,8 @@ public class DataAuditService {
         var problems = new ArrayList<String>();
         race.getResults().stream().filter(result -> result.shownOutcome().isPlaced()).collect(Collectors.groupingBy(org.ctc.domain.model.RaceResult::getQualiPosition, TreeMap::new, Collectors.counting()))
                 .forEach((position, drivers) -> { if (drivers > 1) problems.add(drivers + " drivers share qualifying position " + position); });
+        long unplaced = race.getResults().stream().filter(result -> result.shownOutcome().isPlaced() && result.getPosition() < 1).count();
+        if (unplaced > 0) problems.add(unplaced + " drivers have no finishing position and are not marked DNS");
         long fastest = race.getResults().stream().filter(org.ctc.domain.model.RaceResult::isFastestLap).count();
         if (fastest > 1) problems.add(fastest + " drivers hold the fastest lap");
         if (!problems.isEmpty()) findings.add(new DataAuditFinding(Category.RESULT_POINTS, AMBIGUOUS,

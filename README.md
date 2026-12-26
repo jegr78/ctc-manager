@@ -403,8 +403,9 @@ Scheduled local backups and the two-daily/one-monthly retention are described in
 
 ## Driver disqualifications
 
-Save the driver results, then select **Review DSQ** beside a driver in the race result editor.
-Choose **Disqualified (DSQ)** or **Classified** and record an internal reason. DSQ removes only
+Choose the status **DSQ** while entering results and give an internal reason, or select **Review DSQ**
+beside a saved driver result. The editor can also let the driver keep the race points of that position.
+Choose **Disqualified (DSQ)** or **Classified** and record an internal reason. DSQ otherwise removes only
 race-position points and advances the following drivers for race scoring. Qualifying and fastest
 lap bonuses remain. The editor retains the original finishing position; public results, default
 graphics and driver history show DSQ or the effective position. A DSQ does not count as a driver's

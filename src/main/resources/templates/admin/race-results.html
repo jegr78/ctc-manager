@@ -61,7 +61,7 @@
                 </thead>
                 <tbody>
                     <tr th:each="result, iter : ${raceForm.results}" th:with="saved=${resultStatuses[result.driverId]}"
-                        th:attr="data-disqualified=${saved != null and saved.disqualified}" class="result-row">
+                        th:attr="data-disqualified=${saved != null and saved.disqualified},data-keeps-points=${saved != null and saved.keepsPoints}" class="result-row">
                         <td>
                             <span th:text="${result.teamShortName}" class="results-team-name"></span>
                             <input type="hidden" th:name="'results[' + ${iter.index} + '].driverId'" th:value="${result.driverId}">
@@ -70,14 +70,15 @@
                         </td>
                         <td class="results-driver-name" th:text="${result.driverPsnId}"></td>
                         <td><span class="classification-label" th:text="${saved?.classificationLabel ?: 'Pending'}"></span>
-                            <a th:if="${saved != null}" th:href="@{/admin/races/{race}/results/{result}/disqualification(race=${race.id},result=${saved.resultId})}"
+                            <a th:if="${saved != null and saved.classificationLabel != 'DNS'}" th:href="@{/admin/races/{race}/results/{result}/disqualification(race=${race.id},result=${saved.resultId})}"
                                th:aria-label="${'Review disqualification for ' + result.driverPsnId}">Review DSQ</a></td>
                         <td class="results-outcome">
                             <select class="outcome-input" th:name="'results[' + ${iter.index} + '].outcome'" th:aria-label="'Status of ' + ${result.driverPsnId}">
                                 <option th:each="outcome : ${T(org.ctc.domain.model.RaceOutcome).values()}" th:value="${outcome}"
-                                        th:text="${outcome.label}" th:selected="${outcome == result.outcome}"></option>
+                                        th:text="${outcome.label}" th:selected="${outcome == result.outcome}"
+                                        th:disabled="${outcome.name() == 'DNS' and saved != null and saved.disqualified}"></option>
                             </select>
-                            <label class="outcome-reason" hidden><span>DSQ reason, stays internal</span>
+                            <label class="outcome-reason"><span>DSQ reason, stays internal</span>
                                 <input type="text" class="reason-input" th:name="'results[' + ${iter.index} + '].reason'" th:value="${result.reason}" maxlength="2000"></label>
                         </td>
                         <td class="td-center">
@@ -143,7 +144,8 @@
             points.disabled = dns || outcome === 'FINISHED';
             row.querySelectorAll('.pos-input, .quali-input, .fl-input').forEach(function(input) { input.disabled = dns; });
             if (dns) row.querySelector('.fl-input').checked = false;
-            var needsReason = (outcome === 'DSQ') !== (row.dataset.disqualified === 'true');
+            var dsq = outcome === 'DSQ';
+            var needsReason = dsq !== (row.dataset.disqualified === 'true') || (dsq && points.checked !== (row.dataset.keepsPoints === 'true'));
             row.querySelector('.outcome-reason').hidden = !needsReason;
             row.querySelector('.reason-input').required = needsReason;
         }
@@ -226,7 +228,7 @@
         document.querySelectorAll('.result-row').forEach(function(row) {
             syncOutcome(row, false);
             row.querySelector('.outcome-input').addEventListener('change', function() { syncOutcome(row, true); calcPoints(); });
-            row.querySelector('.race-points-input').addEventListener('change', calcPoints);
+            row.querySelector('.race-points-input').addEventListener('change', function() { syncOutcome(row, false); calcPoints(); });
         });
 
         // Initial calculation

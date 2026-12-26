@@ -14,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class RaceDisqualificationService {
+    /** Tells a DSQ with points apart in the history, which records only the DSQ itself. */
+    static final String KEEPS_POINTS = "Race points kept: ";
+
     private final RaceRepository races;
     private final RaceDisqualificationRevisionRepository revisions;
     private final ScoringService scoring;
@@ -35,7 +38,7 @@ public class RaceDisqualificationService {
         var snapshot = scoring.calculateRaceScoreSnapshot(race, race.getHomeTeam().getId());
         boolean disqualified = snapshot.drivers().stream().filter(r -> r.resultId().equals(resultId)).findFirst().orElseThrow().disqualified();
         return new View(race, result, disqualified, revision, RacePenaltyService.fingerprint(race, snapshot), generation, history,
-                RaceDisqualificationHistory.played(race) && (race.getPlayoffMatchup() == null || !race.getPlayoffMatchup().isComplete()),
+                RaceDisqualificationHistory.played(race) && result.shownOutcome().isPlaced() && (race.getPlayoffMatchup() == null || !race.getPlayoffMatchup().isComplete()),
                 lineups.findByRaceIdAndDriverId(raceId, result.getDriver().getId()).map(RaceLineup::shownPsnId).orElse(result.getDriver().getPsnId()));
     }
 
@@ -60,13 +63,13 @@ public class RaceDisqualificationService {
         if (!Objects.equals(RacePenaltyService.fingerprint(race, snapshot), correction.fingerprint()))
             throw new BusinessRuleException("Race results changed; reload before saving DSQ");
         var row = append(result, history, correction.disqualified(),
-                correction.disqualified() == result.isDisqualified() && result.isRacePointsSwitched(), correction.reason(), actor, correction.fingerprint());
+                correction.disqualified() && result.isDsqKeepsPoints(), correction.reason(), actor, correction.fingerprint());
         scoring.aggregateMatchScores(race);
         return row.getRevisionNumber();
     }
 
-    /** A changed DSQ status from the results editor; {@code switched} as in {@link RaceResult#isRacePointsSwitched()}. */
-    public record Change(UUID driverId, boolean disqualified, boolean switched, String reason) {}
+    /** A changed DSQ status from the results editor; {@code keepsPoints} as in {@link RaceResult#isDsqKeepsPoints()}. */
+    public record Change(UUID driverId, boolean disqualified, boolean keepsPoints, String reason) {}
 
     /** Writes the permanent history of changes the results editor saves; the caller holds the race lock and has flushed the results. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -74,11 +77,13 @@ public class RaceDisqualificationService {
         requireActor(actor);
         for (var change : changes) {
             requireReason(change.reason());
+            String reason = (change.keepsPoints() ? KEEPS_POINTS : "") + change.reason().strip();
+            requireReason(reason);
             // Looked up here because the flush replaced results that were new.
             var result = race.getResults().stream().filter(row -> row.getDriver().getId().equals(change.driverId())).findFirst().orElseThrow();
             requireCorrectable(race, result);
             var fingerprint = RacePenaltyService.fingerprint(race, scoring.calculateRaceScoreSnapshot(race, race.getHomeTeam().getId()));
-            append(result, consistentHistory(result), change.disqualified(), change.switched(), change.reason(), actor, fingerprint);
+            append(result, consistentHistory(result), change.disqualified(), change.keepsPoints(), reason, actor, fingerprint);
         }
     }
 
@@ -116,13 +121,13 @@ public class RaceDisqualificationService {
     }
 
     private RaceDisqualificationRevision append(RaceResult result, List<RaceDisqualificationRevision> history, boolean disqualified,
-                                                boolean switched, String reason, String actor, String fingerprint) {
+                                                boolean keepsPoints, String reason, String actor, String fingerprint) {
         var race = result.getRace();
         int current = history.isEmpty() ? 0 : history.getLast().getRevisionNumber();
         if (current == 0 && !disqualified) throw new BusinessRuleException("The driver has no DSQ to clear");
         var row = new RaceDisqualificationRevision(result, current + 1, result.isDisqualified(), disqualified, reason.trim(), actor, fingerprint);
         result.setDisqualified(disqualified);
-        result.setRacePointsSwitched(switched);
+        result.setDsqKeepsPoints(keepsPoints);
         // Recalculate the complete classification before any SQL flush can enforce zero DSQ race points.
         scoring.calculatePoints(race.getResults(), race.getMatchday().getPhase().getRaceScoring());
         revisions.saveAndFlush(row);

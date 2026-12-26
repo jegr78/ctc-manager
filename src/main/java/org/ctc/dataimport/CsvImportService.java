@@ -98,7 +98,7 @@ public class CsvImportService {
 
 		for (int i = 0; i < lines.size(); i++) {
 			var fields = lines.get(i);
-			if (fields.length < 5) {
+			if (fields.length < (fields.length > 2 && ImportedPosition.isDns(fields[2]) ? 3 : 5)) {
 				preview.addError("Row " + (i + 2) + ": Too few columns (expected: Team, PSN ID, Position, Quali, FL)");
 				continue;
 			}

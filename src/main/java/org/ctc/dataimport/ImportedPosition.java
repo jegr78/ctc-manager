@@ -15,5 +15,8 @@ record ImportedPosition(String position, RaceOutcome outcome) {
         return dnf.matches() ? new ImportedPosition(dnf.group(1), RaceOutcome.DNF) : new ImportedPosition(cell, RaceOutcome.FINISHED);
     }
 
+    /** A DNS needs none of the cells behind it, which a spreadsheet leaves out when they are empty. */
+    static boolean isDns(String cell) { return parse(cell).outcome() == RaceOutcome.DNS; }
+
     boolean started() { return outcome.isPlaced(); }
 }

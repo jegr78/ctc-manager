@@ -10,8 +10,5 @@ public enum RaceOutcome {
 
     public String getLabel() { return label; }
 
-    /** Whether the finishing position brings race points unless the result says otherwise. */
-    public boolean scoresByDefault() { return this == FINISHED || this == DNF; }
-
     public boolean isPlaced() { return this != DNS; }
 }

@@ -13,7 +13,7 @@ public final class DisqualificationBackupValidator {
             "playoffMatchup", "homeTeam", "awayTeam", "revisionNumber", "previousDisqualified", "disqualified", "recordedPosition",
             "reason", "actorId", "resultFingerprint", "createdAt", "updatedAt");
     private static final Set<String> RESULT_FIELDS = Set.of("id", "race", "driver", "position", "disqualified", "pointsRace", "pointsQuali", "pointsFl", "pointsTotal",
-            "outcome", "racePointsSwitched");
+            "outcome", "dsqKeepsPoints");
     private final int version;
     private final RacePenaltyBackupValidator context = new RacePenaltyBackupValidator(16);
     private final Set<UUID> drivers = new HashSet<>();
@@ -70,7 +70,7 @@ public final class DisqualificationBackupValidator {
         for (var result : results.values()) {
             if (!result.path("outcome").asText().equals("DNS"))
                 positionsByRace.computeIfAbsent(uuid(result, "race"), ignored -> new ArrayList<>()).add(integer(result, "position"));
-            boolean keepsPoints = result.path("racePointsSwitched").asBoolean();
+            boolean keepsPoints = result.path("dsqKeepsPoints").asBoolean();
             boolean disqualified = flag(result, "disqualified");
             var driver = uuid(result, "driver"); if (!drivers.contains(driver)) fail("Missing DSQ driver reference");
             if (!driversByRace.computeIfAbsent(uuid(result, "race"), ignored -> new HashSet<>()).add(driver))

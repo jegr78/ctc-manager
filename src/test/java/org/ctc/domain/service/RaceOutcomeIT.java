@@ -70,7 +70,7 @@ class RaceOutcomeIT extends RacePenaltyFixture {
             assertThat(raceRows.findById(raceId).orElseThrow().getResults().getLast().getDriver().getId()).as("listed last").isEqualTo(third);
             assertThat(rankings.calculateAlltimeRanking(List.of(seasonId))).extracting(ranking -> ranking.getDriver().getId())
                     .contains(homeDriver).doesNotContain(third);
-            assertThat(live.leg(raceId).rows().getLast().shownPosition()).isEqualTo("DNS");
+            assertThat(live.leg(raceId).rows().getLast().outcome()).isEqualTo("DNS");
         });
         assertThat(forms.getResultsFormData(raceId).data().results()).filteredOn(row -> row.driverId().equals(third))
                 .extracting(RaceResultData::outcome).as("the editor shows it again").containsExactly(RaceOutcome.DNS);
@@ -113,13 +113,24 @@ class RaceOutcomeIT extends RacePenaltyFixture {
                 });
 
         // when
-        races.saveResults(raceId, List.of(row(homeDriver, 1, 1, false, RaceOutcome.DSQ, true, null), finished(awayDriver, 2), finished(third, 3)));
+        var keeping = List.of(row(homeDriver, 1, 1, false, RaceOutcome.DSQ, true, null), finished(awayDriver, 2), finished(third, 3));
+        assertThatThrownBy(() -> races.saveResults(raceId, keeping, "test-manager")).as("giving points back needs a reason")
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("reason");
+        races.saveResults(raceId, List.of(row(homeDriver, 1, 1, false, RaceOutcome.DSQ, true, "Minor offence"), finished(awayDriver, 2),
+                finished(third, 3)), "test-manager");
 
         // then
         assertThat(result(homeDriver).getPointsRace()).isEqualTo(80);
         assertThat(result(homeDriver).getClassificationLabel()).isEqualTo("DSQ");
         assertThat(result(awayDriver).getPointsRace()).as("nobody moves up").isEqualTo(70);
-        assertThat(disqualifications.view(raceId, result(homeDriver).getId()).history()).as("status unchanged").hasSize(1);
+        assertThat(disqualifications.view(raceId, result(homeDriver).getId()).history()).extracting(row -> row.getReason())
+                .containsExactly("Test reason", "Race points kept: Minor offence");
+
+        // when
+        races.saveResults(raceId, keeping, "test-manager");
+
+        // then
+        assertThat(disqualifications.view(raceId, result(homeDriver).getId()).history()).as("nothing changed").hasSize(2);
     }
 
     @Test
@@ -143,6 +154,41 @@ class RaceOutcomeIT extends RacePenaltyFixture {
         assertThat(result(homeDriver).getClassificationLabel()).isEqualTo("DNF");
         assertThat(result(homeDriver).getPointsRace()).isZero();
         assertThat(disqualifications.view(raceId, result(homeDriver).getId()).history()).hasSize(2);
+    }
+
+    @Test
+    void givenDnfWithoutPoints_whenItsDsqIsClearedOnTheDsqPage_thenItStillHasNoPoints() {
+        // given
+        races.saveResults(raceId, List.of(row(homeDriver, 2, 1, false, RaceOutcome.DNF, false, null), finished(awayDriver, 1), finished(third, 3)));
+        var id = result(homeDriver).getId();
+
+        // when
+        for (boolean disqualified : List.of(true, false)) {
+            var view = disqualifications.view(raceId, id);
+            disqualifications.save(raceId, id, new RaceDisqualificationService.Correction(disqualified, view.revision(), view.fingerprint(),
+                    view.generation(), "Test reason"), "test-manager");
+        }
+
+        // then
+        assertThat(result(homeDriver).getClassificationLabel()).isEqualTo("DNF");
+        assertThat(result(homeDriver).getPointsRace()).isZero();
+    }
+
+    @Test
+    void givenSavedOutcomes_whenACallerSendsNone_thenTheyStayAndAPlacedDriverStarted() {
+        // given
+        races.saveResults(raceId, List.of(row(homeDriver, 1, 1, false, RaceOutcome.DSQ, false, "Test reason"),
+                row(awayDriver, 2, 2, false, RaceOutcome.DNF, false, null), row(third, 0, 0, false, RaceOutcome.DNS, false, null)), "test-manager");
+
+        // when
+        races.saveResults(raceId, List.of(new RaceResultData(homeDriver, null, null, 2, 1, false),
+                new RaceResultData(awayDriver, null, null, 1, 2, false), new RaceResultData(third, null, null, 3, 3, false)));
+
+        // then
+        assertThat(result(homeDriver).getClassificationLabel()).isEqualTo("DSQ");
+        assertThat(result(awayDriver).getClassificationLabel()).isEqualTo("DNF");
+        assertThat(result(awayDriver).getPointsRace()).isZero();
+        assertThat(result(third).shownOutcome()).isEqualTo(RaceOutcome.FINISHED);
     }
 
     private RaceResult result(UUID driver) {

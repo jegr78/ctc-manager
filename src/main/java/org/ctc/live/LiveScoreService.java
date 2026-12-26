@@ -69,9 +69,6 @@ public class LiveScoreService {
                    LiveSource source, Integer qualiPosition, boolean fastestLap, int points) {
             this(driverId, psnId, teamId, teamShortName, position, entered, source, qualiPosition, fastestLap, points, null);
         }
-
-        /** The position, or what a saved result shows instead of one; null without either. */
-        public String shownPosition() { return outcome != null ? outcome : position == null ? null : position.toString(); }
     }
 
     /** {@code total} follows the pairing's team order; {@code currentLeg} is the last leg once all are saved. */

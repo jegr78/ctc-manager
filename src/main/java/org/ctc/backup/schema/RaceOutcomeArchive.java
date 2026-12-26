@@ -16,11 +16,16 @@ public final class RaceOutcomeArchive {
         if (!table.equals("race_results")) return row;
         if (version < RACE_OUTCOME_VERSION) {
             ObjectNode normalized = row.deepCopy();
-            return normalized.put("outcome", "FINISHED").put("racePointsSwitched", false);
+            return normalized.put("outcome", "FINISHED").put("dnfWithoutPoints", false).put("dsqKeepsPoints", false);
         }
         var outcome = row.path("outcome");
-        if (!outcome.isTextual() || !STORED.contains(outcome.textValue()) || !row.path("racePointsSwitched").isBoolean()) {
+        if (!outcome.isTextual() || !STORED.contains(outcome.textValue()) || !row.path("dnfWithoutPoints").isBoolean()
+                || !row.path("dsqKeepsPoints").isBoolean()) {
             throw new IllegalArgumentException("Invalid race outcome in the archive");
+        }
+        if (row.path("dnfWithoutPoints").booleanValue() && !outcome.textValue().equals("DNF")
+                || row.path("dsqKeepsPoints").booleanValue() && !row.path("disqualified").asBoolean()) {
+            throw new IllegalArgumentException("A race point choice does not fit the race outcome in the archive");
         }
         if (outcome.textValue().equals("DNS") && (row.path("disqualified").asBoolean() || row.path("fastestLap").asBoolean()
                 || ZERO_FOR_DNS.stream().anyMatch(field -> row.path(field).asInt(-1) != 0))) {

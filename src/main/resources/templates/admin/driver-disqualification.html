@@ -6,7 +6,7 @@
     <p><strong th:text="${disqualification.psnId}"></strong> &middot;
         <span th:text="${disqualification.race.matchday.label}"></span> &middot;
         <span th:text="${disqualification.race.homeTeam.shortName + ' vs ' + (disqualification.race.awayTeam?.shortName ?: 'Bye')}"></span></p>
-    <p>A DSQ removes race-position points and advances following drivers for race scoring. Qualifying and fastest lap bonuses remain.
+    <p>A DSQ removes race-position points and advances following drivers for race scoring, unless the results editor lets the driver keep them. Qualifying and fastest lap bonuses remain.
         The recorded finishing position stays unchanged. Enter the separate 20 team penalty points manually in the complete team totals.</p>
     <p><a th:href="@{/admin/races/{id}/penalties(id=${disqualification.race.id})}">Review team penalty points</a></p>
     <div class="card">
@@ -20,7 +20,7 @@
     </div>
     <div class="card mt-md">
         <h2>Record a correction</h2>
-        <p class="alert alert-warning" th:if="${!disqualification.correctable}">Corrections require a played race and an open pairing. Reopen a decided playoff before changing driver results.</p>
+        <p class="alert alert-warning" th:if="${!disqualification.correctable}">Corrections require a played race, a driver who started and an open pairing. Reopen a decided playoff before changing driver results.</p>
         <form th:action="@{/admin/races/{race}/results/{result}/disqualification(race=${disqualification.race.id},result=${disqualification.result.id})}"
               th:object="${disqualificationForm}" method="post" id="disqualification-form">
             <div class="field-error" role="alert" th:if="${#fields.hasAnyErrors()}"><p th:each="error : ${#fields.allErrors()}" th:text="${error}"></p></div>

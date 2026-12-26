@@ -117,7 +117,7 @@ public class RacePenaltyService {
                         .append(':').append(result.totalPoints()).append(':').append(result.firstTeam())
                         .append(result.disqualified() ? ":DSQ" : "")
                         .append(result.outcome() == RaceOutcome.FINISHED ? "" : ":" + result.outcome())
-                        .append(result.racePointsSwitched() ? ":SWITCHED" : ""));
+                        .append(result.scoresRacePoints() == (result.disqualified() || result.outcome() == RaceOutcome.DNS) ? ":POINTS" + result.scoresRacePoints() : ""));
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException failure) {
