@@ -18,6 +18,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.InfoGraphicRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.service.FileStorageService;
+import org.ctc.domain.service.PowerRankingService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ public class RacecastGraphicsService {
     private final RaceRepository races;
     private final FileStorageService storage;
     private final BroadcastGraphicStore store;
+    private final PowerRankingService powerRankings;
     private final InfoGraphicRepository infoGraphics;
     private final InfoGraphicImageService infoGraphicImages;
 
@@ -75,8 +77,8 @@ public class RacecastGraphicsService {
             case LOBBY_SETTINGS -> raceFile(race, "lobby-settings.png");
             case MATCHUPS -> stageFile(race, Kind.MATCHUPS);
             case SCHEDULE -> stageFile(race, Kind.SCHEDULE);
-            case POWER_RANKINGS -> Optional.ofNullable(season(race))
-                    .flatMap(season -> store.powerRankings(season.getYear(), season.getNumber()));
+            case POWER_RANKINGS -> powerRankings.standsUpTo(race).stream()
+                    .flatMap(standId -> store.powerRankings(standId).stream()).findFirst();
             case STANDINGS -> Optional.ofNullable(season(race)).flatMap(season -> store.standings(season.getId()));
         };
     }

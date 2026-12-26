@@ -15,6 +15,7 @@ import org.ctc.admin.service.MatchdayTeamCardService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamManagementService;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +41,7 @@ public class TeamCardController {
 	private final TeamManagementService teamManagementService;
 	private final TeamCardService teamCardService;
 	private final MatchdayTeamCardService matchdayTeamCards;
+	private final PowerRankingService powerRankings;
 
 	@Value("${app.upload-dir:uploads}")
 	private String uploadDir;
@@ -54,8 +56,10 @@ public class TeamCardController {
 
 		if (activeSeason != null) {
 			var seasonTeams = teamManagementService.findSeasonTeamsBySeasonId(activeSeason.getId());
+			var ratings = powerRankings.currentRatings(activeSeason);
 			var cardStates = seasonTeams.stream().map(st -> new CardState(
 					st,
+					ratings.get(st.getId()),
 					teamCardService.cardExists(st),
 					teamCardService.getCardPath(st)
 			)).toList();
@@ -175,6 +179,6 @@ public class TeamCardController {
 				.body(baos.toByteArray());
 	}
 
-	public record CardState(SeasonTeam seasonTeam, boolean exists, String cardPath) {
+	public record CardState(SeasonTeam seasonTeam, Integer rating, boolean exists, String cardPath) {
 	}
 }

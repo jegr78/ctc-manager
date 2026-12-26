@@ -2578,19 +2578,17 @@ input:not([type='checkbox']):not([type='radio']):not([type='color']), select { b
 .driver-merge-warning p { line-height: 1.6; }
 @media (max-width: 640px) { .driver-merge-direction { grid-template-columns: minmax(0, 1fr); } }
 
-.power-rankings-editor .ranking-season-form:not([hidden]) { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.power-rankings-editor .ranking-season-form { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .power-rankings-editor .ranking-season-form .form-group { flex: 1; max-width: 640px; min-width: 220px; margin-bottom: 0; }
 .power-rankings-editor select { min-height: 44px; }
 .power-rankings-editor #subtitle { max-width: 640px; }
 .power-rankings-editor .entity-editor-actions { position: static; }
-.ranking-season-selection > summary { font-size: 18px; font-weight: 600; cursor: pointer; }
-.ranking-season-selection > summary > span { display: inline-block; margin-left: 12px; font-size: 14px; font-weight: 400; }
-.ranking-season-selection[open] > summary { margin-bottom: 20px; }
-.power-rankings-editor #downloadForm > fieldset:first-of-type { padding-bottom: 16px; margin-bottom: 16px; }
-.power-rankings-editor #downloadForm > fieldset:first-of-type .form-group { margin-bottom: 0; }
-.ranking-season-links { padding-left: 20px; }
-.ranking-season-links li { margin-bottom: 12px; }
-.ranking-season-links a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.power-rankings-editor #rankingForm > fieldset:first-of-type { padding-bottom: 16px; margin-bottom: 16px; }
+.power-rankings-editor #rankingForm > fieldset:first-of-type .form-group { margin-bottom: 0; }
+.ranking-stands { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.ranking-stand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ranking-stand-group > .text-dim { flex-basis: 100%; font-size: 13px; }
+.ranking-stand-saved { margin-left: 6px; }
 .ranking-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .ranking-list { display: flex; flex-direction: column; gap: 8px; list-style: none; padding: 0; margin: 16px 0 0; }
 .ranking-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); }
@@ -2603,7 +2601,10 @@ input:not([type='checkbox']):not([type='radio']):not([type='color']), select { b
 .ranking-team-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ranking-team-name strong, .ranking-team-name > span { display: block; }
 .ranking-team-name > span { margin-top: 4px; font-size: 13px; }
-.ranking-rating { font-size: 13px; font-variant-numeric: tabular-nums; }
+.ranking-rating { display: flex; align-items: center; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ranking-rating input { width: 72px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); text-align: center; }
+#ranking-save-state { margin-bottom: 24px; }
+.ranking-joining { margin-top: 24px; }
 .ranking-move-actions { display: flex; gap: 8px; }
 .ranking-move-actions .btn { min-width: 44px; min-height: 44px; font-size: 18px; }
 #ranking-status { min-height: 22px; }

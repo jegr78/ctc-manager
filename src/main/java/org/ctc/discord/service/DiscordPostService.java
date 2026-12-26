@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.LinkedHashMap;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.ctc.domain.model.RaceNumbering;
+import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.PickPublicationService;
 import org.ctc.domain.model.PickPublicationOutput;
 import org.ctc.domain.model.PickDisclosureField;
@@ -42,7 +43,6 @@ import org.ctc.admin.service.LineupGraphicService;
 import org.ctc.admin.service.LobbySettingsGraphicService;
 import org.ctc.admin.service.MatchResultsGraphicService;
 import org.ctc.admin.service.MatchdayResultsGraphicService;
-import org.ctc.admin.service.PowerRankingsGraphicService;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
 import org.ctc.admin.service.ResultsGraphicService;
 import org.ctc.admin.service.SettingsGraphicService;
@@ -116,7 +116,7 @@ public class DiscordPostService {
 	private final DiscordTimestamps discordTimestamps;
 	private final DiscordEmojiCache emojiCache;
 	private final MatchdayResultsGraphicService matchdayResultsGraphicService;
-	private final PowerRankingsGraphicService powerRankingsGraphicService;
+	private final PowerRankingService powerRankings;
 	private final BroadcastGraphicService broadcastGraphics;
 	private final Path uploadDir;
     private final PickPublicationService pickPublications;
@@ -138,7 +138,7 @@ public class DiscordPostService {
 					+ "DiscordHostValidator, DiscordGlobalConfigService, TeamCardService, SeasonTeamRepository, "
 					+ "SettingsGraphicService, LobbySettingsGraphicService, LineupGraphicService, RaceLineupRepository, MatchResultsGraphicService, "
 					+ "ResultsGraphicService, ProvisionalScoresGraphicService, DiscordTimestamps, DiscordEmojiCache, "
-					+ "MatchdayResultsGraphicService, PowerRankingsGraphicService, "
+					+ "MatchdayResultsGraphicService, PowerRankingService, "
 					+ "BroadcastGraphicService) "
 					+ "are intentionally shared by-reference — defensive copying would break framework wiring. "
 					+ "Matches the implicit suppression that lombok.config adds to @RequiredArgsConstructor "
@@ -162,7 +162,7 @@ public class DiscordPostService {
 			DiscordTimestamps discordTimestamps,
 			DiscordEmojiCache emojiCache,
 			MatchdayResultsGraphicService matchdayResultsGraphicService,
-			PowerRankingsGraphicService powerRankingsGraphicService,
+			PowerRankingService powerRankings,
 			BroadcastGraphicService broadcastGraphics,
             PickPublicationService pickPublications,
             RaceRepository publicationRaces,
@@ -187,7 +187,7 @@ public class DiscordPostService {
 		this.discordTimestamps = discordTimestamps;
 		this.emojiCache = emojiCache;
 		this.matchdayResultsGraphicService = matchdayResultsGraphicService;
-		this.powerRankingsGraphicService = powerRankingsGraphicService;
+		this.powerRankings = powerRankings;
 		this.broadcastGraphics = broadcastGraphics;
 		this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
         this.pickPublications = pickPublications; this.publicationRaces = publicationRaces;
@@ -428,6 +428,9 @@ public class DiscordPostService {
 	}
 
 	public MatchPreviewPreFlightResult canPostPowerRankings(Matchday matchday, DiscordGlobalConfig config) {
+		if (powerRankings.isWithoutStand(matchday)) {
+			return new MatchPreviewPreFlightResult(false, PowerRankingService.WITHOUT_RACE);
+		}
 		String threadId = matchday.getSeason().getDiscordRaceResultsThreadId();
 		if (!hasText(threadId)) {
 			return new MatchPreviewPreFlightResult(false, "Link a race-results thread on the Season page first");
@@ -604,16 +607,9 @@ public class DiscordPostService {
 		String threadId = matchday.getSeason().getDiscordRaceResultsThreadId();
 		String webhookUrl = config.getRaceResultsForumWebhookUrl();
 		String channelId = parseWebhookUrl(webhookUrl).id();
-		Season season = matchday.getSeason();
-		int year = season.getYear();
-		int number = season.getNumber();
-		List<java.util.UUID> teamIds = powerRankingsGraphicService.loadTeamsForSeasonGroup(year, number).stream()
-				.map(org.ctc.admin.dto.RankedTeamData::teamId)
-				.toList();
-		String subtitle = matchday.getLabel();
 		byte[] png;
 		try {
-			png = broadcastGraphics.powerRankings(year, number, subtitle, teamIds);
+			png = broadcastGraphics.powerRankings(powerRankings.sheet(matchday));
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {

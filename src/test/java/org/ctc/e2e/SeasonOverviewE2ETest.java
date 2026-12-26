@@ -35,10 +35,10 @@ class SeasonOverviewE2ETest extends PlaywrightConfig {
 
         // then
         assertThat(page.locator("dialog#seasonTeamModal")).isVisible();
-        assertThat(page.locator("#modalRating")).isFocused();
+        assertThat(page.locator("#modalPrimary")).isFocused();
 
         // when
-        page.locator("#modalRating").fill("42");
+        page.locator("#modalPrimary").fill("#123456");
         page.keyboard().press("Escape");
 
         // then
@@ -49,8 +49,8 @@ class SeasonOverviewE2ETest extends PlaywrightConfig {
         edit.click();
 
         // then
-        var rating = edit.getAttribute("data-rating");
-        assertThat(page.locator("#modalRating")).hasValue(rating == null ? "" : rating);
+        var primary = edit.getAttribute("data-primary");
+        assertThat(page.locator("#modalPrimary")).hasValue(primary == null ? "" : primary);
 
         // when
         page.keyboard().press("Escape");

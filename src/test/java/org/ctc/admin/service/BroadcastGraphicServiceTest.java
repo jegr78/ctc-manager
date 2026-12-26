@@ -21,6 +21,8 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.service.PowerRankingService;
+import org.ctc.domain.service.PowerRankingService.Sheet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,13 +40,14 @@ class BroadcastGraphicServiceTest {
     private final PlayoffRoundScheduleGraphicService roundSchedule = mock(PlayoffRoundScheduleGraphicService.class);
     private final PowerRankingsGraphicService powerRankings = mock(PowerRankingsGraphicService.class);
     private final StandingsGraphicService standings = mock(StandingsGraphicService.class);
+    private final PowerRankingService savedRankings = mock(PowerRankingService.class);
     private BroadcastGraphicStore store;
     private BroadcastGraphicService service;
 
     @BeforeEach
     void setUp() {
         store = new BroadcastGraphicStore(uploads.toString());
-        service = new BroadcastGraphicService(pairings, matchdaySchedule, roundOverview, roundSchedule, powerRankings, standings, store);
+        service = new BroadcastGraphicService(pairings, matchdaySchedule, roundOverview, roundSchedule, powerRankings, standings, store, savedRankings);
     }
 
     @Test
@@ -104,17 +107,32 @@ class BroadcastGraphicServiceTest {
     }
 
     @Test
-    void givenASeasonYearAndNumber_whenRenderingPowerRankings_thenTheBytesAreReturnedAndStored() throws Exception {
+    void givenRankingsChangedSince_whenRenderingTheOldOrder_thenItIsReturnedButNotStored() throws Exception {
         // given
-        var teams = List.of(UUID.randomUUID());
-        when(powerRankings.generateRankings(2027, 1, "Week 3", teams)).thenReturn(PNG);
+        var sheet = new Sheet(new Season("Test Season", 2027, 1), UUID.randomUUID(), "Week 3", List.of(), "old");
+        when(powerRankings.generateRankings(sheet)).thenReturn(PNG);
+
+        // when / then
+        assertThat(service.powerRankings(sheet)).isEqualTo(PNG);
+        assertThat(store.powerRankings(sheet.standId())).isEmpty();
+    }
+
+    @Test
+    void givenAStand_whenRenderingPowerRankings_thenTheBytesAreReturnedAndStoredUntilItsOrderChanges() throws Exception {
+        // given
+        var stand = UUID.randomUUID();
+        var sheet = new Sheet(new Season("Test Season", 2027, 1), stand, "Week 3", List.of(), "saved");
+        when(savedRankings.isCurrent(sheet)).thenReturn(true);
+        when(powerRankings.generateRankings(sheet)).thenReturn(PNG);
 
         // when
-        var png = service.powerRankings(2027, 1, "Week 3", teams);
+        var png = service.powerRankings(sheet);
 
         // then
         assertThat(png).isEqualTo(PNG);
-        assertThat(store.powerRankings(2027, 1)).hasValueSatisfying(p -> assertThat(p).hasBinaryContent(PNG));
+        assertThat(store.powerRankings(stand)).hasValueSatisfying(p -> assertThat(p).hasBinaryContent(PNG));
+        service.dropPowerRankings(List.of(stand));
+        assertThat(store.powerRankings(stand)).isEmpty();
     }
 
     @Test
@@ -186,7 +204,7 @@ class BroadcastGraphicServiceTest {
         org.mockito.Mockito.doThrow(new UncheckedIOException(new IOException("disk full")))
                 .when(failingStore).storeMatchday(matchday.getId(), Kind.MATCHUPS, PNG);
         var withFailingStore = new BroadcastGraphicService(pairings, matchdaySchedule, roundOverview, roundSchedule,
-                powerRankings, standings, failingStore);
+                powerRankings, standings, failingStore, savedRankings);
 
         // when
         var png = withFailingStore.matchdayPairings(matchday);

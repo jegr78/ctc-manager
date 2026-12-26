@@ -230,7 +230,6 @@ public class SeasonController {
 	@PostMapping("/{id}/update-season-team")
 	public String updateSeasonTeam(@PathVariable UUID id,
 	                               @RequestParam UUID seasonTeamId,
-	                               @RequestParam(required = false) Integer rating,
 	                               @RequestParam(required = false) String primaryColor,
 	                               @RequestParam(required = false) String secondaryColor,
 	                               @RequestParam(required = false) String accentColor,
@@ -238,7 +237,7 @@ public class SeasonController {
 	                               RedirectAttributes redirectAttributes) {
 		try {
 			String teamName = seasonManagementService.updateSeasonTeam(
-					seasonTeamId, rating, primaryColor, secondaryColor, accentColor, logoOverride);
+					seasonTeamId, primaryColor, secondaryColor, accentColor, logoOverride);
 			redirectAttributes.addFlashAttribute("successMessage", "Updated: " + teamName);
 		} catch (IOException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Logo upload failed: " + e.getMessage());

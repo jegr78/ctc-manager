@@ -16,10 +16,11 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.repository.MatchdayRepository;
+import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.StandingsService;
 import org.springframework.stereotype.Service;
 
-/** Team cards with the points and record a team had before a regular-season matchday, rendered on request. */
+/** Team cards with the rating, points and record a team had before a regular-season matchday, rendered on request. */
 @Service
 @RequiredArgsConstructor
 public class MatchdayTeamCardService {
@@ -27,11 +28,12 @@ public class MatchdayTeamCardService {
 	private final MatchdayRepository matchdays;
 	private final StandingsService standings;
 	private final TeamCardService teamCards;
+	private final PowerRankingService powerRankings;
 
 	public record Choice(UUID id, String label) {
 	}
 
-	public record MatchdayCard(SeasonTeam seasonTeam, int points, String record) {
+	public record MatchdayCard(SeasonTeam seasonTeam, Integer rating, int points, String record) {
 	}
 
 	public List<Choice> choices(Season season) {
@@ -48,10 +50,12 @@ public class MatchdayTeamCardService {
 	public List<MatchdayCard> cards(Season season, Matchday matchday) {
 		var table = standings.standingsBefore(matchday, null).stream()
 				.collect(Collectors.toMap(standing -> standing.getTeam().getId(), Function.identity()));
+		var ratings = powerRankings.ratingsAt(season, matchday, false);
 		return TeamCardService.teamsWithCard(season).stream().map(seasonTeam -> {
 			var standing = table.get(season.activeTeam(seasonTeam.getTeam()).getId());
-			return standing == null ? new MatchdayCard(seasonTeam, 0, "0 - 0 - 0")
-					: new MatchdayCard(seasonTeam, standing.getPoints(), standing.getMatchRecord());
+			var rating = ratings.get(seasonTeam.getId());
+			return standing == null ? new MatchdayCard(seasonTeam, rating, 0, "0 - 0 - 0")
+					: new MatchdayCard(seasonTeam, rating, standing.getPoints(), standing.getMatchRecord());
 		}).toList();
 	}
 

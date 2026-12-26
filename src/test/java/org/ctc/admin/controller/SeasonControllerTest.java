@@ -488,7 +488,7 @@ class SeasonControllerTest {
 		mockMvc.perform(multipart("/admin/seasons/" + season.getId() + "/update-season-team")
 						.file(new org.springframework.mock.web.MockMultipartFile("logoOverride", "big.png", "image/png",
 								new byte[10 * 1024 * 1024 + 1]))
-						.param("seasonTeamId", place.getId().toString()).param("rating", "90"))
+						.param("seasonTeamId", place.getId().toString()))
 				.andExpect(redirectedUrl("/admin/seasons/" + season.getId()))
 				.andExpect(flash().attribute("errorMessage", "Team not updated. File too large (max 10 MB)"));
 	}

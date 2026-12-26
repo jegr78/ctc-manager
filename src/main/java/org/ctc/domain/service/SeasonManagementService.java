@@ -59,35 +59,9 @@ public class SeasonManagementService {
      */
     public record SwissPairing(Match match, UUID quickScoreRaceId, Instant dateTime, boolean resultEntryRequired) {}
 
-    public record SeasonGroupOption(int year, int number, String label, int teamCount) {}
-
     @Transactional(readOnly = true)
     public List<Season> findAll() {
         return seasonRepository.findAll();
-    }
-
-    @Transactional(readOnly = true)
-    public List<SeasonGroupOption> getSeasonGroupOptions() {
-        return seasonRepository.findAll().stream()
-                .collect(Collectors.groupingBy(
-                        s -> s.getYear() + "|" + s.getNumber(),
-                        java.util.LinkedHashMap::new,
-                        Collectors.toList()))
-                .entrySet().stream()
-                .map(entry -> {
-                    var seasons = entry.getValue();
-                    var first = seasons.getFirst();
-                    int teamCount = seasons.stream()
-                            .mapToInt(s -> s.getSeasonTeams().size())
-                            .sum();
-                    return new SeasonGroupOption(
-                            first.getYear(), first.getNumber(),
-                            "Season " + first.getNumber() + " (" + first.getYear() + ") — " + teamCount + " Teams",
-                            teamCount);
-                })
-                .sorted(Comparator.comparingInt(SeasonGroupOption::year).reversed()
-                        .thenComparing(Comparator.comparingInt(SeasonGroupOption::number).reversed()))
-                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -458,16 +432,15 @@ public class SeasonManagementService {
     }
 
     /**
-     * Updates season team properties including optional logo upload.
+     * Updates the colors and the optional logo of a season team; its ratings belong to the power rankings.
      * Returns the team's short name for flash messages.
      */
     @Transactional
-    public String updateSeasonTeam(UUID seasonTeamId, Integer rating,
+    public String updateSeasonTeam(UUID seasonTeamId,
                                    String primaryColor, String secondaryColor, String accentColor,
                                    MultipartFile logoOverride) throws IOException {
         var seasonTeam = seasonTeamRepository.findById(seasonTeamId)
                 .orElseThrow(() -> new EntityNotFoundException("SeasonTeam", seasonTeamId));
-        seasonTeam.setRating(rating);
         seasonTeam.setPrimaryColor(HexColor.sanitize(primaryColor));
         seasonTeam.setSecondaryColor(HexColor.sanitize(secondaryColor));
         seasonTeam.setAccentColor(HexColor.sanitize(accentColor));

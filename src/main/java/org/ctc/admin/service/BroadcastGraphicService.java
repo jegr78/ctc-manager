@@ -13,6 +13,8 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.service.PowerRankingService;
+import org.ctc.domain.service.PowerRankingService.Sheet;
 import org.springframework.stereotype.Service;
 
 /**
@@ -31,6 +33,7 @@ public class BroadcastGraphicService {
     private final PowerRankingsGraphicService powerRankings;
     private final StandingsGraphicService standings;
     private final BroadcastGraphicStore store;
+    private final PowerRankingService savedRankings;
 
     public byte[] matchdayPairings(Matchday matchday) throws IOException {
         var png = pairings.generatePairings(matchday);
@@ -61,10 +64,17 @@ public class BroadcastGraphicService {
         return png;
     }
 
-    public byte[] powerRankings(int year, int number, String subtitle, List<UUID> teamIds) throws IOException {
-        var png = powerRankings.generateRankings(year, number, subtitle, teamIds);
-        keep("power rankings", () -> store.storePowerRankings(year, number, png));
+    public byte[] powerRankings(Sheet sheet) throws IOException {
+        var png = powerRankings.generateRankings(sheet);
+        keep("power rankings", () -> {
+            if (savedRankings.isCurrent(sheet)) store.storePowerRankings(sheet.standId(), png);
+        });
         return png;
+    }
+
+    /** Stops a broadcast from showing the graphics of an order that was changed since. */
+    public void dropPowerRankings(List<UUID> standIds) {
+        for (var standId : standIds) keep("power rankings", () -> store.deletePowerRankings(standId));
     }
 
     /** Renders a phase's standings; for the regular season it also keeps one table of every team. */

@@ -181,6 +181,8 @@
             <div class="detail-section">
                 <h2 th:text="'Teams (' + ${season.seasonTeams.size()} + ')'"></h2>
                 <div th:if="${season.seasonTeams.isEmpty()}" class="empty-state empty-state--compact"><p>No teams assigned.</p></div>
+                <p th:if="${!season.seasonTeams.isEmpty()}" class="text-dim">Ratings shown here are those the teams start with. Enter them in the
+                    <a th:href="@{/admin/tools/power-rankings(seasonId=${season.id}, stand=${season.id})}" class="detail-link">Power Rankings</a>.</p>
                 <div th:if="${!season.seasonTeams.isEmpty()}" class="table-scroll">
                     <table class="table--auto-width">
                         <thead>
@@ -216,7 +218,6 @@
                                     <button th:unless="${st.replaced}" type="button" class="btn btn-secondary btn-sm season-team-edit"
                                             th:data-id="${st.id}"
                                             th:data-shortname="${st.team.shortName}"
-                                            th:data-rating="${st.rating}"
                                             th:data-primary="${st.primaryColor}"
                                             th:data-secondary="${st.secondaryColor}"
                                             th:data-accent="${st.accentColor}"
@@ -239,12 +240,6 @@
                     <form th:action="@{/admin/seasons/{id}/update-season-team(id=${season.id})}" method="post" enctype="multipart/form-data">
                         <input type="hidden" id="modalSeasonTeamId" name="seasonTeamId">
 
-                        <div class="form-group">
-                            <label for="modalRating">Rating</label>
-                            <input type="number" id="modalRating" name="rating" autofocus min="0" max="99" placeholder="&#x2014;"
-                                   class="input-rating">
-                        </div>
-
                         <h4 class="modal-section-label">Season Color Overrides</h4>
                         <p class="form-hint mb-sm">Leave empty to use team defaults.</p>
                         <div class="form-row">
@@ -252,7 +247,7 @@
                                 <label for="modalPrimary">Primary</label>
                                 <div class="color-pair">
                                     <input type="color" id="modalPrimaryPicker" aria-label="Primary color picker" class="color-picker-input color-picker-input--sm">
-                                    <input type="text" id="modalPrimary" name="primaryColor" placeholder="inherit"
+                                    <input type="text" id="modalPrimary" name="primaryColor" autofocus placeholder="inherit"
                                            pattern="#[0-9a-fA-F]{6}" maxlength="7" class="color-text-input">
                                 </div>
                             </div>

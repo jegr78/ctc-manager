@@ -8,12 +8,9 @@ import java.util.*;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.PowerRankingsGraphicData;
 import org.ctc.admin.dto.PowerRankingsGraphicData.PowerRankingEntry;
-import org.ctc.admin.dto.RankedTeamData;
-import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
-import org.ctc.domain.repository.SeasonRepository;
-import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.PowerRankingService.Sheet;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -29,74 +26,19 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	private static final String CUSTOM_TEMPLATE_FILE = "power-rankings-template.html";
 	private static final String PORTRAIT_TEMPLATE = "admin/power-rankings-portrait-render";
 
-	private final SeasonRepository seasonRepository;
-	private final SeasonTeamRepository seasonTeamRepository;
-	private final PowerRankingOrder powerRankingOrder;
-
 	public PowerRankingsGraphicService(TemplateEngine templateEngine,
-	                                   SeasonRepository seasonRepository,
-	                                   SeasonTeamRepository seasonTeamRepository,
-	                                   PowerRankingOrder powerRankingOrder,
 	                                   @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
-		this.seasonRepository = seasonRepository;
-		this.seasonTeamRepository = seasonTeamRepository;
-		this.powerRankingOrder = powerRankingOrder;
 	}
 
-	public List<RankedTeamData> loadTeamsForSeasonGroup(int year, int number) {
-		List<Season> seasons = seasonRepository.findByYearAndNumber(year, number);
-		if (seasons.isEmpty()) {
-			return List.of();
-		}
-
-		Map<UUID, SeasonTeam> seasonTeamMap = new LinkedHashMap<>();
-		for (Season season : seasons) {
-			for (SeasonTeam st : seasonTeamRepository.findBySeasonId(season.getId())) {
-				if (!st.isReplaced()) {
-					seasonTeamMap.putIfAbsent(st.getTeam().getId(), st);
-				}
-			}
-		}
-
-		Set<UUID> allTeamIds = seasonTeamMap.keySet();
-
-		List<SeasonTeam> filtered = seasonTeamMap.values().stream()
-				.filter(st -> {
-					Team team = st.getTeam();
-					if (!team.hasSubTeams()) {
-						return true;
-					}
-					return team.getSubTeams().stream()
-							.noneMatch(sub -> allTeamIds.contains(sub.getId()));
-				})
-				.toList();
-
-		return filtered.stream()
-				.sorted(Comparator
-						.<SeasonTeam, Integer>comparing(
-								st -> st.getRating() != null ? st.getRating() : Integer.MIN_VALUE,
-								Comparator.reverseOrder())
-						.thenComparing(st -> st.getTeam().getShortName()))
-				.map(st -> new RankedTeamData(
-						st.getTeam().getId(),
-						st.getTeam().getName(),
-						st.getTeam().getShortName(),
-						st.getEffectiveLogoUrl(),
-						st.getEffectivePrimaryColor(),
-						st.getRating()))
-				.toList();
-	}
-
-	public byte[] generateRankings(int year, int number, String subtitle, List<UUID> teamIds) throws IOException {
-		List<PowerRankingEntry> entries = entries(year, number, teamIds);
+	public byte[] generateRankings(Sheet sheet) throws IOException {
+		List<PowerRankingEntry> entries = entries(sheet);
 		int mid = (entries.size() + 1) / 2;
 		List<PowerRankingEntry> leftColumn = entries.subList(0, Math.min(mid, entries.size()));
 		List<PowerRankingEntry> rightColumn = mid < entries.size() ? entries.subList(mid, entries.size()) : List.of();
 
-		String title = "Power Rankings " + year;
 		var data = new PowerRankingsGraphicData(
-				title, subtitle,
+				sheet.title(), sheet.subtitle(),
 				encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"),
 				encodeClasspathResource(FONT_CLASSPATH, "font/woff2"),
 				entries, leftColumn, rightColumn
@@ -113,13 +55,13 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	 * The rankings in the given order as 1080×1350 social media portraits of at most ten rows each, always from
 	 * the bundled portrait template.
 	 */
-	public List<byte[]> generateRankingsPortraits(int year, int number, String subtitle, List<UUID> teamIds) throws IOException {
-		var pages = SocialPages.split(entries(year, number, teamIds));
+	public List<byte[]> generateRankingsPortraits(Sheet sheet) throws IOException {
+		var pages = SocialPages.split(entries(sheet));
 		List<byte[]> out = new ArrayList<>(pages.size());
 		for (int i = 0; i < pages.size(); i++) {
 			var ctx = new Context();
-			ctx.setVariable("title", "Power Rankings " + year);
-			ctx.setVariable("subtitle", subtitle == null || subtitle.isBlank() ? null : subtitle);
+			ctx.setVariable("title", sheet.title());
+			ctx.setVariable("subtitle", sheet.subtitle());
 			ctx.setVariable("pageLabel", pages.size() == 1 ? null : (i + 1) + " / " + pages.size());
 			ctx.setVariable("entries", pages.get(i));
 			ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
@@ -129,15 +71,14 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 		return out;
 	}
 
-	private List<PowerRankingEntry> entries(int year, int number, List<UUID> teamIds) {
-		return powerRankingOrder.resolve(year, number, teamIds).stream()
-				.map(ranked -> {
-					SeasonTeam st = ranked.seasonTeam();
-					Team team = st.getTeam();
-					return new PowerRankingEntry(ranked.rank(), team.getName(), team.getShortName(), encodeLogoBase64(st),
-							st.getEffectivePrimaryColor(), st.getEffectiveSecondaryColor(), st.getEffectiveAccentColor());
-				})
-				.toList();
+	private List<PowerRankingEntry> entries(Sheet sheet) {
+		var entries = new ArrayList<PowerRankingEntry>();
+		for (var seasonTeam : sheet.teams()) {
+			Team team = seasonTeam.getTeam();
+			entries.add(new PowerRankingEntry(entries.size() + 1, team.getName(), team.getShortName(), encodeLogoBase64(seasonTeam),
+					seasonTeam.getEffectivePrimaryColor(), seasonTeam.getEffectiveSecondaryColor(), seasonTeam.getEffectiveAccentColor()));
+		}
+		return entries;
 	}
 
 	private String encodeLogoBase64(SeasonTeam seasonTeam) {

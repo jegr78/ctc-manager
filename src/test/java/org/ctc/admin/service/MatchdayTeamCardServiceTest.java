@@ -27,7 +27,7 @@ class MatchdayTeamCardServiceTest {
 	private final MatchdayRepository matchdays = mock(MatchdayRepository.class);
 	private final StandingsService standings = mock(StandingsService.class);
 	private final TeamCardService teamCards = mock(TeamCardService.class);
-	private final MatchdayTeamCardService service = new MatchdayTeamCardService(matchdays, standings, teamCards);
+	private final MatchdayTeamCardService service = new MatchdayTeamCardService(matchdays, standings, teamCards, mock(org.ctc.domain.service.PowerRankingService.class));
 	private final Season season = new Season("Test cards", 2099, 1);
 	private final Team parent = team("Test parent", "T-PAR");
 	private final Team sub = team("Test sub", "T-SUB");

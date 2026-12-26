@@ -28,6 +28,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StandingsService.TeamStanding;
@@ -61,6 +62,7 @@ public class TeamCardService implements TemplateManageable {
 	private final RaceRepository races;
 	private final MatchRepository matches;
 	private final TeamCardRenderer renderer;
+	private final PowerRankingService powerRankings;
 	private final TransactionTemplate readOnly;
 	private final Path uploadDir;
 	private final RenderedCards renderedCards = new RenderedCards();
@@ -73,6 +75,7 @@ public class TeamCardService implements TemplateManageable {
 	                       RaceRepository races,
 	                       MatchRepository matches,
 	                       TeamCardRenderer renderer,
+	                       PowerRankingService powerRankings,
 	                       PlatformTransactionManager transactions,
 	                       @Value("${app.upload-dir:uploads}") String uploadDir) {
 		this.templateEngine = templateEngine;
@@ -82,6 +85,7 @@ public class TeamCardService implements TemplateManageable {
 		this.races = races;
 		this.matches = matches;
 		this.renderer = renderer;
+		this.powerRankings = powerRankings;
 		this.readOnly = new TransactionTemplate(transactions);
 		this.readOnly.setReadOnly(true);
 		this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
@@ -108,12 +112,18 @@ public class TeamCardService implements TemplateManageable {
 		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(matchday.getSeason().getId(), team.getId())
 				.filter(this::cardExists)
 				.orElseThrow(() -> new IllegalStateException("Team card not found for " + team.getShortName()));
-		return cardHtml(seasonTeam, standingsService.standingAt(matchday, team, includingMatchday).orElse(null));
+		return matchdayCardHtml(seasonTeam, matchday, includingMatchday);
+	}
+
+	/** Points, record and rating are always those of the same moment. */
+	private String matchdayCardHtml(SeasonTeam seasonTeam, Matchday matchday, boolean includingMatchday) throws IOException {
+		return cardHtml(seasonTeam, standingsService.standingAt(matchday, seasonTeam.getTeam(), includingMatchday).orElse(null),
+				powerRankings.ratingAt(seasonTeam, matchday, includingMatchday));
 	}
 
 	/** The card with the figures the team had when the matchday started; nothing is stored. */
 	public byte[] cardBefore(SeasonTeam seasonTeam, Matchday matchday) throws IOException {
-		return rendered(cardHtml(seasonTeam, standingsService.standingAt(matchday, seasonTeam.getTeam(), false).orElse(null)));
+		return rendered(matchdayCardHtml(seasonTeam, matchday, false));
 	}
 
 	/** Renders one card at a time, because every rendering starts a browser of its own. */
@@ -157,7 +167,7 @@ public class TeamCardService implements TemplateManageable {
 			for (var team : List.of(match.getHomeTeam(), match.getAwayTeam())) {
 				var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(matchday.getSeason().getId(), team.getId()).orElse(null);
 				if (seasonTeam == null) continue;
-				cards.add(cardHtml(seasonTeam, standingsService.standingAt(matchday, team, false).orElse(null)));
+				cards.add(matchdayCardHtml(seasonTeam, matchday, false));
 				if (!cardExists(seasonTeam)) cards.add(currentCardHtml(seasonTeam));
 			}
 			return cards;
@@ -196,7 +206,7 @@ public class TeamCardService implements TemplateManageable {
 		var regularPhase = seasonPhaseService.findRegularPhase(seasonTeam.getSeason().getId());
 		return cardHtml(seasonTeam, standingsService.standingsSoFar(regularPhase.getId(), null).stream()
 				.filter(standing -> standing.getTeam().getId().equals(seasonTeam.getTeam().getId()))
-				.findFirst().orElse(null));
+				.findFirst().orElse(null), powerRankings.currentRatings(seasonTeam.getSeason()).get(seasonTeam.getId()));
 	}
 
 	public String generateCard(SeasonTeam seasonTeam) throws IOException {
@@ -214,7 +224,7 @@ public class TeamCardService implements TemplateManageable {
 		return getCardPath(seasonTeam);
 	}
 
-	private String cardHtml(SeasonTeam seasonTeam, TeamStanding teamStanding) throws IOException {
+	private String cardHtml(SeasonTeam seasonTeam, TeamStanding teamStanding, Integer rating) throws IOException {
 		var team = seasonTeam.getTeam();
 		String logoBase64 = encodeLogoBase64(seasonTeam.getEffectiveLogoUrl());
 		String fontBase64 = encodeFontBase64();
@@ -232,7 +242,7 @@ public class TeamCardService implements TemplateManageable {
 		var ctx = new Context();
 		ctx.setVariable("teamName", team.isSubTeam() ? team.getParentTeam().getName() : team.getName());
 		ctx.setVariable("subTeamLabel", subTeamLabel);
-		ctx.setVariable("rating", seasonTeam.getRating());
+		ctx.setVariable("rating", rating);
 		ctx.setVariable("points", teamStanding != null ? teamStanding.getPoints() : 0);
 		ctx.setVariable("record", teamStanding != null ? teamStanding.getMatchRecord() : "0 - 0 - 0");
 		String primaryColor = seasonTeam.getEffectivePrimaryColor();

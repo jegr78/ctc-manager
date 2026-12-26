@@ -18,6 +18,7 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.PhaseTestFixtures;
+import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StandingsService.TeamStanding;
@@ -37,7 +38,7 @@ class TeamCardServiceTest {
 	@TempDir
 	Path tempDir;
 
-	private final TeamCardService service = new TeamCardService(null, null, null, null, null, null, null, null, "uploads");
+	private final TeamCardService service = new TeamCardService(null, null, null, null, null, null, null, null, null, "uploads");
 
 	@Test
 	void givenTeamWithSimpleShortName_whenGetCardPath_thenReturnsExpectedPath() {
@@ -118,7 +119,7 @@ class TeamCardServiceTest {
 		var renderer = mock(TeamCardRenderer.class);
 		when(renderer.render("<html></html>")).thenReturn(new byte[]{1});
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
-		var testService = new TeamCardService(templateEngine, standingsService, seasonPhaseService, null, null, null, renderer, null, tempDir.toString());
+		var testService = new TeamCardService(templateEngine, standingsService, seasonPhaseService, null, null, null, renderer, mock(PowerRankingService.class), null, tempDir.toString());
 
 		var season = new Season("Test", 2026, 1);
 		season.setId(UUID.randomUUID());
@@ -237,6 +238,21 @@ class TeamCardServiceTest {
 				.isInstanceOf(IllegalStateException.class).hasMessage("Team card not found for AWY");
 	}
 
+	@Test
+	void givenRatingsPerMatchday_whenCardsAreRendered_thenTheRatingIsOfTheSameMomentAsPointsAndRecord() throws IOException {
+		// given
+		var fixture = new MatchdayCards();
+		when(fixture.ratings.ratingAt(any(), eq(fixture.matchday), eq(false))).thenReturn(85);
+		when(fixture.ratings.ratingAt(any(), eq(fixture.matchday), eq(true))).thenReturn(91);
+
+		// when
+		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
+		fixture.service.cardsAfter(fixture.matchday, fixture.home, fixture.away);
+
+		// then
+		assertThat(fixture.shownRatings).containsExactly(85, 85, 91, 91);
+	}
+
 	private static String decoded(String dataUri) {
 		return new String(Base64.getDecoder().decode(dataUri.substring(dataUri.indexOf(',') + 1)), StandardCharsets.UTF_8);
 	}
@@ -244,6 +260,7 @@ class TeamCardServiceTest {
 	/** Two teams with a stored card; the renderer returns the HTML instead of a picture. */
 	private final class MatchdayCards {
 		final StandingsService standings = mock(StandingsService.class);
+		final PowerRankingService ratings = mock(PowerRankingService.class);
 		final RaceRepository races = mock(RaceRepository.class);
 		final MatchRepository matches = mock(MatchRepository.class);
 		final Team home = team("Home", "HOM");
@@ -251,6 +268,7 @@ class TeamCardServiceTest {
 		final Matchday matchday;
 		final Path awayCard;
 		final List<String> rendered = new ArrayList<>();
+		final List<Object> shownRatings = new ArrayList<>();
 		final TeamCardService service;
 
 		MatchdayCards() throws IOException {
@@ -264,6 +282,7 @@ class TeamCardServiceTest {
 			var templates = mock(TemplateEngine.class);
 			when(templates.process(anyString(), any(Context.class))).thenAnswer(call -> {
 				Context context = call.getArgument(1);
+				shownRatings.add(context.getVariable("rating"));
 				return context.getVariable("teamName") + " " + context.getVariable("points") + " " + context.getVariable("record");
 			});
 			var renderer = mock(TeamCardRenderer.class);
@@ -272,7 +291,7 @@ class TeamCardServiceTest {
 				rendered.add(html);
 				return html.getBytes(StandardCharsets.UTF_8);
 			});
-			service = new TeamCardService(templates, standings, mock(SeasonPhaseService.class), seasonTeams, races, matches, renderer,
+			service = new TeamCardService(templates, standings, mock(SeasonPhaseService.class), seasonTeams, races, matches, renderer, ratings,
 					mock(PlatformTransactionManager.class), tempDir.toString());
 			var directory = Files.createDirectories(tempDir.resolve("team-cards").resolve(season.getId().toString()));
 			Files.createFile(directory.resolve("HOM.png"));

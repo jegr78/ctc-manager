@@ -50,16 +50,17 @@ class BroadcastGraphicStoreTest {
     }
 
     @Test
-    void givenPowerRankingsOfAYearAndNumber_whenReadingAnotherNumber_thenNothing() {
+    void givenPowerRankingsOfAStand_whenReadingAnotherStand_thenNothing() {
         // given
         var store = new BroadcastGraphicStore(uploads.toString());
 
         // when
-        store.storePowerRankings(2027, 1, new byte[] {5});
+        var stand = UUID.randomUUID();
+        store.storePowerRankings(stand, new byte[] {5});
 
         // then
-        assertThat(store.powerRankings(2027, 1)).isPresent();
-        assertThat(store.powerRankings(2027, 2)).as("another season number has its own rankings").isEmpty();
+        assertThat(store.powerRankings(stand)).isPresent();
+        assertThat(store.powerRankings(UUID.randomUUID())).as("another stand has its own rankings").isEmpty();
     }
 
     @Test

@@ -98,22 +98,40 @@ class RacecastGraphicsServiceIT {
     }
 
     @Test
-    void givenPowerRankingsOfTheSeasonsYearAndNumber_whenListing_thenTheyAreListed() {
+    void givenRankingsOfEarlierAndLaterStands_whenListing_thenTheNearestOneUpToTheMatchdayIsShown() {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcGfxRankings");
         var season = fixture.matchday().getSeason();
-        assertThat(store.powerRankings(season.getYear(), season.getNumber()))
-                .as("the fixture's year and number must not hold real rankings this test would delete").isEmpty();
-        store.storePowerRankings(season.getYear(), season.getNumber(), PNG);
-        written.add(store.powerRankings(season.getYear(), season.getNumber()).orElseThrow());
-        store.storeStandings(season.getId(), PNG);
-        written.add(store.standings(season.getId()).orElseThrow());
+        var later = helper.createMatchdayInRegularPhase(season, "Test later", 99);
+        keepRankings(later.getId());
+        assertThat(graphics.available(fixture.race())).as("a later stand is never shown").isEmpty();
+        keepRankings(season.getId());
 
         // when
-        var available = graphics.available(fixture.race());
+        var preSeason = graphics.file(fixture.race().getId(), RacecastGraphics.POWER_RANKINGS);
+        keepRankings(fixture.matchday().getId());
+        var own = graphics.file(fixture.race().getId(), RacecastGraphics.POWER_RANKINGS);
 
         // then
-        assertThat(available).containsExactly(RacecastGraphics.POWER_RANKINGS, RacecastGraphics.STANDINGS);
+        assertThat(preSeason).isEqualTo(store.powerRankings(season.getId())).isPresent();
+        assertThat(own).isEqualTo(store.powerRankings(fixture.matchday().getId())).isPresent();
+    }
+
+    @Test
+    void givenStandingsAndRankings_whenListing_thenBothAreListed() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcGfxStandings");
+        keepRankings(fixture.matchday().getId());
+        store.storeStandings(fixture.season().getId(), PNG);
+        written.add(store.standings(fixture.season().getId()).orElseThrow());
+
+        // when / then
+        assertThat(graphics.available(fixture.race())).containsExactly(RacecastGraphics.POWER_RANKINGS, RacecastGraphics.STANDINGS);
+    }
+
+    private void keepRankings(java.util.UUID stand) {
+        store.storePowerRankings(stand, PNG);
+        written.add(store.powerRankings(stand).orElseThrow());
     }
 
     @Test

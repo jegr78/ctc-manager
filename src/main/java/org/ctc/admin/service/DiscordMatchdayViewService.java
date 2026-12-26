@@ -13,6 +13,7 @@ import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StandingsService.MatchdayStalenessSnapshot;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ public class DiscordMatchdayViewService {
 	private final DiscordPostRepository discordPostRepository;
 	private final DiscordPostService discordPostService;
 	private final StandingsService standingsService;
+	private final PowerRankingService powerRankings;
 
 	public Map<String, Object> buildMatchdayDiscordModel(Matchday matchday) {
 		DiscordGlobalConfig config = discordGlobalConfigService.getOrInitialize();
@@ -68,7 +70,8 @@ public class DiscordMatchdayViewService {
 		model.put("matchdayPairingsPost", pairingsPost);
 		model.put("matchdaySchedulePost", schedulePost);
 		model.put("matchdayResultsStale", staleness.matchdayResultsStale());
-		model.put("powerRankingsStale", staleness.powerRankingsStale());
+		model.put("powerRankingsStale", staleness.powerRankingsStale()
+				|| powerRankingsPost != null && powerRankings.savedAfter(matchday, powerRankingsPost.getUpdatedAt()));
 		model.put("matchdayPairingsStale", staleness.matchdayPairingsStale());
 		model.put("matchdayScheduleStale", staleness.matchdayScheduleStale());
 		return model;

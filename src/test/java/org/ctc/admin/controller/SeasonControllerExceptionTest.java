@@ -39,7 +39,7 @@ class SeasonControllerExceptionTest {
 		// given
 		var seasonId = UUID.randomUUID();
 		var seasonTeamId = UUID.randomUUID();
-		when(seasonManagementService.updateSeasonTeam(any(), any(), anyString(), anyString(), anyString(), any()))
+		when(seasonManagementService.updateSeasonTeam(any(), anyString(), anyString(), anyString(), any()))
 				.thenThrow(new IOException("logo upload failed"));
 		// stub findAll for common attributes (seasons list in form)
 		when(seasonManagementService.findAll()).thenReturn(List.of());
@@ -47,7 +47,6 @@ class SeasonControllerExceptionTest {
 		// when
 		mockMvc.perform(post("/admin/seasons/" + seasonId + "/update-season-team")
 						.param("seasonTeamId", seasonTeamId.toString())
-						.param("rating", "1500")
 						.param("primaryColor", "#FF0000")
 						.param("secondaryColor", "#000000")
 						.param("accentColor", "#FFFFFF"))

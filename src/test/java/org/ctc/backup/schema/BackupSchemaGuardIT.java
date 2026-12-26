@@ -30,16 +30,16 @@ class BackupSchemaGuardIT {
         // when / then
         assertThat(BackupSchema.SCHEMA_VERSION)
                 .as("BackupSchema.SCHEMA_VERSION changed from 32; this is a wire contract bump")
-                .isEqualTo(33);
+                .isEqualTo(34);
     }
 
     @Test
-    void givenBackupSchema_whenInspected_thenExportOrderHasFiftyFiveEntities() {
+    void givenBackupSchema_whenInspected_thenExportOrderHasFiftySixEntities() {
         // when / then
         assertThat(backupSchema.getExportOrder().size())
-                .as("BackupSchema.EXPORT_ORDER size changed from 55; a new entity needs a SCHEMA_VERSION bump "
+                .as("BackupSchema.EXPORT_ORDER size changed from 56; a new entity needs a SCHEMA_VERSION bump "
                         + "and an entry in BackupImportService.TABLES_ABSENT_IN_SCHEMA for older versions")
-                .isEqualTo(55);
+                .isEqualTo(56);
     }
 
     @ParameterizedTest
