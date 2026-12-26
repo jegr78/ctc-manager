@@ -46,8 +46,8 @@ public final class RaceNumbering {
 
     /** The races of the pairing, planned ones included, so the first has its number before the second is added. */
     public static int count(Race race) {
-        if (race.getPlayoffMatchup() != null) return count(race.getPlayoffMatchup());
-        return race.getMatch() == null ? 1 : count(race.getMatch());
+        if (race.getMatch() != null) return count(race.getMatch());
+        return race.getPlayoffMatchup() == null ? 1 : count(race.getPlayoffMatchup());
     }
 
     private static int count(PlayoffMatchup matchup) {
@@ -56,9 +56,10 @@ public final class RaceNumbering {
 
     /** An imported playoff match follows its matchup, because the phase does not know the races of the round. */
     private static int count(Match match) {
-        return match.getRaces().stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).findFirst()
+        int planned = match.getRaces().stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).findFirst()
                 .map(RaceNumbering::count)
-                .orElseGet(() -> Math.max(match.getRaces().size(), match.isBye() ? 1 : match.getMatchday().getPhase().getLegs()));
+                .orElseGet(() -> match.isBye() ? 1 : match.getMatchday().getPhase().getLegs());
+        return Math.max(match.getRaces().size(), planned);
     }
 
     private static List<Race> legs(Race race) {

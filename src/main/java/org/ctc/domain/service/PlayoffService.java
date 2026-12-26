@@ -591,6 +591,7 @@ public class PlayoffService {
 	public PlayoffRound setRoundLegs(UUID roundId, int bestOfLegs) {
 		var round = playoffRoundRepository.findById(roundId)
 				.orElseThrow(() -> new EntityNotFoundException("PlayoffRound", roundId));
+		carSelections.lock(round.getPlayoff());
 		round.setBestOfLegs(bestOfLegs);
 		round.getMatchups().forEach(matchup -> relabelOnlyLeg(matchup, raceRepository.findByPlayoffMatchupId(matchup.getId())));
 		return playoffRoundRepository.save(round);
@@ -680,7 +681,7 @@ public class PlayoffService {
 		if (unnumbered != RaceNumbering.isNumbered(matchup)) return;
 		String label = legLabel(matchup, 1);
 		boolean taken = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(matchday.getPhase().getId()).stream()
-				.anyMatch(day -> day.getLabel().equals(label));
+				.anyMatch(day -> day.getLabel().strip().equalsIgnoreCase(label));
 		if (!taken) matchday.setLabel(label);
 	}
 

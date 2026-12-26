@@ -125,7 +125,7 @@
                                 <span th:unless="${race.results.isEmpty()}" class="badge badge-active" th:text="${race.results.size() + ' Results'}"></span>
                             </a>
                         </div>
-                        <div th:if="${match.races.size() < matchday.phase.legs}" class="leg-add-row">
+                        <div th:if="${match.races.size() < matchday.phase.legs && !match.bye}" class="leg-add-row">
                             <form th:action="@{/admin/matches/{id}/add-leg(id=${match.id})}" method="post" class="form-inline">
                                 <button type="submit" class="btn btn-secondary btn-sm">+ Add Race</button>
                             </form>

@@ -71,6 +71,9 @@ class RaceNumberingTest {
 
         // when / then
         assertThat(RaceNumbering.labels(match.getRaces())).as("one race in the round, two in the phase").isEmpty();
+        race("2026-03-01T21:00:00Z");
+        assertThat(RaceNumbering.isNumbered(race)).as("a second race of the match without matchup").isTrue();
+        match.getRaces().removeLast();
         round.setBestOfLegs(3);
         assertThat(RaceNumbering.labels(match.getRaces())).containsExactly(java.util.Map.entry(race.getId(), "Race 1"));
     }

@@ -32,9 +32,10 @@ class V63SingleRacesWithoutNumberMigrationTest {
             var several = round(sql, playoff, "Semifinal", 2);
             race(sql, matchup(sql, single, 0, "Tie-break: winner of race 1"), day(sql, phase, "Final - Race 1", 1));
             race(sql, matchup(sql, several, 0, "Tie-break: winner of race 1"), day(sql, phase, "Semifinal 1 - Race 1", 2));
-            race(sql, matchup(sql, single, 1, null), day(sql, phase, "Taken - Race 1", 3));
-            day(sql, phase, "Taken", 4);
-            race(sql, matchup(sql, single, 2, "Test own reason"), day(sql, phase, "Own name", 5));
+            race(sql, matchup(sql, single, 1, null), day(sql, phase, "Final 2 - Race 1", 3));
+            day(sql, phase, "final 2", 4);
+            race(sql, matchup(sql, single, 2, "Test own reason"), day(sql, phase, "Monza Night - Race 2", 5));
+            race(sql, matchup(sql, single, 3, null), day(sql, phase, "Final 4 - Race 1", 6));
         }
 
         // when
@@ -43,8 +44,8 @@ class V63SingleRacesWithoutNumberMigrationTest {
         // then
         try (var connection = DriverManager.getConnection(url, user, password)) {
             assertThat(column(connection, "SELECT label FROM matchdays ORDER BY sort_index"))
-                    .as("a planned second race and a taken name keep the number")
-                    .containsExactly("Final", "Semifinal 1 - Race 1", "Taken - Race 1", "Taken", "Own name");
+                    .as("a planned second race, a taken name and a name given by hand keep the number")
+                    .containsExactly("Final", "Semifinal 1 - Race 1", "Final 2 - Race 1", "final 2", "Monza Night - Race 2", "Final 4");
             String decisions = " FROM playoff_matchups pm JOIN playoff_rounds pr ON pr.id = pm.round_id WHERE pm.bracket_position = 0 ORDER BY pr.label";
             assertThat(column(connection, "SELECT pm.decision_reason" + decisions))
                     .containsExactly("Tie-break: winner of the race", "Tie-break: winner of race 1");
