@@ -253,6 +253,13 @@ class HostSetupTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'memory'):
             self.validate()
 
+    def test_missing_docker_init_is_named_before_setup(self):
+        with patch.object(self.module.platform, 'system', return_value='Linux'), \
+                patch.object(self.module.shutil, 'which', side_effect=lambda name: None if name == 'docker-init' else '/usr/bin/' + name), \
+                patch.object(self.module, 'command', side_effect=AssertionError('the check must stop before it runs a command')):
+            with self.assertRaisesRegex(ValueError, 'missing prerequisite tools: docker-init$'):
+                self.module.collect()
+
     def test_missing_tools_or_wrong_system_is_rejected(self):
         self.data['missingTools'] = ['dockerd-rootless.sh']
         with self.assertRaisesRegex(ValueError, 'prerequisite'):
