@@ -154,7 +154,7 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
             var legs = playoffService.getMatchupDetail(matchupId).legs();
             assertEquals(1, legs.size());
             assertThat(nativePage.getByRole(com.microsoft.playwright.options.AriaRole.LINK,
-                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("View race").setExact(true)))
+                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("View Race").setExact(true)))
                     .hasAttribute("href", "/admin/races/" + legs.getFirst().getId());
             assertFalse((Boolean) nativePage.evaluate("document.documentElement.scrollWidth > innerWidth"));
         }
