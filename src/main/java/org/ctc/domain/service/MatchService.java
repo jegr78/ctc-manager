@@ -526,9 +526,11 @@ public class MatchService {
         penaltyGuard.requireNoHistory(match.getRaces());
         disqualificationGuard.requireNoHistory(match.getRaces());
 		raceLineupRepository.deleteAll(raceLineupRepository.findByRaceIdIn(match.getRaces().stream().map(Race::getId).toList()));
-		var scoredMatchups = ScoringService.scoredMatchups(match.getRaces());
+		var races = List.copyOf(match.getRaces());
+		var scoredMatchups = ScoringService.scoredMatchups(races);
 		matchRepository.delete(match);
 		matchRepository.flush();
+		PlayoffRaceNames.renameAfterDeletion(races, raceRepository, matchdayRepository);
 		scoredMatchups.forEach(scoringService::recomputePlayoffMatchupScores);
 		log.info("Deleted match: {} vs {}", match.getHomeTeam().getShortName(),
 				match.getAwayTeam() != null ? match.getAwayTeam().getShortName() : "bye");

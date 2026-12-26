@@ -356,6 +356,131 @@ class PlayoffDecisionIT {
 				.hasMessage("Seeding is frozen once a playoff matchup has results or a winner");
 	}
 
+	@Test
+	void givenRoundAlreadySetToOneRace_whenOneOfTwoRacesIsDeleted_thenTheRemainingRaceLosesItsNumber() {
+		// given
+		var first = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		var second = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		entityManager.flush();
+		entityManager.clear();
+		playoffService.setRoundLegs(semi.getRound().getId(), 1);
+		assertThat(label(second)).as("label while both races exist").endsWith(" - Race 2");
+
+		// when
+		raceService.deleteRace(first.getId());
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		assertThat(label(second)).as("label of the only race").isEqualTo(semi.getRound().getLabel() + " 1");
+	}
+
+	@Test
+	void givenRoundAlreadySetToOneRace_whenTheMatchdayOfOneRaceIsDeleted_thenTheRemainingRaceLosesItsNumber() {
+		// given
+		var first = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		var second = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		entityManager.flush();
+		entityManager.clear();
+		playoffService.setRoundLegs(semi.getRound().getId(), 1);
+
+		// when
+		matchdayService.deleteMatchday(first.getMatchday().getId());
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		assertThat(label(second)).as("label of the only race").isEqualTo(semi.getRound().getLabel() + " 1");
+	}
+
+	@Test
+	void givenRoundAlreadySetToOneRace_whenTheMatchOfOneRaceIsDeleted_thenTheRemainingRaceLosesItsNumber() {
+		// given
+		var first = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		var second = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		var match = attachMatch(first);
+		entityManager.flush();
+		entityManager.clear();
+		playoffService.setRoundLegs(semi.getRound().getId(), 1);
+
+		// when
+		matchService.deleteMatch(match.getId());
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		assertThat(label(second)).as("label of the only race").isEqualTo(semi.getRound().getLabel() + " 1");
+	}
+
+	@Test
+	void givenRoundWithTwoRaces_whenOneOfThemIsDeleted_thenTheRemainingRaceKeepsItsNumber() {
+		// given
+		var first = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		var second = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		raceService.deleteRace(first.getId());
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		assertThat(label(second)).as("label while the round plans two races").endsWith(" - Race 2");
+	}
+
+	@Test
+	void givenMatchdayNamedByHand_whenTheOtherRaceIsDeleted_thenTheNameStays() {
+		// given
+		var first = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		var second = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
+		second.getMatchday().setLabel("Test Night " + id + " - Race 2");
+		entityManager.flush();
+		entityManager.clear();
+		playoffService.setRoundLegs(semi.getRound().getId(), 1);
+
+		// when
+		raceService.deleteRace(first.getId());
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		assertThat(label(second)).isEqualTo("Test Night " + id + " - Race 2");
+	}
+
+	@Test
+	void givenOnlyRaceDecidedByTieBreak_whenTheNumberOfRacesChanges_thenTheStoredReasonFollows() {
+		// given
+		decideSemiForAlpha();
+		var decided = stored(semi);
+		decided.setDecidedByTieBreak(true);
+		decided.setDecisionReason("Tie-break: winner of race 1");
+
+		// when / then
+		playoffService.setRoundLegs(semi.getRound().getId(), 1);
+		assertThat(stored(semi).getDecisionReason()).as("one race").isEqualTo("Tie-break: winner of the race");
+		playoffService.setRoundLegs(semi.getRound().getId(), 2);
+		assertThat(stored(semi).getDecisionReason()).as("two races").isEqualTo("Tie-break: winner of race 1");
+	}
+
+	@Test
+	void givenReasonGivenByHand_whenTheNumberOfRacesChanges_thenTheReasonStays() {
+		// given
+		decideSemiForAlpha();
+		var decided = stored(semi);
+		decided.setDecisionReason("Tie-break: winner of race 1");
+
+		// when
+		playoffService.setRoundLegs(semi.getRound().getId(), 1);
+
+		// then
+		assertThat(stored(semi).getDecisionReason()).isEqualTo("Tie-break: winner of race 1");
+	}
+
+	private String label(Race race) {
+		return raceRepository.findById(race.getId()).orElseThrow().getMatchday().getLabel();
+	}
+
 	private Race decideSemiForAlpha() {
 		var leg = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
 		score(leg, alphaDriver, bravoDriver);

@@ -329,6 +329,7 @@ public class MatchdayService {
         var scoredMatchups = ScoringService.scoredMatchups(races);
         matchdayRepository.delete(matchday);
         matchdayRepository.flush();
+        PlayoffRaceNames.renameAfterDeletion(races, raceRepository, matchdayRepository);
         scoredMatchups.forEach(scoringService::recomputePlayoffMatchupScores);
         log.info("Deleted matchday: {}", matchday.getLabel());
         return seasonId;
