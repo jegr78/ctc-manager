@@ -81,10 +81,10 @@ class PowerRankingsControllerTest {
 
 		// Set ratings
 		var stA = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), teamA.getId()).orElseThrow();
-		stA.setRating(1500);
+		stA.setRating(90);
 		seasonTeamRepository.save(stA);
 		var stB = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), teamB.getId()).orElseThrow();
-		stB.setRating(1400);
+		stB.setRating(80);
 		seasonTeamRepository.save(stB);
 		matchday = testHelper.createMatchdayInRegularPhase(season, "MD-PR", 0);
 	}
@@ -131,6 +131,23 @@ class PowerRankingsControllerTest {
 		assertThat(powerRankings.view(season.getId(), matchday.getId()).teams())
 				.extracting(ranked -> ranked.seasonTeam().getTeam().getShortName()).containsExactly("PR-BET", "PR-ALF");
 		assertThat(store.powerRankings(matchday.getId())).isEmpty();
+	}
+
+	@Test
+	void givenRatings_whenSaved_thenEachTeamGetsItsOwn() throws Exception {
+		// when
+		mockMvc.perform(order(PATH + "/save").param("ratings", "77", "")).andExpect(flash().attributeExists("successMessage"));
+
+		// then
+		assertThat(powerRankings.view(season.getId(), matchday.getId()).teams())
+				.extracting(PowerRankingService.RankedTeam::rating).containsExactly(77, null);
+	}
+
+	@Test
+	void givenInvalidRating_whenSaved_thenTheReasonIsShown() throws Exception {
+		// when / then
+		mockMvc.perform(order(PATH + "/save").param("ratings", "7.5", "1"))
+				.andExpect(flash().attribute("errorMessage", "A rating must be a whole number"));
 	}
 
 	@Test

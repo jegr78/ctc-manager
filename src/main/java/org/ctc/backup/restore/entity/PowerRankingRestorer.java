@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class PowerRankingRestorer implements EntityRestorer {
-    private static final String SQL = "INSERT INTO power_rankings (id,season_id,matchday_id,playoff_round_id,subtitle,team_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)";
+    private static final String SQL = "INSERT INTO power_rankings (id,season_id,matchday_id,playoff_round_id,subtitle,teams,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)";
 
     @Override public String tableName() { return "power_rankings"; }
 
@@ -20,7 +20,7 @@ public class PowerRankingRestorer implements EntityRestorer {
             ps.setObject(3, uuid(row, "matchday"));
             ps.setObject(4, uuid(row, "playoffRound"));
             ps.setString(5, nullable(row, "subtitle"));
-            ps.setString(6, row.get("teamOrder").asText());
+            ps.setString(6, row.get("teams").asText());
             ps.setTimestamp(7, PickRestoreSupport.auditTime(row, "createdAt"));
             ps.setTimestamp(8, PickRestoreSupport.auditTime(row, "updatedAt"));
         });

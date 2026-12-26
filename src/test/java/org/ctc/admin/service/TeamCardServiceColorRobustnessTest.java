@@ -25,6 +25,7 @@ class TeamCardServiceColorRobustnessTest {
 				null,
 				null,
 				null,
+				null,
 				"uploads");
 	}
 

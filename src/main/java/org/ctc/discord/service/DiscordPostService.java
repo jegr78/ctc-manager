@@ -428,6 +428,9 @@ public class DiscordPostService {
 	}
 
 	public MatchPreviewPreFlightResult canPostPowerRankings(Matchday matchday, DiscordGlobalConfig config) {
+		if (powerRankings.isWithoutStand(matchday)) {
+			return new MatchPreviewPreFlightResult(false, PowerRankingService.WITHOUT_RACE);
+		}
 		String threadId = matchday.getSeason().getDiscordRaceResultsThreadId();
 		if (!hasText(threadId)) {
 			return new MatchPreviewPreFlightResult(false, "Link a race-results thread on the Season page first");

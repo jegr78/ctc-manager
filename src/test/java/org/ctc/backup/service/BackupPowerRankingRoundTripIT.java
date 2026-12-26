@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.PowerRanking;
@@ -74,8 +75,8 @@ class BackupPowerRankingRoundTripIT {
         var stand = powerRankingService.view(seasonId, seasonId).next().id();
         var order = transactionTemplate.execute(status -> powerRankingService.view(seasonId, stand).teams().reversed().stream()
                 .map(ranked -> ranked.seasonTeam().getTeam().getId()).toList());
-        powerRankingService.save(seasonId, seasonId, "", order);
-        powerRankingService.save(seasonId, stand, "Opening night", order);
+        powerRankingService.save(seasonId, seasonId, "", order, Map.of());
+        powerRankingService.save(seasonId, stand, "Opening night", order, Map.of(order.getFirst(), 42));
 
         // when
         var baos = new ByteArrayOutputStream();
@@ -89,6 +90,7 @@ class BackupPowerRankingRoundTripIT {
             var restored = powerRankingService.view(seasonId, stand);
             assertThat(restored.saved()).isTrue();
             assertThat(restored.subtitle()).isEqualTo("Opening night");
+            assertThat(restored.teams().getFirst().rating()).isEqualTo(42);
             assertThat(restored.teams()).extracting(ranked -> ranked.seasonTeam().getTeam().getId()).containsExactlyElementsOf(order);
         });
     }

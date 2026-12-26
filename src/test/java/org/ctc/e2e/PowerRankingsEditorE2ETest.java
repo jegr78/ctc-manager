@@ -45,7 +45,7 @@ class PowerRankingsEditorE2ETest extends PlaywrightConfig {
             var team = helper.createTeam("Test Rankings Team " + i + " " + suffix, "T-PR-" + i + "-" + suffix);
             teams.add(team);
             var assignment = new SeasonTeam(season, team);
-            assignment.setRating(1500 - i * 100);
+            assignment.setRating(90 - i * 10);
             seasonTeamRepository.save(assignment);
         }
         helper.createMatchdayInRegularPhase(season, "MD 1", 0);
@@ -104,19 +104,24 @@ class PowerRankingsEditorE2ETest extends PlaywrightConfig {
         page.navigate(url("/admin/tools/power-rankings?seasonId=" + season.getId()));
         page.locator("[data-team-id='" + teams.get(1).getId() + "'] [data-rank-up]").click();
         page.locator("#subtitle").press("Enter");
-        assertThat(page.locator("#ranking-save-state")).hasText("This order is saved.");
+        assertThat(page.locator("#ranking-save-state")).hasText("This stand is saved.");
 
         // when
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("MD 1 →")).click();
-        assertThat(page.locator("#ranking-save-state")).containsText("Starts with the order of Pre Season.");
+        assertThat(page.locator("#ranking-save-state")).containsText("Starts with the order and ratings of Pre Season.");
         assertThat(page.locator("#subtitle")).hasValue("MD 1");
         page.locator("[data-reset-ranking]").click();
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Order")).click();
-        assertThat(page.locator("#ranking-save-state")).hasText("This order is saved.");
+        page.getByLabel("Rating of " + teams.get(2).getShortName()).fill("99");
+        page.locator("[data-reset-ranking]").click();
+        assertThat(page.locator(".ranking-item").first()).hasAttribute("data-team-id", teams.get(2).getId().toString());
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Rankings")).click();
+        assertThat(page.locator("#ranking-save-state")).hasText("This stand is saved.");
 
         // then
-        assertThat(page.locator(".ranking-item").first()).hasAttribute("data-team-id", teams.get(0).getId().toString());
+        assertThat(page.locator(".ranking-item").first()).hasAttribute("data-team-id", teams.get(2).getId().toString());
+        assertThat(page.getByLabel("Rating of " + teams.get(2).getShortName())).hasValue("99");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("← Pre Season")).click();
+        assertThat(page.getByLabel("Rating of " + teams.get(2).getShortName())).hasValue("70");
         assertThat(page.locator(".ranking-item").first()).hasAttribute("data-team-id", teams.get(1).getId().toString());
     }
 

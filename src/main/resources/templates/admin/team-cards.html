@@ -76,7 +76,7 @@
         <article th:each="cs : ${cardStates}" class="card team-card-item" th:data-season-team-id="${cs.seasonTeam().id}" th:attr="aria-labelledby=|team-card-heading-${cs.seasonTeam().id}|">
             <h2 th:id="|team-card-heading-${cs.seasonTeam().id}|" th:text="${cs.seasonTeam().team.shortName}"></h2>
             <p class="text-dim team-card-full-name" th:text="${cs.seasonTeam().team.name}"></p>
-            <p class="text-dim form-hint--sm" th:text="${cs.seasonTeam().rating != null ? 'Rating: ' + cs.seasonTeam().rating : 'Not rated'}"></p>
+            <p class="text-dim form-hint--sm" th:text="${cs.rating() != null ? 'Rating: ' + cs.rating() : 'Not rated'}"></p>
             <a th:if="${cs.exists()}" th:href="${cs.cardPath()}" target="_blank" rel="noopener" class="team-card-preview" th:attr="aria-label=|Open full-size card for ${cs.seasonTeam().team.shortName} in a new tab|">
                 <img th:src="${cs.cardPath()}" th:alt="|Team card for ${cs.seasonTeam().team.name}|">
                 <span>Open full-size preview <span class="text-dim">↗</span></span>

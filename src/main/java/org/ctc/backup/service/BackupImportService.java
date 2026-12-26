@@ -850,7 +850,8 @@ public class BackupImportService {
         }
         jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
             V56__DistinctPlayoffLegLabels.relabel(connection);
-            V60__OneMatchdayPerPhase.merge(connection);
+            // Later archives come from a database that is merged already, and rankings of a merged matchday would be lost.
+            if (schemaVersion < org.ctc.backup.schema.PowerRankingBackupValidator.POWER_RANKING_VERSION) V60__OneMatchdayPerPhase.merge(connection);
             V62__RacesInsteadOfLegs.rename(connection);
             V63__SingleRacesWithoutNumber.shorten(connection);
             return null;

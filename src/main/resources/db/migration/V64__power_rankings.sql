@@ -4,7 +4,7 @@ CREATE TABLE power_rankings (
     matchday_id UUID NULL,
     playoff_round_id UUID NULL,
     subtitle VARCHAR(120) NULL,
-    team_order VARCHAR(4000) NOT NULL,
+    teams VARCHAR(4000) NOT NULL,
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL,
     CONSTRAINT fk_power_rankings_season FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE,

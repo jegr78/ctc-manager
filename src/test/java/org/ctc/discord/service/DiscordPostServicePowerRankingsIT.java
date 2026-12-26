@@ -186,7 +186,7 @@ class DiscordPostServicePowerRankingsIT {
 		Matchday md = seedMatchday("R3", true, 2026, 6);
 		var season = md.getSeason();
 		var order = seasonTeamRepository.findBySeasonId(season.getId()).stream().map(entry -> entry.getTeam().getId()).toList().reversed();
-		powerRankings.save(season.getId(), md.getId(), "Opening night", order);
+		powerRankings.save(season.getId(), md.getId(), "Opening night", order, java.util.Map.of());
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
 				.willReturn(okJson("{\"id\":\"msg-pr3\",\"channel_id\":\"992\"}")));
 

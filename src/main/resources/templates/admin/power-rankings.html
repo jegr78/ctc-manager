@@ -4,7 +4,7 @@
 <body>
 <section class="entity-editor power-rankings-editor">
     <h1>Power Rankings</h1>
-    <p class="text-dim mb-md">Rank the teams before the season, after every matchday and in the playoffs. Changing the order here does not update team ratings or standings.</p>
+    <p class="text-dim mb-md">Rank the teams before the season, after every matchday and in the playoffs. Order and rating belong to the selected stand; the team cards use the rating that matches their points and record.</p>
 
     <div class="card mb-md">
         <form id="seasonForm" method="get" th:action="@{/admin/tools/power-rankings}" class="ranking-season-form">
@@ -40,9 +40,9 @@
     <div th:if="${ranking != null and !ranking.teams.isEmpty()}" class="card">
         <h2 th:text="${ranking.stand.phase} ? |${ranking.stand.phase} · ${ranking.stand.label}| : ${ranking.stand.label}"></h2>
         <p id="ranking-save-state" class="text-dim" th:switch="true">
-            <span th:case="${ranking.saved}">This order is saved.</span>
-            <span th:case="${ranking.basedOn != null}" th:text="|Not saved yet. Starts with the order of ${ranking.basedOn}.|"></span>
-            <span th:case="*">Not saved yet. Starts with the rating order.</span>
+            <span th:case="${ranking.saved}">This stand is saved.</span>
+            <span th:case="${ranking.basedOn != null}" th:text="|Not saved yet. Starts with the order and ratings of ${ranking.basedOn}.|"></span>
+            <span th:case="*">Not saved yet. Starts in the order of the ratings.</span>
         </p>
         <form id="rankingForm" class="entity-editor-form" method="post" th:action="@{/admin/tools/power-rankings/save}">
             <input type="hidden" name="seasonId" th:value="${ranking.season.id}">
@@ -58,20 +58,22 @@
             <fieldset>
                 <legend>Team order</legend>
                 <div class="ranking-list-toolbar">
-                    <p id="ranking-order-hint" class="text-dim" th:text="|${ranking.teams.size()} teams, best first.|"></p>
-                    <button type="button" class="btn btn-secondary btn-sm" data-reset-ranking hidden>Reset Order</button>
+                    <p id="ranking-order-hint" class="text-dim" th:text="${ranking.stand.phase == null} ? |${ranking.teams.size()} teams, best first.| : |${ranking.teams.size()} teams after ${ranking.stand.label}, best first.|"></p>
+                    <button type="button" class="btn btn-secondary btn-sm" data-reset-ranking hidden>Sort by Rating</button>
                 </div>
-                <p class="text-dim form-hint--sm" data-ranking-instructions hidden>Use the up and down buttons, or drag a team to another position. Reset sorts by rating.</p>
+                <p class="text-dim form-hint--sm" data-ranking-instructions hidden>Use the up and down buttons, or drag a team to another position.</p>
                 <p id="ranking-status" class="text-dim form-hint--sm" role="status" aria-live="polite" aria-atomic="true"></p>
                 <ol id="teamList" class="ranking-list" role="list" aria-describedby="ranking-order-hint">
                     <li th:each="ranked, iter : ${ranking.teams}" th:with="team=${ranked.seasonTeam.team}" class="ranking-item"
-                        th:data-team-id="${team.id}" th:data-team-name="${team.shortName}" th:data-rating-position="${ranked.ratingPosition}">
+                        th:data-team-id="${team.id}" th:data-team-name="${team.shortName}">
                         <input type="hidden" name="teamIds" th:value="${team.id}">
                         <span class="ranking-rank" aria-hidden="true" th:text="${iter.count}"></span>
                         <span class="ranking-drag-handle" aria-hidden="true" data-ranking-instructions hidden>&#9776;</span>
                         <span class="ranking-color-swatch" aria-hidden="true" th:style="|background-color: ${ranked.seasonTeam.effectivePrimaryColor ?: '#333'}|"></span>
                         <span class="ranking-team-name"><strong th:text="${team.shortName}"></strong><span class="text-dim" th:text="${team.name}"></span></span>
-                        <span class="ranking-rating text-dim" th:text="${ranked.seasonTeam.rating != null ? 'Rating: ' + ranked.seasonTeam.rating : 'Not rated'}"></span>
+                        <label class="ranking-rating"><span class="text-dim">Rating</span>
+                            <input type="number" name="ratings" min="0" max="99" step="1" th:value="${ranked.rating}" th:attr="aria-label=|Rating of ${team.shortName}|" data-rating>
+                        </label>
                         <span class="ranking-move-actions" data-ranking-instructions hidden>
                             <button type="button" class="btn btn-secondary btn-sm" data-rank-up th:attr="aria-label=|Move ${team.shortName} up|">&#8593;</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-rank-down th:attr="aria-label=|Move ${team.shortName} down|">&#8595;</button>
@@ -80,9 +82,9 @@
                 </ol>
             </fieldset>
             <div class="entity-editor-actions">
-                <span class="text-dim">Downloading or preparing social media saves the order too.</span>
+                <span class="text-dim">Downloading or preparing social media saves the rankings too.</span>
                 <div class="actions">
-                    <button type="submit" class="btn btn-primary">Save Order</button>
+                    <button type="submit" class="btn btn-primary">Save Rankings</button>
                     <button type="submit" class="btn btn-secondary" th:formaction="@{/admin/tools/power-rankings/download}" data-download-ranking>Download PNG</button>
                     <button type="submit" class="btn btn-secondary" th:formaction="@{/admin/tools/power-rankings/social}">Social media</button>
                 </div>

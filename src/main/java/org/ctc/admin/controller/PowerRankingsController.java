@@ -1,7 +1,9 @@
 package org.ctc.admin.controller;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,10 +12,8 @@ import org.ctc.admin.service.SocialGraphicService;
 import org.ctc.admin.service.SocialGraphicService.SocialFormat;
 import org.ctc.admin.service.SocialShareService;
 import org.ctc.domain.exception.ValidationException;
-import org.ctc.domain.model.Season;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.PowerRankingService.Sheet;
-import org.ctc.domain.service.SeasonManagementService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,7 +33,6 @@ public class PowerRankingsController {
 
     private final PowerRankingService powerRankings;
     private final BroadcastGraphicService broadcastGraphics;
-    private final SeasonManagementService seasonManagementService;
     private final SocialShareService socialShares;
     private final SocialGraphicService socialGraphics;
 
@@ -44,25 +43,18 @@ public class PowerRankingsController {
                         @RequestParam(required = false) Integer year,
                         @RequestParam(required = false) Integer number,
                         Model model) {
-        var seasons = seasonManagementService.findAll();
-        model.addAttribute("seasons", seasons);
-        seasons.stream().filter(season -> selected(season, seasonId, year, number)).findFirst()
-                .ifPresent(season -> model.addAttribute("ranking", powerRankings.view(season.getId(), stand)));
+        model.addAttribute("seasons", powerRankings.seasons());
+        powerRankings.open(seasonId, stand, year, number).ifPresent(view -> model.addAttribute("ranking", view));
         return "admin/power-rankings";
-    }
-
-    private static boolean selected(Season season, UUID seasonId, Integer year, Integer number) {
-        if (seasonId != null) return season.getId().equals(seasonId);
-        if (year != null && number != null) return season.getYear() == year && season.getNumber() == number;
-        return season.isActive();
     }
 
     @PostMapping("/save")
     public String save(@RequestParam UUID seasonId, @RequestParam UUID stand,
                        @RequestParam(defaultValue = "") String subtitle,
-                       @RequestParam("teamIds") List<UUID> teamIds, RedirectAttributes redirectAttributes) {
+                       @RequestParam("teamIds") List<UUID> teamIds,
+                       @RequestParam(defaultValue = "") List<String> ratings, RedirectAttributes redirectAttributes) {
         try {
-            store(seasonId, stand, subtitle, teamIds);
+            store(seasonId, stand, subtitle, teamIds, ratings);
             redirectAttributes.addFlashAttribute("successMessage", "Power rankings saved");
         } catch (ValidationException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
@@ -73,8 +65,9 @@ public class PowerRankingsController {
     @PostMapping("/download")
     public ResponseEntity<byte[]> download(@RequestParam UUID seasonId, @RequestParam UUID stand,
                                            @RequestParam(defaultValue = "") String subtitle,
-                                           @RequestParam("teamIds") List<UUID> teamIds) {
-        var sheet = store(seasonId, stand, subtitle, teamIds);
+                                           @RequestParam("teamIds") List<UUID> teamIds,
+                                           @RequestParam(defaultValue = "") List<String> ratings) {
+        var sheet = store(seasonId, stand, subtitle, teamIds, ratings);
         try {
             byte[] png = broadcastGraphics.powerRankings(sheet);
             return ResponseEntity.ok()
@@ -91,8 +84,9 @@ public class PowerRankingsController {
     public String social(@RequestParam UUID seasonId, @RequestParam UUID stand,
                          @RequestParam(defaultValue = "") String subtitle,
                          @RequestParam("teamIds") List<UUID> teamIds,
+                         @RequestParam(defaultValue = "") List<String> ratings,
                          Model model) {
-        var sheet = store(seasonId, stand, subtitle, teamIds);
+        var sheet = store(seasonId, stand, subtitle, teamIds, ratings);
         model.addAttribute("socialRankings", socialShares.powerRankings(sheet));
         model.addAttribute("seasonId", seasonId);
         model.addAttribute("stand", stand);
@@ -119,9 +113,23 @@ public class PowerRankingsController {
         return social(seasonId, stand, subtitle, teamIds, format, false);
     }
 
-    private Sheet store(UUID seasonId, UUID stand, String subtitle, List<UUID> teamIds) {
-        var saved = powerRankings.save(seasonId, stand, subtitle, teamIds);
-        if (saved.changed()) broadcastGraphics.dropPowerRankings(stand);
+    /** Ratings come in the order of the teams; without one per team the stored ones stay. */
+    private static Map<UUID, Integer> ratings(List<UUID> teamIds, List<String> values) {
+        var ratings = new HashMap<UUID, Integer>();
+        if (values.size() != teamIds.size()) return ratings;
+        for (int i = 0; i < values.size(); i++) {
+            try {
+                ratings.put(teamIds.get(i), values.get(i).isBlank() ? null : Integer.valueOf(values.get(i).strip()));
+            } catch (NumberFormatException e) {
+                throw new ValidationException("A rating must be a whole number");
+            }
+        }
+        return ratings;
+    }
+
+    private Sheet store(UUID seasonId, UUID stand, String subtitle, List<UUID> teamIds, List<String> ratings) {
+        var saved = powerRankings.save(seasonId, stand, subtitle, teamIds, ratings(teamIds, ratings));
+        broadcastGraphics.dropPowerRankings(saved.outdated());
         return saved.sheet();
     }
 

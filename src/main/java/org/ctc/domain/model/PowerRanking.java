@@ -28,7 +28,8 @@ import lombok.ToString;
 public class PowerRanking extends BaseEntity {
 
 	public static final int MAX_SUBTITLE = 120;
-	public static final int MAX_TEAM_ORDER = 4000;
+	public static final int MAX_TEAMS_LENGTH = 4000;
+	public static final int MAX_RATING = 99;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
@@ -50,15 +51,32 @@ public class PowerRanking extends BaseEntity {
 	@Column(length = MAX_SUBTITLE)
 	private String subtitle;
 
-	@Column(name = "team_order", nullable = false, length = MAX_TEAM_ORDER)
-	private String teamOrder;
+	/** The teams in ranked order, see {@link Entry}. */
+	@Column(nullable = false, length = MAX_TEAMS_LENGTH)
+	private String teams;
 
-	public static String joined(List<UUID> teamIds) {
-		return teamIds.stream().map(UUID::toString).collect(Collectors.joining(","));
+	/** One team, stored as "id" in the pre-season, whose ratings are those of the season, else as "id:rating". */
+	public record Entry(UUID teamId, boolean rated, Integer rating) {
+
+		private static Entry parse(String text) {
+			int colon = text.indexOf(':');
+			if (colon < 0) return new Entry(UUID.fromString(text), false, null);
+			String rating = text.substring(colon + 1);
+			return new Entry(UUID.fromString(text.substring(0, colon)), true, rating.isEmpty() ? null : Integer.valueOf(rating));
+		}
+
+		@Override
+		public String toString() {
+			return rated ? teamId + ":" + (rating == null ? "" : rating) : teamId.toString();
+		}
 	}
 
-	public static List<UUID> parsed(String teamOrder) {
-		return Arrays.stream(teamOrder.split(",")).map(UUID::fromString).toList();
+	public static String joined(List<Entry> entries) {
+		return entries.stream().map(Entry::toString).collect(Collectors.joining(","));
+	}
+
+	public static List<Entry> parsed(String teams) {
+		return Arrays.stream(teams.split(",", -1)).map(Entry::parse).toList();
 	}
 
 	/** The ID of the matchday or round, or of the season for the pre-season. */

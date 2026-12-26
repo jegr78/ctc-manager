@@ -12,13 +12,24 @@
     reset.hidden = false;
     Array.from(list.children).forEach(function (item) { item.draggable = true; });
 
+    function ratingField(item) { return item.querySelector('[data-rating]'); }
+
+    function rating(item) { return ratingField(item).value === '' ? -1 : Number(ratingField(item).value); }
+
+    list.addEventListener('focusin', function (event) {
+        if (event.target.matches('[data-rating]')) event.target.closest('.ranking-item').draggable = false;
+    });
+    list.addEventListener('focusout', function (event) {
+        if (event.target.matches('[data-rating]')) event.target.closest('.ranking-item').draggable = true;
+    });
+
     function currentState() {
-        return JSON.stringify([form.elements.subtitle.value, Array.from(list.children).map(function (item) { return item.dataset.teamId; })]);
+        return JSON.stringify([form.elements.subtitle.value, Array.from(list.children).map(function (item) { return [item.dataset.teamId, ratingField(item).value]; })]);
     }
 
     form.addEventListener('submit', function (event) {
         submittedState = currentState();
-        if (event.submitter && event.submitter.hasAttribute('data-download-ranking')) saveState.textContent = 'This order is saved with the download.';
+        if (event.submitter && event.submitter.hasAttribute('data-download-ranking')) saveState.textContent = 'These rankings are saved with the download.';
     });
     window.addEventListener('beforeunload', function (event) {
         if (currentState() !== submittedState) event.preventDefault();
@@ -55,7 +66,7 @@
 
     reset.addEventListener('click', function () {
         Array.from(list.children)
-            .sort(function (first, second) { return first.dataset.ratingPosition - second.dataset.ratingPosition; })
+            .sort(function (first, second) { return rating(second) - rating(first) || first.dataset.teamName.localeCompare(second.dataset.teamName); })
             .forEach(function (item) { list.appendChild(item); });
         updateRanks();
         status.textContent = 'Sorted by rating.';

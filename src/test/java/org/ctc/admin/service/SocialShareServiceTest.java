@@ -205,7 +205,7 @@ class SocialShareServiceTest {
 	void givenRankedTeams_whenSharingRankings_thenTextsKeepTheOrderOfTheGraphic() {
 		// given
 		var sheet = new Sheet(season, UUID.randomUUID(), "Week 3",
-				List.of(new SeasonTeam(season, team("Test Bravo", "T-BRV")), new SeasonTeam(season, team("Test Alpha", "T-ALF"))));
+				List.of(new SeasonTeam(season, team("Test Bravo", "T-BRV")), new SeasonTeam(season, team("Test Alpha", "T-ALF"))), null);
 
 		// when
 		var view = service.powerRankings(sheet);
@@ -217,7 +217,7 @@ class SocialShareServiceTest {
 	@Test
 	void givenNoTeams_whenSharingRankings_thenNothingToShare() {
 		// when / then
-		assertThat(service.powerRankings(new Sheet(season, UUID.randomUUID(), "MD 1", List.of())).available()).isFalse();
+		assertThat(service.powerRankings(new Sheet(season, UUID.randomUUID(), "MD 1", List.of(), null)).available()).isFalse();
 	}
 
 	private Match scored(Match match, int home, int away) {

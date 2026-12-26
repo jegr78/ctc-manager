@@ -27,7 +27,7 @@ class SocialGraphicServiceTest {
 
 	private final Season season = new Season("Test Season", 2027, 1);
 	private final SeasonPhase phase = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.LEAGUE, 0);
-	private final Sheet sheet = new Sheet(season, UUID.randomUUID(), "Week 3", List.of());
+	private final Sheet sheet = new Sheet(season, UUID.randomUUID(), "Week 3", List.of(), null);
 
 	@Test
 	void whenParsingFormats_thenOnlyLandscapeAndPortraitAreKnownInAnyCase() {
