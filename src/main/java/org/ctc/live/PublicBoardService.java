@@ -74,7 +74,7 @@ public class PublicBoardService {
         var legs = IntStream.range(0, board.legs().size()).mapToObj(index -> {
             var leg = board.legs().get(index);
             var current = leg.raceId().equals(board.currentLeg());
-            return new PublicBoard.Leg(label(index), status(leg, board), score(leg.legPoints()), current && !leg.saved(),
+            return new PublicBoard.Leg(label(board, index), status(leg, board), score(leg.legPoints()), current && !leg.saved(),
                     current);
         }).toList();
         int currentIndex = IntStream.range(0, board.legs().size())
@@ -84,14 +84,14 @@ public class PublicBoardService {
                 .map(row -> new PublicBoard.Row(row.position(), row.psnId(), row.teamShortName(),
                         color(board.seasonId(), row.teamId(), colors), row.qualiPosition(), row.fastestLap(), row.points()))
                 .toList();
-        var current = new PublicBoard.Current(label(currentIndex), status(currentLeg, board), score(currentLeg.legPoints()),
+        var current = new PublicBoard.Current(label(board, currentIndex), status(currentLeg, board), score(currentLeg.legPoints()),
                 !currentLeg.saved(), rows);
         return new PublicBoard(board.title(), first, second, legs, current, score(board.total()), !board.allSaved(),
                 lastChange(board.legs()));
     }
 
-    private static String label(int index) {
-        return "Race " + (index + 1);
+    private static String label(Board board, int index) {
+        return Objects.requireNonNullElse(board.raceLabel(index), "Race");
     }
 
     private static String status(LegView leg, Board board) {

@@ -16,6 +16,8 @@ import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.ctc.dataimport.DriverMatchingService;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.live.LiveScoreService;
 import org.ctc.live.LiveTelemetryMemory;
 import org.ctc.racecast.api.LiveState;
@@ -71,13 +73,13 @@ public class RacecastLiveService {
         var board = liveScore.board(pairing.reference()).orElseThrow(UnknownReferenceException::new);
         var shown = board.legs().stream().filter(view -> view.raceId().equals(leg.getId())).findFirst()
                 .orElseThrow(UnknownReferenceException::new);
+        String view = raceView(leg, pairing.legs().indexOf(leg) + 1);
         if (pairing.legs().size() == 1) {
-            return new WidgetValues(1, Map.of(LIVE_SCORE, score(pairing, "", shown.legPoints(), !shown.saved())));
+            return new WidgetValues(1, Map.of(LIVE_SCORE, score(pairing, view, shown.legPoints(), !shown.saved())));
         }
         if (Math.floorMod(now.getEpochSecond() / VIEW_SECONDS, 2) == 0) {
-            int number = pairing.legs().indexOf(leg) + 1;
             return new WidgetValues(1, Map.of(LIVE_SCORE,
-                    score(pairing, " · Race " + number, shown.legPoints(), !shown.saved())));
+                    score(pairing, view, shown.legPoints(), !shown.saved())));
         }
         return new WidgetValues(1, Map.of(LIVE_SCORE, score(pairing, " · Total", board.total(), !board.allSaved())));
     }
@@ -117,7 +119,12 @@ public class RacecastLiveService {
 
     /** The widget value before any live call: the first view with zero points. */
     public static WidgetValue sample(RacecastEventService.Pairing pairing) {
-        return score(pairing, pairing.legs().size() == 1 ? "" : " · Race 1", new int[]{0, 0}, false);
+        return score(pairing, raceView(pairing.legs().getFirst(), 1), new int[]{0, 0}, false);
+    }
+
+    private static String raceView(Race leg, int number) {
+        String label = RaceNumbering.label(leg, number);
+        return label == null ? "" : " · " + label;
     }
 
     private static WidgetValue score(RacecastEventService.Pairing pairing, String view, int[] points, boolean provisional) {

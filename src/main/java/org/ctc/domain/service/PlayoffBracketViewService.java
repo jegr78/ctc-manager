@@ -87,7 +87,7 @@ public class PlayoffBracketViewService {
 				team2Aggregate += awayTotal;
 			}
 
-			legViews.add(new LegView(leg.getId(), i + 1, homeTotal, awayTotal, matchup.getWalkoverTeam() == null && !leg.getResults().isEmpty()));
+			legViews.add(new LegView(leg.getId(), RaceNumbering.isNumbered(matchup) ? String.valueOf(i + 1) : "Result", homeTotal, awayTotal, matchup.getWalkoverTeam() == null && !leg.getResults().isEmpty()));
 		}
 
         if (matchup.getWalkoverTeam() != null) {
@@ -191,6 +191,7 @@ public class PlayoffBracketViewService {
         public boolean isTeam2Forfeit() { return forfeitingTeamId != null && forfeitingTeamId.equals(team2Id); }
 	}
 
-	public record LegView(UUID raceId, int legNumber, int team1Total, int team2Total, boolean hasResults) {
+	/** {@code label} is the race number, or "Result" for the only race of the matchup. */
+	public record LegView(UUID raceId, String label, int team1Total, int team2Total, boolean hasResults) {
 	}
 }

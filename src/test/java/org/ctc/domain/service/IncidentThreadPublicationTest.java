@@ -37,6 +37,26 @@ class IncidentThreadPublicationTest {
                 .doesNotContain(operation.getCaseReference(), report.getRace().getId().toString(), author);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"Race 2 · 2027 | Test season · MD 1, T-DLT vs T-CHR · Race 2 · Test CLR, **Race:** 2 · 2027",
+            "Leg 2 · 2027 | Test season · MD 1, T-DLT vs T-CHR · Leg 2 · Test CLR, **Race:** Leg 2 · 2027",
+            "2027 | Race 24 season · MD 1, T-DLT vs T-CHR · Test CLR, **Race:** 2027"})
+    void givenFrozenRaceLabel_whenProjecting_thenTitleAndRaceLineFollowItsNumber(String label, String title, String line) {
+        // given
+        var operation = frozen(facts, "Test CLR");
+        ReflectionTestUtils.setField(operation, "caseReference", "INC-6E37B1BE-20ED-48EC-9C95-9D07812AF45E");
+        ReflectionTestUtils.setField(operation, "pairingLabel", "T-DLT vs T-CHR");
+        ReflectionTestUtils.setField(operation, "raceLabel", label);
+        ReflectionTestUtils.setField(operation, "presentationVersion", 1);
+
+        // when
+        var projected = IncidentThreadProjection.capture(operation);
+
+        // then
+        assertThat(projected.title()).startsWith(title);
+        assertThat(String.join("", projected.messages())).contains(line);
+    }
+
     @Test
     void givenFrozenActiveDisclosure_whenProjecting_thenIncludeTheOriginalPartyAndAllFactsWithoutPersonalReporterMetadata() {
         var operation=frozen(facts,"Test CLR");

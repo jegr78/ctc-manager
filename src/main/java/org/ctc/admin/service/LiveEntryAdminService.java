@@ -40,8 +40,8 @@ public class LiveEntryAdminService {
     private final LiveEntryService entries;
     private final Clock clock;
 
-    /** {@code legPoints} and {@code total} follow the pairing's team order, {@code firstShortName} first. */
-    public record LivePage(UUID raceId, UUID seasonId, String title, int legNumber, int legCount, String firstShortName,
+    /** {@code raceLabel} is null for the only race. {@code legPoints} and {@code total} follow the pairing's team order, {@code firstShortName} first. */
+    public record LivePage(UUID raceId, UUID seasonId, String title, String raceLabel, int legCount, String firstShortName,
                            String secondShortName, boolean saved, LiveMode mode, int revision, String telemetryLabel,
                            List<PageRow> rows, List<String> warnings, int[] legPoints, int[] total, String chatLine) {
     }
@@ -141,9 +141,9 @@ public class LiveEntryAdminService {
         var second = board.second().shortName();
         var rows = leg.rows().stream().map(row -> pageRow(leg, row)).toList();
         int legCount = board.legs().size();
-        var chatLine = "Provisional: %s %d : %d %s · Race %d".formatted(first, leg.legPoints()[0], leg.legPoints()[1],
-                second, index + 1) + (legCount > 1 ? " · Total %d : %d".formatted(board.total()[0], board.total()[1]) : "");
-        return new LivePage(leg.raceId(), board.seasonId(), board.title(), index + 1, legCount, first, second, leg.saved(),
+        var chatLine = "Provisional: %s %d : %d %s".formatted(first, leg.legPoints()[0], leg.legPoints()[1], second)
+                + (board.numbered() ? " · " + board.raceLabel(index) : "") + (legCount > 1 ? " · Total %d : %d".formatted(board.total()[0], board.total()[1]) : "");
+        return new LivePage(leg.raceId(), board.seasonId(), board.title(), board.raceLabel(index), legCount, first, second, leg.saved(),
                 leg.mode(), leg.revision(), telemetryLabel(leg.telemetry()), rows, leg.warnings(), leg.legPoints(),
                 board.total(), chatLine);
     }

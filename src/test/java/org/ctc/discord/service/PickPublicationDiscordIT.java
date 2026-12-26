@@ -210,7 +210,7 @@ class PickPublicationDiscordIT {
         assertThat(disclosure.forPublic(fixture.race().getId()).settings()).isNotNull();
         assertThat(disclosure.forPublic(fixture.race().getId()).settings().weather()).isEqualTo(payload.weather());
         assertThat(disclosure.forPublic(fixture.race().getId()).carName()).contains("Test private publication");
-        assertThat(wm.getAllServeEvents().getFirst().getRequest().getBodyAsString()).contains(payload.weather(), "settings-race-1.png");
+        assertThat(wm.getAllServeEvents().getFirst().getRequest().getBodyAsString()).contains(payload.weather(), "settings.png");
         tx.executeWithoutResult(status -> assertThat(snapshots.findByAttemptRaceIdOrderByAttemptContentVersionDescConfirmedAtDesc(fixture.race().getId())).hasSize(1));
     }
 
@@ -309,7 +309,7 @@ class PickPublicationDiscordIT {
         assertDoesNotThrow(() -> posts.postMatchPreview(match()));
         // then
         assertThat(disclosure.forPublic(fixture.race().getId()).carName()).contains("Test private publication");
-        assertThat(wm.getAllServeEvents().getFirst().getRequest().getBodyAsString()).contains("settings-md1.png", "lineups-md1.png");
+        assertThat(wm.getAllServeEvents().getFirst().getRequest().getBodyAsString()).contains("settings.png", "lineups.png");
     }
 
     @Test
@@ -384,11 +384,11 @@ class PickPublicationDiscordIT {
         reset(postRecords);
         UUID batch = tx.execute(status -> attempts.findByActiveRaceId(fixture.race().getId()).orElseThrow().getBatchId());
         corrections.record(fixture.race().getId(), 2, new ManagementPickActor("test-admin"), "Test newer setup remains private during reconciliation", corrected());
-        String path = "/attachments/" + CHANNEL + "/456789012345678901/settings-race-1.png";
+        String path = "/attachments/" + CHANNEL + "/456789012345678901/settings.png";
         String imageUrl = wm.baseUrl() + path + "?ex=abc&hm=Test_verification-signature";
         wm.stubFor(get(urlPathEqualTo(WEBHOOK + "/messages/" + MESSAGE)).willReturn(okJson("""
                 {"id":"%s","webhook_id":"123456789012345678","channel_id":"%s","content":"","flags":0,
-                 "attachments":[{"id":"456789012345678901","filename":"settings-race-1.png","size":%d,"url":"%s"}]}
+                 "attachments":[{"id":"456789012345678901","filename":"settings.png","size":%d,"url":"%s"}]}
                 """.formatted(MESSAGE, CHANNEL, capturedImage.length, imageUrl))));
         byte[] remoteImage = capturedImage.clone(); if (tampered) remoteImage[0] ^= 1;
         wm.stubFor(get(urlPathEqualTo(path)).withQueryParam("hm", equalTo("Test_verification-signature")).willReturn(aResponse().withBody(remoteImage)));

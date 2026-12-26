@@ -130,6 +130,15 @@ class TrailerSceneModelTest {
     }
 
     @Test
+    void givenOnlyRaceOfAPairing_whenScenes_thenItHasNoNumber() {
+        // when
+        var visual = model.scenes(plan(scene("SPA", List.of()))).get(2).variables();
+
+        // then
+        assertThat(visual.get("legLabel")).isNull();
+    }
+
+    @Test
     void givenImages_whenScenes_thenDataUrisCarryTheRealMimeType() {
         // when
         var visual = model.scenes(plan(scene("SPA", List.of(1)))).get(2).variables();

@@ -3,6 +3,7 @@ package org.ctc.backup.service;
 import db.migration.V56__DistinctPlayoffLegLabels;
 import db.migration.V60__OneMatchdayPerPhase;
 import db.migration.V62__RacesInsteadOfLegs;
+import db.migration.V63__SingleRacesWithoutNumber;
 import static org.ctc.util.LogSanitizer.sanitize;
 
 import com.fasterxml.jackson.core.JsonParser;
@@ -841,6 +842,7 @@ public class BackupImportService {
             V56__DistinctPlayoffLegLabels.relabel(connection);
             V60__OneMatchdayPerPhase.merge(connection);
             V62__RacesInsteadOfLegs.rename(connection);
+            V63__SingleRacesWithoutNumber.shorten(connection);
             return null;
         });
         log.info("Restore completed: {} tables, total rows restored={}", restoredCounts.size(),

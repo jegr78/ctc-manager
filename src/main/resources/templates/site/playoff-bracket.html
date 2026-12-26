@@ -33,7 +33,7 @@
                     </div>
                     <details class="playoff-legs" th:unless="${matchup.legs.isEmpty() or matchup.walkover}"><summary>Race results</summary>
                         <table><thead><tr><th scope="col">Race</th><th scope="col" th:text="${matchup.team1ShortName ?: 'TBD'}"></th><th scope="col" th:text="${matchup.team2ShortName ?: 'TBD'}"></th></tr></thead>
-                            <tbody><tr th:each="leg : ${matchup.legs}"><th scope="row" th:text="${leg.legNumber}"></th><td th:text="${leg.hasResults ? leg.team1Total : '-'}"></td><td th:text="${leg.hasResults ? leg.team2Total : '-'}"></td></tr></tbody>
+                            <tbody><tr th:each="leg : ${matchup.legs}"><th scope="row" th:text="${leg.label}"></th><td th:text="${leg.hasResults ? leg.team1Total : '-'}"></td><td th:text="${leg.hasResults ? leg.team2Total : '-'}"></td></tr></tbody>
                         </table>
                     </details>
                 </article>

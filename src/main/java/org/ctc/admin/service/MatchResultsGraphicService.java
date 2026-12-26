@@ -10,6 +10,7 @@ import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.WalkoverScoring;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.StandingsService;
@@ -136,7 +137,6 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
         if (match.getWalkoverTeam() != null && match.getRaces().stream().noneMatch(WalkoverScoring::isPlayoffWalkover)) return List.of(new RaceResultRow("Walkover", match.getOfficialHomeScore(), match.getOfficialAwayScore()));
 		UUID homeTeamId = match.getHomeTeam().getId();
 		var rows = new ArrayList<RaceResultRow>();
-		int raceNumber = 0;
         var walkovers = new java.util.HashSet<UUID>();
 
         for (Race race : org.ctc.domain.model.TieBreakRule.ordered(match.getRaces())) {
@@ -150,10 +150,9 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 			if (race.getResults().isEmpty()) {
 				continue;
 			}
-			raceNumber++;
 
             var totals = scoringService.calculateRaceTotals(race, homeTeamId);
-            rows.add(new RaceResultRow("Race " + raceNumber, totals.home().official(), totals.away().official()));
+            rows.add(new RaceResultRow(RaceNumbering.label(race), totals.home().official(), totals.away().official()));
 		}
 		return rows;
 	}
@@ -202,6 +201,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		return CUSTOM_TEMPLATE_FILE;
 	}
 
+	/** The label is null for the only race of a match. */
 	public record RaceResultRow(String label, int homePoints, int awayPoints) {
 	}
 }

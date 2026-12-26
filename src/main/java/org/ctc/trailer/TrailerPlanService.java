@@ -19,6 +19,7 @@ import org.ctc.domain.model.Car;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.Track;
@@ -137,7 +138,7 @@ public class TrailerPlanService {
                 int leg = i + 1;
                 var missing = race.missingSetup();
                 if (!missing.isEmpty()) {
-                    blockers.add(new TrailerChecklistItem("Setup of " + pairing + " race " + leg + " is missing: " + String.join(", ", missing),
+                    blockers.add(new TrailerChecklistItem("Setup of " + pairing + (RaceNumbering.isNumbered(race) ? " race " + leg : "") + " is missing: " + String.join(", ", missing),
                             "/admin/races/" + race.getId() + "/edit"));
                     previous = null;
                     continue;
@@ -156,7 +157,7 @@ public class TrailerPlanService {
                 if (checkedTracks.add(track.getId())) checkTrack(track, blockers);
                 if (checkedCars.add(car.getId())) checkCar(car, blockers, needingCutout);
                 previous = new TrailerRaceScene(race.getId(), pairing, row.homeName(), row.awayName(), row.homeLogo(), row.awayLogo(),
-                        List.of(leg), content, track.getId(), track.getName(), track.getDisplayShortName(), car.getId(), car.getName(),
+                        RaceNumbering.isNumbered(race) ? List.of(leg) : List.of(), content, track.getId(), track.getName(), track.getDisplayShortName(), car.getId(), car.getName(),
                         row.homeStanding(), row.awayStanding(), race.getMatchday().getSeason().getRaceDistanceUnit(), row.groupName());
                 scenes.add(previous);
             }

@@ -5,12 +5,12 @@
          th:data-state-url="${live.saved} ? null : @{/admin/races/{id}/live/state.json(id=${live.raceId})}"
          th:data-revision="${live.revision}">
     <a class="back-link" th:href="@{/admin/races/{id}(id=${live.raceId})}">&larr; Back to Race</a>
-    <h1 th:text="'Live positions · Race ' + ${live.legNumber}"></h1>
+    <h1 th:text="${pageTitle}"></h1>
     <p th:text="${live.title}"></p>
 
     <div class="live-score card">
         <dl class="live-score__grid">
-            <div><dt th:text="'Race ' + ${live.legNumber}"></dt>
+            <div><dt th:text="${live.raceLabel ?: 'Race'}"></dt>
                 <dd id="live-leg-score" th:text="${live.firstShortName + ' ' + live.legPoints[0] + ' : ' + live.legPoints[1] + ' ' + live.secondShortName}"></dd></div>
             <div th:if="${live.legCount > 1}"><dt>Match total</dt>
                 <dd id="live-total" th:text="${live.firstShortName + ' ' + live.total[0] + ' : ' + live.total[1] + ' ' + live.secondShortName}"></dd></div>

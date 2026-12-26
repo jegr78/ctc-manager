@@ -309,7 +309,7 @@ class DiscordPostServiceForumThreadIT {
 		String expectedFilename = "race-result-" + race.getMatchday().getLabel()
 				+ "-" + race.getMatch().getHomeTeam().getShortName()
 				+ "-vs-" + race.getMatch().getAwayTeam().getShortName()
-				+ "-race-1.png";
+				+ ".png";
 		wm.verify(postRequestedFor(urlPathEqualTo(webhookPath))
 				.withRequestBodyPart(aMultipart("files[0]")
 						.withHeader("Content-Disposition",

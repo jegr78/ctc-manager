@@ -27,8 +27,8 @@ public class IncidentPrivateReadService {
         var target = contexts.resolve(IncidentContextService.reference(context)); var window = windows.getForContext(context.getId());
         boolean editable = window.getState() == IncidentWindowState.OPEN && window.getDeadline() != null && clock.instant().isBefore(window.getDeadline());
         var ordered = TieBreakRule.ordered(target.races());
-        var choices = ordered.stream().map(race -> new IncidentReporterView.RaceChoice(race.getId(), "Race " + (ordered.indexOf(race) + 1)
-                + " | " + target.season().getName() + " | " + race.getMatchday().getLabel() + " | "
+        var choices = ordered.stream().map(race -> new IncidentReporterView.RaceChoice(race.getId(),
+                (RaceNumbering.isNumbered(race) ? RaceNumbering.name(ordered.indexOf(race) + 1) + " | " : "") + target.season().getName() + " | " + race.getMatchday().getLabel() + " | "
                 + race.getHomeTeam().getShortName() + " vs " + race.getAwayTeam().getShortName())).toList();
         var cases = reports.findByWindowIdAndAuthorIdOrderByCaseReferenceAsc(window.getId(), actor.userId()).stream()
                 .filter(report -> actor.party().getType() == report.getParty().getType() && actor.party().getId().equals(report.getParty().getId()))

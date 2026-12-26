@@ -206,7 +206,7 @@ class MatchResultsGraphicServiceTest {
 	}
 
 	@Test
-	void givenRaceWithoutResults_whenBuildRaceRows_thenSkipsRace() {
+	void givenRaceWithoutResults_whenBuildRaceRows_thenTheOtherKeepsItsNumber() {
 		// given
 		var service = createService();
 		var homeTeam = new Team("Home", "HOM");
@@ -218,13 +218,14 @@ class MatchResultsGraphicServiceTest {
 		var match = new Match(matchday, homeTeam, awayTeam);
 		match.setRaces(new ArrayList<>());
 
-		match.getRaces().add(createRaceWithResults(match, matchday, homeTeam, 120, 98));
-
-		// Race without results
+		var second = createRaceWithResults(match, matchday, homeTeam, 120, 98);
+		second.setDateTime(java.time.Instant.parse("2026-03-01T21:00:00Z"));
+		match.getRaces().add(second);
 		var emptyRace = new Race();
 		emptyRace.setId(UUID.randomUUID());
 		emptyRace.setMatchday(matchday);
 		emptyRace.setMatch(match);
+		emptyRace.setDateTime(java.time.Instant.parse("2026-03-01T20:00:00Z"));
 		match.getRaces().add(emptyRace);
 
 		// when
@@ -232,7 +233,7 @@ class MatchResultsGraphicServiceTest {
 
 		// then
 		assertThat(rows).hasSize(1);
-		assertThat(rows.get(0).label()).isEqualTo("Race 1");
+		assertThat(rows.get(0).label()).isEqualTo("Race 2");
 	}
 
 	@Test

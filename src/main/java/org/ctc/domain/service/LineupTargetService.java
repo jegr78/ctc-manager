@@ -18,6 +18,7 @@ import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.LineupWindowEvent;
 import org.ctc.domain.model.LineupWindowKind;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
@@ -141,7 +142,7 @@ public class LineupTargetService {
         parts.add(team.getShortName() + " vs " + (opponent != null ? opponent.getShortName() : race.isBye() ? "Bye" : "TBD")
                 + (home ? " (home)" : " (away)"));
         var legs = legs(race);
-        if (legs.size() > 1) parts.add("Race " + (legs.indexOf(race) + 1) + "/" + legs.size());
+        if (RaceNumbering.isNumbered(race)) parts.add(RaceNumbering.name(legs.indexOf(race) + 1) + "/" + RaceNumbering.count(race));
         parts.add(start(race.getDateTime()));
         return String.join(" | ", parts);
     }

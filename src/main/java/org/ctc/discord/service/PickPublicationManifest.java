@@ -36,7 +36,7 @@ final class PickPublicationManifest {
             var names = new HashSet<String>(); var parsed = new ArrayList<FileProof>();
             for (var file : files) {
                 if (!file.isObject() || file.size() != 3 || !file.path("filename").isTextual()
-                        || !file.path("filename").textValue().matches("(?:settings-race-|lobby-settings-race-|settings-md|lineups-md)(?:[1-9]|10)\\.png")
+                        || !file.path("filename").textValue().matches("(?:settings-race-|lobby-settings-race-|settings-md|lineups-md)(?:[1-9]|10)\\.png|(?:settings|lobby-settings|lineups)\\.png")
                         || !names.add(file.get("filename").textValue()) || !file.path("bytes").isIntegralNumber()
                         || !file.path("bytes").canConvertToInt() || file.path("bytes").intValue() < 1
                         || file.path("bytes").intValue() > MAX_ATTACHMENT_BYTES || !isHash(file.get("sha256"))) throw invalid();

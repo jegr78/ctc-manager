@@ -14,6 +14,7 @@ import org.ctc.domain.model.MatchdayPick;
 import org.ctc.domain.model.PickState;
 import org.ctc.domain.model.PickTargetRules;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.picks.AuthorizedPickActor;
@@ -89,7 +90,8 @@ public class PickTargetService {
         parts.add(race.getMatchday().getLabel());
         parts.add(race.getHomeTeam().getShortName() + " vs " + race.awayLabel());
         var legs = rows.stream().filter(other -> Objects.equals(pairingId(other), pairingId(race))).toList();
-        parts.add("Race " + TieBreakRule.legNumber(legs, race));
+        var number = RaceNumbering.label(race, TieBreakRule.legNumber(legs, race));
+        if (number != null) parts.add(number);
         return String.join(" | ", parts);
     }
 

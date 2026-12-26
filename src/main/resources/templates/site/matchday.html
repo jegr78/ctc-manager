@@ -12,8 +12,8 @@
     <a class="matchday-back-link" th:href="${'../incidents.html'}">Incident reports and rulings →</a></nav>
     <div class="section">
         <div class="match-grid race-grid">
-            <article class="match-card race-card" th:each="race, i : ${races}">
-                <h2 class="race-number" th:text="${race.groupName == null ? 'Race ' + i.count : 'Race ' + i.count + ' · ' + race.groupName}"></h2>
+            <article class="match-card race-card" th:each="race : ${races}" th:aria-label="${race.accessibleName}">
+                <h2 class="race-number" th:if="${race.heading != null}" th:text="${race.heading}"></h2>
                 <div class="match-teams">
                     <span th:class="${race.homeTeamWon ? 'match-team match-team-winner' : 'match-team'}"
                           th:text="${race.homeTeamShortName}"></span>

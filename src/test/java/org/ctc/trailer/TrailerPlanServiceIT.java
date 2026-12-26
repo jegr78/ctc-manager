@@ -98,7 +98,7 @@ class TrailerPlanServiceIT {
         assertThat(plan.races()).singleElement().satisfies(scene -> {
             assertThat(scene.trackShortName()).isEqualTo("SPA");
             assertThat(scene.carName()).isEqualTo("Test_Trailer GT-R");
-            assertThat(scene.legNumbers()).containsExactly(1);
+            assertThat(scene.legNumbers()).as("the only race has no number").isEmpty();
             assertThat(scene.groupName()).isEqualTo("Test Group 1");
         });
         assertThat(plan.carsNeedingCutout()).containsExactly(car.getId());

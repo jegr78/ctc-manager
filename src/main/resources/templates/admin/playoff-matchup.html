@@ -55,8 +55,8 @@
                 </tr>
             </thead>
             <tbody>
-                <tr th:each="leg, iter : ${legs}">
-                    <th scope="row" th:text="|Race ${iter.count}|"></th>
+                <tr th:each="leg : ${legs}" th:with="label=${raceLabels[leg.id] ?: 'Race'}">
+                    <th scope="row" th:text="${label}"></th>
                     <td th:text="${leg.track?.name ?: '-'}"></td>
                     <td th:text="${leg.car?.displayName ?: '-'}"></td>
                     <td th:data-utc-time="${leg.dateTime}"
@@ -67,9 +67,9 @@
                               th:text="${leg.results.size() + ' Results'}"></span>
                     </td>
                     <td class="actions">
-                        <a th:href="@{/admin/races/{id}(id=${leg.id})}" class="detail-link" th:attr="aria-label=|View race ${iter.count}|">View</a>
-                        <a th:href="@{/admin/races/{id}/results(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Results for race ${iter.count}|">Results</a>
-                        <a th:if="${liveAvailable}" th:href="@{/admin/races/{id}/live(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Live positions for race ${iter.count}|">Live positions</a>
+                        <a th:href="@{/admin/races/{id}(id=${leg.id})}" class="detail-link" th:attr="aria-label=|View ${label}|">View</a>
+                        <a th:href="@{/admin/races/{id}/results(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Results for ${label}|">Results</a>
+                        <a th:if="${liveAvailable}" th:href="@{/admin/races/{id}/live(id=${leg.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Live positions for ${label}|">Live positions</a>
                     </td>
                 </tr>
             </tbody>

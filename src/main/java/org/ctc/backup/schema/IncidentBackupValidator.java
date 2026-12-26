@@ -311,7 +311,7 @@ public final class IncidentBackupValidator {
             if (race == null) throw new ValidationException("Missing frozen race identity");
             if (version < 11 || !"DISCLOSURE".equals(text(delivery, "operation", 16)) || pairing.isBlank() || race.isBlank()) fail("Invalid frozen disclosure identity format");
             var report = index("incident_reports").get(reference(delivery, "report", "incident_reports"));
-            if (!race.startsWith("Race ") && !race.startsWith("Leg ") || !readable && !race.endsWith(" · Race " + uuid(report, "race"))) fail("Frozen disclosure identity belongs to another race");
+            if (!readable && (!race.startsWith("Leg ") && !race.startsWith("Race ") || !race.endsWith(" · Race " + uuid(report, "race")))) fail("Frozen disclosure identity belongs to another race");
         }
     }
 

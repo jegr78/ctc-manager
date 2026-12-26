@@ -254,7 +254,7 @@ class MatchServiceTest {
 	}
 
 	@Test
-	void givenSeasonWithTwoLegsAndBye_whenCreateMatch_thenTwoRacesWithoutSwap() {
+	void givenSeasonWithTwoLegsAndBye_whenCreateMatch_thenTheByeHasOneRace() {
 		// given
 		var matchdayId = UUID.randomUUID();
 		var homeTeamId = UUID.randomUUID();
@@ -281,15 +281,11 @@ class MatchServiceTest {
 		// when
 		service.createMatch(matchdayId, homeTeamId, null, true);
 
-		// then — bye: both legs have home team, no swap
+		// then
 		var raceCaptor = ArgumentCaptor.forClass(Race.class);
-		verify(raceRepository, times(2)).save(raceCaptor.capture());
-		List<Race> saved = raceCaptor.getAllValues();
-
-		assertThat(saved.get(0).getHomeTeam()).isEqualTo(homeTeam);
-		assertThat(saved.get(0).getAwayTeam()).isNull();
-		assertThat(saved.get(1).getHomeTeam()).isEqualTo(homeTeam);
-		assertThat(saved.get(1).getAwayTeam()).isNull();
+		verify(raceRepository).save(raceCaptor.capture());
+		assertThat(raceCaptor.getValue().getHomeTeam()).isEqualTo(homeTeam);
+		assertThat(raceCaptor.getValue().getAwayTeam()).isNull();
 	}
 
 	@Test

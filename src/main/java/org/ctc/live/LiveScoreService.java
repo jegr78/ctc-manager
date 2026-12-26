@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceClassification;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -66,7 +67,12 @@ public class LiveScoreService {
 
     /** {@code total} follows the pairing's team order; {@code currentLeg} is the last leg once all are saved. */
     public record Board(UUID seasonId, String title, Side first, Side second, List<LegView> legs, UUID currentLeg, int[] total,
-                        boolean allSaved) {
+                        boolean allSaved, boolean numbered) {
+
+        /** "Race 2", or null for the only race of the pairing. */
+        public String raceLabel(int index) {
+            return numbered ? RaceNumbering.name(index + 1) : null;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -95,7 +101,8 @@ public class LiveScoreService {
             total[0] = Math.addExact(total[0], leg.legPoints()[0]);
             total[1] = Math.addExact(total[1], leg.legPoints()[1]);
         });
-        return new Board(seasonIdOf(pairing.legs().getFirst()), pairing.title(), pairing.first(), pairing.second(), legs, current, total, open.isEmpty());
+        return new Board(seasonIdOf(pairing.legs().getFirst()), pairing.title(), pairing.first(), pairing.second(), legs, current, total, open.isEmpty(),
+                RaceNumbering.isNumbered(pairing.legs().getFirst()));
     }
 
     private static Instant lastChange(LegView leg) {

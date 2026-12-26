@@ -29,9 +29,9 @@
             <p>No races yet.</p>
         </div>
         <ul th:if="${!match.races.isEmpty()}" class="match-races-list">
-            <li th:each="race, iter : ${legs}" class="match-race-entry">
+            <li th:each="race : ${legs}" class="match-race-entry">
                 <a th:href="@{/admin/races/{id}(id=${race.id})}" class="detail-link"
-                   th:text="'Race ' + ${iter.count} + ' · ' + ${race.track?.name ?: '—'}"></a>
+                   th:text="${raceLabels.containsKey(race.id) ? raceLabels[race.id] + ' · ' : ''} + ${race.track?.name ?: 'Track not set'}"></a>
                 <div th:with="carPresentation=${raceCarPresentations?.get(race.id)}">
                     <span class="text-dim" th:text="${race.car?.displayName ?: 'Car not set'}"></span>
                     <small th:if="${carPresentation?.poolEntryLabel != null}" class="pool-entry-label" th:text="${'Pool entry: ' + carPresentation.poolEntryLabel}"></small>

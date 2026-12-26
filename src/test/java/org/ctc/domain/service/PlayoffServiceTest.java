@@ -321,7 +321,7 @@ class PlayoffServiceTest {
 			// then
 			var resolved = playoffMatchupRepository.findById(matchupId).orElseThrow();
 			assertEquals(teams.get(0).getId(), resolved.getWinner().getId(), "team 0 driver won the race");
-			assertEquals("Tie-break: winner of race 1", resolved.getDecisionReason());
+			assertEquals("Tie-break: winner of the race", resolved.getDecisionReason());
 			assertTrue(resolved.isDecidedByTieBreak(), "decision is marked as tie-break");
 			assertEquals(resolved.getHomeScore(), resolved.getAwayScore(), "scores stay tied");
 			assertEquals(teams.get(0).getId(), resolved.getNextMatchup().getTeam1().getId(), "winner advanced");
@@ -527,6 +527,24 @@ class PlayoffServiceTest {
 			// then
 			assertEquals(round.getLabel() + " - Race 1", first.getLabel());
 			assertEquals(round.getLabel() + " - Race 2", second.getLabel());
+		}
+
+		@Test
+		void givenOneRaceInARoundOfTwo_whenTheRoundPlansOne_thenItsMatchdayLosesTheNumber() {
+			// given
+			var round = playoffService.createPlayoff(season.getId(), "Shortened Final Test", 2).getRounds().get(0);
+			playoffService.setRoundLegs(round.getId(), 2);
+			var matchup = round.getMatchups().get(0);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(0).getId(), 1);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(1).getId(), 2);
+			var day = playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday();
+			assertEquals(round.getLabel() + " - Race 1", day.getLabel());
+
+			// when
+			playoffService.setRoundLegs(round.getId(), 1);
+
+			// then
+			assertEquals(round.getLabel(), day.getLabel());
 		}
 
 		@org.junit.jupiter.params.ParameterizedTest

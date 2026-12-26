@@ -213,6 +213,7 @@ public class PlayoffController {
         var data = playoffService.getMatchupDetail(matchupId);
         model.addAttribute("matchup", data.matchup());
         model.addAttribute("legs", data.legs());
+        model.addAttribute("raceLabels", data.raceLabels());
         model.addAttribute("playoff", data.playoff());
         model.addAttribute("bracketUrl", playoffService.bracketPathForMatchup(matchupId));
         model.addAttribute("byeAllowed", data.byeAllowed());

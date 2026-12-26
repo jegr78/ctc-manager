@@ -309,11 +309,11 @@ class MatchdaysPageGeneratorTest {
         var completed = new PlayoffBracketViewService.MatchupView(UUID.randomUUID(), 1,
                 UUID.randomUUID(), UUID.randomUUID(), "Alpha", "Bravo", null, null, 1, 2,
                 42, 13, true, false, true,
-                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), 1, 42, 13, true)));
+                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "1", 42, 13, true)));
         var pending = new PlayoffBracketViewService.MatchupView(UUID.randomUUID(), 2,
                 UUID.randomUUID(), null, "Charlie", null, null, null, 3, null,
                 0, 0, false, false, false,
-                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), 1, 0, 0, false)));
+                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "1", 0, 0, false)));
         var context = new Context();
         context.setVariable("brackets", List.of(new PlayoffBracketViewService.PlayoffBracketView(UUID.randomUUID(),
                 "Fixture playoffs", List.of(new PlayoffBracketViewService.RoundView("Final", 1,

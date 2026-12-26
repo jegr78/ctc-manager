@@ -214,6 +214,7 @@ class PickTargetServiceTest {
         foreign.setHomeTeamOverride(away);
         foreign.setAwayTeamOverride(home);
         foreign.setDateTime(race.getDateTime().plus(1, ChronoUnit.HOURS));
+        race.getMatch().getRaces().addAll(List.of(foreign, race));
         when(seasons.findById(season.getId())).thenReturn(Optional.of(season));
         when(races.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(foreign, race));
         // when
@@ -250,7 +251,7 @@ class PickTargetServiceTest {
         var targets = service.listHomeRaces(parentChannel);
         // then
         assertThat(targets).extracting(HomeRaceTarget::raceId).containsExactly(race.getId());
-        assertThat(targets.getFirst().label()).contains("T-HOME vs T-AWAY", "Race 1");
+        assertThat(targets.getFirst().label()).contains("T-HOME vs T-AWAY").doesNotContain("Race");
     }
 
     @Test
@@ -346,6 +347,7 @@ class PickTargetServiceTest {
         outbound.setDateTime(race.getDateTime());
         var returning = new Race(); returning.setId(UUID.randomUUID()); returning.setMatchday(day); returning.setMatch(match);
         returning.setDateTime(race.getDateTime().plus(1, ChronoUnit.DAYS)); returning.setHomeTeamOverride(home); returning.setAwayTeamOverride(away);
+        match.getRaces().addAll(List.of(outbound, returning));
         var both = new ChannelPickActor("123", "456", "12345", Set.of(new ChannelPickActor.Binding(season.getId(), home.getId()),
                 new ChannelPickActor.Binding(second.getId(), home.getId())));
         when(access.authorizeChannel("123", "456", "12345")).thenReturn(both);

@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.repository.MatchRepository;
@@ -175,7 +176,8 @@ public class RacecastEventService {
     }
 
     private static String legTitle(int index, Race leg) {
-        return RacecastText.limit("Race " + (index + 1) + ": " + leg.getHomeTeam().getShortName() + " vs "
+        String number = RaceNumbering.label(leg, index + 1);
+        return RacecastText.limit((number == null ? "" : number + ": ") + leg.getHomeTeam().getShortName() + " vs "
                 + leg.getAwayTeam().getShortName(), RACE_TITLE_MAX);
     }
 }

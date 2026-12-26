@@ -58,6 +58,19 @@ class RacecastEventServiceIT {
     }
 
     @Test
+    void givenMatchWithOneRace_whenLoadingEvent_thenItsRaceHasNoNumber() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcSingle");
+        fixture.match().getRaces().add(fixture.race());
+
+        // when
+        var event = events.event(RacecastReference.match(fixture.match().getId()).value()).orElseThrow();
+
+        // then
+        assertThat(event.races()).extracting(EventInfo.EventRace::title).containsExactly("Test_RcSingle_HOM vs Test_RcSingle_AWY");
+    }
+
+    @Test
     void givenUnknownMalformedByeOrWalkoverReference_whenLoadingEvent_thenNoEvent() {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcNone");
