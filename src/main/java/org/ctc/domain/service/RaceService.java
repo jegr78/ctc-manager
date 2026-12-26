@@ -462,6 +462,7 @@ public class RaceService {
 		}
 		raceRepository.delete(race);
 		raceRepository.flush();
+		PlayoffRaceNames.renameAfterDeletion(List.of(race), raceRepository, matchdayRepository);
 		if (hadResults && match != null) {
 			scoringService.recomputeMatchScores(match);
 		}
