@@ -17,6 +17,7 @@ import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceClassification;
 import org.ctc.domain.model.RaceNumbering;
+import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -62,7 +63,15 @@ public class LiveScoreService {
 
     /** {@code teamId} and {@code teamShortName} name the pairing side the driver scores for. */
     public record Row(UUID driverId, String psnId, UUID teamId, String teamShortName, Integer position,
-                      Integer entered, LiveSource source, Integer qualiPosition, boolean fastestLap, int points) {
+                      Integer entered, LiveSource source, Integer qualiPosition, boolean fastestLap, int points, String outcome) {
+
+        public Row(UUID driverId, String psnId, UUID teamId, String teamShortName, Integer position, Integer entered,
+                   LiveSource source, Integer qualiPosition, boolean fastestLap, int points) {
+            this(driverId, psnId, teamId, teamShortName, position, entered, source, qualiPosition, fastestLap, points, null);
+        }
+
+        /** The position, or what a saved result shows instead of one; null without either. */
+        public String shownPosition() { return outcome != null ? outcome : position == null ? null : position.toString(); }
     }
 
     /** {@code total} follows the pairing's team order; {@code currentLeg} is the last leg once all are saved. */
@@ -122,18 +131,21 @@ public class LiveScoreService {
         int[] points = scoring.legTotals(List.of(leg), pairing.first().id(), Map.of(leg.getId(), legLineups));
         var results = leg.getResults();
         var rows = results.stream()
-                .sorted(Comparator.comparingInt(result -> RaceClassification.position(result, results)))
+                .sorted(Comparator.comparingInt(result -> RaceClassification.order(RaceClassification.position(result, results))))
                 .map(result -> {
                     var lineup = legLineups.get(result.getDriver().getId());
                     var side = ScoringService.isDriverInTeam(result, leg, pairing.first().id(), lineup)
                             ? pairing.first() : pairing.second();
                     return new Row(result.getDriver().getId(), lineup == null ? result.getDriver().getPsnId() : lineup.shownPsnId(), side.id(), side.shortName(),
-                            RaceClassification.position(result, results), null, null, result.getQualiPosition(),
-                            result.isFastestLap(), result.getPointsTotal());
+                            placed(RaceClassification.position(result, results)), null, null, placed(result.getQualiPosition()),
+                            result.isFastestLap(), result.getPointsTotal(),
+                            result.shownOutcome() == RaceOutcome.FINISHED ? null : result.shownOutcome().name());
                 })
                 .toList();
         return new LegView(leg.getId(), null, 0, null, null, rows, List.of(), points, true, Set.of());
     }
+
+    private static Integer placed(int position) { return position > 0 ? position : null; }
 
     private LegView live(Race leg, Pairing pairing) {
         var stored = entries.stored(leg.getId());

@@ -43,6 +43,7 @@ public class RaceService {
     private final IncidentLifecycleGuard incidentGuard;
     private final RacePenaltyLifecycleGuard penaltyGuard;
     private final RaceDisqualificationLifecycleGuard disqualificationGuard;
+    private final RaceDisqualificationService disqualifications;
     private final RaceTrackSelectionService trackSelections;
     private final MatchGroupService matchGroups;
 
@@ -336,6 +337,12 @@ public class RaceService {
 
 	@Transactional
 	public String saveResults(UUID raceId, List<RaceResultData> results) {
+		return saveResults(raceId, results, null);
+	}
+
+	/** {@code manager} signs a new or cleared DSQ in its permanent history. */
+	@Transactional
+	public String saveResults(UUID raceId, List<RaceResultData> results, String manager) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
 		requireBothTeams(race);
@@ -350,12 +357,13 @@ public class RaceService {
         var qualiPositions = new java.util.HashSet<Integer>();
         for (var row : supplied) {
             if (!driverIds.add(row.driverId())) throw new BusinessRuleException("A driver may appear only once in a race");
+            if (row.outcome() == RaceOutcome.DNS) continue;
             if (row.position() < 1 || row.position() > 12 || row.qualiPosition() < 1 || row.qualiPosition() > 12)
                 throw new BusinessRuleException("Result positions must be between 1 and 12");
             if (!positions.add(row.position())) throw new BusinessRuleException("Results require unique finishing positions");
             if (!qualiPositions.add(row.qualiPosition())) throw new BusinessRuleException("Results require unique qualifying positions");
         }
-        if (supplied.stream().filter(RaceResultData::fastestLap).count() > 1)
+        if (supplied.stream().filter(row -> row.outcome() != RaceOutcome.DNS && row.fastestLap()).count() > 1)
             throw new BusinessRuleException("Only one driver can hold the fastest lap");
         disqualificationGuard.requireRetainedDrivers(race, driverIds);
         var existing = race.getResults().stream().collect(java.util.stream.Collectors.toMap(r -> r.getDriver().getId(), r -> r));
@@ -363,16 +371,20 @@ public class RaceService {
         var drivers = supplied.stream().collect(java.util.stream.Collectors.toMap(RaceResultData::driverId,
                 rd -> driverRepository.findById(rd.driverId()).orElseThrow()));
         race.getResults().removeIf(r -> !driverIds.contains(r.getDriver().getId()));
+        var changes = new ArrayList<RaceDisqualificationService.Change>();
         for (var rd : supplied) {
             var result = existing.get(rd.driverId());
             if (result == null) {
-                result = new RaceResult(race, drivers.get(rd.driverId()), rd.position(), rd.qualiPosition(), rd.fastestLap());
+                result = new RaceResult(race, drivers.get(rd.driverId()), 0, 0, false);
                 race.getResults().add(result);
-            } else {
-                result.setPosition(rd.position()); result.setQualiPosition(rd.qualiPosition()); result.setFastestLap(rd.fastestLap());
             }
+            apply(rd, result).ifPresent(changes::add);
         }
         scoringService.calculatePoints(race.getResults(), race.getMatchday().getPhase().getRaceScoring());
+        if (!changes.isEmpty()) {
+            raceRepository.saveAndFlush(race);
+            disqualifications.record(race, changes, manager);
+        }
 
         // Flush retained rows and orphan removals before querying all legs for their totals.
 		raceRepository.saveAndFlush(race);
@@ -393,6 +405,35 @@ public class RaceService {
 				race.getHomeTeam().getShortName(), race.getAwayTeam().getShortName(), homeScore, awayScore);
 		return "Results saved: " + race.getHomeTeam().getShortName() + " " + homeScore +
 				" : " + awayScore + " " + race.getAwayTeam().getShortName();
+	}
+
+	/** Applies everything but a changed DSQ, which needs its history and is returned. */
+	private static Optional<RaceDisqualificationService.Change> apply(RaceResultData row, RaceResult result) {
+		boolean dns = row.outcome() == RaceOutcome.DNS;
+		if (dns && result.isDisqualified()) {
+			throw new BusinessRuleException("Clear the DSQ of " + row.driverPsnId() + " before marking a DNS");
+		}
+		result.setPosition(dns ? 0 : row.position());
+		result.setQualiPosition(dns ? 0 : row.qualiPosition());
+		result.setFastestLap(!dns && row.fastestLap());
+		if (row.outcome() == null) {
+			if (result.getOutcome() == RaceOutcome.DNS) result.setOutcome(RaceOutcome.FINISHED);
+			return Optional.empty();
+		}
+		boolean dsq = row.outcome() == RaceOutcome.DSQ;
+		boolean optional = dsq || row.outcome() == RaceOutcome.DNF;
+		boolean switched = optional && row.racePoints() != row.outcome().scoresByDefault();
+		if (!dsq) {
+			result.setOutcome(row.outcome());
+		} else if (result.getOutcome() == RaceOutcome.DNS) {
+			result.setOutcome(RaceOutcome.FINISHED);
+		}
+		if (dsq == result.isDisqualified()) {
+			result.setRacePointsSwitched(switched);
+			return Optional.empty();
+		}
+		result.setRacePointsSwitched(false);
+		return Optional.of(new RaceDisqualificationService.Change(row.driverId(), dsq, switched, row.reason()));
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -649,7 +690,13 @@ public class RaceService {
     }
 
 	public record RaceResultData(UUID driverId, String driverPsnId, String teamShortName,
-	                             int position, int qualiPosition, boolean fastestLap) {
+	                             int position, int qualiPosition, boolean fastestLap,
+	                             RaceOutcome outcome, boolean racePoints, String reason) {
+
+		/** Leaves the outcome of a saved result as it is. */
+		public RaceResultData(UUID driverId, String driverPsnId, String teamShortName, int position, int qualiPosition, boolean fastestLap) {
+			this(driverId, driverPsnId, teamShortName, position, qualiPosition, fastestLap, null, false, null);
+		}
 	}
 
 	public record RaceListData(List<Race> races, Map<UUID, int[]> raceScores,

@@ -41,7 +41,7 @@ public class ScoringService {
 		int[] racePoints = scoring.getRacePointsArray();
 		int[] qualiPoints = scoring.getQualiPointsArray();
 
-		int rp = position >= 1 && position <= racePoints.length ? racePoints[position - 1] : 0;
+		int rp = result.scoresRacePoints() && position >= 1 && position <= racePoints.length ? racePoints[position - 1] : 0;
 		int qp = result.getQualiPosition() >= 1 && result.getQualiPosition() <= qualiPoints.length
 				? qualiPoints[result.getQualiPosition() - 1] : 0;
 		int fp = result.isFastestLap() ? scoring.getFastestLapPoints() : 0;
@@ -257,7 +257,14 @@ public class ScoringService {
 
     public record ScoredDriver(UUID resultId, UUID driverId, int position, int qualifyingPosition,
                                boolean fastestLap, int racePoints, int qualifyingPoints, int fastestLapPoints,
-                               int totalPoints, boolean firstTeam, boolean disqualified) {}
+                               int totalPoints, boolean firstTeam, boolean disqualified,
+                               RaceOutcome outcome, boolean racePointsSwitched) {
+        public ScoredDriver(UUID resultId, UUID driverId, int position, int qualifyingPosition, boolean fastestLap, int racePoints,
+                            int qualifyingPoints, int fastestLapPoints, int totalPoints, boolean firstTeam, boolean disqualified) {
+            this(resultId, driverId, position, qualifyingPosition, fastestLap, racePoints, qualifyingPoints, fastestLapPoints,
+                    totalPoints, firstTeam, disqualified, RaceOutcome.FINISHED, false);
+        }
+    }
     public record RaceScoreSnapshot(RacePenaltyTotals totals, List<ScoredDriver> drivers) {
         public RaceScoreSnapshot { drivers = List.copyOf(drivers); }
     }
@@ -282,7 +289,8 @@ public class ScoringService {
             var driver = new ScoredDriver(result.getId(), result.getDriver().getId(), result.getPosition(),
                     result.getQualiPosition(), result.isFastestLap(), result.getPointsRace(), result.getPointsQuali(),
                     result.getPointsFl(), result.getPointsTotal(),
-                    isDriverInTeam(result, current, firstTeamId, lineups.get(result.getDriver().getId())), result.isDisqualified());
+                    isDriverInTeam(result, current, firstTeamId, lineups.get(result.getDriver().getId())), result.isDisqualified(),
+                    result.getOutcome(), result.isRacePointsSwitched());
             drivers.add(driver);
             if (driver.firstTeam()) first = addPoints(first, driver.totalPoints());
             else second = addPoints(second, driver.totalPoints());

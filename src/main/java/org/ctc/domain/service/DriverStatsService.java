@@ -14,6 +14,7 @@ import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PsnAlias;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
@@ -141,7 +142,8 @@ public class DriverStatsService {
             if (result.getQualiPosition() == 1) poles++;
             if (result.isFastestLap()) fastest++;
             if (guestRaces.contains(result.getRace().getId())) guests++;
-            if (result.isDisqualified()) { dsq++; continue; }
+            if (result.isDisqualified()) dsq++;
+            if (result.shownOutcome() != RaceOutcome.FINISHED) continue;
             int position = result.getClassificationPosition();
             classified++;
             positionSum += position;

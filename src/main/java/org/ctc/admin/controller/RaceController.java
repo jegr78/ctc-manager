@@ -1,6 +1,7 @@
 package org.ctc.admin.controller;
 
 import jakarta.validation.Valid;
+import java.security.Principal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import org.ctc.admin.dto.RaceForm;
 import org.ctc.admin.dto.RaceResultForm;
 import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.LiveResultPrefillService;
+import org.ctc.admin.service.ManagerIdentity;
 import org.ctc.admin.service.RaceGraphicService;
 import org.ctc.admin.service.RacecastReviewService;
 import org.ctc.dataimport.exception.AuthGoogleApiException;
@@ -61,6 +63,7 @@ public class RaceController {
 	private final RacecastReviewService racecastReviews;
 	private final LiveResultPrefillService liveResultPrefill;
 	private final LiveLinkAdminService liveLinks;
+	private final ManagerIdentity managers;
 
 	@GetMapping
 	public String list(@RequestParam(required = false) UUID matchdayId,
@@ -269,17 +272,19 @@ public class RaceController {
 	public String saveResults(@PathVariable UUID id, @ModelAttribute RaceForm form, BindingResult binding,
 	                          @RequestParam(required = false) UUID racecastDraft,
 	                          @RequestParam(required = false) Integer racecastRevision,
-	                          RedirectAttributes redirectAttributes) {
+	                          Principal principal, RedirectAttributes redirectAttributes) {
 		var resultData = form.getResults().stream()
 				.map(rf -> new RaceService.RaceResultData(
 						rf.getDriverId(), rf.getDriverPsnId(), rf.getTeamShortName(),
-						rf.getPosition(), rf.getQualiPosition(), rf.isFastestLap()))
+						rf.getPosition(), rf.getQualiPosition(), rf.isFastestLap(),
+						rf.getOutcome(), rf.isRacePoints(), rf.getReason()))
 				.toList();
 		try {
 			if (binding.hasErrors()) throw new BusinessRuleException("Enter a number for every position");
 			redirectAttributes.addFlashAttribute("successMessage", racecastDraft == null
-					? raceService.saveResults(id, resultData)
-					: racecastResults.confirm(id, racecastDraft, racecastRevision == null ? -1 : racecastRevision, resultData));
+					? raceService.saveResults(id, resultData, managers.of(principal))
+					: racecastResults.confirm(id, racecastDraft, racecastRevision == null ? -1 : racecastRevision, resultData,
+							managers.of(principal)));
 		} catch (BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 			redirectAttributes.addFlashAttribute("raceForm", form);
@@ -474,6 +479,8 @@ public class RaceController {
 			rf.setPosition(rd.position());
 			rf.setQualiPosition(rd.qualiPosition());
 			rf.setFastestLap(rd.fastestLap());
+			rf.setOutcome(rd.outcome());
+			rf.setRacePoints(rd.outcome() == null || rd.racePoints());
 			form.getResults().add(rf);
 		}
 		return form;

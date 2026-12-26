@@ -82,7 +82,8 @@ public class PublicBoardService {
         var currentLeg = board.legs().get(currentIndex);
         var rows = currentLeg.rows().stream()
                 .map(row -> new PublicBoard.Row(row.position(), row.psnId(), row.teamShortName(),
-                        color(board.seasonId(), row.teamId(), colors), row.qualiPosition(), row.fastestLap(), row.points()))
+                        color(board.seasonId(), row.teamId(), colors), row.qualiPosition(), row.fastestLap(), row.points(),
+                        row.outcome()))
                 .toList();
         var current = new PublicBoard.Current(label(board, currentIndex), status(currentLeg, board), score(currentLeg.legPoints()),
                 !currentLeg.saved(), rows);

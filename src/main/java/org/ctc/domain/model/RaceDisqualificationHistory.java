@@ -61,7 +61,7 @@ public final class RaceDisqualificationHistory {
             problems.addAll(RacePenaltyHistory.contextProblems(result.getRace()).stream().map(p -> p.replace("Penalty", "DSQ")).toList());
             if (!played(result.getRace())) problems.add("DSQ history belongs to a bye or walkover");
         }
-        if (result.isDisqualified() && result.getPointsRace() != 0) problems.add("DSQ result has race-position points");
+        if (result.isDisqualified() && !result.scoresRacePoints() && result.getPointsRace() != 0) problems.add("DSQ result has race-position points");
         return problems.stream().distinct().toList();
     }
 

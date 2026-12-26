@@ -12,7 +12,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceClassification;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.WalkoverScoring;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -176,7 +178,7 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 		var raceId = race.getId();
 
 		var byPoints = Comparator.comparingInt(RaceResult::getPointsTotal).reversed()
-				.thenComparingInt(RaceResult::getPosition);
+				.thenComparingInt(result -> RaceClassification.order(result.getPosition()));
 
 		var homeResults = race.getResults().stream()
 				.filter(r -> scoringService.isDriverInTeam(r, raceId, homeTeamId))
@@ -202,10 +204,13 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 			boolean homeIsGuest = homeLineup != null && homeLineup.isGuest();
 			boolean awayIsGuest = awayLineup != null && awayLineup.isGuest();
 			rows.add(new DriverResultRow(homeName, homeNick, homePoints, awayPoints, awayName, awayNick,
-					homeIsGuest, awayIsGuest, i < homeResults.size() && homeResults.get(i).isDisqualified(),
-                    i < awayResults.size() && awayResults.get(i).isDisqualified()));
+					homeIsGuest, awayIsGuest, outcome(homeResults, i), outcome(awayResults, i)));
 		}
 		return rows;
+	}
+
+	private static RaceOutcome outcome(List<RaceResult> results, int index) {
+		return index < results.size() ? results.get(index).shownOutcome() : RaceOutcome.FINISHED;
 	}
 
 	private static RaceLineup lineupOf(Race race, RaceResult result, Map<UUID, RaceLineup> lineups) {
@@ -215,10 +220,18 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 
 	public record DriverResultRow(String homeDriver, String homeNickname, int homePoints,
 	                              int awayPoints, String awayDriver, String awayNickname,
-	                              boolean homeIsGuest, boolean awayIsGuest, boolean homeDisqualified, boolean awayDisqualified) {
+	                              boolean homeIsGuest, boolean awayIsGuest, RaceOutcome homeOutcome, RaceOutcome awayOutcome) {
         public DriverResultRow(String homeDriver, String homeNickname, int homePoints, int awayPoints, String awayDriver,
                                String awayNickname, boolean homeIsGuest, boolean awayIsGuest) {
-            this(homeDriver, homeNickname, homePoints, awayPoints, awayDriver, awayNickname, homeIsGuest, awayIsGuest, false, false);
+            this(homeDriver, homeNickname, homePoints, awayPoints, awayDriver, awayNickname, homeIsGuest, awayIsGuest, RaceOutcome.FINISHED, RaceOutcome.FINISHED);
         }
+
+        /** Shown beside the name; null for a driver who finished. */
+        public String getHomeMarker() { return homeOutcome == RaceOutcome.FINISHED ? null : homeOutcome.name(); }
+        public String getAwayMarker() { return awayOutcome == RaceOutcome.FINISHED ? null : awayOutcome.name(); }
+
+        /** Saved custom templates still read these. */
+        public boolean isHomeDisqualified() { return homeOutcome == RaceOutcome.DSQ; }
+        public boolean isAwayDisqualified() { return awayOutcome == RaceOutcome.DSQ; }
 	}
 }

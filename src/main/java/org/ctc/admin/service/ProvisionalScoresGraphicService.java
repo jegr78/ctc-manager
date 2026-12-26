@@ -13,6 +13,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceNumbering;
+import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
@@ -215,7 +216,7 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 				result.getPointsQuali(),
 				result.getPointsFl(),
 				result.getPointsTotal(),
-				lineup.isGuest(), result.isDisqualified());
+				lineup.isGuest(), result.shownOutcome());
 	}
 
 	private String renderTemplate(Context ctx) throws IOException {
@@ -263,11 +264,11 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 	}
 
 	public record ProvisionalRow(String driverName, int position, int qualiPosition, boolean fastestLap,
-	                              int ptsRace, int ptsQuali, int ptsFl, int total, boolean isGuest, boolean disqualified) {
+	                              int ptsRace, int ptsQuali, int ptsFl, int total, boolean isGuest, RaceOutcome outcome) {
         public ProvisionalRow(String driverName, int position, int qualiPosition, boolean fastestLap, int ptsRace,
                               int ptsQuali, int ptsFl, int total, boolean isGuest) {
-            this(driverName, position, qualiPosition, fastestLap, ptsRace, ptsQuali, ptsFl, total, isGuest, false);
+            this(driverName, position, qualiPosition, fastestLap, ptsRace, ptsQuali, ptsFl, total, isGuest, RaceOutcome.FINISHED);
         }
-        public String getClassificationLabel() { return disqualified ? "DSQ" : Integer.toString(position); }
+        public String getClassificationLabel() { return outcome == RaceOutcome.FINISHED ? Integer.toString(position) : outcome.name(); }
 	}
 }

@@ -69,7 +69,7 @@
             const team = el('td', 'live-team');
             if (row.color) team.append(swatch(row.color));
             team.append(el('span', null, row.team));
-            tr.append(el('td', 'live-pos', dash(row.position)), el('td', 'live-driver', row.psnId), team,
+            tr.append(el('td', 'live-pos', row.outcome || dash(row.position)), el('td', 'live-driver', row.psnId), team,
                 el('td', null, dash(row.quali)), el('td', null, row.fastestLap ? 'FL' : ''),
                 el('td', 'live-points', row.points));
             return tr;

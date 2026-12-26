@@ -282,7 +282,7 @@ public class DriverRankingService {
 			totalQualiPoints += result.getPointsQuali();
 			totalFlPoints += result.getPointsFl();
 			racesCount++;
-			if (!result.isDisqualified() && result.getClassificationPosition() < bestPosition) {
+			if (result.shownOutcome() == RaceOutcome.FINISHED && result.getClassificationPosition() < bestPosition) {
 				bestPosition = result.getClassificationPosition();
 			}
 			raceResults.add(result);

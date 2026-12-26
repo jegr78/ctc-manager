@@ -60,7 +60,7 @@
             <thead><tr><th scope="col">Pos</th><th scope="col">Driver</th><th scope="col">Team</th><th scope="col">Quali</th><th scope="col">FL</th><th scope="col">Pts</th></tr></thead>
             <tbody id="live-rows">
             <tr th:each="row : ${board.current.rows}">
-                <td class="live-pos" th:text="${row.position} ?: '–'"></td>
+                <td class="live-pos" th:text="${row.outcome} ?: (${row.position} ?: '–')"></td>
                 <td class="live-driver" th:text="${row.psnId}"></td>
                 <td class="live-team"><span class="live-swatch" th:if="${row.color != null}" th:style="${'background-color:' + row.color}"></span><span th:text="${row.team}"></span></td>
                 <td th:text="${row.quali} ?: '–'"></td>

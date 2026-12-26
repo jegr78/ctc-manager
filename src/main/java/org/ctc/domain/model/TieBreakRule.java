@@ -27,7 +27,7 @@ public final class TieBreakRule {
                 .filter(leg -> !leg.getResults().isEmpty())
                 .findFirst()
                 .flatMap(leg -> leg.getResults().stream()
-                        .filter(result -> !result.isDisqualified())
+                        .filter(result -> !result.isDisqualified() && result.shownOutcome().isPlaced())
                         .min(Comparator.comparingInt(result -> RaceClassification.position(result, leg.getResults())))
                         .map(winner -> new Decision(scoresForHome.test(winner) ? Side.HOME : Side.AWAY, leg)));
     }

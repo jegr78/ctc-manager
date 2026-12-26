@@ -154,7 +154,7 @@ public class DriverProfilePageGenerator {
         context.setVariable("totalRaces", results.size());
         context.setVariable("totalPoints", total);
         context.setVariable("averagePoints", results.isEmpty() ? 0.0 : (double) total / results.size());
-        context.setVariable("bestPosition", results.stream().filter(r -> !r.isDisqualified())
+        context.setVariable("bestPosition", results.stream().filter(r -> r.shownOutcome() == org.ctc.domain.model.RaceOutcome.FINISHED)
                 .map(RaceResult::getClassificationPosition).min(Integer::compareTo).orElse(null));
 
         context.setVariable("currentPage", "driver");

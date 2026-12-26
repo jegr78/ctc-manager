@@ -69,8 +69,8 @@
                             th:classappend="${row.matchResult.type.name() == 'NONE' ? 'match-none' : (row.matchResult.type.name() == 'FUZZY' ? 'match-fuzzy' : '')}">
                             <td th:text="${row.teamShortName}"></td>
                             <td><strong th:text="${row.psnId}"></strong></td>
-                            <td th:text="${row.position}"></td>
-                            <td th:text="${row.qualiPosition}"></td>
+                            <td th:text="${row.positionLabel}"></td>
+                            <td th:text="${row.qualiLabel}"></td>
                             <td th:text="${row.fastestLap ? 'Yes' : '-'}"></td>
                             <td>
                                 <!-- Exact match -->
@@ -135,8 +135,8 @@
                         th:classappend="${row.matchResult.type.name() == 'NONE' ? 'match-none' : (row.matchResult.type.name() == 'FUZZY' ? 'match-fuzzy' : '')}">
                         <td th:text="${row.teamShortName}"></td>
                         <td><strong th:text="${row.psnId}"></strong></td>
-                        <td th:text="${row.position}"></td>
-                        <td th:text="${row.qualiPosition}"></td>
+                        <td th:text="${row.positionLabel}"></td>
+                        <td th:text="${row.qualiLabel}"></td>
                         <td th:text="${row.fastestLap ? 'Yes' : '-'}"></td>
                         <td>
                             <!-- Exact match -->

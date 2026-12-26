@@ -135,17 +135,18 @@ public class ScorecardParser {
 		var positionStr = cellToString(row.get(1)).trim();
 		var qualiStr = cellToString(row.get(2)).trim();
 
-		Integer position = parseIntSafe(positionStr, "Position", rowNumber, preview);
-		Integer qualiPosition = parseIntSafe(qualiStr, "Quali", rowNumber, preview);
+		var finish = ImportedPosition.parse(positionStr);
+		Integer position = parseIntSafe(finish.position(), "Position", rowNumber, preview);
+		Integer qualiPosition = finish.started() ? parseIntSafe(qualiStr, "Quali", rowNumber, preview) : Integer.valueOf(0);
 
 		if (position == null || qualiPosition == null) {
 			return;
 		}
 
-		boolean fastestLap = FastestLapMarker.isSet(row.get(3));
+		boolean fastestLap = finish.started() && FastestLapMarker.isSet(row.get(3));
 
 		var matchResult = driverMatchingService.findDriver(psnId);
-		preview.addRow(new ImportRow(teamShortName, psnId, position, qualiPosition, fastestLap, matchResult));
+		preview.addRow(new ImportRow(teamShortName, psnId, position, qualiPosition, fastestLap, matchResult, finish.outcome()));
 
 		log.debug("Driver parsed: {} (Team: {}, P{}, Q{}, FL: {})",
 				psnId, teamShortName, position, qualiPosition, fastestLap);
