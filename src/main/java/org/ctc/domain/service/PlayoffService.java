@@ -593,7 +593,7 @@ public class PlayoffService {
 		carSelections.lock(round.getPlayoff());
 		round.setBestOfLegs(bestOfLegs);
 		round.getMatchups().forEach(matchup -> PlayoffRaceNames.renameOnlyRace(matchup,
-				raceRepository.findByPlayoffMatchupId(matchup.getId()), matchdayRepository));
+				raceRepository.findByPlayoffMatchupId(matchup.getId()), raceRepository, matchdayRepository));
 		return playoffRoundRepository.save(round);
 	}
 
@@ -624,7 +624,7 @@ public class PlayoffService {
 			throw new IllegalStateException("Maximum number of races reached (" + maxLegs + ")");
 		}
 
-		PlayoffRaceNames.renameOnlyRace(matchup, legs, matchdayRepository);
+		PlayoffRaceNames.renameOnlyRace(matchup, legs, raceRepository, matchdayRepository);
 		int legNumber = nextLegNumber(legs);
 		var matchday = legMatchday(matchup, legNumber);
 
@@ -660,15 +660,14 @@ public class PlayoffService {
 
 	/** Reuses the matchday that a deleted leg left empty, otherwise creates one in the PLAYOFF phase. */
 	private Matchday legMatchday(PlayoffMatchup matchup, int legNumber) {
-		var round = matchup.getRound();
-		var phase = round.getPlayoff().getPhase();
+		var phase = matchup.getRound().getPlayoff().getPhase();
 		String label = PlayoffRaceNames.matchdayLabel(matchup, legNumber);
 		return matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
 				.filter(day -> day.getLabel().equals(label) && !raceRepository.existsByMatchdayId(day.getId()))
 				.findFirst()
 				.map(PlayoffService::withoutPickWindow)
 				.orElseGet(() -> matchdayRepository.save(
-						new Matchday(phase, label, 100 + round.getRoundIndex() * 10 + legNumber)));
+						new Matchday(phase, label, PlayoffRaceNames.sortIndex(matchup, legNumber))));
 	}
 
 	private static Matchday withoutPickWindow(Matchday matchday) {

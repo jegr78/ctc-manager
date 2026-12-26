@@ -20,6 +20,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.PlayoffDecisionGuard;
+import org.ctc.domain.service.PlayoffRaceNames;
 import org.ctc.domain.service.RaceResultsSavedEvent;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.RaceSelectionConcurrency;
@@ -284,6 +285,7 @@ public class CsvImportService {
 				eventPublisher.publishEvent(new RaceResultsSavedEvent(race.getId()));
 				result.addImportedRace((raceIndex + 1) + ". " + homeTeam.getShortName() + " vs " + awayTeam.getShortName());
 			}
+			PlayoffRaceNames.renameAfterDeletion(plan.replaced(), raceRepository, matchdayRepository);
 		}
 
 		if (result.hasErrors()) {

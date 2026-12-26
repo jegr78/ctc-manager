@@ -15,6 +15,7 @@ import lombok.Setter;
 import lombok.ToString;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @EntityListeners(StoredFileCleanup.class)
 @Table(name = "matchdays")
 @Getter
