@@ -50,19 +50,32 @@ public abstract class AbstractGraphicService {
         } finally { Files.deleteIfExists(temporary); }
     }
 
-	private static final Pattern NUMBERED_LABEL = Pattern.compile(".*- (?:Race|Leg) \\d{1,3}");
+	private static final Pattern NUMBERED_LABEL = Pattern.compile("(.*?)\\s*- (?:Race|Leg) (\\d{1,3})");
 
-	/** "MD 1 · Group 1 · Race 2"; an automatic playoff label already carries the number. */
-	static String matchdayContext(Race race, String groupName) {
+	/** A race header in two parts: "MD 1 · Group 1" and "Race 2", which is null for the only race of a pairing. */
+	record RaceHeader(String matchday, String race) {
+	}
+
+	/** The number of an automatic playoff label such as "Final - Race 1" moves into the second part. */
+	static RaceHeader raceHeader(Race race, String groupName) {
 		var matchday = race.getMatchday();
-		String label = matchday.labelWithGroup(groupName);
 		var matchup = race.getPlayoffMatchup();
-		if (matchup == null && race.getMatch() == null
-				|| matchup != null && NUMBERED_LABEL.matcher(matchday.getLabel()).matches()) return label;
+		if (matchup == null && race.getMatch() == null) return new RaceHeader(matchday.labelWithGroup(groupName), null);
 		var legs = matchup != null ? matchup.getRaces() : race.getMatch().getRaces();
 		int planned = matchup != null ? matchup.getRound().getBestOfLegs() : matchday.getPhase().getLegs();
+		boolean several = Math.max(legs.size(), planned) > 1;
+		var numbered = NUMBERED_LABEL.matcher(matchday.getLabel());
+		if (matchup != null && numbered.matches()) {
+			return new RaceHeader(numbered.group(1), several ? "Race " + numbered.group(2) : null);
+		}
 		int number = TieBreakRule.legNumber(legs, race);
-		return number > 0 && Math.max(legs.size(), planned) > 1 ? label + " · Race " + number : label;
+		return new RaceHeader(matchday.labelWithGroup(groupName), several && number > 0 ? "Race " + number : null);
+	}
+
+	/** "MD 1 · Group 1 · Race 2" */
+	static String matchdayContext(Race race, String groupName) {
+		var header = raceHeader(race, groupName);
+		return header.race() == null ? header.matchday() : header.matchday() + " · " + header.race();
 	}
 
 	static String matchdayContext(Match match, String groupName) {

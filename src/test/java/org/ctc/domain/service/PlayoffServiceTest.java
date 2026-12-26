@@ -486,7 +486,7 @@ class PlayoffServiceTest {
 			assertNotNull(race.getId());
 			assertNotNull(race.getMatchday());
 			assertEquals(matchup.getId(), race.getPlayoffMatchup().getId());
-			assertTrue(race.getMatchday().getLabel().contains("Race 1"));
+			assertEquals(matchup.getRound().getLabel() + " " + (matchup.getBracketPosition() + 1), race.getMatchday().getLabel(), "the only race has no number");
 		}
 
 		@Test
@@ -504,10 +504,29 @@ class PlayoffServiceTest {
 			var second = playoffService.addRaceToMatchup(round.getMatchups().get(1).getId(), null, null, null).getMatchday();
 
 			// then
-			assertEquals(round.getLabel() + " 1 - Race 1", first.getLabel());
-			assertEquals(round.getLabel() + " 2 - Race 1", second.getLabel());
+			assertEquals(round.getLabel() + " 1", first.getLabel());
+			assertEquals(round.getLabel() + " 2", second.getLabel());
 			var slugger = new org.ctc.sitegen.SiteSlugger();
 			assertNotEquals(slugger.matchdayFile(first), slugger.matchdayFile(second));
+		}
+
+		@Test
+		void givenSingleRaceFinal_whenTheRoundGetsASecondRace_thenBothAreNumbered() {
+			// given
+			var round = playoffService.createPlayoff(season.getId(), "Single Final Test", 2).getRounds().get(0);
+			var matchup = round.getMatchups().get(0);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(0).getId(), 1);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(1).getId(), 2);
+			var first = playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday();
+			assertEquals(round.getLabel(), first.getLabel());
+
+			// when
+			playoffService.setRoundLegs(round.getId(), 2);
+			var second = playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday();
+
+			// then
+			assertEquals(round.getLabel() + " - Race 1", first.getLabel());
+			assertEquals(round.getLabel() + " - Race 2", second.getLabel());
 		}
 
 		@org.junit.jupiter.params.ParameterizedTest

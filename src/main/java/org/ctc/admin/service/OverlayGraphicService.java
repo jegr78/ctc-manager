@@ -85,6 +85,10 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		ctx.setVariable("awayRecord", formatRecord(standingMap.get(season.activeTeam(awayTeam).getId())));
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
+		var header = raceHeader(race, standingsService.groupNameOf(race));
+		ctx.setVariable("matchdayTitle", header.matchday());
+		ctx.setVariable("raceNumber", header.race());
+		ctx.setVariable("matchdayTitleClass", titleClass(header));
 		ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
 		ctx.setVariable("vsBadgeBase64", encodeClasspathResource(VS_BADGE_CLASSPATH, "image/svg+xml"));
 		ctx.setVariable("commentatorBase64", encodeClasspathResource(COMMENTATOR_CLASSPATH, "image/png"));
@@ -128,6 +132,13 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 			return null;
 		}
 		return standing.getWins() + "-" + standing.getLosses() + "-" + standing.getDraws();
+	}
+
+	/** The size of the matchday in its panel: large for a short one without race number, small for a very long one. */
+	static String titleClass(RaceHeader header) {
+		if (header.matchday().length() > 36) return "long";
+		if (header.race() != null) return "";
+		return header.matchday().length() <= 8 ? "large" : "alone";
 	}
 
 	static String formatTeamNameHtml(String name) {

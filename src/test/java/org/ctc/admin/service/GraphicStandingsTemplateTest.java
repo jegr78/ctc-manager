@@ -85,6 +85,23 @@ class GraphicStandingsTemplateTest {
                 .isEqualTo(record == null ? List.of() : List.of(record, record));
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "Race 2")
+    void givenRaceNumberOrNone_whenRenderingTheOverlay_thenThePanelNamesMatchdayAndNumber(String number) {
+        // given
+        var context = new Context();
+        context.setVariable("matchdayTitle", "MD 1 · Group 1");
+        context.setVariable("raceNumber", number);
+
+        // when
+        var page = render("overlay", context);
+
+        // then
+        assertThat(page.select(".race-info span").eachText()).isEqualTo(number == null ? List.of("MD 1 · Group 1") : List.of("MD 1 · Group 1", number));
+        assertThat(page.select(".session-panel").text()).as("racecast writes the session here").isEmpty();
+    }
+
     @Test
     void givenSeasonStart_whenRenderingATeamCard_thenPointsAndRecordStayWithZeros() {
         // given
