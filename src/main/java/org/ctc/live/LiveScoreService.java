@@ -71,7 +71,7 @@ public class LiveScoreService {
 
         /** "Race 2", or null for the only race of the pairing. */
         public String raceLabel(int index) {
-            return numbered ? "Race " + (index + 1) : null;
+            return numbered ? RaceNumbering.name(index + 1) : null;
         }
     }
 

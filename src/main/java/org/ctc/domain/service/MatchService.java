@@ -115,7 +115,7 @@ public class MatchService {
 		Map<String, Object> model = new HashMap<>();
 		model.put("match", match);
 		model.put("legs", TieBreakRule.ordered(match.getRaces()));
-		model.put("racesNumbered", RaceNumbering.isNumbered(match));
+		model.put("raceLabels", RaceNumbering.labels(match.getRaces()));
         model.put("raceCarPresentations", RaceCarPresentation.forRaces(match.getRaces()));
 		model.put("archiveCategories", data.archiveCategories());
 		model.put("defaultSelectionId", data.defaultSelectionId());
@@ -433,7 +433,7 @@ public class MatchService {
 	}
 
 	/**
-	 * Creates a match and one Race per leg configured on the season. The match itself keeps
+	 * Creates a match and one Race per leg configured on the phase; a bye has a single race. The match itself keeps
 	 * the caller-supplied home/away teams (so {@code match.homeTeam} corresponds to leg 1);
 	 * only even-numbered legs (2nd, 4th, ...) get swapped home/away via Race overrides.
 	 * Caller is responsible for duplicate checks and logging.
@@ -448,7 +448,7 @@ public class MatchService {
 		match.setBye(bye);
 		match = matchRepository.save(match);
 
-		int legs = matchday.getPhase().getLegs();
+		int legs = bye ? 1 : matchday.getPhase().getLegs();
 		for (int leg = 0; leg < legs; leg++) {
 			var race = new Race();
 			race.setMatchday(matchday);
@@ -472,7 +472,7 @@ public class MatchService {
 		var match = matchRepository.findById(matchId)
 				.orElseThrow(() -> new EntityNotFoundException("Match", matchId));
 		var matchday = match.getMatchday();
-		int maxLegs = matchday.getPhase().getLegs();
+		int maxLegs = match.isBye() ? 1 : matchday.getPhase().getLegs();
 
 		if (match.getRaces().size() >= maxLegs) {
 			throw new IllegalStateException("Maximum races reached (" + maxLegs + ")");

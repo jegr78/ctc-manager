@@ -97,7 +97,7 @@
                         <div th:if="${match.bye}" class="flex-spacer"></div>
                         <div class="ml-md">
                             <span th:if="${matchGroups.containsKey(match.id)}" class="badge badge-inactive" data-testid="match-group" th:text="${matchGroups.get(match.id)}"></span>
-                            <span th:if="${matchday.phase.legs > 1}" class="badge"
+                            <span th:if="${matchday.phase.legs > 1 && !match.bye}" class="badge"
                                   th:classappend="${match.races.size() >= matchday.phase.legs ? 'badge-active' : 'badge-inactive'}"
                                   th:text="${match.races.size() + '/' + matchday.phase.legs + ' Races'}"></span>
                             <span th:if="${matchday.phase.legs <= 1 && match.officialHomeScore == null && !match.bye && match.walkoverTeam == null}" class="badge badge-inactive">Open</span>
@@ -111,10 +111,10 @@
                                data-testid="match-row-detail-link">&rarr; Detail</a>
                         </div>
                     </div>
-                    <div th:if="${matchday.phase.legs > 1 && !match.races.isEmpty()}" class="legs-container">
+                    <div th:if="${!match.races.isEmpty() && raceLabels.containsKey(legsByMatch[match.id][0].id)}" class="legs-container">
                         <div th:each="race, iter : ${legsByMatch[match.id]}" class="leg-row"
                              th:styleappend="${!iter.last ? 'border-bottom:1px solid var(--border);' : ''}">
-                            <div class="leg-label" th:text="'Race ' + ${iter.count}"></div>
+                            <div class="leg-label" th:text="${raceLabels[race.id]}"></div>
                             <div class="leg-detail" th:with="carPresentation=${raceCarPresentations?.get(race.id)}">
                                 <span th:text="${(race.track?.name ?: '') + (race.car != null ? ' · ' + race.car.displayName : '')}"></span>
                                 <small th:if="${carPresentation?.poolEntryLabel != null}" class="pool-entry-label" th:text="${'Pool entry: ' + carPresentation.poolEntryLabel}"></small>
@@ -136,8 +136,8 @@
                             </form>
                         </div>
                     </div>
-                    <div th:if="${matchday.phase.legs <= 1 && !match.races.isEmpty()}" class="legs-container--single">
-                        <div th:each="race : ${match.races}" class="single-leg-row">
+                    <div th:if="${!match.races.isEmpty() && !raceLabels.containsKey(legsByMatch[match.id][0].id)}" class="legs-container--single">
+                        <div th:each="race : ${legsByMatch[match.id]}" class="single-leg-row">
                             <div class="leg-detail" th:with="carPresentation=${raceCarPresentations?.get(race.id)}">
                                 <span th:text="${(race.track?.name ?: '') + (race.car != null ? ' · ' + race.car.displayName : '')}"></span>
                                 <small th:if="${carPresentation?.poolEntryLabel != null}" class="pool-entry-label" th:text="${'Pool entry: ' + carPresentation.poolEntryLabel}"></small>

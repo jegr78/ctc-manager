@@ -162,7 +162,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         assertThat(current().payload()).isNull();
         // when
         first.dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
-        assertThat(first.response.last().content()).contains("Saved revision 1", fixture.matchday().getLabel());
+        assertThat(first.response.last().content()).contains("Saved revision 1", fixture.matchday().getLabel()).doesNotContain("Race 1");
         first.dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         stale.dispatch(PickGatewayInteraction.Kind.BUTTON, staleConfirm, Map.of());
         // then

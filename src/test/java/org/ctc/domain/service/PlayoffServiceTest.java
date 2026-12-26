@@ -529,6 +529,24 @@ class PlayoffServiceTest {
 			assertEquals(round.getLabel() + " - Race 2", second.getLabel());
 		}
 
+		@Test
+		void givenOneRaceInARoundOfTwo_whenTheRoundPlansOne_thenItsMatchdayLosesTheNumber() {
+			// given
+			var round = playoffService.createPlayoff(season.getId(), "Shortened Final Test", 2).getRounds().get(0);
+			playoffService.setRoundLegs(round.getId(), 2);
+			var matchup = round.getMatchups().get(0);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(0).getId(), 1);
+			playoffSeedingService.seedTeam(matchup.getId(), teams.get(1).getId(), 2);
+			var day = playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday();
+			assertEquals(round.getLabel() + " - Race 1", day.getLabel());
+
+			// when
+			playoffService.setRoundLegs(round.getId(), 1);
+
+			// then
+			assertEquals(round.getLabel(), day.getLabel());
+		}
+
 		@org.junit.jupiter.params.ParameterizedTest
 		@org.junit.jupiter.params.provider.ValueSource(strings = {"Semifinal - Race 1", "Semifinal - Leg 1", "Renamed by hand"})
 		void givenFirstLegWithAnotherLabel_whenALegIsAdded_thenItIsTheSecond(String label) {

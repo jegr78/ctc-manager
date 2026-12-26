@@ -1,6 +1,10 @@
 package org.ctc.domain.model;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 /** Names the races of a pairing "Race 1" and "Race 2" when it has several; the only race of a pairing has no number. */
 public final class RaceNumbering {
@@ -15,21 +19,46 @@ public final class RaceNumbering {
 
     /** Like {@link #label(Race)} where the caller already knows the number. */
     public static String label(Race race, int number) {
-        return isNumbered(race) && number > 0 ? "Race " + number : null;
+        return isNumbered(race) && number > 0 ? name(number) : null;
+    }
+
+    /** The label per race id; the only race of a pairing is missing from the map. */
+    public static Map<UUID, String> labels(List<Race> races) {
+        var labels = new HashMap<UUID, String>();
+        for (var race : races) {
+            String label = label(race);
+            if (label != null) labels.put(race.getId(), label);
+        }
+        return labels;
+    }
+
+    public static String name(int number) {
+        return "Race " + number;
     }
 
     public static boolean isNumbered(Race race) {
-        return race.getPlayoffMatchup() != null ? isNumbered(race.getPlayoffMatchup())
-                : race.getMatch() != null && isNumbered(race.getMatch());
-    }
-
-    /** The planned races count too, so the first race has its number before the second is added. */
-    public static boolean isNumbered(Match match) {
-        return match.getRaces().size() > 1 || !match.isBye() && match.getMatchday().getPhase().getLegs() > 1;
+        return count(race) > 1;
     }
 
     public static boolean isNumbered(PlayoffMatchup matchup) {
-        return Math.max(matchup.getRaces().size(), matchup.getRound().getBestOfLegs()) > 1;
+        return count(matchup) > 1;
+    }
+
+    /** The races of the pairing, planned ones included, so the first has its number before the second is added. */
+    public static int count(Race race) {
+        if (race.getPlayoffMatchup() != null) return count(race.getPlayoffMatchup());
+        return race.getMatch() == null ? 1 : count(race.getMatch());
+    }
+
+    private static int count(PlayoffMatchup matchup) {
+        return Math.max(matchup.getRaces().size(), matchup.getRound().getBestOfLegs());
+    }
+
+    /** An imported playoff match follows its matchup, because the phase does not know the races of the round. */
+    private static int count(Match match) {
+        return match.getRaces().stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).findFirst()
+                .map(RaceNumbering::count)
+                .orElseGet(() -> Math.max(match.getRaces().size(), match.isBye() ? 1 : match.getMatchday().getPhase().getLegs()));
     }
 
     private static List<Race> legs(Race race) {

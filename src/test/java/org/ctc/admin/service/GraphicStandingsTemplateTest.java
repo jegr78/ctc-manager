@@ -102,6 +102,23 @@ class GraphicStandingsTemplateTest {
         assertThat(page.select(".session-panel").text()).as("racecast writes the session here").isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"match-results", "match-results-portrait"})
+    void givenOnlyRaceOfAMatch_whenRenderingTheResults_thenItsScoreHasNoLabel(String template) {
+        // given
+        var context = new Context();
+        context.setVariable("raceRows", List.of(new MatchResultsGraphicService.RaceResultRow(null, 70, 60)));
+        context.setVariable("homeIsWinner", true);
+        context.setVariable("awayIsWinner", false);
+
+        // when
+        var page = render(template, context);
+
+        // then
+        assertThat(page.select(".race-label")).isEmpty();
+        assertThat(page.text()).contains("70", "60");
+    }
+
     @Test
     void givenSeasonStart_whenRenderingATeamCard_thenPointsAndRecordStayWithZeros() {
         // given

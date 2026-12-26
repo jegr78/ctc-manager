@@ -592,6 +592,7 @@ public class PlayoffService {
 		var round = playoffRoundRepository.findById(roundId)
 				.orElseThrow(() -> new EntityNotFoundException("PlayoffRound", roundId));
 		round.setBestOfLegs(bestOfLegs);
+		round.getMatchups().forEach(matchup -> relabelOnlyLeg(matchup, raceRepository.findByPlayoffMatchupId(matchup.getId())));
 		return playoffRoundRepository.save(round);
 	}
 
@@ -602,7 +603,7 @@ public class PlayoffService {
 		var legs = TieBreakRule.ordered(raceRepository.findByPlayoffMatchupId(matchupId));
 		var playoff = matchup.getRound().getPlayoff();
 		boolean undecided = !matchup.isComplete();
-		return new MatchupDetailData(matchup, legs, RaceNumbering.isNumbered(matchup), playoff,
+		return new MatchupDetailData(matchup, legs, RaceNumbering.labels(legs), playoff,
 				undecided && byeRejection(matchup, legs) == null,
 				undecided && walkoverRejection(matchup, legs) == null);
 	}
@@ -622,7 +623,7 @@ public class PlayoffService {
 			throw new IllegalStateException("Maximum number of races reached (" + maxLegs + ")");
 		}
 
-		numberUnnumberedLeg(matchup, legs);
+		relabelOnlyLeg(matchup, legs);
 		int legNumber = nextLegNumber(legs);
 		var matchday = legMatchday(matchup, legNumber);
 
@@ -669,14 +670,18 @@ public class PlayoffService {
 		return RaceNumbering.isNumbered(matchup) ? pairing + " - Race " + legNumber : pairing;
 	}
 
-	/** The only race of a matchup gets its number once the round has several races and another one is added. */
-	private void numberUnnumberedLeg(PlayoffMatchup matchup, List<Race> legs) {
+	/** An automatic label gains or loses its number with the number of races in the round; a name given by hand stays. */
+	private void relabelOnlyLeg(PlayoffMatchup matchup, List<Race> legs) {
 		if (legs.size() != 1) return;
 		var matchday = legs.getFirst().getMatchday();
-		String numbered = legLabel(matchup, 1);
+		String pairing = pairingLabel(matchup);
+		boolean unnumbered = matchday.getLabel().equals(pairing);
+		if (!unnumbered && !matchday.getLabel().matches(Pattern.quote(pairing) + " - Race \\d{1,3}")) return;
+		if (unnumbered != RaceNumbering.isNumbered(matchup)) return;
+		String label = legLabel(matchup, 1);
 		boolean taken = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(matchday.getPhase().getId()).stream()
-				.anyMatch(day -> day.getLabel().equals(numbered));
-		if (matchday.getLabel().equals(pairingLabel(matchup)) && !taken) matchday.setLabel(numbered);
+				.anyMatch(day -> day.getLabel().equals(label));
+		if (!taken) matchday.setLabel(label);
 	}
 
 	/** Reuses the matchday that a deleted leg left empty, otherwise creates one in the PLAYOFF phase. */
@@ -740,7 +745,7 @@ public class PlayoffService {
 		}
 	}
 
-	public record MatchupDetailData(PlayoffMatchup matchup, List<Race> legs, boolean racesNumbered, Playoff playoff,
+	public record MatchupDetailData(PlayoffMatchup matchup, List<Race> legs, Map<UUID, String> raceLabels, Playoff playoff,
 	                                boolean byeAllowed, boolean walkoverAllowed) {
 	}
 }

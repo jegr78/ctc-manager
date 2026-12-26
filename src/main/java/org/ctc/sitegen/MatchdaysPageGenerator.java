@@ -200,13 +200,13 @@ public class MatchdaysPageGenerator {
             context.setVariable("matchdayTitle", title);
             context.setVariable("matchdaysIndexHref", matchdaysIndexHref(matchday));
             var walkoverPairings = new java.util.HashSet<java.util.UUID>();
-            var sourceRaces = raceRepository.findByMatchdayId(matchday.getId());
+            var sourceRaces = byPairing(raceRepository.findByMatchdayId(matchday.getId()));
             var representedMatches = sourceRaces.stream().filter(org.ctc.domain.model.WalkoverScoring::isWalkover)
                     .filter(r -> r.getMatch() != null).map(r -> r.getMatch().getId()).collect(java.util.stream.Collectors.toSet());
             var raceGroups = matchday.getGroup() == null ? matchGroups.raceGroupNames(sourceRaces) : java.util.Map.<java.util.UUID, String>of();
             var raceViews = sourceRaces.stream()
                     .filter(r -> !org.ctc.domain.model.WalkoverScoring.isWalkover(r) || walkoverPairings.add(org.ctc.domain.model.WalkoverScoring.pairingId(r)))
-                    .map(r -> toRaceView(r, season, "../driver/", allLineups, ctx.slugs()).inGroup(raceGroups.get(r.getId())).numbered(RaceNumbering.label(r))).toList();
+                    .map(r -> toRaceView(r, season, "../driver/", allLineups, ctx.slugs()).inGroup(raceGroups.get(r.getId())).numbered(org.ctc.domain.model.WalkoverScoring.isWalkover(r) ? null : RaceNumbering.label(r))).toList();
             var allViews = new java.util.ArrayList<>(raceViews);
             for (var match : matchday.getMatches()) {
                 if (match.getWalkoverTeam() != null && !representedMatches.contains(match.getId()) && walkoverPairings.add(match.getId())) {
@@ -266,6 +266,17 @@ public class MatchdaysPageGenerator {
             file += "-group-" + siteSlugger.slugify(matchday.getGroup().getName());
         }
         return file + ".html";
+    }
+
+    /** The pairings by their first race, each with its races in running order. */
+    private static List<Race> byPairing(List<Race> races) {
+        var pairings = new java.util.LinkedHashMap<java.util.UUID, List<Race>>();
+        races.stream().sorted(org.ctc.domain.model.TieBreakRule.LEG_ORDER).forEach(race -> {
+            var pairing = race.getPlayoffMatchup() != null ? race.getPlayoffMatchup().getId()
+                    : race.getMatch() != null ? race.getMatch().getId() : race.getId();
+            pairings.computeIfAbsent(pairing, id -> new java.util.ArrayList<>()).add(race);
+        });
+        return pairings.values().stream().flatMap(List::stream).toList();
     }
 
     private RaceView toRaceView(Race race, Season season, String driverUrlPrefix,

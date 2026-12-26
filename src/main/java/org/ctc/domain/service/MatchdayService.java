@@ -26,6 +26,7 @@ import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
@@ -64,7 +65,7 @@ public class MatchdayService {
     public record MatchdayDetailData(Matchday matchday, Map<UUID, LineupStatus> lineupStatus,
                                       boolean hasMatches, boolean hasSchedule, long scheduleMissingCount,
                                       boolean hasResults, Map<UUID, RaceCarPresentation> carPresentations,
-                                      Map<UUID, List<Race>> legsByMatch, Map<UUID, String> matchGroups,
+                                      Map<UUID, List<Race>> legsByMatch, Map<UUID, String> raceLabels, Map<UUID, String> matchGroups,
                                       List<SeasonPhaseGroup> groups) {}
 
     public List<Season> getAllSeasons() {
@@ -111,6 +112,7 @@ public class MatchdayService {
         return new MatchdayDetailData(matchday, lineupStatus(matchday, lineups), hasMatches, hasSchedule, scheduleMissingCount, hasResults,
                 RaceCarPresentation.forRaces(matchday.getRaces()),
                 matchday.getMatches().stream().collect(Collectors.toMap(Match::getId, match -> TieBreakRule.ordered(match.getRaces()))),
+                RaceNumbering.labels(matchday.getMatches().stream().flatMap(match -> match.getRaces().stream()).toList()),
                 matchGroups.matchGroupNames(matchday.getMatches()), shownGroups(matchday));
     }
 

@@ -161,12 +161,12 @@ class IncidentBackupValidatorTest {
         publication();assertThatCode(() -> validate(10)).doesNotThrowAnyException();
     }
 
-    @ParameterizedTest @ValueSource(strings = {"Race 1", "Leg 1"})
+    @ParameterizedTest @ValueSource(strings = {"Race 1 · ", "Leg 1 · ", ""})
     void givenReadableDisclosure_whenValidating_thenPreserveItsVersionAndChunkContract(String number) {
         publication();
         var delivery = first("incident_deliveries");
         delivery.put("presentationVersion", 1).put("pairingLabel", "Test home vs Test away")
-                .put("raceLabel", number + " · Test season · Test day");
+                .put("raceLabel", number + "Test season · Test day");
         assertThatCode(() -> validate(21)).doesNotThrowAnyException();
     }
 

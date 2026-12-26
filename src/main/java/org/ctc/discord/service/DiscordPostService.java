@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.LinkedHashMap;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.service.PickPublicationService;
 import org.ctc.domain.model.PickPublicationOutput;
 import org.ctc.domain.model.PickDisclosureField;
@@ -214,7 +215,7 @@ public class DiscordPostService {
 			for (int i = 0; match.getWalkoverTeam() == null && i < races.size(); i++) {
 				if (org.ctc.domain.model.WalkoverScoring.isWalkover(races.get(i))) continue;
                 byte[] racePng = readPng(resultsGraphicService.generateResults(races.get(i)));
-				attachments.add(new NamedAttachment("race-" + (i + 1) + "-results.png", racePng));
+				attachments.add(new NamedAttachment(RaceNumbering.isNumbered(races.get(i)) ? "race-" + (i + 1) + "-results.png" : "race-results.png", racePng));
 			}
 		} catch (IOException e) {
 			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
@@ -715,10 +716,10 @@ public class DiscordPostService {
 				Race race = races.get(i);
 				int n = i + 1;
                 if (explicit || pickPublications.settingsReleased(race)) {
-                    attachments.add(new NamedAttachment("settings-md" + n + ".png", readPng(settingsGraphicService.generateSettings(race))));
+                    attachments.add(new NamedAttachment(raceFilename("settings", "-md", race, n), readPng(settingsGraphicService.generateSettings(race))));
                 }
 				attachments.add(new NamedAttachment(
-						"lineups-md" + n + ".png",
+						raceFilename("lineups", "-md", race, n),
 						readPng(lineupGraphicService.generateLineup(race))));
 			}
 		} catch (IOException e) {
@@ -800,7 +801,7 @@ public class DiscordPostService {
 					continue;
 				}
 				byte[] png = provisionalScoresGraphicService.generateProvisional(race, raceNumber);
-				attachments.add(new NamedAttachment("provisional-race-" + raceNumber + ".png", png));
+				attachments.add(new NamedAttachment(raceFilename("provisional", "-race-", race, raceNumber), png));
 			}
 		} catch (IOException e) {
 			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
@@ -823,7 +824,7 @@ public class DiscordPostService {
 			throw new BusinessRuleException("Configure settings for all races first");
 		}
         if (!TransactionSynchronizationManager.isActualTransactionActive()) return publishPickBundle(match, PickPublicationOutput.SETTINGS, principal);
-		return postRaceBundle(match, DiscordPostType.SETTINGS, "settings-race-",
+		return postRaceBundle(match, DiscordPostType.SETTINGS, "settings",
 				race -> readRaceGraphic(settingsGraphicService.generateSettings(race)));
 	}
 
@@ -839,7 +840,7 @@ public class DiscordPostService {
 			throw new BusinessRuleException("Configure a track for all races first");
 		}
         if (!TransactionSynchronizationManager.isActualTransactionActive()) return publishPickBundle(match, PickPublicationOutput.LOBBY_SETTINGS, principal);
-		return postRaceBundle(match, DiscordPostType.LOBBY_SETTINGS, "lobby-settings-race-",
+		return postRaceBundle(match, DiscordPostType.LOBBY_SETTINGS, "lobby-settings",
 				race -> readRaceGraphic(lobbySettingsGraphicService.generateLobbySettings(race)));
 	}
 
@@ -907,9 +908,8 @@ public class DiscordPostService {
                 throw new BusinessRuleException("Publication templates changed while rendering; retry the complete bundle");
             }
             templateHash = graphic.templateHash(); fields.put(race.getId(), graphic.fields());
-            String prefix = preview ? "settings-md" : lobby ? "lobby-settings-race-" : "settings-race-";
-            attachments.add(new NamedAttachment(prefix + (index + 1) + ".png", graphic.png()));
-            if (preview) attachments.add(new NamedAttachment("lineups-md" + (index + 1) + ".png", readPng(lineupGraphicService.generateLineup(race))));
+            attachments.add(new NamedAttachment(raceFilename(lobby ? "lobby-settings" : "settings", preview ? "-md" : "-race-", race, index + 1), graphic.png()));
+            if (preview) attachments.add(new NamedAttachment(raceFilename("lineups", "-md", race, index + 1), readPng(lineupGraphicService.generateLineup(race))));
         }
         if (attachments.size() > 10) throw new BusinessRuleException("This pairing exceeds the ten-attachment limit; publish smaller physical bundles");
         var existing = discordPostRepository.findByChannelIdAndPostTypeAndMatchId(channelId, type, expectedMatchId).orElse(null);
@@ -961,19 +961,24 @@ public class DiscordPostService {
 		if (!matchHasCompleteLineups(match)) {
 			throw new BusinessRuleException("Configure lineups for all races first");
 		}
-		return postRaceBundle(match, DiscordPostType.LINEUPS, "lineups-race-",
+		return postRaceBundle(match, DiscordPostType.LINEUPS, "lineups",
 				race -> readRaceGraphic(lineupGraphicService.generateLineup(race)));
 	}
 
+	/** "settings-race-2.png", or "settings.png" for the only race of the match. */
+	private static String raceFilename(String name, String separator, Race race, int number) {
+		return name + (RaceNumbering.isNumbered(race) ? separator + number : "") + ".png";
+	}
+
 	private DiscordPost postRaceBundle(
-			Match match, DiscordPostType type, String filenamePrefix, RaceGraphicLoader loader)
+			Match match, DiscordPostType type, String filename, RaceGraphicLoader loader)
 			throws DiscordApiException {
 		List<Race> races = org.ctc.domain.model.TieBreakRule.ordered(match.getRaces());
 		List<NamedAttachment> attachments = new ArrayList<>(races.size());
 		try {
 			for (int i = 0; i < races.size(); i++) {
 				byte[] bytes = loader.load(races.get(i));
-				attachments.add(new NamedAttachment(filenamePrefix + (i + 1) + ".png", bytes));
+				attachments.add(new NamedAttachment(raceFilename(filename, "-race-", races.get(i), i + 1), bytes));
 			}
 		} catch (IOException e) {
 			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
@@ -1175,8 +1180,7 @@ public class DiscordPostService {
 					? org.ctc.domain.model.TieBreakRule.legNumber(race.getMatch().getRaces(), race)
 					: 1;
 			String matchSlug = teamSlugOrFallback(race.getMatch());
-			String filename = "race-result-" + race.getMatchday().getLabel()
-					+ "-" + matchSlug + "-race-" + legNumber + ".png";
+			String filename = raceFilename("race-result-" + race.getMatchday().getLabel() + "-" + matchSlug, "-race-", race, legNumber);
 			NamedAttachment attachment = new NamedAttachment(filename, png);
 			return postOrEdit(
 					creds.id(),

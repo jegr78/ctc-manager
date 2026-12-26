@@ -31,6 +31,11 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
         return raceNumber + " · " + groupName;
     }
 
+    /** Names the card for screen readers, because the only race of a pairing has no heading. */
+    public String getAccessibleName() {
+        return homeTeamShortName + " vs " + awayTeamShortName + (raceNumber == null ? "" : ", " + raceNumber);
+    }
+
     public boolean isTeamOnlyResult() { return hasResults && results.isEmpty(); }
 
 	public String getScore() {

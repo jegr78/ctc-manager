@@ -73,6 +73,7 @@ public class MatchdayController {
         model.addAttribute("lineupStatus", data.lineupStatus());
         model.addAttribute("raceCarPresentations", data.carPresentations());
         model.addAttribute("legsByMatch", data.legsByMatch());
+        model.addAttribute("raceLabels", data.raceLabels());
         model.addAttribute("matchGroups", data.matchGroups());
         model.addAttribute("groups", data.groups());
         model.addAttribute("hasMatches", data.hasMatches());

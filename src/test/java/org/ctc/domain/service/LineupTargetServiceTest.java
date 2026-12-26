@@ -37,7 +37,7 @@ class LineupTargetServiceTest {
 
     private static Race leg(Team home, Team away) {
         var phase = new SeasonPhase(new Season("Test_LineupTarget"), PhaseType.PLAYOFF, PhaseLayout.BRACKET, 0);
-        var matchup = new PlayoffMatchup();
+        var matchup = new PlayoffMatchup(new PlayoffRound(), 0);
         matchup.setTeam1(home);
         matchup.setTeam2(away);
         var race = new Race();

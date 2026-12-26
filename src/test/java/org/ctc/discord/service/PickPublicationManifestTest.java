@@ -17,6 +17,16 @@ class PickPublicationManifestTest {
     static final String EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     static final String IMAGE = "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d";
 
+    @ParameterizedTest
+    @ValueSource(strings = {"settings.png", "lobby-settings.png", "lineups.png", "settings-race-2.png", "lineups-md1.png"})
+    void givenNameWithOrWithoutRaceNumber_whenReadingTheManifest_thenItIsAccepted(String filename) {
+        // given
+        String captured = PickPublicationManifest.capture(null, List.of(new NamedAttachment(filename, "image".getBytes(StandardCharsets.UTF_8))), mapper);
+
+        // when / then
+        assertThat(PickPublicationManifest.read(captured, mapper).attachments()).extracting(PickPublicationManifest.FileProof::filename).containsExactly(filename);
+    }
+
     @Test
     void givenCapturedImageAndContent_whenReadingTheManifest_thenRetainExactByteProofAndImmutableDescriptors() {
         // given

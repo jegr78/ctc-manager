@@ -59,6 +59,22 @@ class RaceNumberingTest {
         assertThat(RaceNumbering.label(race)).isEqualTo("Race 1");
     }
 
+    @Test
+    void givenImportedPlayoffMatch_whenIsNumbered_thenTheRoundDecidesInsteadOfThePhase() {
+        // given
+        phase.setLegs(2);
+        var round = new PlayoffRound();
+        round.setBestOfLegs(1);
+        var race = race("2026-03-01T20:00:00Z");
+        race.setPlayoffMatchup(new PlayoffMatchup(round, 0));
+        race.getPlayoffMatchup().getRaces().add(race);
+
+        // when / then
+        assertThat(RaceNumbering.labels(match.getRaces())).as("one race in the round, two in the phase").isEmpty();
+        round.setBestOfLegs(3);
+        assertThat(RaceNumbering.labels(match.getRaces())).containsExactly(java.util.Map.entry(race.getId(), "Race 1"));
+    }
+
     private Race race(String start) {
         var race = new Race();
         race.setId(UUID.randomUUID());

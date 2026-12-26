@@ -187,8 +187,8 @@ class DiscordPostServiceMatchPreviewAutoEditIT {
             request = wm.getAllServeEvents().getFirst().getRequest().getBodyAsString();
         } finally { Files.deleteIfExists(privateGraphic); }
         // then
-        assertThat(request).contains("Test changed teaser", "lineups-md1.png")
-                .doesNotContain("TEST-PRIVATE-CAR-TRACK-WEATHER-7ca1", "settings-md1.png");
+        assertThat(request).contains("Test changed teaser", "lineups.png")
+                .doesNotContain("TEST-PRIVATE-CAR-TRACK-WEATHER-7ca1", "settings.png");
     }
 
     @Test
@@ -211,7 +211,7 @@ class DiscordPostServiceMatchPreviewAutoEditIT {
             request = wm.getAllServeEvents().getFirst().getRequest().getBodyAsString();
         } finally { Files.deleteIfExists(finishedGraphic); }
         // then
-        assertThat(request).as("a decided match no longer withholds its setup").contains("settings-md1.png", "lineups-md1.png");
+        assertThat(request).as("a decided match no longer withholds its setup").contains("settings.png", "lineups.png");
     }
 
     @Test
@@ -237,7 +237,7 @@ class DiscordPostServiceMatchPreviewAutoEditIT {
         try { service.autoEditMatchPreviewIfNeeded(stale); request = wm.getAllServeEvents().getFirst().getRequest().getBodyAsString(); }
         finally { Files.deleteIfExists(privateGraphic); }
         // then
-        assertThat(request).contains("Test stale caller teaser", "lineups-md1.png").doesNotContain("TEST-PRIVATE-STALE-SETTINGS-713f", "settings-md1.png");
+        assertThat(request).contains("Test stale caller teaser", "lineups.png").doesNotContain("TEST-PRIVATE-STALE-SETTINGS-713f", "settings.png");
     }
 
 	@Test

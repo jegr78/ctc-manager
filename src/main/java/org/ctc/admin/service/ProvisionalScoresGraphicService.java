@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
@@ -176,7 +177,7 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		ctx.setVariable("seasonName", season.title());
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
 		ctx.setVariable("matchdayContext", matchdayContext(race, standingsService.groupNameOf(race)));
-		ctx.setVariable("raceLabel", pairingLegs(race).size() > 1 ? "Race " + raceIndex : null);
+		ctx.setVariable("raceLabel", RaceNumbering.label(race, raceIndex));
 		ctx.setVariable("homeTeamName", homeTeam.getName());
 		ctx.setVariable("awayTeamName", awayTeam.getName());
 		ctx.setVariable("homeCardBase64", cards.home());
