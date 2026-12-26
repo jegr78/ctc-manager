@@ -432,16 +432,15 @@ public class SeasonManagementService {
     }
 
     /**
-     * Updates season team properties including optional logo upload.
+     * Updates the colors and the optional logo of a season team; its ratings belong to the power rankings.
      * Returns the team's short name for flash messages.
      */
     @Transactional
-    public String updateSeasonTeam(UUID seasonTeamId, Integer rating,
+    public String updateSeasonTeam(UUID seasonTeamId,
                                    String primaryColor, String secondaryColor, String accentColor,
                                    MultipartFile logoOverride) throws IOException {
         var seasonTeam = seasonTeamRepository.findById(seasonTeamId)
                 .orElseThrow(() -> new EntityNotFoundException("SeasonTeam", seasonTeamId));
-        seasonTeam.setRating(rating);
         seasonTeam.setPrimaryColor(HexColor.sanitize(primaryColor));
         seasonTeam.setSecondaryColor(HexColor.sanitize(secondaryColor));
         seasonTeam.setAccentColor(HexColor.sanitize(accentColor));

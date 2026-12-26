@@ -2604,6 +2604,7 @@ input:not([type='checkbox']):not([type='radio']):not([type='color']), select { b
 .ranking-rating { display: flex; align-items: center; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ranking-rating input { width: 72px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); text-align: center; }
 #ranking-save-state { margin-bottom: 24px; }
+.ranking-joining { margin-top: 24px; }
 .ranking-move-actions { display: flex; gap: 8px; }
 .ranking-move-actions .btn { min-width: 44px; min-height: 44px; font-size: 18px; }
 #ranking-status { min-height: 22px; }

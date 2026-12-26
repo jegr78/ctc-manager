@@ -24,7 +24,7 @@
     });
 
     function currentState() {
-        return JSON.stringify([form.elements.subtitle.value, Array.from(list.children).map(function (item) { return [item.dataset.teamId, ratingField(item).value]; })]);
+        return JSON.stringify([form.elements.subtitle.value, Array.from(form.querySelectorAll('[name=teamIds], [data-rating]')).map(function (field) { return field.value; })]);
     }
 
     form.addEventListener('submit', function (event) {

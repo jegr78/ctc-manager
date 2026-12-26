@@ -16,10 +16,13 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.Playoff;
+import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.PowerRankingRepository;
@@ -386,6 +389,74 @@ class PowerRankingServiceIT {
 	}
 
 	@Test
+	void givenTeamThatJoinsLater_whenItsRatingIsEnteredAtTheStandBefore_thenItStartsWithIt() {
+		// given
+		var before = service.view(season.getId(), md1.getId());
+		assertThat(before.joining()).extracting(ranked -> ranked.seasonTeam().getTeam().getId()).containsExactly(substitute.getId());
+		assertThat(service.view(season.getId(), md2.getId()).joining()).isEmpty();
+
+		// when
+		service.save(season.getId(), md1.getId(), "", List.of(alpha.getId(), substitute.getId()), Map.of(substitute.getId(), 83));
+		clear();
+
+		// then
+		assertThat(teams(md1.getId())).doesNotContain(substitute.getId());
+		assertThat(service.ratingAt(entry(substitute), entityManager.find(Matchday.class, md2.getId()), false)).isEqualTo(83);
+		assertThat(rating(substitute, md2.getId())).isEqualTo(83);
+	}
+
+	@Test
+	void givenRoundsPlayedAtTheSameTime_whenOneIsRated_thenACardOfTheOtherStillHasTheRatingBeforeBoth() {
+		// given
+		var playoff = playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLAYOFF, "Cup " + id, 8, 1,
+				PlacementMatches.ALL, 1, null, null, null, null, null, null, false));
+		var semifinal = round(playoff, "Semifinal");
+		var matchup = semifinal.getMatchups().getFirst();
+		matchup.setTeam1(alpha);
+		matchup.setTeam2(bravo);
+		var matchday = playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday().getId();
+		clear();
+		service.save(season.getId(), round(playoff, "Quarterfinal").getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 91));
+		service.save(season.getId(), parallelTo(semifinal, playoff).getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 95));
+		service.save(season.getId(), semifinal.getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 97));
+		clear();
+
+		// when / then
+		assertThat(service.ratingAt(entry(alpha), entityManager.find(Matchday.class, matchday), false)).as("after the quarterfinal").isEqualTo(91);
+		assertThat(service.ratingAt(entry(alpha), entityManager.find(Matchday.class, matchday), true)).isEqualTo(97);
+	}
+
+	@Test
+	void givenPlacementTableAfterThePlayoff_whenListingStands_thenItComesAfterTheFinal() {
+		// given
+		var managed = seasons.findById(season.getId()).orElseThrow();
+		helper.createPlayoffInPhase(managed, "Test Cup " + id, 4);
+		var table = new SeasonPhase(managed, PhaseType.PLACEMENT, PhaseLayout.LEAGUE, 20);
+		entityManager.persist(table);
+		entityManager.persist(new Matchday(table, "Placement 1", 0));
+		clear();
+
+		// when
+		var phases = service.view(season.getId(), null).phases();
+
+		// then
+		assertThat(phases.getLast().stands()).extracting(PowerRankingService.StandLink::label).containsExactly("Placement 1");
+	}
+
+	@Test
+	void givenByeBeforeTheReplacement_whenOpeningItsStand_thenTheReplacedTeamStillTakesPart() {
+		// given
+		var matchday = entityManager.find(Matchday.class, md2.getId());
+		race(matchday, alpha, bravo, "2093-03-29T19:00:00Z");
+		var bye = helper.createMatch(matchday, second, null);
+		bye.setBye(true);
+		clear();
+
+		// when / then
+		assertThat(teams(md2.getId())).contains(second.getId()).doesNotContain(substitute.getId());
+	}
+
+	@Test
 	void givenRatingRemovedOrOutOfRange_whenSaving_thenRemovedIsKeptAsUnratedAndTheOtherRejected() {
 		// given
 		var none = new java.util.HashMap<UUID, Integer>();
@@ -398,6 +469,15 @@ class PowerRankingServiceIT {
 		assertThat(rating(alpha, md2.getId())).isNull();
 		assertThatThrownBy(() -> service.save(season.getId(), md1.getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 100)))
 				.isInstanceOf(ValidationException.class).hasMessageContaining("99");
+	}
+
+	private static PlayoffRound round(Playoff playoff, String label) {
+		return playoff.getRounds().stream().filter(round -> round.getLabel().equals(label)).findFirst().orElseThrow();
+	}
+
+	private static PlayoffRound parallelTo(PlayoffRound round, Playoff playoff) {
+		return playoff.getRounds().stream().filter(other -> other != round && other.getMatchups().size() == round.getMatchups().size())
+				.findFirst().orElseThrow();
 	}
 
 	private static List<UUID> rounds(Playoff playoff) {

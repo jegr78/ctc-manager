@@ -44,7 +44,7 @@
             <span th:case="${ranking.basedOn != null}" th:text="|Not saved yet. Starts with the order and ratings of ${ranking.basedOn}.|"></span>
             <span th:case="*">Not saved yet. Starts in the order of the ratings.</span>
         </p>
-        <form id="rankingForm" class="entity-editor-form" method="post" th:action="@{/admin/tools/power-rankings/save}">
+        <form id="rankingForm" class="entity-editor-form" method="post" autocomplete="off" th:action="@{/admin/tools/power-rankings/save}">
             <input type="hidden" name="seasonId" th:value="${ranking.season.id}">
             <input type="hidden" name="stand" th:value="${ranking.stand.id}">
             <fieldset>
@@ -80,6 +80,18 @@
                         </span>
                     </li>
                 </ol>
+                <div th:if="${!ranking.joining.isEmpty()}" class="ranking-joining">
+                    <h3>Joins after this stand</h3>
+                    <p class="text-dim form-hint--sm">The rating a new team starts with. It is not part of this graphic.</p>
+                    <div th:each="ranked : ${ranking.joining}" th:with="team=${ranked.seasonTeam.team}" class="ranking-item">
+                        <input type="hidden" name="teamIds" th:value="${team.id}">
+                        <span class="ranking-color-swatch" aria-hidden="true" th:style="|background-color: ${ranked.seasonTeam.effectivePrimaryColor ?: '#333'}|"></span>
+                        <span class="ranking-team-name"><strong th:text="${team.shortName}"></strong><span class="text-dim" th:text="${team.name}"></span></span>
+                        <label class="ranking-rating"><span class="text-dim">Rating</span>
+                            <input type="number" name="ratings" min="0" max="99" step="1" th:value="${ranked.rating}" th:attr="aria-label=|Rating of ${team.shortName}|" data-rating>
+                        </label>
+                    </div>
+                </div>
             </fieldset>
             <div class="entity-editor-actions">
                 <span class="text-dim">Downloading or preparing social media saves the rankings too.</span>

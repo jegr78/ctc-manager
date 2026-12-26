@@ -15,7 +15,6 @@
             editDialog.querySelector('form').reset();
             document.getElementById('modalSeasonTeamId').value = data.id;
             document.getElementById('modalTitle').textContent = 'Edit ' + data.shortname;
-            document.getElementById('modalRating').value = data.rating || '';
             ['Primary', 'Secondary', 'Accent'].forEach(function (field) {
                 var key = field.toLowerCase();
                 document.getElementById('modal' + field).value = data[key] || '';

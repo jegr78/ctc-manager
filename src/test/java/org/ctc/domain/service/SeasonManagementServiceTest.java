@@ -286,10 +286,9 @@ class SeasonManagementServiceTest {
         when(seasonTeamRepository.findById(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), 85, "#ff0000", "#00ff00", "#0000ff", null);
+        service.updateSeasonTeam(seasonTeam.getId(), "#ff0000", "#00ff00", "#0000ff", null);
 
         // then
-        assertThat(seasonTeam.getRating()).isEqualTo(85);
         assertThat(seasonTeam.getPrimaryColor()).isEqualTo("#ff0000");
         assertThat(seasonTeam.getSecondaryColor()).isEqualTo("#00ff00");
         assertThat(seasonTeam.getAccentColor()).isEqualTo("#0000ff");
@@ -312,7 +311,7 @@ class SeasonManagementServiceTest {
         var logoFile = new MockMultipartFile("logo", "logo.png", "image/png", new byte[]{1, 2, 3});
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), null, null, null, null, logoFile);
+        service.updateSeasonTeam(seasonTeam.getId(), null, null, null, logoFile);
 
         // then
         verify(fileStorageService).deleteAfterCommit("/uploads/old-logo.png");
@@ -373,7 +372,7 @@ class SeasonManagementServiceTest {
         when(seasonTeamRepository.findById(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), 90, "  ", "", null, null);
+        service.updateSeasonTeam(seasonTeam.getId(), "  ", "", null, null);
 
         // then
         assertThat(seasonTeam.getPrimaryColor()).isNull();

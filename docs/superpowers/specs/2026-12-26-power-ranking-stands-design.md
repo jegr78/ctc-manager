@@ -14,8 +14,8 @@ A season has a list of stands: Pre Season, every matchday of the regular season 
 
 * **Teams of a stand:** the teams that take part, without a parent whose sub-teams take part. A replaced team stays until the last stand with a match it played or that was due before its replacement, so pairings left over in the schedule do not count; Pre Season always shows the original team. Its successor appears after it. Playoffs keep all teams.
 * **Order:** the saved order of the stand, else that of the nearest earlier saved stand, else the ratings. A successor takes the place of the team it replaced; other new teams follow by rating.
-* **Ratings:** every stand has its own team ratings, which start with those of the nearest earlier saved stand. The pre-season uses the rating of the season page, so there is one value for both. Added on the owner's request, so the rating of a team card matches its points and record.
-* **Meaning of a matchday stand:** the state after the matchday. A graphic with figures from before the matchday (settings, lineups) takes the rating of the stand before it, one with figures including it (results) that of the matchday. The stored team card takes the latest rating.
+* **Ratings:** every stand has its own team ratings, which start with those of the nearest earlier saved stand. The Power Rankings are the only place to enter ratings; the season page shows the ones the teams start with. A team that joins later gets its starting rating at the stand before its first match. Added on the owner's request, so the rating of a team card matches its points and record.
+* **Meaning of a matchday stand:** the state after the matchday. A graphic with figures from before the matchday (settings, lineups) takes the rating of the last stand played before it, never of a round played at the same time, one with figures including it (results) that of the matchday. The stored team card takes the latest rating.
 * **Subtitle:** the name of the stand unless the owner enters another one.
 * **Saving:** saving, downloading and preparing social media store the order.
 * **Discord:** a matchday posts the order and subtitle of its stand.
