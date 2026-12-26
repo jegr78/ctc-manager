@@ -31,6 +31,7 @@ import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.RacePenaltyRevision;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.SeasonFormat;
@@ -114,6 +115,7 @@ public class MatchService {
 		Map<String, Object> model = new HashMap<>();
 		model.put("match", match);
 		model.put("legs", TieBreakRule.ordered(match.getRaces()));
+		model.put("racesNumbered", RaceNumbering.isNumbered(match));
         model.put("raceCarPresentations", RaceCarPresentation.forRaces(match.getRaces()));
 		model.put("archiveCategories", data.archiveCategories());
 		model.put("defaultSelectionId", data.defaultSelectionId());

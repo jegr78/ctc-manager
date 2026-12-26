@@ -6,18 +6,29 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
                        int awayTotal, boolean hasResults,
                        boolean homeTeamWon, boolean awayTeamWon,
                        List<ResultView> results, String poolEntryLabel, org.ctc.domain.model.RacePenaltyTotals penaltyTotals,
-                       boolean tieBreak, String groupName) {
+                       boolean tieBreak, String groupName, String raceNumber) {
 
     public RaceView(String homeTeamShortName, String awayTeamShortName, String track, String car, int homeTotal,
                     int awayTotal, boolean hasResults, boolean homeTeamWon, boolean awayTeamWon,
                     List<ResultView> results, String poolEntryLabel, org.ctc.domain.model.RacePenaltyTotals penaltyTotals) {
         this(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, false, null);
+                results, poolEntryLabel, penaltyTotals, false, null, null);
     }
 
     public RaceView inGroup(String group) {
         return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, tieBreak, group);
+                results, poolEntryLabel, penaltyTotals, tieBreak, group, raceNumber);
+    }
+
+    public RaceView numbered(String number) {
+        return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
+                results, poolEntryLabel, penaltyTotals, tieBreak, groupName, number);
+    }
+
+    /** "Race 2 · Group 1"; null for the only race of a pairing in a phase without groups. */
+    public String getHeading() {
+        if (raceNumber == null || groupName == null) return raceNumber == null ? groupName : raceNumber;
+        return raceNumber + " · " + groupName;
     }
 
     public boolean isTeamOnlyResult() { return hasResults && results.isEmpty(); }

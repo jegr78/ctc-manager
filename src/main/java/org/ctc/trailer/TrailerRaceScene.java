@@ -6,7 +6,7 @@ import org.ctc.domain.model.PickPublicationContent;
 import org.ctc.domain.model.RaceDistanceUnit;
 
 /**
- * One track + car and settings scene; identical legs of a pairing share it. The group is null in a phase
+ * One track + car and settings scene; identical legs of a pairing share it. The only race of a pairing has no number. The group is null in a phase
  * without groups and in {@link TrailerPlanService#checklist}.
  */
 public record TrailerRaceScene(UUID raceId, String pairingLabel, String homeTeam, String awayTeam, String homeLogo,

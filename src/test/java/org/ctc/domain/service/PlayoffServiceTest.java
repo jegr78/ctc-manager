@@ -321,7 +321,7 @@ class PlayoffServiceTest {
 			// then
 			var resolved = playoffMatchupRepository.findById(matchupId).orElseThrow();
 			assertEquals(teams.get(0).getId(), resolved.getWinner().getId(), "team 0 driver won the race");
-			assertEquals("Tie-break: winner of race 1", resolved.getDecisionReason());
+			assertEquals("Tie-break: winner of the race", resolved.getDecisionReason());
 			assertTrue(resolved.isDecidedByTieBreak(), "decision is marked as tie-break");
 			assertEquals(resolved.getHomeScore(), resolved.getAwayScore(), "scores stay tied");
 			assertEquals(teams.get(0).getId(), resolved.getNextMatchup().getTeam1().getId(), "winner advanced");

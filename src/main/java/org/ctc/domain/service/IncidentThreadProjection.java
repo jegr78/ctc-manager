@@ -25,7 +25,7 @@ public final class IncidentThreadProjection {
     }
     /** Labels frozen as "Leg 1 · …" keep their published text; newer ones start with the word the line already names. */
     private static String raceLine(String raceLabel) {
-        return raceLabel.startsWith("Race ") ? raceLabel.substring("Race ".length()) : raceLabel;
+        return raceLabel.matches("(?s)Race \\d+ · .*") ? raceLabel.substring("Race ".length()) : raceLabel;
     }
     public static Payload render(String caseReference,String partyLabel,IncidentPayload facts) {
         return render(caseReference, partyLabel, facts, null, null);
@@ -47,7 +47,8 @@ public final class IncidentThreadProjection {
                 +"\n\nDescription\n"+facts.getDescription()+"\n\nEvidence references\n"+facts.getEvidenceLinks());
         if (presentationVersion != null) {
             String reference = IncidentDisplay.reference(caseReference);
-            String context = validText(pairingLabel + " · " + raceLabel.split(" · ", 2)[0] + " · " + label).replace('\r', ' ').replace('\n', ' ');
+            String number = raceLabel.matches("(?s)(?:Race|Leg) \\d+ · .*") ? " · " + raceLabel.split(" · ", 2)[0] : "";
+            String context = validText(pairingLabel + number + " · " + label).replace('\r', ' ').replace('\n', ' ');
             title = bounded(context, 100 - reference.length() - 3) + " · " + reference;
             body = validText("**Incident " + escapedLabel(reference) + "**\n"
                     + "**Pairing:** " + escapedLabel(validText(pairingLabel).replace('\r', ' ').replace('\n', ' '))

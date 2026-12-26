@@ -45,7 +45,7 @@ class IncidentDisclosureServiceTest {
         report.freeze(); f.window.close(IncidentUnitFixture.NOW.plusSeconds(3600));
         var queued = disclosure.captureClosedWindow(f.window, List.of(report)).getFirst();
         String body = String.join("", IncidentThreadProjection.capture(queued).messages());
-        assertThat(body).contains("**Pairing:** TIH vs TIA", "**Race:** 1 · 2027 \\| \\#2 \\| Test Incident season · Test Incident round");
+        assertThat(body).contains("**Pairing:** TIH vs TIA", "**Race:** 2027 \\| \\#2 \\| Test Incident season · Test Incident round");
         assertThat(body).doesNotContain(f.race.getId().toString());
         assertThat(queued.getPresentationVersion()).isEqualTo(1);
         f.home.setShortName("T-CHANGED"); f.away.setShortName("T-OTHER"); f.day.setSortIndex(99); f.season.setName("Test changed season"); f.season.setYear(2028); f.season.setNumber(3);
@@ -58,7 +58,7 @@ class IncidentDisclosureServiceTest {
         f.race.setDateTime(null); f.race.setTrack(null);
         report.freeze(); f.window.close(IncidentUnitFixture.NOW.plusSeconds(3600));
         var queued = disclosure.captureClosedWindow(f.window, List.of(report)).getFirst();
-        assertThat(queued.getRaceLabel()).isEqualTo("Race 1 · 2027 | #2 | Test Incident season · Test Incident round");
+        assertThat(queued.getRaceLabel()).isEqualTo("2027 | #2 | Test Incident season · Test Incident round");
         assertThat(queued.getPresentationVersion()).isEqualTo(1);
     }
 

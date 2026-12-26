@@ -64,8 +64,21 @@ class YoutubeTextBuilderTest {
         return plan("Test Group 1");
     }
 
+    @Test
+    void givenOnlyRaceOfAPairing_whenBuild_thenItHasNoNumber() {
+        // when
+        var text = YoutubeTextBuilder.build(plan(null, List.of()), music("Test title", "Test artist", null));
+
+        // then
+        assertThat(text.description()).contains("Super Formula SF23 '23\n").doesNotContain("(race");
+    }
+
     private static TrailerPlan plan(String group) {
-        var scene = new TrailerRaceScene(UUID.randomUUID(), "HOM vs AWY", "Home", "Away", null, null, List.of(1, 2), null,
+        return plan(group, List.of(1, 2));
+    }
+
+    private static TrailerPlan plan(String group, List<Integer> numbers) {
+        var scene = new TrailerRaceScene(UUID.randomUUID(), "HOM vs AWY", "Home", "Away", null, null, numbers, null,
                 UUID.randomUUID(), "Circuit de Spa-Francorchamps", "SPA", UUID.randomUUID(), "Super Formula SF23 '23", null, null, org.ctc.domain.model.RaceDistanceUnit.LAPS, group);
         var overview = new MatchdayGraphicData("Matchday 3", "Season 2027", "2027", null, null, List.of());
         return new TrailerPlan(new TrailerScope.MatchdayScope(UUID.randomUUID()), "Matchday 3", "Season 2027", overview, List.of(scene),

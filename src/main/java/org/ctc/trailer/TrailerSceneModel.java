@@ -101,7 +101,7 @@ public class TrailerSceneModel {
         vars.put("awayStanding", race.awayStanding());
         vars.put("groupName", race.groupName());
         var legs = race.legNumbers();
-        vars.put("legLabel", legs.size() == 1 ? "RACE " + legs.getFirst()
+        vars.put("legLabel", legs.isEmpty() ? null : legs.size() == 1 ? "RACE " + legs.getFirst()
                 : "RACES " + String.join(" & ", legs.stream().map(String::valueOf).toList()));
         var track = tracks.findById(race.trackId()).orElseThrow();
         vars.put("trackLogo", logo(track.getImageUrl()));

@@ -211,7 +211,8 @@ public class PlayoffService {
 			Team tieBreakWinner = sideTeam(matchup, decision.get().side());
 			validateAdvancement(matchup, tieBreakWinner);
 			matchup.setDecidedByTieBreak(true);
-			decide(matchup, tieBreakWinner, "Tie-break: winner of race " + TieBreakRule.legNumber(legs, decision.get().race()));
+			decide(matchup, tieBreakWinner, "Tie-break: winner of " + (RaceNumbering.isNumbered(matchup)
+					? "race " + TieBreakRule.legNumber(legs, decision.get().race()) : "the race"));
 			log.info("Matchup {} decided by tie-break for {}", matchupId, tieBreakWinner.getShortName());
 			return;
 		}
@@ -601,7 +602,7 @@ public class PlayoffService {
 		var legs = TieBreakRule.ordered(raceRepository.findByPlayoffMatchupId(matchupId));
 		var playoff = matchup.getRound().getPlayoff();
 		boolean undecided = !matchup.isComplete();
-		return new MatchupDetailData(matchup, legs, playoff,
+		return new MatchupDetailData(matchup, legs, RaceNumbering.isNumbered(matchup), playoff,
 				undecided && byeRejection(matchup, legs) == null,
 				undecided && walkoverRejection(matchup, legs) == null);
 	}
@@ -665,7 +666,7 @@ public class PlayoffService {
 	/** Only a round with several races numbers them. */
 	private static String legLabel(PlayoffMatchup matchup, int legNumber) {
 		String pairing = pairingLabel(matchup);
-		return matchup.getRound().getBestOfLegs() > 1 ? pairing + " - Race " + legNumber : pairing;
+		return RaceNumbering.isNumbered(matchup) ? pairing + " - Race " + legNumber : pairing;
 	}
 
 	/** The only race of a matchup gets its number once the round has several races and another one is added. */
@@ -739,7 +740,7 @@ public class PlayoffService {
 		}
 	}
 
-	public record MatchupDetailData(PlayoffMatchup matchup, List<Race> legs, Playoff playoff,
+	public record MatchupDetailData(PlayoffMatchup matchup, List<Race> legs, boolean racesNumbered, Playoff playoff,
 	                                boolean byeAllowed, boolean walkoverAllowed) {
 	}
 }

@@ -206,7 +206,7 @@ public class MatchdaysPageGenerator {
             var raceGroups = matchday.getGroup() == null ? matchGroups.raceGroupNames(sourceRaces) : java.util.Map.<java.util.UUID, String>of();
             var raceViews = sourceRaces.stream()
                     .filter(r -> !org.ctc.domain.model.WalkoverScoring.isWalkover(r) || walkoverPairings.add(org.ctc.domain.model.WalkoverScoring.pairingId(r)))
-                    .map(r -> toRaceView(r, season, "../driver/", allLineups, ctx.slugs()).inGroup(raceGroups.get(r.getId()))).toList();
+                    .map(r -> toRaceView(r, season, "../driver/", allLineups, ctx.slugs()).inGroup(raceGroups.get(r.getId())).numbered(RaceNumbering.label(r))).toList();
             var allViews = new java.util.ArrayList<>(raceViews);
             for (var match : matchday.getMatches()) {
                 if (match.getWalkoverTeam() != null && !representedMatches.contains(match.getId()) && walkoverPairings.add(match.getId())) {
@@ -323,7 +323,7 @@ public class MatchdaysPageGenerator {
         boolean awayTeamWon = hasResults && (awayTotal > homeTotal || tieBreakWinner.isPresent() && !homeTieBreak);
         return new RaceView(homeShortName, awayShortName,
                 publicPick.trackName(), publicPick.carName(), homeTotal, awayTotal, hasResults,
-                homeTeamWon, awayTeamWon, results, publicPick.poolEntryLabel(), totals, tieBreakWinner.isPresent(), null);
+                homeTeamWon, awayTeamWon, results, publicPick.poolEntryLabel(), totals, tieBreakWinner.isPresent(), null, null);
     }
 
 }

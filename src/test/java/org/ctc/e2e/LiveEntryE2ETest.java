@@ -77,7 +77,7 @@ class LiveEntryE2ETest extends PlaywrightConfig {
             // then
             assertThat(live.locator(".alert-success")).containsText("Live positions saved.");
             assertThat(live.locator("#live-leg-score")).hasText(home + " 17 : 20 " + away);
-            assertThat(live.locator("#live-chat-line")).hasText("Provisional: " + home + " 17 : 20 " + away + " · Race 1");
+            assertThat(live.locator("#live-chat-line")).hasText("Provisional: " + home + " 17 : 20 " + away);
             assertThat((Boolean) live.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                     .as("the page fits the viewport").isTrue();
             var firstRaceInput = live.locator("#live-table tbody tr").first().locator("input[data-live-input='race']").boundingBox();

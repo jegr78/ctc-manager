@@ -43,7 +43,7 @@ class IncidentPrivateReadServiceTest {
         var view = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> reads.home(actor));
         assertThat(view.contextId()).isEqualTo(f.context.getId()); assertThat(view.windowId()).isEqualTo(f.window.getId());
         assertThat(view.editable()).isTrue(); assertThat(view.cases()).hasSize(1);
-        assertThat(view.races().getFirst().label()).contains("Test Incident round", "TIH", "TIA", "Race 1");
+        assertThat(view.races().getFirst().label()).contains("Test Incident round", "TIH", "TIA").doesNotContain("Race 1");
         assertThat(view.cases().getFirst().reference()).isEqualTo(report.getCaseReference());
         verify(access).requireCurrent(actor, f.context, null); verifyNoInteractions(revisions);
         assertThatThrownBy(() -> view.races().clear()).isInstanceOf(UnsupportedOperationException.class);

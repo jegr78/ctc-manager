@@ -10,6 +10,7 @@ import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.WalkoverScoring;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.StandingsService;
@@ -153,7 +154,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 			raceNumber++;
 
             var totals = scoringService.calculateRaceTotals(race, homeTeamId);
-            rows.add(new RaceResultRow("Race " + raceNumber, totals.home().official(), totals.away().official()));
+            rows.add(new RaceResultRow(RaceNumbering.label(race, raceNumber), totals.home().official(), totals.away().official()));
 		}
 		return rows;
 	}
@@ -202,6 +203,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 		return CUSTOM_TEMPLATE_FILE;
 	}
 
+	/** The label is null for the only race of a match. */
 	public record RaceResultRow(String label, int homePoints, int awayPoints) {
 	}
 }

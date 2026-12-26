@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Race;
-import org.ctc.domain.model.TieBreakRule;
+import org.ctc.domain.model.RaceNumbering;
 import org.springframework.core.io.ClassPathResource;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -59,17 +59,11 @@ public abstract class AbstractGraphicService {
 	/** The number of an automatic playoff label such as "Final - Race 1" moves into the second part. */
 	static RaceHeader raceHeader(Race race, String groupName) {
 		var matchday = race.getMatchday();
-		var matchup = race.getPlayoffMatchup();
-		if (matchup == null && race.getMatch() == null) return new RaceHeader(matchday.labelWithGroup(groupName), null);
-		var legs = matchup != null ? matchup.getRaces() : race.getMatch().getRaces();
-		int planned = matchup != null ? matchup.getRound().getBestOfLegs() : matchday.getPhase().getLegs();
-		boolean several = Math.max(legs.size(), planned) > 1;
 		var numbered = NUMBERED_LABEL.matcher(matchday.getLabel());
-		if (matchup != null && numbered.matches()) {
-			return new RaceHeader(numbered.group(1), several ? "Race " + numbered.group(2) : null);
+		if (race.getPlayoffMatchup() != null && numbered.matches()) {
+			return new RaceHeader(numbered.group(1), RaceNumbering.label(race, Integer.parseInt(numbered.group(2))));
 		}
-		int number = TieBreakRule.legNumber(legs, race);
-		return new RaceHeader(matchday.labelWithGroup(groupName), several && number > 0 ? "Race " + number : null);
+		return new RaceHeader(matchday.labelWithGroup(groupName), RaceNumbering.label(race));
 	}
 
 	/** "MD 1 · Group 1 · Race 2" */

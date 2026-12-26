@@ -89,7 +89,7 @@ public class LiveEntryController {
         liveLinks.forRace(page.raceId(), ServletUriComponentsBuilder.fromCurrentContextPath().toUriString())
                 .ifPresent(link -> model.addAttribute("liveLink", link));
         model.addAttribute("selectedSeasonId", page.seasonId());
-        model.addAttribute("pageTitle", "Live positions · Race " + page.legNumber());
+        model.addAttribute("pageTitle", page.raceLabel() == null ? "Live positions" : "Live positions · " + page.raceLabel());
         return "admin/race-live";
     }
 }

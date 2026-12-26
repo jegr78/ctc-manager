@@ -67,7 +67,7 @@
         </div>
         <div class="races">
             <div class="race" th:each="row : ${raceRows}">
-                <span class="race-label" th:text="${row.label}"></span>
+                <span class="race-label" th:if="${row.label != null}" th:text="${row.label}"></span>
                 <span class="points"><span th:text="${row.homePoints}"></span><span class="sep">:</span><span th:text="${row.awayPoints}"></span></span>
             </div>
         </div>

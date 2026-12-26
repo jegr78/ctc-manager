@@ -1,5 +1,6 @@
 package org.ctc.trailer;
 
+import java.util.List;
 import java.util.regex.Pattern;
 import org.ctc.domain.model.MusicTrack;
 
@@ -21,11 +22,16 @@ public final class YoutubeTextBuilder {
                 .append(plan.title()).append(" of ").append(plan.seasonLabel()).append(" in the Community Team Cup.\n\n");
         for (var race : plan.races()) {
             description.append(race.pairingLabel()).append(race.groupName() == null ? "" : " (" + race.groupName() + ")").append(": ").append(race.trackName()).append(" · ").append(race.carName())
-                    .append(" (").append(race.legNumbers().size() == 1 ? "race " : "races ")
-                    .append(String.join(" & ", race.legNumbers().stream().map(String::valueOf).toList())).append(")\n");
+                    .append(raceNumbers(race.legNumbers())).append("\n");
         }
         description.append("\nGame on!\n\nMusic: ").append(musicLine(music)).append("\n");
         return new YoutubeText(title, description.toString());
+    }
+
+    private static String raceNumbers(List<Integer> numbers) {
+        if (numbers.isEmpty()) return "";
+        return (numbers.size() == 1 ? " (race " : " (races ")
+                + String.join(" & ", numbers.stream().map(String::valueOf).toList()) + ")";
     }
 
     /** Title and artist followed by the credit; a credit that already names the title stands alone. */
