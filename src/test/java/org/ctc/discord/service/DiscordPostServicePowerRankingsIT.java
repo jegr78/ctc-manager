@@ -8,18 +8,12 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.util.List;
-import java.util.UUID;
 import org.ctc.TestHelper;
-import org.ctc.admin.dto.RankedTeamData;
 import org.ctc.admin.service.PowerRankingsGraphicService;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.model.DiscordPost;
@@ -35,6 +29,8 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.PowerRankingService;
+import org.ctc.domain.service.PowerRankingService.Sheet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -100,6 +96,9 @@ class DiscordPostServicePowerRankingsIT {
 	@Autowired
 	DiscordGlobalConfigService globalConfigService;
 
+	@Autowired
+	PowerRankingService powerRankings;
+
 	@MockitoBean
 	PowerRankingsGraphicService powerRankingsGraphicService;
 
@@ -107,7 +106,7 @@ class DiscordPostServicePowerRankingsIT {
 	void resetState() throws Exception {
 		wm.resetAll();
 		discordPostRepository.deleteAll();
-		when(powerRankingsGraphicService.generateRankings(anyInt(), anyInt(), anyString(), anyList()))
+		when(powerRankingsGraphicService.generateRankings(any()))
 				.thenReturn(PNG_BYTES);
 		wm.stubFor(get(urlPathEqualTo("/api/v10/channels/" + THREAD_ID))
 				.willReturn(okJson("{\"id\":\"" + THREAD_ID + "\",\"name\":\"t\",\"type\":11,"
@@ -148,12 +147,6 @@ class DiscordPostServicePowerRankingsIT {
 		String webhookUrl = wm.baseUrl() + webhookPath;
 		setForumWebhook(webhookUrl);
 		Matchday md = seedMatchday("R1", true, 2026, 4);
-		UUID teamId1 = UUID.randomUUID();
-		UUID teamId2 = UUID.randomUUID();
-		when(powerRankingsGraphicService.loadTeamsForSeasonGroup(2026, 4)).thenReturn(List.of(
-				new RankedTeamData(teamId1, "Alpha", "ALP", null, "#abc", 1500),
-				new RankedTeamData(teamId2, "Beta", "BET", null, "#def", 1400)
-		));
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
 				.withQueryParam("thread_id", equalTo(THREAD_ID))
 				.willReturn(okJson("{\"id\":\"msg-pr1\",\"channel_id\":\"990\"}")));
@@ -177,7 +170,6 @@ class DiscordPostServicePowerRankingsIT {
 		String webhookUrl = wm.baseUrl() + webhookPath;
 		setForumWebhook(webhookUrl);
 		Matchday md = seedMatchday("R2", false, 2026, 5);
-		when(powerRankingsGraphicService.loadTeamsForSeasonGroup(2026, 5)).thenReturn(List.of());
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
 				.willReturn(okJson("{\"id\":\"msg-pr2\",\"channel_id\":\"991\"}")));
 
@@ -187,27 +179,24 @@ class DiscordPostServicePowerRankingsIT {
 	}
 
 	@Test
-	void givenRankedTeams_whenPostPowerRankings_thenTeamIdsPassedToGenerateInRatingOrder() throws Exception {
+	void givenSavedOrder_whenPostPowerRankings_thenTheGraphicShowsItWithTheSubtitleOfTheStand() throws Exception {
+		// given
 		String webhookPath = "/webhooks/992/tok-pr3";
-		String webhookUrl = wm.baseUrl() + webhookPath;
-		setForumWebhook(webhookUrl);
+		setForumWebhook(wm.baseUrl() + webhookPath);
 		Matchday md = seedMatchday("R3", true, 2026, 6);
-		UUID first = UUID.randomUUID();
-		UUID second = UUID.randomUUID();
-		UUID third = UUID.randomUUID();
-		when(powerRankingsGraphicService.loadTeamsForSeasonGroup(2026, 6)).thenReturn(List.of(
-				new RankedTeamData(first, "First", "FST", null, "#111", 2000),
-				new RankedTeamData(second, "Second", "SND", null, "#222", 1500),
-				new RankedTeamData(third, "Third", "TRD", null, "#333", 1000)
-		));
+		var season = md.getSeason();
+		var order = seasonTeamRepository.findBySeasonId(season.getId()).stream().map(entry -> entry.getTeam().getId()).toList().reversed();
+		powerRankings.save(season.getId(), md.getId(), "Opening night", order);
 		wm.stubFor(post(urlPathEqualTo(webhookPath))
 				.willReturn(okJson("{\"id\":\"msg-pr3\",\"channel_id\":\"992\"}")));
 
+		// when
 		service.postPowerRankings(md);
 
-		@SuppressWarnings("unchecked")
-		ArgumentCaptor<List<UUID>> captor = ArgumentCaptor.forClass(List.class);
-		verify(powerRankingsGraphicService).generateRankings(eq(2026), eq(6), anyString(), captor.capture());
-		assertThat(captor.getValue()).containsExactly(first, second, third);
+		// then
+		ArgumentCaptor<Sheet> captor = ArgumentCaptor.forClass(Sheet.class);
+		verify(powerRankingsGraphicService).generateRankings(captor.capture());
+		assertThat(captor.getValue().subtitle()).isEqualTo("Opening night");
+		assertThat(captor.getValue().teams()).extracting(entry -> entry.getTeam().getId()).containsExactlyElementsOf(order);
 	}
 }

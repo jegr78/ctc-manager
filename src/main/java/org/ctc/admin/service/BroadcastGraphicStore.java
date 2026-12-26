@@ -40,12 +40,20 @@ public class BroadcastGraphicStore {
         return existing(roundFile(roundId, kind));
     }
 
-    public void storePowerRankings(int year, int number, byte[] png) {
-        store(powerRankingsFile(year, number), png);
+    public void storePowerRankings(UUID standId, byte[] png) {
+        store(powerRankingsFile(standId), png);
     }
 
-    public Optional<Path> powerRankings(int year, int number) {
-        return existing(powerRankingsFile(year, number));
+    public void deletePowerRankings(UUID standId) {
+        try {
+            Files.deleteIfExists(powerRankingsFile(standId));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public Optional<Path> powerRankings(UUID standId) {
+        return existing(powerRankingsFile(standId));
     }
 
     public void storeStandings(UUID seasonId, byte[] png) {
@@ -64,8 +72,8 @@ public class BroadcastGraphicStore {
         return directory.resolve("playoff-rounds").resolve(roundId.toString()).resolve(fileName(kind));
     }
 
-    private Path powerRankingsFile(int year, int number) {
-        return directory.resolve("power-rankings").resolve(year + "-" + number + ".png");
+    private Path powerRankingsFile(UUID standId) {
+        return directory.resolve("power-rankings").resolve(standId + ".png");
     }
 
     private Path standingsFile(UUID seasonId) {

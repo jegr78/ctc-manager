@@ -100,6 +100,7 @@ public class BackupExportService {
     private final TrackImageRepository trackImages;
     private final org.ctc.domain.repository.MusicTrackRepository musicTracks;
     private final org.ctc.domain.repository.InfoGraphicRepository infoGraphics;
+    private final org.ctc.domain.repository.PowerRankingRepository powerRankings;
     private final PickPublicationAttemptRepository publicationAttempts;
     private final PickPublicationSnapshotRepository publicationSnapshots;
     private final IncidentMatchContextRepository incidentContexts;
@@ -177,6 +178,7 @@ public class BackupExportService {
             TrackImageRepository trackImages,
             org.ctc.domain.repository.MusicTrackRepository musicTracks,
             org.ctc.domain.repository.InfoGraphicRepository infoGraphics,
+            org.ctc.domain.repository.PowerRankingRepository powerRankings,
             FileStorageService files,
 			ObjectProvider<TemplateManageable> graphicTemplates,
 			@Value("${app.upload-dir:data/dev/uploads}") String uploadDirRaw
@@ -224,6 +226,7 @@ public class BackupExportService {
         this.trackImages = trackImages;
         this.musicTracks = musicTracks;
         this.infoGraphics = infoGraphics;
+        this.powerRankings = powerRankings;
         this.publicationAttempts = publicationAttempts;
         this.publicationSnapshots = publicationSnapshots;
         this.incidentContexts = incidentContexts;
@@ -287,6 +290,7 @@ public class BackupExportService {
         this.repositoriesByEntityClass.put(TrackImage.class, trackImages);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.MusicTrack.class, musicTracks);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.InfoGraphic.class, infoGraphics);
+        this.repositoriesByEntityClass.put(org.ctc.domain.model.PowerRanking.class, powerRankings);
         this.repositoriesByEntityClass.put(PickPublicationAttempt.class, publicationAttempts);
         this.repositoriesByEntityClass.put(PickPublicationSnapshot.class, publicationSnapshots);
         this.repositoriesByEntityClass.put(IncidentMatchContext.class, incidentContexts);

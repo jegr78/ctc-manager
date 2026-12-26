@@ -143,7 +143,7 @@ public class BackupImportService {
      * {@code SUPPORTED_SCHEMA_VERSIONS.toString()}, where {@code Set.of(1, 2)} produces
      * a hash-randomised order that breaks message-matching assertions.
      */
-    static final Set<Integer> SUPPORTED_SCHEMA_VERSIONS = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33));
+    static final Set<Integer> SUPPORTED_SCHEMA_VERSIONS = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34));
 
     /** Tables an older schema version never exported; they may be absent when the manifest announces no rows. */
     static final Set<String> INCIDENT_TABLES = Set.of("incident_match_contexts", "incident_report_windows", "incident_reports", "incident_report_revisions", "incident_report_events", "incident_deliveries", "incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications");
@@ -151,7 +151,8 @@ public class BackupImportService {
     static final Set<String> IMAGE_TABLES = Set.of("car_images", "track_images");
     static final Set<String> MUSIC_TABLES = Set.of("music_tracks");
     static final Set<String> INFO_GRAPHIC_TABLES = Set.of("info_graphics");
-    static final Map<Integer, Set<String>> TABLES_ABSENT_IN_SCHEMA = beforeInfoGraphics(beforeMusic(beforeImages(beforeLineups(beforeDisqualifications(beforePenalties(Map.of(
+    static final Set<String> POWER_RANKING_TABLES = Set.of("power_rankings");
+    static final Map<Integer, Set<String>> TABLES_ABSENT_IN_SCHEMA = beforePowerRankings(beforeInfoGraphics(beforeMusic(beforeImages(beforeLineups(beforeDisqualifications(beforePenalties(Map.of(
             1, beforeIncidents("pick_publication_attempts", "pick_publication_snapshots", "team_pick_channel_bindings", "discord_global_config", "discord_post", "site_slugs", "season_car_pool_entries", "season_car_pool_clauses", "season_car_pool_members", "matchday_picks", "matchday_pick_revisions", "matchday_pick_decisions"),
             2, beforeIncidents("pick_publication_attempts", "pick_publication_snapshots", "team_pick_channel_bindings", "site_slugs", "season_car_pool_entries", "season_car_pool_clauses", "season_car_pool_members", "matchday_picks", "matchday_pick_revisions", "matchday_pick_decisions"),
             3, beforeIncidents("pick_publication_attempts", "pick_publication_snapshots", "team_pick_channel_bindings", "season_car_pool_entries", "season_car_pool_clauses", "season_car_pool_members", "matchday_picks", "matchday_pick_revisions", "matchday_pick_decisions"),
@@ -161,7 +162,16 @@ public class BackupImportService {
             7, beforeIncidents(),
             8, Set.of("incident_deliveries", "incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications"),
             9, Set.of("incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications"),
-            10, Set.of("incident_rulings", "incident_ruling_revisions", "incident_ruling_publications"))))))));
+            10, Set.of("incident_rulings", "incident_ruling_revisions", "incident_ruling_publications")))))))));
+
+    private static Map<Integer, Set<String>> beforePowerRankings(Map<Integer, Set<String>> previous) {
+        var versions = new LinkedHashMap<Integer, Set<String>>();
+        for (int version = 1; version < org.ctc.backup.schema.PowerRankingBackupValidator.POWER_RANKING_VERSION; version++) {
+            var absent = new HashSet<>(previous.getOrDefault(version, Set.of()));
+            absent.addAll(POWER_RANKING_TABLES); versions.put(version, Set.copyOf(absent));
+        }
+        return Map.copyOf(versions);
+    }
 
     private static Map<Integer, Set<String>> beforeInfoGraphics(Map<Integer, Set<String>> previous) {
         var versions = new LinkedHashMap<Integer, Set<String>>();
@@ -934,6 +944,7 @@ public class BackupImportService {
         var incidentValidator = new org.ctc.backup.schema.IncidentBackupValidator(manifest.schemaVersion());
         var lineupValidator = new org.ctc.backup.schema.LineupBackupValidator(manifest.schemaVersion());
         var infoGraphicValidator = new org.ctc.backup.schema.InfoGraphicBackupValidator(manifest.schemaVersion());
+        var powerRankingValidator = new org.ctc.backup.schema.PowerRankingBackupValidator(manifest.schemaVersion());
         Map<String, Long> counts = new LinkedHashMap<>();
         long[] inflatedBytes = {0L};
         try (ZipFile zf = new ZipFile(staged.toFile())) {
@@ -959,6 +970,7 @@ public class BackupImportService {
                         imageValidator.accept(ref.tableName(), row);
                         musicValidator.accept(ref.tableName(), row);
                         infoGraphicValidator.accept(ref.tableName(), row);
+                        powerRankingValidator.accept(ref.tableName(), row);
                     }));
                 }
             }

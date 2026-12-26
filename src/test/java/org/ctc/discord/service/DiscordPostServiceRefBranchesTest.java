@@ -82,7 +82,7 @@ class DiscordPostServiceRefBranchesTest {
 				mock(DiscordTimestamps.class, org.mockito.Mockito.RETURNS_SMART_NULLS),
 				emojis,
 				mock(org.ctc.admin.service.MatchdayResultsGraphicService.class),
-				mock(org.ctc.admin.service.PowerRankingsGraphicService.class),
+				mock(org.ctc.domain.service.PowerRankingService.class),
 				graphics,
                 mock(org.ctc.domain.service.PickPublicationService.class),
                 mock(org.ctc.domain.repository.RaceRepository.class),

@@ -1,24 +1,28 @@
 (function () {
-    const seasonForm = document.getElementById('seasonForm');
-    if (seasonForm) {
-        seasonForm.hidden = false;
-        seasonForm.addEventListener('submit', function () {
-            const selection = document.getElementById('seasonSelect').value.split('|');
-            document.getElementById('yearInput').value = selection[0];
-            document.getElementById('numberInput').value = selection[1];
-        });
-    }
-
     const list = document.getElementById('teamList');
     if (!list) return;
-    const initialOrder = Array.from(list.children);
     const status = document.getElementById('ranking-status');
     const reset = document.querySelector('[data-reset-ranking]');
+    const form = document.getElementById('rankingForm');
+    const saveState = document.getElementById('ranking-save-state');
     let draggedItem = null;
+    let submittedState = currentState();
 
     document.querySelectorAll('[data-ranking-instructions]').forEach(function (element) { element.hidden = false; });
     reset.hidden = false;
-    initialOrder.forEach(function (item) { item.draggable = true; });
+    Array.from(list.children).forEach(function (item) { item.draggable = true; });
+
+    function currentState() {
+        return JSON.stringify([form.elements.subtitle.value, Array.from(list.children).map(function (item) { return item.dataset.teamId; })]);
+    }
+
+    form.addEventListener('submit', function (event) {
+        submittedState = currentState();
+        if (event.submitter && event.submitter.hasAttribute('data-download-ranking')) saveState.textContent = 'This order is saved with the download.';
+    });
+    window.addEventListener('beforeunload', function (event) {
+        if (currentState() !== submittedState) event.preventDefault();
+    });
 
     function updateRanks() {
         const items = Array.from(list.children);
@@ -50,9 +54,11 @@
     });
 
     reset.addEventListener('click', function () {
-        initialOrder.forEach(function (item) { list.appendChild(item); });
+        Array.from(list.children)
+            .sort(function (first, second) { return first.dataset.ratingPosition - second.dataset.ratingPosition; })
+            .forEach(function (item) { list.appendChild(item); });
         updateRanks();
-        status.textContent = 'Initial rating order restored.';
+        status.textContent = 'Sorted by rating.';
         reset.focus();
     });
 

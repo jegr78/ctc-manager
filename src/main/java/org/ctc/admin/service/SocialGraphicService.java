@@ -12,6 +12,7 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.repository.SeasonPhaseRepository;
+import org.ctc.domain.service.PowerRankingService.Sheet;
 import org.springframework.stereotype.Service;
 
 /**
@@ -88,10 +89,10 @@ public class SocialGraphicService {
     }
 
     /** The rankings in the given order: one 16:9 image, or portraits of at most ten rows each. */
-    public List<byte[]> powerRankings(int year, int number, String subtitle, List<UUID> teamIds, SocialFormat format,
+    public List<byte[]> powerRankings(Sheet sheet, SocialFormat format,
                                       boolean preview) throws IOException {
-        if (format == SocialFormat.PORTRAIT) return powerRankings.generateRankingsPortraits(year, number, subtitle, teamIds);
-        return List.of(preview ? powerRankings.generateRankings(year, number, subtitle, teamIds)
-                : broadcastGraphics.powerRankings(year, number, subtitle, teamIds));
+        if (format == SocialFormat.PORTRAIT) return powerRankings.generateRankingsPortraits(sheet);
+        return List.of(preview ? powerRankings.generateRankings(sheet)
+                : broadcastGraphics.powerRankings(sheet));
     }
 }

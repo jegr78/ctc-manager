@@ -25,11 +25,11 @@ class BackupSchemaTopologyIT {
     private BackupSchema backupSchema;
 
     @Test
-    void givenSpringContext_whenGetExportOrder_thenReturns55Entities() {
+    void givenSpringContext_whenGetExportOrder_thenReturns56Entities() {
         // when
         List<EntityRef> exportOrder = backupSchema.getExportOrder();
         // then
-        assertThat(exportOrder).as("53 league entities plus DiscordGlobalConfig and DiscordPost").hasSize(55);
+        assertThat(exportOrder).as("54 league entities plus DiscordGlobalConfig and DiscordPost").hasSize(56);
     }
 
     @Test

@@ -13,6 +13,7 @@ import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.service.PowerRankingService.Sheet;
 import org.junit.jupiter.api.Test;
 
 class SocialGraphicServiceTest {
@@ -26,7 +27,7 @@ class SocialGraphicServiceTest {
 
 	private final Season season = new Season("Test Season", 2027, 1);
 	private final SeasonPhase phase = new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.LEAGUE, 0);
-	private final List<UUID> teams = List.of(UUID.randomUUID());
+	private final Sheet sheet = new Sheet(season, UUID.randomUUID(), "Week 3", List.of());
 
 	@Test
 	void whenParsingFormats_thenOnlyLandscapeAndPortraitAreKnownInAnyCase() {
@@ -70,12 +71,12 @@ class SocialGraphicServiceTest {
 	@Test
 	void givenRankings_whenPreviewedOrRenderedAsPortraits_thenRacecastKeepsNothing() throws Exception {
 		// given
-		when(rankings.generateRankings(2027, 1, "Week 3", teams)).thenReturn(new byte[] {5});
-		when(rankings.generateRankingsPortraits(2027, 1, "Week 3", teams)).thenReturn(List.of(new byte[] {6}));
+		when(rankings.generateRankings(sheet)).thenReturn(new byte[] {5});
+		when(rankings.generateRankingsPortraits(sheet)).thenReturn(List.of(new byte[] {6}));
 
 		// when
-		service.powerRankings(2027, 1, "Week 3", teams, SocialFormat.LANDSCAPE, true);
-		service.powerRankings(2027, 1, "Week 3", teams, SocialFormat.PORTRAIT, false);
+		service.powerRankings(sheet, SocialFormat.LANDSCAPE, true);
+		service.powerRankings(sheet, SocialFormat.PORTRAIT, false);
 
 		// then
 		verifyNoInteractions(broadcast);
@@ -84,12 +85,12 @@ class SocialGraphicServiceTest {
 	@Test
 	void givenRankings_whenDownloadedAsLandscape_thenTheBroadcastCopyIsKept() throws Exception {
 		// given
-		when(broadcast.powerRankings(2027, 1, "Week 3", teams)).thenReturn(new byte[] {7});
+		when(broadcast.powerRankings(sheet)).thenReturn(new byte[] {7});
 
 		// when
-		service.powerRankings(2027, 1, "Week 3", teams, SocialFormat.LANDSCAPE, false);
+		service.powerRankings(sheet, SocialFormat.LANDSCAPE, false);
 
 		// then
-		verify(broadcast).powerRankings(2027, 1, "Week 3", teams);
+		verify(broadcast).powerRankings(sheet);
 	}
 }

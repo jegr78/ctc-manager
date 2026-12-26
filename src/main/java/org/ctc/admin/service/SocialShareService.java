@@ -3,11 +3,11 @@ package org.ctc.admin.service;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.service.SocialCaptionService.Outcome;
 import org.ctc.admin.service.SocialCaptionService.Pairing;
@@ -21,6 +21,7 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.service.PowerRankingService.Sheet;
 import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.domain.stats.StatsPeriod.StatsSeason;
@@ -40,7 +41,6 @@ public class SocialShareService {
     private final SocialCaptionService captions;
     private final SiteProfileLinks links;
     private final StatsSeasonService seasons;
-    private final PowerRankingOrder powerRankingOrder;
 
     /** A share kit; without anything to show it is unavailable and has no texts. */
     public record SocialShareView(boolean available, SocialCaptions captions) {
@@ -92,14 +92,14 @@ public class SocialShareService {
                 published(season) ? links.standings(season.getDisplayLabel()) : null));
     }
 
-    /** The rankings in the submitted order; the website has no rankings page, so the texts carry no link. */
-    public SocialShareView powerRankings(int year, int number, String subtitle, List<UUID> teamIds) {
-        var ranking = powerRankingOrder.resolve(year, number, teamIds).stream()
-                .map(ranked -> new Ranked(ranked.rank(), ranked.seasonTeam().getTeam().getName(),
-                        ranked.seasonTeam().getTeam().getShortName()))
-                .toList();
-        if (ranking.isEmpty()) return SocialShareView.NONE;
-        return new SocialShareView(true, captions.powerRankings("Power Rankings " + year, subtitle, ranking));
+    /** The rankings in the order of the graphic; the website has no rankings page, so the texts carry no link. */
+    public SocialShareView powerRankings(Sheet sheet) {
+        if (sheet.teams().isEmpty()) return SocialShareView.NONE;
+        var ranking = new ArrayList<Ranked>();
+        for (var seasonTeam : sheet.teams()) {
+            ranking.add(new Ranked(ranking.size() + 1, seasonTeam.getTeam().getName(), seasonTeam.getTeam().getShortName()));
+        }
+        return new SocialShareView(true, captions.powerRankings(sheet.title(), sheet.subtitle(), ranking));
     }
 
     private String matchdayLink(Matchday matchday) {

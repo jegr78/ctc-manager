@@ -21,6 +21,7 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.service.PowerRankingService.Sheet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -104,17 +105,20 @@ class BroadcastGraphicServiceTest {
     }
 
     @Test
-    void givenASeasonYearAndNumber_whenRenderingPowerRankings_thenTheBytesAreReturnedAndStored() throws Exception {
+    void givenAStand_whenRenderingPowerRankings_thenTheBytesAreReturnedAndStoredUntilItsOrderChanges() throws Exception {
         // given
-        var teams = List.of(UUID.randomUUID());
-        when(powerRankings.generateRankings(2027, 1, "Week 3", teams)).thenReturn(PNG);
+        var stand = UUID.randomUUID();
+        var sheet = new Sheet(new Season("Test Season", 2027, 1), stand, "Week 3", List.of());
+        when(powerRankings.generateRankings(sheet)).thenReturn(PNG);
 
         // when
-        var png = service.powerRankings(2027, 1, "Week 3", teams);
+        var png = service.powerRankings(sheet);
 
         // then
         assertThat(png).isEqualTo(PNG);
-        assertThat(store.powerRankings(2027, 1)).hasValueSatisfying(p -> assertThat(p).hasBinaryContent(PNG));
+        assertThat(store.powerRankings(stand)).hasValueSatisfying(p -> assertThat(p).hasBinaryContent(PNG));
+        service.dropPowerRankings(stand);
+        assertThat(store.powerRankings(stand)).isEmpty();
     }
 
     @Test
