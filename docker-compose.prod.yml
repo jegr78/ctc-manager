@@ -1,6 +1,7 @@
 services:
   app:
     image: ctc-manager:latest
+    init: true
     environment:
       SPRING_PROFILES_ACTIVE: prod
       DATABASE_URL: ${DATABASE_URL}

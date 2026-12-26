@@ -307,6 +307,8 @@ else:
         self.assertEqual('framework', services['app']['environment']['SERVER_FORWARD_HEADERS_STRATEGY'])
         self.assertIn('-Duser.timezone=Europe/Berlin', services['app']['environment']['JAVA_TOOL_OPTIONS'])
         self.assertEqual(3221225472, int(services['app']['mem_limit']))
+        self.assertIs(True, services['app'].get('init'),
+                      'Java as PID 1 never reaps the browser processes that outlive their parent')
         self.assertIn('-XX:MaxRAMPercentage=33.0', services['app']['environment']['JAVA_TOOL_OPTIONS'])
         self.assertTrue(any(v['target'] == '/app/data' for v in services['app']['volumes']))
         self.assertEqual('unless-stopped', services['db']['restart'])
