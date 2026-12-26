@@ -35,8 +35,9 @@ public final class WalkoverScoring {
         return forfeitingTeam(race) != null;
     }
 
+    /** A race the driver took part in; a DNS is shown with its race only. */
     public static boolean countsForDriverStatistics(RaceResult result) {
-        return !isWalkover(result.getRace());
+        return !isWalkover(result.getRace()) && result.shownOutcome().isPlaced();
     }
 
     public static Score score(Team home, Team away, Team forfeiter, RaceScoring scoring) {

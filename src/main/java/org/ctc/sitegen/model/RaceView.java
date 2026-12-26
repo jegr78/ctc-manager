@@ -1,6 +1,7 @@
 package org.ctc.sitegen.model;
 
 import java.util.List;
+import org.ctc.domain.model.RaceOutcome;
 
 public record RaceView(String homeTeamShortName, String awayTeamShortName, String track, String car, int homeTotal,
                        int awayTotal, boolean hasResults,
@@ -44,11 +45,12 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
 
 	public record ResultView(String driverPsnId, String teamShortName, String scoringTeamShortName,
 	                         int position, int qualiPosition,
-	                         boolean fastestLap, int pointsTotal, String driverProfileUrl, boolean disqualified, int recordedPosition) {
+	                         boolean fastestLap, int pointsTotal, String driverProfileUrl, RaceOutcome outcome, int recordedPosition) {
         public ResultView(String driverPsnId, String teamShortName, String scoringTeamShortName, int position, int qualiPosition,
                           boolean fastestLap, int pointsTotal, String driverProfileUrl) {
-            this(driverPsnId, teamShortName, scoringTeamShortName, position, qualiPosition, fastestLap, pointsTotal, driverProfileUrl, false, position);
+            this(driverPsnId, teamShortName, scoringTeamShortName, position, qualiPosition, fastestLap, pointsTotal, driverProfileUrl, RaceOutcome.FINISHED, position);
         }
-        public String getClassificationLabel() { return disqualified ? "DSQ" : Integer.toString(position); }
+        public String getClassificationLabel() { return outcome == RaceOutcome.FINISHED ? Integer.toString(position) : outcome.name(); }
+        public String getQualiLabel() { return qualiPosition > 0 ? Integer.toString(qualiPosition) : "–"; }
 	}
 }

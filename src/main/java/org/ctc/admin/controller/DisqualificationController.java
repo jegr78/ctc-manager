@@ -6,10 +6,9 @@ import java.security.Principal;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.DisqualificationForm;
+import org.ctc.admin.service.ManagerIdentity;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.service.RaceDisqualificationService;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -22,7 +21,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequiredArgsConstructor
 public class DisqualificationController {
     private final RaceDisqualificationService disqualifications;
-    private final Environment environment;
+    private final ManagerIdentity managers;
 
     @InitBinder("disqualificationForm")
     void bind(WebDataBinder binder) { binder.setAllowedFields("disqualified", "expectedRevision", "fingerprint", "generation", "reason"); }
@@ -54,8 +53,8 @@ public class DisqualificationController {
     }
 
     private String actor(Principal principal) {
-        if (principal != null) return principal.getName();
-        if (environment.acceptsProfiles(Profiles.of("dev", "local"))) return "development-manager";
-        throw new BusinessRuleException("A trusted manager identity is required");
+        String manager = managers.of(principal);
+        if (manager == null) throw new BusinessRuleException("A trusted manager identity is required");
+        return manager;
     }
 }

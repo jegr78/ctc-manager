@@ -125,6 +125,39 @@ class TieBreakRuleTest {
         return driver;
     }
 
+    @Test
+    void givenDriversWhoDidNotStart_whenDecide_thenOnlyPlacedDriversCount() {
+        // given
+        var race = leg(Instant.parse("2026-10-24T20:00:00Z"), homeDriver, awayDriver);
+        didNotStart(race.getResults().getFirst());
+        var nobody = leg(Instant.parse("2026-10-24T20:00:00Z"), homeDriver);
+        didNotStart(nobody.getResults().getFirst());
+        // when / then
+        assertThat(TieBreakRule.decide(List.of(race), home)).map(TieBreakRule.Decision::side).contains(TieBreakRule.Side.AWAY);
+        assertThat(TieBreakRule.decide(List.of(nobody), home)).isEmpty();
+    }
+
+    @Test
+    void givenDsqWithAndWithoutPoints_whenClassifying_thenOnlyTheLostPlaceMovesOthersUp() {
+        // given
+        var third = driver();
+        var race = leg(Instant.parse("2026-10-24T20:00:00Z"), homeDriver, awayDriver, third);
+        var results = race.getResults();
+        results.get(0).setDisqualified(true);
+        results.get(0).setDsqKeepsPoints(true);
+        results.get(1).setDisqualified(true);
+        // when / then
+        assertThat(results).extracting(RaceResult::getClassificationPosition).containsExactly(1, 0, 2);
+        assertThat(TieBreakRule.decide(List.of(race), result -> result.getDriver() == third)).map(TieBreakRule.Decision::side)
+                .as("a disqualified driver never wins the tie-break").contains(TieBreakRule.Side.HOME);
+    }
+
+    private static void didNotStart(RaceResult result) {
+        result.setOutcome(RaceOutcome.DNS);
+        result.setPosition(0);
+        result.setQualiPosition(0);
+    }
+
     private static Race leg(Instant start, Driver... finishingOrder) {
         var race = new Race();
         race.setId(UUID.randomUUID());

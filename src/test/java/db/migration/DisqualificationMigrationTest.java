@@ -71,6 +71,25 @@ class DisqualificationMigrationTest {
         }
     }
 
+    @Test
+    void givenRaceOutcomes_whenWritingFromANewConnection_thenOnlyConsistentRowsAreStorable() throws Exception {
+        // given
+        try (var data = fixture()) {
+            data.migrate();
+            // when / then
+            for (var valid : java.util.List.of("outcome='DNF'", "dnf_without_points=true,points_race=0,points_total=1",
+                    "dnf_without_points=false,outcome='FINISHED'", "disqualified=true,dsq_keeps_points=true,points_race=14",
+                    "disqualified=false,dsq_keeps_points=false",
+                    "outcome='DNS',position=0,quali_position=0,points_race=0,points_quali=0,points_total=0")) {
+                assertThatCode(() -> data.update(valid)).as(valid).doesNotThrowAnyException();
+            }
+            for (var invalid : java.util.List.of("position=4", "points_total=3", "disqualified=true", "fastest_lap=true", "dnf_without_points=true",
+                    "dsq_keeps_points=true", "outcome='DSQ'", "outcome=NULL")) {
+                assertThatThrownBy(() -> data.update(invalid)).as(invalid).isInstanceOf(SQLException.class);
+            }
+        }
+    }
+
     private static Fixture fixture() throws Exception {
         var data = new Fixture();
         Flyway.configure().dataSource(data.url, "sa", "").target("37").load().migrate();

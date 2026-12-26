@@ -285,7 +285,7 @@ public class MatchdaysPageGenerator {
         String homeShortName = homeTeam != null ? homeTeam.getShortName() : "TBD";
 
         var results = race.getResults().stream()
-                .filter(org.ctc.domain.model.WalkoverScoring::countsForDriverStatistics)
+                .filter(result -> !org.ctc.domain.model.WalkoverScoring.isWalkover(race))
                 .map(r -> {
 
                     var lineupOpt = seasonLineups.stream()
@@ -308,7 +308,7 @@ public class MatchdaysPageGenerator {
                     String driverProfileUrl = driverUrlPrefix + driverSlug + ".html";
                     return new RaceView.ResultView(lineupOpt.map(RaceLineup::shownPsnId).orElse(r.getDriver().getPsnId()), teamShortName, scoringTeamShortName,
                             r.getClassificationPosition(), r.getQualiPosition(), r.isFastestLap(), r.getPointsTotal(),
-                            driverProfileUrl, r.isDisqualified(), r.getPosition());
+                            driverProfileUrl, r.shownOutcome(), r.getPosition());
                 })
                 .toList();
 

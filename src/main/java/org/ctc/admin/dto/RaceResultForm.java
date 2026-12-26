@@ -4,6 +4,7 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.ctc.domain.model.RaceOutcome;
 
 @Getter
 @Setter
@@ -16,4 +17,7 @@ public class RaceResultForm {
 	private int position;
 	private int qualiPosition;
 	private boolean fastestLap;
+	private RaceOutcome outcome;
+	private boolean racePoints = true;
+	private String reason;
 }

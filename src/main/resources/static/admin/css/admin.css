@@ -1974,6 +1974,10 @@ a.season-header-title:hover {
 /* === Race Results === */
 .results-team-name { font-weight: 600; }
 .results-driver-name { font-weight: 500; }
+.outcome-input { min-height: 36px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); }
+.outcome-reason:not([hidden]) { display: block; margin-top: 8px; font-size: 12px; }
+.reason-input { display: block; width: 220px; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); }
+.results-pos-input:disabled { opacity: 0.4; }
 .results-pos-input {
     width: 56px;
     padding: 6px 8px;

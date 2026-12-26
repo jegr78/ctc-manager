@@ -116,7 +116,7 @@
                                 <a th:href="@{/admin/drivers/{id}(id=${result.driver.id})}" class="detail-link" th:text="${driverPsnIds[result.driver.id]}"></a>
                                 <span class="guest-marker" th:if="${guestDriverMap != null and guestDriverMap[result.driver.id]}" aria-label="Guest driver">&#x2605;</span>
                             </td>
-                            <td class="td-center td-numeric" th:text="${result.qualiPosition}"></td>
+                            <td class="td-center td-numeric" th:text="${result.qualiLabel}"></td>
                             <td class="td-right td-numeric" th:text="${result.pointsRace}"></td>
                             <td class="td-right td-numeric text-dim" th:text="${result.pointsQuali > 0 ? result.pointsQuali : '-'}"></td>
                             <td class="td-right td-numeric text-dim" th:text="${result.pointsFl > 0 ? result.pointsFl : '-'}"></td>

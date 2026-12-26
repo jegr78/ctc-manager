@@ -98,7 +98,7 @@ public class CsvImportService {
 
 		for (int i = 0; i < lines.size(); i++) {
 			var fields = lines.get(i);
-			if (fields.length < 5) {
+			if (fields.length < (fields.length > 2 && ImportedPosition.isDns(fields[2]) ? 3 : 5)) {
 				preview.addError("Row " + (i + 2) + ": Too few columns (expected: Team, PSN ID, Position, Quali, FL)");
 				continue;
 			}
@@ -109,16 +109,17 @@ public class CsvImportService {
 				preview.addError("Row " + (i + 2) + ": PSN ID is empty");
 				continue;
 			}
-			var position = parseIntSafe(fields[2].trim(), "Position", i + 2, preview);
-			var qualiPosition = parseIntSafe(fields[3].trim(), "Quali", i + 2, preview);
-			var fastestLap = FastestLapMarker.isSet(fields[4]);
+			var finish = ImportedPosition.parse(fields[2]);
+			var position = parseIntSafe(finish.position().trim(), "Position", i + 2, preview);
+			var qualiPosition = finish.started() ? parseIntSafe(fields[3].trim(), "Quali", i + 2, preview) : Integer.valueOf(0);
+			var fastestLap = finish.started() && FastestLapMarker.isSet(fields[4]);
 
 			if (position == null || qualiPosition == null) {
 				continue;
 			}
 
 			var matchResult = driverMatchingService.findDriver(psnId);
-			preview.addRow(new ImportRow(teamShortName, psnId, position, qualiPosition, fastestLap, matchResult));
+			preview.addRow(new ImportRow(teamShortName, psnId, position, qualiPosition, fastestLap, matchResult, finish.outcome()));
 		}
 
 		return preview;
@@ -264,6 +265,7 @@ public class CsvImportService {
 					boolean guest = resolvedTeam != null && registerSeasonDriver(season, driver, resolvedTeam);
 
 					var raceResult = new RaceResult(race, driver, row.position(), row.qualiPosition(), row.fastestLap());
+					raceResult.setOutcome(row.outcome());
 					scoringService.calculatePoints(raceResult, raceScoring);
 					race.getResults().add(raceResult);
 
@@ -469,6 +471,7 @@ public class CsvImportService {
 				if (!psnIds.add(row.psnId().toLowerCase(Locale.ROOT))) {
 					errors.add(prefix + "Driver appears twice: " + row.psnId());
 				}
+				if (!row.outcome().isPlaced()) continue;
 				if (row.position() < 1 || row.position() > 12 || row.qualiPosition() < 1 || row.qualiPosition() > 12) {
 					errors.add(prefix + "Positions must be between 1 and 12: " + row.psnId());
 				} else {
@@ -807,7 +810,22 @@ public class CsvImportService {
 	}
 
 	public record ImportRow(String teamShortName, String psnId, int position, int qualiPosition,
-	                        boolean fastestLap, DriverMatchingService.MatchResult matchResult) {
+	                        boolean fastestLap, DriverMatchingService.MatchResult matchResult, RaceOutcome outcome) {
+
+		public ImportRow(String teamShortName, String psnId, int position, int qualiPosition, boolean fastestLap,
+		                 DriverMatchingService.MatchResult matchResult) {
+			this(teamShortName, psnId, position, qualiPosition, fastestLap, matchResult, RaceOutcome.FINISHED);
+		}
+
+		public String getPositionLabel() {
+			return switch (outcome) {
+				case FINISHED -> Integer.toString(position);
+				case DNS -> outcome.name();
+				default -> position + " " + outcome;
+			};
+		}
+
+		public String getQualiLabel() { return outcome.isPlaced() ? Integer.toString(qualiPosition) : "–"; }
 	}
 
 	@Getter

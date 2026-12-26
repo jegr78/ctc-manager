@@ -21,7 +21,7 @@ The active season is unique. Deactivate the current season before activating ano
 - **Drivers** — PSN ID tracking, season-team assignments, fuzzy name matching. The driver list shows teams and alternative PSN IDs and filters by team; "Find duplicates" lists profiles with similar names and leads to the merge preview. The race lineup offers a driver's alternative PSN IDs, so a past match can show the ID he used then
 - **Team penalty points** — Record both complete penalty totals per race, offset their difference and floor official team scores at zero. Immutable corrections retain reasons and managers internally; driver points stay unchanged. See [Team penalty points](../../wiki/Team-Penalty-Points).
 - **Driver disqualifications** — Record or clear a DSQ for one saved driver result. Race points shift to the following drivers, qualifying and fastest lap bonuses remain, and permanent internal history preserves the original position. Enter the separate 20 team penalty points manually. See [Driver disqualifications](../../wiki/Driver-Disqualifications).
-- **Race Results & Scoring** — Position points (20-2), qualifying points (3-2-1), fastest lap bonus (2). Finishing and qualifying positions are unique per race and one driver holds the fastest lap; a rejected save keeps the entered rows
+- **Race Results & Scoring** — Position points (20-2), qualifying points (3-2-1), fastest lap bonus (2). Finishing and qualifying positions are unique per race and one driver holds the fastest lap; a rejected save keeps the entered rows. Every driver counts as finished unless marked DNF, DSQ or DNS: a DNF keeps the points of its position unless switched off, a DSQ gets none unless switched on, and a DNS has neither position nor points. Graphics, website and live board show the outcome instead of a position, and imports accept `DNS` and `11 DNF`
 - **Error Pages** — Consistent CTC styling, status-specific guidance and a native return to seasons. A history button appears only after navigation from another local admin page; development exception details stay collapsed.
 - **Standings & Rankings** — Season and all-time standings for teams and drivers. The admin has native season, phase and group navigation, labeled searches and keyboard sorting that preserves ranking positions across filters and pages. Driver rankings cover the entire selected phase. Admin and public site page through the tables after every matchday.
 - **Playoffs and placement matches** — Knockout brackets for 2, 4 or 8 teams with one or two races per round. Beaten teams can play on for 3rd place or for every place; these matches can be added to an existing bracket. A placement phase can hold its own bracket that starts at a lower place, such as 5th
@@ -403,8 +403,9 @@ Scheduled local backups and the two-daily/one-monthly retention are described in
 
 ## Driver disqualifications
 
-Save the driver results, then select **Review DSQ** beside a driver in the race result editor.
-Choose **Disqualified (DSQ)** or **Classified** and record an internal reason. DSQ removes only
+Choose the status **DSQ** while entering results and give an internal reason, or select **Review DSQ**
+beside a saved driver result. The editor can also let the driver keep the race points of that position.
+Choose **Disqualified (DSQ)** or **Classified** and record an internal reason. DSQ otherwise removes only
 race-position points and advances the following drivers for race scoring. Qualifying and fastest
 lap bonuses remain. The editor retains the original finishing position; public results, default
 graphics and driver history show DSQ or the effective position. A DSQ does not count as a driver's

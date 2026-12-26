@@ -25,5 +25,5 @@ public record PublicBoard(String title, Side first, Side second, List<Leg> legs,
 
     /** {@code color} is the hex colour of the driver's team or null. */
     public record Row(Integer position, String psnId, String team, String color, Integer quali, boolean fastestLap,
-                      int points) { }
+                      int points, String outcome) { }
 }

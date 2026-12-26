@@ -33,12 +33,13 @@ public class RaceResult extends BaseEntity {
 	@JoinColumn(name = "driver_id", nullable = false)
 	private Driver driver;
 
-	@Min(1)
+	/** 0 for a driver who did not start. */
+	@Min(0)
 	@Max(12)
 	@Column(nullable = false)
 	private int position;
 
-	@Min(1)
+	@Min(0)
 	@Max(12)
 	@Column(nullable = false)
 	private int qualiPosition;
@@ -49,6 +50,20 @@ public class RaceResult extends BaseEntity {
     @Column(nullable = false)
     private boolean disqualified;
 
+    /** Never {@code DSQ}, which {@link #disqualified} records; read {@link #shownOutcome()} for both. */
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private RaceOutcome outcome = RaceOutcome.FINISHED;
+
+    /** A retirement that does not score its position; a disconnect usually does. */
+    @Column(nullable = false)
+    private boolean dnfWithoutPoints;
+
+    /** A disqualified driver who keeps his place and its race points. */
+    @Column(nullable = false)
+    private boolean dsqKeepsPoints;
+
     @OneToMany(mappedBy = "result")
     @OrderBy("revisionNumber ASC")
     private java.util.List<RaceDisqualificationRevision> disqualificationRevisions = new java.util.ArrayList<>();
@@ -58,7 +73,20 @@ public class RaceResult extends BaseEntity {
 
     @Transient
     public String getClassificationLabel() {
-        return disqualified ? "DSQ" : Integer.toString(getClassificationPosition());
+        return shownOutcome() == RaceOutcome.FINISHED ? Integer.toString(getClassificationPosition()) : shownOutcome().name();
+    }
+
+    /** The label for running text, such as P5 or DNF. */
+    @Transient
+    public String getPositionLabel() { return (shownOutcome() == RaceOutcome.FINISHED ? "P" : "") + getClassificationLabel(); }
+
+    @Transient
+    public String getQualiLabel() { return qualiPosition > 0 ? Integer.toString(qualiPosition) : "–"; }
+
+    public RaceOutcome shownOutcome() { return disqualified ? RaceOutcome.DSQ : outcome; }
+
+    public boolean scoresRacePoints() {
+        return disqualified ? dsqKeepsPoints : outcome.isPlaced() && !dnfWithoutPoints;
     }
 
 	@Column(nullable = false)

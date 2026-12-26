@@ -12,7 +12,8 @@ public final class DisqualificationBackupValidator {
     private static final Set<String> HISTORY_FIELDS = Set.of("id", "result", "race", "driver", "season", "phase", "matchday", "match",
             "playoffMatchup", "homeTeam", "awayTeam", "revisionNumber", "previousDisqualified", "disqualified", "recordedPosition",
             "reason", "actorId", "resultFingerprint", "createdAt", "updatedAt");
-    private static final Set<String> RESULT_FIELDS = Set.of("id", "race", "driver", "position", "disqualified", "pointsRace", "pointsQuali", "pointsFl", "pointsTotal");
+    private static final Set<String> RESULT_FIELDS = Set.of("id", "race", "driver", "position", "disqualified", "pointsRace", "pointsQuali", "pointsFl", "pointsTotal",
+            "outcome", "dsqKeepsPoints");
     private final int version;
     private final RacePenaltyBackupValidator context = new RacePenaltyBackupValidator(16);
     private final Set<UUID> drivers = new HashSet<>();
@@ -67,7 +68,9 @@ public final class DisqualificationBackupValidator {
         var positionsByRace = new HashMap<UUID, List<Integer>>();
         var driversByRace = new HashMap<UUID, Set<UUID>>();
         for (var result : results.values()) {
-            positionsByRace.computeIfAbsent(uuid(result, "race"), ignored -> new ArrayList<>()).add(integer(result, "position"));
+            if (!result.path("outcome").asText().equals("DNS"))
+                positionsByRace.computeIfAbsent(uuid(result, "race"), ignored -> new ArrayList<>()).add(integer(result, "position"));
+            boolean keepsPoints = result.path("dsqKeepsPoints").asBoolean();
             boolean disqualified = flag(result, "disqualified");
             var driver = uuid(result, "driver"); if (!drivers.contains(driver)) fail("Missing DSQ driver reference");
             if (!driversByRace.computeIfAbsent(uuid(result, "race"), ignored -> new HashSet<>()).add(driver))
@@ -81,8 +84,8 @@ public final class DisqualificationBackupValidator {
             var expected = new RaceDisqualificationHistory.Identity(uuid(result, "id"), driver, race);
             var problems = RaceDisqualificationHistory.problems(expected, disqualified, entries);
             if (!problems.isEmpty()) fail("Invalid DSQ history: " + String.join("; ", problems));
-            if (disqualified && integer(result, "pointsRace") != 0) fail("DSQ result has race-position points");
-            if (disqualified) {
+            if (disqualified && !keepsPoints && integer(result, "pointsRace") != 0) fail("DSQ result has race-position points");
+            if (disqualified && !keepsPoints) {
                 try {
                     if (integer(result, "pointsTotal") != Math.addExact(integer(result, "pointsQuali"), integer(result, "pointsFl")))
                         fail("DSQ bonus points differ from the result total");

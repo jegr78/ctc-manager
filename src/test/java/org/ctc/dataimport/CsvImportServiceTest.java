@@ -604,6 +604,22 @@ class CsvImportServiceTest {
 	}
 
 	@Test
+	void givenOutcomesInThePositionColumn_whenParseAndPreview_thenDnsNeedsNoFurtherColumns() throws Exception {
+		// given
+		var csv = "Team,PSN ID,Position,Quali,FL\nBRV,drv1,11 DNF,1,true\nCRL,drv2,DNS\nCRL,drv3,dns,5,true\n";
+		var metadata = new CsvImportService.ImportMetadata(season.getId(), "MD1", null, null);
+
+		// when
+		var preview = csvImportService.parseAndPreview(new java.io.ByteArrayInputStream(csv.getBytes()), metadata);
+
+		// then
+		assertThat(preview.getErrors()).isEmpty();
+		assertThat(preview.getRows()).extracting(CsvImportService.ImportRow::getPositionLabel).containsExactly("11 DNF", "DNS", "DNS");
+		assertThat(preview.getRows()).extracting(CsvImportService.ImportRow::getQualiLabel).containsExactly("1", "–", "–");
+		assertThat(preview.getRows()).extracting(CsvImportService.ImportRow::fastestLap).containsExactly(true, false, false);
+	}
+
+	@Test
 	void givenCsvWithTooFewColumns_whenParseAndPreview_thenAddsError() throws Exception {
 		// given
 		var csvContent = "BRV,drv1\n";

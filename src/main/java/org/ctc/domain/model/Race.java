@@ -70,7 +70,7 @@ public class Race extends BaseEntity {
 	private Team awayTeamOverride;
 
 	@OneToMany(mappedBy = "race", cascade = CascadeType.ALL, orphanRemoval = true)
-	@OrderBy("position ASC")
+	@org.hibernate.annotations.SQLOrder("COALESCE(NULLIF(position, 0), 99)")
 	private List<RaceResult> results = new ArrayList<>();
 
     @OneToMany(mappedBy = "race", cascade = CascadeType.ALL, orphanRemoval = true)

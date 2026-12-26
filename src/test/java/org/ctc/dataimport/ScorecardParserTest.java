@@ -132,6 +132,23 @@ class ScorecardParserTest {
 		}
 
 		@Test
+		void givenOutcomesInThePositionColumn_whenParse_thenDnsNeedsNoFurtherCells() {
+			// given
+			var sheetData = new java.util.ArrayList<List<Object>>();
+			sheetData.add(List.of("AHR 1", "Position", "Quali", "FL"));
+			sheetData.add(List.of("starter", "11 DNF", "4", "0"));
+			sheetData.add(List.of("absent", "DNS"));
+			sheetData.add(List.of("broken", "12"));
+
+			// when
+			var preview = parser.parse(sheetData, metadata);
+
+			// then
+			assertEquals(List.of("11 DNF", "DNS"), preview.getRows().stream().map(CsvImportService.ImportRow::getPositionLabel).toList());
+			assertEquals(1, preview.getErrors().size(), "a placed driver still needs every cell");
+		}
+
+		@Test
 		void givenTwoTeamsWithDifferentDriverCounts_whenParse_thenReturnsCombinedRows() {
 			// given
 			var sheetData = buildTwoTeamScorecard("AHR 1", 4, "TCR", 6);

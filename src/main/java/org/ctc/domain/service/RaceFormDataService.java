@@ -215,7 +215,7 @@ public class RaceFormDataService {
             resultDataList.add(new RaceService.RaceResultData(
                     result.getDriver().getId(), lineup.map(RaceLineup::shownPsnId).orElse(result.getDriver().getPsnId()),
                     teamShortName, result.getPosition(), result.getQualiPosition(),
-                    result.isFastestLap()));
+                    result.isFastestLap(), result.shownOutcome(), result.scoresRacePoints(), null));
         }
 
         var settings = race.getSettings();

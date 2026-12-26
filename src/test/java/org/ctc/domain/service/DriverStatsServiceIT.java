@@ -178,6 +178,33 @@ class DriverStatsServiceIT {
     }
 
     @Test
+    void givenDnfAndDns_whenReadingStats_thenOnlyTheDnfIsARaceAndNeitherIsAPosition() {
+        // given
+        tx.executeWithoutResult(status -> {
+            var race = races.findById(fixture.race().getId()).orElseThrow();
+            var retired = driver("TSF" + suffix, "Test stats retired " + suffix);
+            var absent = driver("TSN" + suffix, "Test stats absent " + suffix);
+            var dnf = new RaceResult(race, retired, 11, 11, false);
+            dnf.setOutcome(org.ctc.domain.model.RaceOutcome.DNF);
+            dnf.setPointsTotal(2);
+            var dns = new RaceResult(race, absent, 0, 0, false);
+            dns.setOutcome(org.ctc.domain.model.RaceOutcome.DNS);
+            results.saveAll(List.of(dnf, dns));
+        });
+        service.clearCaches();
+
+        // when
+        var stats = service.stats("TSF" + suffix, period());
+
+        // then
+        assertThat(stats.races()).isEqualTo(1);
+        assertThat(stats.points()).isEqualTo(2);
+        assertThat(stats.bestPosition()).isZero();
+        assertThat(stats.averagePosition()).isNull();
+        assertThatThrownBy(() -> service.stats("TSN" + suffix, period())).as("never offered or found").isInstanceOf(StatsLookupException.class);
+    }
+
+    @Test
     void givenUnknownAmbiguousOrIdleDriver_whenReadingStats_thenExplainWithoutFigures() {
         // when / then
         assertThatThrownBy(() -> service.stats("TSNONE" + suffix, period())).isInstanceOf(StatsLookupException.class).hasMessage("No driver found");

@@ -123,7 +123,7 @@ class RacecastResultServiceIT {
         var data = List.of(saved("Test_RcResult_H1", 1, 1), saved("Test_RcResult_A1", 2, 2));
 
         // when
-        results.confirm(leg.getId(), draft.getId(), draft.getRevision(), data);
+        results.confirm(leg.getId(), draft.getId(), draft.getRevision(), data, "test-manager");
 
         // then
         assertThat(drafts.findById(draft.getId()).orElseThrow().getStatus()).isEqualTo(RacecastDraftStatus.CONFIRMED);
@@ -142,7 +142,7 @@ class RacecastResultServiceIT {
         var data = List.of(saved("Test_RcResult_H1", 1, 1));
 
         // when / then
-        assertThatThrownBy(() -> results.confirm(leg.getId(), draft.getId(), reviewed, data))
+        assertThatThrownBy(() -> results.confirm(leg.getId(), draft.getId(), reviewed, data, "test-manager"))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("changed");
         assertThat(races.findById(leg.getId()).orElseThrow().getResults()).as("a stale review saves nothing").isEmpty();
     }
@@ -157,7 +157,7 @@ class RacecastResultServiceIT {
         var data = List.of(saved("Test_RcResult_H1", 1, 1));
 
         // when / then
-        assertThatThrownBy(() -> results.confirm(leg.getId(), draft.getId(), revision, data))
+        assertThatThrownBy(() -> results.confirm(leg.getId(), draft.getId(), revision, data, "test-manager"))
                 .as("a discarded draft is no longer open").isInstanceOf(BusinessRuleException.class).hasMessageContaining("changed");
         assertThat(races.findById(leg.getId()).orElseThrow().getResults()).isEmpty();
     }
@@ -168,10 +168,10 @@ class RacecastResultServiceIT {
         results.receive(body(row(1, "h1", "Test_RcResult_H1")));
         var draft = drafts.findByRaceId(leg.getId()).orElseThrow();
         var data = List.of(saved("Test_RcResult_H1", 1, 1));
-        results.confirm(leg.getId(), draft.getId(), draft.getRevision(), data);
+        results.confirm(leg.getId(), draft.getId(), draft.getRevision(), data, "test-manager");
 
         // when / then
-        assertThatThrownBy(() -> results.confirm(leg.getId(), draft.getId(), draft.getRevision(), data))
+        assertThatThrownBy(() -> results.confirm(leg.getId(), draft.getId(), draft.getRevision(), data, "test-manager"))
                 .as("a confirmed draft confirms once").isInstanceOf(BusinessRuleException.class).hasMessageContaining("changed");
     }
 
@@ -184,7 +184,7 @@ class RacecastResultServiceIT {
         var data = List.<RaceService.RaceResultData>of();
 
         // when / then
-        assertThatThrownBy(() -> results.confirm(otherRace.getId(), draft.getId(), draft.getRevision(), data))
+        assertThatThrownBy(() -> results.confirm(otherRace.getId(), draft.getId(), draft.getRevision(), data, "test-manager"))
                 .as("a draft saves only into its own race").isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("no longer exists");
         assertThat(drafts.findById(draft.getId()).orElseThrow().getStatus()).isEqualTo(RacecastDraftStatus.OPEN);

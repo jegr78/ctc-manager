@@ -130,13 +130,13 @@ public class RacecastResultService {
 
     /** Saves the reviewed rows and marks the draft confirmed, both or neither. */
     @Transactional
-    public String confirm(UUID raceId, UUID draftId, int reviewedRevision, List<RaceService.RaceResultData> results) {
+    public String confirm(UUID raceId, UUID draftId, int reviewedRevision, List<RaceService.RaceResultData> results, String manager) {
         var draft = drafts.findByIdForUpdate(draftId).filter(found -> found.getRaceId().equals(raceId))
                 .orElseThrow(() -> new BusinessRuleException("The racecast draft no longer exists. Reload the results."));
         if (draft.getStatus() != RacecastDraftStatus.OPEN || draft.getRevision() != reviewedRevision) {
             throw new BusinessRuleException("The racecast draft changed since the review was opened. Reload the review.");
         }
-        var message = raceService.saveResults(raceId, results);
+        var message = raceService.saveResults(raceId, results, manager);
         draft.decide(RacecastDraftStatus.CONFIRMED, clock.instant());
         log.info("racecast result draft {} confirmed for race {}", draftId, raceId);
         return message;

@@ -46,7 +46,7 @@
                                 <span class="result-chevron" aria-hidden="true">⌄</span>
                             </summary>
                             <div class="driver-result-details">
-                                <dl><div><dt>Qualifying position</dt><dd class="result-quali" th:text="${result.qualiPosition}"></dd></div>
+                                <dl><div><dt>Qualifying position</dt><dd class="result-quali" th:text="${result.qualiLabel}"></dd></div>
                                     <div><dt>Fastest lap</dt><dd class="result-fastest-lap" th:text="${result.fastestLap ? 'Yes' : 'No'}"></dd></div></dl>
                                 <a class="entity-link" th:href="${result.driverProfileUrl}">View driver profile →</a>
                             </div>
@@ -64,7 +64,7 @@
                                         <td class="font-bold"><a class="entity-link" th:href="${result.driverProfileUrl}" th:text="${result.driverPsnId}"></a></td>
                                         <td class="text-dim" th:text="${result.teamShortName}"></td>
                                         <td class="text-center" th:text="${result.classificationLabel}"></td>
-                                        <td class="text-center" th:text="${result.qualiPosition}"></td>
+                                        <td class="text-center" th:text="${result.qualiLabel}"></td>
                                         <td class="text-center" th:text="${result.fastestLap ? 'FL' : ''}"></td>
                                         <td class="text-right font-bold" th:text="${result.pointsTotal}"></td>
                                     </tr>

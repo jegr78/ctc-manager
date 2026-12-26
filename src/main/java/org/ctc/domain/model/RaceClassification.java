@@ -8,8 +8,9 @@ public final class RaceClassification {
     private RaceClassification() { }
 
     public static boolean hasUniqueFinishingPositions(Collection<RaceResult> results) {
-        return results.stream().allMatch(r -> r.getPosition() >= 1 && r.getPosition() <= 12)
-                && results.stream().map(RaceResult::getPosition).distinct().count() == results.size();
+        var placed = results.stream().filter(r -> r.shownOutcome().isPlaced()).toList();
+        return placed.stream().allMatch(r -> r.getPosition() >= 1 && r.getPosition() <= 12)
+                && placed.stream().map(RaceResult::getPosition).distinct().count() == placed.size();
     }
 
     public static int position(RaceResult result) {
@@ -18,13 +19,19 @@ public final class RaceClassification {
     }
 
     public static int position(RaceResult result, Collection<RaceResult> results) {
-        if (result.isDisqualified()) return 0;
+        if (removed(result) || !result.shownOutcome().isPlaced()) return 0;
         int removed = 0;
         for (var other : results) {
-            if (other.isDisqualified() && sameRace(result, other) && other.getPosition() < result.getPosition()) removed++;
+            if (removed(other) && sameRace(result, other) && other.getPosition() < result.getPosition()) removed++;
         }
         return result.getPosition() - removed;
     }
+
+    /** A disqualified driver who keeps his race points also keeps his place, so nobody moves up. */
+    private static boolean removed(RaceResult result) { return result.isDisqualified() && !result.scoresRacePoints(); }
+
+    /** The finishing order; drivers without a position come last. */
+    public static int order(int position) { return position > 0 ? position : Integer.MAX_VALUE; }
 
     private static boolean sameRace(RaceResult first, RaceResult second) {
         var race = first.getRace();

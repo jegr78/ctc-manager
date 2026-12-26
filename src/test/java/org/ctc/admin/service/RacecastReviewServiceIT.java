@@ -87,6 +87,23 @@ class RacecastReviewServiceIT {
     }
 
     @Test
+    void givenDriverSavedAsDns_whenTheDraftPlacesHim_thenHeFinishedAndTheReviewSaysSo() {
+        // given
+        qualifying("Test_RcReview_H1");
+        results.receive(body(row(5, "h1", "Test_RcReview_H1")));
+        var rows = formRows("Test_RcReview_H1");
+        rows.getFirst().setOutcome(org.ctc.domain.model.RaceOutcome.DNS);
+
+        // when
+        var prefill = prefill(rows);
+
+        // then
+        assertThat(prefill.rows().getFirst().getOutcome()).isEqualTo(org.ctc.domain.model.RaceOutcome.FINISHED);
+        assertThat(prefill.rows().getFirst().getPosition()).isEqualTo(5);
+        assertThat(prefill.notes()).contains("Test_RcReview_H1 was saved as DNS and is now placed P5.");
+    }
+
+    @Test
     void givenDraftWithoutQualifyingOrderOnALegWithoutResults_whenPrefilling_thenClearTheEditorsPlaceholderQualifying() {
         // given
         results.receive(body(row(1, "h1", "Test_RcReview_H1"), row(2, "a1", "Test_RcReview_A1")));

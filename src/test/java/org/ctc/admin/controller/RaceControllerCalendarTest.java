@@ -85,7 +85,8 @@ class RaceControllerCalendarTest {
 				org.mockito.Mockito.mock(RacecastResultService.class),
 				org.mockito.Mockito.mock(org.ctc.admin.service.RacecastReviewService.class),
 				org.mockito.Mockito.mock(org.ctc.admin.service.LiveResultPrefillService.class),
-				org.mockito.Mockito.mock(org.ctc.admin.service.LiveLinkAdminService.class));
+				org.mockito.Mockito.mock(org.ctc.admin.service.LiveLinkAdminService.class),
+				org.mockito.Mockito.mock(org.ctc.admin.service.ManagerIdentity.class));
 		modelOnlyMockMvc = MockMvcBuilders.standaloneSetup(controller)
 				.setViewResolvers(NOOP_VIEW_RESOLVER)
 				.build();
