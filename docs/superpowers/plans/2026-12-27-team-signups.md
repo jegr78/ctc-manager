@@ -52,7 +52,9 @@
 - Produces: `TeamSignupService.submit(SignupRequest request, byte[] logo): TeamSignup`; `SignupRequest(String name, String shortName, String primaryColor, String secondaryColor, String accentColor, List<Person> people)`; `Person(TeamRole role, String name, String discordName)`; `TeamRole { MANAGER, STEWARD, BROADCASTER }`; `SignupStatus { OPEN, APPROVED, REJECTED }`; `SignupRejectedException(String field, String message)`; event `TeamSignupReceived(UUID signupId)`.
 
 - [ ] Tests: stored with 12 broadcasters; missing manager, steward or Discord name names the field; each length limit; invalid color; closed season; same name or short name ignoring case while one is open, allowed after a rejection; the 201st open signup is refused; WebP logo is stored as PNG; disguised, damaged and oversized logos are refused; a failed save leaves no file. Run, expect failures.
-- [ ] Implement. `submit` locks the season row, so duplicates and the limit hold under parallel requests. Logos go to `/uploads/signups/<id>/`. Run, expect pass, commit.
+- [ ] Implement. The logo is checked and converted before `submit` locks the season row; the lock makes duplicates and the limit hold under parallel requests. Logos go to `/uploads/signups/<id>/`.
+- [ ] `PngConverter.toPng` returns PNG and JPEG unchanged. Add `PngConverter.reencode(byte[] image, int maxSide): byte[]`, which checks the header size first and renders every format through the browser. GIF and animated files are refused.
+- [ ] Run, expect pass, commit.
 
 ### Task 3: People of a season team
 
@@ -101,7 +103,7 @@
 - Produces: `GET /signup/state` → `{"open":true,"season":"2027","closesAt":"..."}`; `POST /signup` multipart with a JSON part `signup` and an optional file `logo` → 201 `{"team":"..."}`, 400 `{"field":"...","message":"..."}`, 409, 411, 413, 429 or 503 with `{"message":"..."}`.
 
 - [ ] Tests: every other path and method below `/signup` is refused without the admin page; admin paths stay locked; the website's origin gets CORS permission, any other none; missing length and 3 MB plus one byte are refused; the sixth signup in an hour gets 429, `/live` keeps its own count; a filled hidden field answers 201 and stores nothing; during an import 503; no log line holds a person's name. Run, expect failures.
-- [ ] Implement. One JSON part avoids the server's limit on multipart parts, so the number of people stays free. One logo is converted at a time. Run, commit.
+- [ ] Implement. One JSON part avoids the server's limit on multipart parts, so the number of people stays free. One logo is converted at a time, and a request that waits longer than 10 seconds for its turn answers 503. Measure the memory use of an AVIF whose image data is larger than its container states before the endpoint opens. Run, commit.
 
 ## Pull request C: website and operation
 
