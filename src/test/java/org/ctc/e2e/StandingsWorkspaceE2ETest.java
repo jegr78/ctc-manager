@@ -61,6 +61,7 @@ class StandingsWorkspaceE2ETest extends PlaywrightConfig {
         first.addMatchPoints(12);
         first.addPointsFor(50);
         first.addPointsAgainst(80);
+        first.addWinAgainstTied();
         first.setBuchholz(15);
         first.setGroup(group);
         var second = new TeamStanding(alpha);
@@ -121,6 +122,13 @@ class StandingsWorkspaceE2ETest extends PlaywrightConfig {
         if (buchholz) {
             table.getByRole(AriaRole.BUTTON, new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Sort by Buchholz")).click();
             assertThat(table.locator("th[aria-sort='ascending']")).containsText("Buchholz");
+            page.getByLabel("Search teams", new Page.GetByLabelOptions().setExact(true)).fill("");
+            table.getByRole(AriaRole.BUTTON, new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Sort by TB, wins against teams with equal points")).click();
+            assertThat(table.locator("th[aria-sort='ascending']")).hasText("TB");
+            assertThat(table.locator("tbody tr").first()).containsText("T-ALPHA");
+            assertThat(page.locator(".standings-legend").nth(1)).containsText("Teams with equal points rank by TB, then Buchholz, then +/-.");
+            page.setViewportSize(390, 768);
+            assertFalse((Boolean) page.evaluate("document.documentElement.scrollWidth > innerWidth"));
         }
     }
 

@@ -4,6 +4,7 @@ import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import javax.sql.DataSource;
 import org.ctc.admin.TestDataService;
 import org.flywaydb.core.Flyway;
@@ -118,6 +119,31 @@ class StandingsPageGeneratorTest {
                 .as("matches played after the first matchday").isNotEmpty().allSatisfy(played -> assertThat(Integer.parseInt(played)).isLessThanOrEqualTo(1));
         assertThat(first.select("a[rel=next]").attr("href")).isEqualTo(links.get(1));
         assertThat(first.select("a[rel=prev]")).isEmpty();
+    }
+
+    @Test
+    void givenSwissSeason_whenGenerate_thenTableAndMobileDetailsShowBothTieBreaksWithTheirExplanation() throws IOException {
+        // given
+        Document swiss = Jsoup.parse(Files.readString(seeded.season(tempDir, 2024, 2).resolve("standings.html")));
+        Document league = Jsoup.parse(Files.readString(seeded.season(tempDir, 2026, 4).resolve("standings.html")));
+
+        // when
+        var headers = swiss.select(".standings-table thead th").eachText();
+        var row = swiss.selectFirst(".standings-table tbody tr");
+        var mobile = swiss.selectFirst(".mobile-standings details dl");
+
+        // then
+        assertThat(headers).as("columns of a Swiss table").containsSequence("TB", "Buchholz", "Pts");
+        assertThat(swiss.select(".standings-table abbr").attr("title")).isEqualTo("Wins against teams with equal points");
+        assertThat(row.select("td")).as("one cell per column").hasSameSizeAs(headers);
+        for (var column : List.of("TB", "Buchholz")) {
+            assertThat(mobile.select("dt:containsOwn(" + column + ") + dd").text()).as(column + " on the phone")
+                    .isEqualTo(row.child(headers.indexOf(column)).text()).matches("\\d+");
+        }
+        assertThat(swiss.select(".standings-key").first().text())
+                .startsWith("Teams with equal points rank by TB, then Buchholz, then points difference.");
+        assertThat(league.select(".standings-table thead th").eachText()).as("columns of a league table").doesNotContain("TB", "Buchholz");
+        assertThat(league.select(".standings-key")).as("explanations of a league table").hasSize(1);
     }
 
     @Test
