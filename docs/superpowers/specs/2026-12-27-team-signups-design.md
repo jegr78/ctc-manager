@@ -43,6 +43,10 @@ CTC admin, which puts an approved team into its season.
 - No contact field. At least one person of the team must be on the CTC Discord server. The others
   need not be, and links can be added later by hand.
 - The form refers to a season and knows whether its signups are open or closed.
+- Only one season can be open for signups at a time.
+- Every competing team signs up on its own, also when a community enters several, such as MRL 1 and
+  MRL 2. Each has its own manager and steward.
+- Rejected signups stay until the owner deletes them.
 
 ## Approaches
 
@@ -115,7 +119,7 @@ Broadcaster            [ name ]   Discord name [            ]   + add
 - A Discord name is optional per person, but at least one person must have one. The page states that
   this person must be on the CTC Discord server and links to the invitation the Google Form uses. The
   address is configurable, and without one the page shows no link.
-- The page says who sees the data and that a rejected signup is deleted after 90 days.
+- The page says that only the league's administration sees the names and that they are never published.
 - After sending, the page confirms with the team name. On an error the input stays, and the message
   names the field.
 
@@ -158,7 +162,11 @@ list has a season choice and the groups Open, Approved and Rejected.
 The review page shows all fields and lets the owner correct them.
 
 - **Team.** When the name or short name equals that of a team, ignoring case, the page suggests it.
-  The owner confirms it, picks another one or chooses "New team". Nothing is matched silently.
+  A parent team and its sub-team can share a short name, so the page lists every match. The owner
+  confirms one, picks another or chooses "New team". Nothing is matched silently.
+- **Community.** A new team can be assigned to an existing parent team. Only the signed up team joins
+  the regular phase; the parent joins the season as it does today. A new community with several
+  teams needs its parent team created first.
 - **People.** Each person has a Discord search that starts with the submitted Discord name. The
   owner picks the user or leaves the person without a link. A failed search shows a message, and a
   user ID can be entered instead.
@@ -168,6 +176,7 @@ The review page shows all fields and lets the owner correct them.
 - **Colors and logo.** A new team takes them. For a known team they are written to the season's
   overrides, only when the owner ticks them, so past seasons keep their look.
 - **Reject** takes an optional internal reason. "Reopen" sets a rejected signup back to open.
+  "Delete" removes a rejected signup with its people and logo after a confirmation.
 - An approved signup cannot be reopened. The team leaves the season as before: first out of the
   phases, then on the season page.
 - Group and rating are set as before.
@@ -183,8 +192,7 @@ never affects the signup. Without a webhook nothing is sent.
 ### Privacy
 
 Signups hold names of real people. They never appear on the website, in logs or in the Discord
-message. A daily job deletes rejected signups 90 days after the decision, with people and logo.
-Approved ones stay with the season.
+message. Rejected signups stay until the owner deletes them. Approved ones stay with the season.
 
 ### Deployment
 
@@ -203,7 +211,7 @@ there.
   closed seasons, duplicates, rate limit, logo checks with disguised and oversized files, approval
   for new and known teams, past seasons keep their look, backup round trip, H2 and MariaDB.
 - Discord: a pinned production request for the member search and the webhook.
-- Browser: signup page in all states on desktop and phone, approval and rejection in the admin.
+- Browser: signup page in all states on desktop and phone, approval, rejection and deletion in the admin.
 
 ## Left to the builder
 
@@ -214,6 +222,4 @@ endpoints, then the website page.
 ## Proposed, for the owner to confirm
 
 - Up to five people per role, 2 MB per logo and the limits against spam.
-- Only one season open at a time.
-- Rejected signups are deleted after 90 days.
 - Approving needs one linked Discord user.
