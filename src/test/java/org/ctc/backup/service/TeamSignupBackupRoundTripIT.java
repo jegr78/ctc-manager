@@ -19,7 +19,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.ctc.TestHelper;
-import org.ctc.discord.repository.DiscordGlobalConfigRepository;
+import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SeasonTeamPerson;
 import org.ctc.domain.model.SignupStatus;
@@ -72,7 +72,7 @@ class TeamSignupBackupRoundTripIT {
     @Autowired SeasonTeamRepository seasonTeams;
     @Autowired SeasonTeamPersonRepository seasonTeamPeople;
     @Autowired FileStorageService files;
-    @Autowired DiscordGlobalConfigRepository discordConfigs;
+    @Autowired DiscordGlobalConfigService discordConfigs;
     @Autowired BackupArchiveService archives;
     @Autowired BackupImportService imports;
     private TestHelper.SeasonFixture fixture;
@@ -118,6 +118,7 @@ class TeamSignupBackupRoundTripIT {
 
     @AfterEach
     void cleanUp() {
+        signupChannel(null);
         tx.executeWithoutResult(status -> {
             signups.deleteAll(signups.findBySeasonId(fixture.season().getId()));
             signups.flush();
@@ -143,7 +144,7 @@ class TeamSignupBackupRoundTripIT {
 
         // then
         assertThat(Files.readAllBytes(files.resolve(logoUrl))).isEqualTo(LOGO);
-        assertThat(discordConfigs.findFirstByOrderByIdAsc().getSignupChannelId()).isEqualTo(CHANNEL);
+        assertThat(discordConfigs.getOrInitialize().getSignupChannelId()).isEqualTo(CHANNEL);
         tx.executeWithoutResult(status -> {
             var restored = signups.findById(signupId).orElseThrow();
             assertThat(restored.getSeason().getId()).isEqualTo(fixture.season().getId());
@@ -177,11 +178,11 @@ class TeamSignupBackupRoundTripIT {
         var season = seasons.findById(fixture.season().getId()).orElseThrow();
         assertThat(season.isSignupOpen()).isFalse();
         assertThat(season.getSignupClosesAt()).isNull();
-        assertThat(discordConfigs.findFirstByOrderByIdAsc().getSignupChannelId()).as("signups channel of an older archive").isNull();
+        assertThat(discordConfigs.getOrInitialize().getSignupChannelId()).as("signups channel of an older archive").isNull();
     }
 
     private void signupChannel(String id) {
-        tx.executeWithoutResult(status -> discordConfigs.findFirstByOrderByIdAsc().setSignupChannelId(id));
+        tx.executeWithoutResult(status -> discordConfigs.getOrInitialize().setSignupChannelId(id));
     }
 
     private static byte[] asSchema37(byte[] archive) throws IOException {

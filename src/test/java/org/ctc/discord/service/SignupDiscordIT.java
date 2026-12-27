@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
-import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.TeamRole;
@@ -81,7 +80,7 @@ class SignupDiscordIT {
     @Autowired TeamSignupRepository signups;
     @Autowired SeasonManagementService seasonService;
     @Autowired SeasonRepository seasons;
-    @Autowired DiscordGlobalConfigRepository configs;
+    @Autowired DiscordGlobalConfigService configs;
     @Autowired TestHelper helper;
     @Autowired TransactionTemplate tx;
     private Season season;
@@ -206,7 +205,7 @@ class SignupDiscordIT {
 
     private void configure(String guild, String channel) {
         tx.executeWithoutResult(status -> {
-            var config = configs.findFirstByOrderByIdAsc();
+            var config = configs.getOrInitialize();
             config.setGuildId(guild);
             config.setSignupChannelId(channel);
         });

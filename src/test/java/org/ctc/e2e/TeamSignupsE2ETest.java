@@ -20,7 +20,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.ctc.TestHelper;
-import org.ctc.discord.repository.DiscordGlobalConfigRepository;
+import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SignupStatus;
@@ -70,7 +70,7 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
     @Autowired SeasonRepository seasons;
     @Autowired SeasonTeamRepository seasonTeams;
     @Autowired TeamRepository teams;
-    @Autowired DiscordGlobalConfigRepository discordConfigs;
+    @Autowired DiscordGlobalConfigService discordConfigs;
     @Autowired FileStorageService files;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
@@ -360,7 +360,7 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
     }
 
     private void guild(String id) {
-        tx.executeWithoutResult(status -> discordConfigs.findFirstByOrderByIdAsc().setGuildId(id));
+        tx.executeWithoutResult(status -> discordConfigs.getOrInitialize().setGuildId(id));
     }
 
     private Locator button(String name) { return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name).setExact(true)); }
