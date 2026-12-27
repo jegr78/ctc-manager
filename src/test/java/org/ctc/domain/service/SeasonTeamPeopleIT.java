@@ -294,6 +294,30 @@ class SeasonTeamPeopleIT {
     }
 
     @Test
+    void givenSuccessorOutsideTheSeason_whenReplacingATeam_thenItJoinsWithThePeopleAndCanEditThem() throws Exception {
+        // given
+        service.savePeople(first, List.of(new PersonInput(null, TeamRole.MANAGER, "Test Manager", USER_ID), added(TeamRole.STEWARD, "Test Steward")));
+        var newcomer = tx.execute(status -> helper.createTeam("Test People New " + suffix, "T-C" + suffix).getId());
+        teamIds.add(newcomer);
+
+        // when
+        service.replaceTeam(season.getId(), teamIds.getFirst(), newcomer, java.time.LocalDate.of(2091, 3, 1));
+
+        // then
+        var place = seasonTeams.findBySeasonIdAndTeamId(season.getId(), newcomer).orElseThrow().getId();
+        assertThat(stored(first)).isEmpty();
+        assertThat(stored(place)).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", USER_ID), tuple(TeamRole.STEWARD, "Test Steward", null));
+
+        // when
+        var shown = ids(place);
+        service.updateSeasonTeam(season.getId(), place, null, null, null,
+                List.of(new PersonInput(shown.getLast(), TeamRole.MANAGER, "Test Steward", null)), shown, null);
+
+        // then
+        assertThat(stored(place)).containsExactly(tuple(TeamRole.MANAGER, "Test Steward", null));
+    }
+
+    @Test
     void givenTwoListsWithMoreThanTwoHundredPeople_whenReplacing_thenItIsRefusedAndNothingChanges() {
         // given
         service.savePeople(first, List.of(added(TeamRole.MANAGER, "Test Manager")));
