@@ -13,7 +13,7 @@ import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.PngConverter;
 import org.springframework.stereotype.Component;
 
-/** Converts WebP and AVIF through the bundled Chromium, which decodes both with transparency. */
+/** Converts images through the bundled Chromium, which decodes WebP and AVIF with transparency. */
 @Slf4j
 @Component
 public class ChromiumPngConverter implements PngConverter {
@@ -52,9 +52,21 @@ public class ChromiumPngConverter implements PngConverter {
 		if (format == null) throw new BusinessRuleException("The image is not a PNG, JPEG, WebP, AVIF or GIF image");
 		if (format == ImageContent.Format.PNG || format == ImageContent.Format.JPEG) return image;
 		if (ImageContent.isAnimated(image)) throw new BusinessRuleException("Animated WebP and AVIF images cannot be converted");
-		requireAllowedSize(declaredSize(image));
+		return convert(image, format, MAX_SIDE);
+	}
+
+	@Override
+	public byte[] reencode(byte[] image, int maxSide) {
+		var format = ImageContent.detect(image);
+		if (format == null) throw new BusinessRuleException("The image is not a PNG, JPEG, WebP or AVIF image");
+		if (ImageContent.isAnimated(image) || ImageContent.isAnimatedPng(image)) throw new BusinessRuleException("Animated images are not supported");
+		return convert(image, format, Math.min(maxSide, MAX_SIDE));
+	}
+
+	private byte[] convert(byte[] image, ImageContent.Format format, int maxSide) {
+		requireAllowedSize(declaredSize(image), maxSide);
 		try {
-			return render(image, format);
+			return render(image, format, maxSide);
 		} catch (BusinessRuleException rejected) {
 			throw rejected;
 		} catch (TimeoutError slow) {
@@ -66,7 +78,7 @@ public class ChromiumPngConverter implements PngConverter {
 		}
 	}
 
-	private byte[] render(byte[] image, ImageContent.Format format) {
+	private byte[] render(byte[] image, ImageContent.Format format, int maxSide) {
 		String html = """
 				<!DOCTYPE html>
 				<html><head><style>
@@ -79,9 +91,9 @@ public class ChromiumPngConverter implements PngConverter {
 		DoubleSupplier remaining = () -> remainingMillis(end);
 		return SandboxedHtmlRenderer.inSandbox(1, 1, new BrowserType.LaunchOptions().setTimeout(remaining.getAsDouble()), page -> {
 			page.setContent(html, new Page.SetContentOptions().setTimeout(remaining.getAsDouble()));
-			requireAllowedSize(size(page, NATURAL_SIZE, remaining));
+			requireAllowedSize(size(page, NATURAL_SIZE, remaining), maxSide);
 			var decoded = size(page, decodeScript, remaining);
-			requireAllowedSize(decoded);
+			requireAllowedSize(decoded, maxSide);
 			page.setViewportSize(decoded.width(), decoded.height());
 			return page.screenshot(new Page.ScreenshotOptions().setOmitBackground(true).setTimeout(remaining.getAsDouble()));
 		});
@@ -111,10 +123,13 @@ public class ChromiumPngConverter implements PngConverter {
 		}
 	}
 
-	private static void requireAllowedSize(ImageContent.Dimensions size) {
+	private static void requireAllowedSize(ImageContent.Dimensions size, int maxSide) {
 		if (size.width() <= 0 || size.height() <= 0) throw new BusinessRuleException("The image is damaged and cannot be read");
-		if (size.width() > MAX_SIDE || size.height() > MAX_SIDE || (long) size.width() * size.height() > MAX_PIXELS) {
-			throw new BusinessRuleException("The image is too large; the limits are 40 million pixels and " + MAX_SIDE + " pixels per side");
+		if (size.width() > maxSide || size.height() > maxSide) {
+			throw new BusinessRuleException("The image is too large; the limit is " + maxSide + " pixels per side");
+		}
+		if ((long) size.width() * size.height() > MAX_PIXELS) {
+			throw new BusinessRuleException("The image is too large; the limit is 40 million pixels");
 		}
 	}
 }

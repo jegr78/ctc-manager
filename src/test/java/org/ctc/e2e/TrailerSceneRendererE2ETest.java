@@ -24,6 +24,7 @@ import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.media.job.MediaJobContext;
 import org.ctc.testsupport.TestImages;
+import org.ctc.testsupport.TestPngConverters;
 import org.ctc.trailer.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -52,7 +53,7 @@ class TrailerSceneRendererE2ETest {
         resolver.setSuffix(".html");
         var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
-        renderer = new TrailerSceneRenderer(engine, new TrailerSceneModel(gallery, tracks, files, image -> image));
+        renderer = new TrailerSceneRenderer(engine, new TrailerSceneModel(gallery, tracks, files, TestPngConverters.toPng(image -> image)));
         Path background = image(dir.resolve("bg.jpg"), "jpg", new Color(60, 90, 50), false);
         Path cutout = image(dir.resolve("cut.png"), "png", new Color(200, 20, 30), true);
         Path logo = image(dir.resolve("logo.png"), "png", Color.WHITE, true);

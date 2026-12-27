@@ -27,6 +27,7 @@ import org.ctc.media.cutout.CutoutModel;
 import org.ctc.media.job.MediaJobAbandonedException;
 import org.ctc.media.job.MediaJobExecutor;
 import org.ctc.testsupport.TestImages;
+import org.ctc.testsupport.TestPngConverters;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,7 +42,8 @@ class CarCutoutServiceTest {
         var files = mock(FileStorageService.class);
         var model = mock(CutoutModel.class);
         var epoch = new PickSessionEpoch();
-        var service = new CarCutoutService(gallery, files, model, new ImportLockService(), mock(MediaJobExecutor.class), epoch, image -> image);
+        var service = new CarCutoutService(gallery, files, model, new ImportLockService(), mock(MediaJobExecutor.class), epoch,
+                TestPngConverters.toPng(image -> image));
         UUID car = UUID.randomUUID();
         Path studioFile = dir.resolve("studio.png");
         ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", studioFile.toFile());
@@ -70,7 +72,7 @@ class CarCutoutServiceTest {
         var gallery = mock(CatalogImageService.class);
         var files = mock(FileStorageService.class);
         var model = mock(CutoutModel.class);
-        PngConverter converter = image -> Arrays.equals(image, webp) ? converted.toByteArray() : image;
+        PngConverter converter = TestPngConverters.toPng(image -> Arrays.equals(image, webp) ? converted.toByteArray() : image);
         var service = new CarCutoutService(gallery, files, model, new ImportLockService(), mock(MediaJobExecutor.class),
                 new PickSessionEpoch(), converter);
         UUID car = UUID.randomUUID();
@@ -97,9 +99,9 @@ class CarCutoutServiceTest {
         var gallery = mock(CatalogImageService.class);
         var files = mock(FileStorageService.class);
         var service = new CarCutoutService(gallery, files, mock(CutoutModel.class), new ImportLockService(),
-                mock(MediaJobExecutor.class), new PickSessionEpoch(), image -> {
+                mock(MediaJobExecutor.class), new PickSessionEpoch(), TestPngConverters.toPng(image -> {
                     throw new BusinessRuleException("The WEBP image is damaged");
-                });
+                }));
         UUID car = UUID.randomUUID();
         var studio = new CarImage();
         studio.setImagePath("/uploads/car-images/x/studio.webp");

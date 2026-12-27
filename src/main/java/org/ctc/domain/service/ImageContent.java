@@ -69,6 +69,19 @@ public final class ImageContent {
         return Format.WEBP.matches(data) && startsWith(data, 12, 'V', 'P', '8', 'X') && data.length > 20 && (data[20] & 0x02) != 0;
     }
 
+    /** Whether the file is a PNG that declares animation frames, which must come before the image data. */
+    public static boolean isAnimatedPng(byte[] data) {
+        if (!Format.PNG.matches(data)) return false;
+        long chunk = 8;
+        while (chunk + 8 <= data.length) {
+            int start = (int) chunk;
+            if (startsWith(data, start + 4, 'a', 'c', 'T', 'L')) return true;
+            if (startsWith(data, start + 4, 'I', 'D', 'A', 'T')) return false;
+            chunk += 12 + Integer.toUnsignedLong(int32(data, start));
+        }
+        return false;
+    }
+
     /** Rejects an image whose filename extension names another format than its content. */
     static void requireMatchingExtension(String filename, Format format) {
         Format declared;

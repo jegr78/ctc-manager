@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
+import java.util.zip.CRC32;
 
 /** Real image files and minimal image headers that carry a pixel size, for upload and parsing tests. */
 public final class TestImages {
@@ -25,6 +26,21 @@ public final class TestImages {
         out.writeBytes(int32(height));
         out.writeBytes(new byte[] {8, 6, 0, 0, 0});
         return out.toByteArray();
+    }
+
+    /** The PNG with a chunk behind its header that declares two animation frames. */
+    public static byte[] animated(byte[] png) {
+        int header = 33;
+        return concat(Arrays.copyOf(png, header), chunk("acTL", concat(int32(2), int32(0))),
+                Arrays.copyOfRange(png, Math.min(header, png.length), png.length));
+    }
+
+    /** A PNG chunk with length and checksum. */
+    public static byte[] chunk(String type, byte[] content) {
+        byte[] body = concat(ascii(type), content);
+        var checksum = new CRC32();
+        checksum.update(body);
+        return concat(int32(content.length), body, int32((int) checksum.getValue()));
     }
 
     /** A JPEG with an APP0 segment before its baseline frame header. */

@@ -133,4 +133,20 @@ class ImageContentTest {
             assertThat(Format.ofFilename("logo" + format.extension())).isEqualTo(format);
         }
     }
+
+    @Test
+    void givenPng_whenAskedForAnimation_thenOnlyAnAnimationChunkBeforeTheImageDataCounts() {
+        // given
+        byte[] still = TestImages.png(64, 48);
+        byte[] afterTheData = TestImages.concat(TestImages.chunk("IDAT", new byte[4]), TestImages.chunk("acTL", new byte[8]));
+        byte[] insideText = TestImages.chunk("tEXt", "acTL".getBytes());
+        byte[] negativeLength = {-1, -1, -1, -1, 't', 'E', 'X', 't', 0, 0, 0, 0};
+
+        // when / then
+        assertThat(ImageContent.isAnimatedPng(TestImages.animated(still))).isTrue();
+        for (byte[] rest : new byte[][] {{}, afterTheData, insideText, negativeLength}) {
+            assertThat(ImageContent.isAnimatedPng(TestImages.concat(still, new byte[4], rest))).isFalse();
+        }
+        assertThat(ImageContent.isAnimatedPng(TestImages.fixture("animated.webp"))).isFalse();
+    }
 }
