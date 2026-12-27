@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Import Lobby Settings', ~{::section})}">
+<body>
+<section class="entity-editor">
+    <a th:href="@{/admin/import}" class="back-link">&larr; Back to Import</a>
+    <h1>Import Lobby Settings</h1>
+    <p class="text-dim mb-md">Fill the settings of existing races from lobby settings spreadsheets. Create the matches and races first.</p>
+
+    <div class="card mb-md" th:unless="${#lists.isEmpty(outcomes)}" data-testid="lobby-outcomes">
+        <h2>Result</h2>
+        <ul>
+            <li th:each="outcome : ${outcomes}">
+                <span th:text="${outcome.saved ? 'Saved' : 'Not saved'}"></span>:
+                <a th:href="@{/admin/races/{id}/edit(id=${outcome.raceId})}" th:text="${outcome.label}"></a>
+                <span class="text-dim" th:text="${outcome.message}"></span>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <p th:unless="${sheetsAvailable}">Google Sheet import is available after Google credentials have been configured.</p>
+        <form class="entity-editor-form" th:if="${sheetsAvailable}" th:action="@{/admin/import/lobby-settings/preview}" method="post">
+            <div class="form-group">
+                <label for="seasonId">Season</label>
+                <select id="seasonId" name="seasonId" required>
+                    <option value="">-- Select season --</option>
+                    <option th:each="s : ${seasons}" th:value="${s.id}" th:text="${s.displayLabel}" th:selected="${s.id == seasonId}"></option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="links">Google Sheet links, one per line</label>
+                <textarea id="links" name="links" rows="6" required aria-describedby="links-help" placeholder="https://docs.google.com/spreadsheets/d/..." th:text="${links}"></textarea>
+                <p id="links-help" class="text-dim form-hint--sm">Up to <span th:text="${maxSheets}"></span> spreadsheets. Share them with the service account; they do not have to be public. The room name leads to the race, for example "CTC - 2025 - MD1 - CLR vs. TCR".</p>
+            </div>
+            <div class="entity-editor-actions">
+                <span class="text-dim">The preview shows what each sheet states. Nothing is saved yet.</span>
+                <div class="actions"><button type="submit" class="btn btn-primary">Preview</button></div>
+            </div>
+        </form>
+    </div>
+</section>
+</body>
+</html>

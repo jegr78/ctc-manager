@@ -5,6 +5,7 @@
 <section class="entity-editor import-entry-editor">
     <h1>Import</h1>
     <p class="text-dim mb-md">Choose a source and destination for race results. You can review the data before importing.</p>
+    <p class="mb-md"><a th:href="@{/admin/import/lobby-settings}">Import lobby settings instead</a></p>
 
     <div th:if="${errorMessage}" class="alert alert-error mb-md">
         <p>

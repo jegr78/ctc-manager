@@ -1,0 +1,257 @@
+package org.ctc.dataimport;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.dataimport.LobbySettingsImportService.Entry;
+import org.ctc.dataimport.LobbySettingsImportService.Field;
+import org.ctc.dataimport.LobbySettingsImportService.Selection;
+import org.ctc.dataimport.exception.PermissionGoogleApiException;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.model.Car;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceDistanceUnit;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.TimeProgressionMode;
+import org.ctc.domain.model.Track;
+import org.ctc.domain.repository.CarRepository;
+import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.TrackRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("dev")
+@Tag("integration")
+@Transactional
+class LobbySettingsImportIT {
+
+    private static final Instant START = Instant.parse("2025-03-01T19:00:00Z");
+
+    @MockitoBean private GoogleSheetsService sheets;
+    @Autowired private LobbySettingsImportService imports;
+    @Autowired private TestHelper helper;
+    @Autowired private RaceRepository races;
+    @Autowired private CarRepository cars;
+    @Autowired private TrackRepository tracks;
+    @Autowired private jakarta.persistence.EntityManager entities;
+    @Autowired private MockMvc mvc;
+    private Season season;
+    private Race first;
+    private Race second;
+    private Car car;
+    private Track track;
+    private String room;
+
+    @BeforeEach
+    void setUp() {
+        season = helper.createSeason("Test Lobby Import");
+        car = cars.save(new Car("Test Lobby", "NSX GT500 '08"));
+        track = tracks.save(new Track("Test Ring - B Reverse"));
+        season.getCars().add(car);
+        season.getTracks().add(track);
+        var day = helper.createMatchdayInRegularPhase(season, "MD 1", 1);
+        var home = helper.createTeam("Test Lobby Home", "T-LSA");
+        var away = helper.createTeam("Test Lobby Away", "T-LSB");
+        var match = helper.createMatch(day, home, away);
+        first = race(match, START);
+        room = "CTC - " + season.getYear() + " - MD1 - T-LSB vs. T-LSA";
+        when(sheets.extractSpreadsheetId(anyString())).thenAnswer(call -> call.getArgument(0));
+        when(sheets.isAvailable()).thenReturn(true);
+    }
+
+    private Race race(org.ctc.domain.model.Match match, Instant start) {
+        var race = helper.createRace(match.getMatchday(), match);
+        race.setDateTime(start);
+        match.getRaces().add(race);
+        return races.save(race);
+    }
+
+    private void workbook(String id, String tab, String... changes) throws Exception {
+        when(sheets.getSheetNames(id)).thenReturn(List.of(tab));
+        when(sheets.readRangeFromSheet(eq(id), eq(tab), any())).thenReturn(LobbySheetTest.rows(room, changes));
+    }
+
+    private Entry only(String links) {
+        entities.flush();
+        var preview = imports.preview(season.getId(), links);
+        assertThat(preview.problems()).isEmpty();
+        assertThat(preview.entries()).hasSize(1);
+        return preview.entries().getFirst();
+    }
+
+    private static Selection select(Entry entry, UUID raceId) {
+        return new Selection(entry.spreadsheetId(), entry.tab(), entry.fingerprint(), raceId);
+    }
+
+    private Race stored(Race race) { return races.findById(race.getId()).orElseThrow(); }
+
+    @Test
+    void givenSheetOfAMatchWithOneRace_whenSaving_thenItFillsTheRaceAndKeepsItsStart() throws Exception {
+        // given
+        workbook("one", "Test Lobby NSX GT500 '08 (Gr.2)");
+
+        // when
+        var entry = only("one");
+        var outcome = imports.save(season.getId(), List.of(select(entry, entry.raceId()))).getFirst();
+
+        // then
+        assertThat(entry.raceId()).isEqualTo(first.getId());
+        assertThat(entry.fields()).contains(new Field("Weather", "Preset S06 (Humid, Cloudless and Pleasant)"), new Field("Race distance", "21 laps"));
+        assertThat(entry.open()).containsExactly("Mandatory pit stops", "Start time");
+        assertThat(outcome.saved()).as(outcome.message()).isTrue();
+        var race = stored(first);
+        assertThat(race.getDateTime()).isEqualTo(START);
+        assertThat(race.getCar().getId()).isEqualTo(car.getId());
+        assertThat(race.getTrack().getId()).isEqualTo(track.getId());
+        assertThat(race.getSettings().getWeather()).isEqualTo("Preset S06");
+        assertThat(race.getSettings().getNumberOfLaps()).isEqualTo(21);
+        assertThat(race.getSettings().getTimeProgressionMultiplier()).isEqualTo(2);
+        assertThat(race.getSettings().getAvailableTyres()).isEqualTo("RS, RM, RH, I, W");
+        assertThat(race.getSettings().getNumberOfRequiredPitStops()).as("not in the sheet").isNull();
+    }
+
+    @Test
+    void givenValuesTheSheetDoesNotState_whenSaving_thenTheRaceKeepsItsOwn() throws Exception {
+        // given
+        var settings = helper.completeRaceSettings(first);
+        settings.setNumberOfRequiredPitStops(3);
+        settings.setTimeOfDay("Dawn");
+        settings.setTimeProgressionMode(TimeProgressionMode.EQUAL_CONDITIONS);
+        settings.setTimeProgressionMultiplier(null);
+        settings.setNumberOfLaps(7);
+        first.setSettings(settings);
+        first.setCar(car);
+        workbook("one", "Sheet1", "Time ot the Day|--", "Variable Time Speed Rate|--", "No. of Laps|--", "Time Limit|30 Minute(s)");
+
+        // when
+        var entry = only("one");
+        var outcome = imports.save(season.getId(), List.of(select(entry, first.getId()))).getFirst();
+
+        // then
+        assertThat(entry.open()).contains("Time of day", "Time progression",
+                "Car: the tab \"Sheet1\" is not exactly one car of this season",
+                "Race distance: the sheet states 30 minutes, this season races by laps");
+        assertThat(outcome.saved()).as(outcome.message()).isTrue();
+        var race = stored(first);
+        assertThat(race.getCar().getId()).isEqualTo(car.getId());
+        assertThat(race.getSettings().getNumberOfRequiredPitStops()).isEqualTo(3);
+        assertThat(race.getSettings().getTimeOfDay()).isEqualTo("Dawn");
+        assertThat(race.getSettings().getTimeProgressionMode()).isEqualTo(TimeProgressionMode.EQUAL_CONDITIONS);
+        assertThat(race.getSettings().getNumberOfLaps()).as("minutes never become laps").isEqualTo(7);
+        assertThat(race.getSettings().getWeather()).isEqualTo("Preset S06");
+    }
+
+    @Test
+    void givenTwoRacesWithSeparateQualifying_whenPreviewing_thenEveryRaceTabLeadsToItsRace() throws Exception {
+        // given
+        season.setRaceDistanceUnit(RaceDistanceUnit.MINUTES);
+        second = race(first.getMatch(), START.plusSeconds(3600));
+        when(sheets.getSheetNames("two")).thenReturn(List.of("Quali Race 1", "Race 1", "Quali Race 2", "Race 2"));
+        when(sheets.readRangeFromSheet(eq("two"), anyString(), any()))
+                .thenReturn(LobbySheetTest.rows(room, "No. of Laps|--", "Time Limit|30 Minute(s)", "Track|Test Ring Layout B Full Course Reverse"));
+        entities.flush();
+
+        // when
+        var preview = imports.preview(season.getId(), "two\ntwo\n");
+
+        // then
+        assertThat(preview.entries()).extracting(Entry::tab).containsExactly("Race 1", "Race 2");
+        assertThat(preview.entries()).extracting(Entry::raceId).containsExactly(first.getId(), second.getId());
+        assertThat(preview.entries().getFirst().fields())
+                .contains(new Field("Race distance", "30 minutes"), new Field("Track", "Test Ring - B Reverse"));
+        assertThat(preview.entries().getFirst().open()).contains("Car");
+    }
+
+    @Test
+    void givenRoomOfAnotherYearOrUnknownTeamsOrATrackWithTwoSpellings_whenPreviewing_thenNothingIsGuessed() throws Exception {
+        // given
+        season.getTracks().add(tracks.save(new Track("Test Ring B Reverse")));
+        workbook("year", "Sheet1", "Room Name|CTC - 1999 - MD1 - T-LSA vs. T-LSB");
+        workbook("teams", "Sheet1", "Room Name|CTC - " + season.getYear() + " - MD1 - T-LSA vs. T-XYZ");
+        entities.flush();
+
+        // when
+        var preview = imports.preview(season.getId(), "year\nteams");
+
+        // then
+        assertThat(preview.entries()).hasSize(2).allSatisfy(entry -> {
+            assertThat(entry.raceId()).isNull();
+            assertThat(entry.open()).contains("Track: \"Test Ring Layout B Reverse\" is not exactly one track of this season");
+        });
+        assertThat(preview.races()).extracting(LobbySettingsImportService.RaceChoice::label).containsExactly("MD 1 · T-LSA vs T-LSB");
+    }
+
+    @Test
+    void givenChangedSheetForeignRaceOrRepeatedRace_whenSaving_thenRejectWithoutChanges() throws Exception {
+        // given
+        workbook("one", "Test Lobby NSX GT500 '08");
+        var entry = only("one");
+        var other = helper.createFullSeasonFixture("T-LSO").race();
+        workbook("one", "Test Lobby NSX GT500 '08", "Tyre Wear Rate|9x");
+        entities.flush();
+
+        // when / then
+        assertThat(imports.save(season.getId(), List.of(select(entry, first.getId())))).singleElement()
+                .satisfies(outcome -> assertThat(outcome.message()).contains("changed since the preview"));
+        var current = only("one");
+        assertThat(imports.save(season.getId(), List.of(select(current, other.getId())))).singleElement()
+                .satisfies(outcome -> assertThat(outcome.message()).contains("another season"));
+        assertThatThrownBy(() -> imports.save(season.getId(), List.of(select(current, first.getId()), select(current, first.getId()))))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> imports.save(season.getId(), List.of(select(current, null)))).isInstanceOf(BusinessRuleException.class);
+        assertThat(stored(first).getSettings()).isNull();
+    }
+
+    @Test
+    void givenOneUnreadableLink_whenImportingThroughThePages_thenTheOtherSheetIsSaved() throws Exception {
+        // given
+        workbook("one", "Test Lobby NSX GT500 '08");
+        when(sheets.getSheetNames("locked")).thenThrow(mock(PermissionGoogleApiException.class));
+        entities.flush();
+        mvc.perform(get("/admin/import/lobby-settings")).andExpect(status().isOk());
+
+        // when
+        var page = org.jsoup.Jsoup.parse(mvc.perform(post("/admin/import/lobby-settings/preview").param("seasonId", season.getId().toString())
+                .param("links", "locked\none")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(page.select("[data-testid=lobby-problems]").text()).contains("locked").contains("share the sheet");
+        assertThat(page.select("[data-testid=lobby-entry]")).hasSize(1);
+        assertThat(page.select("option[selected]").val()).isEqualTo(first.getId().toString());
+
+        // when
+        var save = post("/admin/import/lobby-settings/save");
+        page.select("form[action$=/save] input[type=hidden]").forEach(input -> save.param(input.attr("name"), input.val()));
+        var saved = mvc.perform(save.param("rows[0].raceId", first.getId().toString()))
+                .andExpect(redirectedUrl("/admin/import/lobby-settings?seasonId=" + season.getId())).andReturn();
+
+        // then
+        var result = org.jsoup.Jsoup.parse(mvc.perform(get("/admin/import/lobby-settings").flashAttrs(saved.getFlashMap()))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(result.select("[data-testid=lobby-outcomes]").text()).contains("Saved").contains("MD 1 · T-LSA vs T-LSB");
+        assertThat(stored(first).getSettings().getTyreWearMultiplier()).isEqualTo(4);
+    }
+}

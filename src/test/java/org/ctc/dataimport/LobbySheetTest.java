@@ -1,0 +1,116 @@
+package org.ctc.dataimport;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.ctc.domain.model.RaceSlipstream;
+import org.ctc.domain.model.RaceStartType;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class LobbySheetTest {
+
+    static List<List<Object>> rows(String room, String... changes) {
+        var rows = new ArrayList<List<Object>>();
+        String text = """
+                General
+                Room Name|%s
+                Track Settings
+                Track|Test Ring Layout B Reverse
+                No. of Laps|21
+                Time Limit|--
+                Time / Weather Settings
+                Weather Selection Method|Preset Weather
+                Preset Weather|S06
+                Equal Conditions Mode|--
+                Time ot the Day|Afternoon
+                Variable Time Speed Rate|2x
+                Custom Weather|--
+                Race Settings
+                Start Type|Grid Start with False Start Check
+                Slipstream Strength|Real
+                Tyre Wear Rate|4x
+                Fuel Consumption Rate|3x
+                Refuelling Speed|8 Litre/sec
+                Initial Fuel|Default
+                Qualifier Settings
+                Time Limit|10 Minute(s)
+                Tyre Wear Rate (Qualifier)|Off
+                Initial Fuel|Same as During the Race
+                Regulation Settings
+                Usage Tyres|Racing
+                Usable Tyre & Types|Soft, Medium, Hard, Intermediate, Wet
+                Required Tyre Type Change|None""".formatted(room);
+        for (String change : changes) {
+            String label = change.substring(0, change.indexOf('|'));
+            String replaced = text.replaceFirst("(?m)^" + java.util.regex.Pattern.quote(label) + "\\|.*$", java.util.regex.Matcher.quoteReplacement(change));
+            text = replaced.equals(text) ? text + "\n" + change : replaced;
+        }
+        text.lines().forEach(line -> rows.add(new ArrayList<Object>(List.of(line.split("\\|")))));
+        return rows;
+    }
+
+    @Test
+    void givenSheetWithAQualifier_whenParsing_thenTheRaceValuesWin() {
+        // when
+        var sheet = LobbySheet.parse("Test Car", rows("CTC - 2025 - MD1 - T-A vs. T-B"));
+
+        // then
+        assertThat(sheet.room()).isEqualTo(new LobbySheet.Room(2025, "MD1", "T-A", "T-B"));
+        assertThat(sheet.laps()).isEqualTo(21);
+        assertThat(sheet.minutes()).as("the ten minutes belong to the qualifier").isNull();
+        assertThat(sheet.initialFuel()).isEqualTo("Default");
+        assertThat(sheet.weather()).isEqualTo("Preset S06");
+        assertThat(sheet.timeOfDay()).isEqualTo("Afternoon");
+        assertThat(sheet.timeMultiplier()).isEqualTo(2);
+        assertThat(List.of(sheet.tyreWear(), sheet.fuelConsumption(), sheet.refuelingSpeed())).containsExactly(4, 3, 8);
+        assertThat(sheet.availableTyres()).isEqualTo("RS, RM, RH, I, W");
+        assertThat(sheet.mandatoryTyres()).isEqualTo("None");
+        assertThat(sheet.startType()).isEqualTo(RaceStartType.GRID_FALSE_START);
+        assertThat(sheet.slipstream()).isEqualTo(RaceSlipstream.REAL);
+        assertThat(sheet.requiredPitStops()).as("no row, no value").isNull();
+    }
+
+    @Test
+    void givenRaceByTime_whenParsing_thenItStatesMinutesAndEveryRacingTyre() {
+        // when
+        var sheet = LobbySheet.parse("Race 1", rows("CTC - 2024 - MD1 - A vs. B", "No. of Laps|--", "Time Limit|30 Minute(s)", "Usable Tyre & Types|All"));
+
+        // then
+        assertThat(sheet.laps()).isNull();
+        assertThat(sheet.minutes()).isEqualTo(30);
+        assertThat(sheet.availableTyres()).isEqualTo("RS, RM, RH, I, W");
+    }
+
+    @Test
+    void givenCustomWeatherAndRequiredTyres_whenParsing_thenKeepTheTextOfTheSheet() {
+        // when
+        var sheet = LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Weather Selection Method|Custom Weather",
+                "Preset Weather|--", "Custom Weather|All Random", "Required Tyre Type Change|Off", "Required Tyre Type|Soft, Medium, Hard"));
+
+        // then
+        assertThat(sheet.weather()).isEqualTo("Custom All Random");
+        assertThat(sheet.mandatoryTyres()).isEqualTo("RS, RM, RH");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "Tyre Wear Rate|Off; tyreWear", "Usable Tyre & Types|Soft, Banana; availableTyres", "Usage Tyres|Sports; availableTyres",
+            "Start Type|Flying; startType", "Preset Weather|--; weather", "Weather Selection Method|--; weather"})
+    void givenUnknownValue_whenParsing_thenLeaveItOpen(String change, String field) throws Exception {
+        // when
+        var sheet = LobbySheet.parse("Test Car", rows("CTC - 2025 - MD1 - A vs. B", change));
+
+        // then
+        assertThat(LobbySheet.class.getMethod(field).invoke(sheet)).as(field).isNull();
+    }
+
+    @Test
+    void givenOtherContent_whenParsing_thenItIsNoLobbySheet() {
+        // when / then
+        assertThat(LobbySheet.parse("Race 1", List.of(List.of("Team", "PSN ID"), List.of(), List.of("A", "x")))).isNull();
+        assertThat(LobbySheet.parse("Race 1", rows("Friday fun")).room()).isNull();
+    }
+}
