@@ -8,16 +8,37 @@ import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 
 /** Checks names that people enter, brings them into one readable form and compares them. */
-final class SignupText {
+public final class SignupText {
 
     /** Separators and the characters that count as letters or symbols but look blank. */
     private static final Pattern BLANKS = Pattern.compile("[\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u2800]+");
     private static final Pattern FORBIDDEN = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\u2028\\u2029]");
 
     private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
+    private static final Pattern DISCORD_ID = Pattern.compile("[0-9]{17,20}");
     private static final Pattern INVISIBLE_MARKS = Pattern.compile("[\\u034F\\uFE00-\\uFE0F]");
 
     private SignupText() {
+    }
+
+    /** Whether a stored name has the form {@link #requiredName} returns. */
+    public static boolean isName(String value, int limit) {
+        return isText(value, limit) && hasLetterOrDigit(value);
+    }
+
+    /** Whether a stored text has the form {@link #optional} returns for a text that is not blank. */
+    public static boolean isText(String value, int limit) {
+        return value != null && !value.isEmpty() && value.length() <= limit && !hasForbiddenCharacter(value) && normalized(value).equals(value);
+    }
+
+    /** Whether the value is a six digit hex color such as #ffdd00. */
+    public static boolean isColor(String value) {
+        return value != null && COLOR.matcher(value).matches();
+    }
+
+    /** Whether the value is a Discord ID of 17 to 20 digits. */
+    public static boolean isDiscordId(String value) {
+        return value != null && DISCORD_ID.matcher(value).matches();
     }
 
     /** The normalised text, refused at the field when it is missing, too long or has no letter or digit. */
@@ -55,7 +76,7 @@ final class SignupText {
     static String color(String field, String value) {
         if (value == null || value.isBlank()) return null;
         String color = value.strip();
-        if (!COLOR.matcher(color).matches()) throw invalid(field, "Enter the color as a hex value such as #ffdd00.");
+        if (!isColor(color)) throw invalid(field, "Enter the color as a hex value such as #ffdd00.");
         return color;
     }
 
@@ -78,7 +99,7 @@ final class SignupText {
     }
 
     /** Equal for texts that differ only in case, width, ligatures or invisible marks. */
-    static String key(String text) {
+    public static String key(String text) {
         String folded = Normalizer.normalize(INVISIBLE_MARKS.matcher(text).replaceAll(""), Normalizer.Form.NFKC)
                 .toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
         return Normalizer.normalize(folded, Normalizer.Form.NFKC);

@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
@@ -56,6 +58,27 @@ class BackupRowBudgetTest {
         // when / then
         assertThatThrownBy(() -> accept.accept("season_phases", row(100_000).put("season", home)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
+    }
+
+    @Test
+    void givenManySignupPeople_whenReading_thenCountOneRowPerPersonAndRejectAboveTheBudget() {
+        // given
+        var validator = new SignupBackupValidator(BackupSchema.SCHEMA_VERSION, Set.of(), Instant.EPOCH);
+        for (int team = 0; team < 500; team++) {
+            validator.accept("season_teams", json.createObjectNode().put("id", new UUID(1, team).toString()).put("season", home));
+        }
+        // when / then
+        assertThatCode(() -> {
+            for (int i = 0; i < 99_500; i++) validator.accept("season_team_people", seasonTeamPerson(i));
+        }).as("a person counts as one row").doesNotThrowAnyException();
+        assertThatThrownBy(() -> validator.accept("season_team_people", seasonTeamPerson(99_500)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
+    }
+
+    private ObjectNode seasonTeamPerson(int number) {
+        return row(number).put("seasonTeam", new UUID(1, number / 200).toString()).put("sortIndex", number % 200).put("role", "MANAGER")
+                .put("name", "Test Person").put("discordUserId", "123456789012345678")
+                .put("createdAt", "2027-01-05T10:00:00").put("updatedAt", "2027-01-05T10:00:00");
     }
 
     private static BiConsumer<String, JsonNode> validator(String kind) {

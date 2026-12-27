@@ -966,6 +966,7 @@ public class BackupImportService {
         try (ZipFile zf = new ZipFile(staged.toFile())) {
             var imageValidator = new CatalogImageBackupValidator(manifest.schemaVersion(), archivedUploads(zf));
             var musicValidator = new org.ctc.backup.schema.MusicTrackBackupValidator(manifest.schemaVersion(), archivedUploads(zf));
+            var signupValidator = new org.ctc.backup.schema.SignupBackupValidator(manifest.schemaVersion(), archivedUploads(zf), clock.instant());
             for (EntityRef ref : backupSchema.getExportOrder()) {
                 // CodeQL FP: java/path-injection — assertEntrySafe + PathTraversalGuard.assertWithin defense not traceable; see docs/security/sast-acceptance.md
                 ZipEntry entry = zf.getEntry(ref.fileName());
@@ -987,6 +988,7 @@ public class BackupImportService {
                         musicValidator.accept(ref.tableName(), row);
                         infoGraphicValidator.accept(ref.tableName(), row);
                         powerRankingValidator.accept(ref.tableName(), row);
+                        signupValidator.accept(ref.tableName(), row);
                     }));
                 }
             }

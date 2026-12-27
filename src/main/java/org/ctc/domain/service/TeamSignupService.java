@@ -31,7 +31,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class TeamSignupService {
 
     private static final int MAX_OPEN_SIGNUPS = 200;
-    private static final int MAX_PEOPLE_IN_TOTAL = 200;
 
     private final SeasonRepository seasons;
     private final TeamSignupRepository signups;
@@ -106,8 +105,8 @@ public class TeamSignupService {
 
     private static TeamSignup validated(SignupRequest request) {
         List<Person> people = request.people();
-        if (people.size() > MAX_PEOPLE_IN_TOTAL) {
-            throw SignupText.invalid("people", "A signup can name at most " + MAX_PEOPLE_IN_TOTAL + " people.");
+        if (people.size() > TeamSignup.MAX_PEOPLE) {
+            throw SignupText.invalid("people", "A signup can name at most " + TeamSignup.MAX_PEOPLE + " people.");
         }
         var signup = new TeamSignup();
         signup.setName(SignupText.requiredName("name", "Team name", request.name(), TeamSignup.MAX_NAME));

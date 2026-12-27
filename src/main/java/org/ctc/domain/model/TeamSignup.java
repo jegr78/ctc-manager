@@ -32,11 +32,13 @@ import org.ctc.domain.service.StoredFileCleanup;
 @Getter
 @Setter
 @NoArgsConstructor
-public class TeamSignup extends BaseEntity {
+public class TeamSignup extends BaseEntity implements StoredFileRow {
 
 	public static final int MAX_NAME = 100;
 	public static final int MAX_SHORT_NAME = 10;
 	public static final int MAX_REASON = 500;
+	public static final int MAX_PEOPLE = 200;
+	public static final int MAX_LOGO_URL = 500;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
@@ -65,7 +67,7 @@ public class TeamSignup extends BaseEntity {
 	@Column(name = "accent_color", length = 7)
 	private String accentColor;
 
-	@Column(name = "logo_url", length = 500)
+	@Column(name = "logo_url", length = MAX_LOGO_URL)
 	private String logoUrl;
 
 	@Convert(converter = UtcInstantConverter.class)
@@ -90,5 +92,19 @@ public class TeamSignup extends BaseEntity {
 
 	public void addPerson(TeamRole role, String name, String discordName) {
 		people.add(new TeamSignupPerson(this, people.size(), role, name, discordName));
+	}
+
+	/** The logo, or null when the signup has none. */
+	@Override
+	public String storedFilePath() {
+		return logoUrl;
+	}
+
+	/** Whether the URL names a file directly inside the upload folder of the signup. */
+	public static boolean isOwnLogo(UUID id, String url) {
+		String folder = "/uploads/signups/" + id + "/";
+		if (url == null || url.length() > MAX_LOGO_URL || !url.startsWith(folder)) return false;
+		String file = url.substring(folder.length());
+		return !file.isEmpty() && !file.equals(".") && !file.equals("..") && file.indexOf('/') < 0 && file.indexOf('\\') < 0;
 	}
 }

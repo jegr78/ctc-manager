@@ -19,6 +19,7 @@ import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.model.*;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.repository.*;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -36,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>{@link #fetchAllForBackup(Class)} — per-entity dispatcher that delegates to
  *       the matching {@code findAllForBackup()} repository method on each repository
  *       enumerated by {@link BackupSchema#getExportOrder()}.</li>
- *   <li>{@link #enumerateReferencedUploads()} — walks Team / SeasonTeam / Car / Track / TeamSignup /
+ *   <li>{@link #enumerateReferencedUploads()} — walks Team / SeasonTeam / Car / Track /
  *       RaceAttachment(type=FILE) rows, collects the referenced upload-path URLs,
  *       deduplicates them via {@link LinkedHashSet}, and filters out orphan paths
  *       that do not exist on disk.</li>
@@ -368,7 +369,7 @@ public class BackupExportService {
 	 * and filters out orphan references whose target file does not exist on disk.
 	 *
 	 * <p>Order of traversal: {@code Team.logoUrl} → {@code SeasonTeam.logoUrl} →
-	 * {@code Car.imageUrl} → {@code Track.imageUrl} → {@code TeamSignup.logoUrl} → {@code RaceAttachment.url}
+	 * {@code Car.imageUrl} → {@code Track.imageUrl} → {@code RaceAttachment.url}
 	 * (only entries with {@code type=FILE} — {@code LINK} attachments hold absolute
 	 * URLs that have nothing to do with the local upload directory), then the custom graphic
 	 * templates, which no table references.
@@ -388,8 +389,6 @@ public class BackupExportService {
 				addIfPresent(relativePaths, car.getImageUrl()));
 		trackRepository.findAll().forEach(track ->
 				addIfPresent(relativePaths, track.getImageUrl()));
-		teamSignups.findAll().forEach(signup ->
-				addIfPresent(relativePaths, signup.getLogoUrl()));
 		raceAttachmentRepository.findAll().forEach(attachment -> {
 			if (attachment.getType() == AttachmentType.FILE) {
 				addIfPresent(relativePaths, attachment.getUrl());
@@ -449,21 +448,29 @@ public class BackupExportService {
 
 	/** Tables whose rows and files the archive writer takes from one snapshot. */
 	public static boolean isGallery(Class<?> entityClass) {
-		return entityClass == CarImage.class || entityClass == TrackImage.class || entityClass == org.ctc.domain.model.MusicTrack.class;
+		return entityClass == CarImage.class || entityClass == TrackImage.class || entityClass == org.ctc.domain.model.MusicTrack.class
+				|| entityClass == TeamSignup.class;
 	}
 
 	/** The upload files of exactly these snapshot rows. */
 	public List<UploadEntry> galleryUploads(List<?> images) {
-		return images.stream().map(row -> {
-			String relative = ((org.ctc.domain.model.StoredFileRow) row).storedFilePath().substring("/uploads/".length());
+		return images.stream().map(row -> ((org.ctc.domain.model.StoredFileRow) row).storedFilePath()).filter(Objects::nonNull).map(path -> {
+			String relative = path.substring("/uploads/".length());
 			return new UploadEntry(uploadRoot.resolve(relative).toAbsolutePath().normalize(), relative);
 		}).toList();
 	}
 
-	/** Gallery rows whose file is gone cannot be restored, so the export leaves them out; the data audit lists them. */
+	/**
+	 * Gallery rows whose file is gone cannot be restored, so the export leaves them out; a signup stays without its logo.
+	 * The data audit lists both.
+	 */
 	private List<?> withStoredFile(List<?> images) {
 		var kept = new ArrayList<Object>();
 		for (Object row : images) {
+			if (row instanceof TeamSignup signup) {
+				kept.add(withStoredLogo(signup));
+				continue;
+			}
 			var image = (org.ctc.domain.model.StoredFileRow) row;
 			if (files.exists(image.storedFilePath())) {
 				kept.add(row);
@@ -473,6 +480,16 @@ public class BackupExportService {
 			}
 		}
 		return kept;
+	}
+
+	private TeamSignup withStoredLogo(TeamSignup signup) {
+		if (signup.getLogoUrl() == null
+				|| TeamSignup.isOwnLogo(signup.getId(), signup.getLogoUrl()) && files.exists(signup.getLogoUrl())) return signup;
+		log.warn("Exporting team signup {} without its logo because the file is missing; see the data audit", signup.getId());
+		var copy = new TeamSignup();
+		BeanUtils.copyProperties(signup, copy, "people");
+		copy.setLogoUrl(null);
+		return copy;
 	}
 
 	private static String sanitizeForLog(String value) {
