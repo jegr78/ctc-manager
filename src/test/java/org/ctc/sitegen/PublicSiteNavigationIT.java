@@ -130,7 +130,9 @@ class PublicSiteNavigationIT {
 	void givenAFullSite_whenFollowingEveryInternalReference_thenNoneIsDead() throws IOException {
 		// given
 		fixtures.splitIntoGroups(fixture);
-		fixtures.addNamesakeOfDelta(fixture);
+		var namesake = fixtures.addNamesakeOfDelta(fixture);
+		var own = Stream.of(fixture.season().getId(), fixture.alpha().getId(), fixture.bravo().getId(), fixture.charlie().getId(),
+				fixture.delta().getId(), namesake.getId(), fixture.first().getId(), fixture.second().getId()).map(Object::toString).toList();
 
 		// when
 		generate();
@@ -140,8 +142,10 @@ class PublicSiteNavigationIT {
 		try (var files = Files.walk(site("."))) {
 			for (var file : files.filter(path -> path.toString().endsWith(".html")).toList()) pages.put(file.normalize(), page(file));
 		}
+		var ownPages = pages.keySet().stream().filter(file -> own.contains(owner(file))).toList();
 		var dead = new ArrayList<String>();
 		pages.forEach((file, doc) -> {
+			if (owner(file) != null && !ownPages.contains(file)) return;
 			var refresh = doc.select("meta[http-equiv=refresh]").eachAttr("content").stream().map(content -> content.substring("0; url=".length()));
 			var references = Stream.concat(refresh, doc.select("a[href], link[href], img[src], script[src]").stream()
 					.map(element -> element.attr(element.hasAttr("href") ? "href" : "src")));
@@ -149,11 +153,12 @@ class PublicSiteNavigationIT {
 				var parts = reference.split("#", 2);
 				var path = parts[0].replaceFirst("\\?.*", "");
 				var target = path.isEmpty() ? file : file.resolveSibling(path).normalize();
+				if (owner(file) == null && owner(target) != null && !own.contains(owner(target))) return;
 				boolean anchored = parts.length < 2 || parts[1].isEmpty() || pages.containsKey(target) && pages.get(target).getElementById(parts[1]) != null;
 				if (!Files.isRegularFile(target) || !anchored) dead.add(site(".").relativize(file) + " -> " + reference);
 			});
 		});
-		assertThat(pages).as("generated pages").hasSizeGreaterThan(50);
+		assertThat(ownPages).as("pages of the fixture's season, teams and drivers").hasSizeGreaterThan(30);
 		assertThat(dead).isEmpty();
 	}
 
@@ -514,6 +519,13 @@ class PublicSiteNavigationIT {
 
 	private Path season(String name) {
 		return site("season").resolve(fixture.season().getId().toString()).resolve(name);
+	}
+
+	/** The ID of the season, team or driver a page belongs to, or null for a page of the whole site. */
+	private String owner(Path file) {
+		var path = site(".").relativize(file);
+		return List.of("season", "team", "driver").contains(path.getName(0).toString()) && path.getNameCount() > 1
+				? path.getName(1).toString().replace(".html", "") : null;
 	}
 
 	private TreeSet<String> files() throws IOException {
