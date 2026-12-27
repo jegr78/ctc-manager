@@ -222,8 +222,14 @@ public class LobbySettingsImportService {
         add(fields, open, "Initial fuel", sheet.initialFuel(), null);
         add(fields, open, "Mandatory pit stops", sheet.requiredPitStops() == null ? null : sheet.requiredPitStops().toString(), null);
         var tyres = new Tyres(tyres(season, sheet.availableTyres(), false), tyres(season, sheet.mandatoryTyres(), true));
-        add(fields, open, "Available tyres", tyres.available(), null);
-        add(fields, open, "Mandatory tyres", tyres.mandatory(), "a race without an entry has none");
+        if (tyres.available() == null || tyres.mandatory() == null) {
+            // A save of available tyres alone would store "None" as mandatory.
+            open.add("Available and mandatory tyres: the sheet does not state both");
+            tyres = new Tyres(null, null);
+        } else {
+            fields.add(new Field("Available tyres", tyres.available()));
+            fields.add(new Field("Mandatory tyres", tyres.mandatory()));
+        }
         add(fields, open, "Start type", sheet.startType() == null ? null : sheet.startType().getLabel(),
                 "a race without settings gets \"" + RaceStartType.GRID_FALSE_START.getLabel() + "\"");
         add(fields, open, "Slipstream", sheet.slipstream() == null ? null : sheet.slipstream().getLabel(),

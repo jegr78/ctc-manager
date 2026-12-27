@@ -23,6 +23,8 @@ import org.ctc.domain.repository.TrackRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -316,6 +318,37 @@ class LobbySettingsImportIT {
         assertThat(stored(first).getSettings().getMandatoryTyres()).isEqualTo("None");
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"Required Tyre Type Change|Soft, Medium; RS, RM", "Required Tyre Type|Hard; RH", "Required Tyre Type Change|None; None"})
+    void givenMandatoryTyresInTheSheet_whenSaving_thenTheRaceGetsExactlyThem(String row, String expected) throws Exception {
+        // given
+        workbook("one", "Sheet1", row);
+
+        // when
+        var entry = only("one");
+        imports.save(season.getId(), List.of(select(entry, first.getId())));
+
+        // then
+        assertThat(entry.fields()).contains(new Field("Mandatory tyres", expected));
+        assertThat(stored(first).getSettings().getMandatoryTyres()).isEqualTo(expected);
+    }
+
+    @Test
+    void givenUnreadableMandatoryTyres_whenSaving_thenTheTyresStayOpenInsteadOfNone() throws Exception {
+        // given
+        workbook("one", "Sheet1", "Required Tyre Type Change|Softs or so");
+
+        // when
+        var entry = only("one");
+        var outcome = imports.save(season.getId(), List.of(select(entry, first.getId()))).getFirst();
+
+        // then
+        assertThat(entry.open()).contains("Available and mandatory tyres: the sheet does not state both");
+        assertThat(outcome.saved()).as(outcome.message()).isTrue();
+        assertThat(stored(first).getSettings().getAvailableTyres()).isNull();
+        assertThat(stored(first).getSettings().getMandatoryTyres()).isNull();
+    }
+
     @Test
     void givenUnknownTyreCategoryPoolAndRaceWithResults_whenPreviewing_thenSayWhatStaysOpenAndMarkTheRace() throws Exception {
         // given
@@ -329,7 +362,7 @@ class LobbySettingsImportIT {
 
         // then
         assertThat(preview.races().getFirst().label()).endsWith("(results)");
-        assertThat(preview.entries().getFirst().open()).contains("Available tyres", "Car: this season has a category pool, choose the entry in the race",
+        assertThat(preview.entries().getFirst().open()).contains("Available and mandatory tyres: the sheet does not state both", "Car: this season has a category pool, choose the entry in the race",
                 "Start type: a race without settings gets \"Grid Start With False Start Check\"");
     }
 
