@@ -176,6 +176,8 @@ public class PlayoffController {
         model.addAttribute("teams", data.teams());
         model.addAttribute("seededTeamIds", data.seededTeamIds());
         model.addAttribute("seedingFrozen", data.seedingFrozen());
+        model.addAttribute("regularPlaces", data.regularPlaces());
+        model.addAttribute("suggestsNumbers", data.suggestsNumbers());
         return "admin/playoff-seed";
     }
 
@@ -190,7 +192,7 @@ public class PlayoffController {
                 entry.setSlot(slot);
                 if (team != null) {
                     entry.setTeamId(team.getId());
-                    entry.setSeedNumber(data.seedNumbers().get(team.getId()));
+                    entry.setSeedNumber(data.seedNumber(team.getId()));
                 }
                 form.getSeeds().add(entry);
             }

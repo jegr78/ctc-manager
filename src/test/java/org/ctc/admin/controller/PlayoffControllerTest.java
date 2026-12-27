@@ -334,7 +334,7 @@ class PlayoffControllerTest {
     }
 
     @Test
-    void givenDecidedMatchup_whenSeedingPageShown_thenItIsFrozenWithoutSaveOrAutoSeed() throws Exception {
+    void givenDecidedMatchup_whenSeedingPageShown_thenOnlyTheNumbersCanBeSaved() throws Exception {
         // given
         var playoffId = decidedMatchup("Frozen Page Test").getRound().getPlayoff().getId();
 
@@ -342,7 +342,8 @@ class PlayoffControllerTest {
         mockMvc.perform(get("/admin/playoffs/" + playoffId + "/seed"))
                 .andExpect(model().attribute("seedingFrozen", true))
                 .andExpect(content().string(containsString("data-testid=\"seeding-frozen\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Save Seeding"))))
+                .andExpect(content().string(containsString("Save Seed Numbers")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("<select id=\"seed-team"))))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Auto-Seed by Number"))));
     }
 

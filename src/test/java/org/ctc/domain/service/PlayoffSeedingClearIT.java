@@ -148,6 +148,29 @@ class PlayoffSeedingClearIT {
 		assertUnchanged();
 	}
 
+	@Test
+	void givenStartedPlayoff_whenOnlyNumbersChange_thenTheyAreSavedAndNothingMoves() {
+		// given
+		save(alpha.getId(), 1, bravo.getId(), 2);
+		var race = playoffService.addRaceToMatchup(finale.getId(), null, null, null);
+		var home = race.getHomeTeam().getId();
+		playoffService.setWinnerManually(finale.getId(), alpha.getId(), "Test_SeedClear bravo withdrew");
+
+		// when
+		save(alpha.getId(), 12, bravo.getId(), 9);
+
+		// then
+		var data = reloaded();
+		assertThat(data.seedNumbers()).isEqualTo(java.util.Map.of(alpha.getId(), 12, bravo.getId(), 9));
+		var matchup = data.firstRound().getMatchups().getFirst();
+		assertThat(List.of(matchup.getTeam1().getId(), matchup.getTeam2().getId(), matchup.getWinner().getId()))
+				.containsExactly(alpha.getId(), bravo.getId(), alpha.getId());
+		assertThat(entityManager.find(org.ctc.domain.model.Race.class, race.getId()).getHomeTeam().getId()).as("home side").isEqualTo(home);
+		assertThatThrownBy(() -> save(alpha.getId(), 9, bravo.getId(), 9)).isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("Seed number 9 is assigned to more than one team");
+		assertThatThrownBy(() -> save(bravo.getId(), 12, alpha.getId(), 9)).as("exchanged teams").isInstanceOf(IllegalStateException.class);
+	}
+
 	private void assertUnchanged() {
 		var data = reloaded();
 		var matchup = data.firstRound().getMatchups().getFirst();

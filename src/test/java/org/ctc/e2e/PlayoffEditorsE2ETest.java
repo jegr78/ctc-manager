@@ -7,7 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.domain.model.PhaseTeam;
+import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlacementMatches;
+import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffRepository;
+import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
 import org.junit.jupiter.api.AfterEach;
@@ -22,12 +28,29 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
     @Autowired PlayoffRepository playoffs;
     @Autowired PlayoffService playoffService;
     @Autowired PlayoffSeedingService seeding;
+    @Autowired MatchRepository matches;
+    @Autowired PhaseTeamRepository phaseTeams;
+    @Autowired TeamRepository teams;
 
     @BeforeEach
     void setUp() { setupPage(); }
 
+    private final java.util.List<TestHelper.SeasonFixture> owned = new java.util.ArrayList<>();
+
+    private TestHelper.SeasonFixture own(TestHelper.SeasonFixture fixture) {
+        owned.add(fixture);
+        return fixture;
+    }
+
     @AfterEach
-    void tearDown() { teardownPage(); }
+    void tearDown() {
+        teardownPage();
+        for (var fixture : owned) {
+            phaseTeams.deleteAll(phaseTeams.findByPhaseId(fixture.matchday().getPhase().getId()));
+            helper.deleteSeasonCascade(fixture.season());
+            teams.deleteAll(java.util.List.of(fixture.homeTeam(), fixture.awayTeam()));
+        }
+    }
 
     @Test
     void givenNewPlayoff_whenBlankNameIsCorrected_thenScheduleRemainsAndBracketIsCreated() {
@@ -66,9 +89,9 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
     }
 
     @Test
-    void givenMobileSeeding_whenTeamIsSavedThenMatchupIsDecided_thenAssignmentsPersistAndControlsAreFrozen() {
+    void givenMobileSeeding_whenTeamIsSavedThenMatchupIsDecided_thenAssignmentsPersistAndOnlyNumbersCanChange() {
         // given
-        var fixture = helper.createFullSeasonFixture("Test Seeding Editor " + UUID.randomUUID().toString().substring(0, 8));
+        var fixture = own(helper.createFullSeasonFixture("Test Seeding Editor " + UUID.randomUUID().toString().substring(0, 8)));
         var playoff = helper.createPlayoffInPhase(fixture.season(), "Test Editor Seeding", 4);
         var path = "/admin/playoffs/" + playoff.getId() + "/seed";
         page.setViewportSize(390, 768);
@@ -97,11 +120,58 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
 
         // then
         assertThat(page.locator("[data-testid='seeding-frozen']")).isVisible();
-        assertThat(page.locator("#seed-team-0")).isDisabled();
-        assertThat(page.locator("#seed-number-0")).isDisabled();
-        assertThat(page.locator(".entity-editor-actions button")).hasCount(0);
+        assertThat(page.locator("#seed-team-0")).hasCount(0);
+        assertThat(page.locator(".seed-team-name").first()).containsText(fixture.homeTeam().getName());
+        assertThat(page.locator(".seed-input")).hasCount(1);
         assertThat(page.locator("#automatic-seeding")).hasCount(0);
+        assertFalse((Boolean) page.evaluate("document.documentElement.scrollWidth > innerWidth"));
+
+        // when
+        page.locator("#seed-number-0").fill("12");
+        page.locator(".entity-editor-actions button").click();
+        page.navigate(url(path));
+
+        // then
+        assertThat(page.locator("#seed-number-0")).hasValue("12");
+        assertThat(page.locator(".seed-team-name").first()).containsText(fixture.homeTeam().getName());
     }
+
+    @Test
+    void givenNoStoredNumbers_whenTeamsAreChosen_thenTheNumbersFollowTheRegularSeasonTable() {
+        // given
+        var fixture = own(helper.createFullSeasonFixture("Test Seed Suggestion " + UUID.randomUUID().toString().substring(0, 8)));
+        for (var team : java.util.List.of(fixture.homeTeam(), fixture.awayTeam())) phaseTeams.save(new PhaseTeam(fixture.matchday().getPhase(), team));
+        fixture.match().setHomeScore(10);
+        fixture.match().setAwayScore(20);
+        matches.save(fixture.match());
+        var bracket = playoffService.createBracket(fixture.season().getId(), new PlayoffService.BracketSetup(PhaseType.PLACEMENT, "Test Suggestion", 4, 9,
+                PlacementMatches.ALL, 1, null, null, null, null, null, null, false));
+        var places = seeding.getSeedingData(bracket.getId()).regularPlaces();
+        assertEquals(java.util.Map.of(fixture.awayTeam().getId(), 1, fixture.homeTeam().getId(), 2), places);
+        page.navigate(url("/admin/playoffs/" + bracket.getId() + "/seed"));
+
+        // when
+        page.locator("#seed-team-2").selectOption(fixture.awayTeam().getId().toString());
+
+        // then
+        assertThat(page.locator("#seed-number-2")).hasValue("9");
+
+        // when
+        page.locator("#seed-team-0").selectOption(fixture.homeTeam().getId().toString());
+
+        // then
+        assertThat(page.locator("#seed-number-0")).hasValue("10");
+        assertThat(page.locator("#seed-number-2")).hasValue("9");
+
+        // when
+        page.locator("#seed-number-0").fill("14");
+        page.locator("#seed-team-2").selectOption("");
+
+        // then
+        assertThat(page.locator("#seed-number-0")).hasValue("14");
+        assertThat(page.locator("#seed-number-2")).hasValue("");
+    }
+
     @Test
     void givenBracket_whenUsedWithoutAMouse_thenMatchupsAreLinksAndLegsAreSavedExplicitly() {
         // given
