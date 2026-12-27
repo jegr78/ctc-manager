@@ -113,7 +113,8 @@ Broadcaster            [ name ]   Discord name [            ]   + add
   step. A color counts as given only after the applicant chose one, so the picker's default is never
   sent.
 - A Discord name is optional per person, but at least one person must have one. The page states that
-  this person must be on the CTC Discord server and links to the invitation.
+  this person must be on the CTC Discord server and links to the invitation the Google Form uses. The
+  address is configurable, and without one the page shows no link.
 - The page says who sees the data and that a rejected signup is deleted after 90 days.
 - After sending, the page confirms with the team name. On an error the input stays, and the message
   names the field.
@@ -130,8 +131,8 @@ like `/live`.
 - The server rejects a signup when the season is closed, even if the page was opened before.
 - Text is trimmed and limited: team name 100 characters, short name 10, person and Discord name 64.
   Colors must be hex values.
-- The logo may be PNG, JPEG or WebP up to 2 MB. The server decodes it, limits its dimensions to
-  4096 by 4096 pixels and stores a newly encoded PNG. SVG is not accepted.
+- The logo may be PNG or JPEG up to 2 MB. The server decodes it, limits its dimensions to
+  4096 by 4096 pixels and stores a newly encoded PNG. WebP and SVG are not accepted; decoding WebP would need another library.
 - One client may send 5 signups per hour, and a season holds at most 200 open signups. A hidden
   field that people leave empty catches simple bots.
 - The same team name or short name, ignoring case, can have only one open signup per season. A
@@ -144,7 +145,7 @@ like `/live`.
 - `team_signup_people`: signup, role (`MANAGER`, `STEWARD`, `BROADCASTER`), name, Discord name,
   Discord user ID.
 - `season_team_people`: season team, role, name, Discord user ID. Approval copies the people here,
-  and the season's team page edits them afterwards.
+  and the team dialog on the season page edits them afterwards.
 
 One new migration adds the tables and the season setting. All three tables and the logo files are
 part of the backup, with a new schema version. Older archives restore with signups closed.
@@ -167,7 +168,8 @@ The review page shows all fields and lets the owner correct them.
 - **Colors and logo.** A new team takes them. For a known team they are written to the season's
   overrides, only when the owner ticks them, so past seasons keep their look.
 - **Reject** takes an optional internal reason. "Reopen" sets a rejected signup back to open.
-- An approved signup cannot be reopened. The team leaves the season on the season page as before.
+- An approved signup cannot be reopened. The team leaves the season as before: first out of the
+  phases, then on the season page.
 - Group and rating are set as before.
 
 A signup can be approved or rejected after signups were closed. Only new ones stop.
@@ -187,7 +189,12 @@ Approved ones stay with the season.
 ### Deployment
 
 The Box needs a second Funnel route for `/signup` on port 443. The owner enables it once, after the
-release is deployed. `deploy/guides/host.md` documents enabling, checking and removing it.
+release is deployed. The host and operations guides, the acceptance document and the live rules name
+`/live` as the only public route and are updated, with enabling, checking and removing the new one.
+
+The write lock of a backup import also covers `POST /signup`, which then answers like an unavailable
+Box. The site preview in the admin blocks connections, so the page shows "currently unavailable"
+there.
 
 ## Tests
 
