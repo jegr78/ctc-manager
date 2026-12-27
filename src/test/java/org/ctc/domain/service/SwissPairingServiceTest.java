@@ -208,6 +208,36 @@ class SwissPairingServiceTest {
 	}
 
 	@Test
+	void givenTheBetterPlacedWinnerWasAtHome_whenTheNextRoundIsGenerated_thenTheWinnerThatWasAwayIsAtHomeInRaceOne() {
+		// given
+		regularPhase.setLegs(2);
+		seasonPhaseRepository.save(regularPhase);
+		addTeams(4);
+		var first = swissPairingService.generateNextRound(regularPhase.getId(), null);
+		var played = matchRepository.findByMatchdayId(first.getId());
+		played.getFirst().setHomeScore(120);
+		played.getFirst().setAwayScore(10);
+		played.getLast().setHomeScore(50);
+		played.getLast().setAwayScore(60);
+		var homeWinner = played.getFirst().getHomeTeam().getId();
+		var awayWinner = played.getLast().getAwayTeam().getId();
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		var second = swissPairingService.generateNextRound(regularPhase.getId(), null);
+
+		// then
+		var top = matchRepository.findByMatchdayId(second.getId()).stream()
+				.filter(match -> match.getAwayTeam().getId().equals(homeWinner)).toList();
+		assertThat(top).singleElement().satisfies(match -> {
+			assertThat(match.getHomeTeam().getId()).isEqualTo(awayWinner);
+			assertThat(raceRepository.findByMatchId(match.getId())).as("the races alternate from there")
+					.extracting(race -> race.getHomeTeam().getId()).containsExactlyInAnyOrder(awayWinner, homeWinner);
+		});
+	}
+
+	@Test
 	void givenTwoLegPhase_whenRoundsGenerated_thenEachPairingHasTwoLegsWithTheSecondReversed() {
 		// given
 		regularPhase.setLegs(2);

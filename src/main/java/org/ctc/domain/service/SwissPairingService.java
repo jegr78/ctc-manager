@@ -217,12 +217,14 @@ public class SwissPairingService {
 
 		Set<UUID> byeTeamIds = getByeTeams(phaseId, groupId);
 
-		return createSwissPairings(matchday, teams, playedOpponents, byeTeamIds);
+		var homeSides = SwissHomeSides.of(matchRepository.findByMatchdayPhaseId(phaseId), successionMap);
+
+		return createSwissPairings(matchday, teams, playedOpponents, byeTeamIds, homeSides);
 	}
 
 	private List<Race> createSwissPairings(Matchday matchday, List<Team> teams,
 	                                       Map<UUID, Set<UUID>> playedOpponents,
-	                                       Set<UUID> byeTeams) {
+	                                       Set<UUID> byeTeams, SwissHomeSides homeSides) {
 		List<Race> pairings = new ArrayList<>();
 		List<Team> unpaired = new ArrayList<>(teams);
 
@@ -254,7 +256,8 @@ public class SwissPairingService {
 				log.warn("Swiss pairing: forced rematch {} vs {}", team1.getShortName(), opponent.getShortName());
 			}
 
-			pairings.addAll(createLegs(matchday, team1, opponent, false));
+			boolean team1IsHome = homeSides.betterPlacedIsHome(team1, opponent);
+			pairings.addAll(createLegs(matchday, team1IsHome ? team1 : opponent, team1IsHome ? opponent : team1, false));
 		}
 
 		return pairings;
