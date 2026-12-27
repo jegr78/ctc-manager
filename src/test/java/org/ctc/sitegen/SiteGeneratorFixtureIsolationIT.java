@@ -43,10 +43,10 @@ class SiteGeneratorFixtureIsolationIT {
             assertEquals(initialState, fixtureState(), "JUnit must restore the original fixture after every scenario");
     private record LinkState(String name, String url) { }
     private record FixtureState(Map<String, Set<String>> rows, Set<UUID> activeSeasons, String output,
-                                String uploads, String teamUploads, List<LinkState> links, Map<UUID, java.time.LocalDateTime> seasonTimestamps) {
+                                String uploads, List<LinkState> links, Map<UUID, java.time.LocalDateTime> seasonTimestamps) {
         @Override public String toString() {
             return "FixtureState[rows=" + rows.entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue().size()).toList()
-                    + ", activeSeasons=" + activeSeasons + ", output=" + output + ", uploads=" + uploads + ", teamUploads=" + teamUploads + ", links=" + links + "]";
+                    + ", activeSeasons=" + activeSeasons + ", output=" + output + ", uploads=" + uploads + ", links=" + links + "]";
         }
     }
     private FixtureState fixtureState() {
@@ -63,17 +63,15 @@ class SiteGeneratorFixtureIsolationIT {
         observedSeasons.forEach(row -> timestamps.put(row.getId(), row.getUpdatedAt()));
         return new FixtureState(rows, active, siteProperties.getOutputDir(),
                 (String) ReflectionTestUtils.getField(siteGeneratorService, "uploadDir"),
-                (String) ReflectionTestUtils.getField(teamProfiles, "uploadDir"),
                 siteProperties.getLinks().stream().map(link -> new LinkState(link.getName(), link.getUrl())).toList(), timestamps);
     }
 
     @Autowired org.ctc.TestHelper helper;
     @Autowired org.springframework.transaction.support.TransactionTemplate transactions;
     @Autowired SiteSlugRepository slugs;
-    @Autowired TeamProfilePageGenerator teamProfiles;
     private final Set<UUID> ownedSeasons = new HashSet<>(), ownedTeams = new HashSet<>(), ownedDrivers = new HashSet<>();
     private final Set<UUID> ownedCars = new HashSet<>(), ownedTracks = new HashSet<>(), ownedRaceScorings = new HashSet<>(), ownedMatchScorings = new HashSet<>();
-    private String originalOutputDir, originalUploadDir, originalTeamUploadDir;
+    private String originalOutputDir, originalUploadDir;
     private List<SiteProperties.LinkEntry> originalLinks;
 
     private static <T> T remember(T row, Set<UUID> owned, java.util.function.Function<T, UUID> identifier) {
@@ -120,7 +118,6 @@ class SiteGeneratorFixtureIsolationIT {
             siteProperties.setOutputDir(originalOutputDir);
             siteProperties.setLinks(originalLinks);
             siteGeneratorService.setUploadDir(originalUploadDir);
-            teamProfiles.setUploadDir(originalTeamUploadDir);
         }
         ownedSeasons.clear(); ownedTeams.clear(); ownedDrivers.clear(); ownedCars.clear(); ownedTracks.clear();
         ownedRaceScorings.clear(); ownedMatchScorings.clear();
@@ -253,7 +250,6 @@ class SiteGeneratorFixtureIsolationIT {
         originalOutputDir = siteProperties.getOutputDir();
         originalLinks = siteProperties.getLinks();
         originalUploadDir = (String) ReflectionTestUtils.getField(siteGeneratorService, "uploadDir");
-        originalTeamUploadDir = (String) ReflectionTestUtils.getField(teamProfiles, "uploadDir");
         given(youTubeScraperService.scrapeVideoId(anyString(), anyString()))
                 .willReturn("dQw4w9WgXcQ");
 

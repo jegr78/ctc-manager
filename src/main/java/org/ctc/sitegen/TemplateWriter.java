@@ -46,7 +46,7 @@ public class TemplateWriter {
         context.setVariable("assetsPath", relativeAssets.toString().replace('\\', '/'));
         String rootStr = relativeRoot.toString().replace('\\', '/');
         context.setVariable("rootPath", rootStr.isEmpty() ? "." : rootStr);
-        context.setVariable("share", SiteShare.of(properties == null ? null : properties.getPublicBaseUrl(), outRoot, outputFile));
+        context.setVariable("share", SiteShare.of(properties == null ? null : properties.publicRoot(), outRoot, outputFile));
         render(templateName, context, outputFile, activeSeasonId, activeSeasonName);
     }
 

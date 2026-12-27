@@ -16,12 +16,16 @@ import org.ctc.domain.model.Team;
 public final class TeamLooks {
 
     private final Map<UUID, SeasonTeam> entries = new HashMap<>();
+    private final Map<UUID, String> logoUrls = new HashMap<>();
     private final Map<UUID, TeamLook> looks = new HashMap<>();
     private final UnaryOperator<String> logos;
 
-    /** A later entry of a team replaces an earlier one. */
+    /** A later entry of a team replaces an earlier one, but a logo stays while the later entries have none. */
     public TeamLooks(Collection<SeasonTeam> entries, UnaryOperator<String> logos) {
-        entries.forEach(entry -> this.entries.put(entry.getTeam().getId(), entry));
+        entries.forEach(entry -> {
+            this.entries.put(entry.getTeam().getId(), entry);
+            if (entry.getEffectiveLogoUrl() != null) logoUrls.put(entry.getTeam().getId(), entry.getEffectiveLogoUrl());
+        });
         this.logos = logos;
     }
 
@@ -35,7 +39,7 @@ public final class TeamLooks {
             var entry = entries.get(id);
             return entry == null
                     ? look(team.getLogoUrl(), team.getPrimaryColor(), team.getSecondaryColor(), team.getAccentColor())
-                    : look(entry.getEffectiveLogoUrl(), entry.getEffectivePrimaryColor(), entry.getEffectiveSecondaryColor(), entry.getEffectiveAccentColor());
+                    : look(logoUrls.get(id), entry.getEffectivePrimaryColor(), entry.getEffectiveSecondaryColor(), entry.getEffectiveAccentColor());
         });
     }
 

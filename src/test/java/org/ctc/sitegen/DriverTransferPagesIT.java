@@ -360,9 +360,7 @@ class DriverTransferPagesIT {
 		var writer = mock(TemplateWriter.class);
 		var generator = new TeamProfilePageGenerator(writer, teamRepository, raceLineupRepository,
 				seasonDriverRepository, raceResultRepository, standingsService, seasonPhaseService, phaseTeamRepository,
-				seasonTeamRepository,
 				mock(org.ctc.domain.service.TeamStatsService.class));
-		generator.setUploadDir(out.toString());
 		generator.generate(new GenerationContext(out, seasonRepository.findById(season.getId()).orElseThrow(), "", "", false),
 				new SiteGeneratorService.GenerationResult());
 		var pages = ArgumentCaptor.forClass(Context.class);

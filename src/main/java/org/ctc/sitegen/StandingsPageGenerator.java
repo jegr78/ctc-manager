@@ -163,10 +163,10 @@ public class StandingsPageGenerator {
                     .toList();
         }
 
-        // Build teamSlugMap (relative href to team profile within the season directory)
-        var teamSlugMap = new HashMap<UUID, String>();
+        // Build teamUrls (relative href to team profile within the season directory)
+        var teamUrls = new HashMap<UUID, String>();
         for (var s : standings) {
-            teamSlugMap.put(s.getTeam().getId(),
+            teamUrls.put(s.getTeam().getId(),
                     SiteAddresses.team(s.getTeam().getId()));
         }
 
@@ -192,7 +192,7 @@ public class StandingsPageGenerator {
         var tplCtx = new Context(Locale.ENGLISH);
         tplCtx.setVariable("season", season);
         tplCtx.setVariable("standings", standings);
-        tplCtx.setVariable("teamSlugMap", teamSlugMap);
+        tplCtx.setVariable("teamUrls", teamUrls);
         tplCtx.setVariable("teamLooks", ctx.looks().of(standings.stream().map(StandingsService.TeamStanding::getTeam).toList()));
         tplCtx.setVariable("currentPage", "standings"); // sub-nav stays coarse
         tplCtx.setVariable("seasonName", season.title());

@@ -42,7 +42,7 @@ public class DriverProfilePageGenerator {
             PhaseType.PLACEMENT, "Placement Phase Results");
 
     private final TemplateWriter templateWriter;
-    private final SiteSlugger siteSlugger;
+    private final MatchdayTitles titles;
     private final SeasonDriverRepository seasonDriverRepository;
     private final RaceResultRepository raceResultRepository;
     private final RaceLineupRepository raceLineupRepository;
@@ -174,7 +174,7 @@ public class DriverProfilePageGenerator {
         boolean guest = lineup != null && lineup.isGuest();
         return new DriverProfileRow(result, guest, guest ? lineup.getTeam().getShortName() : null,
                 opponent(result.getRace(), lineup != null ? lineup.getTeam() : profileTeam),
-                siteSlugger.matchdayTitle(result.getRace().getMatchday()), matchdayUrl, trackName);
+                titles.matchdayTitle(result.getRace().getMatchday()), matchdayUrl, trackName);
     }
 
     /** The side the driver did not race for; both sides when his team cannot be told from them. */

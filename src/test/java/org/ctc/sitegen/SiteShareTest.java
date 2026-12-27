@@ -44,7 +44,9 @@ class SiteShareTest {
 	@Test
 	void givenNoBaseUrl_whenBuilt_thenNoShare() {
 		// when / then
-		assertThat(SiteShare.of(" ", root, root.resolve("index.html"))).as("blank base URL").isNull();
+		var blank = new SiteProperties();
+		blank.setPublicBaseUrl(" ");
+		assertThat(SiteShare.of(blank.publicRoot(), root, root.resolve("index.html"))).as("blank base URL").isNull();
 		assertThat(SiteShare.of(null, root, root.resolve("index.html"))).as("missing base URL").isNull();
 	}
 

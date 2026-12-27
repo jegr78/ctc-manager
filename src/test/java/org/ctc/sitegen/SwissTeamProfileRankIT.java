@@ -74,9 +74,7 @@ class SwissTeamProfileRankIT {
 		var writer = mock(TemplateWriter.class);
 		var generator = new TeamProfilePageGenerator(writer, teamRepository, raceLineupRepository,
 				seasonDriverRepository, raceResultRepository, standingsService, seasonPhaseService, phaseTeamRepository,
-				seasonTeamRepository,
 				mock(org.ctc.domain.service.TeamStatsService.class));
-		generator.setUploadDir(out.toString());
 
 		// when
 		generator.generate(new GenerationContext(out, season, "", "", false), new SiteGeneratorService.GenerationResult());

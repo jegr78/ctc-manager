@@ -199,7 +199,7 @@ class PlayoffSeedingServiceTest {
 			playoff.getSeason().addTeam(team2);
 
 			var bracketView = new PlayoffBracketViewService.PlayoffBracketView(
-					playoffId, "Test", List.of());
+					playoffId, "Test", List.of(), List.of());
 
 			when(playoffRepository.findById(playoffId)).thenReturn(Optional.of(playoff));
 			when(playoffBracketViewService.getBracketView(playoffId)).thenReturn(bracketView);
@@ -230,7 +230,7 @@ class PlayoffSeedingServiceTest {
 			playoff.getSeason().addTeam(team2);
 
 			var bracketView = new PlayoffBracketViewService.PlayoffBracketView(
-					playoffId, "Test", List.of());
+					playoffId, "Test", List.of(), List.of());
 
 			when(playoffRepository.findById(playoffId)).thenReturn(Optional.of(playoff));
 			when(playoffBracketViewService.getBracketView(playoffId)).thenReturn(bracketView);

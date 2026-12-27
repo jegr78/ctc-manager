@@ -1,6 +1,7 @@
 package org.ctc.testsupport;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
+import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,6 +54,7 @@ public class PublicSiteFixture {
 	private final PlayoffService playoffService;
 	private final PlayoffSeedingService seeding;
 	private final SeasonPhaseService phases;
+	private final SeasonManagementService seasonManagement;
 	private final SeasonRepository seasons;
 	private final TeamRepository teams;
 	private final DriverRepository drivers;
@@ -129,6 +132,49 @@ public class PublicSiteFixture {
 		});
 	}
 
+	/** The third place match still waits for its result. */
+	public void leaveThirdPlaceOpen(Fixture fixture) {
+		transactions.executeWithoutResult(status -> matchupOf(fixture, "3rd Place Match").setNotPlayed(false));
+	}
+
+	public void leaveTitleOpen(Fixture fixture) {
+		transactions.executeWithoutResult(status -> matchupOf(fixture, "Final").setWinner(null));
+	}
+
+	/** The third place match that was not played has only one team. */
+	public void emptyThirdPlaceSlot(Fixture fixture) {
+		transactions.executeWithoutResult(status -> matchupOf(fixture, "3rd Place Match").setTeam2(null));
+	}
+
+	/** Two matches on Matchday 2 with home and away swapped in the race: Bravo beat Alpha 30:10, Charlie won 9:4 by quick score. */
+	public void playSwappedLegs(Fixture fixture) {
+		transactions.executeWithoutResult(status -> {
+			var day = matchdays.findById(fixture.matchdayTwo()).orElseThrow();
+			var played = swapped(helper.createRace(day, scored(helper.createMatch(day, fixture.alpha(), fixture.bravo()), 10, 30)));
+			result(played, fixture.second(), fixture.bravo(), 1, 30);
+			result(played, fixture.first(), fixture.alpha(), 2, 10);
+			swapped(helper.createRace(day, scored(helper.createMatch(day, fixture.delta(), fixture.charlie()), 4, 9)));
+		});
+	}
+
+	/** Echo takes over Charlie's place in the season. */
+	public void replaceCharlie(Fixture fixture) {
+		var echo = transactions.execute(status -> team("Echo", fixture.id(), null, "#00ff00", null, null));
+		seasonManagement.replaceTeam(fixture.season().getId(), fixture.charlie().getId(), echo.getId(), LocalDate.of(2098, 6, 1));
+	}
+
+	/** A later season without a regular phase, with Alpha in another color and the first driver. */
+	public Season addSeasonWithoutPhases(Fixture fixture) {
+		return transactions.execute(status -> {
+			var season = new Season("Test_Bare_" + fixture.id(), 2098, 2);
+			season.addTeam(teams.findById(fixture.alpha().getId()).orElseThrow());
+			season.getSeasonTeams().forEach(row -> row.setPrimaryColor("#00ff00"));
+			season = seasons.save(season);
+			helper.createSeasonDriver(season, fixture.first(), fixture.alpha());
+			return season;
+		});
+	}
+
 	/** Gives the season, its matchdays and groups, Alpha and the first driver new names. */
 	public void renameEverything(Fixture fixture) {
 		transactions.executeWithoutResult(status -> {
@@ -160,6 +206,8 @@ public class PublicSiteFixture {
 	}
 
 	public void delete(Fixture fixture) {
+		transactions.executeWithoutResult(status -> seasons.findByYearAndNumber(2098, 2).stream()
+				.filter(season -> season.getName().equals("Test_Bare_" + fixture.id())).forEach(helper::deleteSeasonCascade));
 		transactions.executeWithoutResult(status -> {
 			var season = seasons.findById(fixture.season().getId()).orElseThrow();
 			var teamIds = List.of(fixture.alpha().getId(), fixture.bravo().getId(), fixture.charlie().getId(), fixture.delta().getId());
@@ -182,6 +230,7 @@ public class PublicSiteFixture {
 					.filter(team -> team.getParentTeam() != null && teamIds.contains(team.getParentTeam().getId())).toList());
 			teams.flush();
 			teams.deleteAllById(teamIds);
+			teams.deleteAll(teams.findAllByShortName("Test_Echo_" + fixture.id()));
 		});
 	}
 
@@ -244,6 +293,17 @@ public class PublicSiteFixture {
 		var result = new RaceResult(race, driver, position, position, false);
 		result.setPointsTotal(points);
 		results.save(result);
+	}
+
+	private PlayoffMatchup matchupOf(Fixture fixture, String round) {
+		return playoffs.findById(fixture.playoffId()).orElseThrow().getRounds().stream().filter(candidate -> candidate.getLabel().equals(round))
+				.findFirst().orElseThrow().getMatchups().getFirst();
+	}
+
+	private Race swapped(Race race) {
+		race.setHomeTeamOverride(race.getMatch().getAwayTeam());
+		race.setAwayTeamOverride(race.getMatch().getHomeTeam());
+		return races.save(race);
 	}
 
 	private UUID matchdayOf(UUID raceId) {

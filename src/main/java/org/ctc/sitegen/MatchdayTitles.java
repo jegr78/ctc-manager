@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 /** Names matchdays on public pages. */
 @Component
-public class SiteSlugger {
+public class MatchdayTitles {
 
     /** The matchday's name: its label, with the group when the label does not name it. */
     public String matchdayTitle(Matchday matchday) {

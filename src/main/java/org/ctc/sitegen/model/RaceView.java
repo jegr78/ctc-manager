@@ -7,28 +7,28 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
                        int awayTotal, boolean hasResults,
                        boolean homeTeamWon, boolean awayTeamWon,
                        List<ResultView> results, String poolEntryLabel, org.ctc.domain.model.RacePenaltyTotals penaltyTotals,
-                       boolean tieBreak, String groupName, String raceNumber, Details details) {
+                       boolean tieBreak, boolean scoreOnly, String groupName, String raceNumber, Details details) {
 
     public RaceView(String homeTeamShortName, String awayTeamShortName, String track, String car, int homeTotal,
                     int awayTotal, boolean hasResults, boolean homeTeamWon, boolean awayTeamWon,
                     List<ResultView> results, String poolEntryLabel, org.ctc.domain.model.RacePenaltyTotals penaltyTotals) {
         this(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, false, null, null, Details.NONE);
+                results, poolEntryLabel, penaltyTotals, false, false, null, null, Details.NONE);
     }
 
     public RaceView inGroup(String group) {
         return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, tieBreak, group, raceNumber, details);
+                results, poolEntryLabel, penaltyTotals, tieBreak, scoreOnly, group, raceNumber, details);
     }
 
     public RaceView numbered(String number) {
         return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, tieBreak, groupName, number, details);
+                results, poolEntryLabel, penaltyTotals, tieBreak, scoreOnly, groupName, number, details);
     }
 
     public RaceView detailed(Details added) {
         return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, tieBreak, groupName, raceNumber, added);
+                results, poolEntryLabel, penaltyTotals, tieBreak, scoreOnly, groupName, raceNumber, added);
     }
 
     /** "Race 2 · Group 1"; null for the only race of a pairing in a phase without groups. */
@@ -47,6 +47,12 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
     public String awayOutcome() { return outcome(awayTeamWon, homeTeamWon); }
 
     private static String outcome(boolean won, boolean lost) { return won ? "match-team-winner" : lost ? "match-team-beaten" : ""; }
+
+    /** Whether the card shows a score, which a match without driver results has after a quick score. */
+    public boolean isScored() { return hasResults || scoreOnly; }
+
+    /** Whether the score belongs to several races, not to this one alone. */
+    public boolean isMatchScore() { return scoreOnly && raceNumber != null; }
 
     public boolean isTeamOnlyResult() { return hasResults && results.isEmpty(); }
 

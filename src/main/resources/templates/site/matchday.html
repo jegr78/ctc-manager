@@ -17,11 +17,12 @@
                 <h2 class="race-number" th:if="${race.heading != null}" th:text="${race.heading}"></h2>
                 <div class="match-teams">
                     <div class="match-team" th:classappend="${race.homeOutcome()}" th:with="look=${race.details.home}"><img th:replace="~{site/fragments/team-mark :: logo}"><span class="match-team-name"><a class="entity-link" th:if="${race.details.homeTeamUrl != null}" th:href="${race.details.homeTeamUrl}" th:text="${race.homeTeamShortName}"></a><th:block th:unless="${race.details.homeTeamUrl != null}" th:text="${race.homeTeamShortName}"></th:block></span><span class="winner-mark" th:if="${race.homeTeamWon}"><span class="sr-only">Winner</span></span></div>
-                    <span class="match-score" th:if="${race.hasResults}" th:text="${race.score}"></span>
-                    <span class="match-score match-score-draw" th:unless="${race.hasResults}">vs</span>
+                    <span class="match-score" th:if="${race.scored}" th:text="${race.score}"></span>
+                    <span class="match-score match-score-draw" th:unless="${race.scored}">vs</span>
                     <div class="match-team match-team-away" th:classappend="${race.awayOutcome()}" th:with="look=${race.details.away}"><span class="winner-mark" th:if="${race.awayTeamWon}"><span class="sr-only">Winner</span></span><span class="match-team-name"><a class="entity-link" th:if="${race.details.awayTeamUrl != null}" th:href="${race.details.awayTeamUrl}" th:text="${race.awayTeamShortName}"></a><th:block th:unless="${race.details.awayTeamUrl != null}" th:text="${race.awayTeamShortName}"></th:block></span><img th:replace="~{site/fragments/team-mark :: logo}"></div>
                 </div>
                 <p class="match-meta race-start" th:if="${race.details.start != null}"><time data-local="dateTime" th:datetime="${race.details.start.iso}" th:text="${race.details.start.text}"></time></p>
+                <p class="match-meta" th:if="${race.matchScore}">Score of the whole match</p>
                 <p class="match-meta" th:if="${race.tieBreak}">Won on tie-break</p>
                 <dl class="match-meta" th:if="${race.track != null or race.car != null}">
                     <div th:if="${race.track != null}"><dt>Track</dt><dd th:text="${race.track}"></dd></div>

@@ -27,9 +27,9 @@ class IncidentPageGeneratorTest {
     @TempDir Path out;
     final IncidentPublicReadService reads = mock(IncidentPublicReadService.class);
     final TemplateWriter writer = mock(TemplateWriter.class);
-    final SiteSlugger slugger = new SiteSlugger();
+    final MatchdayTitles titles = new MatchdayTitles();
     final MatchdayRepository matchdays = mock(MatchdayRepository.class);
-    final IncidentPageGenerator generator = new IncidentPageGenerator(reads, slugger, writer, matchdays);
+    final IncidentPageGenerator generator = new IncidentPageGenerator(reads, titles, writer, matchdays);
 
     @Test
     void givenPublicCases_whenGenerating_thenGroupByOwningMatchdayAndLinkToItsActualPage() throws Exception {

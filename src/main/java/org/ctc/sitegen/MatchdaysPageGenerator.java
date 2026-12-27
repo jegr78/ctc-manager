@@ -33,7 +33,7 @@ public class MatchdaysPageGenerator {
     private static final String ARIA_CONTROLS_ID = "main-content";
 
     private final TemplateWriter templateWriter;
-    private final SiteSlugger siteSlugger;
+    private final MatchdayTitles titles;
     private final MatchdayRepository matchdayRepository;
     private final RaceRepository raceRepository;
     private final RaceLineupRepository raceLineupRepository;
@@ -103,7 +103,7 @@ public class MatchdaysPageGenerator {
         var matchdayLinkMap = new LinkedHashMap<UUID, String>();
         var matchdayTitles = new HashMap<UUID, String>();
         for (var md : matchdays) {
-            matchdayTitles.put(md.getId(), siteSlugger.matchdayTitle(md));
+            matchdayTitles.put(md.getId(), titles.matchdayTitle(md));
             matchdayLinkMap.put(md.getId(), SiteAddresses.matchday(md.getId()));
         }
 
@@ -205,7 +205,7 @@ public class MatchdaysPageGenerator {
             var context = new Context(Locale.ENGLISH);
             context.setVariable("season", season);
             context.setVariable("matchday", matchday);
-            var title = siteSlugger.matchdayTitle(matchday);
+            var title = titles.matchdayTitle(matchday);
             context.setVariable("matchdayTitle", title);
             var sourceRaces = shownRaces(raceRepository.findByMatchdayId(matchday.getId()));
             boolean bracket = matchday.getPhase().isBracket();
@@ -332,9 +332,25 @@ public class MatchdaysPageGenerator {
         boolean homeTieBreak = tieBreakWinner.filter(t -> homeTeam != null && t.getId().equals(homeTeam.getId())).isPresent();
         boolean homeTeamWon = hasResults && (homeTotal > awayTotal || homeTieBreak);
         boolean awayTeamWon = hasResults && (awayTotal > homeTotal || tieBreakWinner.isPresent() && !homeTieBreak);
+        boolean quickScored = !hasResults && isQuickScored(race.getMatch());
+        if (quickScored) {
+            var match = race.getMatch();
+            boolean swapped = homeTeam != null && match.getAwayTeam() != null && homeTeam.getId().equals(match.getAwayTeam().getId());
+            homeTotal = swapped ? match.getAwayScore() : match.getHomeScore();
+            awayTotal = swapped ? match.getHomeScore() : match.getAwayScore();
+            homeTeamWon = swapped ? match.isAwayWinner() : match.isHomeWinner();
+            awayTeamWon = swapped ? match.isHomeWinner() : match.isAwayWinner();
+        }
+        boolean tieBreak = quickScored ? race.getMatch().isWonOnTieBreak() : tieBreakWinner.isPresent();
         return new RaceView(homeShortName, awayShortName,
                 publicPick.trackName(), publicPick.carName(), homeTotal, awayTotal, hasResults,
-                homeTeamWon, awayTeamWon, results, publicPick.poolEntryLabel(), totals, tieBreakWinner.isPresent(), null, null, details(race, ctx));
+                homeTeamWon, awayTeamWon, results, publicPick.poolEntryLabel(), totals, tieBreak, quickScored, null, null, details(race, ctx));
+    }
+
+    /** A score stored for the whole match, without a driver result in any of its races. */
+    private static boolean isQuickScored(Match match) {
+        return match != null && match.getHomeScore() != null && match.getAwayScore() != null
+                && match.getRaces().stream().allMatch(race -> race.getResults().isEmpty());
     }
 
 }

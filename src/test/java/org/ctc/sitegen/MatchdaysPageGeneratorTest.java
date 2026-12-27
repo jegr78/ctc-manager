@@ -304,15 +304,15 @@ class MatchdaysPageGeneratorTest {
         var completed = new PlayoffBracketViewService.MatchupView(UUID.randomUUID(), 1,
                 UUID.randomUUID(), UUID.randomUUID(), "Alpha", "Bravo", null, null, 1, 2,
                 42, 13, true, false, true,
-                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "1", 42, 13, true)));
+                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "Race 1", 42, 13, true)));
         var pending = new PlayoffBracketViewService.MatchupView(UUID.randomUUID(), 2,
                 UUID.randomUUID(), null, "Charlie", null, null, null, 3, null,
                 0, 0, false, false, false,
-                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "1", 0, 0, false)));
+                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "Race 1", 0, 0, false)));
         var context = new Context();
         context.setVariable("brackets", List.of(new PlayoffBracketViewService.PlayoffBracketView(UUID.randomUUID(),
                 "Fixture playoffs", List.of(new PlayoffBracketViewService.RoundView("Final", 1,
-                        List.of(completed, pending))))));
+                        List.of(completed, pending))), List.of())));
         context.setVariable("season", new Season("Fixture season", 2026, 98));
         context.setVariable("pageTitle", "Fixture playoffs");
         context.setVariable("currentPage", "playoff");
@@ -344,6 +344,8 @@ class MatchdaysPageGeneratorTest {
         race.setMatchday(matchday);
         race.setHomeTeamOverride(new org.ctc.domain.model.Team("Test home", "T-DHOME"));
         race.setAwayTeamOverride(new org.ctc.domain.model.Team("Test away", "T-DAWAY"));
+        race.getHomeTeam().setId(UUID.randomUUID());
+        race.getAwayTeam().setId(UUID.randomUUID());
         race.setCar(new org.ctc.domain.model.Car("Test Honda", "NSX Gr.3 MR"));
         var played = new org.ctc.domain.model.Match(matchday, race.getHomeTeam(), race.getAwayTeam());
         played.setHomeScore(10); played.setAwayScore(8); race.setMatch(played);
@@ -353,14 +355,14 @@ class MatchdaysPageGeneratorTest {
             race.setCarPoolEntry(entry);
         }
         var writer = org.mockito.Mockito.mock(TemplateWriter.class);
-        var slugger = org.mockito.Mockito.mock(SiteSlugger.class);
+        var titles = org.mockito.Mockito.mock(MatchdayTitles.class);
         var days = org.mockito.Mockito.mock(org.ctc.domain.repository.MatchdayRepository.class);
         var races = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceRepository.class);
         var lineups = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceLineupRepository.class);
         org.mockito.Mockito.when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(matchday));
         org.mockito.Mockito.when(races.findByMatchdayId(matchday.getId())).thenReturn(List.of(race));
         org.mockito.Mockito.when(races.findById(race.getId())).thenReturn(java.util.Optional.of(race));
-        var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, null, null,
+        var generator = new MatchdaysPageGenerator(writer, titles, days, races, lineups, null, null,
                 new org.ctc.domain.service.PickDisclosureService(races, publications(races)),
                 org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
                 org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
@@ -397,14 +399,14 @@ class MatchdaysPageGeneratorTest {
             var entry = new org.ctc.domain.model.SeasonCarPoolEntry(); entry.setLabel("PRIVATE-ENTRY-4fe2"); race.setCarPoolEntry(entry);
         }
         var writer = org.mockito.Mockito.mock(TemplateWriter.class);
-        var slugger = org.mockito.Mockito.mock(SiteSlugger.class);
+        var titles = org.mockito.Mockito.mock(MatchdayTitles.class);
         var days = org.mockito.Mockito.mock(org.ctc.domain.repository.MatchdayRepository.class);
         var races = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceRepository.class);
         var lineups = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceLineupRepository.class);
         org.mockito.Mockito.when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(day));
         org.mockito.Mockito.when(races.findByMatchdayId(day.getId())).thenReturn(List.of(race));
         org.mockito.Mockito.when(races.findById(race.getId())).thenReturn(java.util.Optional.of(race));
-        var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, null, null,
+        var generator = new MatchdaysPageGenerator(writer, titles, days, races, lineups, null, null,
                 new org.ctc.domain.service.PickDisclosureService(races, publications(races)),
                 org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
                 org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));

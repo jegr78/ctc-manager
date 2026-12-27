@@ -32,21 +32,18 @@
             </thead>
             <tbody role="rowgroup">
                 <tr th:each="entry : ${teamEntries}"
-                    class="overview-row" role="row"
+                    class="overview-row team-row" role="row" th:with="look=${entry.look()}" th:style="${look.style}"
                     th:attr="data-seasons=${entry.seasonIds()},
                              data-search=${entry.search()}">
-                    <td role="cell" class="overview-row-team-cell">
-                        <img th:if="${entry.logoRelPath() != null}"
-                             th:src="${entry.logoRelPath()}"
-                             class="overview-row-logo logo-outline"
-                             th:alt="${entry.shortName()}"/>
+                    <td role="cell">
+                        <div class="overview-row-team-name"><img th:replace="~{site/fragments/team-mark :: logo}">
                         <a th:if="${entry.profileUrl() != null}"
                            th:href="${entry.profileUrl()}"
                            th:text="${entry.shortName()}"
                            class="overview-row-name"></a>
                         <span th:if="${entry.profileUrl() == null}"
                               th:text="${entry.shortName()}"
-                              class="overview-row-name"></span>
+                              class="overview-row-name"></span></div>
                     </td>
                     <td role="cell" class="overview-row-seasons">
                         <a th:each="season : ${entry.seasons()}"

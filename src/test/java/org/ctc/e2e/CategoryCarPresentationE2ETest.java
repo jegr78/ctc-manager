@@ -176,7 +176,7 @@ class CategoryCarPresentationE2ETest extends PlaywrightConfig {
                 assertThat(configured).containsText("MR");
                 var draft = editor.locator(".race-card").filter(new com.microsoft.playwright.Locator.FilterOptions()
                         .setHasNot(editor.locator(".pool-entry-label")));
-                assertThat(draft.locator(".match-meta")).hasCount(0);
+                assertThat(draft.locator(".match-meta")).hasText(new String[]{"Score of the whole match"});
                 assertThat(editor.locator("img[src=x], [onerror]")).hasCount(0);
                 org.assertj.core.api.Assertions.assertThat((Boolean) editor.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                         .as("generated public document fits at %s", width).isTrue();

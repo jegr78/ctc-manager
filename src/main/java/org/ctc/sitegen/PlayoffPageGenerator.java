@@ -11,6 +11,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Playoff;
+import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.repository.PlayoffRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.service.PlayoffBracketViewService;
@@ -76,16 +78,23 @@ public class PlayoffPageGenerator {
             for (var race : raceRepository.findByPlayoffMatchupRoundPlayoffId(playoff.getId())) {
                 if (race.getMatchday() == null) continue;
                 links.put(race.getId(), new BracketRace(SiteAddresses.matchday(race.getMatchday().getId()) + "#"
-                        + SiteAddresses.raceAnchor(race.getId()), SiteTime.of(race.getDateTime())));
+                        + SiteAddresses.raceAnchor(race.getId()), SiteTime.of(race.getDateTime()), accessibleName(race)));
             }
         }
         return links;
     }
 
+    private static String accessibleName(Race race) {
+        String label = RaceNumbering.label(race);
+        var home = race.getPlayoffMatchup().getTeam1();
+        return (label == null ? PlayoffBracketViewService.ONLY_RACE : label) + ", " + (home == null ? "TBD" : home.getShortName())
+                + " vs " + (race.getPlayoffMatchup().getTeam2() == null ? "TBD" : race.getPlayoffMatchup().getTeam2().getShortName());
+    }
+
     public record PlaceRow(int place, String teamShortName, String url, TeamLook look) {
     }
 
-    /** The matchday page of a race in the bracket and its start, null without a date. */
-    public record BracketRace(String url, SiteTime start) {
+    /** The matchday page of a race in the bracket its start, null without a date, and a link name with the match. */
+    public record BracketRace(String url, SiteTime start, String accessibleName) {
     }
 }

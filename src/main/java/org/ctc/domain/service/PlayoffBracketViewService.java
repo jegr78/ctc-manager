@@ -1,7 +1,6 @@
 package org.ctc.domain.service;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PlayoffBracketViewService {
+
+	/** Names the only race of a matchup in the bracket. */
+	public static final String ONLY_RACE = "Result";
 
 	private final PlayoffRepository playoffRepository;
 	private final RaceRepository raceRepository;
@@ -56,7 +58,8 @@ public class PlayoffBracketViewService {
 			roundViews.add(new RoundView(round.getLabel(), round.getRoundIndex(), matchupViews, round.getBestPlace(), anchor(round)));
 		}
 
-		return new PlayoffBracketView(playoff.getId(), playoff.getName(), roundViews);
+		return new PlayoffBracketView(playoff.getId(), playoff.getName(), roundViews, PlayoffPlaces.decided(playoff).stream()
+				.map(place -> new PlaceView(place.place(), place.team().getId(), place.team().getShortName())).toList());
 	}
 
 	/** The ID of a round on the public playoff page, which shows every bracket of the season. */
@@ -87,7 +90,7 @@ public class PlayoffBracketViewService {
 				team2Aggregate += awayTotal;
 			}
 
-			legViews.add(new LegView(leg.getId(), RaceNumbering.isNumbered(matchup) ? String.valueOf(i + 1) : "Result", homeTotal, awayTotal, matchup.getWalkoverTeam() == null && !leg.getResults().isEmpty()));
+			legViews.add(new LegView(leg.getId(), RaceNumbering.isNumbered(matchup) ? RaceNumbering.name(i + 1) : ONLY_RACE, homeTotal, awayTotal, matchup.getWalkoverTeam() == null && !leg.getResults().isEmpty()));
 		}
 
         if (matchup.getWalkoverTeam() != null) {
@@ -123,7 +126,8 @@ public class PlayoffBracketViewService {
 		);
 	}
 
-	public record PlayoffBracketView(UUID playoffId, String name, List<RoundView> rounds) {
+	/** {@code places} are the settled ones of {@link PlayoffPlaces#decided}. */
+	public record PlayoffBracketView(UUID playoffId, String name, List<RoundView> rounds, List<PlaceView> places) {
 
 		/** The rounds on the way to the best place, then one section for each group of beaten teams that plays on. */
 		public List<SectionView> sections() {
@@ -145,28 +149,6 @@ public class PlayoffBracketViewService {
 		/** Whether the bracket plays for more than the title. */
 		public boolean playsForPlaces() {
 			return !rounds.isEmpty() && (rounds.getFirst().bestPlace() > 1 || sections().size() > 1);
-		}
-
-		/** The places settled so far; the teams of a match that was not played share its better place. */
-		public List<PlaceView> places() {
-			var places = new ArrayList<PlaceView>();
-			for (var round : rounds) {
-				if (round.matchups().size() != 1) continue;
-				var match = round.matchups().getFirst();
-				if (match.notPlayed()) {
-					places.add(new PlaceView(round.bestPlace(), match.team1Id(), match.team1ShortName()));
-					places.add(new PlaceView(round.bestPlace(), match.team2Id(), match.team2ShortName()));
-				}
-				if (!match.complete()) continue;
-				var first = new PlaceView(round.bestPlace(), match.team1Id(), match.team1ShortName());
-				var second = new PlaceView(round.bestPlace(), match.team2Id(), match.team2ShortName());
-				var winner = match.team1IsWinner() ? first : second;
-				var loser = match.team1IsWinner() ? second : first;
-				places.add(winner);
-				if (loser.teamId() != null) places.add(new PlaceView(round.bestPlace() + 1, loser.teamId(), loser.teamShortName()));
-			}
-			places.sort(Comparator.comparingInt(PlaceView::place));
-			return places;
 		}
 	}
 
@@ -206,7 +188,7 @@ public class PlayoffBracketViewService {
         public boolean isTeam2Forfeit() { return forfeitingTeamId != null && forfeitingTeamId.equals(team2Id); }
 	}
 
-	/** {@code label} is the race number, or "Result" for the only race of the matchup. */
+	/** {@code label} is "Race 2", or "Result" for the only race of the matchup. */
 	public record LegView(UUID raceId, String label, int team1Total, int team2Total, boolean hasResults) {
 	}
 }

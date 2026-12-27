@@ -57,7 +57,7 @@
                         <div><dt>Losses</dt><dd th:text="${s.losses}"></dd></div>
                         <div><dt>Points ratio</dt><dd th:text="${s.pointsRatio}"></dd></div><div><dt>Points difference</dt><dd th:text="${s.pointDifferenceLabel}"></dd></div><div th:if="${showBuchholz}"><dt>Buchholz</dt><dd th:text="${s.buchholz}"></dd></div>
                     </dl>
-                    <a class="entity-link" th:href="${teamSlugMap.get(s.team.id)}" th:text="${s.team.name + ' →'}"></a>
+                    <a class="entity-link" th:href="${teamUrls.get(s.team.id)}" th:text="${s.team.name + ' →'}"></a>
                 </div>
             </details>
         </div>
@@ -78,7 +78,7 @@
                     <tr th:each="s, i : ${standings}" th:with="look=${teamLooks?.get(s.team.id)}" th:style="${look?.style}">
                         <td class="font-bold text-white" th:text="${i.count}"></td>
                         <td>
-                            <img th:replace="~{site/fragments/team-mark :: logo}"><a class="entity-link font-bold" th:href="${teamSlugMap.get(s.team.id)}" th:text="${s.team.shortName}"></a>
+                            <img th:replace="~{site/fragments/team-mark :: logo}"><a class="entity-link font-bold" th:href="${teamUrls.get(s.team.id)}" th:text="${s.team.shortName}"></a>
                             <span class="text-dim" th:text="' ' + ${s.team.name}"></span><span th:if="${s.hasWalkover}" class="text-dim" th:text="' (w/o)'"></span>
                         </td><td th:if="${showGroupColumn}" class="text-center" th:text="${s.group != null ? s.group.name : '-'}"></td>
                         <td class="text-center" th:text="${s.played}"></td>

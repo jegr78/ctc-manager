@@ -689,8 +689,8 @@ tr:hover { background: var(--bg-hover); }
 .overview-row-name[href]:hover { text-decoration: underline; }
 .directory-team-label { display: none; }
 .overview-row-team { color: var(--text-dim); font-size: 14px; }
-.overview-row-team-cell { display: flex; align-items: center; gap: 12px; }
-.overview-row-logo { width: 40px; height: 40px; object-fit: contain; border-radius: 4px; flex-shrink: 0; }
+.overview-row-team-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.team-row td:first-child { border-left: 4px solid var(--team); background: linear-gradient(90deg, color-mix(in srgb, var(--team) var(--team-tint), transparent), transparent); }
 .overview-row-seasons { white-space: normal; }
 .season-tag { display: inline-flex; align-items: center; min-height: 44px; background: #252525; color: var(--white); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.4; margin: 4px 4px 0 0; text-decoration: none; overflow-wrap: anywhere; }
 a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
@@ -704,7 +704,8 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
     .overview-row td:first-child, .overview-row td:last-child { border-radius: 0; }
     .overview-row td:last-child { margin-top: 10px; }
     .directory-team-label { display: inline; }
-    .overview-row td.overview-row-team-cell { display: flex; gap: 12px; }
+    .team-row { border-left: 4px solid var(--team); background: linear-gradient(90deg, color-mix(in srgb, var(--team) var(--team-tint), transparent), transparent 60%), var(--bg-card); }
+    .team-row td:first-child { border-left: 0; background: none; }
 }
 
 /* Landing page (Phase 48) */
@@ -913,7 +914,6 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 .button-link:hover { background: var(--bg-hover); border-color: var(--brand); }
 .not-found-links { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; }
 
-
 .brand-stage {
     position: relative;
     isolation: isolate;
@@ -1054,7 +1054,7 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 .matchday-link-date { display: block; margin-top: 6px; font-size: 14px; }
 .matchday-back-link { display: inline-block; color: var(--text); padding: 10px 0; margin-bottom: 20px; }
 .race-grid { align-items: start; }
-.race-card { --home: var(--border); --away: var(--border); position: relative; min-width: 0; padding: 4px 0 0; border-radius: 4px; text-align: left; overflow: hidden; }
+.race-card { --home: var(--border); --away: var(--border); position: relative; min-width: 0; padding: 4px 0 0; border-radius: 4px; text-align: left; overflow: hidden; scroll-margin-top: 24px; }
 .race-card::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--home) 0 calc(50% - 2px), var(--bg) 0 calc(50% + 2px), var(--away) 0); }
 .race-card:hover, .matchday-link:hover, .link-card:hover { border-color: var(--brand); }
 .race-number { padding: 18px 20px 0; font: 600 12px/1.4 var(--font-body, system-ui, sans-serif); color: var(--brand); text-transform: uppercase; letter-spacing: .08em; }
@@ -1080,7 +1080,6 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 .race-siblings { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .race-siblings a { padding: 8px 0; text-decoration: underline; }
 .race-times-note { margin-bottom: 16px; font-size: 13px; }
-.race-card { scroll-margin-top: 24px; }
 .race-empty { padding: 0 20px 20px; font-size: 13px; }
 .race-driver-results { border-top: 1px solid var(--border); }
 .race-driver-results > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 20px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; }
@@ -1139,6 +1138,7 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 .profile-heading .season-meta { margin-top: 12px; }
 .profile-heading > p { overflow-wrap: anywhere; }
 .team-header.profile-heading { gap: 24px; }
+.team-stage { border-left-color: var(--team); background: linear-gradient(90deg, color-mix(in srgb, var(--team) var(--team-tint), transparent), transparent 50%), linear-gradient(115deg, #181818, #101010 60%, #141414); }
 .team-header.profile-heading > div { min-width: 0; }
 .team-header.profile-heading .team-logo { max-width: 80px; max-height: 80px; object-fit: contain; flex: none; }
 .profile-team-name { font-size: 18px; margin-top: 8px; overflow-wrap: anywhere; }

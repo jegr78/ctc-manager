@@ -20,6 +20,7 @@ import org.ctc.domain.service.TeamStatsService;
 import org.ctc.domain.stats.DriverStats;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.domain.stats.TeamStats;
+import org.ctc.sitegen.model.TeamLooks;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
@@ -66,16 +67,17 @@ public class CareerProfilePageGenerator {
 
     /**
      * Writes one page per team in the alltime standings over {@code seasons} (chronological) and returns their IDs;
-     * {@code logo} copies a team's current logo into the assets and returns its root-relative path or null.
+     * {@code looks} are the teams' current logos and colors.
      */
-    public Set<UUID> generateTeams(Path outPath, List<Season> seasons, java.util.function.Function<org.ctc.domain.model.Team, String> logo,
+    public Set<UUID> generateTeams(Path outPath, List<Season> seasons, TeamLooks looks,
                                    String activeSeasonId, String activeSeasonName, SiteGeneratorService.GenerationResult result) throws IOException {
         var period = StatsPeriod.of(null, seasons, false);
+        var finalPlaces = teamStats.finalPlaces(period);
         var written = new java.util.LinkedHashSet<UUID>();
         Files.createDirectories(outPath.resolve("team"));
         for (var standing : standings.calculateAlltimeStandings(seasons)) {
             UUID teamId = standing.getTeam().getId();
-            var found = teamStats.find(teamId, period);
+            var found = teamStats.find(teamId, period, finalPlaces);
             if (found.isEmpty()) continue;
             TeamStats stats = found.get();
             var rows = new ArrayList<TeamSeasonRow>();
@@ -92,7 +94,7 @@ public class CareerProfilePageGenerator {
             context.setVariable("stats", stats);
             context.setVariable("teamName", team.getName());
             context.setVariable("teamShortName", team.getShortName());
-            context.setVariable("teamLogo", logo.apply(team));
+            context.setVariable("look", looks.of(team));
             context.setVariable("seasonRows", rows);
             templateWriter.write("site/team-career", context, outPath.resolve(SiteAddresses.teamCareer(teamId)), outPath, activeSeasonId, activeSeasonName);
             result.incrementPages();

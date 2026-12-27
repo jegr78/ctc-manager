@@ -223,6 +223,7 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 		pages.put("alltime-standings", "alltime-standings.html");
 		pages.put("teams", "teams.html");
 		pages.put("team", season("team/" + fixture.alpha().getId() + ".html"));
+		pages.put("team-career", "team/" + fixture.alpha().getId() + ".html");
 		pages.put("archive", "archive.html");
 		pages.put("links", "links.html");
 		pages.put("404", "404.html");
@@ -240,6 +241,21 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 						.every(control => control.getBoundingClientRect().height >= 44)""")).as("touch height on " + entry.getKey()).isTrue();
 			shoot(entry.getKey(), width);
 		}
+	}
+
+	@Test
+	void givenTeamDirectory_whenShownOnADesktop_thenTheCellsOfARowEndOnOneLine() {
+		// given
+		setupPage();
+		page.setViewportSize(1440, 900);
+
+		// when
+		page.navigate(site("teams.html"));
+
+		// then
+		assertThat((Boolean) page.evaluate("""
+				Array.from(document.querySelectorAll('.overview-row')).every(row =>
+					Math.abs(row.cells[0].getBoundingClientRect().bottom - row.cells[1].getBoundingClientRect().bottom) < 0.5)""")).isTrue();
 	}
 
 	@Test

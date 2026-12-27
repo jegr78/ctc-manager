@@ -11,6 +11,7 @@ import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.TeamStatsService;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.testsupport.SitegenTestDir;
+import org.ctc.sitegen.model.TeamLooks;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,7 @@ class CareerProfilePageGeneratorIT {
         var expected = driverStats.ranked(period).values().iterator().next();
         // when
         var drivers = careers.generateDrivers(out, counted, "", "", new SiteGeneratorService.GenerationResult());
-        var teams = careers.generateTeams(out, counted, team -> null, "", "", new SiteGeneratorService.GenerationResult());
+        var teams = careers.generateTeams(out, counted, TeamLooks.withoutLogos(), "", "", new SiteGeneratorService.GenerationResult());
         // then
         assertThat(drivers).as("every ranked driver gets a career page").contains(expected.driverId());
         var page = Jsoup.parse(Files.readString(out.resolve("driver").resolve(SiteAddresses.file(expected.driverId()))));
@@ -92,7 +93,7 @@ class CareerProfilePageGeneratorIT {
         var out = SitegenTestDir.create("career-sub-teams");
 
         // when
-        careers.generateTeams(out, List.of(season), team -> null, "", "", new SiteGeneratorService.GenerationResult());
+        careers.generateTeams(out, List.of(season), TeamLooks.withoutLogos(), "", "", new SiteGeneratorService.GenerationResult());
 
         // then
         var page = Jsoup.parse(Files.readString(out.resolve("team").resolve(SiteAddresses.file(parent.getId()))));

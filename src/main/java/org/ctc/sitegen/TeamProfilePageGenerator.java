@@ -19,7 +19,6 @@ import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.sitegen.model.PhaseBreakdownEntry;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
@@ -27,8 +26,6 @@ import org.thymeleaf.context.Context;
  * Helper bean for {@code site/team-profile.html} page generation.
  *
  * <p>Uses {@code RaceLineup} as the source of truth for driver-team assignments.
- * {@code copyLogoToAssets} is kept local to avoid circular dependencies with
- * {@code SiteGeneratorService}.
  */
 @Slf4j
 @Service
@@ -43,17 +40,11 @@ public class TeamProfilePageGenerator {
     private final StandingsService standingsService;
     private final SeasonPhaseService seasonPhaseService;
     private final PhaseTeamRepository phaseTeamRepository;
-    private final org.ctc.domain.repository.SeasonTeamRepository seasonTeamRepository;
     private final org.ctc.domain.service.TeamStatsService teamStatsService;
-
-    @lombok.Setter
-    @Value("${app.upload-dir:data/dev/uploads}")
-    private String uploadDir;
 
     /** Writes the season page of every team in the standings and returns the IDs of those teams. */
     public java.util.Set<java.util.UUID> generate(GenerationContext ctx, SiteGeneratorService.GenerationResult result) throws IOException {
         var season = ctx.season();
-        var outPath = ctx.outPath();
         var teams = teamRepository.findAll();
         // Phase-aware standings (REGULAR phase combined-view).
         var allPhases = seasonPhaseService.findAllPhases(season.getId());
@@ -176,14 +167,8 @@ public class TeamProfilePageGenerator {
                     .toList();
             context.setVariable("drivers", driverEntries);
 
-            // Compute assetsPath for this team profile page (same as writeTemplate does)
             Path teamDir = ctx.directory().resolve("team");
-            String assetsPath = teamDir.relativize(outPath.resolve("assets")).toString().replace('\\', '/');
-
-            String seasonLogo = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), team.getId())
-                    .map(org.ctc.domain.model.SeasonTeam::getEffectiveLogoUrl).orElse(team.getLogoUrl());
-            String teamLogoRelPath = copyLogoToAssets(seasonLogo, outPath, assetsPath);
-            context.setVariable("teamLogoRelPath", teamLogoRelPath);
+            context.setVariable("look", ctx.looks().of(team));
 
             context.setVariable("currentPage", "team");
             context.setVariable("seasonName", season.title());
@@ -237,9 +222,5 @@ public class TeamProfilePageGenerator {
 			return input;
 		}
         return input.charAt(0) + input.substring(1).toLowerCase(Locale.ENGLISH);
-    }
-
-    private String copyLogoToAssets(String logoUrl, Path outPath, String assetsPath) {
-        return SiteLogos.copy(uploadDir, logoUrl, outPath, assetsPath);
     }
 }

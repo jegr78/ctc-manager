@@ -162,7 +162,9 @@ class PublicSiteNavigationIT {
 		var bracketFile = season("playoff.html");
 		var round = page(bracketFile).select(".playoff-round").first();
 		var rows = round.select(".bracket-matchup").first().select(".playoff-legs tbody tr");
-		assertThat(rows.select("th a")).as("a link per race row").hasSize(2);
+		assertThat(rows.select("th a").eachText()).as("a link per race row").containsExactly("Race 1", "Race 2");
+		assertThat(rows.first().selectFirst("th a").attr("aria-label"))
+				.isEqualTo("Race 1, " + fixture.alpha().getShortName() + " vs " + fixture.bravo().getShortName());
 		assertThat(rows.first().select("time").attr("datetime")).isEqualTo("2098-07-01T19:00:00Z");
 		assertThat(rows.first().select("time").text()).isEqualTo("Tue 1 Jul 2098, 19:00 UTC");
 		assertThat(rows.last().select("time")).as("a race without a date").isEmpty();
@@ -339,6 +341,121 @@ class PublicSiteNavigationIT {
 	}
 
 	@Test
+	void givenBeatenSemifinalistWithoutADecidedPlace_whenGenerated_thenTheRoundCountsOnceTheTitleIsDecided() throws IOException {
+		// given
+		fixtures.leaveThirdPlaceOpen(fixture);
+
+		// when
+		generate();
+
+		// then
+		assertThat(bestResult(fixture.bravo())).as("first in the table, beaten in the semifinal").isEqualTo("Best result: 3rd in Season 1 - 2098");
+		assertThat(bestResult(fixture.charlie())).as("beaten in the final").isEqualTo("Best result: 2nd in Season 1 - 2098");
+		assertThat(page(season("playoff.html")).select(".playoff-places tbody tr")).as("the bracket page lists decided places only").hasSize(2);
+
+		// when
+		fixtures.leaveTitleOpen(fixture);
+		generate();
+
+		// then
+		assertThat(bestResult(fixture.bravo())).as("the title is open").isEqualTo("Best result: 1st in Season 1 - 2098");
+	}
+
+	@Test
+	void givenNotPlayedMatchWithAnEmptySlot_whenGenerated_thenOnlyTheKnownTeamHasThePlace() throws IOException {
+		// given
+		fixtures.emptyThirdPlaceSlot(fixture);
+
+		// when
+		generate();
+
+		// then
+		assertThat(page(season("playoff.html")).select(".playoff-places tbody tr td:first-child").eachText()).containsExactly("1", "2", "3");
+	}
+
+	@Test
+	void givenLegWithSwappedSides_whenGenerated_thenColorsLinksScoreAndWinnerFollowTheRace() throws IOException {
+		// given
+		fixtures.playSwappedLegs(fixture);
+
+		// when
+		generate();
+
+		// then
+		var cards = page(season("matchday/" + fixture.matchdayTwo() + ".html")).select(".race-card");
+		var played = cards.stream().filter(card -> card.text().contains(fixture.bravo().getShortName())).findFirst().orElseThrow();
+		assertThat(played.attr("style")).as("Bravo at home, Alpha away").isEqualTo("--home:#016aff;--away:#ff0000");
+		assertThat(played.select(".match-team a").eachAttr("href"))
+				.containsExactly("../team/" + fixture.bravo().getId() + ".html", "../team/" + fixture.alpha().getId() + ".html");
+		assertThat(played.select(".match-score").text()).isEqualTo("30 : 10");
+		assertThat(played.select(".match-team").first().select(".winner-mark")).hasSize(1);
+		assertThat(played.select(".match-team-away").hasClass("match-team-beaten")).isTrue();
+		var quick = cards.stream().filter(card -> card.text().contains(fixture.delta().getShortName())).findFirst().orElseThrow();
+		assertThat(quick.select(".match-team-name").eachText()).containsExactly(fixture.charlie().getShortName(), fixture.delta().getShortName());
+		assertThat(quick.select(".match-score").text()).as("stored as 4:9 for the match").isEqualTo("9 : 4");
+		assertThat(quick.select(".match-team-winner .match-team-name").text()).isEqualTo(fixture.charlie().getShortName());
+	}
+
+	@Test
+	void givenQuickScoreWithoutDriverResults_whenGenerated_thenTheScoreAndTheWinnerShow() throws IOException {
+		// when
+		generate();
+
+		// then
+		var card = page(season("matchday/" + fixture.matchdayOne() + ".html")).select(".race-card").last();
+		assertThat(card.select(".match-score").text()).isEqualTo("25 : 20");
+		assertThat(card.select(".match-team-winner .match-team-name").text()).isEqualTo(fixture.charlie().getShortName());
+		assertThat(card.select(".race-empty").text()).isEqualTo("No driver results recorded.");
+		assertThat(page(season("matchday/" + fixture.matchdayTwo() + ".html")).select(".match-score").text()).as("an open match").isEqualTo("vs");
+	}
+
+	@Test
+	void givenReplacedTeam_whenGenerated_thenItsNameIsPlainText() throws IOException {
+		// given
+		fixtures.replaceCharlie(fixture);
+
+		// when
+		generate();
+
+		// then
+		assertThat(season("team/" + fixture.charlie().getId() + ".html")).as("a replaced team has no page of the season").doesNotExist();
+		var team = page(season("matchday/" + fixture.matchdayOne() + ".html")).select(".race-card").last().select(".match-team").first();
+		assertThat(team.select(".match-team-name").text()).isEqualTo(fixture.charlie().getShortName());
+		assertThat(team.select("a")).isEmpty();
+		var place = page(season("playoff.html")).select(".playoff-places tbody tr").get(1);
+		assertThat(place.text()).contains(fixture.charlie().getShortName());
+		assertThat(place.select("a")).isEmpty();
+	}
+
+	@Test
+	void givenSeasonWithoutPages_whenGenerated_thenNoDirectoryLinksItOrTakesItsColors() throws IOException {
+		// given
+		var bare = fixtures.addSeasonWithoutPhases(fixture);
+
+		// when
+		generate();
+
+		// then
+		for (var name : List.of("archive.html", "teams.html", "drivers.html", "alltime-standings.html", "alltime-driver-ranking.html")) {
+			assertThat(Files.readString(site(name))).as(name).doesNotContain(bare.getId().toString());
+		}
+		assertThat(directoryRow(fixture.alpha()).attr("style")).as("the latest published season").isEqualTo("--team:#ff0000");
+	}
+
+	@Test
+	void givenTeamColors_whenGenerated_thenTheDirectoryAndTheTeamPagesCarryThem() throws IOException {
+		// when
+		generate();
+
+		// then
+		assertThat(directoryRow(fixture.bravo()).attr("style")).as("the color of the season").isEqualTo("--team:#016aff");
+		assertThat(directoryRow(fixture.delta()).attr("style")).as("invalid color").isEqualTo("--team:#8f8f8f");
+		for (var file : List.of(teamPage(fixture.bravo().getId()), site("team/" + fixture.bravo().getId() + ".html"))) {
+			assertThat(page(file).selectFirst(".team-header").attr("style")).as(file.toString()).isEqualTo("--team:#016aff");
+		}
+	}
+
+	@Test
 	void givenNoBaseUrl_whenGenerated_thenTheMissingPageResolvesFromTheRoot() throws IOException {
 		// when
 		generate();
@@ -374,6 +491,14 @@ class PublicSiteNavigationIT {
 
 	private Path teamPage(java.util.UUID teamId) {
 		return season("team/" + teamId + ".html");
+	}
+
+	private Element directoryRow(org.ctc.domain.model.Team team) throws IOException {
+		return page(site("teams.html")).selectFirst(".overview-row:has(a[href='team/" + team.getId() + ".html'])");
+	}
+
+	private String bestResult(org.ctc.domain.model.Team team) throws IOException {
+		return page(site("team/" + team.getId() + ".html")).selectFirst(".career-best").text();
 	}
 
 	private Path site(String name) {

@@ -43,6 +43,8 @@ class TeamColorTest {
 		// then
 		assertThat(TeamColor.contrast(match(css, "--text: (#[0-9a-f]{6})"), background)).as("name on " + background).isGreaterThanOrEqualTo(4.5);
 		assertThat(TeamColor.contrast(match(css, "--text-dim: (#[0-9a-f]{6})"), background)).as("dimmed name on " + background).isGreaterThanOrEqualTo(4.5);
+		assertThat(TeamColor.contrast(match(css, "--text-dim: (#[0-9a-f]{6})"), TeamColor.mix(color, "#181818", share))).as("dimmed text of a team header").isGreaterThanOrEqualTo(4.5);
+		assertThat(TeamColor.contrast(match(css, "--text: (#[0-9a-f]{6})"), TeamColor.mix(color, match(css, "--bg-hover: (#[0-9a-f]{6})"), share))).as("name in a hovered directory row").isGreaterThanOrEqualTo(4.5);
 		assertThat(match(css, "--bg-card: (#[0-9a-f]{6})")).isEqualTo(CARD);
 	}
 

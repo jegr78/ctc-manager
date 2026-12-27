@@ -94,12 +94,12 @@ public class DriverRankingPageGenerator {
         tplCtx.setVariable("season", season);
         tplCtx.setVariable("driverRanking", ranking);
 
-        var driverSlugMap = new HashMap<UUID, String>();
+        var driverUrls = new HashMap<UUID, String>();
         for (var r : ranking) {
-            driverSlugMap.put(r.getDriver().getId(),
+            driverUrls.put(r.getDriver().getId(),
                     SiteAddresses.driver(r.getDriver().getId()));
         }
-        tplCtx.setVariable("driverSlugMap", driverSlugMap);
+        tplCtx.setVariable("driverUrls", driverUrls);
 
         tplCtx.setVariable("currentPage", "driver-ranking"); // sub-nav stays coarse
         tplCtx.setVariable("seasonName", season.title());
