@@ -68,15 +68,18 @@ class CiPartitionWorkflowTest {
         Map<String, Object> workflow = new Yaml().load(Files.readString(Path.of(".github/workflows/ci.yml")));
         var jobs = (Map<String, Map<String, Object>>) workflow.get("jobs");
         Map<String, Object> action = new Yaml().load(Files.readString(Path.of(".github/actions/test-partition/action.yml")));
+        Map<String, Object> releaseWorkflow = new Yaml().load(Files.readString(Path.of(".github/workflows/release.yml")));
 
         // when
+        var release = (List<Map<String, Object>>) ((Map<String, Map<String, Object>>) releaseWorkflow.get("jobs"))
+                .get("release").get("steps");
         var prepare = (List<Map<String, Object>>) jobs.get("prepare-tests").get("steps");
         var partition = (List<Map<String, Object>>) ((Map<String, Object>) action.get("runs")).get("steps");
         var aggregate = (List<Map<String, Object>>) jobs.get("build-and-test").get("steps");
 
         // then
         assertThat(cacheInputs(prepare)).as("cache inputs").contains("scripts/ci/warm-maven-cache.sh")
-                .isEqualTo(cacheInputs(partition)).isEqualTo(cacheInputs(aggregate));
+                .isEqualTo(cacheInputs(partition)).isEqualTo(cacheInputs(aggregate)).isEqualTo(cacheInputs(release));
         assertThat(prepare).as("warm-up after a cache miss").anySatisfy(step -> {
             assertThat(step.get("run")).isEqualTo("bash scripts/ci/warm-maven-cache.sh");
             assertThat(step.get("if")).isEqualTo("steps.java.outputs.cache-hit != 'true'");

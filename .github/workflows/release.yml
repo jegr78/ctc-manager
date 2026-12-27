@@ -79,6 +79,10 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
           cache: 'maven'
+          cache-dependency-path: |
+            pom.xml
+            .mvn/wrapper/maven-wrapper.properties
+            scripts/ci/warm-maven-cache.sh
 
       - name: Determine version
         id: version
