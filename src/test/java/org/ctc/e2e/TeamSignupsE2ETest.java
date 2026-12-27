@@ -70,6 +70,7 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
             seasons.findById(season.getId()).ifPresent(helper::deleteSeasonCascade);
             seasons.flush();
             var own = teams.findAll().stream().filter(team -> team.getName().contains(suffix)).toList();
+            own.forEach(team -> files.deleteFolderAfterCommit("teams/" + team.getId()));
             teams.deleteAll(own.stream().filter(Team::isSubTeam).toList());
             teams.flush();
             teams.deleteAll(own.stream().filter(team -> !team.isSubTeam()).toList());

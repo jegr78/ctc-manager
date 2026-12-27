@@ -156,7 +156,7 @@
             <table>
                 <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Discord name</th><th scope="col">Discord user ID</th></tr></thead>
                 <tbody><tr th:each="person : ${signup.people}">
-                    <td th:text="${person.name}"></td><td th:text="${#strings.capitalize(#strings.toLowerCase(person.role))}"></td>
+                    <td th:text="${person.name}"></td><td th:switch="${person.role.name()}"><span th:case="'MANAGER'">Manager</span><span th:case="'STEWARD'">Steward</span><span th:case="'BROADCASTER'">Broadcaster</span></td>
                     <td th:text="${person.discordName ?: '-'}"></td><td th:text="${person.discordUserId ?: '-'}"></td>
                 </tr></tbody>
             </table>

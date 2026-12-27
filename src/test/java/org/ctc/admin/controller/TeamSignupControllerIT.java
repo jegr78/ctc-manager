@@ -21,6 +21,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.repository.TeamSignupRepository;
+import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.PersonInput;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamSignupDecisionService;
@@ -51,6 +52,7 @@ class TeamSignupControllerIT {
     @Autowired SeasonRepository seasons;
     @Autowired SeasonTeamRepository seasonTeams;
     @Autowired TeamRepository teams;
+    @Autowired FileStorageService files;
     @Autowired TestHelper helper;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
@@ -71,6 +73,7 @@ class TeamSignupControllerIT {
             seasons.findById(season.getId()).ifPresent(helper::deleteSeasonCascade);
             seasons.flush();
             var own = teams.findAll().stream().filter(team -> team.getName().contains(suffix)).toList();
+            own.forEach(team -> files.deleteFolderAfterCommit("teams/" + team.getId()));
             teams.deleteAll(own.stream().filter(Team::isSubTeam).toList());
             teams.flush();
             teams.deleteAll(own.stream().filter(team -> !team.isSubTeam()).toList());
