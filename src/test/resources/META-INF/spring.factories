@@ -1,2 +1,2 @@
-org.springframework.context.ApplicationContextInitializer=org.ctc.testsupport.ContextLoadCountListener
-org.springframework.test.context.TestExecutionListener=org.ctc.testsupport.ContextCacheKeyFingerprintListener
+org.springframework.context.ApplicationContextInitializer=org.ctc.testsupport.ContextLoadCountListener,org.ctc.testsupport.SharedDatabaseGuard
+org.springframework.test.context.TestExecutionListener=org.ctc.testsupport.ContextCacheKeyFingerprintListener,org.ctc.testsupport.SharedDatabaseGuard
