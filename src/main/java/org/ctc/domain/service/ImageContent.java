@@ -2,12 +2,12 @@ package org.ctc.domain.service;
 
 import java.util.Locale;
 
-/** Recognises PNG, JPEG and WebP files by their leading bytes and reads their pixel size without decoding them. */
+/** Recognises PNG, JPEG, WebP and AVIF files by their leading bytes and reads their pixel size without decoding them. */
 public final class ImageContent {
     private ImageContent() { }
 
     public enum Format {
-        PNG, JPEG, WEBP;
+        PNG, JPEG, WEBP, AVIF;
 
         /** The format a filename declares through its extension. */
         public static Format ofFilename(String filename) {
@@ -15,6 +15,7 @@ public final class ImageContent {
             if (lower.endsWith(".png")) return PNG;
             if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return JPEG;
             if (lower.endsWith(".webp")) return WEBP;
+            if (lower.endsWith(".avif")) return AVIF;
             throw new IllegalArgumentException("Unsupported image file type: " + filename);
         }
 
@@ -23,6 +24,7 @@ public final class ImageContent {
                 case PNG -> startsWith(data, 0, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A);
                 case JPEG -> startsWith(data, 0, 0xFF, 0xD8, 0xFF);
                 case WEBP -> startsWith(data, 0, 'R', 'I', 'F', 'F') && startsWith(data, 8, 'W', 'E', 'B', 'P');
+                case AVIF -> isAvif(data);
             };
         }
 
@@ -31,6 +33,16 @@ public final class ImageContent {
                 case PNG -> ".png";
                 case JPEG -> ".jpg";
                 case WEBP -> ".webp";
+                case AVIF -> ".avif";
+            };
+        }
+
+        public String mediaType() {
+            return switch (this) {
+                case PNG -> "image/png";
+                case JPEG -> "image/jpeg";
+                case WEBP -> "image/webp";
+                case AVIF -> "image/avif";
             };
         }
     }
@@ -46,11 +58,12 @@ public final class ImageContent {
     /** The pixel size stored in the header; throws when the header is truncated or unknown. */
     public static Dimensions dimensions(byte[] data) {
         var format = detect(data);
-        if (format == null) throw new IllegalArgumentException("Only PNG, JPEG and WebP images are supported");
+        if (format == null) throw new IllegalArgumentException("Only PNG, JPEG, WebP and AVIF images are supported");
         var size = switch (format) {
             case PNG -> data.length >= 24 && startsWith(data, 12, 'I', 'H', 'D', 'R') ? new Dimensions(int32(data, 16), int32(data, 20)) : null;
             case JPEG -> jpeg(data);
             case WEBP -> webp(data);
+            case AVIF -> avif(data);
         };
         if (size == null || size.width() <= 0 || size.height() <= 0) throw new IllegalArgumentException("The image size could not be read");
         return size;
@@ -84,6 +97,32 @@ public final class ImageContent {
             return new Dimensions(1 + uint24le(data, 24), 1 + uint24le(data, 27));
         }
         return null;
+    }
+
+    private static boolean isAvif(byte[] data) {
+        if (!startsWith(data, 4, 'f', 't', 'y', 'p')) return false;
+        int end = Math.min(int32(data, 0), data.length);
+        for (int brand = 8; brand + 4 <= end; brand += 4) {
+            if (brand == 12) continue; // the minor version sits between the major and the compatible brands
+            if (startsWith(data, brand, 'a', 'v', 'i', 'f') || startsWith(data, brand, 'a', 'v', 'i', 's')) return true;
+        }
+        return false;
+    }
+
+    /** The largest {@code ispe} box, because thumbnails and grid tiles carry their own. */
+    private static Dimensions avif(byte[] data) {
+        Dimensions largest = null;
+        long largestArea = 0;
+        for (int box = 0; box + 16 <= data.length; box++) {
+            if (!startsWith(data, box, 'i', 's', 'p', 'e')) continue;
+            int width = int32(data, box + 8), height = int32(data, box + 12);
+            long area = (long) width * height;
+            if (width > 0 && height > 0 && area > largestArea) {
+                largest = new Dimensions(width, height);
+                largestArea = area;
+            }
+        }
+        return largest;
     }
 
     private static boolean startsWith(byte[] data, int offset, int... expected) {

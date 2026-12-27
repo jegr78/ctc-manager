@@ -205,12 +205,7 @@ public class TrailerSceneModel {
             byte[] data = Files.readAllBytes(files.resolve(url));
             var format = ImageContent.detect(data);
             if (format == null) return null;
-            String mime = switch (format) {
-                case PNG -> "image/png";
-                case JPEG -> "image/jpeg";
-                case WEBP -> "image/webp";
-            };
-            return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(data);
+            return "data:" + format.mediaType() + ";base64," + Base64.getEncoder().encodeToString(data);
         } catch (IOException | IllegalArgumentException unreadable) {
             return null;
         }

@@ -48,6 +48,37 @@ public final class TestImages {
         return data;
     }
 
+    /** The {@code ftyp} box that opens an AVIF or HEIF file. */
+    public static byte[] ftyp(String majorBrand, String... compatibleBrands) {
+        var out = new ByteArrayOutputStream();
+        out.writeBytes(int32(16 + 4 * compatibleBrands.length));
+        out.writeBytes(ascii("ftyp" + majorBrand));
+        out.writeBytes(int32(0));
+        out.writeBytes(ascii(String.join("", compatibleBrands)));
+        return out.toByteArray();
+    }
+
+    /** The {@code ispe} box that stores the pixel size of one AVIF item. */
+    public static byte[] ispe(int width, int height) {
+        var out = new ByteArrayOutputStream();
+        out.writeBytes(int32(20));
+        out.writeBytes(ascii("ispe"));
+        out.writeBytes(int32(0));
+        out.writeBytes(int32(width));
+        out.writeBytes(int32(height));
+        return out.toByteArray();
+    }
+
+    public static byte[] concat(byte[]... parts) {
+        var out = new ByteArrayOutputStream();
+        for (byte[] part : parts) out.writeBytes(part);
+        return out.toByteArray();
+    }
+
+    private static byte[] ascii(String text) {
+        return text.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    }
+
     private static byte[] riff(String chunk, int length) {
         byte[] data = new byte[length];
         System.arraycopy("RIFF".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, data, 0, 4);
