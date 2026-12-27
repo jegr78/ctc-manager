@@ -30,7 +30,7 @@
                 <div class="bracket-round-label" th:text="${round.label}"></div>
                 <div th:each="matchup : ${round.matchups}" class="bracket-matchup">
                     <a th:href="@{/admin/playoffs/matchup/{id}(id=${matchup.matchupId})}" class="bracket-matchup-link">
-                        <div th:if="${matchup.notPlayed}" class="text-dim" th:text="${matchup.status}"></div>
+                        <div th:if="${matchup.notPlayed}" class="bracket-status text-dim" th:text="${matchup.status}"></div>
                         <div class="bracket-team" th:classappend="${matchup.team1IsWinner ? 'winner' : ''}">
                             <span class="bracket-team-name">
                                 <span th:if="${matchup.team1Seed != null}" class="bracket-seed" th:text="'(' + ${matchup.team1Seed} + ')'"></span>

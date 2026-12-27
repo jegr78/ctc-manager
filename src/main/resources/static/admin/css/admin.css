@@ -554,6 +554,11 @@ select option {
     color: var(--text);
 }
 
+.bracket-status {
+    padding: 10px 14px 0;
+    font-size: 14px;
+}
+
 .bracket-team + .bracket-team {
     border-top: 1px solid var(--border);
 }
