@@ -39,6 +39,7 @@ CTC admin, which puts an approved team into its season.
 - The form is part of the public website, not a page on the Box.
 - Fields: name, short name, brand colors (optional), logo (optional), team managers, team stewards,
   team broadcasters.
+- Brand colors offer the same input as the admin: picker with hex and RGB.
 - No contact field. At least one person of the team must be on the CTC Discord server. The others
   need not be, and links can be added later by hand.
 - The form refers to a season and knows whether its signups are open or closed.
@@ -93,7 +94,9 @@ On load the page asks the Box for the state:
 Team signup 2027                               open until 31 Jan 2027
 Team name *            [                    ]
 Short name *           [        ]
-Brand colors           [primary] [secondary] [accent]
+Primary color          [picker] [ #hex   ]
+Secondary color        [picker] [ #hex   ]
+Accent color           [picker] [ #hex   ]
 Logo                   [ choose file ]
 
 Team manager *         [ name ]   Discord name [            ]   + add
@@ -105,6 +108,10 @@ Broadcaster            [ name ]   Discord name [            ]   + add
 
 - One manager and one steward are required and may be the same person. Broadcasters are optional.
   Each role takes up to five people.
+- Primary, secondary and accent color are entered as on the admin's team page: the browser's color
+  picker, whose panel offers RGB or HSL depending on the browser, next to a hex field. Both stay in
+  step. A color counts as given only after the applicant chose one, so the picker's default is never
+  sent.
 - A Discord name is optional per person, but at least one person must have one. The page states that
   this person must be on the CTC Discord server and links to the invitation.
 - The page says who sees the data and that a rejected signup is deleted after 90 days.
