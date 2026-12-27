@@ -45,6 +45,8 @@ class MatchDetailControllerE2ETest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private void seedConfig(String categoryId) {

@@ -47,6 +47,7 @@ class ImportE2eTest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		helper.deleteCreated();
 	}
 
 	@Test
@@ -166,7 +167,9 @@ class ImportE2eTest extends PlaywrightConfig {
 
 		// then
 		assertThat(page.locator(".alert-success")).containsText("Import successful");
-		assertTrue(drivers.findByPsnId(incoming).isPresent());
+		var created = drivers.findByPsnId(incoming);
+		assertTrue(created.isPresent());
+		helper.created(created.get());
 	}
 
 	@Test

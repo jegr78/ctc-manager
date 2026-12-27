@@ -13,6 +13,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.ViewportSize;
 import java.util.List;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.discord.DiscordRoleCache;
 import org.ctc.discord.dto.Role;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -59,6 +60,9 @@ class TeamFormDiscordRoleDropdownE2ETest extends PlaywrightConfig {
 		registry.add("app.discord.rate-limit.fivexx-backoff-ms", () -> "10,10,10");
 	}
 
+	@Autowired
+	private TestHelper testHelper;
+
 	@BeforeEach
 	void setUp() {
 		setupPage();
@@ -72,6 +76,8 @@ class TeamFormDiscordRoleDropdownE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		roleCache.refresh(List.of());
 		teardownPage();
+		testHelper.deleteCreated();
+		testHelper.resetDiscordConfig();
 	}
 
 	private void seedGuildConfig() {
@@ -90,7 +96,7 @@ class TeamFormDiscordRoleDropdownE2ETest extends PlaywrightConfig {
 
 	private void seedTestTeam() {
 		Team team = new Team("Test-Discord-Role", "T-DR");
-		teamId = teamRepository.save(team).getId();
+		teamId = testHelper.created(teamRepository.save(team)).getId();
 	}
 
 	@Test

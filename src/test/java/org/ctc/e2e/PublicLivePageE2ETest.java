@@ -26,6 +26,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.live.LiveEntryService;
 import org.ctc.live.LiveShareService;
+import org.ctc.live.repository.LiveShareTokenRepository;
 import org.ctc.racecast.RacecastReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PublicLivePageE2ETest extends PlaywrightConfig {
 
     @Autowired TestHelper helper;
+    @Autowired LiveShareTokenRepository tokens;
     @Autowired TransactionTemplate tx;
     @Autowired SeasonRepository seasons;
     @Autowired TeamRepository teams;
@@ -102,6 +104,7 @@ class PublicLivePageE2ETest extends PlaywrightConfig {
                     .setPath(Path.of(".screenshots/live-board-" + width + ".png")).setFullPage(true));
         } finally {
             shares.revoke(reference);
+            tokens.deleteAll();
             entries.clear(raceId);
             tx.executeWithoutResult(status -> {
                 helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
@@ -155,6 +158,7 @@ class PublicLivePageE2ETest extends PlaywrightConfig {
             assertThat(polls).hasValue(3);
         } finally {
             shares.revoke(reference);
+            tokens.deleteAll();
             tx.executeWithoutResult(status -> {
                 helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
                 seasons.flush();

@@ -97,6 +97,8 @@ class RaceDetailForumPostButtonE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Race seedRace(String suffix, boolean withResults, boolean withThreadId, String webhookPath) {

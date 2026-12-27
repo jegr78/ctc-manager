@@ -40,6 +40,7 @@ class MatchdayTrailerE2ETest extends PlaywrightConfig {
         while (scopeKey != null && jobs.status(scopeKey).map(s -> s.running()).orElse(false) && System.nanoTime() < deadline) {
             Thread.sleep(50);
         }
+        helper.deleteCreated();
     }
 
     @Test

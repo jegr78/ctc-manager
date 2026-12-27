@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.ctc.TestHelper;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.service.BackupImportService;
 import org.ctc.domain.model.*;
@@ -73,6 +74,9 @@ class CategoryPoolReleaseE2ETest extends PlaywrightConfig {
     UUID otherHome;
     UUID entry;
 
+    @Autowired
+    private DataImportAuditRepository dataImportAudits;
+
     @BeforeEach
     void setUp() throws Exception {
         setupPage();
@@ -124,6 +128,7 @@ class CategoryPoolReleaseE2ETest extends PlaywrightConfig {
             tracks.deleteById(track);
             teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId(), fixed.homeTeam().getId(), fixed.awayTeam().getId()));
         });
+        dataImportAudits.deleteAll();
     }
 
     @ParameterizedTest

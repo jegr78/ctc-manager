@@ -26,7 +26,10 @@ class MatchEditorsE2ETest extends PlaywrightConfig {
     void setUp() { setupPage(); }
 
     @AfterEach
-    void tearDown() { teardownPage(); }
+    void tearDown() {
+        teardownPage();
+        helper.deleteCreated();
+    }
 
     @Test
     void givenMatchEdit_whenOverlongRoleIsCorrected_thenTeaserRemainsAndMetadataSaves() {

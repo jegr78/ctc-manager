@@ -10,7 +10,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.ViewportSize;
-import org.ctc.discord.model.DiscordGlobalConfig;
+import org.ctc.TestHelper;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.e2e.PlaywrightConfig;
 import org.junit.jupiter.api.AfterEach;
@@ -42,22 +42,20 @@ class DiscordConfigPageE2ETest extends PlaywrightConfig {
 		registry.add("app.discord.rate-limit.fivexx-backoff-ms", () -> "10,10,10");
 	}
 
+	@Autowired
+	private TestHelper testHelper;
+
 	@BeforeEach
 	void setUp() {
 		setupPage();
 		wm.resetAll();
-		resetConfigToEmptyDefaults();
-	}
-
-	private void resetConfigToEmptyDefaults() {
-		repo.deleteAll();
-		DiscordGlobalConfig fresh = new DiscordGlobalConfig();
-		repo.save(fresh);
+		testHelper.resetDiscordConfig();
 	}
 
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		testHelper.resetDiscordConfig();
 	}
 
 	@Test

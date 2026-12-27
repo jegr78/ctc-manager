@@ -51,6 +51,7 @@ class MatchDetailScheduleButtonE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
 	}
 
 	private Match seedMatch(String suffix, boolean withDateTime) {

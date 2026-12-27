@@ -67,6 +67,8 @@ class MatchdayDetailDiscordActionsE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Matchday seedMatchday(String suffix, boolean allFinal, boolean threadLinked, String webhookUrl) {

@@ -28,6 +28,7 @@ class MatchdayWorkspaceE2ETest extends PlaywrightConfig {
     @AfterEach
     void tearDown() {
         teardownPage();
+        helper.deleteCreated();
     }
 
     @Test

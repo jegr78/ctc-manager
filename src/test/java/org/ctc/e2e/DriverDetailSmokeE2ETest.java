@@ -4,6 +4,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import java.nio.file.Paths;
 import java.util.List;
+import org.ctc.TestHelper;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
@@ -35,15 +36,18 @@ class DriverDetailSmokeE2ETest extends PlaywrightConfig {
 
 	private Driver driver;
 
+	@Autowired
+	private TestHelper testHelper;
+
 	@BeforeEach
 	void seedFixture() {
 		setupPage();
 		driver = txTemplate.execute(tx -> {
-			var team = teamRepository.save(new Team("Phase83-Test-DriverDetail-T", "P83D"));
-			var s2026 = seasonRepository.save(new Season("Phase83-Test-DriverDetail-2026", 2026, 1));
-			var s2024 = seasonRepository.save(new Season("Phase83-Test-DriverDetail-2024", 2024, 1));
-			var s2025 = seasonRepository.save(new Season("Phase83-Test-DriverDetail-2025", 2025, 1));
-			var d = driverRepository.save(new Driver("P83T_DriverDetail_E2E", "Phase83-Test-DriverDetail-Drv"));
+			var team = testHelper.created(teamRepository.save(new Team("Phase83-Test-DriverDetail-T", "P83D")));
+			var s2026 = testHelper.created(seasonRepository.save(new Season("Phase83-Test-DriverDetail-2026", 2026, 1)));
+			var s2024 = testHelper.created(seasonRepository.save(new Season("Phase83-Test-DriverDetail-2024", 2024, 1)));
+			var s2025 = testHelper.created(seasonRepository.save(new Season("Phase83-Test-DriverDetail-2025", 2025, 1)));
+			var d = testHelper.created(driverRepository.save(new Driver("P83T_DriverDetail_E2E", "Phase83-Test-DriverDetail-Drv")));
 			seasonDriverRepository.save(new SeasonDriver(s2026, d, team));
 			seasonDriverRepository.save(new SeasonDriver(s2024, d, team));
 			seasonDriverRepository.save(new SeasonDriver(s2025, d, team));
@@ -54,6 +58,7 @@ class DriverDetailSmokeE2ETest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		testHelper.deleteCreated();
 	}
 
 	@Test

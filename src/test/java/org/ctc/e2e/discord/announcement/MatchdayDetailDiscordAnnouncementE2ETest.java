@@ -68,6 +68,8 @@ class MatchdayDetailDiscordAnnouncementE2ETest extends PlaywrightConfig {
 		teardownPage();
 		discordPostRepository.deleteAll();
 		resetAnnouncementWebhook();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Matchday seedMatchday(String suffix, boolean withDeadline, boolean withWeekend, boolean teamsAssigned) {

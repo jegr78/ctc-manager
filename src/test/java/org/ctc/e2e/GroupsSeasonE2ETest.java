@@ -7,10 +7,10 @@ import com.microsoft.playwright.options.AriaRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.dataimport.GoogleSheetsService;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
-import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,36 +41,25 @@ class GroupsSeasonE2ETest extends PlaywrightConfig {
 	@Autowired private RaceLineupRepository raceLineupRepository;
 	@Autowired private RaceScoringRepository raceScoringRepository;
 	@Autowired private MatchScoringRepository matchScoringRepository;
-	@Autowired private SeasonManagementService seasonManagementService;
 	@Autowired private SeasonPhaseService seasonPhaseService;
 	@Autowired private TransactionTemplate transactionTemplate;
+
+	@Autowired
+	private TestHelper testHelper;
 
 	@BeforeEach
 	void setUp() {
 		setupPage();
-		// Idempotent cleanup: drop a leftover Test-GROUPS Season 2099 from a previous run.
-		// Year/Number is unique; cleanup avoids form-validation collisions on re-runs.
-		seasonRepository.findByYearAndNumber(2099, 1).forEach(s -> {
-			try {
-				seasonManagementService.delete(s.getId());
-			} catch (RuntimeException e) {
-				// Season-delete is guarded; ignore best-effort cleanup so tests still run.
-			}
-		});
-		// Drop teams created by a previous run so /admin/teams/save form does not collide.
-		for (String shortName : List.of("T-GA-1", "T-GA-2", "T-GB-1", "T-GB-2")) {
-			teamRepository.findByShortName(shortName).ifPresent(t -> {
-				try {
-					teamRepository.delete(t);
-				} catch (RuntimeException ignored) {
-					// Ignored — leftover state is non-fatal because new test rows still pass UNIQUE checks.
-				}
-			});
-		}
 	}
 
 	@AfterEach
-	void tearDown() { teardownPage(); }
+	void tearDown() {
+		teardownPage();
+		seasonRepository.findByYearAndNumber(2099, 1).forEach(testHelper::created);
+		List.of("T-GA-1", "T-GA-2", "T-GB-1", "T-GB-2").forEach(name -> teamRepository.findAllByShortName(name).forEach(testHelper::created));
+		driverRepository.findAll().stream().filter(driver -> driver.getPsnId().startsWith("T_groups_drv")).forEach(testHelper::created);
+		testHelper.deleteCreated();
+	}
 
 	@Test
 	void givenGroupsLayout_whenFullSeasonWorkflow_thenStandingsCorrect() {

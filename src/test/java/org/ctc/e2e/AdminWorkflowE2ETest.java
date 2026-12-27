@@ -1,14 +1,39 @@
 package org.ctc.e2e;
 
+import org.ctc.TestHelper;
+import org.ctc.domain.repository.CarRepository;
+import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.repository.TrackRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 @Tag("e2e")
 class AdminWorkflowE2ETest extends PlaywrightConfig {
+
+	@Autowired
+	private TestHelper testHelper;
+
+	@Autowired
+	private SeasonRepository seasonRepository;
+
+	@Autowired
+	private TeamRepository teamRepository;
+
+	@Autowired
+	private DriverRepository driverRepository;
+
+	@Autowired
+	private CarRepository carRepository;
+
+	@Autowired
+	private TrackRepository trackRepository;
 
 	@BeforeEach
 	void setUp() {
@@ -18,6 +43,12 @@ class AdminWorkflowE2ETest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		seasonRepository.findAll().stream().filter(season -> season.getName().equals("E2E Season")).forEach(testHelper::created);
+		teamRepository.findAllByShortName("TST").forEach(testHelper::created);
+		driverRepository.findByPsnId("e2e_driver").ifPresent(testHelper::created);
+		carRepository.findAllByManufacturerAndName("Mazda", "RX-Vision GT3").forEach(testHelper::created);
+		trackRepository.findByName("Tsukuba Circuit").ifPresent(testHelper::created);
+		testHelper.deleteCreated();
 	}
 
 	@Test

@@ -33,7 +33,10 @@ class RaceOutcomeE2ETest extends PlaywrightConfig {
     void setUp() { setupPage(); }
 
     @AfterEach
-    void tearDown() { teardownPage(); }
+    void tearDown() {
+        teardownPage();
+        helper.deleteCreated();
+    }
 
     @Test
     void givenNewResults_whenChoosingOutcomes_thenOnlyExceptionsNeedInputAndTheyAreShownAgain() {

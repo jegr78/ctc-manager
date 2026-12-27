@@ -76,6 +76,8 @@ class ArchiveModalE2ETest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Match seedMatchWithChannel(String suffix) {
