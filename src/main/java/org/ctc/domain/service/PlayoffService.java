@@ -159,7 +159,7 @@ public class PlayoffService {
 		return playoff;
 	}
 
-	/** The size of the bracket; {@code locked} once a match has results, a decision or an incident report. */
+	/** The size of the bracket, 0 teams while it has no rounds; {@code locked} once a match has results, a decision or an incident report. */
 	public record BracketSize(int numberOfTeams, PlacementMatches placementMatches, boolean locked) {
 	}
 
@@ -167,7 +167,8 @@ public class PlayoffService {
 		boolean anyPlacement = playoff.getRounds().size() > playoff.getMainRounds().size();
 		var placement = !anyPlacement ? PlacementMatches.NONE
 				: missingPlacementMatches(playoff).isEmpty() ? PlacementMatches.ALL : PlacementMatches.THIRD_PLACE;
-		return new BracketSize(playoff.getMainRounds().getFirst().getMatchups().size() * 2, placement, isStarted(playoff));
+		int numberOfTeams = playoff.getMainRounds().stream().findFirst().map(round -> round.getMatchups().size() * 2).orElse(0);
+		return new BracketSize(numberOfTeams, placement, isStarted(playoff));
 	}
 
 	private boolean isStarted(Playoff playoff) {
@@ -200,7 +201,7 @@ public class PlayoffService {
 		if (!rebuild && size.placementMatches() == placement) return false;
 
 		int bestPlace = playoff.getBestPlace();
-		int legs = playoff.getMainRounds().getFirst().getBestOfLegs();
+		int legs = playoff.getMainRounds().stream().findFirst().map(PlayoffRound::getBestOfLegs).orElse(1);
 		var legsByRound = playoff.getRounds().stream().collect(Collectors.toMap(PlayoffService::roundKey, PlayoffRound::getBestOfLegs));
 		var removed = playoff.getRounds().stream().filter(round -> rebuild || !isKept(round, bestPlace, placement)).toList();
 		if (removed.stream().flatMap(round -> round.getMatchups().stream())

@@ -432,6 +432,23 @@ class PlacementBracketIT {
 	}
 
 	@Test
+	void givenPlayoffWithoutRounds_whenOpenedAndResized_thenThePageShowsItAndTheRoundsAreBuilt() {
+		// given
+		var phase = new org.ctc.domain.model.SeasonPhase(entityManager.find(org.ctc.domain.model.Season.class, season.getId()), PhaseType.PLAYOFF,
+				org.ctc.domain.model.PhaseLayout.BRACKET, 10);
+		entityManager.persist(phase);
+		var playoff = new Playoff(phase, "Test Empty " + id);
+		entityManager.persist(playoff);
+		entityManager.flush();
+		entityManager.clear();
+
+		// when / then
+		assertThat(playoffService.getPlayoffDetailData(playoff.getId()).bracketSize().numberOfTeams()).isZero();
+		playoffService.resize(playoff.getId(), 8, PlacementMatches.ALL);
+		assertThat(playoffRepository.findById(playoff.getId()).orElseThrow().getRounds()).hasSize(7);
+	}
+
+	@Test
 	void givenIncidentReport_whenResized_thenRejected() {
 		// given
 		var playoff = playoff(4, PlacementMatches.NONE);
