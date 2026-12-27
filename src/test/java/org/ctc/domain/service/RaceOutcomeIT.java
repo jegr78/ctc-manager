@@ -77,6 +77,82 @@ class RaceOutcomeIT extends RacePenaltyFixture {
     }
 
     @Test
+    void givenDriverFieldedAfterTheResults_whenOpeningTheEditor_thenHeIsListedAndCanBeSavedAsDns() {
+        // given
+        races.saveResults(raceId, List.of(finished(homeDriver, 1), finished(awayDriver, 2)));
+
+        // when
+        var form = forms.getResultsFormData(raceId);
+
+        // then
+        var late = form.data().results().getLast();
+        assertThat(late.driverId()).isEqualTo(third);
+        assertThat(List.of(late.position(), late.qualiPosition())).as("left for the admin to enter").containsOnly(0);
+        assertThat(late.outcome()).isEqualTo(RaceOutcome.FINISHED);
+        assertThat(late.racePoints()).isTrue();
+        assertThat(form.namesWithoutResult(List.of(homeDriver, third))).containsExactly(late.driverPsnId());
+        assertThat(form.namesWithoutResult(List.of(homeDriver))).as("a rejected form that does not list him").isEmpty();
+        assertThatThrownBy(() -> races.saveResults(raceId, form.data().results())).isInstanceOf(BusinessRuleException.class);
+
+        // when
+        races.saveResults(raceId, List.of(finished(homeDriver, 1), finished(awayDriver, 2),
+                row(third, 0, 0, false, RaceOutcome.DNS, true, null)));
+
+        // then
+        assertThat(forms.getResultsFormData(raceId).driversWithoutResult()).isEmpty();
+        assertScores(80, 70);
+    }
+
+    @Test
+    void givenLateGuestOfASubTeam_whenOpeningTheEditor_thenHeIsListedForHisTeam() {
+        // given
+        races.saveResults(raceId, List.of(finished(homeDriver, 1), finished(awayDriver, 2)));
+        tx.executeWithoutResult(status -> {
+            var sub = helper.createTeam("Test Outcome Sub", "T-OS" + UUID.randomUUID().toString().substring(0, 4));
+            sub.setParentTeam(teams.findById(awayId).orElseThrow());
+            var row = lineups.findByRaceIdAndDriverId(raceId, third).orElseThrow();
+            row.setTeam(sub);
+            row.setGuest(true);
+
+            // when / then
+            assertThat(forms.getResultsFormData(raceId).driversWithoutResult()).singleElement()
+                    .satisfies(late -> assertThat(late.teamShortName()).isEqualTo(sub.getShortName()));
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
+    void givenWalkoverAfterTheResults_whenOpeningTheEditor_thenNoInputIsRequested() {
+        // given
+        races.saveResults(raceId, List.of(finished(homeDriver, 1), finished(awayDriver, 2)));
+        tx.executeWithoutResult(status -> {
+            matches.findById(matchId).orElseThrow().setWalkoverTeam(teams.findById(awayId).orElseThrow());
+
+            // when / then
+            var form = forms.getResultsFormData(raceId);
+            assertThat(form.driversWithoutResult()).isEmpty();
+            assertThat(form.data().results()).hasSize(2);
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
+    void givenLineupRowOfATeamOutsideTheRace_whenOpeningTheEditor_thenItIsNotOffered() {
+        // given
+        races.saveResults(raceId, List.of(finished(homeDriver, 1), finished(awayDriver, 2)));
+        tx.executeWithoutResult(status -> {
+            var other = helper.createTeam("Test Outcome Other", "T-OO" + UUID.randomUUID().toString().substring(0, 4));
+            lineups.findByRaceIdAndDriverId(raceId, third).orElseThrow().setTeam(other);
+
+            // when / then
+            var form = forms.getResultsFormData(raceId);
+            assertThat(form.data().results()).extracting(RaceResultData::driverId).containsExactlyInAnyOrder(homeDriver, awayDriver);
+            assertThat(form.driversWithoutResult()).isEmpty();
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
     void givenDnf_whenSaving_thenItsPositionScoresUnlessSwitchedOffAndNobodyMovesUp() {
         // when
         races.saveResults(raceId, List.of(row(homeDriver, 2, 1, false, RaceOutcome.DNF, true, null), finished(awayDriver, 1), finished(third, 3)));

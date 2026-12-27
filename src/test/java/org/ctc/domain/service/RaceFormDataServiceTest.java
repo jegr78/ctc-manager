@@ -257,7 +257,7 @@ class RaceFormDataServiceTest {
 
         // then
         assertThat(result.data().results()).hasSize(1);
-        verify(raceLineupRepository, never()).findByRaceId(any());
+        assertThat(result.driversWithoutResult()).isEmpty();
     }
 
 

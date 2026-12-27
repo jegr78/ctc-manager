@@ -118,6 +118,7 @@ public class RaceFormDataService {
     public RaceService.ResultsFormData getResultsFormData(UUID raceId) {
         var race = raceRepository.findById(raceId).orElseThrow();
         var data = toRaceData(race);
+        var withoutResult = List.<RaceService.RaceResultData>of();
 
         if (data.results().isEmpty()) {
             var seasonId = race.getMatchday().getSeason().getId();
@@ -135,11 +136,24 @@ public class RaceFormDataService {
                     data.timeProgressionMultiplier(), data.weather(), data.timeOfDay(),
                     data.availableTyres(), data.mandatoryTyres(), data.timeProgressionMode(), data.carPoolEntryId(),
                     data.lobbyRulesProfile(), data.startType(), data.slipstream());
+        } else if (PlayoffDecisionGuard.isOpen(race)) {
+            withoutResult = lineupWithoutResult(race, data.results());
+            data.results().addAll(withoutResult);
         }
 
         return new RaceService.ResultsFormData(data, race, race.getMatchday().getPhase().getRaceScoring(),
                 RaceCarPresentation.from(race),
-                race.getResults().isEmpty() && raceLineupRepository.findByRaceId(raceId).isEmpty());
+                race.getResults().isEmpty() && raceLineupRepository.findByRaceId(raceId).isEmpty(), withoutResult);
+    }
+
+    /** The drivers fielded after the results were saved, without a position. */
+    private List<RaceService.RaceResultData> lineupWithoutResult(Race race, List<RaceService.RaceResultData> results) {
+        var scored = results.stream().map(RaceService.RaceResultData::driverId).collect(Collectors.toSet());
+        return raceLineupRepository.findByRaceId(race.getId()).stream()
+                .filter(row -> !scored.contains(row.getDriver().getId()) && LineupTargetRules.competes(race, row.getTeam()))
+                .sorted(java.util.Comparator.comparing(RaceLineup::shownPsnId, String.CASE_INSENSITIVE_ORDER))
+                .map(row -> new RaceService.RaceResultData(row.getDriver().getId(), row.shownPsnId(),
+                row.getTeam().getShortName(), 0, 0, false, RaceOutcome.FINISHED, true, null)).toList();
     }
 
     public Map<String, Object> getUsedSelections(UUID seasonId, UUID homeTeamId, UUID excludeRaceId) {
