@@ -136,8 +136,9 @@ like `/live`.
 - The server rejects a signup when the season is closed, even if the page was opened before.
 - Text is trimmed and limited: team name 100 characters, short name 10, person and Discord name 64.
   Colors must be hex values.
-- The logo may be PNG or JPEG up to 2 MB. The server decodes it, limits its dimensions to
-  4096 by 4096 pixels and stores a newly encoded PNG. WebP and SVG are not accepted; decoding WebP would need another library.
+- The logo may be PNG, JPEG, WebP or AVIF up to 2 MB. The server decodes it, limits its dimensions to
+  4096 by 4096 pixels and stores a newly encoded PNG. SVG is not accepted. The decoding comes from
+  `2026-12-27-image-formats-design.md`, which is built first.
 - A whole request may be 3 MB, which bounds its size without a limit on people.
 - One client may send 5 signups per hour, and a season holds at most 200 open signups. A hidden
   field that people leave empty catches simple bots.
