@@ -98,6 +98,28 @@ class MatchdayTeamCardServiceTest {
 	}
 
 	@Test
+	void givenShortNamesThatDifferOnlyInUnsafeCharacters_whenZipping_thenEachTeamKeepsItsOwnCard() throws Exception {
+		// given
+		sub.setShortName("A/B");
+		other.setShortName("A\\B");
+		season.addTeam(team("Test third", "A_B"));
+		when(teamCards.cardBefore(any(), org.mockito.ArgumentMatchers.eq(matchday))).thenAnswer(call ->
+				call.<org.ctc.domain.model.SeasonTeam>getArgument(0).getTeam().getName().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+		// when
+		var cards = new java.util.HashMap<String, String>();
+		try (var zip = new ZipInputStream(new ByteArrayInputStream(service.zip(season, matchday.getId())))) {
+			for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+				cards.put(entry.getName(), new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+			}
+		}
+
+		// then
+		assertThat(cards).containsOnlyKeys("A_B-card.png", "A_B-2-card.png", "A_B-3-card.png");
+		assertThat(cards.values()).containsExactlyInAnyOrder("Test sub", "Test other", "Test third");
+	}
+
+	@Test
 	void givenMatchdayOfAnotherSeason_whenReadingACard_thenItIsNotFound() {
 		assertThatThrownBy(() -> service.card(season.getSeasonTeams().getLast(), UUID.randomUUID()))
 				.isInstanceOf(EntityNotFoundException.class);

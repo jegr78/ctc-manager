@@ -319,4 +319,40 @@ class TeamCardControllerTest {
 		// then
 		assertThat(names).as("both teams share one card file").containsExactly("TZIPS-card.png");
 	}
+
+	@Test
+	void givenShortNameWithPathAndQuote_whenDownloadingItsCards_thenEveryFileNameIsHarmless() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test_TC_Hostile Season");
+		var team = testHelper.createTeam("TC Hostile Team", "../T\\\"H");
+		season.addTeam(team);
+		var matchday = testHelper.createMatchdayInRegularPhase(season, "TC Hostile MD", 1);
+		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), team.getId()).orElseThrow();
+		when(teamCardService.cardBefore(any(), any())).thenReturn(new byte[] {9});
+		String cardRelativePath = "team-cards/" + season.getId() + "/hostile.png";
+		Path cardFile = Paths.get(uploadDir).toAbsolutePath().normalize().resolve(cardRelativePath);
+		when(teamCardService.getCardPath(any(SeasonTeam.class))).thenReturn("/uploads/" + cardRelativePath);
+		var entries = new java.util.ArrayList<String>();
+		try {
+			Files.createDirectories(cardFile.getParent());
+			Files.write(cardFile, new byte[]{1, 2, 3, 4});
+
+			// when / then
+			for (var url : List.of("/download/" + seasonTeam.getId(), "/matchday/" + matchday.getId() + "/" + seasonTeam.getId())) {
+				mockMvc.perform(get("/admin/tools/team-cards" + url)).andExpect(status().isOk())
+						.andExpect(header().string("Content-Disposition", "attachment; filename=\".._T__H-card.png\""));
+			}
+			for (var url : List.of("/download-all", "/matchday/" + matchday.getId() + "/download-all")) {
+				var body = mockMvc.perform(get("/admin/tools/team-cards" + url).param("seasonId", season.getId().toString()))
+						.andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+				try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(body))) {
+					for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) entries.add(entry.getName());
+				}
+			}
+			assertThat(entries).containsExactly(".._T__H-card.png", ".._T__H-card.png");
+		} finally {
+			Files.deleteIfExists(cardFile);
+			Files.deleteIfExists(cardFile.getParent());
+		}
+	}
 }
