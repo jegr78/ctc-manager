@@ -1411,6 +1411,32 @@ class SiteGeneratorFixtureIsolationIT {
         assertFalse(doc.select(".playoff-bracket").text().contains("w/o"));
     }
 
+    @Test
+    void givenThreeTeamsInAPlacementBracketOfFour_whenGenerate_thenTheMatchNobodyReachesIsHiddenAndItsPlaceShown() throws IOException {
+        // given
+        var placement = playoffService.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(
+                org.ctc.domain.model.PhaseType.PLACEMENT, "Placement " + uniqueSuffix, 4, 9,
+                org.ctc.domain.model.PlacementMatches.ALL, 1, raceScoring, matchScoring, null, null, null, null, false));
+        var third = ownTeam(new Team("Test Third " + uniqueSuffix, "T3_" + uniqueSuffix));
+        var opening = placement.getRounds().getFirst().getMatchups();
+        opening.getFirst().setTeam1(season.getTeams().get(0));
+        opening.getLast().setTeam1(season.getTeams().get(1));
+        opening.getLast().setTeam2(third);
+        playoffMatchupRepository.saveAllAndFlush(opening);
+        playoffService.declareBye(opening.getFirst().getId());
+        playoffService.setWinnerManually(opening.getLast().getId(), season.getTeams().get(1).getId(), "League record");
+
+        // when
+        siteGeneratorService.generate();
+
+        // then
+        var doc = Jsoup.parse(Files.readString(seasonDir().resolve("playoff.html")));
+        assertEquals(java.util.List.of("Places 9-11", "9th Place Match"), doc.select(".playoff-round .bracket-round-label").eachText());
+        assertEquals(java.util.List.of("Places 9-11", "9th Place Match"), doc.select(".playoff-round-nav a").eachText());
+        assertTrue(doc.select(".playoff-section-title").isEmpty());
+        assertEquals("11 " + third.getShortName(), doc.select(".playoff-places tbody tr").text());
+    }
+
     // CLEAN-01: Stale file removal
 
     @Test

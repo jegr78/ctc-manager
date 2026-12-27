@@ -244,6 +244,8 @@ public class TeamStatsService {
             }
         }
         if (last == null) return null;
+        var settled = PlayoffPlaces.withoutMatch(rounds).stream().filter(place -> own.test(place.team())).findFirst();
+        if (settled.isPresent()) return ordinal(settled.get().place()) + " place";
         var round = last.getRound();
         if (round.getBestPlace() > 1 && round.getMatchups().size() == 1 && last.getWinner() != null) {
             return ordinal(own.test(last.getWinner()) ? round.getBestPlace() : round.getBestPlace() + 1) + " place";

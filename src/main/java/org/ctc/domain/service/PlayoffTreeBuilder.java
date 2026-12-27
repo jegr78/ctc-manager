@@ -50,7 +50,7 @@ class PlayoffTreeBuilder {
 			};
 		}
 		return matchupCount == 1 ? TeamStatsService.ordinal(bestPlace) + " Place Match"
-				: "Places %d-%d".formatted(bestPlace, Math.addExact(bestPlace, Math.multiplyExact(2, matchupCount)) - 1);
+				: PlayoffRaceNames.range(bestPlace, Math.addExact(bestPlace, Math.multiplyExact(2, matchupCount)) - 1);
 	}
 
 	private void addLoserTree(PlayoffRound round) {

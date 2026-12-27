@@ -13,7 +13,7 @@ import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 
-/** The places teams took in the brackets of a season, read from winners and empty slots alone, without race scores. */
+/** The places teams took in the brackets of a season, read from winners and open slots, without race scores. */
 public final class PlayoffPlaces {
 
 	private PlayoffPlaces() {
@@ -24,7 +24,7 @@ public final class PlayoffPlaces {
 
 	/** The places settled so far, best first; the teams of a match that was not played share its better place. */
 	public static List<Place> decided(Playoff playoff) {
-		var places = new ArrayList<Place>();
+		var places = new ArrayList<Place>(withoutMatch(playoff.getRounds()));
 		for (var round : playoff.getRounds()) {
 			if (round.getMatchups().size() != 1) continue;
 			var match = round.getMatchups().getFirst();
@@ -39,6 +39,12 @@ public final class PlayoffPlaces {
 		}
 		places.sort(Comparator.comparingInt(Place::place));
 		return places;
+	}
+
+	/** The teams that nobody is left to play against take the best place of their round, without a declared bye. */
+	static List<Place> withoutMatch(List<PlayoffRound> rounds) {
+		return PlayoffField.of(rounds).settledWithoutMatch().stream()
+				.map(matchup -> new Place(matchup.getRound().getBestPlace(), matchup.getTeam1() != null ? matchup.getTeam1() : matchup.getTeam2())).toList();
 	}
 
 	/**
