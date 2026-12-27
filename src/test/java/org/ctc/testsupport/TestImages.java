@@ -1,10 +1,21 @@
 package org.ctc.testsupport;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
-/** Minimal image headers that carry a pixel size, for upload and parsing tests. */
+/** Real image files and minimal image headers that carry a pixel size, for upload and parsing tests. */
 public final class TestImages {
     private TestImages() { }
+
+    /** A real 64x48 image: {@code opaque} or {@code alpha} as {@code .webp} or {@code .avif}. */
+    public static byte[] fixture(String name) {
+        try (var in = TestImages.class.getResourceAsStream("/images/" + name)) {
+            return in.readAllBytes();
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
 
     public static byte[] png(int width, int height) {
         var out = new ByteArrayOutputStream();

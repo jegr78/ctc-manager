@@ -3,8 +3,6 @@ package org.ctc.domain.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.Arrays;
 import org.ctc.domain.service.ImageContent.Dimensions;
 import org.ctc.domain.service.ImageContent.Format;
@@ -47,10 +45,10 @@ class ImageContentTest {
     }
 
     @Test
-    void givenAvif_whenDetecting_thenFormatAndSizeAreRead() throws IOException {
+    void givenAvif_whenDetecting_thenFormatAndSizeAreRead() {
         for (String name : new String[] {"opaque.avif", "alpha.avif"}) {
             // given
-            byte[] data = fixture(name);
+            byte[] data = TestImages.fixture(name);
 
             // when
             var format = ImageContent.detect(data);
@@ -119,12 +117,6 @@ class ImageContentTest {
         assertThat(Format.AVIF.extension()).isEqualTo(".avif");
         for (var format : Format.values()) {
             assertThat(Format.ofFilename("logo" + format.extension())).isEqualTo(format);
-        }
-    }
-
-    private static byte[] fixture(String name) throws IOException {
-        try (InputStream in = ImageContentTest.class.getResourceAsStream("/images/" + name)) {
-            return in.readAllBytes();
         }
     }
 }

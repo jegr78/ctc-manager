@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -26,11 +27,9 @@ import java.util.Arrays;
 @Service
 public class FileStorageService {
 
-	private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
-			"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf");
-
-	private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
-			".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf");
+	private static final Set<String> IMAGE_EXTENSIONS = Set.of(".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif");
+	private static final String IMAGE_TYPES = "PNG, JPG, WebP, AVIF, GIF";
+	private static final String PDF = ".pdf";
 
 	private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -46,8 +45,7 @@ public class FileStorageService {
 	}
 
 	public String store(UUID raceId, MultipartFile file) throws IOException {
-		validate(file);
-		validateNoPathTraversal(file.getOriginalFilename());
+		validate(file, true);
 
 		Path raceDir = uploadDir.resolve("races").resolve(raceId.toString());
 		Files.createDirectories(raceDir);
@@ -94,24 +92,42 @@ public class FileStorageService {
 		}
 	}
 
-	private void validate(MultipartFile file) {
+	private void validate(MultipartFile file, boolean pdfAllowed) throws IOException {
 		if (file.isEmpty()) {
 			throw new BusinessRuleException("File is empty");
 		}
 		if (file.getSize() > MAX_FILE_SIZE) {
 			throw new BusinessRuleException("File too large (max 10 MB)");
 		}
-		if (!ALLOWED_CONTENT_TYPES.contains(file.getContentType())) {
-			throw new BusinessRuleException("File type not allowed. Allowed: PNG, JPG, GIF, WebP, PDF");
-		}
 		String name = file.getOriginalFilename();
 		if (!hasText(name)) {
 			throw new BusinessRuleException("Filename is required");
 		}
-		String ext = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase() : "";
-		if (!ALLOWED_EXTENSIONS.contains(ext)) {
-			throw new BusinessRuleException("File extension not allowed. Allowed: PNG, JPG, GIF, WebP, PDF");
+		String ext = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase(Locale.ROOT) : "";
+		if (!IMAGE_EXTENSIONS.contains(ext) && !(pdfAllowed && PDF.equals(ext))) {
+			throw new BusinessRuleException("File extension not allowed. Allowed: " + IMAGE_TYPES + (pdfAllowed ? ", PDF" : ""));
 		}
+		validateNoPathTraversal(name);
+		validateContent(name.replaceAll("\\p{Cntrl}", ""), ext, file);
+	}
+
+	/** Images are judged by their bytes, because browsers send no or a generic type for some formats. */
+	private static void validateContent(String name, String ext, MultipartFile file) throws IOException {
+		byte[] data = file.getBytes();
+		var format = ImageContent.detect(data);
+		if (format != null) {
+			ImageContent.requireMatchingExtension(name, format);
+		} else if (PDF.equals(ext)) {
+			if (!"application/pdf".equals(file.getContentType())) {
+				throw new BusinessRuleException("File type not allowed. Allowed: " + IMAGE_TYPES + ", PDF");
+			}
+		} else if (!".gif".equals(ext) || !isGif(data)) {
+			throw new BusinessRuleException(name + " is not a PNG, JPEG, WebP, AVIF or GIF image");
+		}
+	}
+
+	private static boolean isGif(byte[] data) {
+		return data.length >= 4 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8';
 	}
 
 	/**
@@ -164,8 +180,7 @@ public class FileStorageService {
 	}
 
 	public String storeImage(String subDir, UUID entityId, MultipartFile file) throws IOException {
-		validate(file);
-		validateNoPathTraversal(file.getOriginalFilename());
+		validate(file, false);
 		Path dir = uploadDir.resolve(subDir).resolve(entityId.toString());
 		Files.createDirectories(dir);
 		String safeName = UUID.randomUUID().toString().substring(0, 8) + "_" + sanitizeFilename(file.getOriginalFilename());

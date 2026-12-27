@@ -28,6 +28,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
@@ -347,7 +348,8 @@ public class TeamCardService implements TemplateManageable {
 			}
 			if (Files.exists(logoFile)) {
 				byte[] bytes = Files.readAllBytes(logoFile);
-				String mimeType = Files.probeContentType(logoFile);
+				var format = ImageContent.detect(bytes);
+				String mimeType = format != null ? format.mediaType() : Files.probeContentType(logoFile);
 				if (mimeType == null) {
 					mimeType = "image/png";
 				}

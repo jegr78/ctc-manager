@@ -106,7 +106,7 @@ class CatalogGalleryE2ETest extends PlaywrightConfig {
         page.locator("#car-gallery-files").setInputFiles(new FilePayload("notes.png", "image/png", "GIF89a....".getBytes()));
         page.locator(".gallery-upload button[type=submit]").click();
         // then
-        assertThat(page.locator("#car-images [role=alert]")).hasText("notes.png is not a PNG, JPEG or WebP image");
+        assertThat(page.locator("#car-images [role=alert]")).hasText("notes.png is not a PNG, JPEG, WebP or AVIF image");
         assertThat(page.locator(".gallery-item")).hasCount(0);
     }
 }

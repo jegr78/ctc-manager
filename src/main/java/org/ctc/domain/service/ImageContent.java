@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import java.util.Locale;
+import org.ctc.domain.exception.BusinessRuleException;
 
 /** Recognises PNG, JPEG, WebP and AVIF files by their leading bytes and reads their pixel size without decoding them. */
 public final class ImageContent {
@@ -53,6 +54,20 @@ public final class ImageContent {
     public static Format detect(byte[] data) {
         for (var format : Format.values()) if (format.matches(data)) return format;
         return null;
+    }
+
+    /** Rejects an image whose filename extension names another format than its content. */
+    static void requireMatchingExtension(String filename, Format format) {
+        Format declared;
+        try {
+            declared = Format.ofFilename(filename);
+        } catch (IllegalArgumentException unsupported) {
+            declared = null;
+        }
+        if (format != declared) {
+            throw new BusinessRuleException(filename + " is " + (format == Format.AVIF ? "an " : "a ") + format
+                    + " image; its file extension must be " + format.extension());
+        }
     }
 
     /** The pixel size stored in the header; throws when the header is truncated or unknown. */

@@ -29,8 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Car and track image galleries. Uploads accept PNG, JPEG and WebP up to 10 MB each and validate every file before
- * storing any; removed files are deleted after commit and new files on rollback.
+ * Car and track image galleries. Uploads accept PNG, JPEG, WebP and AVIF up to 10 MB each and validate every file
+ * before storing any; removed files are deleted after commit and new files on rollback.
  */
 @Slf4j
 @Service
@@ -283,10 +283,8 @@ public class CatalogImageService {
                 throw new UncheckedIOException(failure);
             }
             var format = ImageContent.detect(data);
-            if (format == null) throw new BusinessRuleException(name(file) + " is not a PNG, JPEG or WebP image");
-            if (!format.equals(declared(file))) {
-                throw new BusinessRuleException(name(file) + " is a " + format + " image; its file extension must be " + format.extension());
-            }
+            if (format == null) throw new BusinessRuleException(name(file) + " is not a PNG, JPEG, WebP or AVIF image");
+            ImageContent.requireMatchingExtension(name(file), format);
             ImageContent.Dimensions size;
             try {
                 size = ImageContent.dimensions(data);
@@ -296,14 +294,6 @@ public class CatalogImageService {
             checked.add(new Checked(file, cleanLabel, size, data, format));
         }
         return checked;
-    }
-
-    private static ImageContent.Format declared(MultipartFile file) {
-        try {
-            return ImageContent.Format.ofFilename(file.getOriginalFilename());
-        } catch (IllegalArgumentException unsupported) {
-            return null;
-        }
     }
 
     /** Writes the checked bytes; uploads pass only the content checks above, never the browser's content type. */

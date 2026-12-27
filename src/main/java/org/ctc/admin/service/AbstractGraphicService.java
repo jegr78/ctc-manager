@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceNumbering;
+import org.ctc.domain.service.ImageContent;
 import org.springframework.core.io.ClassPathResource;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -100,7 +101,9 @@ public abstract class AbstractGraphicService {
 			}
 			if (Files.exists(cardFile)) {
 				byte[] bytes = Files.readAllBytes(cardFile);
-				return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes);
+				var format = ImageContent.detect(bytes);
+				String mimeType = format != null ? format.mediaType() : "image/png";
+				return "data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(bytes);
 			}
 		} catch (IOException e) {
 			log.warn("Failed to encode card: {}", cardUrl, e);

@@ -110,7 +110,7 @@ class CatalogImageIT {
     void givenOneInvalidFileAmongValidOnes_whenUploading_thenStoreNothing() {
         // when / then
         assertThatThrownBy(() -> gallery.uploadCarImages(car, List.of(png("ok.png", 10, 10), file("fake.png", "GIF89a....".getBytes())), CarImageKind.STUDIO, null))
-                .isInstanceOf(BusinessRuleException.class).hasMessage("fake.png is not a PNG, JPEG or WebP image");
+                .isInstanceOf(BusinessRuleException.class).hasMessage("fake.png is not a PNG, JPEG, WebP or AVIF image");
         assertThat(gallery.carImages(car)).isEmpty();
         assertThat(Path.of(uploadDir, "car-images", car.toString())).as("no file is written before every file passes").doesNotExist();
     }
@@ -137,6 +137,29 @@ class CatalogImageIT {
             assertThat(image.getImagePath()).endsWith(".webp");
             assertThat(file(image.getImagePath())).exists();
         });
+    }
+
+    @Test
+    void givenAvifWithoutDeclaredType_whenUploading_thenStoreItWithItsSize() {
+        // given
+        byte[] data = TestImages.fixture("opaque.avif");
+        // when
+        gallery.uploadTrackImages(track, List.of(new MockMultipartFile("files", "track.avif", null, data)), TrackImageKind.BACKGROUND, null);
+        // then
+        assertThat(gallery.trackImages(track)).singleElement().satisfies(image -> {
+            assertThat(image.getWidth()).isEqualTo(64);
+            assertThat(image.getHeight()).isEqualTo(48);
+            assertThat(image.getImagePath()).endsWith(".avif");
+            assertThat(file(image.getImagePath())).hasBinaryContent(data);
+        });
+    }
+
+    @Test
+    void givenAvifNamedAsPng_whenUploading_thenRejectIt() {
+        // when / then
+        assertThatThrownBy(() -> gallery.uploadCarImages(car, List.of(file("photo.png", TestImages.fixture("opaque.avif"))), CarImageKind.STUDIO, null))
+                .isInstanceOf(BusinessRuleException.class).hasMessage("photo.png is an AVIF image; its file extension must be .avif");
+        assertThat(gallery.carImages(car)).isEmpty();
     }
 
     @Test

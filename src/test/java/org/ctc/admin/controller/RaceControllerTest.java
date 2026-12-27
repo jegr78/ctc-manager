@@ -6,6 +6,7 @@ import java.nio.file.Paths;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -533,7 +534,7 @@ class RaceControllerTest {
 	void givenImageFile_whenUploadAttachment_thenRedirectsWithSuccess() throws Exception {
 		// given
 		var file = new MockMultipartFile("file", "test-image.png", "image/png",
-				new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+				TestImages.png(64, 48));
 
 		// when
 		mockMvc.perform(multipart("/admin/races/" + race.getId() + "/attachments/upload")
@@ -601,6 +602,28 @@ class RaceControllerTest {
 
 		// Cleanup
 		Files.deleteIfExists(testFile);
+	}
+
+	@Test
+	void givenUploadedAvifAttachment_whenDownloadAttachment_thenAnswersItsTypeAndBytes() throws Exception {
+		// given
+		byte[] avif = TestImages.fixture("opaque.avif");
+		mockMvc.perform(multipart("/admin/races/" + race.getId() + "/attachments/upload")
+						.file(new MockMultipartFile("file", "podium.avif", "application/octet-stream", avif)))
+				.andExpect(flash().attribute("successMessage", "File uploaded: podium.avif"));
+		var attachment = raceAttachmentRepository.findAll().stream()
+				.filter(row -> row.getName().equals("podium.avif")).findFirst().orElseThrow();
+		assertTrue(attachment.isImage(), "the race page shows it as a picture");
+
+		try {
+			// when / then
+			mockMvc.perform(get("/admin/races/attachments/" + attachment.getId() + "/download"))
+					.andExpect(status().isOk())
+					.andExpect(content().contentType("image/avif"))
+					.andExpect(content().bytes(avif));
+		} finally {
+			Files.deleteIfExists(Paths.get(uploadDir).resolve(attachment.getUrl().substring("/uploads/".length())));
+		}
 	}
 
 	@Test

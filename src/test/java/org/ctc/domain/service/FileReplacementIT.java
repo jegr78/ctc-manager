@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.testsupport.TestImages;
 import org.ctc.domain.model.Car;
 import org.ctc.domain.repository.CarRepository;
 import org.ctc.testsupport.CtcDevSpringBootContext;
@@ -90,7 +91,7 @@ class FileReplacementIT {
     }
 
     private MockMultipartFile image() {
-        return new MockMultipartFile("image", "test.png", "image/png", new byte[]{1, 2, 3});
+        return new MockMultipartFile("image", "test.png", "image/png", TestImages.png(64, 48));
     }
 
     private Path path(String url) {

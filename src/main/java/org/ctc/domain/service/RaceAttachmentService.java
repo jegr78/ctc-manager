@@ -29,6 +29,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 @RequiredArgsConstructor
 public class RaceAttachmentService {
+    private static final int IMAGE_HEADER_BYTES = 4096;
 
     private final org.ctc.domain.service.ScoreWriteLockService scoreLocks;
     private final RaceRepository raceRepository;
@@ -109,14 +110,13 @@ public class RaceAttachmentService {
             return ResponseEntity.notFound().build();
         }
 
-        // DATA-02: null-safe content type
-        String probed = null;
+        String contentType = null;
         try {
-            probed = Files.probeContentType(file);
+            contentType = contentType(file);
         } catch (IOException e) {
-            log.debug("Could not probe content type for {}", file, e);
+            log.debug("Could not read content type of {}", file, e);
         }
-        String contentType = probed != null ? probed : "application/octet-stream";
+        if (contentType == null) contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
 
         // SECU-05: sanitize filename to prevent header injection
         String safeName = withExtension(attachment.getName(), file).replaceAll("[\\r\\n\";]", "_");
@@ -126,6 +126,13 @@ public class RaceAttachmentService {
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + safeName + "\"")
                 .body(new FileSystemResource(file));
+    }
+
+    private static String contentType(Path file) throws IOException {
+        try (var in = Files.newInputStream(file)) {
+            var image = ImageContent.detect(in.readNBytes(IMAGE_HEADER_BYTES));
+            return image != null ? image.mediaType() : Files.probeContentType(file);
+        }
     }
 
     /** Generated graphics are named without an extension; the stored file has it. */

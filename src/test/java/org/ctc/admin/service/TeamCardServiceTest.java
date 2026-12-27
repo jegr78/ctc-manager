@@ -22,8 +22,11 @@ import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StandingsService.TeamStanding;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -162,6 +165,22 @@ class TeamCardServiceTest {
 		assertThat(decoded(including.away())).as("team without a result").isEqualTo("Away 0 0 - 0 - 0");
 	}
 
+	@ParameterizedTest
+	@CsvSource({"opaque.avif, logo.avif, image/avif", "alpha.webp, logo.webp, image/webp", "opaque.avif, logo.png, image/avif"})
+	void givenLogo_whenCardIsRendered_thenTheContentNamesTheEmbeddedType(String fixtureName, String stored, String type) throws IOException {
+		// given
+		var fixture = new MatchdayCards();
+		byte[] logo = TestImages.fixture(fixtureName);
+		Files.write(Files.createDirectories(tempDir.resolve("teams")).resolve(stored), logo);
+		fixture.home.setLogoUrl("/uploads/teams/" + stored);
+
+		// when
+		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
+
+		// then
+		assertThat(fixture.logos.getFirst()).isEqualTo("data:" + type + ";base64," + Base64.getEncoder().encodeToString(logo));
+	}
+
 	@Test
 	void givenTheSameTable_whenReadingCardsAgain_thenTheyAreNotRenderedTwice() throws Exception {
 		// given
@@ -269,6 +288,7 @@ class TeamCardServiceTest {
 		final Path awayCard;
 		final List<String> rendered = new ArrayList<>();
 		final List<Object> shownRatings = new ArrayList<>();
+		final List<Object> logos = new ArrayList<>();
 		final TeamCardService service;
 
 		MatchdayCards() throws IOException {
@@ -283,6 +303,7 @@ class TeamCardServiceTest {
 			when(templates.process(anyString(), any(Context.class))).thenAnswer(call -> {
 				Context context = call.getArgument(1);
 				shownRatings.add(context.getVariable("rating"));
+				logos.add(context.getVariable("logoBase64"));
 				return context.getVariable("teamName") + " " + context.getVariable("points") + " " + context.getVariable("record");
 			});
 			var renderer = mock(TeamCardRenderer.class);
