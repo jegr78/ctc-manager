@@ -5,7 +5,7 @@
     <header class="standings-heading brand-stage">
         <p class="season-brand">COMMUNITY TEAM CUP</p>
         <h1>Info</h1>
-        <p class="text-dim" th:text="${season.displayLabel}"></p>
+        <p class="text-dim" th:text="${season.title()}"></p>
     </header>
     <article th:each="item : ${infoGraphics}" class="public-info-card" th:id="${item.anchor}">
         <header class="public-info-heading">

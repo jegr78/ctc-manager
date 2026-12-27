@@ -16,7 +16,6 @@ import org.ctc.domain.model.InfoGraphicContent;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.InfoGraphicRepository;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +42,7 @@ class InfoPageGeneratorTest {
         resolver.setSuffix(".html");
         var engine = new SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
-        generator = new InfoPageGenerator(repository, images, new SiteSlugger(), new TemplateWriter(engine, repository, null));
+        generator = new InfoPageGenerator(repository, images, new TemplateWriter(engine, repository, null));
         season = new Season("Test Info Site", 2027, 1);
         ReflectionTestUtils.setField(season, "id", UUID.randomUUID());
     }
@@ -63,7 +62,7 @@ class InfoPageGeneratorTest {
         generator.generate(context(), result);
 
         // then
-        var dir = root.resolve("season").resolve(new SiteSlugger().slugify(season.getDisplayLabel()));
+        var dir = root.resolve(SiteAddresses.seasonDirectory(season.getId()));
         var page = Jsoup.parse(Files.readString(dir.resolve("info.html")));
         assertThat(page.select(".public-info-card h2")).extracting(e -> e.text()).containsExactly("Quick Facts", "Lobby");
         assertThat(page.select("#quick-facts .public-info-bullets li")).extracting(e -> e.text())
@@ -101,7 +100,7 @@ class InfoPageGeneratorTest {
         generator.generate(context(), result);
 
         // then
-        var dir = root.resolve("season").resolve(new SiteSlugger().slugify(season.getDisplayLabel()));
+        var dir = root.resolve(SiteAddresses.seasonDirectory(season.getId()));
         var page = Jsoup.parse(Files.readString(dir.resolve("info.html")));
         assertThat(page.select("#quick-facts li").text()).isEqualTo("One");
         assertThat(page.select("#quick-facts a")).isEmpty();
@@ -109,7 +108,7 @@ class InfoPageGeneratorTest {
     }
 
     private GenerationContext context() {
-        return new GenerationContext(root, season, "", "", false, null, new SiteSlugs(java.util.Map.of(), java.util.Map.of(), List.of()));
+        return new GenerationContext(root, season, "", "", false);
     }
 
     private InfoGraphic graphic(String line1, String line2, String footer, String bullets, String slug) {

@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.TestDataService;
+import org.ctc.domain.repository.DriverRepository;
 import org.ctc.sitegen.SiteGeneratorService;
 import org.ctc.sitegen.SiteProperties;
 import org.ctc.sitegen.YouTubeScraperService;
@@ -37,8 +38,7 @@ import org.springframework.stereotype.Component;
  * {@code single-league-driver-profile.html}.
  *
  * <p>Target fixture: {@link TestDataService#seed()} produces Season 2026 (year=2026, number=4,
- * "Regular Season"), single REGULAR phase, LEAGUE layout, LEAGUE format; slug resolves to
- * {@code 2026-4-regular-season}.
+ * "Regular Season"), single REGULAR phase, LEAGUE layout, LEAGUE format.
  */
 @Slf4j
 @Component
@@ -47,11 +47,12 @@ import org.springframework.stereotype.Component;
 public class SiteGeneratorBaselineRefresh implements CommandLineRunner {
 
     private static final Path BASELINE_DIR = Path.of("src/test/resources/sitegen/baseline");
-    private static final String SEASON_SLUG = "2026-4-regular-season";
 
     private final SiteGeneratorService siteGeneratorService;
     private final SiteProperties siteProperties;
     private final TestDataService testDataService;
+    private final DriverRepository driverRepository;
+    private final org.ctc.testsupport.SeededSite seeded;
     private final ApplicationContext applicationContext;
 
     @Override
@@ -63,12 +64,12 @@ public class SiteGeneratorBaselineRefresh implements CommandLineRunner {
         testDataService.seed();
         siteGeneratorService.generate();
 
-        Path seasonDir = tempDir.resolve("season").resolve(SEASON_SLUG);
+        Path seasonDir = seeded.season(tempDir, 2026, 4);
         Files.createDirectories(BASELINE_DIR);
 
         copyBaseline(seasonDir.resolve("standings.html"), BASELINE_DIR.resolve("single-league-standings.html"));
-        copyBaseline(seasonDir.resolve("team").resolve("adr.html"), BASELINE_DIR.resolve("single-league-team-profile.html"));
-        copyBaseline(seasonDir.resolve("driver").resolve("adr-driver01.html"), BASELINE_DIR.resolve("single-league-driver-profile.html"));
+        copyBaseline(seasonDir.resolve("team").resolve(seeded.teamFile("ADR")), BASELINE_DIR.resolve("single-league-team-profile.html"));
+        copyBaseline(seasonDir.resolve("driver").resolve(driverRepository.findByPsnId("ADR_Driver01").orElseThrow().getId() + ".html"), BASELINE_DIR.resolve("single-league-driver-profile.html"));
 
         log.info("Baseline refresh complete — 3 files updated under {}", BASELINE_DIR);
         SpringApplication.exit(applicationContext, () -> 0);

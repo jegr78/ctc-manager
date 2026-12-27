@@ -490,7 +490,7 @@ class PlayoffServiceTest {
 		}
 
 		@Test
-		void givenTwoSemifinals_whenEachGetsItsFirstLeg_thenTheirMatchdaysAndPagesAreDistinct() {
+		void givenTwoSemifinals_whenEachGetsItsFirstLeg_thenTheirMatchdaysAreDistinct() {
 			// given
 			var round = playoffService.createPlayoff(season.getId(), "Leg Pages Test", 4).getRounds().get(0);
 			for (int i = 0; i < 2; i++) {
@@ -506,8 +506,6 @@ class PlayoffServiceTest {
 			// then
 			assertEquals(round.getLabel() + " 1", first.getLabel());
 			assertEquals(round.getLabel() + " 2", second.getLabel());
-			var slugger = new org.ctc.sitegen.SiteSlugger();
-			assertNotEquals(slugger.matchdayFile(first), slugger.matchdayFile(second));
 		}
 
 		@Test

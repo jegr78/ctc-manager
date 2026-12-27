@@ -169,9 +169,9 @@ class PublicNavigationE2ETest extends PlaywrightConfig {
             context.setVariable("currentPage", destination.equals("index") ? "home" : destination);
             context.setVariable("rootPath", "/public-navigation");
             context.setVariable("assetsPath", "/site");
-            context.setVariable("activeSeasonSlug", "fixture");
+            context.setVariable("activeSeasonPages", org.ctc.sitegen.SiteAddresses.season("fixture"));
             context.setVariable("activeSeasonName", "Test season");
-            context.setVariable("seasonSlug", uri.contains("/season/") ? "fixture" : null);
+            context.setVariable("seasonPages", uri.contains("/season/") ? org.ctc.sitegen.SiteAddresses.season("fixture") : null);
             context.setVariable("seasonName", "Test season");
             context.setVariable("hasPlayoff", true);
             if (uri.contains("/season/")) {

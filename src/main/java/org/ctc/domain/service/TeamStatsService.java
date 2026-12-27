@@ -81,6 +81,11 @@ public class TeamStatsService {
         return teams.findById(teamId).map(team -> figures(team, period));
     }
 
+    /** Alltime figures like {@link #find(UUID, StatsPeriod)} with the {@link #finalPlaces} of the same period. */
+    public java.util.Optional<TeamStats> find(UUID teamId, StatsPeriod period, Map<UUID, Map<UUID, Integer>> finalPlaces) {
+        return teams.findById(teamId).map(team -> alltime(team, period, finalPlaces));
+    }
+
     /** A season's figures of every standings row of the team's organisation, its sub-teams as rows of their own. */
     public List<TeamStats> seasonEntries(UUID organisationId, StatsPeriod season) {
         return regularStandings(season.season().id()).stream().map(StandingsService.TeamStanding::getTeam)
@@ -89,7 +94,7 @@ public class TeamStatsService {
     }
 
     private TeamStats figures(Team team, StatsPeriod period) {
-        return period.alltime() ? alltime(team, period) : season(team, period);
+        return period.alltime() ? alltime(team, period, finalPlaces(period)) : season(team, period);
     }
 
     public boolean exists(UUID teamId) { return teams.existsById(teamId); }
@@ -147,10 +152,10 @@ public class TeamStatsService {
         return new TeamStats(team.getId(), team.getName(), period, index + 1, table.size(),
                 row.getGroup() == null ? null : row.getGroup().getName(), row.getPlayed(), row.getWins(), row.getDraws(),
                 row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints(), races(Map.of(seasonId, own)),
-                playoffResult, 0, null, 0, 0, topDrivers(Map.of(seasonId, own)), period.label());
+                playoffResult, 0, null, 0, 0, topDrivers(Map.of(seasonId, own)), seasonId);
     }
 
-    private TeamStats alltime(Team team, StatsPeriod period) {
+    private TeamStats alltime(Team team, StatsPeriod period, Map<UUID, Map<UUID, Integer>> finalPlaces) {
         var counted = seasonRows.findAllById(period.seasonIds()).stream()
                 .sorted(Season.CHRONOLOGICAL).toList();
         var table = standings.calculateAlltimeStandings(counted);
@@ -161,16 +166,18 @@ public class TeamStatsService {
         for (var season : counted) ownBySeason.put(season.getId(),
                 candidate -> candidate != null && season.activeTeam(candidate).getParentOrSelf().getId().equals(team.getId()));
         int seasonCount = 0, bestRank = 0, bestCount = 0, appearances = 0, titles = 0;
-        String bestSeason = null, profileSeason = null;
+        String bestSeason = null;
+        UUID profileSeason = null;
         for (var season : counted) {
             var own = ownBySeason.get(season.getId());
             var regular = regularStandings(season.getId());
             int rank = indexOf(regular, standing -> own.test(standing.getTeam())) + 1;
-            if (indexOf(regular, standing -> standing.getTeam().getId().equals(team.getId())) >= 0) profileSeason = season.getDisplayLabel();
+            if (indexOf(regular, standing -> standing.getTeam().getId().equals(team.getId())) >= 0) profileSeason = season.getId();
             if (rank > 0) {
                 seasonCount++;
-                if (bestRank == 0 || rank < bestRank) { bestRank = rank; bestCount = 0; }
-                if (rank == bestRank) { bestCount++; bestSeason = StatsPeriod.StatsSeason.title(season); }
+                int best = finalResult(finalPlaces.get(season.getId()), regular, own);
+                if (bestRank == 0 || best < bestRank) { bestRank = best; bestCount = 0; }
+                if (best == bestRank) { bestCount++; bestSeason = StatsPeriod.StatsSeason.title(season); }
             }
             var playoff = playoffs.findBySeasonId(season.getId());
             if (playoff.isPresent()) {
@@ -185,7 +192,25 @@ public class TeamStatsService {
                 races(ownBySeason), null, seasonCount, best, appearances, titles, topDrivers(ownBySeason), profileSeason);
     }
 
-    /** "1st in X" for one season with the best rank, "1st (2×, latest X)" when several seasons share it; null without a rank. */
+    /**
+     * The places that count as a season's result, by season and team. They are the same for every team, so read them once
+     * for several {@link #find(UUID, StatsPeriod, Map)} calls.
+     */
+    public Map<UUID, Map<UUID, Integer>> finalPlaces(StatsPeriod period) {
+        var bySeason = new HashMap<UUID, Map<UUID, Integer>>();
+        for (var season : seasonRows.findAllById(period.seasonIds())) {
+            bySeason.put(season.getId(), PlayoffPlaces.counted(season, playoffs.findAllBySeasonId(season.getId())));
+        }
+        return bySeason;
+    }
+
+    /** The best of the team and its sub-teams in a season: each one's place in {@code places}, else its regular rank. */
+    private static int finalResult(Map<UUID, Integer> places, List<StandingsService.TeamStanding> regular, Predicate<Team> own) {
+        return java.util.stream.IntStream.range(0, regular.size()).filter(index -> own.test(regular.get(index).getTeam()))
+                .map(index -> places.getOrDefault(regular.get(index).getTeam().getId(), index + 1)).min().orElseThrow();
+    }
+
+    /** "1st in X" for one season with the best result, "1st (2×, latest X)" when several seasons share it; null without a rank. */
     static String bestResult(int rank, int seasons, String latest) {
         if (rank == 0) return null;
         return seasons == 1 ? ordinal(rank) + " in " + latest : ordinal(rank) + " (" + seasons + "×, latest " + latest + ")";

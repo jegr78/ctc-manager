@@ -45,11 +45,13 @@ class DriverRankingPageGeneratorTest {
     private UUID season2023Id;
 
     @Autowired private SiteGeneratorService siteGeneratorService;
+    @Autowired private org.ctc.testsupport.SeededSite seeded;
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
     @Autowired private DriverRankingService driverRankingService;
     @Autowired private SeasonPhaseService seasonPhaseService;
     @Autowired private SeasonRepository seasonRepository;
+    @Autowired private org.ctc.domain.repository.DriverRepository driverRepository;
 
     @MockitoBean private YouTubeScraperService youTubeScraperService;
 
@@ -88,7 +90,7 @@ class DriverRankingPageGeneratorTest {
 
     @Test
     void givenLeagueOnlySeason_whenGenerate_thenLegacyDriverRankingExists() throws IOException {
-        Path file = tempDir.resolve("season").resolve("2026-4-regular-season").resolve("driver-ranking.html");
+        Path file = seeded.season(tempDir, 2026, 4).resolve("driver-ranking.html");
         assertThat(file).exists();
         assertThat(Files.readString(file)).doesNotContain("phase-tab-row");
     }
@@ -97,7 +99,7 @@ class DriverRankingPageGeneratorTest {
     void givenLeagueOnlySeason_whenGenerate_thenLegacyDataMatchesAggregateAcrossPhases() throws IOException {
         var s2026 = seasonRepository.findByYearAndNumber(2026, 4).stream().findFirst().orElseThrow();
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2026-4-regular-season").resolve("driver-ranking.html")));
+                seeded.season(tempDir, 2026, 4).resolve("driver-ranking.html")));
         int rowCount = doc.select("tbody tr").size();
         var phaseIds = seasonPhaseService.findAllPhases(s2026.getId()).stream()
                 .map(SeasonPhase::getId).toList();
@@ -107,7 +109,7 @@ class DriverRankingPageGeneratorTest {
 
     @Test
     void givenMultiPhaseSeason_whenGenerate_thenPerPhaseVariantsExist() {
-        Path seasonDir = tempDir.resolve("season").resolve("2023-1-season-2023");
+        Path seasonDir = seeded.season(tempDir, 2023, 1);
         assertThat(seasonDir.resolve("driver-ranking-regular.html")).exists();
 
         var allPhases = seasonPhaseService.findAllPhases(season2023Id);
@@ -124,7 +126,7 @@ class DriverRankingPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerate_thenPhaseTabRowFirstTabIsAllPhases() throws IOException {
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2023-1-season-2023").resolve("driver-ranking.html")));
+                seeded.season(tempDir, 2023, 1).resolve("driver-ranking.html")));
         var firstTab = doc.selectFirst("nav.phase-tab-row a.phase-tab");
         assertNotNull(firstTab, "Multi-phase driver-ranking.html must contain a phase-tab row with at least one tab");
         assertThat(firstTab.text()).isEqualTo("All Phases");
@@ -134,7 +136,7 @@ class DriverRankingPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerate_thenPhaseTabRowVisibleWithA11y() throws IOException {
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2023-1-season-2023").resolve("driver-ranking.html")));
+                seeded.season(tempDir, 2023, 1).resolve("driver-ranking.html")));
         var tabRow = doc.selectFirst("nav.phase-tab-row");
         assertNotNull(tabRow, "Phase-tab row <nav> must be present on multi-phase driver-ranking.html");
         assertThat(tabRow.attr("role")).isEqualTo("tablist");
@@ -147,7 +149,7 @@ class DriverRankingPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerateRegularVariant_thenAllPhasesTabIsInactive() throws IOException {
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2023-1-season-2023").resolve("driver-ranking-regular.html")));
+                seeded.season(tempDir, 2023, 1).resolve("driver-ranking-regular.html")));
         var allPhasesTab = doc.select("nav.phase-tab-row a.phase-tab").stream()
                 .filter(a -> "All Phases".equals(a.text()))
                 .findFirst()
@@ -164,7 +166,7 @@ class DriverRankingPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerate_thenLegacyDataMatchesAggregateAcrossPhases() throws IOException {
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2023-1-season-2023").resolve("driver-ranking.html")));
+                seeded.season(tempDir, 2023, 1).resolve("driver-ranking.html")));
         int rowCount = doc.select("tbody tr").size();
 
         var allPhases = seasonPhaseService.findAllPhases(season2023Id);
@@ -176,7 +178,7 @@ class DriverRankingPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerateRegularVariant_thenDataMatchesCalculateRankingForPhase() throws IOException {
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2023-1-season-2023").resolve("driver-ranking-regular.html")));
+                seeded.season(tempDir, 2023, 1).resolve("driver-ranking-regular.html")));
         int rowCount = doc.select("tbody tr").size();
 
         var regular = seasonPhaseService.findAllPhases(season2023Id).stream()
@@ -188,9 +190,8 @@ class DriverRankingPageGeneratorTest {
     }
     @Test
     void givenSeasonAndAlltimeRankings_whenGenerate_thenMobileValuesAndLinksMatchTables() throws IOException {
-        for (String path : java.util.List.of("season/2026-4-regular-season/driver-ranking.html",
-                "season/2023-1-season-2023/driver-ranking-regular.html", "alltime-driver-ranking.html")) {
-            Path file = tempDir.resolve(path);
+        for (Path file : java.util.List.of(seeded.season(tempDir, 2026, 4).resolve("driver-ranking.html"),
+                seeded.season(tempDir, 2023, 1).resolve("driver-ranking-regular.html"), tempDir.resolve("alltime-driver-ranking.html"))) {
             var doc = Jsoup.parse(Files.readString(file));
             var rows = doc.select("tbody tr");
             var cards = doc.select(".ranking-driver");
@@ -216,7 +217,8 @@ class DriverRankingPageGeneratorTest {
 
     @Test
     void givenDriverHistory_whenGenerate_thenMobileResultsAndSummaryMatchRecordedResults() throws IOException {
-        Path file = tempDir.resolve("season/2026-4-regular-season/driver/adr-driver01.html");
+        var driver = driverRepository.findByPsnId("ADR_Driver01").orElseThrow();
+        Path file = seeded.season(tempDir, 2026, 4).resolve("driver/" + driver.getId() + ".html");
         var doc = Jsoup.parse(Files.readString(file));
         var rows = doc.select(".profile-history tbody tr");
         var cards = doc.select(".history-entry");

@@ -159,13 +159,13 @@ public class DriverStatsService {
     }
 
     /** The website links a driver to the newest season with a roster entry, else to the newest season raced. */
-    private String profileSeason(Driver driver, StatsPeriod period, Set<UUID> raced) {
-        if (!period.alltime()) return period.label();
+    private UUID profileSeason(Driver driver, StatsPeriod period, Set<UUID> raced) {
+        if (!period.alltime()) return period.season().id();
         var rostered = seasonDrivers.findByDriverId(driver.getId()).stream().map(row -> row.getSeason().getId()).collect(java.util.stream.Collectors.toSet());
-        String fallback = null;
+        UUID fallback = null;
         for (var season : period.seasons().reversed()) {
-            if (rostered.contains(season.id())) return season.label();
-            if (fallback == null && raced.contains(season.id())) fallback = season.label();
+            if (rostered.contains(season.id())) return season.id();
+            if (fallback == null && raced.contains(season.id())) fallback = season.id();
         }
         return fallback;
     }

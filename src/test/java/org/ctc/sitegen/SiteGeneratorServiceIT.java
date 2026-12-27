@@ -16,8 +16,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
@@ -45,40 +43,36 @@ class SiteGeneratorServiceIT {
     @Mock private SeasonDriverRepository seasonDriverRepository;
     @Mock private StandingsService standingsService;
     @Mock private DriverRankingService driverRankingService;
-    @Mock private PlayoffBracketViewService playoffBracketViewService;
     @Mock private PlayoffRepository playoffRepository;
     @Mock private SeasonTeamRepository seasonTeamRepository;
     @Mock private SiteProperties siteProperties;
     @Mock private YouTubeScraperService youTubeScraperService;
     @Mock private SeasonPhaseService seasonPhaseService;
-    @Mock private SiteSlugger siteSlugger;
     @Mock private TemplateWriter templateWriter;
     @Mock private StandingsPageGenerator standingsPageGenerator;
     @Mock private DriverRankingPageGenerator driverRankingPageGenerator;
     @Mock private MatchdaysPageGenerator matchdaysPageGenerator;
     @Mock private TeamProfilePageGenerator teamProfilePageGenerator;
     @Mock private DriverProfilePageGenerator driverProfilePageGenerator;
-    @Mock private SiteSlugService siteSlugService;
 
     private SiteGeneratorService buildSut() {
         // Lombok @RequiredArgsConstructor field order:
         // SeasonRepository, SeasonDriverRepository, StandingsService, DriverRankingService,
-        // PlayoffBracketViewService, PlayoffRepository, SeasonTeamRepository, SiteProperties,
-        // YouTubeScraperService, SeasonPhaseService, SiteSlugger, TemplateWriter,
+        // PlayoffPageGenerator, PlayoffRepository, SeasonTeamRepository, SiteProperties,
+        // YouTubeScraperService, SeasonPhaseService, TemplateWriter,
         // StandingsPageGenerator, DriverRankingPageGenerator, MatchdaysPageGenerator,
-        // TeamProfilePageGenerator, DriverProfilePageGenerator, SiteSlugService
+        // TeamProfilePageGenerator, DriverProfilePageGenerator
         return new SiteGeneratorService(
                 seasonRepository,
                 seasonDriverRepository,
                 standingsService,
                 driverRankingService,
-                playoffBracketViewService,
+                org.mockito.Mockito.mock(PlayoffPageGenerator.class),
                 playoffRepository,
                 seasonTeamRepository,
                 siteProperties,
                 youTubeScraperService,
                 seasonPhaseService,
-                siteSlugger,
                 templateWriter,
                 standingsPageGenerator,
                 driverRankingPageGenerator,
@@ -86,7 +80,7 @@ class SiteGeneratorServiceIT {
                 teamProfilePageGenerator,
                 driverProfilePageGenerator,
                 org.mockito.Mockito.mock(CareerProfilePageGenerator.class),
-                siteSlugService, org.mockito.Mockito.mock(org.ctc.sitegen.publication.SitePublicationService.class),
+                org.mockito.Mockito.mock(org.ctc.sitegen.publication.SitePublicationService.class),
                 org.mockito.Mockito.mock(IncidentPageGenerator.class),
                 org.mockito.Mockito.mock(InfoPageGenerator.class),
                 org.mockito.Mockito.mock(CalendarPageGenerator.class));
@@ -115,16 +109,11 @@ class SiteGeneratorServiceIT {
         // skip). Stub findByType so the fixture season survives into the per-season helper loop.
         when(seasonPhaseService.findByType(seasonId, org.ctc.domain.model.PhaseType.REGULAR))
                 .thenReturn(java.util.Optional.of(regular));
-        when(siteSlugService.allocate()).thenReturn(new org.ctc.sitegen.model.SiteSlugs(
-                java.util.Map.of(), java.util.Map.of(), List.of()));
         when(seasonRepository.findByActiveTrue()).thenReturn(java.util.Optional.empty());
         when(seasonRepository.findAll()).thenReturn(List.of(season));
         when(playoffRepository.findAllBySeasonId(seasonId)).thenReturn(List.of());
         when(seasonDriverRepository.findBySeasonId(seasonId)).thenReturn(List.of());
         when(seasonTeamRepository.findBySeasonId(seasonId)).thenReturn(List.of());
-        // SiteSlugger is a collaborator; default Mockito returns null for slugify(...), which would
-        // NPE in path-resolve calls inside the orchestrator. Stub deterministic slug.
-        when(siteSlugger.slugify(any(String.class))).thenReturn("slug");
 
         // siteProperties returns a fresh tempDir-style path so generate() doesn't fail on cleanOutputDirectory
         var tempDir = java.nio.file.Files.createTempDirectory("sitegen-it-").toString();
@@ -156,24 +145,4 @@ class SiteGeneratorServiceIT {
         verify(driverRankingService, atLeastOnce()).calculateAlltimeRanking(anyList());
     }
 
-    @Test
-    void givenConcurrentSlugAllocation_whenGenerate_thenErrorAndThePreviousOutputStays() throws Exception {
-        // given
-        var outDir = java.nio.file.Files.createTempDirectory("sitegen-it-");
-        var previous = java.nio.file.Files.writeString(outDir.resolve("index.html"), "previous");
-        when(siteProperties.getOutputDir()).thenReturn(outDir.toString());
-        when(siteSlugService.allocate()).thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"));
-
-        var sut = buildSut();
-        var result = new SiteGeneratorService.GenerationResult[1];
-
-        // when
-        assertThatCode(() -> result[0] = sut.generate()).as("generation with a slug conflict")
-                .doesNotThrowAnyException();
-
-        // then
-        assertThat(result[0].getErrors()).as("generation errors").containsExactly(
-                "Generation failed: another generation stored profile URLs at the same time. Try again.");
-        assertThat(previous).as("previous output").hasContent("previous");
-    }
 }

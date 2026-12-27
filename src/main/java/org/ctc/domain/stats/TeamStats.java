@@ -10,7 +10,7 @@ import java.util.UUID;
 public record TeamStats(UUID teamId, String name, StatsPeriod period, int rank, int ranked, String group, int played, int wins,
                         int draws, int losses, int pointsFor, int pointsAgainst, int matchPoints, int races, String playoffResult,
                         int seasons, String bestResult, int playoffAppearances, int titles, List<TopDriver> topDrivers,
-                        String profileSeasonLabel) {
+                        UUID profileSeasonId) {
     public TeamStats { topDrivers = List.copyOf(topDrivers); }
     public int winRate() { return played == 0 ? 0 : Math.round(100f * wins / played); }
     public int difference() { return pointsFor - pointsAgainst; }

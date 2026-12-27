@@ -7,23 +7,28 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
                        int awayTotal, boolean hasResults,
                        boolean homeTeamWon, boolean awayTeamWon,
                        List<ResultView> results, String poolEntryLabel, org.ctc.domain.model.RacePenaltyTotals penaltyTotals,
-                       boolean tieBreak, String groupName, String raceNumber) {
+                       boolean tieBreak, boolean scoreOnly, String groupName, String raceNumber, Details details) {
 
     public RaceView(String homeTeamShortName, String awayTeamShortName, String track, String car, int homeTotal,
                     int awayTotal, boolean hasResults, boolean homeTeamWon, boolean awayTeamWon,
                     List<ResultView> results, String poolEntryLabel, org.ctc.domain.model.RacePenaltyTotals penaltyTotals) {
         this(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, false, null, null);
+                results, poolEntryLabel, penaltyTotals, false, false, null, null, Details.NONE);
     }
 
     public RaceView inGroup(String group) {
         return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, tieBreak, group, raceNumber);
+                results, poolEntryLabel, penaltyTotals, tieBreak, scoreOnly, group, raceNumber, details);
     }
 
     public RaceView numbered(String number) {
         return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
-                results, poolEntryLabel, penaltyTotals, tieBreak, groupName, number);
+                results, poolEntryLabel, penaltyTotals, tieBreak, scoreOnly, groupName, number, details);
+    }
+
+    public RaceView detailed(Details added) {
+        return new RaceView(homeTeamShortName, awayTeamShortName, track, car, homeTotal, awayTotal, hasResults, homeTeamWon, awayTeamWon,
+                results, poolEntryLabel, penaltyTotals, tieBreak, scoreOnly, groupName, raceNumber, added);
     }
 
     /** "Race 2 · Group 1"; null for the only race of a pairing in a phase without groups. */
@@ -37,18 +42,47 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
         return homeTeamShortName + " vs " + awayTeamShortName + (raceNumber == null ? "" : ", " + raceNumber);
     }
 
+    public String homeOutcome() { return outcome(homeTeamWon, awayTeamWon); }
+
+    public String awayOutcome() { return outcome(awayTeamWon, homeTeamWon); }
+
+    private static String outcome(boolean won, boolean lost) { return won ? "match-team-winner" : lost ? "match-team-beaten" : ""; }
+
+    /** Whether the card shows a score, which a match without driver results has after a quick score. */
+    public boolean isScored() { return hasResults || scoreOnly; }
+
+    /** Whether the score belongs to several races, not to this one alone. */
+    public boolean isMatchScore() { return scoreOnly && raceNumber != null; }
+
     public boolean isTeamOnlyResult() { return hasResults && results.isEmpty(); }
 
 	public String getScore() {
 		return homeTotal + " : " + awayTotal;
 	}
 
+    /** What the card shows around the result: its anchor, the start, pages and looks of both teams and the other races of the match. */
+    public record Details(String anchor, SiteTime start, String homeTeamUrl, String awayTeamUrl, TeamLook home, TeamLook away,
+                          List<RaceLink> otherRaces) {
+        static final Details NONE = new Details(null, null, null, null, TeamLook.UNKNOWN, TeamLook.UNKNOWN, List.of());
+
+        public Details {
+            otherRaces = List.copyOf(otherRaces);
+        }
+
+        public String getStyle() {
+            return "--home:" + home.color() + ";--away:" + away.color();
+        }
+    }
+
+    public record RaceLink(String label, String url) {
+    }
+
 	public record ResultView(String driverPsnId, String teamShortName, String scoringTeamShortName,
 	                         int position, int qualiPosition,
-	                         boolean fastestLap, int pointsTotal, String driverProfileUrl, RaceOutcome outcome, int recordedPosition) {
+	                         boolean fastestLap, int pointsTotal, String driverProfileUrl, RaceOutcome outcome, int recordedPosition, String teamUrl) {
         public ResultView(String driverPsnId, String teamShortName, String scoringTeamShortName, int position, int qualiPosition,
                           boolean fastestLap, int pointsTotal, String driverProfileUrl) {
-            this(driverPsnId, teamShortName, scoringTeamShortName, position, qualiPosition, fastestLap, pointsTotal, driverProfileUrl, RaceOutcome.FINISHED, position);
+            this(driverPsnId, teamShortName, scoringTeamShortName, position, qualiPosition, fastestLap, pointsTotal, driverProfileUrl, RaceOutcome.FINISHED, position, null);
         }
         public String getClassificationLabel() { return outcome == RaceOutcome.FINISHED ? Integer.toString(position) : outcome.name(); }
         public String getQualiLabel() { return qualiPosition > 0 ? Integer.toString(qualiPosition) : "–"; }

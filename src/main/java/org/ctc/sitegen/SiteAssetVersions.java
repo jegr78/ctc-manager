@@ -30,8 +30,9 @@ final class SiteAssetVersions {
     private SiteAssetVersions() {
     }
 
+    /** {@code publicRoot} is the site's own absolute URL without a trailing slash, or null; references below it count as its files. */
     // Edits the serialized text instead of reparsing, so a page changes only by its version queries.
-    static void apply(Path site) throws IOException {
+    static void apply(Path site, String publicRoot) throws IOException {
         var root = site.toAbsolutePath().normalize();
         var versions = new HashMap<Path, String>();
         // Stylesheets first, so a page links the hash of the rewritten stylesheet.
@@ -48,7 +49,7 @@ final class SiteAssetVersions {
         for (var page : files(root, ".html")) {
             var html = Files.readString(page, StandardCharsets.UTF_8);
             var rendered = replace(TAG, html, tag -> replace(REFERENCE, tag.group(), reference -> {
-                var version = version(root, page.getParent(), reference.group(2), versions);
+                var version = version(root, page.getParent(), local(reference.group(2), publicRoot), versions);
                 return version == null
                         ? reference.group()
                         : reference.group(1) + reference.group(2) + "?v=" + version + reference.group(3);
@@ -57,6 +58,10 @@ final class SiteAssetVersions {
                 Files.writeString(page, rendered, StandardCharsets.UTF_8);
             }
         }
+    }
+
+    private static String local(String reference, String publicRoot) {
+        return publicRoot != null && reference.startsWith(publicRoot + "/") ? reference.substring(publicRoot.length()) : reference;
     }
 
     private static List<Path> files(Path root, String extension) throws IOException {

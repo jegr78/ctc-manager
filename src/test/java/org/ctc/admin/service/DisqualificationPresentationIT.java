@@ -3,7 +3,6 @@ package org.ctc.admin.service;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.repository.RaceRepository;
@@ -12,9 +11,8 @@ import org.ctc.domain.service.RaceService;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.sitegen.MatchdaysPageGenerator;
 import org.ctc.sitegen.SiteGeneratorService;
-import org.ctc.sitegen.SiteSlugger;
+import org.ctc.sitegen.SiteAddresses;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.ctc.testsupport.RacePenaltyFixture;
 import org.jsoup.Jsoup;
@@ -34,7 +32,6 @@ class DisqualificationPresentationIT extends RacePenaltyFixture {
     @Autowired ScoringService scoring;
     @Autowired TemplateEngine engine;
     @Autowired MatchdaysPageGenerator pages;
-    @Autowired SiteSlugger slugger;
     @Autowired DataAuditService audit;
     @Autowired JdbcTemplate jdbc;
     @TempDir Path output;
@@ -50,12 +47,10 @@ class DisqualificationPresentationIT extends RacePenaltyFixture {
     private Path matchdayPage() {
         return tx.execute(status -> {
             var season = seasons.findById(seasonId).orElseThrow();
-            var slugs = new SiteSlugs(Map.of(homeId, "test-home", awayId, "test-away"),
-                    Map.of(homeDriver, "test-home-driver", awayDriver, "test-away-driver"), List.of());
-            try { pages.generateDetails(new GenerationContext(output, season, "test", "Test", false, null, slugs), new SiteGeneratorService.GenerationResult()); }
+            try { pages.generateDetails(new GenerationContext(output, season, "test", "Test", false), new SiteGeneratorService.GenerationResult()); }
             catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
             var day = raceRows.findById(raceId).orElseThrow().getMatchday();
-            return output.resolve("season").resolve(slugger.slugify(season.getDisplayLabel())).resolve("matchday").resolve(slugger.slugify(day.getLabel()) + ".html");
+            return output.resolve(SiteAddresses.inSeason(season.getId(), SiteAddresses.matchday(day.getId())));
         });
     }
 

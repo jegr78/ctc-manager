@@ -18,8 +18,9 @@ import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.sitegen.model.GroupSubTabView;
 import org.ctc.sitegen.model.PhaseTabView;
+import org.ctc.sitegen.model.MatchdaySpan;
 import org.ctc.sitegen.model.RaceView;
-import org.ctc.sitegen.model.SiteSlugs;
+import org.ctc.sitegen.model.SiteTime;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 import static org.springframework.util.StringUtils.hasText;
@@ -32,7 +33,7 @@ public class MatchdaysPageGenerator {
     private static final String ARIA_CONTROLS_ID = "main-content";
 
     private final TemplateWriter templateWriter;
-    private final SiteSlugger siteSlugger;
+    private final MatchdayTitles titles;
     private final MatchdayRepository matchdayRepository;
     private final RaceRepository raceRepository;
     private final RaceLineupRepository raceLineupRepository;
@@ -52,35 +53,30 @@ public class MatchdaysPageGenerator {
                 .orElseThrow();
 
         boolean showPhaseTabs = allPhases.size() >= 2;
-        String seasonSlug = siteSlugger.slugify(season.getDisplayLabel());
-        Path dir = ctx.outPath().resolve("season").resolve(seasonSlug);
+        Path dir = ctx.directory();
         Files.createDirectories(dir);
+        var spans = spans(season.getId());
 
-        writeIndexVariant(ctx, dir, "matchdays.html",
+        writeIndexVariant(ctx, dir, SiteAddresses.page(SiteAddresses.MATCHDAYS),
                 matchdayRepository.findByPhaseIdOrderBySortIndexAsc(regularPhase.getId()),
                 allPhases, regularPhase, null,
-                true, showPhaseTabs, result);
+                true, showPhaseTabs, spans, result);
 
         for (SeasonPhase phase : allPhases) {
             if (phase.isBracket()) {
                 continue;
             }
-            String phaseSlug = phaseSlug(phase);
-            String phaseFileBase = "matchdays-" + phaseSlug;
-
-            writeIndexVariant(ctx, dir, phaseFileBase + ".html",
+            writeIndexVariant(ctx, dir, phaseFile(phase),
                     matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()),
                     allPhases, phase, null,
-                    false, showPhaseTabs, result);
+                    false, showPhaseTabs, spans, result);
 
             if (phase.getLayout() == PhaseLayout.GROUPS) {
                 for (SeasonPhaseGroup group : seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId())) {
-                    String groupSlug = siteSlugger.slugify(group.getName());
-                    String groupFileBase = phaseFileBase + "-group-" + groupSlug;
-                    writeIndexVariant(ctx, dir, groupFileBase + ".html",
+                    writeIndexVariant(ctx, dir, groupFile(phase, group),
                             matchdayService.findByPhaseIdAndGroupId(phase.getId(), group.getId()),
                             allPhases, phase, group.getId(),
-                            false, showPhaseTabs, result);
+                            false, showPhaseTabs, spans, result);
                 }
             }
         }
@@ -89,7 +85,7 @@ public class MatchdaysPageGenerator {
     private void writeIndexVariant(GenerationContext ctx, Path dir, String filename,
                                     List<Matchday> matchdays,
                                     List<SeasonPhase> allPhases, SeasonPhase currentPhase, UUID currentGroupId,
-                                    boolean isLegacyView, boolean showPhaseTabs,
+                                    boolean isLegacyView, boolean showPhaseTabs, Map<UUID, MatchdaySpan> spans,
                                     SiteGeneratorService.GenerationResult result) throws IOException {
         var season = ctx.season();
         boolean isGroupsLayout = currentPhase.getLayout() == PhaseLayout.GROUPS;
@@ -99,17 +95,16 @@ public class MatchdaysPageGenerator {
                 : List.of();
 
         boolean showGroupTabs = isGroupsLayout;
-        String perPhaseFileBase = "matchdays-" + phaseSlug(currentPhase);
-        String combinedHref = isLegacyView ? "matchdays.html" : perPhaseFileBase + ".html";
+        String combinedHref = isLegacyView ? SiteAddresses.page(SiteAddresses.MATCHDAYS) : phaseFile(currentPhase);
         List<GroupSubTabView> groupTabs = showGroupTabs
-                ? buildGroupTabs(currentPhase, perPhaseFileBase, combinedHref, currentGroupId)
+                ? buildGroupTabs(currentPhase, combinedHref, currentGroupId)
                 : List.of();
 
         var matchdayLinkMap = new LinkedHashMap<UUID, String>();
         var matchdayTitles = new HashMap<UUID, String>();
         for (var md : matchdays) {
-            matchdayTitles.put(md.getId(), siteSlugger.matchdayTitle(md));
-            matchdayLinkMap.put(md.getId(), "matchday/" + siteSlugger.matchdayFile(md));
+            matchdayTitles.put(md.getId(), titles.matchdayTitle(md));
+            matchdayLinkMap.put(md.getId(), SiteAddresses.matchday(md.getId()));
         }
 
         var tplCtx = new Context(Locale.ENGLISH);
@@ -117,21 +112,40 @@ public class MatchdaysPageGenerator {
         tplCtx.setVariable("matchdays", matchdays);
         tplCtx.setVariable("matchdayLinkMap", matchdayLinkMap);
         tplCtx.setVariable("matchdayTitles", matchdayTitles);
+        tplCtx.setVariable("matchdaySpans", spans);
         tplCtx.setVariable("currentPage", "matchdays");
-        tplCtx.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
-        tplCtx.setVariable("seasonName", season.getName());
+        tplCtx.setVariable("seasonName", season.title());
         tplCtx.setVariable("hasPlayoff", ctx.hasPlayoff());
-        tplCtx.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
         tplCtx.setVariable("breadcrumbCurrent", "Matchdays");
-        tplCtx.setVariable("pageTitle", "Matchdays — " + season.getDisplayLabel());
+        tplCtx.setVariable("pageTitle", "Matchdays — " + season.title());
         tplCtx.setVariable("showPhaseTabs", showPhaseTabs);
         tplCtx.setVariable("phaseTabs", phaseTabs);
         tplCtx.setVariable("showGroupTabs", showGroupTabs);
         tplCtx.setVariable("groupTabs", groupTabs);
 
         templateWriter.write("site/matchdays", tplCtx, dir.resolve(filename),
-                ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
+                ctx.outPath(), ctx.activeSeasonId(), ctx.activeSeasonName());
         result.incrementPages();
+    }
+
+    /** The first and last start of the races each matchday page shows; matchdays without a dated race are missing. */
+    private Map<UUID, MatchdaySpan> spans(UUID seasonId) {
+        var byMatchday = new HashMap<UUID, List<Race>>();
+        raceRepository.findByMatchdaySeasonId(seasonId)
+                .forEach(race -> byMatchday.computeIfAbsent(race.getMatchday().getId(), id -> new ArrayList<>()).add(race));
+        var spans = new HashMap<UUID, MatchdaySpan>();
+        byMatchday.forEach((id, races) -> {
+            var starts = shownRaces(races).stream().map(Race::getDateTime).filter(Objects::nonNull).sorted().toList();
+            if (!starts.isEmpty()) spans.put(id, MatchdaySpan.of(starts.getFirst(), starts.getLast()));
+        });
+        return spans;
+    }
+
+    /** The races a matchday page shows by pairing; a walkover pairing shows only its first. */
+    private static List<Race> shownRaces(List<Race> races) {
+        var walkoverPairings = new HashSet<UUID>();
+        return byPairing(races).stream()
+                .filter(race -> !WalkoverScoring.isWalkover(race) || walkoverPairings.add(WalkoverScoring.pairingId(race))).toList();
     }
 
     private List<PhaseTabView> buildPhaseTabs(List<SeasonPhase> phases, PhaseType currentPhaseType,
@@ -143,11 +157,11 @@ public class MatchdaysPageGenerator {
                     : capitalize(p.getPhaseType().name());
             String href;
             if (p.isBracket()) {
-                href = "playoff.html";
+                href = SiteAddresses.PLAYOFF;
             } else if (isLegacyView && p.getPhaseType() == PhaseType.REGULAR) {
-                href = "matchdays.html";
+                href = SiteAddresses.page(SiteAddresses.MATCHDAYS);
             } else {
-                href = "matchdays-" + phaseSlug(p) + ".html";
+                href = phaseFile(p);
             }
             boolean active = p.getPhaseType() == currentPhaseType;
             tabs.add(new PhaseTabView(label, href, active, ARIA_CONTROLS_ID));
@@ -155,22 +169,23 @@ public class MatchdaysPageGenerator {
         return tabs;
     }
 
-    private List<GroupSubTabView> buildGroupTabs(SeasonPhase phase, String phaseFileBase,
-                                                 String combinedHref, UUID activeGroupId) {
+    private List<GroupSubTabView> buildGroupTabs(SeasonPhase phase, String combinedHref, UUID activeGroupId) {
         var tabs = new ArrayList<GroupSubTabView>();
         boolean combinedActive = activeGroupId == null;
         tabs.add(new GroupSubTabView("Combined", combinedHref, combinedActive, ARIA_CONTROLS_ID));
         for (SeasonPhaseGroup g : seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId())) {
-            String groupSlug = siteSlugger.slugify(g.getName());
-            String href = phaseFileBase + "-group-" + groupSlug + ".html";
             boolean active = activeGroupId != null && activeGroupId.equals(g.getId());
-            tabs.add(new GroupSubTabView(g.getName(), href, active, ARIA_CONTROLS_ID));
+            tabs.add(new GroupSubTabView(g.getName(), groupFile(phase, g), active, ARIA_CONTROLS_ID));
         }
         return tabs;
     }
 
-    private String phaseSlug(SeasonPhase phase) {
-        return phase.getPhaseType().name().toLowerCase(Locale.ENGLISH);
+    private static String phaseFile(SeasonPhase phase) {
+        return SiteAddresses.page(SiteAddresses.ofPhase(SiteAddresses.MATCHDAYS, phase.getPhaseType()));
+    }
+
+    private static String groupFile(SeasonPhase phase, SeasonPhaseGroup group) {
+        return SiteAddresses.page(SiteAddresses.ofGroup(SiteAddresses.MATCHDAYS, phase.getPhaseType(), group.getId()));
     }
 
     private String capitalize(String input) {
@@ -186,86 +201,80 @@ public class MatchdaysPageGenerator {
 
         var allLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId());
 
-        var files = new java.util.HashSet<String>();
         for (var matchday : matchdays) {
-            if (!files.add(siteSlugger.matchdayFile(matchday))) {
-                result.addError("Matchdays share the page " + siteSlugger.matchdayFile(matchday) + " in " + season.getDisplayLabel()
-                        + ". Rename one of the matchdays labelled " + matchday.getLabel() + ".");
-                continue;
-            }
             var context = new Context(Locale.ENGLISH);
             context.setVariable("season", season);
             context.setVariable("matchday", matchday);
-            var title = siteSlugger.matchdayTitle(matchday);
+            var title = titles.matchdayTitle(matchday);
             context.setVariable("matchdayTitle", title);
-            context.setVariable("matchdaysIndexHref", matchdaysIndexHref(matchday));
-            var walkoverPairings = new java.util.HashSet<java.util.UUID>();
-            var sourceRaces = byPairing(raceRepository.findByMatchdayId(matchday.getId()));
+            var sourceRaces = shownRaces(raceRepository.findByMatchdayId(matchday.getId()));
+            boolean bracket = matchday.getPhase().isBracket();
+            context.setVariable("backHref", bracket ? bracketHref(sourceRaces) : matchdaysIndexHref(matchday));
+            context.setVariable("backLabel", bracket ? "Playoff bracket" : "Matchday overview");
             var representedMatches = sourceRaces.stream().filter(org.ctc.domain.model.WalkoverScoring::isWalkover)
                     .filter(r -> r.getMatch() != null).map(r -> r.getMatch().getId()).collect(java.util.stream.Collectors.toSet());
             var raceGroups = matchday.getGroup() == null ? matchGroups.raceGroupNames(sourceRaces) : java.util.Map.<java.util.UUID, String>of();
             var raceViews = sourceRaces.stream()
-                    .filter(r -> !org.ctc.domain.model.WalkoverScoring.isWalkover(r) || walkoverPairings.add(org.ctc.domain.model.WalkoverScoring.pairingId(r)))
-                    .map(r -> toRaceView(r, season, "../driver/", allLineups, ctx.slugs()).inGroup(raceGroups.get(r.getId())).numbered(org.ctc.domain.model.WalkoverScoring.isWalkover(r) ? null : RaceNumbering.label(r))).toList();
+                    .map(r -> toRaceView(r, season, allLineups, ctx).inGroup(raceGroups.get(r.getId())).numbered(org.ctc.domain.model.WalkoverScoring.isWalkover(r) ? null : RaceNumbering.label(r))).toList();
             var allViews = new java.util.ArrayList<>(raceViews);
             for (var match : matchday.getMatches()) {
-                if (match.getWalkoverTeam() != null && !representedMatches.contains(match.getId()) && walkoverPairings.add(match.getId())) {
+                if (match.getWalkoverTeam() != null && !representedMatches.contains(match.getId())) {
                     int home = match.getOfficialHomeScore(), away = match.getOfficialAwayScore();
                     allViews.add(new RaceView(match.getHomeTeam().getShortName() + (match.isWalkoverFor(match.getHomeTeam()) ? " (w.o.)" : ""),
                             match.getAwayTeam().getShortName() + (match.isWalkoverFor(match.getAwayTeam()) ? " (w.o.)" : ""),
                             null, null, home, away, true, home > away, away > home, java.util.List.of(), null,
                             RacePenaltyTotals.calculate(home, away, 0, 0))
+                            .detailed(new RaceView.Details(null, null, teamUrl(ctx, match.getHomeTeam()), teamUrl(ctx, match.getAwayTeam()),
+                                    ctx.looks().of(match.getHomeTeam()), ctx.looks().of(match.getAwayTeam()), List.of()))
                             .inGroup(matchday.getGroup() != null ? null : matchGroups.matchGroupNames(java.util.List.of(match)).get(match.getId())));
                 }
             }
             context.setVariable("races", allViews);
+            context.setVariable("dated", allViews.stream().anyMatch(view -> view.details().start() != null));
 
-            context.setVariable("currentPage", "matchdays");
-            context.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
-            context.setVariable("seasonName", season.getName());
+            context.setVariable("currentPage", bracket ? "playoff" : "matchdays");
+            context.setVariable("seasonName", season.title());
             context.setVariable("hasPlayoff", ctx.hasPlayoff());
-            context.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
             context.setVariable("breadcrumbCurrent", title);
             context.setVariable("pageTitle", title);
 
-            var dir = ctx.outPath().resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("matchday");
+            var dir = ctx.directory().resolve("matchday");
             Files.createDirectories(dir);
-            templateWriter.write("site/matchday", context, dir.resolve(siteSlugger.matchdayFile(matchday)),
-                    ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
+            templateWriter.write("site/matchday", context, dir.resolve(SiteAddresses.file(matchday.getId())),
+                    ctx.outPath(), ctx.activeSeasonId(), ctx.activeSeasonName());
             result.incrementPages();
         }
-        generateRedirects(ctx, matchdays, files, result);
     }
 
-    /** Pages at the addresses from the time when every group had its own matchday; a real page keeps its address. */
-    private void generateRedirects(GenerationContext ctx, List<Matchday> matchdays, java.util.Set<String> files,
-                                   SiteGeneratorService.GenerationResult result) throws IOException {
-        var dir = ctx.outPath().resolve("season").resolve(siteSlugger.slugify(ctx.season().getDisplayLabel())).resolve("matchday");
-        for (var matchday : matchdays) {
-            var phase = matchday.getPhase();
-            if (phase.getLayout() != PhaseLayout.GROUPS || phase.isBracket()) continue;
-            for (var file : siteSlugger.formerMatchdayFiles(matchday, seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId()))) {
-                if (!files.add(file)) continue;
-                var context = new Context(Locale.ENGLISH);
-                context.setVariable("target", siteSlugger.matchdayFile(matchday));
-                context.setVariable("title", siteSlugger.matchdayTitle(matchday));
-                templateWriter.write("site/matchday-redirect", context, dir.resolve(file), ctx.outPath(),
-                        ctx.activeSeasonSlug(), ctx.activeSeasonName());
-                result.incrementPages();
-            }
-        }
-    }
-
-    private String matchdaysIndexHref(Matchday matchday) {
+    private static String matchdaysIndexHref(Matchday matchday) {
         var phase = matchday.getPhase();
-        if (phase.isBracket()) {
-            return "../playoff.html";
-        }
-        String file = "../matchdays-" + phaseSlug(phase);
-        if (phase.getLayout() == PhaseLayout.GROUPS && matchday.getGroup() != null) {
-            file += "-group-" + siteSlugger.slugify(matchday.getGroup().getName());
-        }
-        return file + ".html";
+        return "../" + (phase.getLayout() == PhaseLayout.GROUPS && matchday.getGroup() != null
+                ? groupFile(phase, matchday.getGroup()) : phaseFile(phase));
+    }
+
+    /** The bracket page, at the round of the matchday's races when they all belong to one. */
+    private static String bracketHref(List<Race> races) {
+        var rounds = races.stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull)
+                .map(matchup -> SiteAddresses.playoffRound(matchup.getRound())).distinct().toList();
+        return "../" + (rounds.size() == 1 ? rounds.getFirst() : SiteAddresses.PLAYOFF);
+    }
+
+    private static String teamUrl(GenerationContext ctx, Team team) {
+        String page = team == null ? null : ctx.teamPage(team.getId());
+        return page == null ? null : "../" + page;
+    }
+
+    private RaceView.Details details(Race race, GenerationContext ctx) {
+        return new RaceView.Details(SiteAddresses.raceAnchor(race.getId()), SiteTime.of(race.getDateTime()), teamUrl(ctx, race.getHomeTeam()),
+                teamUrl(ctx, race.getAwayTeam()), ctx.looks().of(race.getHomeTeam()), ctx.looks().of(race.getAwayTeam()), otherRaces(race));
+    }
+
+    private List<RaceView.RaceLink> otherRaces(Race race) {
+        if (race.getPlayoffMatchup() == null || WalkoverScoring.isWalkover(race)) return List.of();
+        return TieBreakRule.ordered(race.getPlayoffMatchup().getRaces()).stream()
+                .filter(other -> !other.getId().equals(race.getId()) && other.getMatchday() != null)
+                .map(other -> new RaceView.RaceLink(RaceNumbering.label(other),
+                        SiteAddresses.file(other.getMatchday().getId()) + "#" + SiteAddresses.raceAnchor(other.getId()))).toList();
     }
 
     /** The pairings by their first race, each with its races in running order. */
@@ -279,8 +288,8 @@ public class MatchdaysPageGenerator {
         return pairings.values().stream().flatMap(List::stream).toList();
     }
 
-    private RaceView toRaceView(Race race, Season season, String driverUrlPrefix,
-                                List<RaceLineup> seasonLineups, SiteSlugs slugs) {
+    private RaceView toRaceView(Race race, Season season,
+                                List<RaceLineup> seasonLineups, GenerationContext ctx) {
         var homeTeam = race.getHomeTeam();
         String homeShortName = homeTeam != null ? homeTeam.getShortName() : "TBD";
 
@@ -292,23 +301,14 @@ public class MatchdaysPageGenerator {
                             .filter(rl -> rl.getRace().getId().equals(race.getId())
                                     && rl.getDriver().getId().equals(r.getDriver().getId()))
                             .findFirst();
-                    String teamShortName = lineupOpt
-                            .map(rl -> rl.getTeam().getShortName())
-                            .orElseGet(() -> r.getDriver().getSeasonDrivers().stream()
-                                    .filter(sd -> sd.getSeason().getId().equals(season.getId()))
-                                    .map(sd -> sd.getTeam().getShortName())
-                                    .findFirst().orElse("?"));
-                    String scoringTeamShortName = lineupOpt
-                            .map(rl -> rl.getTeam().getParentOrSelf().getShortName())
-                            .orElseGet(() -> r.getDriver().getSeasonDrivers().stream()
-                                    .filter(sd -> sd.getSeason().getId().equals(season.getId()))
-                                    .map(sd -> sd.getTeam().getParentOrSelf().getShortName())
-                                    .findFirst().orElse("?"));
-                    String driverSlug = slugs.driver(r.getDriver().getId());
-                    String driverProfileUrl = driverUrlPrefix + driverSlug + ".html";
+                    var team = lineupOpt.map(RaceLineup::getTeam).orElseGet(() -> r.getDriver().getSeasonDrivers().stream()
+                            .filter(sd -> sd.getSeason().getId().equals(season.getId())).map(SeasonDriver::getTeam).findFirst().orElse(null));
+                    String teamShortName = team == null ? "?" : team.getShortName();
+                    String scoringTeamShortName = team == null ? "?" : team.getParentOrSelf().getShortName();
+                    String driverProfileUrl = "../" + SiteAddresses.driver(r.getDriver().getId());
                     return new RaceView.ResultView(lineupOpt.map(RaceLineup::shownPsnId).orElse(r.getDriver().getPsnId()), teamShortName, scoringTeamShortName,
                             r.getClassificationPosition(), r.getQualiPosition(), r.isFastestLap(), r.getPointsTotal(),
-                            driverProfileUrl, r.shownOutcome(), r.getPosition());
+                            driverProfileUrl, r.shownOutcome(), r.getPosition(), teamUrl(ctx, team));
                 })
                 .toList();
 
@@ -332,9 +332,25 @@ public class MatchdaysPageGenerator {
         boolean homeTieBreak = tieBreakWinner.filter(t -> homeTeam != null && t.getId().equals(homeTeam.getId())).isPresent();
         boolean homeTeamWon = hasResults && (homeTotal > awayTotal || homeTieBreak);
         boolean awayTeamWon = hasResults && (awayTotal > homeTotal || tieBreakWinner.isPresent() && !homeTieBreak);
+        boolean quickScored = !hasResults && isQuickScored(race.getMatch());
+        if (quickScored) {
+            var match = race.getMatch();
+            boolean swapped = homeTeam != null && match.getAwayTeam() != null && homeTeam.getId().equals(match.getAwayTeam().getId());
+            homeTotal = swapped ? match.getAwayScore() : match.getHomeScore();
+            awayTotal = swapped ? match.getHomeScore() : match.getAwayScore();
+            homeTeamWon = swapped ? match.isAwayWinner() : match.isHomeWinner();
+            awayTeamWon = swapped ? match.isHomeWinner() : match.isAwayWinner();
+        }
+        boolean tieBreak = quickScored ? race.getMatch().isWonOnTieBreak() : tieBreakWinner.isPresent();
         return new RaceView(homeShortName, awayShortName,
                 publicPick.trackName(), publicPick.carName(), homeTotal, awayTotal, hasResults,
-                homeTeamWon, awayTeamWon, results, publicPick.poolEntryLabel(), totals, tieBreakWinner.isPresent(), null, null);
+                homeTeamWon, awayTeamWon, results, publicPick.poolEntryLabel(), totals, tieBreak, quickScored, null, null, details(race, ctx));
+    }
+
+    /** A score stored for the whole match, without a driver result in any of its races. */
+    private static boolean isQuickScored(Match match) {
+        return match != null && match.getHomeScore() != null && match.getAwayScore() != null
+                && match.getRaces().stream().allMatch(race -> race.getResults().isEmpty());
     }
 
 }

@@ -54,20 +54,19 @@ class DataAuditControllerIT {
     }
 
 	@Test
-	void givenReservedSlugAndCollidingTeamNames_whenAuditPageShown_thenFindingsAreListedAndEscaped() throws Exception {
-		String id = UUID.randomUUID().toString().substring(0, 8);
-		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, "test-audit-page-" + id, "test-audit-page-" + id, null));
-		testHelper.createTeam("Test Audit Page One " + id, "Test<b>" + id);
-		testHelper.createTeam("Test Audit Page Two " + id, "Test-b-" + id);
+	void givenSharedTeamSlugOfAnOlderVersion_whenAuditPageShown_thenItIsNotReported() throws Exception {
+		// given
+		String slug = "test-audit-page-" + UUID.randomUUID().toString().substring(0, 8);
+		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug, slug, null));
 
+		// when
 		var result = mockMvc.perform(get("/admin/data-audit"))
 				.andExpect(status().isOk())
 				.andExpect(view().name("admin/data-audit"))
-				.andExpect(content().string(containsString("Ambiguous public URLs")))
-				.andExpect(content().string(containsString("team URL &#39;test-audit-page-" + id + "&#39;")))
-				.andExpect(content().string(containsString("Test&lt;b&gt;" + id)))
-				.andExpect(content().string(not(containsString("Test<b>" + id))))
+				.andExpect(content().string(not(containsString(slug))))
 				.andReturn();
+
+		// then
 		var page = Jsoup.parse(result.getResponse().getContentAsString());
 		assertThat(page.select("#sidebar a.active[href='/admin/data-audit'][aria-current='page']")).hasSize(1);
 	}

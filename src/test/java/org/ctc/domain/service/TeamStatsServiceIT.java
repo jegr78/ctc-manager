@@ -240,11 +240,11 @@ class TeamStatsServiceIT {
         assertThat(List.of(stats.played(), stats.wins(), stats.losses(), stats.pointsFor(), stats.pointsAgainst(), stats.matchPoints()))
                 .isEqualTo(List.of(row.getPlayed(), row.getWins(), row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints()));
         assertThat(stats.seasons()).isEqualTo(1);
-        assertThat(stats.bestResult()).isEqualTo("1st in " + StatsPeriod.StatsSeason.title(season()));
+        assertThat(stats.bestResult()).as("first in the table, beaten in the final").isEqualTo("2nd in " + StatsPeriod.StatsSeason.title(season()));
         assertThat(stats.playoffAppearances()).isEqualTo(1);
         assertThat(stats.titles()).isZero();
         assertThat(stats.topDrivers()).containsExactly(new TeamStats.TopDriver("TSTC" + suffix, 33));
-        assertThat(stats.profileSeasonLabel()).isEqualTo(season().getDisplayLabel());
+        assertThat(stats.profileSeasonId()).isEqualTo(season().getId());
     }
 
     @Test
@@ -254,6 +254,17 @@ class TeamStatsServiceIT {
         // then
         assertThat(stats.titles()).isEqualTo(1);
         assertThat(stats.playoffAppearances()).isEqualTo(1);
+        assertThat(stats.bestResult()).as("third in the table, winner of the final").isEqualTo("1st in " + StatsPeriod.StatsSeason.title(season()));
+    }
+
+    @Test
+    void givenFinalWithoutADecision_whenReadingAlltimeStats_thenTheRegularRankIsTheBestResult() {
+        // given
+        UUID finalMatchup = tx.execute(status -> playoffs.findById(playoff).orElseThrow().getRounds().getLast().getMatchups().getFirst().getId());
+        playoffService.reopen(finalMatchup, "Test reopened");
+        // when
+        var stats = service.stats(fixture.homeTeam().getName(), StatsPeriod.of(null, List.of(season()), false));
+        // then
         assertThat(stats.bestResult()).isEqualTo("3rd in " + StatsPeriod.StatsSeason.title(season()));
     }
 
@@ -265,7 +276,7 @@ class TeamStatsServiceIT {
         assertThat(stats.teamId()).isEqualTo(parentOnly.getId());
         assertThat(stats.wins()).isEqualTo(1);
         assertThat(stats.seasons()).isEqualTo(1);
-        assertThat(stats.profileSeasonLabel()).as("the website writes no profile page for a parent without its own standings row").isNull();
+        assertThat(stats.profileSeasonId()).as("the website writes no profile page for a parent without its own standings row").isNull();
         assertThatThrownBy(() -> service.stats(parentOnly.getName(), period())).as("a season answer names the parent without its own row")
                 .isInstanceOf(StatsLookupException.class).hasMessage("No results for " + parentOnly.getName() + " in " + org.ctc.domain.stats.StatsPeriod.StatsSeason.title(season()));
     }

@@ -44,7 +44,9 @@ class SiteShareTest {
 	@Test
 	void givenNoBaseUrl_whenBuilt_thenNoShare() {
 		// when / then
-		assertThat(SiteShare.of(" ", root, root.resolve("index.html"))).as("blank base URL").isNull();
+		var blank = new SiteProperties();
+		blank.setPublicBaseUrl(" ");
+		assertThat(SiteShare.of(blank.publicRoot(), root, root.resolve("index.html"))).as("blank base URL").isNull();
 		assertThat(SiteShare.of(null, root, root.resolve("index.html"))).as("missing base URL").isNull();
 	}
 
@@ -73,6 +75,7 @@ class SiteShareTest {
 			assertThat(link.attr("target")).as("new tab").isEqualTo("_blank");
 			assertThat(link.attr("rel")).as("no opener or referrer").isEqualTo("noopener noreferrer");
 			assertThat(link.attr("aria-label")).as("accessible name").startsWith("Share on " + link.text());
+			assertDecorated(link);
 		});
 		var buttons = doc.select(".share-bar button");
 		assertThat(buttons.eachText()).containsExactly("Share", "Copy link");
@@ -80,6 +83,7 @@ class SiteShareTest {
 			assertThat(button.hasAttr("hidden")).as("revealed only by script").isTrue();
 			assertThat(button.attr("data-share-url")).isEqualTo(page);
 			assertThat(button.attr("type")).isEqualTo("button");
+			assertDecorated(button);
 		});
 		assertThat(doc.select("script[src$='js/share.js']")).as("share script").hasSize(1);
 	}
@@ -95,14 +99,57 @@ class SiteShareTest {
 		assertThat(doc.select("script[src$='js/share.js']")).as("share script").isEmpty();
 	}
 
-	private Document render(String baseUrl, String file) throws Exception {
+	@Test
+	void givenLinks_whenWritten_thenTheHostChoosesTheIconAndTheNameStaysText() throws Exception {
+		// when
+		var doc = render(null, "links.html", link("Channel", "https://youtube.com/@test"), link("Chat", "https://discord.gg/test"),
+				link("Lookalike", "https://notyoutube.com/x"), link("Broken", "not a url"));
+
+		// then
+		var cards = doc.select(".link-card-target");
+		assertThat(cards.select("svg[data-icon]").eachAttr("data-icon")).containsExactly("youtube", "discord", "external", "external");
+		assertThat(cards.select(".link-card-name").eachText()).containsExactly("Channel", "Chat", "Lookalike", "Broken");
+		assertThat(cards).allSatisfy(SiteShareTest::assertDecorated);
+	}
+
+	@Test
+	void givenAnyPage_whenWritten_thenMenuListsLinksAndGeneralControlsCarryIcons() throws Exception {
+		// when
+		var doc = render(null, "links.html");
+
+		// then
+		assertThat(doc.select(".nav-links a").last().text()).isEqualTo("Links");
+		assertThat(doc.select(".nav-links a[aria-current=page]").text()).isEqualTo("Links");
+		assertDecorated(doc.selectFirst(".site-menu > summary"));
+		assertThat(doc.selectFirst(".site-menu > summary").text()).isEqualTo("Menu");
+		assertDecorated(doc.selectFirst(".footer a[href*=youtube]"));
+	}
+
+	private static void assertDecorated(org.jsoup.nodes.Element control) {
+		assertThat(control.select("svg")).as("icon of " + control.text()).isNotEmpty().allSatisfy(icon -> {
+			assertThat(icon.attr("aria-hidden")).isEqualTo("true");
+			assertThat(icon.attr("focusable")).isEqualTo("false");
+			assertThat(icon.select("path, circle, rect, title").not("title")).as("inline shape").isNotEmpty();
+			assertThat(icon.select("title, use")).isEmpty();
+		});
+		assertThat(control.text()).as("visible text").isNotBlank();
+	}
+
+	private static SiteProperties.LinkEntry link(String name, String url) {
+		var link = new SiteProperties.LinkEntry();
+		link.setName(name);
+		link.setUrl(url);
+		return link;
+	}
+
+	private Document render(String baseUrl, String file, SiteProperties.LinkEntry... links) throws Exception {
 		var properties = new SiteProperties();
 		properties.setPublicBaseUrl(baseUrl);
 		var writer = new TemplateWriter(engine, null, properties);
 		var context = new Context(Locale.ENGLISH);
 		context.setVariable("currentPage", "links");
 		context.setVariable("breadcrumbCurrent", "Links");
-		context.setVariable("links", List.of());
+		context.setVariable("links", List.of(links));
 		var out = root.resolve(file);
 		Files.createDirectories(out.getParent());
 		writer.write("site/links", context, out, root, "", "");

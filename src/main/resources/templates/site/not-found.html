@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{site/layout :: layout('Page not found', ~{::section})}">
+<body>
+<section>
+    <header class="standings-heading brand-stage">
+        <p class="season-brand">COMMUNITY TEAM CUP</p>
+        <h1>Page not found</h1>
+        <p class="text-dim">This address has no page. It may have moved, or the link has a typing error.</p>
+    </header>
+    <ul class="not-found-links">
+        <li><a class="button-link" th:href="${rootPath + '/index.html'}"><svg th:replace="~{site/fragments/icons :: home}"></svg>Home</a></li>
+        <li th:if="${activeSeasonPages != null}"><a class="button-link" th:href="${rootPath + '/' + activeSeasonPages.standings}"><svg th:replace="~{site/fragments/icons :: flag}"></svg>Current season</a></li>
+        <li><a class="button-link" th:href="${rootPath + '/archive.html'}"><svg th:replace="~{site/fragments/icons :: archive}"></svg>Season archive</a></li>
+    </ul>
+</section>
+</body>
+</html>

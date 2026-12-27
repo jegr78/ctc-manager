@@ -39,9 +39,9 @@ import static org.mockito.BDDMockito.given;
  *
  * <p>Fixtures used (all seeded by {@link TestDataService#seed()}):
  * <ul>
- *   <li><strong>Season 2023</strong> (GROUPS REGULAR + PLAYOFF) — slug {@code 2023-1-season-2023}
+ *   <li><strong>Season 2023</strong> (GROUPS REGULAR + PLAYOFF)
  *       — covers SC1, SC2, SC3, D-26, multi-phase a11y.</li>
- *   <li><strong>Season 2026</strong> (single REGULAR LEAGUE) — slug {@code 2026-4-regular-season}
+ *   <li><strong>Season 2026</strong> (single REGULAR LEAGUE)
  *       — covers SC4 byte-identity against Plan 0 golden baseline.</li>
  *   <li><strong>Season 2024 — Empty Phase</strong> (REGULAR only, zero results) —
  *       slug {@code 2024-3-season-2024-empty-phase} — covers D-22 empty-state banner.</li>
@@ -61,6 +61,7 @@ class SiteGeneratorPhaseAwarenessIT {
     }
 
     @Autowired private SiteGeneratorService siteGeneratorService;
+    @Autowired private org.ctc.testsupport.SeededSite seeded;
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
 
@@ -101,17 +102,16 @@ class SiteGeneratorPhaseAwarenessIT {
      * hides it (D-32).
      *
      * <p>Season 2023 has GROUPS REGULAR with Group A and Group B.
-     * Display label "2023 | #1 | Season 2023" → slug "2023-1-season-2023".
      */
     @Test
     void givenGroupsLayoutSeason_whenGenerate_thenPerGroupAndCombinedFilesExist() throws IOException {
         // given
-        Path seasonDir = tempDir.resolve("season").resolve("2023-1-season-2023");
+        Path seasonDir = seeded.season(tempDir, 2023, 1);
 
         // then — per-group files exist
         assertThat(seasonDir.resolve("standings.html")).exists();
-        assertThat(seasonDir.resolve("standings-regular-group-group-a.html")).exists();
-        assertThat(seasonDir.resolve("standings-regular-group-group-b.html")).exists();
+        assertThat(seasonDir.resolve(seeded.groupFile("standings", 2023, 1, "Group A"))).exists();
+        assertThat(seasonDir.resolve(seeded.groupFile("standings", 2023, 1, "Group B"))).exists();
 
         // Combined view shows Group column
         Document combined = Jsoup.parse(Files.readString(seasonDir.resolve("standings.html")));
@@ -120,7 +120,7 @@ class SiteGeneratorPhaseAwarenessIT {
 
         // Per-group view hides Group column (D-32)
         Document groupA = Jsoup.parse(Files.readString(
-                seasonDir.resolve("standings-regular-group-group-a.html")));
+                seasonDir.resolve(seeded.groupFile("standings", 2023, 1, "Group A"))));
         assertThat(groupA.selectFirst("th:contains(Group)"))
                 .as("Per-group view must NOT show Group column")
                 .isNull();
@@ -134,7 +134,7 @@ class SiteGeneratorPhaseAwarenessIT {
     void givenMultiPhaseSeason_whenGenerate_thenPhaseTabRowVisible() throws IOException {
         // when
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                seeded.season(tempDir, 2023, 1).resolve("standings.html")));
 
         // then
         var tabRow = doc.selectFirst("nav.phase-tab-row");
@@ -153,7 +153,7 @@ class SiteGeneratorPhaseAwarenessIT {
     void givenMultiPhaseSeason_whenGenerate_thenPlayoffTabLinksToBracket() throws IOException {
         // when
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                seeded.season(tempDir, 2023, 1).resolve("standings.html")));
 
         // then
         var playoffTab = doc.select("nav.phase-tab-row a.phase-tab").stream()
@@ -163,7 +163,7 @@ class SiteGeneratorPhaseAwarenessIT {
         assertThat(playoffTab.attr("href")).endsWith("playoff.html");
 
         // Invariant: standings-playoff.html is NEVER generated.
-        assertThat(tempDir.resolve("season").resolve("2023-1-season-2023")
+        assertThat(seeded.season(tempDir, 2023, 1)
                 .resolve("standings-playoff.html")).doesNotExist();
     }
 
@@ -172,13 +172,12 @@ class SiteGeneratorPhaseAwarenessIT {
      * byte-identical to the Plan 0 golden baseline.
      *
      * <p>Season 2026 is a single-REGULAR-LEAGUE season (no PLAYOFF, no GROUPS).
-     * Slug: "2026 | #4 | Regular Season" → "2026-4-regular-season".
      */
     @Test
     void givenLeagueOnlySeason_whenGenerate_thenOutputIsByteIdenticalToBaseline() throws IOException {
         // given
         Path baseline = Path.of("src/test/resources/sitegen/baseline/single-league-standings.html");
-        Path generated = tempDir.resolve("season").resolve("2026-4-regular-season")
+        Path generated = seeded.season(tempDir, 2026, 4)
                 .resolve("standings.html");
 
         // then
@@ -197,7 +196,7 @@ class SiteGeneratorPhaseAwarenessIT {
     void givenMultiPhaseSeason_whenGenerate_thenTabRowHasA11yAttributes() throws IOException {
         // when
         Document doc = Jsoup.parse(Files.readString(
-                tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                seeded.season(tempDir, 2023, 1).resolve("standings.html")));
 
         // then — phase-tab row a11y
         var tabRow = doc.selectFirst("nav.phase-tab-row");
@@ -226,7 +225,7 @@ class SiteGeneratorPhaseAwarenessIT {
     @Test
     void givenMultiPhaseSeason_whenGenerate_thenAllPageTypesEmitPhaseTabRow() throws IOException {
         // given
-        Path seasonDir = tempDir.resolve("season").resolve("2023-1-season-2023");
+        Path seasonDir = seeded.season(tempDir, 2023, 1);
 
         // then — all three list-page types show the phase-tab row
         for (String page : new String[]{"standings.html", "matchdays.html", "driver-ranking.html"}) {
@@ -241,12 +240,11 @@ class SiteGeneratorPhaseAwarenessIT {
      * roster at 0 points plus an empty-state banner (heading "No results recorded yet.").
      *
      * <p>Fixture: {@code Season 2024 — Empty Phase} added in Plan 6 Task 0 of this plan.
-     * Display label "2024 | #3 | Season 2024 — Empty Phase" → slug "2024-3-season-2024-empty-phase".
      */
     @Test
     void givenEmptyPhaseSeason_whenGenerate_thenEmptyStateBannerAndRosterVisible() throws IOException {
         // given
-        Path generated = tempDir.resolve("season").resolve("2024-3-season-2024-empty-phase")
+        Path generated = seeded.season(tempDir, 2024, 3)
                 .resolve("standings.html");
 
         // then — file exists

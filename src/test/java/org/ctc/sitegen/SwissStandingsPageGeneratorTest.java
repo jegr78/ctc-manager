@@ -2,7 +2,6 @@ package org.ctc.sitegen;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.PhaseTeamRepository;
@@ -10,7 +9,6 @@ import org.ctc.domain.repository.SeasonPhaseGroupRepository;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,7 +24,6 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class SwissStandingsPageGeneratorTest {
     @Mock TemplateWriter writer;
-    @Mock SiteSlugger slugger;
     @Mock StandingsService standings;
     @Mock SeasonPhaseService phases;
     @Mock SeasonPhaseGroupRepository groups;
@@ -43,13 +40,11 @@ class SwissStandingsPageGeneratorTest {
         phase.setId(UUID.randomUUID());
         phase.setFormat(SeasonFormat.SWISS);
         when(phases.findAllPhases(season.getId())).thenReturn(List.of(phase));
-        when(slugger.slugify(season.getDisplayLabel())).thenReturn("test-swiss");
         var team = new Team("Test Swiss team", "TSW");
         team.setId(UUID.randomUUID());
         var expected = List.of(new StandingsService.TeamStanding(team));
         when(standings.officialStandings(phase.getId(), null)).thenReturn(expected);
-        var context = new GenerationContext(output, season, "", "", false, null,
-                new SiteSlugs(Map.of(team.getId(), "test-swiss-team"), Map.of(), List.of()));
+        var context = new GenerationContext(output, season, "", "", false);
         // when
         generator.generate(context, new SiteGeneratorService.GenerationResult());
         // then

@@ -13,7 +13,6 @@ public record DataAuditFinding(Category category, Resolution resolution, String 
         SEASON_CONFIGURATION("Ambiguous active season", ""),
 		SUCCESSION("Succession collisions and cycles", "#190"),
 		PLAYOFF("Playoff winners and advancement", "#195, #201"),
-		PUBLIC_URL("Ambiguous public URLs", "#210"),
         RACE_SETTINGS("Inconsistent race settings", "#280"),
         LOBBY_RULES("Inconsistent season lobby rules", "#343"),
         CAR_METADATA("Car metadata without valid review evidence", "#274"),

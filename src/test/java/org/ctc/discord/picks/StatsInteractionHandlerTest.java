@@ -27,6 +27,7 @@ import org.mockito.ArgumentCaptor;
 class StatsInteractionHandlerTest {
     final java.time.Clock clock = java.time.Clock.fixed(PickGatewayReplyTest.NOW, java.time.ZoneOffset.UTC);
     final PickGatewayResponse response = mock(PickGatewayResponse.class);
+    private static final UUID PROFILE_SEASON = UUID.randomUUID();
     final PickGatewayResponse.Continuation continuation = mock(PickGatewayResponse.Continuation.class);
     final DriverStatsService drivers = mock(DriverStatsService.class);
     final StatsSeasonService seasons = mock(StatsSeasonService.class);
@@ -42,9 +43,9 @@ class StatsInteractionHandlerTest {
         var driverId = UUID.randomUUID();
         var teamId = UUID.randomUUID();
         when(drivers.stats("Test_driver", StatsScope.ALLTIME, null)).thenReturn(new DriverStats(driverId, "Test_driver", null,
-                StatsPeriod.of(null, List.of(), false), 1, 2, 10, 1, 1, 1, 0, 0, 1, 1.0, 0, 0, 1, List.of(), 0, "2027 | #1 | Current"));
+                StatsPeriod.of(null, List.of(), false), 1, 2, 10, 1, 1, 1, 0, 0, 1, 1.0, 0, 0, 1, List.of(), 0, PROFILE_SEASON));
         when(teams.stats("Test Alpha", StatsScope.ALLTIME, null)).thenReturn(new TeamStats(teamId, "Test Alpha", StatsPeriod.of(null, List.of(), false),
-                1, 2, null, 1, 1, 0, 0, 10, 5, 3, 2, null, 1, null, 0, 0, List.of(), "2027 | #1 | Current"));
+                1, 2, null, 1, 1, 0, 0, 10, 5, 3, 2, null, 1, null, 0, 0, List.of(), PROFILE_SEASON));
         when(links.driverCareer(driverId)).thenReturn("https://example.test/driver/test-driver.html");
         when(links.teamCareer(teamId)).thenReturn("https://example.test/team/t-alf.html");
         // when
@@ -66,7 +67,7 @@ class StatsInteractionHandlerTest {
         var season = new Season("CTC *Spring*", 2026, 1);
         season.setId(UUID.randomUUID());
         when(drivers.stats("Test_driver", StatsScope.SEASON, "s1")).thenReturn(new DriverStats(UUID.randomUUID(), "Test_*driver*", "Test",
-                StatsPeriod.of(season, List.of(season), false), 4, 62, 412, 12, 3, 5, 2, 1, 1, 3.44, 1, 1, 1, List.of("Test @everyone"), 0, "2026 | #1 | CTC *Spring*"));
+                StatsPeriod.of(season, List.of(season), false), 4, 62, 412, 12, 3, 5, 2, 1, 1, 3.44, 1, 1, 1, List.of("Test @everyone"), 0, PROFILE_SEASON));
         // when
         handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "driver", null,
                 Map.of("name", List.of("Test_driver"), "scope", List.of("season"), "season", List.of("s1"))), reply());
@@ -93,9 +94,9 @@ class StatsInteractionHandlerTest {
         var season = new Season("CTC", 2026, 1);
         season.setId(UUID.randomUUID());
         var team = new TeamStats(UUID.randomUUID(), "Test_Alpha", StatsPeriod.of(season, List.of(season), false), 3, 10, "Group A", 8, 5, 1, 2,
-                400, 350, 16, 16, "Semifinal", 0, null, 0, 0, List.of(new TeamStats.TopDriver("Test_one", 120)), "2026 | #1 | CTC");
+                400, 350, 16, 16, "Semifinal", 0, null, 0, 0, List.of(new TeamStats.TopDriver("Test_one", 120)), PROFILE_SEASON);
         when(teams.stats("Test_Alpha", StatsScope.SEASON, season.getId().toString())).thenReturn(team);
-        when(links.team(team.teamId(), "2026 | #1 | CTC")).thenReturn("https://example.test/season/2026-1-ctc/team/t-alf.html");
+        when(links.team(team.teamId(), PROFILE_SEASON)).thenReturn("https://example.test/season/2026-1-ctc/team/t-alf.html");
         // when
         handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "team", null, Map.of("name", List.of("Test_Alpha"),
                 "scope", List.of("season"), "season", List.of(season.getId().toString()))), reply());

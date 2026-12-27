@@ -89,7 +89,7 @@ public class SocialShareService {
         if (table.isEmpty()) return SocialShareView.NONE;
         Season season = phase.getSeason();
         return new SocialShareView(true, captions.standings(StatsSeason.title(season), table,
-                published(season) ? links.standings(season.getDisplayLabel()) : null));
+                published(season) ? links.standings(season.getId()) : null));
     }
 
     /** The rankings in the order of the graphic; the website has no rankings page, so the texts carry no link. */
@@ -104,7 +104,7 @@ public class SocialShareService {
 
     private String matchdayLink(Matchday matchday) {
         Season season = matchday.getSeason();
-        return published(season) ? links.matchday(season.getDisplayLabel(), matchday) : null;
+        return published(season) ? links.matchday(matchday) : null;
     }
 
     private static Result result(Match match) {

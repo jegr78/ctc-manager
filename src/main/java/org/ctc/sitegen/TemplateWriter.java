@@ -34,7 +34,7 @@ public class TemplateWriter {
 
     /** Writes the page to {@code outputFile}, with asset and root links relative to {@code outRoot}. */
     public void write(String templateName, Context context, Path outputFile, Path outRoot,
-                      String activeSeasonSlug, String activeSeasonName) throws IOException {
+                      String activeSeasonId, String activeSeasonName) throws IOException {
         if (!outputFile.toAbsolutePath().normalize().startsWith(outRoot.toAbsolutePath().normalize())) {
             throw new IOException("Refusing to write outside the site output: " + outputFile);
         }
@@ -46,18 +46,35 @@ public class TemplateWriter {
         context.setVariable("assetsPath", relativeAssets.toString().replace('\\', '/'));
         String rootStr = relativeRoot.toString().replace('\\', '/');
         context.setVariable("rootPath", rootStr.isEmpty() ? "." : rootStr);
-        context.setVariable("activeSeasonSlug", activeSeasonSlug);
+        context.setVariable("share", SiteShare.of(properties == null ? null : properties.publicRoot(), outRoot, outputFile));
+        render(templateName, context, outputFile, activeSeasonId, activeSeasonName);
+    }
+
+    /**
+     * Writes {@code 404.html}. GitHub Pages serves it at any depth, so its links are absolute when a public base URL is
+     * configured; it carries no share bar, because it has no address of its own.
+     */
+    public void writeNotFound(Context context, Path outRoot, String activeSeasonId, String activeSeasonName) throws IOException {
+        String root = properties == null || properties.publicRoot() == null ? "." : properties.publicRoot();
+        context.setVariable("rootPath", root);
+        context.setVariable("assetsPath", root + "/assets");
+        context.setVariable("share", null);
+        render("site/not-found", context, outRoot.resolve("404.html"), activeSeasonId, activeSeasonName);
+    }
+
+    private void render(String templateName, Context context, Path outputFile, String activeSeasonId, String activeSeasonName)
+            throws IOException {
+        context.setVariable("activeSeasonPages", activeSeasonId == null || activeSeasonId.isEmpty() ? null : SiteAddresses.season(activeSeasonId));
         context.setVariable("activeSeasonName", activeSeasonName);
         context.setVariable("calendarEnabled", properties != null && properties.getCalendar().isActive());
-        context.setVariable("share", SiteShare.of(properties == null ? null : properties.getPublicBaseUrl(), outRoot, outputFile));
 
         var documents = new java.util.ArrayList<DocumentLink>();
         boolean hasInfo = false;
-        if (context.getVariable("season") instanceof org.ctc.domain.model.Season season
-                && context.getVariable("seasonSlug") instanceof String slug && !slug.isBlank()) {
+        if (context.getVariable("season") instanceof org.ctc.domain.model.Season season) {
+            context.setVariable("seasonPages", SiteAddresses.season(season.getId()));
             addDocument(documents, "Rulebook", season.getRulebookUrl());
             addDocument(documents, "Racing Etiquette", season.getRacingEtiquetteUrl());
-            hasInfo = infoGraphics != null && season.getId() != null && infoGraphics.existsBySeasonId(season.getId());
+            hasInfo = infoGraphics != null && infoGraphics.existsBySeasonId(season.getId());
         }
         context.setVariable("seasonDocumentLinks", java.util.List.copyOf(documents));
         context.setVariable("seasonHasInfo", hasInfo);

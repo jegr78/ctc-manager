@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.ctc.admin.dto.DataAuditFinding.Category.PAIRING;
 import static org.ctc.admin.dto.DataAuditFinding.Category.PHASE_GROUP;
 import static org.ctc.admin.dto.DataAuditFinding.Category.PLAYOFF;
-import static org.ctc.admin.dto.DataAuditFinding.Category.PUBLIC_URL;
 import static org.ctc.admin.dto.DataAuditFinding.Category.STALE_AGGREGATE;
 import static org.ctc.admin.dto.DataAuditFinding.Category.SUCCESSION;
 import static org.ctc.admin.dto.DataAuditFinding.Resolution.AMBIGUOUS;
@@ -34,8 +33,6 @@ import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.SeasonTeam;
-import org.ctc.domain.model.SiteSlug;
-import org.ctc.domain.model.SiteSlugKind;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
@@ -45,7 +42,6 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonPhaseGroupRepository;
 import org.ctc.domain.repository.SeasonRepository;
-import org.ctc.domain.repository.SiteSlugRepository;
 import org.ctc.domain.service.PlayoffService;
 import org.ctc.domain.service.RaceService;
 import org.ctc.domain.service.SeasonPhaseService;
@@ -424,7 +420,6 @@ class DataAuditServiceIT {
 	@Autowired private PhaseTeamRepository phaseTeamRepository;
 	@Autowired private SeasonPhaseGroupRepository seasonPhaseGroupRepository;
 	@Autowired private PlayoffMatchupRepository playoffMatchupRepository;
-	@Autowired private SiteSlugRepository siteSlugRepository;
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbcTemplate;
 
@@ -1142,79 +1137,6 @@ class DataAuditServiceIT {
 
 		// then
 		assertThat(findings).as("findings for a consistent decided matchup").isEmpty();
-	}
-
-	@org.junit.jupiter.params.ParameterizedTest
-	@org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
-	void givenSharedTeamSlug_whenAudited_thenOnlyTeamsOfDifferentOrganisationsAreReported(boolean sameOrganisation) {
-		// given
-		String slug = "test-audit-org-" + id;
-		var first = testHelper.createTeam("Test_Audit_Org_" + id, "TAO" + id);
-		var second = testHelper.createSubTeam("Test_Audit_Org_Sub_" + id, "TAS" + id, first);
-		if (!sameOrganisation) second.setParentTeam(null);
-		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug, slug, null));
-		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug + "-2", slug, first.getId()));
-		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug + "-3", slug, second.getId()));
-		flushAndClear();
-
-		// when
-		var findings = findings(PUBLIC_URL, "'" + slug + "'");
-
-		// then
-		assertThat(findings).hasSize(sameOrganisation ? 0 : 1);
-	}
-
-	@org.junit.jupiter.params.ParameterizedTest
-	@org.junit.jupiter.params.provider.EnumSource(SiteSlugKind.class)
-	void givenReservedSharedSlug_whenAudited_thenAmbiguous(SiteSlugKind kind) {
-		// given
-		String slug = "test-audit-shared-" + id;
-		siteSlugRepository.save(new SiteSlug(kind, slug, slug, null));
-		flushAndClear();
-
-		// when
-		var findings = findings(PUBLIC_URL, "'" + slug + "'");
-
-		// then
-		assertThat(findings).as("reserved shared slug").singleElement().satisfies(finding -> {
-			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
-			assertThat(finding.evidence()).as("evidence").startsWith("Several profiles share this base slug");
-		});
-	}
-
-	@Test
-	void givenTwoTeamsWithoutStoredSlugOnOneBaseSlug_whenAudited_thenReconstructible() {
-		// given
-		testHelper.createTeam("Test Audit Slug One " + id, "Test_Slug_" + id);
-		testHelper.createTeam("Test Audit Slug Two " + id, "Test-Slug-" + id);
-		flushAndClear();
-
-		// when
-		var findings = findings(PUBLIC_URL, "'test-slug-" + id + "'");
-
-		// then
-		assertThat(findings).as("colliding unstored slugs").singleElement().satisfies(finding -> {
-			assertThat(finding.resolution()).as("resolution").isEqualTo(RECONSTRUCTIBLE);
-			assertThat(finding.evidence()).as("evidence").contains("Test-Slug-" + id, "Test_Slug_" + id);
-		});
-	}
-
-	@Test
-	void givenTeamWhoseNameGivesNoSlug_whenAudited_thenAmbiguous() {
-		// given
-		String name = id.chars().mapToObj(c -> String.valueOf((char) ('α' + Character.digit(c, 16))))
-				.reduce("", String::concat);
-		testHelper.createTeam("Test Audit No Slug " + id, name);
-		flushAndClear();
-
-		// when
-		var findings = findings(PUBLIC_URL, "team profiles without a usable URL");
-
-		// then
-		assertThat(findings).as("profiles without a usable URL").singleElement().satisfies(finding -> {
-			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
-			assertThat(finding.evidence()).as("evidence").contains(name);
-		});
 	}
 
 	@Test

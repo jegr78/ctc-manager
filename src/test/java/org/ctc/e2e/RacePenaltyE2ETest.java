@@ -5,7 +5,6 @@ import com.microsoft.playwright.Page;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.RaceLineup;
@@ -17,9 +16,8 @@ import org.ctc.domain.service.RacePenaltyService;
 import org.ctc.domain.service.RaceService;
 import org.ctc.sitegen.MatchdaysPageGenerator;
 import org.ctc.sitegen.SiteGeneratorService;
-import org.ctc.sitegen.SiteSlugger;
+import org.ctc.sitegen.SiteAddresses;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -40,7 +38,6 @@ class RacePenaltyE2ETest extends PlaywrightConfig {
     @Autowired RaceService races;
     @Autowired RacePenaltyService penalties;
     @Autowired MatchdaysPageGenerator pages;
-    @Autowired SiteSlugger slugger;
     @TempDir Path output;
 
     @ParameterizedTest
@@ -77,11 +74,9 @@ class RacePenaltyE2ETest extends PlaywrightConfig {
             // when
             var publicFile = tx.execute(status -> {
                 var season = seasons.findById(fixture.season().getId()).orElseThrow();
-                var slugs = new SiteSlugs(Map.of(fixture.homeTeam().getId(), "test-home", fixture.awayTeam().getId(), "test-away"),
-                        Map.of(driverIds.get(0), "test-home-driver", driverIds.get(1), "test-away-driver"), List.of());
-                try { pages.generateDetails(new GenerationContext(output, season, "test", "Test", false, null, slugs), new SiteGeneratorService.GenerationResult()); }
+                try { pages.generateDetails(new GenerationContext(output, season, "test", "Test", false), new SiteGeneratorService.GenerationResult()); }
                 catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
-                return output.resolve("season").resolve(slugger.slugify(season.getDisplayLabel())).resolve("matchday").resolve(slugger.slugify(fixture.matchday().getLabel()) + ".html");
+                return output.resolve(SiteAddresses.inSeason(season.getId(), SiteAddresses.matchday(fixture.matchday().getId())));
             });
             var css = output.resolve("assets/css/style.css"); Files.createDirectories(css.getParent());
             Files.copy(Path.of("src/main/resources/static/site/css/style.css"), css);

@@ -21,15 +21,13 @@ import org.thymeleaf.context.Context;
 public class InfoPageGenerator {
     private final InfoGraphicRepository graphics;
     private final InfoGraphicImageService images;
-    private final SiteSlugger slugger;
     private final TemplateWriter writer;
 
     public void generate(GenerationContext generation, SiteGeneratorService.GenerationResult result) throws IOException {
         var season = generation.season();
         var list = graphics.findBySeasonIdOrderBySortIndexAscIdAsc(season.getId());
         if (list.isEmpty()) return;
-        String seasonSlug = slugger.slugify(season.getDisplayLabel());
-        var directory = generation.outPath().resolve("season").resolve(seasonSlug);
+        var directory = generation.directory();
         var imageDirectory = directory.resolve("info");
         Files.createDirectories(imageDirectory);
         var items = new ArrayList<InfoItem>();
@@ -49,14 +47,12 @@ public class InfoPageGenerator {
         context.setVariable("season", season);
         context.setVariable("infoGraphics", items);
         context.setVariable("currentPage", "info");
-        context.setVariable("seasonSlug", seasonSlug);
-        context.setVariable("seasonName", season.getName());
+        context.setVariable("seasonName", season.title());
         context.setVariable("hasPlayoff", generation.hasPlayoff());
-        context.setVariable("playoffSeasonSlug", generation.playoffSeasonSlug());
         context.setVariable("breadcrumbCurrent", "Info");
-        context.setVariable("pageTitle", "Info — " + season.getDisplayLabel());
+        context.setVariable("pageTitle", "Info — " + season.title());
         writer.write("site/info", context, directory.resolve("info.html"), generation.outPath(),
-                generation.activeSeasonSlug(), generation.activeSeasonName());
+                generation.activeSeasonId(), generation.activeSeasonName());
         result.incrementPages();
     }
 

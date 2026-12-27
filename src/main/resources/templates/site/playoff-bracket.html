@@ -2,15 +2,16 @@
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{site/layout :: layout(${pageTitle}, ~{::section})}">
 <body><section>
     <header class="standings-heading brand-stage"><p class="season-brand">COMMUNITY TEAM CUP</p>
-        <h1 th:text="${brackets.size() == 1 ? brackets[0].name : 'Playoffs'}"></h1><p class="text-dim" th:text="${season.displayLabel}"></p>
+        <h1 th:text="${brackets.size() == 1 ? brackets[0].name : 'Playoffs'}"></h1><p class="text-dim" th:text="${season.title()}"></p>
     </header>
     <nav class="playoff-round-nav" aria-label="Playoff rounds"><th:block th:each="bracket : ${brackets}"><a th:each="round : ${bracket.rounds}" th:href="${'#' + round.anchor}" th:text="${round.label}"></a></th:block></nav>
     <div th:if="${places != null and !places.isEmpty()}" class="playoff-places">
         <h2>Final places</h2>
         <table><thead><tr><th scope="col">Place</th><th scope="col">Team</th></tr></thead>
-            <tbody><tr th:each="place : ${places}"><td th:text="${place.place}"></td><td th:text="${place.teamShortName}"></td></tr></tbody>
+            <tbody><tr th:each="place : ${places}" th:with="look=${place.look}" th:style="${look?.style}"><td th:text="${place.place}"></td><td><img th:replace="~{site/fragments/team-mark :: logo}"><a class="entity-link" th:if="${place.url != null}" th:href="${place.url}" th:text="${place.teamShortName}"></a><th:block th:unless="${place.url != null}" th:text="${place.teamShortName}"></th:block></td></tr></tbody>
         </table>
     </div>
+    <p class="text-dim race-times-note" data-timezone-note th:if="${dated}">Times are shown in UTC.</p>
     <th:block th:each="bracket : ${brackets}">
     <h2 th:if="${brackets.size() > 1}" class="playoff-bracket-title" th:text="${bracket.name}"></h2>
     <p th:if="${bracket.rounds.isEmpty()}" class="text-dim">No playoff rounds recorded.</p>
@@ -23,17 +24,17 @@
             <div class="playoff-round-matches">
                 <article th:each="matchup : ${round.matchups}" class="bracket-matchup" th:with="hasRecordedResults=${matchup.scored}">
                     <p class="matchup-status" th:text="${matchup.status}"></p>
-                    <div class="bracket-team" th:classappend="${matchup.team1IsWinner ? 'winner' : ''}">
-                        <span class="bracket-team-name"><span th:if="${matchup.team1Seed != null}" class="bracket-seed" th:text="${'(' + matchup.team1Seed + ')'}"></span><span th:text="${matchup.team1ShortName ?: 'TBD'}"></span><span class="bracket-winner" th:if="${matchup.team1IsWinner}">Winner</span></span>
+                    <div class="bracket-team" th:classappend="${matchup.team1Outcome()}" th:with="look=${teamLooks?.get(matchup.team1Id)}" th:style="${look?.style}">
+                        <span class="bracket-team-name"><img th:replace="~{site/fragments/team-mark :: logo}"><span th:if="${matchup.team1Seed != null}" class="bracket-seed" th:text="${'(' + matchup.team1Seed + ')'}"></span><span th:text="${matchup.team1ShortName ?: 'TBD'}"></span><span class="bracket-winner" th:if="${matchup.team1IsWinner}">Winner</span></span>
                         <span th:if="${matchup.team1Forfeit}" class="text-dim">w/o</span><span class="bracket-team-score" th:if="${matchup.team1ShortName != null}" th:text="${hasRecordedResults ? matchup.team1AggregatePoints : '-'}"></span>
                     </div>
-                    <div class="bracket-team" th:classappend="${matchup.team2IsWinner ? 'winner' : ''}">
-                        <span class="bracket-team-name"><span th:if="${matchup.team2Seed != null}" class="bracket-seed" th:text="${'(' + matchup.team2Seed + ')'}"></span><span th:text="${matchup.team2ShortName ?: 'TBD'}"></span><span class="bracket-winner" th:if="${matchup.team2IsWinner}">Winner</span></span>
+                    <div class="bracket-team" th:classappend="${matchup.team2Outcome()}" th:with="look=${teamLooks?.get(matchup.team2Id)}" th:style="${look?.style}">
+                        <span class="bracket-team-name"><img th:replace="~{site/fragments/team-mark :: logo}"><span th:if="${matchup.team2Seed != null}" class="bracket-seed" th:text="${'(' + matchup.team2Seed + ')'}"></span><span th:text="${matchup.team2ShortName ?: 'TBD'}"></span><span class="bracket-winner" th:if="${matchup.team2IsWinner}">Winner</span></span>
                         <span th:if="${matchup.team2Forfeit}" class="text-dim">w/o</span><span class="bracket-team-score" th:if="${matchup.team2ShortName != null}" th:text="${hasRecordedResults ? matchup.team2AggregatePoints : '-'}"></span>
                     </div>
                     <details class="playoff-legs" th:unless="${matchup.legs.isEmpty() or matchup.walkover}"><summary>Race results</summary>
                         <table><thead><tr><th scope="col">Race</th><th scope="col" th:text="${matchup.team1ShortName ?: 'TBD'}"></th><th scope="col" th:text="${matchup.team2ShortName ?: 'TBD'}"></th></tr></thead>
-                            <tbody><tr th:each="leg : ${matchup.legs}"><th scope="row" th:text="${leg.label}"></th><td th:text="${leg.hasResults ? leg.team1Total : '-'}"></td><td th:text="${leg.hasResults ? leg.team2Total : '-'}"></td></tr></tbody>
+                            <tbody><tr th:each="leg : ${matchup.legs}" th:with="race=${raceLinks?.get(leg.raceId)}"><th scope="row"><a class="entity-link" th:if="${race != null}" th:href="${race.url}" th:aria-label="${race.accessibleName}" th:text="${leg.label}"></a><th:block th:unless="${race != null}" th:text="${leg.label}"></th:block><time class="leg-start" data-local="dateTime" th:if="${race?.start != null}" th:datetime="${race.start.iso}" th:text="${race.start.text}"></time></th><td th:text="${leg.hasResults ? leg.team1Total : '-'}"></td><td th:text="${leg.hasResults ? leg.team2Total : '-'}"></td></tr></tbody>
                         </table>
                     </details>
                 </article>
@@ -42,5 +43,6 @@
     </div>
     </th:block>
     </th:block>
+    <script defer th:src="${assetsPath + '/js/local-times.js'}"></script>
     <script defer th:src="${assetsPath + '/js/playoffs.js'}"></script>
 </section></body></html>

@@ -1,7 +1,6 @@
 package org.ctc.domain.service;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PlayoffBracketViewService {
+
+	/** Names the only race of a matchup in the bracket. */
+	public static final String ONLY_RACE = "Result";
 
 	private final PlayoffRepository playoffRepository;
 	private final RaceRepository raceRepository;
@@ -56,7 +58,8 @@ public class PlayoffBracketViewService {
 			roundViews.add(new RoundView(round.getLabel(), round.getRoundIndex(), matchupViews, round.getBestPlace(), anchor(round)));
 		}
 
-		return new PlayoffBracketView(playoff.getId(), playoff.getName(), roundViews);
+		return new PlayoffBracketView(playoff.getId(), playoff.getName(), roundViews, PlayoffPlaces.decided(playoff).stream()
+				.map(place -> new PlaceView(place.place(), place.team().getId(), place.team().getShortName())).toList());
 	}
 
 	/** The ID of a round on the public playoff page, which shows every bracket of the season. */
@@ -87,7 +90,7 @@ public class PlayoffBracketViewService {
 				team2Aggregate += awayTotal;
 			}
 
-			legViews.add(new LegView(leg.getId(), RaceNumbering.isNumbered(matchup) ? String.valueOf(i + 1) : "Result", homeTotal, awayTotal, matchup.getWalkoverTeam() == null && !leg.getResults().isEmpty()));
+			legViews.add(new LegView(leg.getId(), RaceNumbering.isNumbered(matchup) ? RaceNumbering.name(i + 1) : ONLY_RACE, homeTotal, awayTotal, matchup.getWalkoverTeam() == null && !leg.getResults().isEmpty()));
 		}
 
         if (matchup.getWalkoverTeam() != null) {
@@ -123,7 +126,8 @@ public class PlayoffBracketViewService {
 		);
 	}
 
-	public record PlayoffBracketView(UUID playoffId, String name, List<RoundView> rounds) {
+	/** {@code places} are the settled ones of {@link PlayoffPlaces#decided}. */
+	public record PlayoffBracketView(UUID playoffId, String name, List<RoundView> rounds, List<PlaceView> places) {
 
 		/** The rounds on the way to the best place, then one section for each group of beaten teams that plays on. */
 		public List<SectionView> sections() {
@@ -146,32 +150,13 @@ public class PlayoffBracketViewService {
 		public boolean playsForPlaces() {
 			return !rounds.isEmpty() && (rounds.getFirst().bestPlace() > 1 || sections().size() > 1);
 		}
-
-		/** The places settled so far; the teams of a match that was not played share its better place. */
-		public List<PlaceView> places() {
-			var places = new ArrayList<PlaceView>();
-			for (var round : rounds) {
-				if (round.matchups().size() != 1) continue;
-				var match = round.matchups().getFirst();
-				if (match.notPlayed()) {
-					places.add(new PlaceView(round.bestPlace(), match.team1ShortName()));
-					places.add(new PlaceView(round.bestPlace(), match.team2ShortName()));
-				}
-				if (!match.complete()) continue;
-				places.add(new PlaceView(round.bestPlace(), match.team1IsWinner() ? match.team1ShortName() : match.team2ShortName()));
-				var loser = match.team1IsWinner() ? match.team2ShortName() : match.team1ShortName();
-				if (loser != null) places.add(new PlaceView(round.bestPlace() + 1, loser));
-			}
-			places.sort(Comparator.comparingInt(PlaceView::place));
-			return places;
-		}
 	}
 
 	/** Rounds shown side by side; the title is null for the way to the best place. */
 	public record SectionView(String title, List<RoundView> rounds) {
 	}
 
-	public record PlaceView(int place, String teamShortName) {
+	public record PlaceView(int place, UUID teamId, String teamShortName) {
 	}
 
 	public record RoundView(String label, int roundIndex, List<MatchupView> matchups, int bestPlace, String anchor) {
@@ -192,6 +177,10 @@ public class PlayoffBracketViewService {
             this(matchupId, bracketPosition, team1Id, team2Id, team1ShortName, team2ShortName, team1LogoUrl, team2LogoUrl,
                     team1Seed, team2Seed, team1AggregatePoints, team2AggregatePoints, team1IsWinner, team2IsWinner, complete, legs, null, false);
         }
+        /** The style class of a team's row: "winner", "beaten" or nothing. */
+        public String team1Outcome() { return outcome(team1IsWinner, team2IsWinner); }
+        public String team2Outcome() { return outcome(team2IsWinner, team1IsWinner); }
+        private static String outcome(boolean won, boolean lost) { return won ? "winner" : lost ? "beaten" : ""; }
         public String status() { return notPlayed ? "Not played" : complete ? "Complete" : "Pending"; }
         public boolean isWalkover() { return forfeitingTeamId != null; }
         public boolean isScored() { return isWalkover() || legs.stream().anyMatch(LegView::hasResults); }
@@ -199,7 +188,7 @@ public class PlayoffBracketViewService {
         public boolean isTeam2Forfeit() { return forfeitingTeamId != null && forfeitingTeamId.equals(team2Id); }
 	}
 
-	/** {@code label} is the race number, or "Result" for the only race of the matchup. */
+	/** {@code label} is "Race 2", or "Result" for the only race of the matchup. */
 	public record LegView(UUID raceId, String label, int team1Total, int team2Total, boolean hasResults) {
 	}
 }

@@ -21,7 +21,7 @@ public record StatsPeriod(StatsSeason season, List<StatsSeason> seasons, boolean
     public String title() { return season == null ? "Alltime" : season.title(); }
     public List<UUID> seasonIds() { return seasons.stream().map(StatsSeason::id).toList(); }
 
-    /** A counted season by ID, its display label (the key for profile links and season choices) and its short title. */
+    /** A counted season by ID, its display label (the key for season choices) and its short title. */
     public record StatsSeason(UUID id, String label, String title) {
         public static StatsSeason of(Season season) { return new StatsSeason(season.getId(), season.getDisplayLabel(), title(season)); }
 

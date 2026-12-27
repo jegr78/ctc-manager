@@ -19,7 +19,7 @@ import org.thymeleaf.context.Context;
 @RequiredArgsConstructor
 public class IncidentPageGenerator {
     private final IncidentPublicReadService incidents;
-    private final SiteSlugger slugger;
+    private final MatchdayTitles titles;
     private final TemplateWriter writer;
     private final MatchdayRepository matchdays;
 
@@ -27,17 +27,17 @@ public class IncidentPageGenerator {
         var season = generation.season();
         var cases = incidents.forSeason(season.getId());
         var files = new java.util.HashMap<UUID, String>();
-        var titles = new java.util.HashMap<UUID, String>();
+        var titleById = new java.util.HashMap<UUID, String>();
         matchdays.findWithPhaseAndGroupByPhaseSeasonId(season.getId()).forEach(day -> {
-            files.put(day.getId(), "matchday/" + slugger.matchdayFile(day));
-            titles.put(day.getId(), slugger.matchdayTitle(day));
+            files.put(day.getId(), SiteAddresses.matchday(day.getId()));
+            titleById.put(day.getId(), titles.matchdayTitle(day));
         });
         var days = new LinkedHashMap<UUID, List<PublicIncidentCase>>();
         cases.stream().sorted(Comparator.comparingInt(PublicIncidentCase::matchdayOrder).thenComparing(PublicIncidentCase::reference))
                 .forEach(item -> days.computeIfAbsent(item.matchdayId(), id -> new java.util.ArrayList<>()).add(item));
         var groups = days.entrySet().stream().map(entry -> {
             var first = entry.getValue().getFirst();
-            return new MatchdayCases("matchday-" + entry.getKey(), titles.getOrDefault(entry.getKey(), first.matchdayLabel()),
+            return new MatchdayCases("matchday-" + entry.getKey(), titleById.getOrDefault(entry.getKey(), first.matchdayLabel()),
                     files.get(entry.getKey()), entry.getValue());
         }).toList();
         var context = new Context(Locale.ENGLISH);
@@ -45,16 +45,14 @@ public class IncidentPageGenerator {
         context.setVariable("incidentGroups", groups);
         context.setVariable("caseCount", cases.size());
         context.setVariable("currentPage", "incidents");
-        context.setVariable("seasonSlug", slugger.slugify(season.getDisplayLabel()));
-        context.setVariable("seasonName", season.getName());
+        context.setVariable("seasonName", season.title());
         context.setVariable("hasPlayoff", generation.hasPlayoff());
-        context.setVariable("playoffSeasonSlug", generation.playoffSeasonSlug());
         context.setVariable("breadcrumbCurrent", "Incidents & rulings");
-        context.setVariable("pageTitle", "Incidents & rulings — " + season.getDisplayLabel());
-        var directory = generation.outPath().resolve("season").resolve(slugger.slugify(season.getDisplayLabel()));
+        context.setVariable("pageTitle", "Incidents & rulings — " + season.title());
+        var directory = generation.directory();
         Files.createDirectories(directory);
         writer.write("site/incidents", context, directory.resolve("incidents.html"), generation.outPath(),
-                generation.activeSeasonSlug(), generation.activeSeasonName());
+                generation.activeSeasonId(), generation.activeSeasonName());
         result.incrementPages();
     }
 

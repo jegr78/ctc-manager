@@ -57,14 +57,13 @@ class TeamProfilePageGeneratorTest {
     }
 
     @Autowired private SiteGeneratorService siteGeneratorService;
+    @Autowired private org.ctc.testsupport.SeededSite seeded;
     @Autowired private SeasonRepository seasonRepository;
     @Autowired private SeasonPhaseService seasonPhaseService;
     @Autowired private StandingsService standingsService;
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
     @Autowired private TeamProfilePageGenerator teamProfilePageGenerator;
-    @Autowired private SiteSlugger siteSlugger;
-    @Autowired private SiteSlugService siteSlugService;
     @Autowired private TeamRepository teamRepository;
     @Autowired private RaceLineupRepository raceLineupRepository;
     @Autowired private RaceResultRepository raceResultRepository;
@@ -103,8 +102,8 @@ class TeamProfilePageGeneratorTest {
 
     @Test
     void givenLeagueOnlySeasonTeam_whenGenerate_thenNoPhaseBreakdownSection() throws IOException {
-        Path teamProfile = tempDir.resolve("season").resolve("2026-4-regular-season")
-                .resolve("team").resolve("adr.html");
+        Path teamProfile = seeded.season(tempDir, 2026, 4)
+                .resolve("team").resolve(seeded.teamFile("ADR"));
         assertThat(teamProfile).exists();
         String html = Files.readString(teamProfile);
         assertThat(html).doesNotContain("Phase Breakdown");
@@ -113,8 +112,8 @@ class TeamProfilePageGeneratorTest {
     @Test
     void givenLeagueOnlySeasonTeam_whenGenerate_thenLegacyByteIdentical() throws IOException {
         Path baseline = Path.of("src/test/resources/sitegen/baseline/single-league-team-profile.html");
-        Path generated = tempDir.resolve("season").resolve("2026-4-regular-season")
-                .resolve("team").resolve("adr.html");
+        Path generated = seeded.season(tempDir, 2026, 4)
+                .resolve("team").resolve(seeded.teamFile("ADR"));
         assertThat(generated).exists();
         assertThat(canonicalize(BaselineHtml.unversioned(generated)))
                 .isEqualTo(canonicalize(Files.readString(baseline)));
@@ -132,7 +131,7 @@ class TeamProfilePageGeneratorTest {
 
     private static String normalizeOptionalLogo(String html) {
         return html.replaceAll(
-                "<img src=\"[^\"]*\\.png\" class=\"team-logo\"[^>]*>",
+                "<img src=\"[^\"]*\\.png\" class=\"team-logo[^\"]*\"[^>]*>",
                 "");
     }
 
@@ -142,8 +141,8 @@ class TeamProfilePageGeneratorTest {
 
     @Test
     void givenMultiPhaseSeasonTeam_whenGenerate_thenPhaseBreakdownSectionVisible() throws IOException {
-        Path teamProfile = tempDir.resolve("season").resolve("2023-1-season-2023")
-                .resolve("team").resolve("adr.html");
+        Path teamProfile = seeded.season(tempDir, 2023, 1)
+                .resolve("team").resolve(seeded.teamFile("ADR"));
         assertThat(teamProfile).exists();
         Document doc = Jsoup.parse(Files.readString(teamProfile));
         var heading = doc.select("h2.section-title").stream()
@@ -161,8 +160,8 @@ class TeamProfilePageGeneratorTest {
 
     @Test
     void givenMultiPhaseSeasonTeam_whenGenerate_thenStandingsPanelUsesCombinedView() throws IOException {
-        Path teamProfile = tempDir.resolve("season").resolve("2023-1-season-2023")
-                .resolve("team").resolve("adr.html");
+        Path teamProfile = seeded.season(tempDir, 2023, 1)
+                .resolve("team").resolve(seeded.teamFile("ADR"));
         Document doc = Jsoup.parse(Files.readString(teamProfile));
 
 
@@ -184,12 +183,12 @@ class TeamProfilePageGeneratorTest {
 
     @Test
     void givenMultiPhaseSeasonTeam_whenGenerate_thenSingleProfileUrl() {
-        Path teamDir = tempDir.resolve("season").resolve("2023-1-season-2023").resolve("team");
-        assertThat(teamDir.resolve("adr-regular.html")).doesNotExist();
-        assertThat(teamDir.resolve("adr-playoff.html")).doesNotExist();
-        assertThat(teamDir.resolve("adr-placement.html")).doesNotExist();
+        Path teamDir = seeded.season(tempDir, 2023, 1).resolve("team");
+        assertThat(teamDir.resolve(seeded.teamFile("ADR").replace(".html", "-regular.html"))).doesNotExist();
+        assertThat(teamDir.resolve(seeded.teamFile("ADR").replace(".html", "-playoff.html"))).doesNotExist();
+        assertThat(teamDir.resolve(seeded.teamFile("ADR").replace(".html", "-placement.html"))).doesNotExist();
 
-        assertThat(teamDir.resolve("adr.html")).exists();
+        assertThat(teamDir.resolve(seeded.teamFile("ADR"))).exists();
     }
 
     @Test
@@ -239,20 +238,18 @@ class TeamProfilePageGeneratorTest {
         var profiles = generate(season, "unplayed-group");
 
         // then
-        assertThat(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html"))
+        assertThat(profiles.resolve(SiteAddresses.file(team.getId())))
                 .as("the group's standings page links this profile").exists();
     }
 
     private Path generate(Season season, String folder) throws IOException {
         var output = SitegenTestDir.create(folder);
-        var slug = siteSlugger.slugify(season.getDisplayLabel());
-        teamProfilePageGenerator.generate(new GenerationContext(output, season, slug, season.getName(), false, null,
-                siteSlugService.allocate()), new SiteGeneratorService.GenerationResult());
-        return output.resolve("season").resolve(slug).resolve("team");
+        teamProfilePageGenerator.generate(new GenerationContext(output, season, "", season.getName(), false), new SiteGeneratorService.GenerationResult());
+        return output.resolve(SiteAddresses.seasonDirectory(season.getId())).resolve("team");
     }
 
     private String points(Path profiles, Team team, String psnId) throws IOException {
-        var page = Jsoup.parse(Files.readString(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html")));
+        var page = Jsoup.parse(Files.readString(profiles.resolve(SiteAddresses.file(team.getId()))));
         return page.select(".profile-roster tbody tr").stream()
                 .filter(row -> row.child(0).text().equals(psnId)).findFirst().orElseThrow().child(1).text();
     }
@@ -310,7 +307,7 @@ class TeamProfilePageGeneratorTest {
         var profiles = generate(season, "missing-row");
 
         // then
-        var page = Jsoup.parse(Files.readString(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html")));
+        var page = Jsoup.parse(Files.readString(profiles.resolve(SiteAddresses.file(team.getId()))));
         int total = page.select(".profile-roster tbody tr").stream().mapToInt(line -> Integer.parseInt(line.child(1).text())).sum();
         var standing = standingsService.calculateStandings(seasonPhaseService.findRegularPhase(season.getId()).getId(), null)
                 .stream().filter(entry -> entry.getTeam().getId().equals(team.getId())).findFirst().orElseThrow();
@@ -329,7 +326,7 @@ class TeamProfilePageGeneratorTest {
     }
 
     private List<String> rosterOf(Path profiles, Team team) throws IOException {
-        var page = Jsoup.parse(Files.readString(profiles.resolve(siteSlugService.allocate().team(team.getId()) + ".html")));
+        var page = Jsoup.parse(Files.readString(profiles.resolve(SiteAddresses.file(team.getId()))));
         return page.select(".profile-roster tbody td:first-child").eachText();
     }
 }

@@ -26,13 +26,12 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Fixtures seeded:
  * <ul>
  *   <li><strong>Season 2023</strong> (REGULAR-GROUPS + PLAYOFF) — multi-phase + GROUPS-layout coverage
- *       (SC1, SC2, SC3). Slug: {@code 2023-1-season-2023}.</li>
+ *       (SC1, SC2, SC3).</li>
  *   <li><strong>Season 2024 — Regular Season</strong> (single-REGULAR-LEAGUE, Swiss format) — baseline
- *       LEAGUE season. Slug: {@code 2024-2-regular-season}.</li>
- *   <li><strong>Season 2026 — Regular Season</strong> (single-REGULAR-LEAGUE, League format, active) —
- *       Slug: {@code 2026-4-regular-season}.</li>
+ *       LEAGUE season.</li>
+ *   <li><strong>Season 2026 — Regular Season</strong> (single-REGULAR-LEAGUE, League format, active)</li>
  *   <li><strong>Season 2024 — Empty Phase</strong> (REGULAR-only, zero matchdays, zero results) —
- *       Full 4-team roster at 0 points. Slug: {@code 2024-3-season-2024-empty-phase}.</li>
+ *       Full 4-team roster at 0 points.</li>
  * </ul>
  */
 @Slf4j

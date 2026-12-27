@@ -3,7 +3,6 @@ package org.ctc.admin.service;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
@@ -11,9 +10,8 @@ import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.sitegen.MatchdaysPageGenerator;
 import org.ctc.sitegen.SiteGeneratorService;
-import org.ctc.sitegen.SiteSlugger;
+import org.ctc.sitegen.SiteAddresses;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.ctc.testsupport.RacePenaltyFixture;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Tag;
@@ -30,7 +28,6 @@ class LineupPsnIdPresentationIT extends RacePenaltyFixture {
     @Autowired ScoringService scoring;
     @Autowired TemplateEngine engine;
     @Autowired MatchdaysPageGenerator pages;
-    @Autowired SiteSlugger slugger;
     @TempDir Path output;
 
     @Test
@@ -50,11 +47,8 @@ class LineupPsnIdPresentationIT extends RacePenaltyFixture {
             try {
                 var race = raceRows.findById(raceId).orElseThrow();
                 var season = race.getMatchday().getSeason();
-                var slugs = new SiteSlugs(Map.of(homeId, "test-home", awayId, "test-away"),
-                        Map.of(homeDriver, "test-home-driver", awayDriver, "test-away-driver"), List.of());
-                pages.generateDetails(new GenerationContext(output, season, "test", "Test", false, null, slugs), new SiteGeneratorService.GenerationResult());
-                var page = Files.readString(output.resolve("season").resolve(slugger.slugify(season.getDisplayLabel()))
-                        .resolve("matchday").resolve(slugger.matchdayFile(race.getMatchday())));
+                pages.generateDetails(new GenerationContext(output, season, "test", "Test", false), new SiteGeneratorService.GenerationResult());
+                var page = Files.readString(output.resolve(SiteAddresses.inSeason(season.getId(), SiteAddresses.matchday(race.getMatchday().getId()))));
                 assertThat(Jsoup.parse(page).select(".result-driver-name").eachText()).as("matchday page").contains("Test_Former_Id");
 
                 var results = new ResultsGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), scoring, lineups, org.ctc.testsupport.TestTeamCards.stub(), output.toString());

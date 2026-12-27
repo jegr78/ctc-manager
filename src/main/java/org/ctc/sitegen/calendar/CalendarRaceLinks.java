@@ -10,8 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.RaceRepository;
-import org.ctc.domain.service.PlayoffBracketViewService;
-import org.ctc.sitegen.SiteSlugger;
+import org.ctc.sitegen.SiteAddresses;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +22,6 @@ public class CalendarRaceLinks {
     private static final String UID_SUFFIX = "@google.com";
 
     private final RaceRepository raceRepository;
-    private final SiteSlugger siteSlugger;
 
     /** Links for races of {@code generatedSeasons}; hrefs are relative to the site root. */
     @Transactional(readOnly = true)
@@ -50,8 +48,7 @@ public class CalendarRaceLinks {
             if (!generated.contains(season.getId())) {
                 return null;
             }
-            return "season/" + siteSlugger.slugify(season.getDisplayLabel()) + "/playoff.html#"
-                    + PlayoffBracketViewService.anchor(round);
+            return SiteAddresses.inSeason(season.getId(), SiteAddresses.playoffRound(round));
         }
         if (race.getMatchday() == null) {
             return null;
@@ -60,7 +57,6 @@ public class CalendarRaceLinks {
         if (!generated.contains(season.getId())) {
             return null;
         }
-        return "season/" + siteSlugger.slugify(season.getDisplayLabel()) + "/matchday/"
-                + siteSlugger.matchdayFile(race.getMatchday());
+        return SiteAddresses.inSeason(season.getId(), SiteAddresses.matchday(race.getMatchday().getId()));
     }
 }

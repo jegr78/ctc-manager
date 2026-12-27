@@ -27,6 +27,7 @@ import org.ctc.sitegen.calendar.CalendarRaceLinks;
 import org.ctc.sitegen.calendar.CalendarWindow;
 import org.ctc.sitegen.calendar.RaceLink;
 import org.ctc.sitegen.model.CalendarPageView;
+import org.ctc.sitegen.model.SiteTime;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.context.Context;
 
@@ -36,8 +37,6 @@ import org.thymeleaf.context.Context;
 @RequiredArgsConstructor
 public class CalendarPageGenerator {
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
-    private static final DateTimeFormatter TIMED = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm 'UTC'", Locale.ENGLISH);
-    private static final DateTimeFormatter ALL_DAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter GENERATED = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'UTC'", Locale.ENGLISH);
 
     private final CalendarFeedService feeds;
@@ -47,7 +46,7 @@ public class CalendarPageGenerator {
     private final Clock clock;
 
     /** Writes the page unless the calendar is inactive; links race events to pages of {@code generatedSeasons}. */
-    public void generate(Path outRoot, Collection<Season> generatedSeasons, String activeSeasonSlug, String activeSeasonName,
+    public void generate(Path outRoot, Collection<Season> generatedSeasons, String activeSeasonId, String activeSeasonName,
                          SiteGeneratorService.GenerationResult result) throws IOException {
         var calendar = properties.getCalendar();
         if (!calendar.isActive()) {
@@ -73,7 +72,7 @@ public class CalendarPageGenerator {
         context.setVariable("currentPage", "calendar");
         context.setVariable("pageTitle", "Calendar");
         context.setVariable("breadcrumbCurrent", "Calendar");
-        writer.write("site/calendar", context, outRoot.resolve("calendar.html"), outRoot, activeSeasonSlug, activeSeasonName);
+        writer.write("site/calendar", context, outRoot.resolve("calendar.html"), outRoot, activeSeasonId, activeSeasonName);
         result.incrementPages();
     }
 
@@ -114,9 +113,9 @@ public class CalendarPageGenerator {
         String description = CalendarDescription.sanitize(occurrence.description());
         if (occurrence.allDay()) {
             return new CalendarPageView.Event(true, occurrence.startDate().toString(), occurrence.endDate().toString(),
-                    ALL_DAY.format(occurrence.startDate()), title, href, occurrence.location(), description);
+                    SiteTime.DAY.format(occurrence.startDate()), title, href, occurrence.location(), description);
         }
         return new CalendarPageView.Event(false, occurrence.start().toString(), occurrence.end().toString(),
-                TIMED.format(occurrence.start().atZone(ZoneOffset.UTC)), title, href, occurrence.location(), description);
+                SiteTime.of(occurrence.start()).text(), title, href, occurrence.location(), description);
     }
 }

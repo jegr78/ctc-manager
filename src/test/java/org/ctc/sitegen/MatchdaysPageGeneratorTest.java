@@ -47,6 +47,7 @@ class MatchdaysPageGeneratorTest {
     }
 
     @Autowired private SiteGeneratorService siteGeneratorService;
+    @Autowired private org.ctc.testsupport.SeededSite seeded;
     @Autowired private StatsSeasonService statsSeasons;
     @Autowired private MatchdayRepository matchdayRepository;
     @Autowired private TemplateEngine templateEngine;
@@ -82,14 +83,14 @@ class MatchdaysPageGeneratorTest {
 
     @Test
     void givenLeagueOnlySeason_whenGenerateIndex_thenLegacyMatchdaysHtmlExists() throws IOException {
-        Path file = tempDir.resolve("season").resolve("2026-4-regular-season").resolve("matchdays.html");
+        Path file = seeded.season(tempDir, 2026, 4).resolve("matchdays.html");
         assertThat(file).exists();
         assertThat(Files.readString(file)).doesNotContain("phase-tab-row");
     }
 
     @Test
     void givenLeagueOnlySeason_whenGenerateIndex_thenLegacyContainsOnlyRegularPhaseMatchdays() throws IOException {
-        Path file = tempDir.resolve("season").resolve("2026-4-regular-season").resolve("matchdays.html");
+        Path file = seeded.season(tempDir, 2026, 4).resolve("matchdays.html");
         Document doc = Jsoup.parse(Files.readString(file));
         // Season 2026 has no PLAYOFF — its matchdays must all appear; PLAYOFF labels must not.
         assertThat(doc.text()).doesNotContain("Playoffs");
@@ -97,7 +98,7 @@ class MatchdaysPageGeneratorTest {
 
     @Test
     void givenMultiPhaseSeason_whenGenerateIndex_thenLegacyContainsOnlyRegularPhaseMatchdays() throws IOException {
-        Path file = tempDir.resolve("season").resolve("2023-1-season-2023").resolve("matchdays.html");
+        Path file = seeded.season(tempDir, 2023, 1).resolve("matchdays.html");
         Document doc = Jsoup.parse(Files.readString(file));
         var tableText = doc.select(".matchday-index").text();
         assertThat(tableText).doesNotContain("2023 Playoffs");
@@ -106,22 +107,22 @@ class MatchdaysPageGeneratorTest {
 
     @Test
     void givenMultiPhaseSeason_whenGenerateIndex_thenPerPhaseVariantsExist() {
-        Path seasonDir = tempDir.resolve("season").resolve("2023-1-season-2023");
+        Path seasonDir = seeded.season(tempDir, 2023, 1);
         assertThat(seasonDir.resolve("matchdays-regular.html")).exists();
         assertThat(seasonDir.resolve("matchdays-playoff.html")).doesNotExist();
     }
 
     @Test
     void givenGroupsLayoutSeason_whenGenerateIndex_thenPerGroupVariantsExist() {
-        Path seasonDir = tempDir.resolve("season").resolve("2023-1-season-2023");
-        assertThat(seasonDir.resolve("matchdays-regular-group-group-a.html")).exists();
-        assertThat(seasonDir.resolve("matchdays-regular-group-group-b.html")).exists();
+        Path seasonDir = seeded.season(tempDir, 2023, 1);
+        assertThat(seasonDir.resolve(seeded.groupFile("matchdays", 2023, 1, "Group A"))).exists();
+        assertThat(seasonDir.resolve(seeded.groupFile("matchdays", 2023, 1, "Group B"))).exists();
     }
 
     @Test
     void givenMultiPhaseSeason_whenGenerateIndex_thenPhaseTabRowVisible() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("matchdays.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("matchdays.html")));
         var tabRow = doc.selectFirst("nav.phase-tab-row");
         assertNotNull(tabRow, "Multi-phase matchdays.html must contain a phase-tab row");
         assertThat(tabRow.attr("role")).isEqualTo("tablist");
@@ -136,7 +137,7 @@ class MatchdaysPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerateIndex_thenTabRowHasA11yAttributes() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("matchdays.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("matchdays.html")));
         var firstTab = doc.selectFirst("nav.phase-tab-row a.phase-tab");
         assertNotNull(firstTab, "At least one .phase-tab anchor must be present");
         assertThat(firstTab.attr("role")).isEqualTo("tab");
@@ -144,9 +145,9 @@ class MatchdaysPageGeneratorTest {
     }
 
     @Test
-    void givenGroupsLayoutSeason_whenGenerateLegacyIndex_thenGroupSubTabHrefsIncludePhaseSlug() throws IOException {
+    void givenGroupsLayoutSeason_whenGenerateLegacyIndex_thenGroupSubTabHrefsIncludeThePhase() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("matchdays.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("matchdays.html")));
         var groupTabs = doc.select("nav.group-tab-row a.group-tab");
         assertThat(groupTabs).as("Legacy matchdays.html must render Combined + per-group sub-tabs").hasSizeGreaterThan(1);
         for (var tab : groupTabs) {
@@ -156,10 +157,10 @@ class MatchdaysPageGeneratorTest {
                 assertThat(href).as("Combined sub-tab on legacy matchdays.html").isEqualTo("matchdays.html");
             } else {
                 assertThat(href)
-                        .as("Group '%s' sub-tab href on legacy matchdays.html must include phase slug", label)
+                        .as("Group '%s' sub-tab href on legacy matchdays.html must include the phase", label)
                         .matches("matchdays-regular-group-[a-z0-9-]+\\.html")
                         .doesNotMatch("matchdays-group-[a-z0-9-]+\\.html");
-                assertThat(tempDir.resolve("season").resolve("2023-1-season-2023").resolve(href).toFile())
+                assertThat(seeded.season(tempDir, 2023, 1).resolve(href).toFile())
                         .as("Group sub-tab href '%s' must point to an actually generated file", href)
                         .exists();
             }
@@ -169,7 +170,7 @@ class MatchdaysPageGeneratorTest {
     @Test
     void givenLeagueOnlySeason_whenGenerateIndex_thenNoTabRowAndNoGroupRow() throws IOException {
         String html = Files.readString(
-                tempDir.resolve("season").resolve("2026-4-regular-season").resolve("matchdays.html"));
+                seeded.season(tempDir, 2026, 4).resolve("matchdays.html"));
         assertThat(html).doesNotContain("phase-tab-row");
         assertThat(html).doesNotContain("group-tab-row");
     }
@@ -180,7 +181,7 @@ class MatchdaysPageGeneratorTest {
         // given
         var properties = new SiteProperties();
         properties.setPublicBaseUrl("https://example.test/");
-        var links = new SiteProfileLinks(properties, null, new SiteSlugger());
+        var links = new SiteProfileLinks(properties);
         var published = statsSeasons.counted().stream().map(Season::getId).toList();
         var matchdays = matchdayRepository.findAll().stream()
                 .filter(matchday -> published.contains(matchday.getSeason().getId()))
@@ -189,15 +190,15 @@ class MatchdaysPageGeneratorTest {
         // when / then
         assertThat(matchdays).as("seeded matchdays of published seasons").isNotEmpty();
         assertThat(matchdays).allSatisfy(matchday -> assertThat(tempDir.resolve(links
-                .matchday(matchday.getSeason().getDisplayLabel(), matchday)
+                .matchday(matchday)
                 .substring("https://example.test/".length()))).as(matchday.getLabel()).exists());
         assertThat(statsSeasons.counted()).allSatisfy(season -> assertThat(tempDir.resolve(links
-                .standings(season.getDisplayLabel()).substring("https://example.test/".length()))).as("standings").exists());
+                .standings(season.getId()).substring("https://example.test/".length()))).as("standings").exists());
     }
 
     @Test
     void givenRaceResults_whenGenerateDetails_thenMobileAndFullTableKeepValuesAndProfileLinks() throws IOException {
-        Path file = tempDir.resolve("season/2026-4-regular-season/matchday/matchday-1.html");
+        Path file = seeded.season(tempDir, 2026, 4).resolve("matchday").resolve(seeded.matchdayFile(2026, 4, "Matchday 1"));
         var doc = Jsoup.parse(Files.readString(file));
         var script = doc.selectFirst("script[src*='/js/race-results.js?v=']");
         assertThat(script).isNotNull();
@@ -227,34 +228,28 @@ class MatchdaysPageGeneratorTest {
 
     @Test
     void givenGroupAndPlayoffMatchdays_whenGenerateDetails_thenReturnLinksRetainContext() throws IOException {
-        Path dir = tempDir.resolve("season/2023-1-season-2023/matchday");
+        Path dir = seeded.season(tempDir, 2023, 1).resolve("matchday");
         for (var entry : java.util.Map.of(
-                "matchday-1.html", "../matchdays-regular.html",
-                "2023-playoffs.html", "../playoff.html").entrySet()) {
+                seeded.matchdayFile(2023, 1, "Matchday 1"), "../matchdays-regular.html",
+                seeded.matchdayFile(2023, 1, "2023 Playoffs"), "../playoff.html").entrySet()) {
             var doc = Jsoup.parse(Files.readString(dir.resolve(entry.getKey())));
             var link = doc.selectFirst(".matchday-back-link");
             assertThat(link).isNotNull();
-            assertThat(link.attr("href")).isEqualTo(entry.getValue());
-            assertThat(dir.resolve(link.attr("href")).normalize()).exists();
-        }
-    }
-
-    @Test
-    void givenSharedMatchday_whenGenerateDetails_thenTheOldAddressPerGroupLeadsToIt() throws IOException {
-        Path dir = tempDir.resolve("season/2023-1-season-2023/matchday");
-        for (var group : java.util.List.of("group-a", "group-b")) {
-            var doc = Jsoup.parse(Files.readString(dir.resolve("matchday-1-" + group + ".html")));
-            assertThat(doc.selectFirst("meta[http-equiv=refresh]").attr("content")).as(group).isEqualTo("0; url=matchday-1.html");
-            assertThat(doc.selectFirst("a").attr("href")).as(group).isEqualTo("matchday-1.html");
+            var address = link.attr("href").split("#");
+            assertThat(address[0]).isEqualTo(entry.getValue());
+            assertThat(dir.resolve(address[0]).normalize()).exists();
+            if (address.length > 1) {
+                assertThat(Jsoup.parse(Files.readString(dir.resolve(address[0]).normalize())).getElementById(address[1]))
+                        .as("round of the races").isNotNull();
+            }
         }
     }
 
     @Test
     void givenSubteamRace_whenGenerateDetails_thenScoreIncludesItsDriverPoints() throws IOException {
-        var doc = Jsoup.parse(Files.readString(tempDir.resolve(
-                "season/2026-4-regular-season/matchday/matchday-1.html")));
+        var doc = Jsoup.parse(Files.readString(seeded.season(tempDir, 2026, 4).resolve("matchday").resolve(seeded.matchdayFile(2026, 4, "Matchday 1"))));
         var card = doc.select(".race-card").stream()
-                .filter(c -> c.select(".match-team").last().text().equals("VRX A"))
+                .filter(c -> c.select(".match-team-name").last().text().equals("VRX A"))
                 .findFirst().orElseThrow();
         var rows = card.select("tbody tr");
         int home = rows.stream().filter(r -> r.select("td").get(1).text().equals("ADR"))
@@ -291,7 +286,7 @@ class MatchdaysPageGeneratorTest {
 
     @Test
     void givenPlayoff_whenGenerate_thenRoundNavigationTargetsAllMatchupsAndResultDetails() throws IOException {
-        var doc = Jsoup.parse(Files.readString(tempDir.resolve("season/2023-1-season-2023/playoff.html")));
+        var doc = Jsoup.parse(Files.readString(seeded.season(tempDir, 2023, 1).resolve("playoff.html")));
         var rounds = doc.select(".playoff-round");
         assertThat(rounds).isNotEmpty();
         var links = doc.select(".playoff-round-nav a");
@@ -309,15 +304,15 @@ class MatchdaysPageGeneratorTest {
         var completed = new PlayoffBracketViewService.MatchupView(UUID.randomUUID(), 1,
                 UUID.randomUUID(), UUID.randomUUID(), "Alpha", "Bravo", null, null, 1, 2,
                 42, 13, true, false, true,
-                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "1", 42, 13, true)));
+                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "Race 1", 42, 13, true)));
         var pending = new PlayoffBracketViewService.MatchupView(UUID.randomUUID(), 2,
                 UUID.randomUUID(), null, "Charlie", null, null, null, 3, null,
                 0, 0, false, false, false,
-                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "1", 0, 0, false)));
+                List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "Race 1", 0, 0, false)));
         var context = new Context();
         context.setVariable("brackets", List.of(new PlayoffBracketViewService.PlayoffBracketView(UUID.randomUUID(),
                 "Fixture playoffs", List.of(new PlayoffBracketViewService.RoundView("Final", 1,
-                        List.of(completed, pending))))));
+                        List.of(completed, pending))), List.of())));
         context.setVariable("season", new Season("Fixture season", 2026, 98));
         context.setVariable("pageTitle", "Fixture playoffs");
         context.setVariable("currentPage", "playoff");
@@ -349,6 +344,8 @@ class MatchdaysPageGeneratorTest {
         race.setMatchday(matchday);
         race.setHomeTeamOverride(new org.ctc.domain.model.Team("Test home", "T-DHOME"));
         race.setAwayTeamOverride(new org.ctc.domain.model.Team("Test away", "T-DAWAY"));
+        race.getHomeTeam().setId(UUID.randomUUID());
+        race.getAwayTeam().setId(UUID.randomUUID());
         race.setCar(new org.ctc.domain.model.Car("Test Honda", "NSX Gr.3 MR"));
         var played = new org.ctc.domain.model.Match(matchday, race.getHomeTeam(), race.getAwayTeam());
         played.setHomeScore(10); played.setAwayScore(8); race.setMatch(played);
@@ -358,21 +355,18 @@ class MatchdaysPageGeneratorTest {
             race.setCarPoolEntry(entry);
         }
         var writer = org.mockito.Mockito.mock(TemplateWriter.class);
-        var slugger = org.mockito.Mockito.mock(SiteSlugger.class);
-        org.mockito.Mockito.when(slugger.slugify(anyString())).thenReturn("test");
-        org.mockito.Mockito.when(slugger.matchdayFile(org.mockito.ArgumentMatchers.any())).thenReturn("test.html");
+        var titles = org.mockito.Mockito.mock(MatchdayTitles.class);
         var days = org.mockito.Mockito.mock(org.ctc.domain.repository.MatchdayRepository.class);
         var races = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceRepository.class);
         var lineups = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceLineupRepository.class);
         org.mockito.Mockito.when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(matchday));
         org.mockito.Mockito.when(races.findByMatchdayId(matchday.getId())).thenReturn(List.of(race));
         org.mockito.Mockito.when(races.findById(race.getId())).thenReturn(java.util.Optional.of(race));
-        var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, null, null,
+        var generator = new MatchdaysPageGenerator(writer, titles, days, races, lineups, null, null,
                 new org.ctc.domain.service.PickDisclosureService(races, publications(races)),
                 org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
                 org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
-        var generation = new org.ctc.sitegen.model.GenerationContext(tempDir, season, "test", "Test display", false,
-                null, new org.ctc.sitegen.model.SiteSlugs(java.util.Map.of(), java.util.Map.of(), List.of()));
+        var generation = new org.ctc.sitegen.model.GenerationContext(tempDir, season, "test", "Test display", false);
         // when
         generator.generateDetails(generation, new SiteGeneratorService.GenerationResult());
         var contexts = org.mockito.ArgumentCaptor.forClass(Context.class);
@@ -387,6 +381,57 @@ class MatchdaysPageGeneratorTest {
         assertThat(document.select(".race-card").text()).contains("Test Honda — NSX Gr.3 MR");
         if (category) assertThat(document.select(".race-card").text()).contains("Gr.3 MR + Gr.3 RR");
         else assertThat(document.select(".race-card").text()).doesNotContain("Pool entry", "Gr.3 MR + Gr.3 RR");
+    }
+
+    @Test
+    void givenQuickScoreOfAMatchWithTwoRaces_whenGeneratingDetails_thenEachCardShowsTheMatchScoreFromItsSide() throws Exception {
+        // given
+        var season = new Season("Test quick score", 2033, 99);
+        season.setId(UUID.randomUUID());
+        var day = org.ctc.domain.service.PhaseTestFixtures.matchdayInRegularPhase(season, "Test quick day", 0);
+        day.setId(UUID.randomUUID());
+        var alpha = new org.ctc.domain.model.Team("Test Alpha", "T-ALF");
+        var bravo = new org.ctc.domain.model.Team("Test Bravo", "T-BRV");
+        alpha.setId(UUID.randomUUID());
+        bravo.setId(UUID.randomUUID());
+        var match = new org.ctc.domain.model.Match(day, alpha, bravo);
+        match.setId(UUID.randomUUID());
+        match.setHomeScore(12);
+        match.setAwayScore(30);
+        for (int i = 0; i < 2; i++) {
+            var race = new org.ctc.domain.model.Race();
+            race.setId(UUID.randomUUID());
+            race.setMatchday(day);
+            race.setMatch(match);
+            race.setDateTime(java.time.Instant.parse("2033-03-07T20:00:00Z").plusSeconds(3600L * i));
+            match.getRaces().add(race);
+        }
+        match.getRaces().getLast().setHomeTeamOverride(bravo);
+        match.getRaces().getLast().setAwayTeamOverride(alpha);
+        var writer = org.mockito.Mockito.mock(TemplateWriter.class);
+        var days = org.mockito.Mockito.mock(org.ctc.domain.repository.MatchdayRepository.class);
+        var races = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceRepository.class);
+        org.mockito.Mockito.when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(day));
+        org.mockito.Mockito.when(races.findByMatchdayId(day.getId())).thenReturn(match.getRaces());
+        match.getRaces().forEach(race -> org.mockito.Mockito.when(races.findById(race.getId())).thenReturn(java.util.Optional.of(race)));
+        var generator = new MatchdaysPageGenerator(writer, new MatchdayTitles(), days, races,
+                org.mockito.Mockito.mock(org.ctc.domain.repository.RaceLineupRepository.class), null, null,
+                new org.ctc.domain.service.PickDisclosureService(races, publications(races)),
+                org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
+                org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
+
+        // when
+        generator.generateDetails(new org.ctc.sitegen.model.GenerationContext(tempDir, season, "", "", false), new SiteGeneratorService.GenerationResult());
+
+        // then
+        var context = org.mockito.ArgumentCaptor.forClass(Context.class);
+        org.mockito.Mockito.verify(writer).write(org.mockito.ArgumentMatchers.eq("site/matchday"), context.capture(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), anyString(), anyString());
+        var cards = ((List<?>) context.getValue().getVariable("races")).stream().map(org.ctc.sitegen.model.RaceView.class::cast).toList();
+        assertThat(cards).extracting(org.ctc.sitegen.model.RaceView::homeTeamShortName).containsExactly("T-ALF", "T-BRV");
+        assertThat(cards).extracting(org.ctc.sitegen.model.RaceView::getScore).containsExactly("12 : 30", "30 : 12");
+        assertThat(cards).extracting(org.ctc.sitegen.model.RaceView::homeTeamWon).as("Bravo won, away and at home").containsExactly(false, true);
+        assertThat(cards).as("the score belongs to the whole match").allMatch(org.ctc.sitegen.model.RaceView::isMatchScore);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -405,21 +450,18 @@ class MatchdaysPageGeneratorTest {
             var entry = new org.ctc.domain.model.SeasonCarPoolEntry(); entry.setLabel("PRIVATE-ENTRY-4fe2"); race.setCarPoolEntry(entry);
         }
         var writer = org.mockito.Mockito.mock(TemplateWriter.class);
-        var slugger = org.mockito.Mockito.mock(SiteSlugger.class);
-        org.mockito.Mockito.when(slugger.slugify(anyString())).thenReturn("test-private");
-        org.mockito.Mockito.when(slugger.matchdayFile(org.mockito.ArgumentMatchers.any())).thenReturn("test-private.html");
+        var titles = org.mockito.Mockito.mock(MatchdayTitles.class);
         var days = org.mockito.Mockito.mock(org.ctc.domain.repository.MatchdayRepository.class);
         var races = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceRepository.class);
         var lineups = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceLineupRepository.class);
         org.mockito.Mockito.when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(day));
         org.mockito.Mockito.when(races.findByMatchdayId(day.getId())).thenReturn(List.of(race));
         org.mockito.Mockito.when(races.findById(race.getId())).thenReturn(java.util.Optional.of(race));
-        var generator = new MatchdaysPageGenerator(writer, slugger, days, races, lineups, null, null,
+        var generator = new MatchdaysPageGenerator(writer, titles, days, races, lineups, null, null,
                 new org.ctc.domain.service.PickDisclosureService(races, publications(races)),
                 org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
                 org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
-        var generation = new org.ctc.sitegen.model.GenerationContext(tempDir, season, "test-private", "Test private", false,
-                null, new org.ctc.sitegen.model.SiteSlugs(java.util.Map.of(), java.util.Map.of(), List.of()));
+        var generation = new org.ctc.sitegen.model.GenerationContext(tempDir, season, "test-private", "Test private", false);
         // when
         generator.generateDetails(generation, new SiteGeneratorService.GenerationResult());
         var contexts = org.mockito.ArgumentCaptor.forClass(Context.class);
