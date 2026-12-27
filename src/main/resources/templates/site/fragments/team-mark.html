@@ -1,0 +1,6 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<img th:fragment="logo" th:if="${look?.logo != null}" class="team-mark logo-outline" th:src="${rootPath + '/' + look.logo}" alt="" width="44" height="34" loading="lazy">
+</body>
+</html>

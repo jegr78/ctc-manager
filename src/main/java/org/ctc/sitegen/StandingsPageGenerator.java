@@ -193,6 +193,7 @@ public class StandingsPageGenerator {
         tplCtx.setVariable("season", season);
         tplCtx.setVariable("standings", standings);
         tplCtx.setVariable("teamSlugMap", teamSlugMap);
+        tplCtx.setVariable("teamLooks", ctx.looks().of(standings.stream().map(StandingsService.TeamStanding::getTeam).toList()));
         tplCtx.setVariable("currentPage", "standings"); // sub-nav stays coarse
         tplCtx.setVariable("seasonName", season.title());
         tplCtx.setVariable("hasPlayoff", ctx.hasPlayoff());

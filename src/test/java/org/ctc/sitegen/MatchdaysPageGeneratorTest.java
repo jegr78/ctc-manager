@@ -249,7 +249,7 @@ class MatchdaysPageGeneratorTest {
     void givenSubteamRace_whenGenerateDetails_thenScoreIncludesItsDriverPoints() throws IOException {
         var doc = Jsoup.parse(Files.readString(seeded.season(tempDir, 2026, 4).resolve("matchday").resolve(seeded.matchdayFile(2026, 4, "Matchday 1"))));
         var card = doc.select(".race-card").stream()
-                .filter(c -> c.select(".match-team").last().text().equals("VRX A"))
+                .filter(c -> c.select(".match-team-name").last().text().equals("VRX A"))
                 .findFirst().orElseThrow();
         var rows = card.select("tbody tr");
         int home = rows.stream().filter(r -> r.select("td").get(1).text().equals("ADR"))

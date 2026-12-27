@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @CtcDevSpringBootContext
 @Tag("integration")
@@ -269,6 +270,72 @@ class PublicSiteNavigationIT {
 			assertThat(page(site("team").resolve(teamPage(sharer.getId()).getFileName())).selectFirst(".career-best").text())
 					.as("place of the match that was not played").isEqualTo("Best result: 3rd in Season 1 - 2098");
 		}
+	}
+
+	@Test
+	void givenTeamColorsAndLogos_whenGenerated_thenCardsTablesAndBracketShowThoseOfTheSeason() throws IOException {
+		// given
+		var uploads = out.resolve("uploads");
+		Files.createDirectories(uploads.resolve("teams/test"));
+		Files.writeString(uploads.resolve("teams/test/logo.png"), "png");
+		var before = (String) ReflectionTestUtils.getField(generator, "uploadDir");
+		fixtures.delete(fixture);
+		fixture = fixtures.create("/uploads/teams/test/logo.png");
+
+		// when
+		try {
+			generator.setUploadDir(uploads.toString());
+			generate();
+		} finally {
+			generator.setUploadDir(before);
+		}
+
+		// then
+		var cards = page(season("matchday/" + fixture.matchdayOne() + ".html")).select(".race-card");
+		var first = cards.first();
+		assertThat(first.attr("style")).as("black primary replaced, season color before team color").isEqualTo("--home:#ff0000;--away:#016aff");
+		assertThat(cards.last().attr("style")).as("invalid color").isEqualTo("--home:#9923e9;--away:#8f8f8f");
+		assertThat(first.select(".match-team img")).hasSize(2).allSatisfy(logo -> {
+			assertThat(logo.attr("loading")).isEqualTo("lazy");
+			assertThat(logo.attr("width")).isNotBlank();
+			assertThat(logo.attr("height")).isNotBlank();
+			assertThat(logo.hasClass("logo-outline")).isTrue();
+		});
+		assertThat(cards.last().select(".match-team").first().select("img")).as("a team without a logo").isEmpty();
+		var standings = page(season("standings.html"));
+		for (var rows : List.of(standings.select(".standings-table tbody tr"), standings.select(".mobile-standings .standing"))) {
+			assertThat(rows.eachAttr("style")).containsExactlyInAnyOrder("--team:#ff0000", "--team:#016aff", "--team:#9923e9", "--team:#8f8f8f");
+			assertThat(rows.select("img.team-mark")).hasSize(3);
+		}
+		var alltime = page(site("alltime-standings.html"));
+		assertThat(alltime.select(".standings-table tbody tr:contains(" + fixture.bravo().getShortName() + ")").attr("style"))
+				.as("the latest season's color").isEqualTo("--team:#016aff");
+		var bracket = page(season("playoff.html"));
+		assertThat(bracket.select(".playoff-places tbody tr").first().attr("style")).isEqualTo("--team:#ff0000");
+		assertThat(bracket.select(".bracket-matchup").first().select(".bracket-team").eachAttr("style")).containsExactly("--team:#ff0000", "--team:#016aff");
+	}
+
+	@Test
+	void givenWinnersAndADraw_whenGenerated_thenOnlyWinnersAreMarkedInTextToo() throws IOException {
+		// given
+		fixtures.tie(fixture.semifinalRaceTwo());
+
+		// when
+		generate();
+
+		// then
+		var won = page(season("matchday/" + fixture.matchdayOne() + ".html")).select(".race-card").first();
+		assertThat(won.select(".match-team-winner .match-team-name").text()).isEqualTo(fixture.bravo().getShortName());
+		assertThat(won.select(".match-team-winner .winner-mark .sr-only").text()).isEqualTo("Winner");
+		assertThat(won.select(".match-team-beaten .match-team-name").text()).isEqualTo(fixture.alpha().getShortName());
+		var tied = page(season("matchday/" + fixture.semifinalDayTwo() + ".html")).select(".race-card").first();
+		assertThat(tied.select(".match-score").text()).isEqualTo("20 : 20");
+		assertThat(tied.select(".match-team-winner, .match-team-beaten, .winner-mark")).isEmpty();
+		var bracket = page(season("playoff.html"));
+		assertThat(bracket.select(".bracket-team.winner .bracket-winner").eachText()).containsOnly("Winner").hasSize(3);
+		assertThat(bracket.select(".bracket-team.beaten")).hasSize(3);
+		var notPlayed = bracket.select(".bracket-matchup:has(.matchup-status:containsOwn(Not played))");
+		assertThat(notPlayed.select(".winner, .beaten, .bracket-winner")).isEmpty();
 	}
 
 	@Test

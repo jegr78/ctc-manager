@@ -6,7 +6,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.repository.PlayoffRepository;
@@ -16,6 +18,7 @@ import org.ctc.domain.service.PlayoffBracketViewService.PlaceView;
 import org.ctc.domain.service.PlayoffBracketViewService.PlayoffBracketView;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.sitegen.model.SiteTime;
+import org.ctc.sitegen.model.TeamLook;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
@@ -40,7 +43,11 @@ public class PlayoffPageGenerator {
         var context = new Context(Locale.ENGLISH);
         context.setVariable("season", season);
         context.setVariable("brackets", brackets);
-        context.setVariable("places", places(brackets, ctx));
+        var looks = ctx.looks().of(playoffs.stream().flatMap(playoff -> playoff.getRounds().stream())
+                .flatMap(round -> round.getMatchups().stream()).flatMap(matchup -> Stream.of(matchup.getTeam1(), matchup.getTeam2()))
+                .filter(Objects::nonNull).toList());
+        context.setVariable("teamLooks", looks);
+        context.setVariable("places", places(brackets, ctx, looks));
         var raceLinks = raceLinks(playoffs);
         context.setVariable("raceLinks", raceLinks);
         context.setVariable("dated", raceLinks.values().stream().anyMatch(race -> race.start() != null));
@@ -57,10 +64,10 @@ public class PlayoffPageGenerator {
         result.incrementPages();
     }
 
-    private static List<PlaceRow> places(List<PlayoffBracketView> brackets, GenerationContext ctx) {
+    private static List<PlaceRow> places(List<PlayoffBracketView> brackets, GenerationContext ctx, Map<UUID, TeamLook> looks) {
         if (brackets.stream().noneMatch(PlayoffBracketView::playsForPlaces)) return List.of();
         return brackets.stream().flatMap(bracket -> bracket.places().stream())
-                .map((PlaceView place) -> new PlaceRow(place.place(), place.teamShortName(), ctx.teamPage(place.teamId()))).toList();
+                .map((PlaceView place) -> new PlaceRow(place.place(), place.teamShortName(), ctx.teamPage(place.teamId()), looks.get(place.teamId()))).toList();
     }
 
     private Map<UUID, BracketRace> raceLinks(List<Playoff> playoffs) {
@@ -75,7 +82,7 @@ public class PlayoffPageGenerator {
         return links;
     }
 
-    public record PlaceRow(int place, String teamShortName, String url) {
+    public record PlaceRow(int place, String teamShortName, String url, TeamLook look) {
     }
 
     /** The matchday page of a race in the bracket and its start, null without a date. */

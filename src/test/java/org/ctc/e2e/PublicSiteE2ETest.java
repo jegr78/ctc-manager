@@ -255,7 +255,11 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 		assertThat(match.locator(".bracket-status")).hasText("Not played");
 		assertThat(match.locator(".bracket-status")).hasCSS("padding-left", "14px");
 		assertThat(match.locator(".bracket-team").first()).hasCSS("padding-left", "14px");
-		for (int width : new int[]{1440, 390}) shoot("admin-bracket", width);
+		for (int width : new int[]{1440, 390}) {
+			page.setViewportSize(width, 900);
+			page.reload();
+			shoot("admin-bracket", width);
+		}
 	}
 
 	private void shoot(String name, int width) {

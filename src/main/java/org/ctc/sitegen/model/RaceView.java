@@ -42,18 +42,29 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
         return homeTeamShortName + " vs " + awayTeamShortName + (raceNumber == null ? "" : ", " + raceNumber);
     }
 
+    public String homeOutcome() { return outcome(homeTeamWon, awayTeamWon); }
+
+    public String awayOutcome() { return outcome(awayTeamWon, homeTeamWon); }
+
+    private static String outcome(boolean won, boolean lost) { return won ? "match-team-winner" : lost ? "match-team-beaten" : ""; }
+
     public boolean isTeamOnlyResult() { return hasResults && results.isEmpty(); }
 
 	public String getScore() {
 		return homeTotal + " : " + awayTotal;
 	}
 
-    /** What the card links and dates: its anchor, the start, the pages of both teams and the other races of the match. */
-    public record Details(String anchor, SiteTime start, String homeTeamUrl, String awayTeamUrl, List<RaceLink> otherRaces) {
-        static final Details NONE = new Details(null, null, null, null, List.of());
+    /** What the card shows around the result: its anchor, the start, pages and looks of both teams and the other races of the match. */
+    public record Details(String anchor, SiteTime start, String homeTeamUrl, String awayTeamUrl, TeamLook home, TeamLook away,
+                          List<RaceLink> otherRaces) {
+        static final Details NONE = new Details(null, null, null, null, TeamLook.UNKNOWN, TeamLook.UNKNOWN, List.of());
 
         public Details {
             otherRaces = List.copyOf(otherRaces);
+        }
+
+        public String getStyle() {
+            return "--home:" + home.color() + ";--away:" + away.color();
         }
     }
 

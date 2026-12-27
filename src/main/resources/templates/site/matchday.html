@@ -13,13 +13,13 @@
     <p class="text-dim race-times-note" data-timezone-note th:if="${dated}">Times are shown in UTC.</p>
     <div class="section">
         <div class="match-grid race-grid">
-            <article class="match-card race-card" th:each="race : ${races}" th:id="${race.details.anchor}" th:aria-label="${race.accessibleName}">
+            <article class="match-card race-card" th:each="race : ${races}" th:id="${race.details.anchor}" th:style="${race.details.style}" th:aria-label="${race.accessibleName}">
                 <h2 class="race-number" th:if="${race.heading != null}" th:text="${race.heading}"></h2>
                 <div class="match-teams">
-                    <span th:class="${race.homeTeamWon ? 'match-team match-team-winner' : 'match-team'}"><a class="entity-link" th:if="${race.details.homeTeamUrl != null}" th:href="${race.details.homeTeamUrl}" th:text="${race.homeTeamShortName}"></a><th:block th:unless="${race.details.homeTeamUrl != null}" th:text="${race.homeTeamShortName}"></th:block></span>
+                    <div class="match-team" th:classappend="${race.homeOutcome()}" th:with="look=${race.details.home}"><img th:replace="~{site/fragments/team-mark :: logo}"><span class="match-team-name"><a class="entity-link" th:if="${race.details.homeTeamUrl != null}" th:href="${race.details.homeTeamUrl}" th:text="${race.homeTeamShortName}"></a><th:block th:unless="${race.details.homeTeamUrl != null}" th:text="${race.homeTeamShortName}"></th:block></span><span class="winner-mark" th:if="${race.homeTeamWon}"><span class="sr-only">Winner</span></span></div>
                     <span class="match-score" th:if="${race.hasResults}" th:text="${race.score}"></span>
                     <span class="match-score match-score-draw" th:unless="${race.hasResults}">vs</span>
-                    <span th:class="${race.awayTeamWon ? 'match-team match-team-winner' : 'match-team'}"><a class="entity-link" th:if="${race.details.awayTeamUrl != null}" th:href="${race.details.awayTeamUrl}" th:text="${race.awayTeamShortName}"></a><th:block th:unless="${race.details.awayTeamUrl != null}" th:text="${race.awayTeamShortName}"></th:block></span>
+                    <div class="match-team match-team-away" th:classappend="${race.awayOutcome()}" th:with="look=${race.details.away}"><span class="winner-mark" th:if="${race.awayTeamWon}"><span class="sr-only">Winner</span></span><span class="match-team-name"><a class="entity-link" th:if="${race.details.awayTeamUrl != null}" th:href="${race.details.awayTeamUrl}" th:text="${race.awayTeamShortName}"></a><th:block th:unless="${race.details.awayTeamUrl != null}" th:text="${race.awayTeamShortName}"></th:block></span><img th:replace="~{site/fragments/team-mark :: logo}"></div>
                 </div>
                 <p class="match-meta race-start" th:if="${race.details.start != null}"><time data-local="dateTime" th:datetime="${race.details.start.iso}" th:text="${race.details.start.text}"></time></p>
                 <p class="match-meta" th:if="${race.tieBreak}">Won on tie-break</p>

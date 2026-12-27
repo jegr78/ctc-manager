@@ -24,6 +24,8 @@ import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.DriverRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
+import org.ctc.sitegen.model.TeamLook;
+import org.ctc.sitegen.model.TeamLooks;
 import org.ctc.sitegen.publication.SitePublicationService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -192,7 +194,9 @@ public class SiteGeneratorService {
             boolean hasPlayoff = !playoffRepository.findAllBySeasonId(season.getId()).isEmpty();
             var profiles = new org.ctc.sitegen.model.GenerationContext(
                     outPath, season, activeSeasonId, activeSeasonName,
-                    hasPlayoff);
+                    hasPlayoff,
+                    new TeamLooks(seasonTeamRepository.findBySeasonId(season.getId()), url -> copyLogoToAssets(url, outPath, "assets")),
+                    java.util.Set.of());
             var ctx = profiles.withTeamPages(teamProfilePageGenerator.generate(profiles, result));
             standingsPageGenerator.generate(ctx, result);
             driverRankingPageGenerator.generate(ctx, result);
@@ -227,7 +231,7 @@ public class SiteGeneratorService {
         generateDriversOverview(outPath, productionSeasons, activeSeasonId, activeSeasonName, careerDrivers, result);
 
         // Generate alltime pages (filtered to production seasons only)
-        generateAlltimeStandings(outPath, productionSeasons, activeSeasonId, activeSeasonName, careerTeams, result);
+        generateAlltimeStandings(outPath, productionSeasons, activeSeasonId, activeSeasonName, careerTeams, currentLogo, result);
         generateAlltimeDriverRanking(outPath, productionSeasons, activeSeasonId, activeSeasonName, careerDrivers, result);
 
         // Copy static assets
@@ -530,7 +534,8 @@ public class SiteGeneratorService {
 
     private void generateAlltimeStandings(Path outPath, List<Season> productionSeasons,
                                            String activeSeasonId, String activeSeasonName,
-                                           java.util.Set<java.util.UUID> careers, GenerationResult result) throws IOException {
+                                           java.util.Set<java.util.UUID> careers,
+                                           java.util.function.Function<Team, String> currentLogo, GenerationResult result) throws IOException {
         var ctx = new Context(Locale.ENGLISH);
         var standings = standingsService.calculateAlltimeStandings(productionSeasons);
 
@@ -561,6 +566,11 @@ public class SiteGeneratorService {
             }
         }
 
+        var current = new TeamLooks(productionSeasons.stream().sorted(Season.CHRONOLOGICAL)
+                .flatMap(season -> seasonTeamRepository.findBySeasonId(season.getId()).stream()).toList(), url -> null);
+        var looks = new java.util.HashMap<java.util.UUID, TeamLook>();
+        standings.forEach(row -> looks.put(row.getTeam().getId(), new TeamLook(currentLogo.apply(row.getTeam()), current.of(row.getTeam()).color())));
+        ctx.setVariable("teamLooks", looks);
         ctx.setVariable("standings", standings);
         ctx.setVariable("teamSlugMap", teamSlugMap);
         ctx.setVariable("currentPage", "alltime-standings");

@@ -1,0 +1,52 @@
+package org.ctc.sitegen.model;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
+import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.model.Team;
+
+/**
+ * Logos and colors of teams, taken from their season entries, whose overrides come before the team's own values, and
+ * from the team itself without an entry. {@code logos} turns a stored logo URL into a path below the site root.
+ */
+public final class TeamLooks {
+
+    private final Map<UUID, SeasonTeam> entries = new HashMap<>();
+    private final Map<UUID, TeamLook> looks = new HashMap<>();
+    private final UnaryOperator<String> logos;
+
+    /** A later entry of a team replaces an earlier one. */
+    public TeamLooks(Collection<SeasonTeam> entries, UnaryOperator<String> logos) {
+        entries.forEach(entry -> this.entries.put(entry.getTeam().getId(), entry));
+        this.logos = logos;
+    }
+
+    public static TeamLooks withoutLogos() {
+        return new TeamLooks(List.of(), url -> null);
+    }
+
+    public TeamLook of(Team team) {
+        if (team == null) return TeamLook.UNKNOWN;
+        return looks.computeIfAbsent(team.getId(), id -> {
+            var entry = entries.get(id);
+            return entry == null
+                    ? look(team.getLogoUrl(), team.getPrimaryColor(), team.getSecondaryColor(), team.getAccentColor())
+                    : look(entry.getEffectiveLogoUrl(), entry.getEffectivePrimaryColor(), entry.getEffectiveSecondaryColor(), entry.getEffectiveAccentColor());
+        });
+    }
+
+    /** The looks by team ID; a lookup with null finds nothing. */
+    public Map<UUID, TeamLook> of(Collection<Team> teams) {
+        var found = new HashMap<UUID, TeamLook>();
+        teams.forEach(team -> found.put(team.getId(), of(team)));
+        return found;
+    }
+
+    private TeamLook look(String logoUrl, String primary, String secondary, String accent) {
+        return new TeamLook(logoUrl == null ? null : logos.apply(logoUrl), TeamColor.visible(primary, secondary, accent));
+    }
+}

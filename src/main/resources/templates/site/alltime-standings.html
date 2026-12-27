@@ -12,10 +12,10 @@
         <p th:if="${standings.isEmpty()}" class="text-dim">No team results recorded yet.</p>
         <div class="mobile-standings" aria-label="Alltime team standings">
             <div class="standings-mobile-head" aria-hidden="true"><span>#</span><span>Team</span><span>Pts</span><span></span></div>
-            <details th:each="s, i : ${standings}" class="standing">
+            <details th:each="s, i : ${standings}" class="standing" th:with="look=${teamLooks?.get(s.team.id)}" th:style="${look?.style}">
                 <summary>
                     <span class="standing-rank" th:text="${i.count}"></span>
-                    <span class="standing-team"><span class="standing-team-name" th:text="${s.team.shortName}"></span><span class="standing-caption" th:text="${s.played + ' matches · ' + s.wins + ' wins'}"></span></span>
+                    <span class="standing-team"><img th:replace="~{site/fragments/team-mark :: logo}"><span class="standing-team-text"><span class="standing-team-name" th:text="${s.team.shortName}"></span><span class="standing-caption" th:text="${s.played + ' matches · ' + s.wins + ' wins'}"></span></span></span>
                     <span class="standing-points"><span th:text="${s.points}"></span><span class="sr-only"> points</span></span>
                     <span class="standing-chevron" aria-hidden="true">⌄</span>
                 </summary>
@@ -45,10 +45,10 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr th:each="s, i : ${standings}">
+                    <tr th:each="s, i : ${standings}" th:with="look=${teamLooks?.get(s.team.id)}" th:style="${look?.style}">
                         <td class="font-bold text-white" th:text="${i.count}"></td>
                         <td>
-                            <a class="entity-link font-bold" th:href="${teamSlugMap.get(s.team.id)}" th:text="${s.team.shortName}"></a>
+                            <img th:replace="~{site/fragments/team-mark :: logo}"><a class="entity-link font-bold" th:href="${teamSlugMap.get(s.team.id)}" th:text="${s.team.shortName}"></a>
                             <span class="text-dim" th:text="' ' + ${s.team.name}"></span>
                         </td>
                         <td class="text-center" th:text="${s.played}"></td>

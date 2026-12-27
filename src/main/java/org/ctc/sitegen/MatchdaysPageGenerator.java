@@ -224,7 +224,8 @@ public class MatchdaysPageGenerator {
                             match.getAwayTeam().getShortName() + (match.isWalkoverFor(match.getAwayTeam()) ? " (w.o.)" : ""),
                             null, null, home, away, true, home > away, away > home, java.util.List.of(), null,
                             RacePenaltyTotals.calculate(home, away, 0, 0))
-                            .detailed(new RaceView.Details(null, null, teamUrl(ctx, match.getHomeTeam()), teamUrl(ctx, match.getAwayTeam()), List.of()))
+                            .detailed(new RaceView.Details(null, null, teamUrl(ctx, match.getHomeTeam()), teamUrl(ctx, match.getAwayTeam()),
+                                    ctx.looks().of(match.getHomeTeam()), ctx.looks().of(match.getAwayTeam()), List.of()))
                             .inGroup(matchday.getGroup() != null ? null : matchGroups.matchGroupNames(java.util.List.of(match)).get(match.getId())));
                 }
             }
@@ -265,7 +266,7 @@ public class MatchdaysPageGenerator {
 
     private RaceView.Details details(Race race, GenerationContext ctx) {
         return new RaceView.Details(SiteAddresses.raceAnchor(race.getId()), SiteTime.of(race.getDateTime()), teamUrl(ctx, race.getHomeTeam()),
-                teamUrl(ctx, race.getAwayTeam()), otherRaces(race));
+                teamUrl(ctx, race.getAwayTeam()), ctx.looks().of(race.getHomeTeam()), ctx.looks().of(race.getAwayTeam()), otherRaces(race));
     }
 
     private List<RaceView.RaceLink> otherRaces(Race race) {

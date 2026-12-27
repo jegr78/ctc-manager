@@ -195,6 +195,10 @@ public class PlayoffBracketViewService {
             this(matchupId, bracketPosition, team1Id, team2Id, team1ShortName, team2ShortName, team1LogoUrl, team2LogoUrl,
                     team1Seed, team2Seed, team1AggregatePoints, team2AggregatePoints, team1IsWinner, team2IsWinner, complete, legs, null, false);
         }
+        /** The style class of a team's row: "winner", "beaten" or nothing. */
+        public String team1Outcome() { return outcome(team1IsWinner, team2IsWinner); }
+        public String team2Outcome() { return outcome(team2IsWinner, team1IsWinner); }
+        private static String outcome(boolean won, boolean lost) { return won ? "winner" : lost ? "beaten" : ""; }
         public String status() { return notPlayed ? "Not played" : complete ? "Complete" : "Pending"; }
         public boolean isWalkover() { return forfeitingTeamId != null; }
         public boolean isScored() { return isWalkover() || legs.stream().anyMatch(LegView::hasResults); }

@@ -10,7 +10,8 @@ import org.ctc.sitegen.SiteAddresses;
  * Immutable per-season context passed to every page-generator helper.
  *
  * <p>Carries the output root path, the current Season, active season ID and name for nav
- * highlighting, whether the season has a playoff and the teams whose page of this season exists.
+ * highlighting, whether the season has a playoff, the logos and colors of its teams and the teams
+ * whose page of this season exists.
  */
 public record GenerationContext(
         Path outPath,
@@ -18,6 +19,7 @@ public record GenerationContext(
         String activeSeasonId,
         String activeSeasonName,
         boolean hasPlayoff,
+        TeamLooks looks,
         Set<UUID> teamsWithPage
 ) {
     public GenerationContext {
@@ -25,11 +27,11 @@ public record GenerationContext(
     }
 
     public GenerationContext(Path outPath, Season season, String activeSeasonId, String activeSeasonName, boolean hasPlayoff) {
-        this(outPath, season, activeSeasonId, activeSeasonName, hasPlayoff, Set.of());
+        this(outPath, season, activeSeasonId, activeSeasonName, hasPlayoff, TeamLooks.withoutLogos(), Set.of());
     }
 
     public GenerationContext withTeamPages(Set<UUID> teams) {
-        return new GenerationContext(outPath, season, activeSeasonId, activeSeasonName, hasPlayoff, teams);
+        return new GenerationContext(outPath, season, activeSeasonId, activeSeasonName, hasPlayoff, looks, teams);
     }
 
     public Path directory() {
