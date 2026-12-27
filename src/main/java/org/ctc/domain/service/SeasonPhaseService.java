@@ -433,7 +433,7 @@ public class SeasonPhaseService {
 
     private void deleteUndecidedBracket(Playoff playoff) {
         var matchups = playoffMatchupRepository.findByRoundPlayoffId(playoff.getId());
-        if (matchups.stream().anyMatch(PlayoffMatchup::isComplete)) {
+        if (matchups.stream().anyMatch(PlayoffMatchup::isSettled)) {
             throw new BusinessRuleException("The bracket has decided matchups. Reopen them first.");
         }
         if (matchups.stream().anyMatch(matchup -> incidentContexts.findByPlayoffMatchupId(matchup.getId()).isPresent())) {

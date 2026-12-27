@@ -72,6 +72,10 @@ public class PlayoffMatchup extends BaseEntity {
 	@Column(name = "decided_by_tie_break", nullable = false)
 	private boolean decidedByTieBreak;
 
+	/** A placement match that was never held; both teams share its better place. */
+	@Column(name = "not_played", nullable = false)
+	private boolean notPlayed;
+
 	@Column(name = "decision_reason", length = 500)
 	private String decisionReason;
 
@@ -89,6 +93,11 @@ public class PlayoffMatchup extends BaseEntity {
 
 	public boolean isComplete() {
 		return winner != null;
+	}
+
+	/** Whether nothing more is expected here: the matchup has a winner or was not played. */
+	public boolean isSettled() {
+		return isComplete() || notPlayed;
 	}
 
 	/** The beaten team of a decided matchup; null while undecided and after a bye. */

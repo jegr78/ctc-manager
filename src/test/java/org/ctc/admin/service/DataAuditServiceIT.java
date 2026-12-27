@@ -1036,6 +1036,23 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenSemifinalMarkedAsNotPlayed_whenAudited_thenAmbiguous() {
+		// given
+		PlayoffMatchup semi = bracket().get(0);
+		semi.setNotPlayed(true);
+		flushAndClear();
+
+		// when
+		var findings = findings(PLAYOFF, semi.getId());
+
+		// then
+		assertThat(findings).singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).isEqualTo(AMBIGUOUS);
+			assertThat(finding.evidence()).startsWith("Marked as not played");
+		});
+	}
+
+	@Test
 	void givenOneTeamInTwoFirstRoundSlots_whenAudited_thenAmbiguousNamingTheOtherMatchup() {
 		// given
 		List<PlayoffMatchup> bracket = bracket();

@@ -205,7 +205,7 @@ public class TeamStatsService {
     }
 
     /**
-     * "Champion" for the winner of the final, the place of a decided placement match, otherwise the label of the last
+     * "Champion" for the winner of the final, the place of a decided or not played placement match, otherwise the label of the last
      * round the team reached on the way to the best place; null without a matchup.
      */
     static String playoffResult(List<PlayoffRound> rounds, Predicate<Team> own) {
@@ -223,6 +223,7 @@ public class TeamStatsService {
         if (round.getBestPlace() > 1 && round.getMatchups().size() == 1 && last.getWinner() != null) {
             return ordinal(own.test(last.getWinner()) ? round.getBestPlace() : round.getBestPlace() + 1) + " place";
         }
+        if (last.isNotPlayed()) return ordinal(round.getBestPlace()) + " place";
         if (lastOnMainPath == null) return round.getLabel();
         var reached = lastOnMainPath.getRound();
         int finalIndex = rounds.stream().filter(candidate -> candidate.getBestPlace() == bestPlace)

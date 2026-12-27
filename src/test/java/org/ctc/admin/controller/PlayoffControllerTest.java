@@ -394,6 +394,30 @@ class PlayoffControllerTest {
                 .andExpect(flash().attribute("successMessage", "Matchup decided by walkover"));
     }
 
+    @Test
+    void givenPlacementMatchWithBothTeams_whenMarkedAsNotPlayed_thenThePagesShowItAndOnlyReopeningIsLeft() throws Exception {
+        // given
+        var playoff = playoffService.createPlayoff(season.getId(), "Not Played Test", 4, org.ctc.domain.model.PlacementMatches.ALL,
+                null, null, null, false);
+        var matchup = playoff.getRounds().stream().filter(round -> round.getBestPlace() == 3).findFirst().orElseThrow().getMatchups().getFirst();
+        matchup.setTeam1(season.getTeams().get(0));
+        matchup.setTeam2(season.getTeams().get(1));
+        String page = "/admin/playoffs/matchup/" + matchup.getId();
+        mockMvc.perform(get(page)).andExpect(content().string(org.hamcrest.Matchers.containsString("Mark as not played")));
+
+        // when
+        mockMvc.perform(post(page + "/not-played").param("reason", "No date found"))
+                .andExpect(redirectedUrl(page)).andExpect(flash().attributeExists("successMessage"));
+
+        // then
+        mockMvc.perform(get(page)).andExpect(model().attribute("matchupStatus", "Not played"))
+                .andExpect(model().attribute("notPlayedAllowed", false)).andExpect(model().attribute("walkoverAllowed", false))
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(org.hamcrest.Matchers.containsString("Reason: No date found"),
+                        org.hamcrest.Matchers.containsString("Reopen Matchup"), org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Add New Race")))));
+        mockMvc.perform(get("/admin/playoffs/" + playoff.getId())).andExpect(content().string(org.hamcrest.Matchers.containsString("Not played")));
+        mockMvc.perform(post(page + "/not-played")).andExpect(flash().attributeExists("errorMessage"));
+    }
+
     private org.ctc.domain.model.PlayoffMatchup decidedMatchup(String name) {
         var playoff = playoffService.createPlayoff(season.getId(), name, 4);
         var matchup = playoff.getRounds().get(0).getMatchups().get(0);

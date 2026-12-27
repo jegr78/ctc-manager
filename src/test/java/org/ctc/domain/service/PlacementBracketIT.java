@@ -239,6 +239,79 @@ class PlacementBracketIT {
 		assertThat(result(teams.get(6))).isEqualTo("7th place");
 	}
 
+	@Test
+	void givenSeventhPlaceMatchNeverHeld_whenMarkedAsNotPlayed_thenBothTeamsShareSeventhPlaceWithoutPoints() {
+		// given
+		var playoff = decidedExceptSeventhPlace();
+		var seventh = matchup(playoff, "7th Place Match", 0);
+
+		// when
+		playoffService.declareNotPlayed(seventh.getId(), null);
+		entityManager.flush();
+
+		// then
+		var places = bracketViews.getBracketView(playoff.getId()).places();
+		assertThat(places).extracting(PlayoffBracketViewService.PlaceView::place).containsExactly(1, 2, 3, 4, 5, 6, 7, 7);
+		assertThat(places.subList(6, 8)).extracting(PlayoffBracketViewService.PlaceView::teamShortName)
+				.containsExactlyInAnyOrder(teams.get(6).getShortName(), teams.get(7).getShortName());
+		assertThat(List.of(result(teams.get(6)), result(teams.get(7)))).containsOnly("7th place");
+		assertThat(seventh.getWinner()).isNull();
+		assertThat(seventh.getWalkoverTeam()).isNull();
+		assertThat(standingsService.calculateAlltimeStandings(List.of(season))).filteredOn(row -> row.getTeam().equals(teams.get(6)))
+				.singleElement().satisfies(row -> assertThat(row.getPlayed()).as("only the two decided matches count").isEqualTo(2));
+		var detail = playoffService.getMatchupDetail(seventh.getId());
+		assertThat(detail.status()).isEqualTo("Not played");
+		assertThat(detail.notPlayedAllowed() || detail.walkoverAllowed() || detail.byeAllowed()).as("further decisions offered").isFalse();
+		assertThatThrownBy(() -> playoffService.addRaceToMatchup(seventh.getId(), null, null, null)).isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void givenMatchMarkedAsNotPlayed_whenReopened_thenItsPlacesAreOpenAgain() {
+		// given
+		var playoff = decidedExceptSeventhPlace();
+		var seventh = matchup(playoff, "7th Place Match", 0);
+		playoffService.declareNotPlayed(seventh.getId(), "Not held");
+		assertThatThrownBy(() -> playoffService.reopen(matchup(playoff, "Places 5-8", 0).getId(), "Wrong winner"))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("marked as not played");
+
+		// when
+		playoffService.reopen(seventh.getId(), "It was held");
+
+		// then
+		assertThat(seventh.isSettled()).isFalse();
+		assertThat(seventh.getDecisionReason()).isNull();
+		assertThat(seventh.getDecisionHistory()).contains("NOT PLAYED, reason: Not held").contains("REOPENED, reason: It was held");
+		assertThat(bracketViews.getBracketView(playoff.getId()).places()).hasSize(6);
+	}
+
+	@Test
+	void givenOtherMatchups_whenMarkingAsNotPlayed_thenRejected() {
+		// given
+		var playoff = playoff(4, PlacementMatches.ALL);
+		var third = matchup(playoff, "3rd Place Match", 0);
+		assertThatThrownBy(() -> playoffService.declareNotPlayed(third.getId(), null)).hasMessageContaining("Both teams must be set");
+		seat(playoff, 0, 3, 1, 2);
+		assertThatThrownBy(() -> playoffService.declareNotPlayed(matchup(playoff, "Semifinal", 0).getId(), null))
+				.hasMessageContaining("single place below the title");
+		win(matchup(playoff, "Semifinal", 0), teams.get(0));
+		win(matchup(playoff, "Semifinal", 1), teams.get(1));
+
+		// when / then
+		assertThatThrownBy(() -> playoffService.declareNotPlayed(matchup(playoff, "Final", 0).getId(), null))
+				.hasMessageContaining("single place below the title");
+		playoffService.addRaceToMatchup(third.getId(), null, null, null);
+		assertThatThrownBy(() -> playoffService.declareNotPlayed(third.getId(), null)).hasMessageContaining("Delete the races");
+	}
+
+	/** Every matchup of a top eight decided for the better seed, only the match for place 7 still open. */
+	private Playoff decidedExceptSeventhPlace() {
+		var playoff = playoff(8, PlacementMatches.ALL);
+		seat(playoff, 0, 7, 3, 4, 1, 6, 2, 5);
+		playAll(playoff);
+		playoffService.reopen(matchup(playoff, "7th Place Match", 0).getId(), "Never held");
+		return playoff;
+	}
+
 	private Playoff playoff(int numberOfTeams, PlacementMatches placement) {
 		return playoffService.createPlayoff(season.getId(), "Test Playoff " + id, numberOfTeams, placement, null, null, null, false);
 	}

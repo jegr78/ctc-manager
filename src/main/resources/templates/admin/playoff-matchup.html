@@ -24,13 +24,18 @@
         <dl>
             <div><dt>Format</dt><dd th:text="|Best of ${matchup.round.bestOfLegs} races|"></dd></div>
             <div><dt>Races created</dt><dd th:text="${legs.size()}"></dd></div>
-            <div><dt>Status</dt><dd th:text="${matchup.winner != null ? 'Decided' : (matchup.team1 != null and matchup.team2 != null ? 'Ready to play' : 'Awaiting teams')}"></dd></div>
+            <div><dt>Status</dt><dd th:text="${matchupStatus}"></dd></div>
         </dl>
     </div>
     <div th:if="${matchup.winner != null}" class="alert alert-success matchup-winner">
         Winner: <strong th:text="${matchup.winner.shortName}"></strong>
         <span th:if="${matchup.bye}" class="badge badge-inactive">Bye</span>
         <span th:if="${matchup.walkoverTeam != null}" class="badge badge-inactive" th:text="|w/o ${matchup.walkoverTeam.shortName}|"></span>
+        <span th:if="${matchup.decisionReason != null}" class="text-dim" th:text="|Reason: ${matchup.decisionReason}|"></span>
+    </div>
+
+    <div th:if="${matchup.notPlayed}" class="alert alert-success">
+        Not played, both teams share the place.
         <span th:if="${matchup.decisionReason != null}" class="text-dim" th:text="|Reason: ${matchup.decisionReason}|"></span>
     </div>
 
@@ -78,7 +83,7 @@
         <div th:if="${legs.isEmpty()}" class="empty-state"><p>No races created yet.</p></div>
     </div>
 
-    <div th:if="${matchup.winner == null && matchup.team1 != null && matchup.team2 != null && legs.size() < matchup.round.bestOfLegs}" class="card">
+    <div th:if="${!matchup.settled && matchup.ready && legs.size() < matchup.round.bestOfLegs}" class="card">
         <h2>Add New Race</h2>
         <form th:action="@{/admin/playoffs/matchup/{id}/add-race(id=${matchup.id})}" method="post">
             <p class="text-dim mb-md">Create the next race, then open it to select a track and car, set the date and prepare the lineup.</p>
@@ -114,7 +119,20 @@
         </form>
     </div>
 
-    <div th:if="${matchup.winner != null}" class="card">
+    <div th:if="${notPlayedAllowed}" class="card">
+        <h2>Not Played</h2>
+        <p class="text-dim">For a placement match that was never held. There is no winner, no walkover and no points, and both teams share the better place.</p>
+        <form th:action="@{/admin/playoffs/matchup/{id}/not-played(id=${matchup.id})}" method="post"
+              onsubmit="return confirm('Mark the match as not played?')">
+            <div class="form-group">
+                <label for="notPlayedReason">Reason (optional)</label>
+                <input id="notPlayedReason" type="text" name="reason" maxlength="500">
+            </div>
+            <button type="submit" class="btn btn-secondary">Mark as not played</button>
+        </form>
+    </div>
+
+    <div th:if="${matchup.settled}" class="card">
         <h2>Reopen Matchup</h2>
         <p class="text-dim">Results and lineups of a decided matchup are locked. Reopening removes both teams from the matchups they moved on to.</p>
         <form th:action="@{/admin/playoffs/matchup/{id}/reopen(id=${matchup.id})}" method="post">

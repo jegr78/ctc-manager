@@ -1375,6 +1375,29 @@ class SiteGeneratorFixtureIsolationIT {
         assertEquals(java.util.List.of("1", "2", "3", "4"), doc.select(".playoff-places tbody td:first-child").eachText());
     }
 
+    @Test
+    void givenPlacementMatchThatWasNotPlayed_whenGenerate_thenBothTeamsShareThePlaceWithoutAScore() throws IOException {
+        // given
+        var placement = playoffService.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(
+                org.ctc.domain.model.PhaseType.PLACEMENT, "Placement " + uniqueSuffix, 2, 7,
+                org.ctc.domain.model.PlacementMatches.ALL, 1, raceScoring, matchScoring, null, null, null, null, false));
+        var matchup = placement.getRounds().getFirst().getMatchups().getFirst();
+        matchup.setTeam1(season.getTeams().get(0));
+        matchup.setTeam2(season.getTeams().get(1));
+        playoffMatchupRepository.saveAndFlush(matchup);
+        playoffService.declareNotPlayed(matchup.getId(), null);
+
+        // when
+        siteGeneratorService.generate();
+
+        // then
+        var doc = Jsoup.parse(Files.readString(seasonDir().resolve("playoff.html")));
+        assertEquals(java.util.List.of("7", "7"), doc.select(".playoff-places tbody td:first-child").eachText());
+        assertEquals("Not played", doc.select(".matchup-status").text());
+        assertEquals(java.util.List.of("-", "-"), doc.select(".bracket-team-score").eachText());
+        assertFalse(doc.select(".playoff-bracket").text().contains("w/o"));
+    }
+
     // CLEAN-01: Stale file removal
 
     @Test

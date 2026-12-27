@@ -70,7 +70,7 @@ public class CsvImportService {
 			playoffRepository.findAllBySeasonId(season.getId()).forEach(playoff -> {
 				var playoffMatchups = playoffMatchupRepository.findByRoundPlayoffId(playoff.getId());
 				for (var matchup : playoffMatchups) {
-					if (matchup.isReady() && !matchup.isComplete()) {
+					if (matchup.isReady() && !matchup.isSettled()) {
 						matchups.add(new PlayoffMatchupDto(
 								matchup.getId(),
 								season.getDisplayLabel(),
@@ -510,7 +510,7 @@ public class CsvImportService {
 			rejectIfAny(errors);
 			return;
 		}
-		if (matchup.isComplete()) {
+		if (matchup.isSettled()) {
 			errors.add(PlayoffDecisionGuard.DECIDED);
 		}
 		var playoffPhase = matchup.getRound().getPlayoff().getPhase();

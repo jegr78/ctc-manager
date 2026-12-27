@@ -218,6 +218,8 @@ public class PlayoffController {
         model.addAttribute("bracketUrl", playoffService.bracketPathForMatchup(matchupId));
         model.addAttribute("byeAllowed", data.byeAllowed());
         model.addAttribute("walkoverAllowed", data.walkoverAllowed());
+        model.addAttribute("notPlayedAllowed", data.notPlayedAllowed());
+        model.addAttribute("matchupStatus", data.status());
         var racecastReference = racecastEvents.referenceForPlayoffMatchup(matchupId);
         model.addAttribute("liveAvailable", racecastReference.isPresent());
         racecastReference.ifPresent(reference -> {
@@ -290,6 +292,18 @@ public class PlayoffController {
             playoffService.declareWalkover(matchupId, forfeitingTeamId, reason);
             redirectAttributes.addFlashAttribute("successMessage", "Matchup decided by walkover");
         } catch (EntityNotFoundException | IllegalArgumentException | IllegalStateException | BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
+        }
+        return "redirect:/admin/playoffs/matchup/" + matchupId;
+    }
+
+    @PostMapping("/matchup/{matchupId}/not-played")
+    public String declareNotPlayed(@PathVariable UUID matchupId, @RequestParam(required = false) String reason,
+                                   RedirectAttributes redirectAttributes) {
+        try {
+            playoffService.declareNotPlayed(matchupId, reason);
+            redirectAttributes.addFlashAttribute("successMessage", "Match marked as not played, both teams share the place");
+        } catch (EntityNotFoundException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
         }
         return "redirect:/admin/playoffs/matchup/" + matchupId;

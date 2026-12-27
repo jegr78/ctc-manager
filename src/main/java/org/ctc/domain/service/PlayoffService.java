@@ -268,8 +268,19 @@ public class PlayoffService {
 			throw new IllegalStateException("Reopening a matchup needs a reason");
 		}
 		Team previousWinner = matchup.getWinner();
+		if (matchup.isNotPlayed()) {
+			appendHistory(matchup, "REOPENED", null, reopenReason);
+			matchup.setNotPlayed(false);
+			matchup.setDecisionReason(null);
+			playoffMatchupRepository.save(matchup);
+			log.info("Matchup {} reopened, it was marked as not played", matchupId);
+			return;
+		}
 		if (previousWinner == null) {
 			throw new IllegalStateException("The matchup is not decided");
+		}
+		if (laterMatchups(matchup).stream().anyMatch(PlayoffMatchup::isNotPlayed)) {
+			throw new IllegalStateException("A later match is marked as not played. Reopen it first");
 		}
 		if (laterMatchups(matchup).stream().anyMatch(later -> later.getWinner() != null
 				|| !allLegsUnscored(raceRepository.findByPlayoffMatchupId(later.getId())))) {
@@ -332,6 +343,32 @@ public class PlayoffService {
 		log.info("Matchup {} decided by walkover, {} forfeits", matchupId, forfeiter.getShortName());
 	}
 
+	/** Settles a placement match that was never held: without winner or points, both teams share its better place. */
+	@Transactional
+	public void declareNotPlayed(UUID matchupId, String reason) {
+		PlayoffMatchup matchup = findMatchup(matchupId);
+		requireUndecided(matchup);
+		String rejection = notPlayedRejection(matchup, raceRepository.findByPlayoffMatchupId(matchupId));
+		if (rejection != null) {
+			throw new IllegalStateException(rejection);
+		}
+		matchup.setNotPlayed(true);
+		matchup.setDecisionReason(normalizedReason(reason));
+		appendHistory(matchup, "NOT PLAYED", null, matchup.getDecisionReason());
+		playoffMatchupRepository.save(matchup);
+		log.info("Matchup {} marked as not played", matchupId);
+	}
+
+	private static String notPlayedRejection(PlayoffMatchup matchup, List<Race> legs) {
+		if (matchup.getRound().getBestPlace() == 1 || matchup.getRound().getMatchups().size() != 1) {
+			return "Only a match for a single place below the title can be marked as not played";
+		}
+		if (!matchup.isReady()) {
+			return "Both teams must be set to share the place";
+		}
+		return legs.isEmpty() ? null : "Delete the races of the match first";
+	}
+
 	private String byeRejection(PlayoffMatchup matchup, List<Race> legs) {
 		if ((matchup.getTeam1() == null) == (matchup.getTeam2() == null)) {
 			return "A bye needs exactly one team in the matchup";
@@ -385,7 +422,7 @@ public class PlayoffService {
     }
 
 	private static void requireUndecided(PlayoffMatchup matchup) {
-		if (matchup.isComplete()) {
+		if (matchup.isSettled()) {
 			throw new IllegalStateException("The matchup is already decided. Reopen it first");
 		}
 	}
@@ -518,9 +555,9 @@ public class PlayoffService {
 	private static void appendHistory(PlayoffMatchup matchup, String action, Team winner, String reason) {
 		String score = matchup.getHomeScore() == null || matchup.getAwayScore() == null
 				? "" : " (%d:%d)".formatted(matchup.getHomeScore(), matchup.getAwayScore());
-		String entry = "%s %s %s%s%s".formatted(
+		String entry = "%s %s%s%s%s".formatted(
 				Instant.now().truncatedTo(ChronoUnit.SECONDS), action,
-				winner.getShortName(), score, reason == null ? "" : ", reason: " + reason);
+				winner == null ? "" : " " + winner.getShortName(), score, reason == null ? "" : ", reason: " + reason);
 		String history = matchup.getDecisionHistory();
 		matchup.setDecisionHistory(history == null ? entry : history + "\n" + entry);
 	}
@@ -603,10 +640,11 @@ public class PlayoffService {
 				.orElseThrow(() -> new EntityNotFoundException("PlayoffMatchup", matchupId));
 		var legs = TieBreakRule.ordered(raceRepository.findByPlayoffMatchupId(matchupId));
 		var playoff = matchup.getRound().getPlayoff();
-		boolean undecided = !matchup.isComplete();
+		boolean undecided = !matchup.isSettled();
 		return new MatchupDetailData(matchup, legs, RaceNumbering.labels(legs), playoff,
 				undecided && byeRejection(matchup, legs) == null,
-				undecided && walkoverRejection(matchup, legs) == null);
+				undecided && walkoverRejection(matchup, legs) == null,
+				undecided && notPlayedRejection(matchup, legs) == null);
 	}
 
 	@Transactional
@@ -719,6 +757,10 @@ public class PlayoffService {
 	}
 
 	public record MatchupDetailData(PlayoffMatchup matchup, List<Race> legs, Map<UUID, String> raceLabels, Playoff playoff,
-	                                boolean byeAllowed, boolean walkoverAllowed) {
+	                                boolean byeAllowed, boolean walkoverAllowed, boolean notPlayedAllowed) {
+		public String status() {
+			if (matchup.isNotPlayed()) return "Not played";
+			return matchup.isComplete() ? "Decided" : matchup.isReady() ? "Ready to play" : "Awaiting teams";
+		}
 	}
 }

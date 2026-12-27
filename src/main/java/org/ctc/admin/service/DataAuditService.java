@@ -833,6 +833,12 @@ public class DataAuditService {
 					"The forfeiting team %s is not a participant".formatted(team(matchup.getWalkoverTeam())),
 					"Decide which participant forfeited"));
 		}
+		if (matchup.isNotPlayed() && (winner != null || matchup.isBye() || matchup.getWalkoverTeam() != null || !matchup.isReady()
+				|| matchup.getRound().getBestPlace() == 1 || matchup.getRound().getMatchups().size() != 1 || !legs.of(matchup).isEmpty())) {
+			out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS, subject,
+					"Marked as not played but is no placement match of two teams without races and decision",
+					"Decide whether the match was played"));
+		}
 		if (winner == null) {
 			return;
 		}

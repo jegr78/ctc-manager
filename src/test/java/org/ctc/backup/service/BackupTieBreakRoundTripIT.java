@@ -124,6 +124,39 @@ class BackupTieBreakRoundTripIT {
         });
     }
 
+    @Test
+    void givenMatchMarkedAsNotPlayed_whenRestoringItsBackup_thenTheMarkStays() throws Exception {
+        // given
+        var before = new Object() { UUID winner; UUID walkover; boolean bye; };
+        UUID matchupId = mutateFirstMatchupWithTeams(matchup -> {
+            before.winner = matchup.getWinner() == null ? null : matchup.getWinner().getId();
+            before.walkover = matchup.getWalkoverTeam() == null ? null : matchup.getWalkoverTeam().getId();
+            before.bye = matchup.isBye();
+            matchup.setWinner(null); matchup.setWalkoverTeam(null); matchup.setBye(false); matchup.setNotPlayed(true);
+        });
+
+        try {
+            // when
+            runFullBackupRoundTrip();
+
+            // then
+            assertThat(playoffMatchupRepository.findById(matchupId).orElseThrow().isNotPlayed()).isTrue();
+        } finally {
+            transactionTemplate.executeWithoutResult(status -> {
+                var matchup = playoffMatchupRepository.findById(matchupId).orElseThrow();
+                matchup.setNotPlayed(false);
+                matchup.setBye(before.bye);
+                matchup.setWinner(participant(matchup, before.winner));
+                matchup.setWalkoverTeam(participant(matchup, before.walkover));
+            });
+        }
+    }
+
+    private static org.ctc.domain.model.Team participant(PlayoffMatchup matchup, UUID teamId) {
+        if (teamId == null) return null;
+        return matchup.getTeam1().getId().equals(teamId) ? matchup.getTeam1() : matchup.getTeam2();
+    }
+
     private UUID mutateFirstMatchupWithTeams(java.util.function.Consumer<PlayoffMatchup> mutator) {
         return transactionTemplate.execute(status -> {
             PlayoffMatchup matchup = playoffMatchupRepository.findAll(Sort.by(Sort.Order.asc("id"))).stream()
