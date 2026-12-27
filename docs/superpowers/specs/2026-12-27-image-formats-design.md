@@ -1,6 +1,6 @@
 # WebP and AVIF images design
 
-Status: draft, waiting for the owner's approval.
+Status: approved by the owner on 2026-12-27.
 
 ## Intent
 

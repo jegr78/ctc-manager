@@ -1,6 +1,6 @@
 # Team signups design
 
-Status: draft, waiting for the owner's approval.
+Status: approved by the owner on 2026-12-27.
 
 ## Intent
 
@@ -221,8 +221,3 @@ there.
 Class and package names, the layout within the existing site and admin styles, wording of messages,
 and the split into pull requests. A sensible order is admin and data first, then the public
 endpoints, then the website page.
-
-## Proposed, for the owner to confirm
-
-- 2 MB per logo and the limits against spam.
-- Approving needs one linked Discord user.
