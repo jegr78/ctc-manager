@@ -79,10 +79,10 @@
 **Files:** Modify `DiscordRestClient`, `DiscordGlobalConfig`, its form, page and restorer; create `discord/service/{GuildMemberSearch,SignupNotifier}.java`. Test with WireMock plus a pinned production payload.
 
 **Interfaces:**
-- Produces: `GuildMemberSearch.search(String prefix): List<MemberHit>` with `MemberHit(String userId, String username, String displayName)`; `GET /admin/signups/members?query=`; `DiscordGlobalConfig.signupWebhookUrl`.
+- Produces: `GuildMemberSearch.search(String prefix): List<MemberHit>` with `MemberHit(String userId, String username, String displayName)`; `GET /admin/signups/members?query=`; `DiscordGlobalConfig.signupChannelId`.
 
-- [ ] Tests: the search sends `query` and `limit=20` to `/guilds/{id}/members/search`; empty, failed and disabled outbound give a message and the ID field still works; the notice holds team, season and open count, no person and `allowed_mentions` empty; a failing webhook leaves the signup stored; nothing is sent without a webhook. Run, expect failures.
-- [ ] Implement the notice as an after-commit listener on `TeamSignupReceived`. The column belongs to V68. Run, commit.
+- [ ] Tests: the search sends `query` and `limit=20` to `/guilds/{id}/members/search`; empty, failed and disabled outbound give a message and the ID field still works; the notice holds team, season and open count, no person and `allowed_mentions` empty; a failed post leaves the signup stored; nothing is sent without a channel. Run, expect failures.
+- [ ] Implement the notice as an after-commit listener on `TeamSignupReceived` through `DiscordRestClient.createBotMessage`, with the signup ID as nonce. The column belongs to V68. Run, commit.
 
 ### Task 6: Backup and audit
 
@@ -94,7 +94,7 @@
 
 ### Task 7: Endpoints
 
-**Files:** Create `org/ctc/signup/web/{SignupController,SignupSecurityConfig,SignupWebConfig,SignupErrorResolver}.java`; generalise `LiveRequestLimiter` with a configurable window; modify `WebConfig`, `application.yml` (`ctc.signup.public-base-url`, `ctc.signup.discord-invite-url`). Test `SignupEndpointIT`.
+**Files:** Create `org/ctc/signup/web/{SignupController,SignupSecurityConfig,SignupWebConfig,SignupErrorResolver}.java`; generalise `LiveRequestLimiter` with a configurable window; modify `WebConfig`, `application.yml` (`ctc.signup.public-base-url`, `ctc.signup.discord-invite-url`, default `https://discord.gg/Wh56Z8eg93`). Test `SignupEndpointIT`.
 
 **Interfaces:**
 - Consumes: `TeamSignupService.submit`.
@@ -121,4 +121,4 @@
 
 - [ ] Document the Funnel route `/signup` on 443 with enabling, checking from outside and removing, both settings and the check that `/admin` stays unreachable.
 - [ ] Run the deployment script tests, commit.
-- [ ] After the deployment the owner enables the route and sets both addresses. A test signup from outside the Tailnet is approved and removed together with the owner.
+- [ ] After the deployment the route and the public address are set up on the Box, and the signups channel is entered in the Discord settings once the bot is connected. A test signup from outside the Tailnet is approved and removed together with the owner.

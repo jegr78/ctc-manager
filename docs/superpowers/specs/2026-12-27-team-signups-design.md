@@ -118,8 +118,8 @@ Broadcaster            [ name ]   Discord name [            ]   + add
   step. A color counts as given only after the applicant chose one, so the picker's default is never
   sent.
 - A Discord name is optional per person, but at least one person must have one. The page states that
-  this person must be on the CTC Discord server and links to the invitation the Google Form uses. The
-  address is configurable, and without one the page shows no link.
+  this person must be on the CTC Discord server and links to the invitation the Google Form uses,
+  `https://discord.gg/Wh56Z8eg93`. The address is configurable.
 - The page says that only the league's administration sees the names and that they are never published.
 - After sending, the page confirms with the team name. On an error the input stays, and the message
   names the field.
@@ -188,9 +188,10 @@ A signup can be approved or rejected after signups were closed. Only new ones st
 
 ### Discord notification
 
-The Discord settings get a "Signups" webhook. After a signup is stored, the app posts the team name,
-the season and the number of open signups there, with mentions disabled. A failed post is logged and
-never affects the signup. Without a webhook nothing is sent.
+The Discord settings get a "Signups channel ID"; the owner chose `#system-messages`
+(1147530323677171825). After a signup is stored, the bot posts the team name, the season and the
+number of open signups there, with mentions disabled. A webhook is not needed. A failed post is logged and
+never affects the signup. Without a channel nothing is sent.
 
 ### Privacy
 
@@ -213,7 +214,7 @@ there.
 - Integration: the public chain admits only its two requests, foreign origins get no permission,
   closed seasons, duplicates, rate limit, logo checks with disguised and oversized files, approval
   for new and known teams, past seasons keep their look, backup round trip, H2 and MariaDB.
-- Discord: a pinned production request for the member search and the webhook.
+- Discord: pinned production requests for the member search and the channel message.
 - Browser: signup page in all states on desktop and phone, approval, rejection and deletion in the admin.
 
 ## Left to the builder
