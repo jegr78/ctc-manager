@@ -39,12 +39,13 @@ public class GuildMemberSearch {
     }
 
     /**
-     * The first people whose username or nickname starts with the text, without bots.
+     * The first people whose username or nickname starts with the text, without bots. A leading @ is ignored.
      *
      * @throws BusinessRuleException when the text is blank or too long or no server is configured
      */
     public List<MemberHit> search(String prefix) throws DiscordApiException {
-        String text = prefix == null ? "" : prefix.strip();
+        String entered = prefix == null ? "" : prefix.strip();
+        String text = entered.startsWith("@") ? entered.substring(1).strip() : entered;
         if (text.isEmpty()) throw new BusinessRuleException("Enter the beginning of a username or nickname.");
         if (text.length() > MAX_TEXT) throw new BusinessRuleException("Enter at most " + MAX_TEXT + " characters.");
         var config = configs.findFirstByOrderByIdAsc();

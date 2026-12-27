@@ -66,7 +66,7 @@ class GuildMemberSearchTest {
                 .andRespond(withSuccess(PRODUCTION_ANSWER, MediaType.APPLICATION_JSON));
 
         // when
-        var hits = search().search("  te+st&{x}% \u00FC ");
+        var hits = search().search(" @te+st&{x}% \u00FC ");
 
         // then
         assertThat(hits).as("without the bot").containsExactly(new MemberHit("300000000000000001", "test.nick", "Test Nick"),
@@ -79,7 +79,7 @@ class GuildMemberSearchTest {
     @Test
     void givenUselessText_whenSearching_thenItIsRefusedWithoutARequestOrAnEcho() {
         // when / then
-        for (var text : new String[] {null, " ", "x".repeat(65)}) {
+        for (var text : new String[] {null, " ", " @ ", "x".repeat(65)}) {
             assertThatThrownBy(() -> search().search(text)).isInstanceOf(BusinessRuleException.class).hasMessageNotContaining("xx");
         }
         server.verify();

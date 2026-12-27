@@ -9,13 +9,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import org.ctc.backup.lock.ImportLockService;
 import org.ctc.discord.DiscordRestClient;
 import org.ctc.discord.exception.DiscordAuthException;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -25,6 +28,7 @@ import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.TeamRole;
 import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.repository.TeamSignupRepository;
+import org.ctc.domain.service.PickSessionEpoch;
 import org.ctc.domain.service.TeamSignupReceived;
 import org.ctc.integration.OutboundPolicy;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +47,8 @@ class SignupNotifierTest {
     private final DiscordGlobalConfigRepository configs = mock(DiscordGlobalConfigRepository.class);
     private final TeamSignupRepository signups = mock(TeamSignupRepository.class);
     private final DiscordRestClient discord = mock(DiscordRestClient.class);
+    private final ImportLockService imports = new ImportLockService(Duration.ofSeconds(1));
+    private final PickSessionEpoch epoch = new PickSessionEpoch();
     private final Queue<Runnable> background = new ArrayDeque<>();
     private final DiscordGlobalConfig config = new DiscordGlobalConfig();
     private final TeamSignup signup = new TeamSignup();
@@ -126,8 +132,59 @@ class SignupNotifierTest {
                 .doesNotContain("Test Team", "Test Manager", "test.manager");
     }
 
+    @Test
+    void givenFullQueue_whenAnotherSignupArrives_thenItsNoticeIsDroppedAndLoggedLikeTheRestAtShutdown(CapturedOutput output) {
+        // given
+        var release = new CountDownLatch(1);
+        var executor = SignupNotifier.singleThread();
+        executor.execute(() -> {
+            try {
+                release.await();
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var notifier = notifier(true, executor);
+        for (int i = 0; i < 200; i++) notifier.onSignupReceived(new TeamSignupReceived(UUID.randomUUID()));
+        assertThat(output.getOut()).doesNotContain("was not sent");
+
+        // when
+        notifier.onSignupReceived(new TeamSignupReceived(id));
+        notifier.shutdown();
+
+        // then
+        assertThat(output.getOut()).contains("The notice for team signup " + id + " was not sent: RejectedExecutionException",
+                "200 signup notices were dropped at shutdown");
+        verifyNoInteractions(discord);
+    }
+
+    @Test
+    void givenRunningRestore_whenTheNoticeIsDue_thenItIsSkippedWithoutReading() {
+        // given
+        assertThat(imports.tryLock()).isTrue();
+
+        // when
+        notifier(true, Runnable::run).onSignupReceived(new TeamSignupReceived(id));
+
+        // then
+        verifyNoInteractions(discord, configs, signups);
+    }
+
+    @Test
+    void givenRestoreSinceTheSignup_whenTheNoticeIsDue_thenItIsSkippedWithoutReading() {
+        // given
+        notifier(true, background::add).onSignupReceived(new TeamSignupReceived(id));
+        epoch.afterRestore(null);
+
+        // when
+        background.remove().run();
+
+        // then
+        verifyNoInteractions(discord, configs, signups);
+    }
+
     private SignupNotifier notifier(boolean outbound, Executor executor) {
         return new SignupNotifier(new OutboundPolicy(outbound, new MockEnvironment()), configs, signups, discord,
-                mock(PlatformTransactionManager.class), executor);
+                mock(PlatformTransactionManager.class), imports, epoch, executor);
     }
 }

@@ -6,17 +6,21 @@ import jakarta.annotation.PreDestroy;
 import java.nio.ByteBuffer;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.backup.lock.ImportLockService;
 import org.ctc.discord.DiscordRestClient;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.repository.TeamSignupRepository;
+import org.ctc.domain.service.PickSessionEpoch;
 import org.ctc.domain.service.TeamSignupReceived;
 import org.ctc.integration.OutboundPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,49 +35,66 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class SignupNotifier {
 
+    private static final int MAX_WAITING = 200;
+
     private final OutboundPolicy outbound;
     private final DiscordGlobalConfigRepository configs;
     private final TeamSignupRepository signups;
     private final DiscordRestClient discord;
     private final TransactionTemplate reading;
+    private final ImportLockService imports;
+    private final PickSessionEpoch epoch;
     private final Executor executor;
 
     private record Notice(String channelId, String content) {}
 
     @Autowired
     public SignupNotifier(OutboundPolicy outbound, DiscordGlobalConfigRepository configs, TeamSignupRepository signups, DiscordRestClient discord,
-                          PlatformTransactionManager transactions) {
-        this(outbound, configs, signups, discord, transactions,
-                Executors.newSingleThreadExecutor(Thread.ofPlatform().name("signup-notices").daemon().factory()));
+                          PlatformTransactionManager transactions, ImportLockService imports, PickSessionEpoch epoch) {
+        this(outbound, configs, signups, discord, transactions, imports, epoch, singleThread());
     }
 
     SignupNotifier(OutboundPolicy outbound, DiscordGlobalConfigRepository configs, TeamSignupRepository signups, DiscordRestClient discord,
-                   PlatformTransactionManager transactions, Executor executor) {
+                   PlatformTransactionManager transactions, ImportLockService imports, PickSessionEpoch epoch, Executor executor) {
         this.outbound = outbound;
         this.configs = configs;
         this.signups = signups;
         this.discord = discord;
         this.reading = new TransactionTemplate(transactions);
         this.reading.setReadOnly(true);
+        this.imports = imports;
+        this.epoch = epoch;
         this.executor = executor;
+    }
+
+    static ExecutorService singleThread() {
+        return new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_WAITING),
+                Thread.ofPlatform().name("signup-notices").daemon().factory());
     }
 
     @PreDestroy
     void shutdown() {
-        if (executor instanceof ExecutorService service) service.shutdownNow();
+        if (!(executor instanceof ExecutorService service)) return;
+        int dropped = service.shutdownNow().size();
+        if (dropped > 0) log.warn("{} signup notices were dropped at shutdown", dropped);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSignupReceived(TeamSignupReceived event) {
         if (!outbound.isEnabled()) return;
+        long generation = epoch.getAsLong();
         try {
-            executor.execute(() -> send(event.signupId()));
-        } catch (RejectedExecutionException stopping) {
-            logFailure(event.signupId(), stopping);
+            executor.execute(() -> send(event.signupId(), generation));
+        } catch (RejectedExecutionException fullOrStopping) {
+            logFailure(event.signupId(), fullOrStopping);
         }
     }
 
-    private void send(UUID signupId) {
+    private void send(UUID signupId, long generation) {
+        if (imports.isLocked() || epoch.getAsLong() != generation) {
+            log.info("The notice for team signup {} was skipped because of a restore", signupId);
+            return;
+        }
         try {
             var notice = reading.execute(status -> notice(signupId));
             if (notice != null) discord.createBotMessage(notice.channelId(), nonce(signupId), notice.content());
