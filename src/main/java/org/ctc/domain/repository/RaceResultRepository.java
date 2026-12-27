@@ -15,6 +15,7 @@ public interface RaceResultRepository extends JpaRepository<RaceResult, UUID> {
     Optional<RaceResult> findFirstByRaceMatchdayPhaseRaceScoringId(UUID scoringId);
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     Optional<RaceResult> findFirstByRaceMatchdayPhaseId(UUID phaseId);
+    boolean existsByRaceMatchdayPhaseId(UUID phaseId);
 
 	@EntityGraph(attributePaths = {"driver"})
 	List<RaceResult> findByRaceId(UUID raceId);

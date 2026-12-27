@@ -390,7 +390,7 @@ public class SeasonPhaseService {
     /** True once a match, playoff matchup or race of the phase carries a score, result, walkover or winner; byes do not count. */
     @Transactional(readOnly = true)
     public boolean hasScoredPairing(UUID phaseId) {
-        return results.findFirstByRaceMatchdayPhaseId(phaseId).isPresent()
+        return results.existsByRaceMatchdayPhaseId(phaseId)
                 || matchRepository.existsScoredInPhase(phaseId)
                 || playoffMatchupRepository.existsScoredInPhase(phaseId);
     }
@@ -398,7 +398,7 @@ public class SeasonPhaseService {
     /** Changes the phase's tie-break rule inside the caller's transaction; rejected once a pairing is scored. */
     public void applyTieBreakRule(SeasonPhase phase, boolean enabled) {
         if (phase.isTieBreakRaceWinner() == enabled) return;
-        if (phase.getId() != null && hasScoredPairing(phase.getId())) {
+        if (phase.getId() != null && (results.findFirstByRaceMatchdayPhaseId(phase.getId()).isPresent() || hasScoredPairing(phase.getId()))) {
             throw new BusinessRuleException(TIE_BREAK_LOCKED);
         }
         phase.setTieBreakRaceWinner(enabled);
