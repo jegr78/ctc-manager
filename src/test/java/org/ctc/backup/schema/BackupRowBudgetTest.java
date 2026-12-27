@@ -60,25 +60,44 @@ class BackupRowBudgetTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
     }
 
-    @Test
-    void givenManySignupPeople_whenReading_thenCountOneRowPerPersonAndRejectAboveTheBudget() {
+    @ParameterizedTest
+    @ValueSource(strings = {"team_signup_people", "season_team_people"})
+    void givenMorePeopleThanTheRowBudget_whenReading_thenAcceptThemAndRefuseADuplicate(String table) {
         // given
         var validator = new SignupBackupValidator(BackupSchema.SCHEMA_VERSION, Set.of(), Instant.EPOCH);
-        for (int team = 0; team < 500; team++) {
-            validator.accept("season_teams", json.createObjectNode().put("id", new UUID(1, team).toString()).put("season", home));
+        validator.accept("seasons", json.createObjectNode().put("id", home).put("signupOpen", false));
+        for (int owner = 0; owner < 600; owner++) {
+            var row = json.createObjectNode().put("id", new UUID(1, owner).toString()).put("season", home);
+            validator.accept("season_teams", row);
+            validator.accept("team_signups", timed(row.deepCopy()).put("status", "REJECTED").put("name", "Test Team").put("shortName", "TST")
+                    .put("submittedAt", "2027-01-05T10:00:00Z").put("decidedAt", "2027-01-06T10:00:00Z"));
         }
         // when / then
         assertThatCode(() -> {
-            for (int i = 0; i < 99_500; i++) validator.accept("season_team_people", seasonTeamPerson(i));
-        }).as("a person counts as one row").doesNotThrowAnyException();
-        assertThatThrownBy(() -> validator.accept("season_team_people", seasonTeamPerson(99_500)))
+            for (int i = 0; i < 120_000; i++) validator.accept(table, person(i));
+        }).as("every person the app can store").doesNotThrowAnyException();
+        assertThatThrownBy(() -> validator.accept(table, person(119_999)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("position");
+    }
+
+    @Test
+    void givenMoreThan100000SeasonTeams_whenReadingForSignups_thenRejectBeforeUnboundedRetention() {
+        // given
+        var validator = new SignupBackupValidator(BackupSchema.SCHEMA_VERSION, Set.of(), Instant.EPOCH);
+        for (int i = 0; i < 100_000; i++) validator.accept("season_teams", row(i).put("season", home));
+        // when / then
+        assertThatThrownBy(() -> validator.accept("season_teams", row(100_000).put("season", home)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
     }
 
-    private ObjectNode seasonTeamPerson(int number) {
-        return row(number).put("seasonTeam", new UUID(1, number / 200).toString()).put("sortIndex", number % 200).put("role", "MANAGER")
-                .put("name", "Test Person").put("discordUserId", "123456789012345678")
-                .put("createdAt", "2027-01-05T10:00:00").put("updatedAt", "2027-01-05T10:00:00");
+    private ObjectNode person(int number) {
+        String owner = new UUID(1, number / 200).toString();
+        return timed(row(number)).put("seasonTeam", owner).put("signup", owner).put("sortIndex", number % 200).put("role", "MANAGER")
+                .put("name", "Test Person").put("discordUserId", "123456789012345678");
+    }
+
+    private static ObjectNode timed(ObjectNode row) {
+        return row.put("createdAt", "2027-01-05T10:00:00").put("updatedAt", "2027-01-05T10:00:00");
     }
 
     private static BiConsumer<String, JsonNode> validator(String kind) {

@@ -7,7 +7,6 @@ import java.time.LocalDateTime;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -29,9 +28,10 @@ public final class SignupBackupValidator {
     private final int version;
     private final Set<String> archivedUploads;
     private final Instant now;
-    private final Set<String> ids = new HashSet<>();
+    private final Set<UUID> seasons = new HashSet<>();
     private final Map<UUID, UUID> seasonTeams = new HashMap<>();
-    private final Map<String, BitSet> positions = new HashMap<>();
+    private final Map<UUID, BitSet> signupPositions = new HashMap<>();
+    private final Map<UUID, BitSet> seasonTeamPositions = new HashMap<>();
     private boolean openSeasonSeen;
 
     /**
@@ -62,7 +62,9 @@ public final class SignupBackupValidator {
             if (row.path("signupOpen").asBoolean(false) || row.hasNonNull("signupClosesAt")) throw requiresSchema("The signup settings of a season");
             return;
         }
-        UUID id = retained("seasons", row, "Season");
+        UUID id = uuid(row, "id", "Invalid season id");
+        if (!seasons.add(id)) throw new IllegalArgumentException("Season " + id + " appears twice");
+        requireBudget();
         var open = row.get("signupOpen");
         if (open == null || !open.isBoolean()) throw new IllegalArgumentException("Season " + id + " needs a valid signup switch");
         Instant closesAt = row.hasNonNull("signupClosesAt") ? instant(row, "signupClosesAt", "Season " + id) : null;
@@ -87,10 +89,12 @@ public final class SignupBackupValidator {
 
     private void signup(JsonNode row) {
         if (isOlder()) throw requiresSchema("Team signups");
-        UUID id = retained("team_signups", row, "Team signup");
+        UUID id = uuid(row, "id", "Invalid team signup id");
         String subject = "Team signup " + id;
+        if (signupPositions.putIfAbsent(id, new BitSet()) != null) throw new IllegalArgumentException(subject + " appears twice");
+        requireBudget();
         UUID season = uuid(row, "season", subject + " has an invalid season");
-        if (!ids.contains(key("seasons", season))) throw new IllegalArgumentException(subject + " belongs to a season missing from the archive");
+        if (!seasons.contains(season)) throw new IllegalArgumentException(subject + " belongs to a season missing from the archive");
         if (row.hasNonNull("seasonTeam")
                 && !season.equals(seasonTeams.get(uuid(row, "seasonTeam", subject + " has an invalid season team")))) {
             throw new IllegalArgumentException(subject + " refers to a season team outside its season");
@@ -124,10 +128,10 @@ public final class SignupBackupValidator {
 
     private void signupPerson(JsonNode row) {
         if (isOlder()) throw requiresSchema("The people of team signups");
-        String subject = person("team_signup_people", row, "Team signup person", "signup", TeamSignup.MAX_PEOPLE);
-        if (!ids.contains(key("team_signups", uuid(row, "signup", subject + " has an invalid signup")))) {
-            throw new IllegalArgumentException(subject + " belongs to a signup missing from the archive");
-        }
+        String subject = "Team signup person " + uuid(row, "id", "Invalid team signup person id");
+        var taken = signupPositions.get(uuid(row, "signup", subject + " has an invalid signup"));
+        if (taken == null) throw new IllegalArgumentException(subject + " belongs to a signup missing from the archive");
+        person(row, subject, taken, TeamSignup.MAX_PEOPLE);
         if (row.hasNonNull("discordName") && !SignupText.isText(text(row, "discordName"), TeamSignupPerson.MAX_NAME)) {
             throw new IllegalArgumentException(subject + " has an invalid Discord name");
         }
@@ -135,27 +139,25 @@ public final class SignupBackupValidator {
 
     private void seasonTeamPerson(JsonNode row) {
         if (isOlder()) throw requiresSchema("The people of season teams");
-        String subject = person("season_team_people", row, "Season team person", "seasonTeam", SeasonTeam.MAX_PEOPLE);
-        if (!seasonTeams.containsKey(uuid(row, "seasonTeam", subject + " has an invalid season team"))) {
-            throw new IllegalArgumentException(subject + " belongs to a season team missing from the archive");
-        }
+        String subject = "Season team person " + uuid(row, "id", "Invalid season team person id");
+        UUID seasonTeam = uuid(row, "seasonTeam", subject + " has an invalid season team");
+        if (!seasonTeams.containsKey(seasonTeam)) throw new IllegalArgumentException(subject + " belongs to a season team missing from the archive");
+        person(row, subject, seasonTeamPositions.computeIfAbsent(seasonTeam, ignored -> new BitSet()), SeasonTeam.MAX_PEOPLE);
     }
 
-    private String person(String table, JsonNode row, String label, String owner, int limit) {
-        String subject = label + " " + retained(table, row, label);
+    /** People are not counted as retained rows: each takes one of at most {@code limit} positions of an archived owner. */
+    private static void person(JsonNode row, String subject, BitSet taken, int limit) {
         value(TeamRole.class, row, "role", subject);
         if (!SignupText.isName(text(row, "name"), TeamSignupPerson.MAX_NAME)) throw new IllegalArgumentException(subject + " has an invalid name");
         if (row.hasNonNull("discordUserId") && !SignupText.isDiscordId(text(row, "discordUserId"))) {
             throw new IllegalArgumentException(subject + " has an invalid Discord user ID");
         }
         var index = row.get("sortIndex");
-        var taken = positions.computeIfAbsent(key(table, uuid(row, owner, subject + " has an invalid owner")), ignored -> new BitSet());
-        if (index == null || !index.isInt() || index.intValue() < 0 || index.intValue() >= limit || taken.get(index.intValue())) {
+        if (index == null || !index.isInt() || !TeamSignupPerson.isPosition(index.intValue(), limit) || taken.get(index.intValue())) {
             throw new IllegalArgumentException(subject + " needs its own position in the list, which holds at most " + limit + " people");
         }
         taken.set(index.intValue());
         rowTimes(row, subject);
-        return subject;
     }
 
     private boolean isOlder() {
@@ -166,19 +168,8 @@ public final class SignupBackupValidator {
         return new IllegalArgumentException(what + " require backup schema " + BackupSchema.TEAM_SIGNUPS_VERSION);
     }
 
-    private UUID retained(String table, JsonNode row, String label) {
-        UUID id = uuid(row, "id", "Invalid id of a " + label.toLowerCase(Locale.ROOT));
-        if (!ids.add(key(table, id))) throw new IllegalArgumentException(label + " " + id + " appears twice");
-        requireBudget();
-        return id;
-    }
-
-    private static String key(String table, UUID id) {
-        return table + "/" + id;
-    }
-
     private void requireBudget() {
-        if (ids.size() + seasonTeams.size() > BUDGET) throw new IllegalArgumentException("Signup validation exceeds the " + BUDGET + "-row budget");
+        if (seasons.size() + seasonTeams.size() + signupPositions.size() > BUDGET) throw new IllegalArgumentException("Signup validation exceeds the " + BUDGET + "-row budget");
     }
 
     private static <E extends Enum<E>> E value(Class<E> type, JsonNode row, String field, String subject) {
@@ -191,7 +182,7 @@ public final class SignupBackupValidator {
         String value = text(row, field);
         try {
             var instant = Instant.parse(value == null ? "" : value);
-            if (new SignupWindow(false, instant).plausible()) return instant;
+            if (SignupWindow.isPlausible(instant)) return instant;
         } catch (DateTimeException invalid) {
             // reported below like an implausible time
         }

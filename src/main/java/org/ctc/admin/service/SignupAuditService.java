@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
@@ -17,6 +18,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.DataAuditFinding;
+import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SeasonTeamPerson;
@@ -42,16 +44,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SignupAuditService {
+    private static final String BLOCKS_RESTORE = " A backup with this record cannot be restored.";
+
     private final SeasonRepository seasons;
     private final TeamSignupRepository signups;
     private final TeamSignupPersonRepository signupPeople;
     private final SeasonTeamPersonRepository seasonTeamPeople;
+    private final DiscordGlobalConfigRepository discordConfigs;
     private final FileStorageService files;
     private final Clock clock;
 
     public List<DataAuditFinding> inspect() {
         var findings = new ArrayList<DataAuditFinding>();
         auditSeasons(findings);
+        auditChannel(findings);
         auditSignups(findings);
         auditSeasonTeams(findings);
         return findings;
@@ -62,14 +68,23 @@ public class SignupAuditService {
         var now = clock.instant();
         var open = all.stream().filter(season -> season.acceptsSignups(now)).map(Season::getId).toList();
         if (open.size() > 1) {
-            findings.add(new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, "Seasons " + open, "More than one season is open for team signups.",
-                    "Decide which season takes signups and close them in the others. Until then a backup cannot be restored."));
+            findings.add(new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, "Seasons " + open, "More than one season is open for team signups." + BLOCKS_RESTORE,
+                    "Decide which season takes signups and close them in the others"));
         }
         for (var season : all) {
             if (!new SignupWindow(season.isSignupOpen(), season.getSignupClosesAt()).plausible()) {
                 findings.add(new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, "Season " + season.getId(),
-                        "The closing time of the team signups is not between " + SignupWindow.FIRST_YEAR + " and " + SignupWindow.LAST_YEAR + ".",
+                        "The closing time of the team signups is not between " + SignupWindow.FIRST_YEAR + " and " + SignupWindow.LAST_YEAR + "." + BLOCKS_RESTORE,
                         "Correct the closing time on the season form"));
+            }
+        }
+    }
+
+    private void auditChannel(List<DataAuditFinding> findings) {
+        for (var config : discordConfigs.findAll()) {
+            if (config.getSignupChannelId() != null && !SignupText.isDiscordId(config.getSignupChannelId())) {
+                findings.add(new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, "Discord settings", "The signups channel ID is invalid." + BLOCKS_RESTORE,
+                        "Enter the ID of the channel in the Discord settings, or leave the field empty"));
             }
         }
     }
@@ -78,45 +93,65 @@ public class SignupAuditService {
         var people = signupPeople.findAllForBackup().stream().collect(Collectors.groupingBy(person -> person.getSignup().getId()));
         var openNames = new HashMap<String, UUID>();
         for (var signup : signups.findAllByOrderBySubmittedAtAscIdAsc()) {
+            var ownPeople = people.getOrDefault(signup.getId(), List.of());
             String subject = "Team signup " + signup.getName() + " · " + signup.getId();
-            var problems = signupProblems(signup);
-            problems.addAll(peopleProblems(signup.getStatus(), people.getOrDefault(signup.getId(), List.of())));
-            if (signup.getStatus() == SignupStatus.OPEN) problems.addAll(duplicates(signup, openNames));
-            if (!problems.isEmpty()) {
-                findings.add(new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, subject, "The signup " + String.join("; it ", problems) + ".",
-                        "Review the signup on its page. An open one can be corrected while approving it, or rejected and deleted."));
-            }
+            var blocking = invalidValues(signup);
+            blocking.addAll(invalidPeople(ownPeople, TeamSignup.MAX_PEOPLE, TeamSignupPerson::getSortIndex, person ->
+                    SignupText.isName(person.getName(), TeamSignupPerson.MAX_NAME)
+                    && (person.getDiscordName() == null || SignupText.isText(person.getDiscordName(), TeamSignupPerson.MAX_NAME))
+                    && (person.getDiscordUserId() == null || SignupText.isDiscordId(person.getDiscordUserId()))));
+            if (!blocking.isEmpty()) findings.add(finding(subject, "The signup ", blocking, BLOCKS_RESTORE, remedy(signup.getStatus())));
+            var harmless = brokenState(signup, ownPeople);
+            if (signup.getStatus() == SignupStatus.OPEN) harmless.addAll(duplicates(signup, openNames));
+            if (!harmless.isEmpty()) findings.add(finding(subject, "The signup ", harmless, "", remedy(signup.getStatus())));
             if (TeamSignup.isOwnLogo(signup.getId(), signup.getLogoUrl()) && !files.exists(signup.getLogoUrl())) {
                 findings.add(new DataAuditFinding(TEAM_SIGNUPS, UNDETERMINABLE, subject,
-                        "The logo " + signup.getLogoUrl() + " is not stored",
-                        "Restore the file from a backup, or upload the team's logo on the team page after the approval"));
+                        "The logo " + signup.getLogoUrl() + " is not stored. Backups leave this logo out.",
+                        "Put the file back from an older backup, or upload a logo on the team page. A team that was approved with its logo has its own copy."));
             }
         }
     }
 
-    private static List<String> signupProblems(TeamSignup signup) {
+    private static DataAuditFinding finding(String subject, String who, List<String> problems, String effect, String correction) {
+        return new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, subject, who + String.join("; it ", problems) + "." + effect, correction);
+    }
+
+    private static String remedy(SignupStatus status) {
+        return switch (status) {
+            case OPEN -> "Correct names, colors and Discord IDs while approving it. Anything else goes only by rejecting and deleting it.";
+            case REJECTED -> "Delete it, or reopen it and correct names, colors and Discord IDs while approving it";
+            case APPROVED -> "The app offers no correction for an approved signup";
+        };
+    }
+
+    private static List<String> invalidValues(TeamSignup signup) {
         var problems = new ArrayList<String>();
         if (!SignupText.isName(signup.getName(), TeamSignup.MAX_NAME) || !SignupText.isName(signup.getShortName(), TeamSignup.MAX_SHORT_NAME)) {
             problems.add("has an invalid name or short name");
         }
-        if (Stream.of(signup.getPrimaryColor(), signup.getSecondaryColor(), signup.getAccentColor()).filter(color -> color != null)
+        if (Stream.of(signup.getPrimaryColor(), signup.getSecondaryColor(), signup.getAccentColor()).filter(Objects::nonNull)
                 .anyMatch(color -> !SignupText.isColor(color))) {
             problems.add("has an invalid color");
         }
-        if (signup.getLogoUrl() != null && !TeamSignup.isOwnLogo(signup.getId(), signup.getLogoUrl())) problems.add("has a logo outside its folder");
-        boolean open = signup.getStatus() == SignupStatus.OPEN;
-        if (!open && signup.getDecidedAt() == null) problems.add("is decided but has no decision time");
-        if (open && signup.getDecidedAt() != null) problems.add("is open but has a decision time");
+        if (!SignupWindow.isPlausible(signup.getSubmittedAt())) problems.add("has an implausible submission time");
+        if (signup.getDecidedAt() == null) {
+            if (signup.getStatus() != SignupStatus.OPEN) problems.add("is decided but has no decision time");
+        } else if (!SignupWindow.isPlausible(signup.getDecidedAt())) {
+            problems.add("has an implausible decision time");
+        }
         var place = signup.getSeasonTeam();
-        if (place != null && signup.getStatus() != SignupStatus.APPROVED) problems.add("is not approved but has a season team");
         if (place != null && !place.getSeason().getId().equals(signup.getSeason().getId())) problems.add("refers to a team of another season");
         return problems;
     }
 
-    private static List<String> peopleProblems(SignupStatus status, List<TeamSignupPerson> people) {
-        var problems = listProblems(people, TeamSignup.MAX_PEOPLE, TeamSignupPerson::getSortIndex, person -> SignupText.isName(person.getName(), TeamSignupPerson.MAX_NAME)
-                && (person.getDiscordName() == null || SignupText.isText(person.getDiscordName(), TeamSignupPerson.MAX_NAME))
-                && (person.getDiscordUserId() == null || SignupText.isDiscordId(person.getDiscordUserId())));
+    private static List<String> brokenState(TeamSignup signup, List<TeamSignupPerson> people) {
+        var problems = new ArrayList<String>();
+        var status = signup.getStatus();
+        if (signup.getLogoUrl() != null && !TeamSignup.isOwnLogo(signup.getId(), signup.getLogoUrl())) {
+            problems.add("has a logo outside its folder, which backups leave out");
+        }
+        if (status == SignupStatus.OPEN && signup.getDecidedAt() != null) problems.add("is open but has a decision time");
+        if (status != SignupStatus.APPROVED && signup.getSeasonTeam() != null) problems.add("is not approved but has a season team");
         if (status == SignupStatus.APPROVED) {
             if (people.stream().allMatch(person -> person.getDiscordUserId() == null)) problems.add("is approved but has no linked person");
         } else if (people.stream().noneMatch(person -> person.getRole() == TeamRole.MANAGER)
@@ -139,20 +174,22 @@ public class SignupAuditService {
 
     private void auditSeasonTeams(List<DataAuditFinding> findings) {
         seasonTeamPeople.findAllForBackup().stream().collect(Collectors.groupingBy(SeasonTeamPerson::getSeasonTeam)).forEach((place, people) -> {
-            var problems = listProblems(people, SeasonTeam.MAX_PEOPLE, SeasonTeamPerson::getSortIndex, person -> SignupText.isName(person.getName(), TeamSignupPerson.MAX_NAME)
+            var problems = invalidPeople(people, SeasonTeam.MAX_PEOPLE, SeasonTeamPerson::getSortIndex, person ->
+                    SignupText.isName(person.getName(), TeamSignupPerson.MAX_NAME)
                     && (person.getDiscordUserId() == null || SignupText.isDiscordId(person.getDiscordUserId())));
             if (!problems.isEmpty()) {
-                findings.add(new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, "People of season team " + place.getTeam().getShortName() + " · " + place.getId(),
-                        "The list " + String.join("; it ", problems) + ".", "Correct the people in the team's dialog on the season page and save them"));
+                findings.add(finding("People of season team " + place.getTeam().getShortName() + " · " + place.getId(), "The list ", problems,
+                        BLOCKS_RESTORE, "Correct the people in the team's dialog on the season page and save them"));
             }
         });
     }
 
-    private static <P> List<String> listProblems(List<P> people, int limit, ToIntFunction<P> position, Predicate<P> valid) {
+    private static <P> List<String> invalidPeople(List<P> people, int limit, ToIntFunction<P> position, Predicate<P> valid) {
         var problems = new ArrayList<String>();
-        if (people.size() > limit) problems.add("names more than " + limit + " people");
         var positions = new HashSet<Integer>();
-        if (people.stream().anyMatch(person -> position.applyAsInt(person) < 0)) problems.add("has a person on a negative position");
+        if (people.stream().anyMatch(person -> !TeamSignupPerson.isPosition(position.applyAsInt(person), limit))) {
+            problems.add("has a person on a position outside 0 to " + (limit - 1));
+        }
         if (people.stream().anyMatch(person -> !positions.add(position.applyAsInt(person)))) problems.add("has people who share a position");
         if (!people.stream().allMatch(valid)) problems.add("has a person with an invalid name, Discord name or user ID");
         return problems;

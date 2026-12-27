@@ -10,8 +10,12 @@ public record SignupWindow(boolean open, Instant closesAt) {
     public static final int LAST_YEAR = 2099;
 
     public boolean plausible() {
-        if (closesAt == null) return true;
-        int year = closesAt.atOffset(ZoneOffset.UTC).getYear();
+        return closesAt == null || isPlausible(closesAt);
+    }
+
+    /** Whether a time of a signup or its season lies in the years the app works with. */
+    public static boolean isPlausible(Instant time) {
+        int year = time.atOffset(ZoneOffset.UTC).getYear();
         return year >= FIRST_YEAR && year <= LAST_YEAR;
     }
 

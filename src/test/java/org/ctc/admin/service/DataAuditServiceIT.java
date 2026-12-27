@@ -140,31 +140,35 @@ class DataAuditServiceIT {
         // when
         var findings = findings(Category.TEAM_SIGNUPS, signup.getId());
         // then
-        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("missing.png"));
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("missing.png", "Backups leave this logo out"));
         assertThat(entityManager.find(TeamSignup.class, signup.getId()).getLogoUrl()).as("the audit changes nothing").isEqualTo(logo);
     }
 
     static Stream<Arguments> brokenSignups() {
         return Stream.of(
-                brokenSignup(SignupStatus.APPROVED, "no decision time", signup -> signup.setDecidedAt(null)),
-                brokenSignup(SignupStatus.APPROVED, "no linked person", signup -> signup.getPeople().forEach(person -> person.setDiscordUserId(null))),
-                brokenSignup(SignupStatus.OPEN, "a decision time", signup -> signup.setDecidedAt(Instant.now())),
-                brokenSignup(SignupStatus.REJECTED, "a season team", signup -> signup.setSeasonTeam(signup.getSeason().getSeasonTeams().getFirst())),
-                brokenSignup(SignupStatus.OPEN, "invalid name", signup -> signup.setName("---")),
-                brokenSignup(SignupStatus.OPEN, "invalid color", signup -> signup.setAccentColor("yellow")),
-                brokenSignup(SignupStatus.OPEN, "outside its folder", signup -> signup.setLogoUrl("/uploads/teams/logo.png")),
-                brokenSignup(SignupStatus.OPEN, "no steward", signup -> signup.getPeople().getLast().setRole(TeamRole.MANAGER)),
-                brokenSignup(SignupStatus.OPEN, "share a position", signup -> signup.getPeople().forEach(person -> person.setSortIndex(0))),
-                brokenSignup(SignupStatus.OPEN, "invalid name, Discord name or user ID", signup -> signup.getPeople().getFirst().setDiscordUserId("12")));
+                brokenSignup(SignupStatus.APPROVED, true, "no decision time", signup -> signup.setDecidedAt(null)),
+                brokenSignup(SignupStatus.APPROVED, false, "no linked person", signup -> signup.getPeople().forEach(person -> person.setDiscordUserId(null))),
+                brokenSignup(SignupStatus.OPEN, false, "a decision time", signup -> signup.setDecidedAt(Instant.parse("2027-01-06T10:00:00Z"))),
+                brokenSignup(SignupStatus.REJECTED, false, "a season team", signup -> signup.setSeasonTeam(signup.getSeason().getSeasonTeams().getFirst())),
+                brokenSignup(SignupStatus.OPEN, true, "invalid name", signup -> signup.setName("---")),
+                brokenSignup(SignupStatus.OPEN, true, "invalid color", signup -> signup.setAccentColor("yellow")),
+                brokenSignup(SignupStatus.OPEN, true, "submission time", signup -> signup.setSubmittedAt(Instant.parse("2019-12-31T10:00:00Z"))),
+                brokenSignup(SignupStatus.REJECTED, true, "decision time", signup -> signup.setDecidedAt(Instant.parse("2019-12-31T10:00:00Z"))),
+                brokenSignup(SignupStatus.OPEN, false, "outside its folder", signup -> signup.setLogoUrl("/uploads/teams/logo.png")),
+                brokenSignup(SignupStatus.OPEN, false, "no steward", signup -> signup.getPeople().getLast().setRole(TeamRole.MANAGER)),
+                brokenSignup(SignupStatus.OPEN, true, "share a position", signup -> signup.getPeople().forEach(person -> person.setSortIndex(0))),
+                brokenSignup(SignupStatus.OPEN, true, "position outside", signup -> signup.getPeople().getLast().setSortIndex(200)),
+                brokenSignup(SignupStatus.OPEN, true, "invalid name, Discord name or user ID", signup -> signup.getPeople().getFirst().setDiscordUserId("12")));
     }
 
-    private static Arguments brokenSignup(SignupStatus status, String evidence, Consumer<TeamSignup> change) {
-        return Arguments.of(status, evidence, change);
+    private static Arguments brokenSignup(SignupStatus status, boolean blocksRestore, String evidence, Consumer<TeamSignup> change) {
+        return Arguments.of(status, blocksRestore, evidence, change);
     }
 
-    @ParameterizedTest(name = "{0}: {1}")
+    @ParameterizedTest(name = "{0}: {2}")
     @MethodSource("brokenSignups")
-    void givenSignupThatBreaksARule_whenAuditing_thenReportItWithoutNamingAPerson(SignupStatus status, String evidence, Consumer<TeamSignup> change) {
+    void givenSignupThatBreaksARule_whenAuditing_thenReportItWithItsEffectOnBackupsAndWithoutNamingAPerson(SignupStatus status, boolean blocksRestore,
+            String evidence, Consumer<TeamSignup> change) {
         // given
         var signup = signup(status, "Alpha");
         change.accept(signup);
@@ -172,8 +176,25 @@ class DataAuditServiceIT {
         // when
         var findings = findings(Category.TEAM_SIGNUPS, signup.getId());
         // then
-        assertThat(findings).isNotEmpty().allSatisfy(finding -> assertThat(finding.toString()).doesNotContain("Test Person"));
-        assertThat(findings).anySatisfy(finding -> assertThat(finding.evidence()).contains(evidence));
+        assertThat(findings).singleElement().satisfies(finding -> {
+            assertThat(finding.toString()).doesNotContain("Test Person");
+            assertThat(finding.evidence()).contains(evidence);
+            assertThat(finding.evidence().contains("cannot be restored")).as("said to block a restore").isEqualTo(blocksRestore);
+            assertThat(finding.correction().contains("no correction for an approved signup")).as("remedy for " + status)
+                    .isEqualTo(status == SignupStatus.APPROVED);
+        });
+    }
+
+    @Test
+    void givenInvalidSignupsChannel_whenAuditing_thenReportThatBackupsCannotBeRestored() {
+        // given
+        var config = discordConfigs.getOrInitialize();
+        config.setSignupChannelId("general");
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_SIGNUPS, "Discord settings");
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("signups channel ID", "cannot be restored"));
     }
 
     @Test
@@ -198,10 +219,13 @@ class DataAuditServiceIT {
         var findings = findings(Category.TEAM_SIGNUPS, seasonTeam(alpha).getId());
         // then
         assertThat(findings).singleElement().satisfies(finding -> {
-            assertThat(finding.evidence()).contains("share a position", "invalid name, Discord name or user ID");
+            assertThat(finding.evidence()).contains("share a position", "invalid name, Discord name or user ID", "cannot be restored");
             assertThat(finding.toString()).doesNotContain("Test Person");
         });
     }
+
+    @Autowired
+    private org.ctc.discord.service.DiscordGlobalConfigService discordConfigs;
 
     private static void openSignups(Season season, Instant closesAt) {
         season.setSignupOpen(true);

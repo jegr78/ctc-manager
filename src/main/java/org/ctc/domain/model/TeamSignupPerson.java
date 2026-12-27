@@ -49,6 +49,11 @@ public class TeamSignupPerson extends BaseEntity {
 	@Column(name = "discord_user_id", length = 32)
 	private String discordUserId;
 
+	/** Whether the index is a place in a list that holds at most {@code limit} people. */
+	public static boolean isPosition(int index, int limit) {
+		return index >= 0 && index < limit;
+	}
+
 	TeamSignupPerson(TeamSignup signup, int sortIndex, TeamRole role, String name, String discordName) {
 		this.signup = signup;
 		this.sortIndex = sortIndex;

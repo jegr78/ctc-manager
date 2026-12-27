@@ -461,7 +461,7 @@ public class BackupExportService {
 	}
 
 	/**
-	 * Gallery rows whose file is gone cannot be restored, so the export leaves them out; a signup stays without its logo.
+	 * Gallery rows whose file is gone cannot be restored, so the export leaves them out; a signup only loses its logo.
 	 * The data audit lists both.
 	 */
 	private List<?> withStoredFile(List<?> images) {
@@ -485,7 +485,7 @@ public class BackupExportService {
 	private TeamSignup withStoredLogo(TeamSignup signup) {
 		if (signup.getLogoUrl() == null
 				|| TeamSignup.isOwnLogo(signup.getId(), signup.getLogoUrl()) && files.exists(signup.getLogoUrl())) return signup;
-		log.warn("Exporting team signup {} without its logo because the file is missing; see the data audit", signup.getId());
+		log.warn("Exporting team signup {} without its logo, which is missing or outside its folder; see the data audit", signup.getId());
 		var copy = new TeamSignup();
 		BeanUtils.copyProperties(signup, copy, "people");
 		copy.setLogoUrl(null);
