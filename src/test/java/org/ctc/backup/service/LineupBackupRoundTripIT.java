@@ -141,7 +141,7 @@ class LineupBackupRoundTripIT {
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         var seasonFile = files.keySet().stream().filter(name -> name.endsWith("seasons.json")).findFirst().orElseThrow();
         var seasonRows = JSON.readTree(files.get(seasonFile));
-        seasonRows.forEach(row -> ((ObjectNode) row).put("lineupSize", 6).put("raceDistanceUnit", "LAPS"));
+        seasonRows.forEach(row -> ((ObjectNode) row).put("lineupSize", 6).put("raceDistanceUnit", "LAPS").remove(List.of("signupOpen", "signupClosesAt")));
         files.put(seasonFile, JSON.writeValueAsBytes(seasonRows));
         // when / then
         assertThatThrownBy(() -> imports.stage(upload(zip(files)))).isInstanceOfSatisfying(BackupArchiveException.class, failure -> {
