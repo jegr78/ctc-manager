@@ -1086,6 +1086,14 @@ class DataAuditServiceIT {
 		// then
 		assertThat(findings).as("track used twice by one home team").singleElement().satisfies(finding -> assertThat(
 				finding.subject() + finding.evidence()).contains(first.getId().toString(), second.getId().toString()));
+
+		// when
+		entityManager.find(org.ctc.domain.model.Season.class, season.getId()).setHomeSelectionsOnce(false);
+		flushAndClear();
+
+		// then
+		assertThat(dataAuditService.audit().findings(Category.RACE_SETTINGS)).as("a season without the limit")
+				.noneMatch(finding -> finding.evidence().contains(track.getName()));
 	}
 
 	@org.junit.jupiter.params.ParameterizedTest

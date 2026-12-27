@@ -69,8 +69,8 @@ class SeasonRestorerTest {
                   "updatedAt": "2024-06-01T12:30:45"
                 }
                 """;
-        JsonNode row = org.ctc.backup.schema.RaceDistanceArchive.normalize(13, "seasons",
-                org.ctc.backup.schema.LobbyRulesArchive.normalize(13, "seasons", MAPPER.readTree(json)));
+        JsonNode row = org.ctc.backup.schema.HomeSelectionArchive.normalize(13, "seasons", org.ctc.backup.schema.RaceDistanceArchive.normalize(13, "seasons",
+                org.ctc.backup.schema.LobbyRulesArchive.normalize(13, "seasons", MAPPER.readTree(json))));
 
         // when
         restorer.restore(List.of(row), jdbcTemplate);
@@ -98,6 +98,7 @@ class SeasonRestorerTest {
         verify(preparedStatement).setString(5, "Round Robin — two groups");
         verify(preparedStatement).setBoolean(6, true);
         verify(preparedStatement).setString(13, "LEGACY");
+        verify(preparedStatement).setBoolean(18, true);
         verify(preparedStatement).setTimestamp(7,
                 Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
         verify(preparedStatement).setTimestamp(8,
@@ -120,8 +121,8 @@ class SeasonRestorerTest {
                   "updatedAt": "2024-02-01T08:00:00"
                 }
                 """;
-        JsonNode row = org.ctc.backup.schema.RaceDistanceArchive.normalize(13, "seasons",
-                org.ctc.backup.schema.LobbyRulesArchive.normalize(13, "seasons", MAPPER.readTree(json)));
+        JsonNode row = org.ctc.backup.schema.HomeSelectionArchive.normalize(13, "seasons", org.ctc.backup.schema.RaceDistanceArchive.normalize(13, "seasons",
+                org.ctc.backup.schema.LobbyRulesArchive.normalize(13, "seasons", MAPPER.readTree(json))));
 
         // when
         restorer.restore(List.of(row), jdbcTemplate);
@@ -136,5 +137,6 @@ class SeasonRestorerTest {
         verify(preparedStatement).setString(5, null);
         verify(preparedStatement).setBoolean(6, false);
         verify(preparedStatement).setString(13, "LEGACY");
+        verify(preparedStatement).setBoolean(18, true);
     }
 }

@@ -542,7 +542,7 @@ public class DataAuditService {
 	private static void auditHomeTracks(List<Race> races, List<DataAuditFinding> out) {
 		Map<String, Race> used = new HashMap<>();
 		for (Race race : races) {
-			if (race.getTrack() == null || race.getHomeTeam() == null || race.isBye()
+			if (race.getTrack() == null || race.getHomeTeam() == null || race.isBye() || !race.getMatchday().getSeason().limitsHomeSelections()
 					|| race.getPlayoffMatchup() != null && race.getPlayoffMatchup().isBye()) continue;
 			Race earlier = used.putIfAbsent(race.getMatchday().getSeason().getId() + "|" + race.getHomeTeam().getId() + "|"
 					+ race.getTrack().getId(), race);

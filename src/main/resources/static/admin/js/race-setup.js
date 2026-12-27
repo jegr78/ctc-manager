@@ -95,7 +95,7 @@
             disabled: usedTracks.includes(choice.id)
         })), track.value, 'Select track', sameSeason);
         if (track.selectedOptions[0]?.disabled) track.value = '';
-        hint.textContent = !category ? "Choose from this season's catalog. Previously used choices are unavailable."
+        hint.textContent = !category ? data.fixedCarsHint
             : !frozen ? "Freeze this season's category pool before choosing a car."
             : selected?.reason || 'Choose one entry, then one concrete car. Saving consumes the whole entry for this home team.';
         renderedSeason = season;

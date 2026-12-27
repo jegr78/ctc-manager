@@ -70,7 +70,7 @@ public class RaceFormDataService {
                 selectedCar == null ? "Unavailable submitted car" : selectedCar.getDisplayName() + (category ? " (not in frozen entry)" : " (not in season pool)"));
         var unavailableEntry = data.carPoolEntryId() != null && selected == null
                 ? new RaceCarSelectionService.CarChoice(data.carPoolEntryId(), "Unavailable submitted entry") : null;
-        String hint = !category ? "Choose from this season's catalog. Previously used choices are unavailable."
+        String hint = !category ? fixedCarsHint(season)
                 : available.poolState() != CarPoolState.FROZEN ? "Freeze this season's category pool before choosing a car."
                 : selected != null && selected.reason() != null ? selected.reason()
                 : "Choose one entry, then one concrete car. Saving consumes the whole entry for this home team.";
@@ -81,7 +81,7 @@ public class RaceFormDataService {
                 track == null ? "Unavailable submitted track" : track.getName() + " (not in season pool)");
         return new RaceService.RaceFormData(data, matchdayRepository.findBySeasonIdOrderBySortIndexAsc(season.getId()), teams,
                 category ? List.of() : season.getCars(), season.getTracks(), available.usedCarIds(),
-                getUsedTrackIds(season.getId(), knownHome, data.id()), carInPool ? null : selectedCar,
+                getUsedTrackIds(season, knownHome, data.id()), carInPool ? null : selectedCar,
                 track != null && season.getTracks().stream().noneMatch(t -> t.getId().equals(track.getId())) ? track : null,
                 new RaceService.CarSelectionForm(category, available.poolState() == CarPoolState.FROZEN,
                         available.entries(), memberCars, unavailableEntry, unavailableCar, hint, selected != null && selected.consumed()),
@@ -147,19 +147,24 @@ public class RaceFormDataService {
         var season = seasonRepository.findById(seasonId)
                 .orElseThrow(() -> new org.ctc.domain.exception.EntityNotFoundException("Season", seasonId));
         return Map.of("usedCarIds", available.usedCarIds(),
-                "usedTrackIds", getUsedTrackIds(seasonId, homeTeamId, excludeRaceId),
+                "usedTrackIds", getUsedTrackIds(season, homeTeamId, excludeRaceId),
                 "entries", available.entries(), "consumedEntryIds", available.consumedEntryIds(),
-                "carPoolMode", available.poolMode(), "carPoolState", available.poolState(),
+                "fixedCarsHint", fixedCarsHint(season), "carPoolMode", available.poolMode(), "carPoolState", available.poolState(),
                 "fixedCars", season.getCars().stream()
                         .map(car -> new RaceCarSelectionService.CarChoice(car.getId(), car.getDisplayName())).toList(),
                 "tracks", season.getTracks().stream().map(track -> new TrackChoice(track.getId(),
                         track.getName() + (track.getCountry() == null ? "" : " (" + track.getCountry() + ")"))).toList());
     }
 
+    private static String fixedCarsHint(Season season) {
+        return "Choose from this season's catalog." + (season.limitsHomeSelections() ? " Previously used choices are unavailable." : "");
+    }
+
     public record TrackChoice(UUID id, String label) {}
 
-    private Set<UUID> getUsedTrackIds(UUID seasonId, UUID homeTeamId, UUID excludeRaceId) {
-        if (homeTeamId == null) return Set.of();
+    private Set<UUID> getUsedTrackIds(Season season, UUID homeTeamId, UUID excludeRaceId) {
+        if (homeTeamId == null || !season.limitsHomeSelections()) return Set.of();
+        UUID seasonId = season.getId();
         var used = raceRepository.findByMatchdaySeasonId(seasonId).stream()
                 .filter(r -> !r.isBye())
                 .filter(r -> r.getPlayoffMatchup() == null || !r.getPlayoffMatchup().isBye())

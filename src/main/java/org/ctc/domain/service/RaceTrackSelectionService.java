@@ -39,6 +39,7 @@ public class RaceTrackSelectionService {
             if (season.getTracks().stream().noneMatch(t -> t.getId().equals(plan.track().getId()))) {
                 return "Track is not in this season's pool";
             }
+            if (!season.limitsHomeSelections()) continue;
             boolean taken = remaining.stream().anyMatch(r -> r.getHomeTeam() != null && r.getTrack() != null
                     && plan.home().getId().equals(r.getHomeTeam().getId()) && plan.track().getId().equals(r.getTrack().getId()));
             boolean reserved = reservations.pending(season.getId(), true).stream()

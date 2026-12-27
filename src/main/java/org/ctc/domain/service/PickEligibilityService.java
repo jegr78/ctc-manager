@@ -25,6 +25,7 @@ public class PickEligibilityService {
                 || season.getTracks().stream().noneMatch(track -> payload.trackId().equals(track.getId()))) {
             throw new BusinessRuleException("Pick track must belong to this season");
         }
+        if (!season.limitsHomeSelections()) return;
         boolean used = races.findBySeasonForSelectionUpdate(season.getId()).stream()
                 .filter(other -> !other.isBye() && (other.getPlayoffMatchup() == null || !other.getPlayoffMatchup().isBye()))
                 .filter(other -> !race.getId().equals(other.getId()) && other.getHomeTeam() != null

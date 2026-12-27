@@ -59,6 +59,9 @@ class RaceServiceSaveRejectionIT {
 	CarRepository carRepository;
 
 	@Autowired
+	RaceCarSelectionService carSelections;
+
+	@Autowired
 	TransactionTemplate transactionTemplate;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
@@ -121,6 +124,26 @@ class RaceServiceSaveRejectionIT {
 		assertThat(result.success()).isFalse();
 		assertThat(result.message()).contains("has already used");
 		assertRaceUnchanged();
+	}
+
+	@Test
+	void givenSeasonWithoutTheLimit_whenRepeatingACar_thenOnlyThePoolStillCounts() {
+		// given
+		var secondRace = testHelper.createRace(fixture.matchday(), testHelper.createMatch(fixture.matchday(), fixture.homeTeam(), otherTeam));
+		secondRace.setCar(poolCar);
+		raceRepository.save(secondRace);
+		transactionTemplate.executeWithoutResult(status ->
+				seasonRepository.findById(fixture.season().getId()).orElseThrow().setHomeSelectionsOnce(false));
+
+		// when / then
+		assertThat(saveEdit(fixture.race().getId(), fixture.homeTeam(), foreignCar).message()).isEqualTo("Car is not in this season's pool");
+		assertThat(saveEdit(fixture.race().getId(), fixture.homeTeam(), poolCar).success()).isTrue();
+		var together = java.util.stream.Stream.of(fixture.race().getId(), secondRace.getId())
+				.map(race -> new RaceCarSelectionService.Assignment(race, fixture.homeTeam().getId(), false, null, poolCar.getId())).toList();
+		assertThat(carSelections.validateAssignments(fixture.season().getId(), together).valid()).as("both in one change").isTrue();
+		transactionTemplate.executeWithoutResult(status ->
+				seasonRepository.findById(fixture.season().getId()).orElseThrow().setHomeSelectionsOnce(true));
+		assertThat(carSelections.validateAssignments(fixture.season().getId(), together).valid()).as("with the limit").isFalse();
 	}
 
 	@Test
@@ -192,7 +215,7 @@ class RaceServiceSaveRejectionIT {
 	private RaceService.SaveResult saveEdit(UUID raceId, Team home, Car car) {
 		return assertDoesNotThrow(() -> raceService.saveRace(raceId, fixture.matchday().getId(), home.getId(), fixture.awayTeam().getId(),
 				null, car.getId(), ORIGINAL_TIME.plus(3, ChronoUnit.DAYS),
-				99, 9, 9, 9, "50%", 3, 9, "rain", "night", "RS", "RH"));
+				99, 9, 9, 9, "50%", 3, 9, "rain", "night", "RS, RH", "RH"));
 	}
 
 	private void assertRaceUnchanged() {

@@ -71,6 +71,7 @@ class LineupBackupRoundTripIT {
             fixture = helper.createFullSeasonFixture("TLB" + UUID.randomUUID().toString().substring(0, 6));
             fixture.race().setDateTime(Instant.parse("2035-03-01T19:00:00Z"));
             fixture.season().setLineupSize(4);
+            fixture.season().setHomeSelectionsOnce(false);
             fixture.season().setRaceDistanceUnit(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
             for (int i = 0; i < 4; i++) {
                 var driver = helper.createDriver("TLB_D" + i + fixture.homeTeam().getShortName(), "TLB driver " + i);
@@ -109,6 +110,7 @@ class LineupBackupRoundTripIT {
         verify(imports).wipeAllTables(anyMap());
         tx.executeWithoutResult(status -> {
             assertThat(seasons.findById(fixture.season().getId()).orElseThrow().getLineupSize()).isEqualTo(4);
+            assertThat(seasons.findById(fixture.season().getId()).orElseThrow().isHomeSelectionsOnce()).isFalse();
             assertThat(seasons.findById(fixture.season().getId()).orElseThrow().getRaceDistanceUnit())
                     .isEqualTo(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
             var submission = submissions.findByRaceIdAndTeamId(fixture.race().getId(), fixture.homeTeam().getId()).orElseThrow();
