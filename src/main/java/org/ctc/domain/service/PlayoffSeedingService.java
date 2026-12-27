@@ -111,18 +111,20 @@ public class PlayoffSeedingService {
         }
         requireDistinctTeams(playoff, planned);
         requireDistinctSeedNumbers(seeds);
-        carSelections.requireValid(playoff, List.copyOf(planned.values()));
-        for (var change : planned.values()) {
-            carSelections.seat(change);
-            playoffMatchupRepository.save(change.matchup());
-        }
-
 		Map<UUID, Integer> teamSeeds = new LinkedHashMap<>();
 		for (var entry : seeds) {
 			if (entry.teamId() != null && entry.seedNumber() != null) {
 				teamSeeds.put(entry.teamId(), entry.seedNumber());
 			}
 		}
+        playoffMatchupRepository.findByRoundPlayoffId(playoffId).forEach(matchup -> planned.putIfAbsent(matchup.getId(),
+                new PlayoffCarSelectionService.Participants(matchup, matchup.getTeam1(), matchup.getTeam2())));
+        var seedChange = new PlayoffCarSelectionService.Seeds(PlayoffHomeSides.seedNumbers(playoffSeedRepository.findByPlayoffId(playoffId)), teamSeeds);
+        carSelections.requireValid(playoff, List.copyOf(planned.values()), seedChange);
+        for (var change : planned.values()) {
+            carSelections.seat(change, seedChange);
+            playoffMatchupRepository.save(change.matchup());
+        }
 		saveSeedNumbers(playoffId, teamSeeds);
 
 		log.info("Seeding saved for playoff {}", playoffId);
@@ -239,10 +241,12 @@ public class PlayoffSeedingService {
             planned.add(new PlayoffCarSelectionService.Participants(matchups.get(i), sortedTeams.get(seedIdx),
                     sortedTeams.get(seededTeamCount - 1 - seedIdx)));
         }
-        carSelections.requireValid(playoff, planned);
+        var stored = PlayoffHomeSides.seedNumbers(seeds);
+        var seedChange = new PlayoffCarSelectionService.Seeds(stored, seeds.isEmpty() ? numbered(sortedTeams) : stored);
+        carSelections.requireValid(playoff, planned, seedChange);
         if (seeds.isEmpty()) persistDerivedSeeds(playoff, sortedTeams);
         for (var change : planned) {
-            carSelections.seat(change);
+            carSelections.seat(change, seedChange);
             playoffMatchupRepository.save(change.matchup());
         }
 		log.info("Auto-seeded bracket for playoff {} ({} teams)", playoffId, seededTeamCount);
@@ -275,10 +279,8 @@ public class PlayoffSeedingService {
 		// the PlayoffController seed UI stay coherent.
 		playoffSeedRepository.deleteByPlayoffId(playoff.getId());
 		entityManager.flush();
-		int seedNumber = 1;
-		for (Team t : topTeams) {
-			playoffSeedRepository.save(new PlayoffSeed(playoff, t, seedNumber++));
-		}
+		var numbers = numbered(topTeams);
+		topTeams.forEach(team -> playoffSeedRepository.save(new PlayoffSeed(playoff, team, numbers.get(team.getId()))));
 
 		// Side-effect: each seeded team becomes a PhaseTeam row on the PLAYOFF phase.
 		if (playoff.getPhase() != null) {
@@ -291,6 +293,12 @@ public class PlayoffSeedingService {
 			}
 		}
     }
+
+	private static Map<UUID, Integer> numbered(List<Team> teams) {
+		var numbers = new HashMap<UUID, Integer>();
+		teams.forEach(team -> numbers.put(team.getId(), numbers.size() + 1));
+		return numbers;
+	}
 
 	private int[] buildBracketOrder(int matchCount) {
 		return switch (matchCount) {

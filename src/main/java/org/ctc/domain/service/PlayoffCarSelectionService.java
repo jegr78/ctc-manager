@@ -4,12 +4,16 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.springframework.stereotype.Service;
@@ -24,6 +28,7 @@ public class PlayoffCarSelectionService {
     private final RaceRepository races;
     private final RaceCarSelectionService selections;
     private final RaceTrackSelectionService trackSelections;
+    private final PlayoffSeedRepository seedRepository;
     private final EntityManager entityManager;
     private final PickLifecycleGuard pickGuard;
     private final IncidentLifecycleGuard incidentGuard;
@@ -44,8 +49,25 @@ public class PlayoffCarSelectionService {
         }
     }
 
-    /** Checks matchups whose teams are about to change; {@link #seat} changes them afterwards. */
+    /** The seed number per team ID before and after a change. */
+    public record Seeds(Map<UUID, Integer> before, Map<UUID, Integer> after) {
+        public Seeds {
+            before = Map.copyOf(before);
+            after = Map.copyOf(after);
+        }
+    }
+
+    public Seeds storedSeeds(Playoff playoff) {
+        var stored = PlayoffHomeSides.seedNumbers(seedRepository.findByPlayoffId(playoff.getId()));
+        return new Seeds(stored, stored);
+    }
+
     public void requireValid(Playoff playoff, List<Participants> changes) {
+        requireValid(playoff, changes, storedSeeds(playoff));
+    }
+
+    /** Checks matchups whose teams or seeds are about to change; {@link #seat} changes them afterwards. */
+    public void requireValid(Playoff playoff, List<Participants> changes, Seeds seeds) {
         try {
             var seasonId = playoff.getSeason().getId();
             seasons.findByIdForUpdate(seasonId).orElseThrow();
@@ -54,12 +76,12 @@ public class PlayoffCarSelectionService {
             var tracks = new ArrayList<RaceTrackSelectionService.Assignment>();
             for (var change : changes) {
                 incidentGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
-                if (change.teamsStay()) continue;
-                penaltyGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
-                disqualificationGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
                 var legs = rows.stream().filter(race -> race.getPlayoffMatchup() != null
                         && race.getPlayoffMatchup().getId().equals(change.matchup().getId())).toList();
-                var reversed = PlayoffHomeSides.reversed(change.matchup(), change.team1(), change.team2(), legs);
+                if (staysAsItIs(change, legs, seeds)) continue;
+                penaltyGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                disqualificationGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                var reversed = PlayoffHomeSides.reversed(change.matchup(), change.team1(), change.team2(), legs, seeds.after());
                 for (var race : legs) {
                     boolean imported = race.getMatch() != null;
                     boolean swap = reversed.contains(race.getId());
@@ -86,15 +108,28 @@ public class PlayoffCarSelectionService {
         }
     }
 
-    /** Changes the teams of the matchup; its races keep their sides, and without both teams none of them is reversed. */
     public void seat(Participants change) {
+        if (!change.teamsStay()) seat(change, storedSeeds(change.matchup().getRound().getPlayoff()));
+    }
+
+    /** Changes the teams of the matchup and the sides of its races; without both teams none of them is reversed. */
+    public void seat(Participants change, Seeds seeds) {
         var matchup = change.matchup();
-        if (change.teamsStay()) return;
         var legs = races.findByPlayoffMatchupId(matchup.getId());
-        var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs);
+        if (staysAsItIs(change, legs, seeds)) return;
+        var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs, seeds.after());
         matchup.setTeam1(change.team1());
         matchup.setTeam2(change.team2());
         legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
+    }
+
+    /** With the same teams only another better seed turns the races, and never those with picks, lineup submissions or incidents. */
+    private boolean staysAsItIs(Participants change, List<Race> legs, Seeds seeds) {
+        if (!change.teamsStay()) return false;
+        return !change.matchup().isReady() || legs.isEmpty()
+                || PlayoffHomeSides.team2IsBetterSeeded(change.team1(), change.team2(), seeds.before())
+                        == PlayoffHomeSides.team2IsBetterSeeded(change.team1(), change.team2(), seeds.after())
+                || legs.stream().anyMatch(race -> pickGuard.protects(race) || incidentGuard.protects(race));
     }
 
     private static String withLeavingHint(String rejection, List<Participants> changes) {

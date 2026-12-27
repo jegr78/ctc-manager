@@ -76,6 +76,10 @@ public class PlayoffMatchup extends BaseEntity {
 	@Column(name = "not_played", nullable = false)
 	private boolean notPlayed;
 
+	/** Whether team 2 is at home in race 1, as an admin decided it by hand; null leaves the side to the seeds. */
+	@Column(name = "manual_team2_home")
+	private Boolean manualTeam2Home;
+
 	@Column(name = "decision_reason", length = 500)
 	private String decisionReason;
 

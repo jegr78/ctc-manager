@@ -376,6 +376,91 @@ class PlayoffHomeSidesIT {
 		assertThat(ofRace.away().official()).isEqualTo(alphaPoints);
 	}
 
+	@Test
+	void givenTheSecondSlotHoldsTheBetterSeed_whenRacesAreAdded_thenItIsAtHomeInRaceOneAndTheRacesAlternate() {
+		// given
+		seeds(3, 1, 2, 4);
+
+		// when
+		addRace(semi);
+		addRace(semi);
+
+		// then
+		assertHomes(semi, bravo, alpha);
+	}
+
+	@Test
+	void givenRacesInALaterRound_whenBetterSeedsArrive_thenTheyAreAtHomeInRaceOne() {
+		// given
+		seeds(2, 3, 1, 4);
+		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Test adjudication");
+		playoffService.setWinnerManually(otherSemi.getId(), delta.getId(), "Test adjudication");
+		addRace(finale);
+		addRace(finale);
+		assertHomes(finale, alpha, delta);
+
+		// when
+		playoffService.reopen(otherSemi.getId(), "Test correction");
+		playoffService.setWinnerManually(otherSemi.getId(), charlie.getId(), "Test adjudication");
+
+		// then
+		assertHomes(finale, charlie, alpha);
+	}
+
+	@Test
+	void givenAMatchOfTheBeatenTeams_whenItsRaceIsAdded_thenTheBetterSeedIsAtHome() {
+		// given
+		seeds(1, 4, 2, 3);
+		playoffService.addPlacementMatches(playoff.getId(), org.ctc.domain.model.PlacementMatches.ALL);
+		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Test adjudication");
+		playoffService.setWinnerManually(otherSemi.getId(), charlie.getId(), "Test adjudication");
+		var thirdPlace = stored(semi).getLoserNextMatchup();
+
+		// when
+		addRace(thirdPlace);
+
+		// then
+		assertHomes(thirdPlace, delta);
+	}
+
+	@Test
+	void givenRacesWithoutResults_whenOnlyTheSeedNumbersChange_thenTheBetterSeedIsAtHomeInRaceOne() {
+		// given
+		seeds(1, 2, 3, 4);
+		addRace(semi);
+		addRace(semi);
+		assertHomes(semi, alpha, bravo);
+
+		// when
+		seeds(2, 1, 3, 4);
+
+		// then
+		assertHomes(semi, bravo, alpha);
+	}
+
+	@Test
+	void givenOlderRacesWithTheWorseSeedAtHome_whenTheSameSeedingIsSavedAgain_thenTheirSidesStay() {
+		// given
+		seeds(2, 1, 3, 4);
+		addRace(semi);
+		addRace(semi);
+		legs(semi).forEach(race -> race.seatPlayoffTeams(!race.hasTeamOverrides()));
+		assertHomes(semi, alpha, bravo);
+
+		// when
+		seeds(2, 1, 4, 3);
+
+		// then
+		assertHomes(semi, alpha, bravo);
+	}
+
+	private void seeds(int ofAlpha, int ofBravo, int ofCharlie, int ofDelta) {
+		seeding.saveSeed(playoff.getId(), List.of(new PlayoffSeedingService.SeedEntry(semi.getId(), 1, alpha.getId(), ofAlpha),
+				new PlayoffSeedingService.SeedEntry(semi.getId(), 2, bravo.getId(), ofBravo),
+				new PlayoffSeedingService.SeedEntry(otherSemi.getId(), 1, charlie.getId(), ofCharlie),
+				new PlayoffSeedingService.SeedEntry(otherSemi.getId(), 2, delta.getId(), ofDelta)));
+	}
+
 	private void score(Race race) {
 		if (alphaDriver == null) {
 			alphaDriver = testHelper.createDriver("Test_HomeSides_A_" + id, "Test Alpha");
