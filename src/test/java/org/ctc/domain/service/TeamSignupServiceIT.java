@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.ctc.TestHelper;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.model.Season;
@@ -306,10 +307,11 @@ class TeamSignupServiceIT {
     }
 
     @Test
-    void givenSignupWithLogo_whenItsSeasonIsDeleted_thenItsFolderGoesWithTheCommitOnly() {
+    void givenRejectedSignupWithLogo_whenItsSeasonIsDeleted_thenItsFolderGoesWithTheCommitOnly() {
         // given
         var id = service.submit(form("Team", "T", PEOPLE), TestImages.fixture("opaque.webp")).getId();
         var folder = files.resolve("/uploads/signups/" + id);
+        jdbc.update("update team_signups set status = 'REJECTED', decided_at = current_timestamp where id = ?", id);
 
         // when
         tx.executeWithoutResult(status -> {
@@ -329,18 +331,15 @@ class TeamSignupServiceIT {
     }
 
     @Test
-    void givenSignupBeingStored_whenItsSeasonIsDeletedMeanwhile_thenNoFolderStays() throws Exception {
-        // given
-        var before = storedLogos();
-
+    void givenSignupBeingStored_whenItsSeasonIsDeletedMeanwhile_thenTheDeletionIsRefusedAndTheLogoStays() throws Exception {
         // when
         var failure = ConcurrentAttempts.second(tx, () -> service.submit(form("Team", "T", PEOPLE), TestImages.fixture("opaque.webp")),
                 () -> seasonService.delete(season.getId()));
 
         // then
-        assertThat(failure).isNull();
-        assertThat(signups.findBySeasonId(season.getId())).isEmpty();
-        assertThat(storedLogos()).isEqualTo(before);
+        assertThat(failure).isInstanceOf(BusinessRuleException.class).hasMessage("This season has 1 open team signup. Approve or reject it first.");
+        assertThat(signups.findBySeasonId(season.getId())).singleElement()
+                .satisfies(signup -> assertThat(files.exists(signup.getLogoUrl())).isTrue());
     }
 
     private void refused(SignupRequest request, Reason reason, String field) {

@@ -288,7 +288,7 @@ public class SeasonManagementService {
     }
 
     /**
-     * Deletes a season. Strict pre-check: if the season has any active phase content
+     * Deletes a season with its decided signups. Strict pre-check: if the season has open signups or any active phase content
      * (matchdays, playoffs, or {@code phase_teams} rows), the delete is refused with
      * {@link BusinessRuleException} (mapped to HTTP 409 by
      * {@link org.ctc.admin.controller.GlobalExceptionHandler}).
@@ -297,6 +297,11 @@ public class SeasonManagementService {
     public String delete(UUID id) {
         // A signup stored meanwhile must be seen here, or its logo folder would stay.
         var season = seasonRepository.findByIdForUpdate(id).orElseThrow(() -> new EntityNotFoundException("Season", id));
+        long open = teamSignupRepository.countBySeasonIdAndStatus(id, SignupStatus.OPEN);
+        if (open > 0) {
+            throw new BusinessRuleException(open == 1 ? "This season has 1 open team signup. Approve or reject it first."
+                    : "This season has " + open + " open team signups. Approve or reject them first.");
+        }
         if (matchdayRepository.existsByPhaseSeasonId(id)
                 || playoffRepository.existsByPhaseSeasonId(id)
                 || phaseTeamRepository.existsByPhaseSeasonId(id)) {

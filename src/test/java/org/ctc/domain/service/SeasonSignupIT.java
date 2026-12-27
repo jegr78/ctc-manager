@@ -230,6 +230,36 @@ class SeasonSignupIT {
         assertThat(rows("team_signup_people where signup_id = ?", signup)).isZero();
     }
 
+    @Test
+    void givenOpenSignups_whenDeletingTheSeason_thenItIsRefusedUntilAllAreDecided() {
+        // given
+        var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
+        for (var id : ids) {
+            jdbc.update("insert into team_signups(id,season_id,status,name,short_name,submitted_at,created_at,updated_at) "
+                    + "values(?,?,'OPEN','Test','T',current_timestamp,current_timestamp,current_timestamp)", id, first.getId());
+        }
+
+        // when / then
+        assertThatThrownBy(() -> service.delete(first.getId())).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("This season has 2 open team signups. Approve or reject them first.");
+        assertThat(rows("team_signups where season_id = ?", first.getId())).isEqualTo(2);
+
+        // when
+        jdbc.update("update team_signups set status = 'REJECTED', decided_at = current_timestamp where id = ?", ids.getFirst());
+
+        // then
+        assertThatThrownBy(() -> service.delete(first.getId())).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("This season has 1 open team signup. Approve or reject it first.");
+
+        // when
+        jdbc.update("update team_signups set status = 'REJECTED', decided_at = current_timestamp where season_id = ?", first.getId());
+        service.delete(first.getId());
+
+        // then
+        assertThat(seasons.existsById(first.getId())).isFalse();
+        assertThat(rows("team_signups where season_id = ?", first.getId())).isZero();
+    }
+
     private int rows(String source, UUID id) {
         return jdbc.queryForObject("select count(*) from " + source, Integer.class, id);
     }

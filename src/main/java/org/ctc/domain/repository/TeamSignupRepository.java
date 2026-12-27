@@ -26,6 +26,8 @@ public interface TeamSignupRepository extends JpaRepository<TeamSignup, UUID>, T
 
 	long countByStatus(SignupStatus status);
 
+	long countBySeasonIdAndStatus(UUID seasonId, SignupStatus status);
+
 	@EntityGraph(attributePaths = {"season", "seasonTeam"})
 	@Query("SELECT e FROM TeamSignup e")
 	List<TeamSignup> findAllForBackup();
