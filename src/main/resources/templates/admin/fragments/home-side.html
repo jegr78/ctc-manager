@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="card" class="card" id="home-side">
+    <h2>Home and away</h2>
+    <p data-testid="home-side" th:text="${homeSide.sentence()}"></p>
+    <p class="text-dim workflow-hint mb-md">Swapping turns every race of this match. Results, lineups, penalties and the decision stay with their teams. Track and car then count for the new home team.</p>
+    <form th:action="@{${swapHomeUrl}}" method="post">
+        <button type="submit" class="btn btn-secondary" data-testid="swap-home">Swap home and away</button>
+    </form>
+</div>
+</body>
+</html>

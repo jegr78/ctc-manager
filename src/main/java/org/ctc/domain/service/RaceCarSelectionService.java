@@ -119,7 +119,8 @@ public class RaceCarSelectionService {
                         assignment.homeTeamId().equals(other.homeTeamId())
                         && (season.getCarPoolMode() == CarPoolMode.CATEGORY_POOL
                             ? assignment.entryId().equals(other.entryId()) : assignment.carId().equals(other.carId())))) {
-                    return rejected("This home team has already used this selection in another changed race.");
+                    return rejected(teams.findById(assignment.homeTeamId()).orElseThrow().getShortName() + " has already used "
+                            + (result.entry() == null ? result.car().getDisplayName() : result.entry().getLabel()) + " in another race of this change");
                 }
                 if (assignment.carId() != null) proposed.add(assignment);
             }

@@ -24,6 +24,16 @@ public class IncidentMatchContext extends BaseEntity {
     @Column(nullable = false, length = 128) private String boundBy;
     @Convert(converter = UtcInstantConverter.class) @Column(nullable = false) private Instant boundAt;
 
+    /** Whether the pairing is between these two teams, whichever of them is at home. */
+    public boolean isBetween(Team first, Team second) {
+        return sameTeams(homeTeam, awayTeam, first, second);
+    }
+
+    public static boolean sameTeams(Team home, Team away, Team first, Team second) {
+        return home.getId().equals(first.getId()) && away.getId().equals(second.getId())
+                || home.getId().equals(second.getId()) && away.getId().equals(first.getId());
+    }
+
     public IncidentMatchContext(Match match, PlayoffMatchup playoffMatchup, Season season, Team homeTeam, Team awayTeam,
                                 String guildId, String channelId, String boundBy, Instant boundAt) {
         this.match = match; this.playoffMatchup = playoffMatchup; this.season = season;

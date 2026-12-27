@@ -14,7 +14,13 @@ public final class RacePenaltyHistory {
     private RacePenaltyHistory() {}
 
     public record Identity(UUID race, UUID season, UUID phase, UUID matchday, UUID match, UUID playoff,
-                           UUID home, UUID away) {}
+                           UUID home, UUID away) {
+        /** Whether both name the same race of the same teams; a swap of home and away leaves the recorded sides as they were. */
+        public boolean sameRace(Identity other) {
+            return equals(other) || equals(new Identity(other.race, other.season, other.phase, other.matchday, other.match, other.playoff,
+                    other.away, other.home));
+        }
+    }
     public record Entry(UUID id, Identity identity, int revision, int homePenalty, int awayPenalty,
                         String reason, String actor, String fingerprint, LocalDateTime createdAt, LocalDateTime updatedAt) {}
 
@@ -46,7 +52,7 @@ public final class RacePenaltyHistory {
             var row = sorted.get(i);
             if (row.revision() != i + 1) problems.add("Penalty revision sequence must start at one without gaps or duplicates");
             if (row.id() == null || !ids.add(row.id())) problems.add("Penalty revision IDs must be present and unique");
-            if (!Objects.equals(expected, row.identity())) problems.add("Penalty history identity differs from the current race");
+            if (row.identity() == null || !expected.sameRace(row.identity())) problems.add("Penalty history identity differs from the current race");
             if (row.homePenalty() < 0 || row.awayPenalty() < 0) problems.add("Penalty totals must be nonnegative");
             if (row.reason() == null || row.reason().isBlank() || row.reason().length() > 2000) problems.add("Penalty correction reason is missing or too long");
             if (row.actor() == null || row.actor().isBlank() || row.actor().length() > 200) problems.add("Penalty actor is missing or too long");
@@ -113,8 +119,8 @@ public final class RacePenaltyHistory {
         var invalid = problems(race);
         if (!invalid.isEmpty()) throw new BusinessRuleException(String.join("; ", invalid));
         var latest = rows.stream().max(Comparator.comparingInt(RacePenaltyRevision::getRevisionNumber)).orElseThrow();
-        int orientation = side(firstTeam, race.getHomeTeam().getId(), race.getAwayTeam().getId(),
-                race.getHomeTeam().getParentOrSelf().getId(), race.getAwayTeam().getParentOrSelf().getId());
+        int orientation = side(firstTeam, latest.getHomeTeam().getId(), latest.getAwayTeam().getId(),
+                latest.getHomeTeam().getParentOrSelf().getId(), latest.getAwayTeam().getParentOrSelf().getId());
         if (orientation != 0) return RacePenaltyTotals.calculate(firstGross, secondGross,
                 orientation == 1 ? latest.getHomePenalty() : latest.getAwayPenalty(),
                 orientation == 1 ? latest.getAwayPenalty() : latest.getHomePenalty());

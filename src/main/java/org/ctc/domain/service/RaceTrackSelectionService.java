@@ -45,7 +45,7 @@ public class RaceTrackSelectionService {
             boolean reserved = reservations.pending(season.getId(), true).stream()
                     .anyMatch(pending -> !pending.raceId().equals(plan.raceId())
                             && pending.teamId().equals(plan.home().getId()) && pending.trackId().equals(plan.track().getId()));
-            if (reserved) return "This track is reserved by another pending pick for this home team";
+            if (reserved) return plan.track().getName() + " is reserved by another pending pick of " + plan.home().getShortName();
             if (taken || !selections.add(List.of(plan.home().getId(), plan.track().getId()))) {
                 return plan.home().getShortName() + " has already used " + plan.track().getName() + " this season";
             }

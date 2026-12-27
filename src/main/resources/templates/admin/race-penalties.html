@@ -52,10 +52,10 @@
         <p th:if="${penalty.history.isEmpty()}">No team penalty correction recorded.</p>
         <div class="table-scroll" role="region" aria-label="Internal penalty correction history" tabindex="0" th:if="${!penalty.history.isEmpty()}">
             <table id="penalty-history">
-                <thead><tr><th>Revision</th><th>Recorded</th><th>Manager</th><th>Home penalty</th><th>Away penalty</th><th>Gross at correction</th><th>Internal reason</th></tr></thead>
-                <tbody><tr th:each="row : ${penalty.history}">
-                    <td th:text="${row.revisionNumber}"></td><td th:text="${#temporals.format(row.createdAt, 'yyyy-MM-dd HH:mm:ss')}"></td>
-                    <td th:text="${row.actorId}"></td><td th:text="${row.homePenalty}"></td><td th:text="${row.awayPenalty}"></td>
+                <thead><tr><th>Revision</th><th>Recorded</th><th>Manager</th><th th:text="${penalty.race.homeTeam.shortName + ' penalty'}"></th><th th:text="${penalty.race.awayTeam.shortName + ' penalty'}"></th><th>Gross at correction</th><th>Internal reason</th></tr></thead>
+                <tbody><tr th:each="row : ${penalty.historyRows()}">
+                    <td th:text="${row.revision}"></td><td th:text="${#temporals.format(row.recordedAt, 'yyyy-MM-dd HH:mm:ss')}"></td>
+                    <td th:text="${row.manager}"></td><td th:text="${row.homePenalty}"></td><td th:text="${row.awayPenalty}"></td>
                     <td th:text="${row.homeGross + ' : ' + row.awayGross}"></td><td th:text="${row.reason}"></td>
                 </tr></tbody>
             </table>

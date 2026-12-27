@@ -57,7 +57,7 @@ public class PickPublicationAdminService {
     public org.ctc.admin.dto.MatchdayPickView.Publication status(Race race) {
         var pending = attempts.findByActiveRaceId(race.getId()).orElse(null);
         var confirmed = snapshots.findByAttemptRaceIdOrderByAttemptContentVersionDescConfirmedAtDesc(race.getId()).stream()
-                .map(PickPublicationSnapshot::getAttempt).filter(row -> row.getState() == PickPublicationState.SUCCEEDED && row.matchesTarget(race)).toList();
+                .map(PickPublicationSnapshot::getAttempt).filter(row -> row.getState() == PickPublicationState.SUCCEEDED && row.matchesRace(race)).toList();
         if (confirmed.isEmpty()) return new org.ctc.admin.dto.MatchdayPickView.Publication("Unpublished", null, List.of(), pending == null ? null : pending.getBatchId(), pending != null);
         var latest = confirmed.stream().max(java.util.Comparator.comparingLong(PickPublicationAttempt::getContentVersion)).orElseThrow();
         var fields = confirmed.stream().filter(row -> row.getContentVersion() == latest.getContentVersion() && row.getContentHash().equals(latest.getContentHash()))

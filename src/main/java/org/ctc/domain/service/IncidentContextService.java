@@ -202,7 +202,7 @@ public class IncidentContextService {
 
     private static void requireIdentity(IncidentMatchContext context, IncidentMatchTarget target) {
         if (!reference(context).equals(target.reference()) || !context.getSeason().getId().equals(target.season().getId())
-                || !context.getHomeTeam().getId().equals(target.home().getId()) || !context.getAwayTeam().getId().equals(target.away().getId())) {
+                || !context.isBetween(target.home(), target.away())) {
             throw new BusinessRuleException("The incident pairing identity changed; preserve its original participants and season");
         }
     }

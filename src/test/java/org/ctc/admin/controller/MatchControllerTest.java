@@ -62,6 +62,35 @@ class MatchControllerTest {
 	}
 
 	@Test
+	void givenAMatch_whenHomeAndAwayAreSwappedOnItsPage_thenThePageShowsTheNewHomeTeam() throws Exception {
+		// given
+		var id = fixture.match().getId();
+		mockMvc.perform(get("/admin/matches/" + id)).andExpect(status().isOk())
+				.andExpect(content().string(org.hamcrest.Matchers.containsString("/admin/matches/" + id + "/swap-home")))
+				.andExpect(content().string(org.hamcrest.Matchers.containsString(fixture.homeTeam().getShortName() + " is at home.")));
+
+		// when
+		mockMvc.perform(post("/admin/matches/" + id + "/swap-home")).andExpect(redirectedUrl("/admin/matches/" + id))
+				.andExpect(flash().attribute("successMessage", org.hamcrest.Matchers.startsWith(fixture.awayTeam().getShortName() + " is at home now.")));
+
+		// then
+		mockMvc.perform(get("/admin/matches/" + id))
+				.andExpect(content().string(org.hamcrest.Matchers.containsString(fixture.awayTeam().getShortName() + " is at home.")));
+	}
+
+	@Test
+	void givenOpenPicks_whenHomeAndAwayAreSwapped_thenTheReasonIsShown() throws Exception {
+		// given
+		fixture.matchday().setPicksOpen(true);
+		entityManager.flush();
+
+		// when / then
+		mockMvc.perform(post("/admin/matches/" + fixture.match().getId() + "/swap-home"))
+				.andExpect(redirectedUrl("/admin/matches/" + fixture.match().getId()))
+				.andExpect(flash().attribute("errorMessage", org.hamcrest.Matchers.startsWith("Picks are open")));
+	}
+
+	@Test
 	void givenMatchday_whenGetNewMatchForm_thenReturnsMatchForm() throws Exception {
 		// given
 		// fixture provides matchday

@@ -7,7 +7,12 @@ public final class RaceDisqualificationHistory {
     public static final int MAX_REVISIONS = 100_000;
     private RaceDisqualificationHistory() {}
 
-    public record Identity(UUID result, UUID driver, RacePenaltyHistory.Identity race) {}
+    public record Identity(UUID result, UUID driver, RacePenaltyHistory.Identity race) {
+        boolean sameResult(Identity other) {
+            return Objects.equals(result, other.result) && Objects.equals(driver, other.driver) && race != null && other.race != null
+                    && race.sameRace(other.race);
+        }
+    }
     public record Entry(UUID id, Identity identity, int revision, boolean previous, boolean disqualified, int recordedPosition,
                         String reason, String actor, String fingerprint, LocalDateTime createdAt, LocalDateTime updatedAt) {}
 
@@ -41,7 +46,7 @@ public final class RaceDisqualificationHistory {
             var row = sorted.get(i);
             if (row.revision() != i + 1) problems.add("DSQ revision sequence must start at one without gaps or duplicates");
             if (row.id() == null || !ids.add(row.id())) problems.add("DSQ revision IDs must be present and unique");
-            if (!Objects.equals(expected, row.identity())) problems.add("DSQ history identity differs from the current result");
+            if (row.identity() == null || !expected.sameResult(row.identity())) problems.add("DSQ history identity differs from the current result");
             if (row.previous() != previous || i == 0 && !row.disqualified()) problems.add("DSQ history state chain is inconsistent");
             previous = row.disqualified();
             if (row.recordedPosition() < 1 || row.recordedPosition() > 12) problems.add("DSQ recorded position is invalid");

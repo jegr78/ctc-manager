@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.incidents.PublicIncidentCase;
 import org.ctc.domain.model.IncidentDeliveryOperation;
 import org.ctc.domain.model.IncidentDeliveryState;
+import org.ctc.domain.model.IncidentMatchContext;
 import org.ctc.domain.model.IncidentReportState;
 import org.ctc.domain.model.IncidentRulingPublication;
 import org.ctc.domain.model.IncidentWindowState;
@@ -53,8 +54,7 @@ public class IncidentPublicReadService {
                 || !seasonId.equals(window.getContext().getSeason().getId())
                 || !seasonId.equals(race.getMatchday().getSeason().getId()) || !seasonId.equals(original.getSeason().getId())
                 || !original.getId().equals(race.getMatchday().getId()) || !owningRace
-                || !report.getOriginalHomeTeam().getId().equals(race.getHomeTeam().getId())
-                || !report.getOriginalAwayTeam().getId().equals(race.getAwayTeam().getId())
+                || !IncidentMatchContext.sameTeams(report.getOriginalHomeTeam(), report.getOriginalAwayTeam(), race.getHomeTeam(), race.getAwayTeam())
                 || !row.getGuildId().equals(context.getGuildId()) || !row.getGuildId().equals(disclosure.getGuildId())
                 || !row.getChannelId().equals(thread.getPublicThreadId())
                 || row.getCompletedAt().isBefore(window.getClosedAt())

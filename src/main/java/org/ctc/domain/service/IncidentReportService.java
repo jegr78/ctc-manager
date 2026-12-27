@@ -219,8 +219,7 @@ public class IncidentReportService {
     static void requireRaceIdentity(IncidentReport report, Race race) {
         if (race.getMatchday() == null || !report.getOriginalMatchday().getId().equals(race.getMatchday().getId())
                 || race.getHomeTeam() == null || race.getAwayTeam() == null
-                || !report.getOriginalHomeTeam().getId().equals(race.getHomeTeam().getId())
-                || !report.getOriginalAwayTeam().getId().equals(race.getAwayTeam().getId())) {
+                || !IncidentMatchContext.sameTeams(report.getOriginalHomeTeam(), report.getOriginalAwayTeam(), race.getHomeTeam(), race.getAwayTeam())) {
             throw new BusinessRuleException("The original incident race identity changed; preserve its number and participants");
         }
     }

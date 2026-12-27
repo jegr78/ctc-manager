@@ -52,6 +52,7 @@
             <thead>
                 <tr>
                     <th scope="col">#</th>
+                    <th scope="col">Home</th>
                     <th scope="col">Track</th>
                     <th scope="col">Car</th>
                     <th scope="col">Date</th>
@@ -62,6 +63,7 @@
             <tbody>
                 <tr th:each="leg : ${legs}" th:with="label=${raceLabels[leg.id] ?: 'Race'}">
                     <th scope="row" th:text="${label}"></th>
+                    <td th:text="${leg.homeTeam?.shortName ?: '-'}"></td>
                     <td th:text="${leg.track?.name ?: '-'}"></td>
                     <td th:text="${leg.car?.displayName ?: '-'}"></td>
                     <td th:data-utc-time="${leg.dateTime}"
@@ -82,6 +84,8 @@
         </div>
         <div th:if="${legs.isEmpty()}" class="empty-state"><p>No races created yet.</p></div>
     </div>
+
+    <th:block th:if="${homeSide != null}"><div th:replace="~{admin/fragments/home-side :: card}"></div></th:block>
 
     <div th:if="${!matchup.settled && matchup.ready && legs.size() < matchup.round.bestOfLegs}" class="card">
         <h2>Add New Race</h2>

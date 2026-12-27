@@ -277,6 +277,21 @@ class PickTargetServiceTest {
     }
 
     @Test
+    void givenAPickOfTheTeamThatIsAwaySinceASwap_whenTheNewHomeTeamLists_thenTheRaceIsLeftOutAndTheListStillWorks() {
+        // given
+        when(seasons.findById(season.getId())).thenReturn(Optional.of(season));
+        when(races.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(race));
+        when(picks.findSnapshotByRaceId(race.getId())).thenReturn(Optional.of(new MatchdayPick(race, season, home)));
+        race.getMatch().setHomeTeam(away);
+        race.getMatch().setAwayTeam(home);
+        var ofNewHomeTeam = new ChannelPickActor("123", "456", "12345", Set.of(new ChannelPickActor.Binding(season.getId(), away.getId())));
+        when(access.authorizeChannel("123", "456", "12345")).thenReturn(ofNewHomeTeam);
+
+        // when / then
+        assertThat(service.listHomeRaces(ofNewHomeTeam)).isEmpty();
+    }
+
+    @Test
     void givenPreparedClosedRound_whenListing_thenHideItWhileKeepingKnownOwnDetailsReadOnly() {
         // given
         race.getMatchday().setPicksOpen(false);

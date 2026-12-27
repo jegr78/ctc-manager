@@ -110,10 +110,10 @@ class SwissOfficialOrderIT {
 
 		// then
 		assertThat(matchRepository.findByMatchdayId(next.getId()))
-				.as("the leader meets the best team it has not played yet")
+				.as("the leader meets the best team it has not played yet, and the team with fewer home matches is at home")
 				.extracting(match -> match.getHomeTeam().getShortName() + " vs " + match.getAwayTeam().getShortName())
 				.containsExactlyInAnyOrder(alpha.getShortName() + " vs " + bravo.getShortName(),
-						charlie.getShortName() + " vs " + delta.getShortName());
+						delta.getShortName() + " vs " + charlie.getShortName());
 	}
 
 	@Test

@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.PlayoffForm;
 import org.ctc.admin.dto.SeedForm;
 import org.ctc.admin.service.BroadcastGraphicService;
+import org.ctc.admin.service.HomeSideSwapService;
 import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.PlayoffRoundResultsGraphicService;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -41,6 +42,7 @@ public class PlayoffController {
     private final BroadcastGraphicService broadcastGraphics;
     private final PlayoffRoundResultsGraphicService roundResultsGraphicService;
     private final LiveLinkAdminService liveLinks;
+    private final HomeSideSwapService homeSides;
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
@@ -233,6 +235,8 @@ public class PlayoffController {
         model.addAttribute("walkoverAllowed", data.walkoverAllowed());
         model.addAttribute("notPlayedAllowed", data.notPlayedAllowed());
         model.addAttribute("matchupStatus", data.status());
+        model.addAttribute("homeSide", data.homeSide());
+        model.addAttribute("swapHomeUrl", "/admin/playoffs/matchup/" + matchupId + "/swap-home");
         var racecastReference = racecastEvents.referenceForPlayoffMatchup(matchupId);
         model.addAttribute("liveAvailable", racecastReference.isPresent());
         racecastReference.ifPresent(reference -> {
@@ -241,6 +245,16 @@ public class PlayoffController {
                     ServletUriComponentsBuilder.fromCurrentContextPath().toUriString()));
         });
         return "admin/playoff-matchup";
+    }
+
+    @PostMapping("/matchup/{matchupId}/swap-home")
+    public String swapHome(@PathVariable UUID matchupId, RedirectAttributes redirectAttributes) {
+        try {
+            redirectAttributes.addFlashAttribute("successMessage", homeSides.swapMatchup(matchupId).message());
+        } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/admin/playoffs/matchup/" + matchupId;
     }
 
     @PostMapping("/matchup/{matchupId}/add-race")

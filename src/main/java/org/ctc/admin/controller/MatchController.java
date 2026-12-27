@@ -7,6 +7,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.MatchForm;
+import org.ctc.admin.service.HomeSideSwapService;
 import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.SocialShareService;
 import org.ctc.admin.service.TeamCardService;
@@ -51,6 +52,7 @@ public class MatchController {
 	private final RacecastEventService racecastEvents;
 	private final SocialShareService socialShares;
 	private final LiveLinkAdminService liveLinks;
+	private final HomeSideSwapService homeSides;
 
 	@GetMapping("/new")
 	public String create(@RequestParam UUID matchdayId, Model model) {
@@ -100,6 +102,7 @@ public class MatchController {
 	@GetMapping("/{id}")
 	public String detail(@PathVariable UUID id, Model model) {
 		model.addAllAttributes(matchService.buildMatchDetailModel(id));
+		model.addAttribute("swapHomeUrl", "/admin/matches/" + id + "/swap-home");
 		model.addAttribute("socialMatchResult", socialShares.matchResult(matchService.getMatch(id)));
 		var racecastReference = racecastEvents.referenceForMatch(id);
 		model.addAttribute("liveAvailable", racecastReference.isPresent());
@@ -131,6 +134,16 @@ public class MatchController {
 		model.addAttribute("match", match);
 		model.addAttribute("scoreClearable", matchService.isScoreClearable(match));
 		model.addAttribute("moveTargets", matchService.moveTargets(match));
+	}
+
+	@PostMapping("/{id}/swap-home")
+	public String swapHome(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			redirectAttributes.addFlashAttribute("successMessage", homeSides.swapMatch(id).message());
+		} catch (BusinessRuleException e) {
+			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+		}
+		return "redirect:/admin/matches/" + id;
 	}
 
 	@PostMapping("/{id}/move")

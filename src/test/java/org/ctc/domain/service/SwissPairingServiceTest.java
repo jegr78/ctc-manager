@@ -22,6 +22,8 @@ class SwissPairingServiceTest {
 	@Autowired
 	private SwissPairingService swissPairingService;
 	@Autowired
+	private org.ctc.admin.service.HomeSideSwapService homeSideSwapService;
+	@Autowired
 	private SeasonRepository seasonRepository;
 	@Autowired
 	private RaceRepository raceRepository;
@@ -235,6 +237,31 @@ class SwissPairingServiceTest {
 			assertThat(raceRepository.findByMatchId(match.getId())).as("the races alternate from there")
 					.extracting(race -> race.getHomeTeam().getId()).containsExactlyInAnyOrder(awayWinner, homeWinner);
 		});
+	}
+
+	@Test
+	void givenSidesSwappedByHand_whenTheNextRoundIsGenerated_thenItCountsTheSwappedSides() {
+		// given
+		addTeams(4);
+		var first = swissPairingService.generateNextRound(regularPhase.getId(), null);
+		var played = matchRepository.findByMatchdayId(first.getId());
+		played.getFirst().setHomeScore(120);
+		played.getFirst().setAwayScore(10);
+		played.getLast().setHomeScore(60);
+		played.getLast().setAwayScore(50);
+		var best = played.getFirst().getHomeTeam().getId();
+		var second = played.getLast().getHomeTeam().getId();
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		homeSideSwapService.swapMatch(played.getLast().getId());
+		var next = swissPairingService.generateNextRound(regularPhase.getId(), null);
+
+		// then
+		assertThat(matchRepository.findByMatchdayId(next.getId())).filteredOn(match -> match.getAwayTeam().getId().equals(best))
+				.as("both winners were at home before the swap").singleElement()
+				.satisfies(match -> assertThat(match.getHomeTeam().getId()).isEqualTo(second));
 	}
 
 	@Test
