@@ -16,6 +16,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.ctc.TestHelper;
 import org.ctc.admin.dto.DataAuditFinding;
 import org.ctc.admin.dto.DataAuditFinding.Category;
@@ -33,7 +35,11 @@ import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.model.SeasonTeamPerson;
+import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.model.TeamRole;
+import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
@@ -50,6 +56,9 @@ import org.hibernate.Session;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,6 +88,148 @@ class DataAuditServiceIT {
             assertThat(finding.evidence()).contains(trackId.toString(), "missing.mp3");
         });
         assertThat(entityManager.find(org.ctc.domain.model.MusicTrack.class, trackId)).as("the audit changes nothing").isNotNull();
+    }
+
+    @Test
+    void givenTwoSeasonsThatAcceptSignups_whenAuditing_thenReportBothWithoutClosingThem() {
+        // given
+        var other = testHelper.createSeason("Test_Audit second " + id);
+        openSignups(season, null);
+        openSignups(other, Instant.now().plusSeconds(3600));
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_SIGNUPS);
+        // then
+        assertThat(findings).anySatisfy(finding -> assertThat(finding.subject()).contains(season.getId().toString(), other.getId().toString()));
+        assertThat(entityManager.find(Season.class, other.getId()).isSignupOpen()).as("the audit changes nothing").isTrue();
+    }
+
+    @Test
+    void givenSecondSeasonWhoseClosingTimeHasPassed_whenAuditing_thenReportNothing() {
+        // given
+        var other = testHelper.createSeason("Test_Audit second " + id);
+        openSignups(season, null);
+        openSignups(other, Instant.now().minusSeconds(1));
+        flushAndClear();
+        // when / then
+        assertThat(findings(Category.TEAM_SIGNUPS, other.getId())).isEmpty();
+    }
+
+    @Test
+    void givenConsistentSignupsAndAnApprovedOneWhoseTeamLeftTheSeason_whenAuditing_thenReportNothing() {
+        // given
+        var open = signup(SignupStatus.OPEN, "Alpha");
+        var approved = signup(SignupStatus.APPROVED, "Bravo");
+        var rejected = signup(SignupStatus.REJECTED, "Alpha");
+        seasonTeamPerson(alpha, 0, "123456789012345678");
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_SIGNUPS);
+        // then
+        assertThat(findings).noneSatisfy(finding -> assertThat(finding.subject())
+                .containsAnyOf(open.getId().toString(), approved.getId().toString(), rejected.getId().toString(), seasonTeam(alpha).getId().toString()));
+    }
+
+    @Test
+    void givenSignupWhoseLogoFileIsMissing_whenAuditing_thenReportItWithoutChangingTheSignup() {
+        // given
+        var signup = signup(SignupStatus.OPEN, "Alpha");
+        String logo = "/uploads/signups/" + signup.getId() + "/missing.png";
+        signup.setLogoUrl(logo);
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_SIGNUPS, signup.getId());
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("missing.png"));
+        assertThat(entityManager.find(TeamSignup.class, signup.getId()).getLogoUrl()).as("the audit changes nothing").isEqualTo(logo);
+    }
+
+    static Stream<Arguments> brokenSignups() {
+        return Stream.of(
+                brokenSignup(SignupStatus.APPROVED, "no decision time", signup -> signup.setDecidedAt(null)),
+                brokenSignup(SignupStatus.APPROVED, "no linked person", signup -> signup.getPeople().forEach(person -> person.setDiscordUserId(null))),
+                brokenSignup(SignupStatus.OPEN, "a decision time", signup -> signup.setDecidedAt(Instant.now())),
+                brokenSignup(SignupStatus.REJECTED, "a season team", signup -> signup.setSeasonTeam(signup.getSeason().getSeasonTeams().getFirst())),
+                brokenSignup(SignupStatus.OPEN, "invalid name", signup -> signup.setName("---")),
+                brokenSignup(SignupStatus.OPEN, "invalid color", signup -> signup.setAccentColor("yellow")),
+                brokenSignup(SignupStatus.OPEN, "outside its folder", signup -> signup.setLogoUrl("/uploads/teams/logo.png")),
+                brokenSignup(SignupStatus.OPEN, "no steward", signup -> signup.getPeople().getLast().setRole(TeamRole.MANAGER)),
+                brokenSignup(SignupStatus.OPEN, "share a position", signup -> signup.getPeople().forEach(person -> person.setSortIndex(0))),
+                brokenSignup(SignupStatus.OPEN, "invalid name, Discord name or user ID", signup -> signup.getPeople().getFirst().setDiscordUserId("12")));
+    }
+
+    private static Arguments brokenSignup(SignupStatus status, String evidence, Consumer<TeamSignup> change) {
+        return Arguments.of(status, evidence, change);
+    }
+
+    @ParameterizedTest(name = "{0}: {1}")
+    @MethodSource("brokenSignups")
+    void givenSignupThatBreaksARule_whenAuditing_thenReportItWithoutNamingAPerson(SignupStatus status, String evidence, Consumer<TeamSignup> change) {
+        // given
+        var signup = signup(status, "Alpha");
+        change.accept(signup);
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_SIGNUPS, signup.getId());
+        // then
+        assertThat(findings).isNotEmpty().allSatisfy(finding -> assertThat(finding.toString()).doesNotContain("Test Person"));
+        assertThat(findings).anySatisfy(finding -> assertThat(finding.evidence()).contains(evidence));
+    }
+
+    @Test
+    void givenTwoOpenSignupsOfOneTeam_whenAuditing_thenReportTheSecond() {
+        // given
+        var first = signup(SignupStatus.OPEN, "Alpha");
+        var second = signup(SignupStatus.OPEN, "ALPHA");
+        second.setSubmittedAt(first.getSubmittedAt().plusSeconds(1));
+        flushAndClear();
+        // when / then
+        assertThat(findings(Category.TEAM_SIGNUPS, second.getId())).singleElement()
+                .satisfies(finding -> assertThat(finding.evidence()).contains(first.getId().toString()));
+    }
+
+    @Test
+    void givenSeasonTeamPeopleOnOnePositionAndWithAnInvalidUserId_whenAuditing_thenReportTheTeamWithoutNames() {
+        // given
+        seasonTeamPerson(alpha, 0, null);
+        seasonTeamPerson(alpha, 0, "12");
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_SIGNUPS, seasonTeam(alpha).getId());
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> {
+            assertThat(finding.evidence()).contains("share a position", "invalid name, Discord name or user ID");
+            assertThat(finding.toString()).doesNotContain("Test Person");
+        });
+    }
+
+    private static void openSignups(Season season, Instant closesAt) {
+        season.setSignupOpen(true);
+        season.setSignupClosesAt(closesAt);
+    }
+
+    private TeamSignup signup(SignupStatus status, String name) {
+        var signup = new TeamSignup();
+        signup.setSeason(season);
+        signup.setStatus(status);
+        signup.setName("Test " + name);
+        signup.setShortName("T" + name);
+        signup.setSubmittedAt(Instant.parse("2027-01-05T10:00:00Z"));
+        if (status != SignupStatus.OPEN) signup.setDecidedAt(Instant.parse("2027-01-06T10:00:00Z"));
+        signup.addPerson(TeamRole.MANAGER, "Test Person One", "test.person");
+        signup.addPerson(TeamRole.STEWARD, "Test Person Two", null);
+        if (status == SignupStatus.APPROVED) signup.getPeople().getFirst().setDiscordUserId("123456789012345678");
+        entityManager.persist(signup);
+        return signup;
+    }
+
+    private void seasonTeamPerson(Team team, int position, String userId) {
+        var person = new SeasonTeamPerson(seasonTeam(team));
+        person.setRole(TeamRole.MANAGER);
+        person.setName("Test Person " + position);
+        person.setSortIndex(position);
+        person.setDiscordUserId(userId);
+        entityManager.persist(person);
     }
 
     @Test
