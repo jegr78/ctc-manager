@@ -89,7 +89,9 @@ public class SeasonController {
 	@GetMapping("/new")
 	public String create(Model model) {
 		model.addAttribute("pageTitle", "New Season");
-		model.addAttribute("seasonForm", new SeasonForm());
+		var form = new SeasonForm();
+		form.setHomeSelectionsOnce(true);
+		model.addAttribute("seasonForm", form);
 		return "admin/season-form";
 	}
 

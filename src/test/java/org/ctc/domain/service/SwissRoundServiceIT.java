@@ -123,6 +123,10 @@ class SwissRoundServiceIT extends SwissRoundFixture {
             assertThatThrownBy(() -> rounds.save(taken)).as("A already used the track at home").isInstanceOf(BusinessRuleException.class)
                     .hasMessageContaining("has already used Test Swiss track");
             assertThat(trackOfHomeLeg(next,3)).as("the rejected round stays unchanged").isEqualTo(track.getId());
+            tx.executeWithoutResult(status -> seasons.findById(seasonId).orElseThrow().setHomeSelectionsOnce(false));
+            var allowed=rounds.editor(phaseId,null,next,null).form();
+            row(allowed,0).setHomeTeamId(teamIds.get(3)); row(allowed,3).setHomeTeamId(teamIds.get(0)); rounds.save(allowed);
+            assertThat(trackOfHomeLeg(next,0)).as("a season without the limit lets A repeat its track").isEqualTo(track.getId());
         } finally {
             tx.executeWithoutResult(status -> {
                 races.findByMatchdaySeasonId(seasonId).forEach(race -> race.setTrack(null));

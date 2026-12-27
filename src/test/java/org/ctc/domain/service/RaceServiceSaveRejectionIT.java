@@ -59,6 +59,9 @@ class RaceServiceSaveRejectionIT {
 	CarRepository carRepository;
 
 	@Autowired
+	RaceCarSelectionService carSelections;
+
+	@Autowired
 	TransactionTemplate transactionTemplate;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
@@ -135,6 +138,12 @@ class RaceServiceSaveRejectionIT {
 		// when / then
 		assertThat(saveEdit(fixture.race().getId(), fixture.homeTeam(), foreignCar).message()).isEqualTo("Car is not in this season's pool");
 		assertThat(saveEdit(fixture.race().getId(), fixture.homeTeam(), poolCar).success()).isTrue();
+		var together = java.util.stream.Stream.of(fixture.race().getId(), secondRace.getId())
+				.map(race -> new RaceCarSelectionService.Assignment(race, fixture.homeTeam().getId(), false, null, poolCar.getId())).toList();
+		assertThat(carSelections.validateAssignments(fixture.season().getId(), together).valid()).as("both in one change").isTrue();
+		transactionTemplate.executeWithoutResult(status ->
+				seasonRepository.findById(fixture.season().getId()).orElseThrow().setHomeSelectionsOnce(true));
+		assertThat(carSelections.validateAssignments(fixture.season().getId(), together).valid()).as("with the limit").isFalse();
 	}
 
 	@Test

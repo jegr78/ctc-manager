@@ -45,9 +45,15 @@ class PickTeamReadServiceTest {
         var service = new PickTeamReadService(access, targets, races, picks, mock(MatchdayPickRevisionRepository.class),
                 mock(MatchdayPickDecisionRepository.class), selections, reservations, mock(CarRepository.class), mock(TrackRepository.class),
                 new PickDeadlinePolicy(Clock.systemUTC()));
+        var usedTrack = new org.ctc.domain.model.Track("Test used track"); usedTrack.setId(UUID.randomUUID()); season.getTracks().add(usedTrack);
+        when(reservations.pending(season.getId(), false)).thenReturn(List.of(new PickReservationService.Reservation(
+                UUID.randomUUID(), actor.teamId(), null, null, usedTrack.getId())));
         // when
         var view = service.load(channel, race.getId());
         // then
+        assertThat(view.tracks()).as("reserved by another pick").isEmpty();
+        season.setHomeSelectionsOnce(false);
+        assertThat(service.load(channel, race.getId()).tracks()).as("a season without the limit").hasSize(1);
         assertThat(view.distanceUnit()).as("unit of the season").isEqualTo(RaceDistanceUnit.MINUTES);
         assertThat(view.deadlineAt()).isEqualTo(expected == null ? null : Instant.parse(expected));
         if (local == null) assertThat(view.deadline()).isEqualTo("Not configured");

@@ -70,7 +70,7 @@ public class RaceFormDataService {
                 selectedCar == null ? "Unavailable submitted car" : selectedCar.getDisplayName() + (category ? " (not in frozen entry)" : " (not in season pool)"));
         var unavailableEntry = data.carPoolEntryId() != null && selected == null
                 ? new RaceCarSelectionService.CarChoice(data.carPoolEntryId(), "Unavailable submitted entry") : null;
-        String hint = !category ? "Choose from this season's catalog. Previously used choices are unavailable."
+        String hint = !category ? fixedCarsHint(season)
                 : available.poolState() != CarPoolState.FROZEN ? "Freeze this season's category pool before choosing a car."
                 : selected != null && selected.reason() != null ? selected.reason()
                 : "Choose one entry, then one concrete car. Saving consumes the whole entry for this home team.";
@@ -149,11 +149,15 @@ public class RaceFormDataService {
         return Map.of("usedCarIds", available.usedCarIds(),
                 "usedTrackIds", getUsedTrackIds(season, homeTeamId, excludeRaceId),
                 "entries", available.entries(), "consumedEntryIds", available.consumedEntryIds(),
-                "carPoolMode", available.poolMode(), "carPoolState", available.poolState(),
+                "fixedCarsHint", fixedCarsHint(season), "carPoolMode", available.poolMode(), "carPoolState", available.poolState(),
                 "fixedCars", season.getCars().stream()
                         .map(car -> new RaceCarSelectionService.CarChoice(car.getId(), car.getDisplayName())).toList(),
                 "tracks", season.getTracks().stream().map(track -> new TrackChoice(track.getId(),
                         track.getName() + (track.getCountry() == null ? "" : " (" + track.getCountry() + ")"))).toList());
+    }
+
+    private static String fixedCarsHint(Season season) {
+        return "Choose from this season's catalog." + (season.limitsHomeSelections() ? " Previously used choices are unavailable." : "");
     }
 
     public record TrackChoice(UUID id, String label) {}

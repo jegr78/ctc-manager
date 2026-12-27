@@ -835,7 +835,7 @@ A closed target offers viewing without team editing. An approved target stays ed
 cutoff; a new submission waits for another approval.
 
 Start a new entry or replacement and choose a track and car from the target season. Search or
-page through large catalogs. Track search covers only this season's track pool, excluding tracks already used or reserved by the home team elsewhere. Clear the query to show all available tracks. An empty pool or no matching names gets an explanation; search never imports tracks from GT7. Discord owns the password-warning banner on modal forms; the application cannot hide it. Category seasons use the existing frozen entry/member policy.
+page through large catalogs. Track search covers only this season's track pool, excluding tracks already used or reserved by the home team elsewhere unless the season allows repeats. Clear the query to show all available tracks. An empty pool or no matching names gets an explanation; search never imports tracks from GT7. Discord owns the password-warning banner on modal forms; the application cannot hide it. Category seasons use the existing frozen entry/member policy.
 Choose the season category or One-Make before its cars. Explicit One-Makes resolve their fixed car.
 Catalogs have search and pages of at most 25 options. Replacement prefills the latest saved values
 and opens the page containing the saved choice. Complete race values and tyre family, fuel and

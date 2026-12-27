@@ -93,6 +93,17 @@ class SeasonControllerTest {
     }
 
     @Test
+    void whenOpeningAndSubmittingTheNewSeasonForm_thenTheSelectionLimitIsOn() throws Exception {
+        // when / then
+        var html = mockMvc.perform(get("/admin/seasons/new")).andReturn().getResponse().getContentAsString();
+        assertThat(org.jsoup.Jsoup.parse(html).select("#homeSelectionsOnce[checked]")).hasSize(1);
+        mockMvc.perform(post("/admin/seasons/save").param("name", "Test New Limit Season").param("year", "2094").param("number", "1")
+                .param("homeSelectionsOnce", "true").param("_homeSelectionsOnce", "on")).andExpect(status().is3xxRedirection());
+        assertThat(seasonRepository.findAll()).filteredOn(season -> season.getName().equals("Test New Limit Season")).singleElement()
+                .satisfies(season -> assertThat(season.isHomeSelectionsOnce()).isTrue());
+    }
+
+    @Test
     void givenRepeatedHomeTrack_whenClearingTheLimitOfTheSeason_thenTheRaceFormOffersAndSavesItAgain() throws Exception {
         // given
         var season = testHelper.createSeason("Test Selection Limit Season");
@@ -119,7 +130,8 @@ class SeasonControllerTest {
         // then
         assertThat(seasonRepository.findById(season.getId()).orElseThrow().isHomeSelectionsOnce())
                 .as("cleared, and kept by a form without the field").isFalse();
-        mockMvc.perform(used).andExpect(content().string(containsString("\"usedTrackIds\":[]")));
+        mockMvc.perform(used).andExpect(content().string(containsString("\"usedTrackIds\":[]")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Previously used"))));
         mockMvc.perform(post("/admin/races/save").param("id", race.getId().toString()).param("matchdayId", matchday.getId().toString())
                         .param("homeTeamId", home.getId().toString()).param("awayTeamId", race.getAwayTeam().getId().toString())
                         .param("trackId", track.getId().toString())
