@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import java.util.stream.Stream;
 import org.assertj.core.groups.Tuple;
 import org.ctc.TestHelper;
 import org.ctc.admin.dto.SignupReviewForm;
+import org.ctc.admin.dto.SignupTeamOptions;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.SignupRejectedException;
@@ -415,11 +417,91 @@ class TeamSignupDecisionIT {
         helper.createTeam("Test Other " + suffix, "Y" + suffix);
 
         // when
-        var matches = service.matches(signup(false));
+        var matches = service.teamOptions(name, shortName).matches();
 
         // then
-        assertThat(matches).extracting(Team::getId).containsExactlyInAnyOrder(parent.getId(), sub.getId(), sameName.getId())
+        assertThat(matches).extracting(SignupTeamOptions.Option::id).containsExactlyInAnyOrder(parent.getId(), sub.getId(), sameName.getId())
                 .containsSubsequence(parent.getId(), sub.getId());
+    }
+
+    @Test
+    void givenParentAndSubTeam_whenApprovingBothInEitherOrder_thenEachGetsItsPlaceInThePhase() {
+        for (boolean parentFirst : List.of(true, false)) {
+            // given
+            var parent = helper.createTeam("Test Parent " + parentFirst + suffix, "P" + suffix);
+            var sub = helper.createSubTeam("Test Sub " + parentFirst + suffix, "S" + suffix, parent);
+            var order = parentFirst ? List.of(parent, sub) : List.of(sub, parent);
+
+            // when
+            for (var team : order) {
+                var id = signup(false);
+                service.approve(id, form(id, team.getId().toString()));
+            }
+
+            // then
+            assertThat(phaseTeams()).as("parent first: %s", parentFirst).containsOnlyOnce(parent.getId(), sub.getId());
+        }
+        assertThat(teamsOfSeason()).hasSize(4);
+        assertThat(phaseTeams()).hasSize(4);
+    }
+
+    @Test
+    void givenTeamReplacedInTheSeason_whenApprovingASignupAsThatTeam_thenItIsRefused() {
+        // given
+        var known = knownTeam();
+        var successor = helper.createTeam("Test Successor " + suffix, "N" + suffix);
+        seasonService.addTeamToSeason(season.getId(), known.getId());
+        seasonService.replaceTeam(season.getId(), known.getId(), successor.getId(), LocalDate.of(2091, 3, 1));
+        var id = signup(false);
+
+        // when / then
+        assertThatThrownBy(() -> service.approve(id, form(id, known.getId().toString()))).isInstanceOfSatisfying(SignupRejectedException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("teamChoice"))
+                .hasMessage("K" + suffix + " was replaced by N" + suffix + " in this season.");
+        assertThat(signups.findById(id).orElseThrow().getStatus()).isEqualTo(SignupStatus.OPEN);
+        assertThat(phaseTeams()).containsExactly(successor.getId());
+    }
+
+    @Test
+    void givenMatchTheOwnerWasNotShown_whenApprovingAsNewTeam_thenItIsRefusedUntilItWasShown() {
+        // given
+        var known = knownTeam();
+        var id = signup(false);
+        var form = form(id, SignupReviewForm.NEW_TEAM);
+        form.setName("TEST known  " + suffix);
+
+        // when / then
+        assertThatThrownBy(() -> service.approve(id, form)).isInstanceOfSatisfying(SignupRejectedException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("teamChoice"));
+        assertThat(teamsOfSeason()).isEmpty();
+
+        // when
+        form.setShownMatches(List.of(known.getId()));
+        var created = team(service.approve(id, form).getId());
+
+        // then
+        assertThat(created.getId()).isNotEqualTo(known.getId());
+        assertThat(created.getName()).isEqualTo("TEST known " + suffix);
+    }
+
+    @Test
+    void givenPeopleBeingSaved_whenApprovingMeanwhile_thenTheApprovalSeesTheNewList() throws Exception {
+        // given
+        var known = knownTeam();
+        seasonService.addTeamToSeason(season.getId(), known.getId());
+        var placeId = seasonTeams.findBySeasonIdAndTeamId(season.getId(), known.getId()).orElseThrow().getId();
+        var id = signup(false);
+        var form = form(id, known.getId().toString());
+
+        // when
+        var failure = ConcurrentAttempts.second(tx, () -> {
+            seasonService.savePeople(placeId, List.of(new PersonInput(null, TeamRole.MANAGER, "Test Manager", null)));
+            return true;
+        }, () -> service.approve(id, form));
+
+        // then
+        assertThat(failure).isNull();
+        assertThat(people(placeId)).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", USER_ID), tuple(TeamRole.STEWARD, "Test Steward", null));
     }
 
     @Test
@@ -496,7 +578,7 @@ class TeamSignupDecisionIT {
     /** The form as the page shows it, with the first person linked. */
     private SignupReviewForm form(UUID id, String choice) {
         return tx.execute(status -> {
-            var form = SignupReviewForm.of(signups.findById(id).orElseThrow(), true);
+            var form = SignupReviewForm.of(signups.findById(id).orElseThrow(), List.of());
             form.setTeamChoice(choice);
             form.getPeople().getFirst().setDiscordUserId(USER_ID);
             return form;

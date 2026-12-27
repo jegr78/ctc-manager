@@ -3,9 +3,11 @@ package org.ctc.admin.controller;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.SignupReviewForm;
+import org.ctc.admin.dto.SignupTeamOptions;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.model.SignupStatus;
+import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamSignupDecisionService;
 import org.springframework.stereotype.Controller;
@@ -25,6 +27,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class TeamSignupController {
 
     private static final String FORM = "reviewForm";
+    private static final String REFUSED = "signup.refused";
 
     private final TeamSignupDecisionService decisions;
     private final SeasonManagementService seasons;
@@ -39,20 +42,21 @@ public class TeamSignupController {
 
     @GetMapping("/{id}")
     public String review(@PathVariable UUID id, Model model) {
-        var options = decisions.teamOptions(id);
-        model.addAttribute(FORM, SignupReviewForm.of(decisions.find(id), !options.matches().isEmpty()));
-        return reviewPage(id, model);
+        var signup = decisions.find(id);
+        var options = decisions.teamOptions(signup.getName(), signup.getShortName());
+        model.addAttribute(FORM, SignupReviewForm.of(signup, options.matchIds()));
+        return reviewPage(signup, options, model);
     }
 
     @PostMapping("/{id}/approve")
     public String approve(@PathVariable UUID id, @ModelAttribute(FORM) SignupReviewForm form, BindingResult result,
                           Model model, RedirectAttributes redirectAttributes) {
-        if (result.hasErrors()) return reviewPage(id, model);
+        if (result.hasErrors()) return enteredPage(id, form, result, model);
         try {
             var place = decisions.approve(id, form);
             redirectAttributes.addFlashAttribute("successMessage", "Approved: " + place.getTeam().getShortName());
         } catch (BusinessRuleException refusal) {
-            return refused(id, refusal, result, model, redirectAttributes);
+            return refused(id, refusal, form, result, model, redirectAttributes);
         }
         return reviewUrl(id);
     }
@@ -60,12 +64,12 @@ public class TeamSignupController {
     @PostMapping("/{id}/reject")
     public String reject(@PathVariable UUID id, @ModelAttribute(FORM) SignupReviewForm form, BindingResult result,
                          Model model, RedirectAttributes redirectAttributes) {
-        if (result.hasErrors()) return reviewPage(id, model);
+        if (result.hasErrors()) return enteredPage(id, form, result, model);
         try {
             decisions.reject(id, form.getReason());
             redirectAttributes.addFlashAttribute("successMessage", "Signup rejected");
         } catch (BusinessRuleException refusal) {
-            return refused(id, refusal, result, model, redirectAttributes);
+            return refused(id, refusal, form, result, model, redirectAttributes);
         }
         return reviewUrl(id);
     }
@@ -94,26 +98,40 @@ public class TeamSignupController {
     }
 
     /** An open signup shows the form again as it was entered; one that was decided meanwhile shows its decision. */
-    private String refused(UUID id, BusinessRuleException refusal, BindingResult result, Model model, RedirectAttributes redirectAttributes) {
+    private String refused(UUID id, BusinessRuleException refusal, SignupReviewForm form, BindingResult result,
+                           Model model, RedirectAttributes redirectAttributes) {
         if (decisions.find(id).getStatus() != SignupStatus.OPEN) {
             redirectAttributes.addFlashAttribute("errorMessage", refusal.getMessage());
             return reviewUrl(id);
         }
-        if (refusal instanceof SignupRejectedException rejected && rejected.getField() != null) {
-            result.rejectValue(rejected.getField(), "signup.refused", refusal.getMessage());
-        } else {
-            result.reject("signup.refused", refusal.getMessage());
+        // An overlooked match is reported with every other refusal too, see enteredPage.
+        if (!TeamSignupDecisionService.OVERLOOKED_MATCH.equals(refusal.getMessage())) {
+            if (refusal instanceof SignupRejectedException rejected && rejected.getField() != null) {
+                result.rejectValue(rejected.getField(), REFUSED, refusal.getMessage());
+            } else {
+                result.reject(REFUSED, refusal.getMessage());
+            }
         }
-        return reviewPage(id, model);
+        return enteredPage(id, form, result, model);
     }
 
-    private String reviewPage(UUID id, Model model) {
-        var signup = decisions.find(id);
+    /** Shows the entered form with the matches of the entered name; "New team" is chosen again once one of them is new to the owner. */
+    private String enteredPage(UUID id, SignupReviewForm form, BindingResult result, Model model) {
+        var options = decisions.teamOptions(form.getName(), form.getShortName());
+        if (form.overlooksMatch(options)) {
+            form.setTeamChoice("");
+            result.rejectValue("teamChoice", REFUSED, TeamSignupDecisionService.OVERLOOKED_MATCH);
+        }
+        form.setShownMatches(options.matchIds());
+        return reviewPage(decisions.find(id), options, model);
+    }
+
+    private String reviewPage(TeamSignup signup, SignupTeamOptions options, Model model) {
         model.addAttribute("signup", signup);
         model.addAttribute("open", signup.getStatus() == SignupStatus.OPEN);
         model.addAttribute("rejected", signup.getStatus() == SignupStatus.REJECTED);
         model.addAttribute("hasLogo", decisions.hasLogo(signup));
-        model.addAttribute("teams", decisions.teamOptions(id));
+        model.addAttribute("teams", options);
         return "admin/signup-review";
     }
 

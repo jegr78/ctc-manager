@@ -125,6 +125,8 @@ class TeamSignupControllerIT {
 
         // then
         assertThat(page.select("#teamChoice option[selected]").val()).isEqualTo("new");
+        assertThat(page.select("#signup-matches")).isEmpty();
+        assertThat(page.select("#teamChoice").attr("aria-describedby")).doesNotContain("signup-matches");
         assertThat(page.select("#name").val()).isEqualTo("Test Open " + suffix);
         assertThat(page.select(".signup-person")).hasSize(2);
         assertThat(page.select("label[for='people0.discordUserId']").text()).isEqualTo("Discord user ID of person 1");
@@ -164,6 +166,56 @@ class TeamSignupControllerIT {
     }
 
     @Test
+    void givenNameOfAKnownTeam_whenApprovingAsNewTeamWithoutHavingSeenIt_thenItIsOfferedAndNewTeamNeedsAnotherChoice() throws Exception {
+        // given
+        var id = signup("Open");
+        var opened = page(get("/admin/signups/" + id));
+        assertThat(opened.select("#teamChoice option[selected]").val()).isEqualTo("new");
+        var known = helper.createTeam("typed " + suffix, "K" + suffix);
+
+        // when
+        var first = page(form("approve", id, "new", "12345"));
+
+        // then
+        assertThat(first.select("#teamChoice-error").text()).isEqualTo("A known team has this name or short name. Choose it, or choose \"New team\" again.");
+        assertThat(first.select("#teamChoice optgroup").first().select("option").eachAttr("value")).containsExactly(known.getId().toString());
+        assertThat(first.select("#teamChoice option[selected]").eachAttr("value")).allMatch(String::isEmpty);
+        assertThat(first.select("#teamChoice").attr("aria-describedby")).contains("signup-matches");
+        assertThat(first.select("input[name=shownMatches]").eachAttr("value")).containsExactly(known.getId().toString());
+        assertThat(first.getElementById("people0.name").val()).isEqualTo("Typed Person");
+
+        // when
+        var second = page(form("approve", id, "new", "12345").param("shownMatches", known.getId().toString()));
+
+        // then
+        assertThat(second.select("#teamChoice-error")).isEmpty();
+        assertThat(second.select("#teamChoice option[selected]").val()).as("a confirmed choice stays").isEqualTo("new");
+
+        // when / then
+        mvc.perform(form("approve", id, "new", USER_ID).param("shownMatches", known.getId().toString()))
+                .andExpect(flash().attribute("successMessage", "Approved: TY" + suffix));
+        assertThat(teams.findAll()).filteredOn(team -> team.getName().equalsIgnoreCase("Typed " + suffix)).hasSize(2);
+    }
+
+    @Test
+    void givenPageOpenedBeforeTheTeamExisted_whenApprovingUnchanged_thenTheTeamIsOfferedFirst() throws Exception {
+        // given
+        var id = signup("Open");
+        var known = helper.createTeam("Test Open " + suffix, "K" + suffix);
+
+        // when
+        var page = page(form("approve", id, "new", USER_ID).with(request -> {
+            request.setParameter("name", "Test Open " + suffix);
+            return request;
+        }));
+
+        // then
+        assertThat(page.select("input[name=shownMatches]").eachAttr("value")).containsExactly(known.getId().toString());
+        assertThat(page.select("#teamChoice-error")).hasSize(1);
+        assertThat(statusOf(id)).isEqualTo(SignupStatus.OPEN);
+    }
+
+    @Test
     void givenRefusalOfTheSeason_whenApproving_thenItsMessageIsShownAboveTheTypedForm() throws Exception {
         // given
         var known = helper.createTeam("Test Known " + suffix, "K" + suffix);
@@ -176,7 +228,7 @@ class TeamSignupControllerIT {
         var page = page(form("approve", id, known.getId().toString(), USER_ID).param("useColors", "true"));
 
         // then
-        assertThat(page.select(".alert-error").text()).contains("A team can have at most 200 people.");
+        assertThat(page.select(".alert-error").text()).contains("A team can have at most 200 people. Shorten the list on the season page first.");
         assertThat(page.select("#teamChoice option[selected]").val()).isEqualTo(known.getId().toString());
         assertThat(page.getElementById("people0.name").val()).isEqualTo("Typed Person");
         assertThat(seasonTeams.findById(place.getId()).orElseThrow().getPrimaryColor()).isNull();
@@ -189,8 +241,12 @@ class TeamSignupControllerIT {
 
         // when / then
         for (var action : List.of("approve", "reject")) {
-            var page = page(form(action, id, "new", USER_ID).param("parentTeamId", "none"));
-            assertThat(page.select("#parentTeamId-error")).hasSize(1);
+            var page = page(form(action, id, "new", USER_ID).param("parentTeamId", "none").with(request -> {
+                request.setParameter("people[0].role", "BOSS");
+                return request;
+            }));
+            assertThat(page.select("#parentTeamId-error").text()).isEqualTo("Choose a parent team from the list.");
+            assertThat(page.getElementById(page.getElementById("people0.role").attr("aria-describedby")).text()).isEqualTo("Choose a role from the list.");
             assertThat(page.getElementById("people0.name").val()).isEqualTo("Typed Person");
         }
         assertThat(statusOf(id)).isEqualTo(SignupStatus.OPEN);

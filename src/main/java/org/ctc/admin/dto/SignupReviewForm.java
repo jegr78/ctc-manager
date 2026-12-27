@@ -27,6 +27,9 @@ public class SignupReviewForm {
     /** The ID of a known team, {@link #NEW_TEAM}, or blank while nothing is chosen. */
     private String teamChoice;
 
+    /** The IDs of the teams the page offered as matches, so that a new one can be noticed. */
+    private List<UUID> shownMatches = new ArrayList<>();
+
     /** The parent of a new team; ignored for a known one. */
     private UUID parentTeamId;
 
@@ -38,16 +41,22 @@ public class SignupReviewForm {
     private List<Person> people = new ArrayList<>();
     private String reason;
 
-    public static SignupReviewForm of(TeamSignup signup, boolean known) {
+    public static SignupReviewForm of(TeamSignup signup, List<UUID> matches) {
         var form = new SignupReviewForm();
         form.setName(signup.getName());
         form.setShortName(signup.getShortName());
         form.setPrimaryColor(signup.getPrimaryColor());
         form.setSecondaryColor(signup.getSecondaryColor());
         form.setAccentColor(signup.getAccentColor());
-        form.setTeamChoice(known ? "" : NEW_TEAM);
+        form.setTeamChoice(matches.isEmpty() ? NEW_TEAM : "");
+        form.setShownMatches(matches);
         signup.getPeople().forEach(person -> form.getPeople().add(new Person(person)));
         return form;
+    }
+
+    /** Whether "New team" was chosen although a team matches that the page had not offered. */
+    public boolean overlooksMatch(SignupTeamOptions options) {
+        return NEW_TEAM.equals(teamChoice) && !shownMatches.containsAll(options.matchIds());
     }
 
     @Getter

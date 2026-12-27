@@ -10,6 +10,9 @@
 
     <div th:if="${open}" class="card">
         <form class="entity-editor-form" th:action="@{/admin/signups/{id}/approve(id=${signup.id})}" th:object="${reviewForm}" method="post">
+            <!--/* Enter presses the first submit button, and an approval cannot be reopened. */-->
+            <button type="submit" disabled hidden></button>
+            <input type="hidden" name="shownMatches" th:each="team : ${teams.matches}" th:value="${team.id}">
             <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-error" role="alert"><p th:each="message : ${#fields.globalErrors()}" th:text="${message}"></p></div>
             <div th:if="${#fields.hasErrors('*') and !#fields.hasGlobalErrors()}" class="alert alert-error" role="alert">Nothing was saved. Check the marked fields.</div>
             <fieldset id="signup-team"><legend>Team</legend>
@@ -17,7 +20,7 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="teamChoice">Approve as</label>
-                        <select th:field="*{teamChoice}" required th:attr="aria-invalid=${#fields.hasErrors('teamChoice')}" aria-describedby="signup-matches teamChoice-error">
+                        <select th:field="*{teamChoice}" required th:attr="aria-invalid=${#fields.hasErrors('teamChoice')}" th:aria-describedby="${teams.matches.isEmpty() ? 'teamChoice-error' : 'signup-matches teamChoice-error'}">
                             <option value="">Choose a team</option>
                             <optgroup th:unless="${teams.matches.isEmpty()}" label="Same name or short name">
                                 <option th:each="team : ${teams.matches}" th:value="${team.id}" th:text="${team.label}"></option>
@@ -97,12 +100,12 @@
                 <div th:each="person, row : *{people}" class="signup-person">
                     <div class="form-group">
                         <label th:for="|people${row.index}.role|">Role<span class="sr-only" th:text="| of person ${row.count}|"></span></label>
-                        <select th:field="*{people[__${row.index}__].role}" required>
+                        <select th:field="*{people[__${row.index}__].role}" required th:attr="aria-invalid=${#fields.hasErrors('people[__${row.index}__].role')}" th:aria-describedby="|person-${row.index}-role-error|">
                             <option value="MANAGER">Manager</option>
                             <option value="STEWARD">Steward</option>
                             <option value="BROADCASTER">Broadcaster</option>
                         </select>
-                        <p class="field-error" th:errors="*{people[__${row.index}__].role}"></p>
+                        <p th:id="|person-${row.index}-role-error|" class="field-error" th:errors="*{people[__${row.index}__].role}"></p>
                     </div>
                     <div class="form-group">
                         <label th:for="|people${row.index}.name|">Name<span class="sr-only" th:text="| of person ${row.count}|"></span></label>

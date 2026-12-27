@@ -33,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TeamSignupDecisionService {
 
+    /** The answer to "New team" when a matching team exists that the owner has not seen yet. */
+    public static final String OVERLOOKED_MATCH = "A known team has this name or short name. Choose it, or choose \"New team\" again.";
+
     private final TeamSignupRepository signups;
     private final TeamSignupService signupService;
     private final SeasonRepository seasons;
@@ -75,25 +78,22 @@ public class TeamSignupDecisionService {
         return files.exists(signup.getLogoUrl());
     }
 
-    /** Every team with the name or the short name of the signup, parent teams first. */
+    /** The choices of the review page: every team with this name or short name, parent teams first, and all others. */
     @Transactional(readOnly = true)
-    public List<Team> matches(UUID id) {
-        var signup = find(id);
-        String name = SignupText.key(signup.getName());
-        String shortName = SignupText.key(signup.getShortName());
-        return teams.findAll().stream()
-                .filter(team -> name.equals(key(team.getName())) || shortName.equals(key(team.getShortName())))
+    public SignupTeamOptions teamOptions(String name, String shortName) {
+        var all = teams.findAll();
+        return SignupTeamOptions.of(matches(all, name, shortName), all);
+    }
+
+    private static List<Team> matches(List<Team> all, String name, String shortName) {
+        String nameKey = key(name);
+        String shortNameKey = key(shortName);
+        return all.stream().filter(team -> nameKey.equals(key(team.getName())) || shortNameKey.equals(key(team.getShortName())))
                 .sorted(Comparator.comparing(Team::isSubTeam).thenComparing(Team::getShortName).thenComparing(Team::getName)).toList();
     }
 
-    /** The choices of the review page, with the matching teams apart from all others. */
-    @Transactional(readOnly = true)
-    public SignupTeamOptions teamOptions(UUID id) {
-        return SignupTeamOptions.of(matches(id), teams.findAll());
-    }
-
     private static String key(String text) {
-        return SignupText.key(SignupText.normalized(text));
+        return text == null ? "" : SignupText.key(SignupText.normalized(text));
     }
 
     /**
@@ -106,13 +106,24 @@ public class TeamSignupDecisionService {
         var signup = openForUpdate(id);
         correct(signup, form);
         boolean isNew = SignupReviewForm.NEW_TEAM.equals(form.getTeamChoice());
+        if (isNew && form.overlooksMatch(teamOptions(signup.getName(), signup.getShortName()))) {
+            throw SignupText.invalid("teamChoice", OVERLOOKED_MATCH);
+        }
         var team = isNew ? create(signup, form.getParentTeamId()) : known(form.getTeamChoice());
 
         UUID seasonId = signup.getSeason().getId();
+        // Locked before its first read, so that a list of people saved meanwhile is seen.
+        seasonTeams.findIdBySeasonIdAndTeamId(seasonId, team.getId()).flatMap(seasonTeams::findByIdForUpdate)
+                .filter(SeasonTeam::isReplaced).ifPresent(TeamSignupDecisionService::refuseReplaced);
         seasonManagement.addTeamToSeason(seasonId, team.getId());
+        seasonManagement.ensureRegularPhasePlace(seasonId, team.getId());
         var place = seasonTeams.findBySeasonIdAndTeamId(seasonId, team.getId())
                 .orElseThrow(() -> new EntityNotFoundException("SeasonTeam", team.getId()));
-        seasonManagement.savePeople(place.getId(), withExisting(place, signup.getPeople()));
+        var people = withExisting(place, signup.getPeople());
+        if (people.size() > SeasonTeam.MAX_PEOPLE) {
+            throw new BusinessRuleException("A team can have at most " + SeasonTeam.MAX_PEOPLE + " people. Shorten the list on the season page first.");
+        }
+        seasonManagement.savePeople(place.getId(), people);
         if (!isNew) overrideLook(place, signup, form);
 
         signup.setStatus(SignupStatus.APPROVED);
@@ -224,6 +235,11 @@ public class TeamSignupDecisionService {
 
     private static BusinessRuleException unknownTeam() {
         return SignupText.invalid("teamChoice", "This team no longer exists. Choose another one.");
+    }
+
+    private static void refuseReplaced(SeasonTeam place) {
+        throw SignupText.invalid("teamChoice", place.getTeam().getShortName() + " was replaced by "
+                + place.getSuccessor().getTeam().getShortName() + " in this season.");
     }
 
     private void overrideLook(SeasonTeam place, TeamSignup signup, SignupReviewForm form) {

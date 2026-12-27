@@ -3158,6 +3158,7 @@ table.race-summary-table { min-width: 1040px; }
 .signup-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px 24px; margin: 0 0 24px; }
 .signup-facts dt { font-size: 13px; color: var(--text-dim); }
 .signup-facts dd { margin: 0; overflow-wrap: anywhere; }
+.signup-review .entity-editor-actions { position: static; }
 .signup-reason { white-space: pre-line; }
 .signup-season-filter { margin-bottom: 16px; }
 

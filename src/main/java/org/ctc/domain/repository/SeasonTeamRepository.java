@@ -18,6 +18,9 @@ public interface SeasonTeamRepository extends JpaRepository<SeasonTeam, UUID> {
 
 	Optional<SeasonTeam> findBySeasonIdAndTeamId(UUID seasonId, UUID teamId);
 
+	@Query("SELECT e.id FROM SeasonTeam e WHERE e.season.id = :seasonId AND e.team.id = :teamId")
+	Optional<UUID> findIdBySeasonIdAndTeamId(UUID seasonId, UUID teamId);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT e FROM SeasonTeam e WHERE e.id = :id")
 	Optional<SeasonTeam> findByIdForUpdate(UUID id);

@@ -15,6 +15,10 @@ public record SignupTeamOptions(List<Option> matches, List<Option> others, List<
         }
     }
 
+    public List<UUID> matchIds() {
+        return matches.stream().map(Option::id).toList();
+    }
+
     public static SignupTeamOptions of(List<Team> matches, List<Team> all) {
         var matching = matches.stream().map(Option::of).toList();
         var matchingIds = matching.stream().map(Option::id).toList();

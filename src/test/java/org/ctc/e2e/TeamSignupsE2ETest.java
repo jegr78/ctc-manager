@@ -163,6 +163,50 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenLinkedSignup_whenPressingEnterInATextField_thenNothingIsDecided() {
+        // given
+        page.setViewportSize(1440, 1000);
+        var id = signup("Test Enter " + suffix, "E" + suffix, 1);
+        page.navigate(url("/admin/signups/" + id));
+        var userId = page.getByLabel("Discord user ID of person 1", new Page.GetByLabelOptions().setExact(true));
+        userId.fill(USER_ID);
+
+        // when
+        userId.press("Enter");
+        page.locator("#name").press("Enter");
+        page.reload();
+
+        // then
+        assertThat(page.locator("#teamChoice")).isVisible();
+        assertThat(signups.findById(id).orElseThrow().getStatus()).isEqualTo(SignupStatus.OPEN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenViewport_whenMovingThroughTheForm_thenTheDecisionNeverCoversTheFocusedField(int width) {
+        // given
+        page.setViewportSize(width, 844);
+        var id = signup("Test Focus " + suffix, "F" + suffix, 4);
+        page.navigate(url("/admin/signups/" + id));
+        fits();
+        page.locator("#teamChoice").focus();
+
+        // when / then
+        int fields = 0;
+        while (!(Boolean) page.evaluate("() => document.querySelector('.entity-editor-actions').contains(document.activeElement)")) {
+            assertThat((Boolean) page.evaluate("() => { const a = document.activeElement.getBoundingClientRect(),"
+                    + "b = document.querySelector('.entity-editor-actions').getBoundingClientRect(); return a.bottom <= b.top || a.top >= b.bottom; }"))
+                    .as("field %s is not covered", fields).isTrue();
+            assertThat(page.locator(":focus")).isInViewport();
+            if (++fields == 12) page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve("focus-" + width + ".png")));
+            page.keyboard().press("Tab");
+        }
+        assertThat(fields).as("fields before the decision").isGreaterThan(25);
+        assertThat(button("Approve")).isInViewport();
+        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve("decision-" + width + ".png")));
+    }
+
+    @Test
     void givenTwoHundredPeople_whenApproving_thenAllOfThemArrive() {
         // given
         page.setViewportSize(1440, 1000);

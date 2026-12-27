@@ -398,6 +398,17 @@ public class SeasonManagementService {
         return team.getShortName();
     }
 
+    /** Gives a team of the season its place in the regular phase, without a group, unless it has one. */
+    @Transactional
+    public void ensureRegularPhasePlace(UUID seasonId, UUID teamId) {
+        seasonPhaseService.findByType(seasonId, PhaseType.REGULAR)
+                .filter(regular -> phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), teamId).isEmpty())
+                .ifPresent(regular -> {
+                    phaseTeamRepository.save(new PhaseTeam(regular, teamRepository.getReferenceById(teamId)));
+                    log.info("Added team {} to REGULAR phase {} (group=NULL)", teamId, regular.getId());
+                });
+    }
+
     private boolean isReferencedInSeason(Season season, Team team) {
         UUID seasonId = season.getId();
         UUID teamId = team.getId();
