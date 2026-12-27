@@ -630,7 +630,6 @@
     "org.ctc.sitegen.SiteGeneratorPublishTest": 2.06,
     "org.ctc.sitegen.SiteGeneratorServiceIT": 2.601,
     "org.ctc.sitegen.SiteProfileSlugCollisionIT": 0.263,
-    "org.ctc.sitegen.SiteSlugServiceIT": 6.477,
     "org.ctc.sitegen.StandingsPageGeneratorTest": 15.051,
     "org.ctc.sitegen.SwissStandingsPageGeneratorTest": 0.681,
     "org.ctc.sitegen.TeamProfilePageGeneratorTest": 20.838,

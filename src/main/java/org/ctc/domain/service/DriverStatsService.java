@@ -160,7 +160,7 @@ public class DriverStatsService {
 
     /** The website links a driver to the newest season with a roster entry, else to the newest season raced. */
     private UUID profileSeason(Driver driver, StatsPeriod period, Set<UUID> raced) {
-        if (!period.alltime()) return period.seasons().getFirst().id();
+        if (!period.alltime()) return period.season().id();
         var rostered = seasonDrivers.findByDriverId(driver.getId()).stream().map(row -> row.getSeason().getId()).collect(java.util.stream.Collectors.toSet());
         UUID fallback = null;
         for (var season : period.seasons().reversed()) {
