@@ -694,18 +694,19 @@ class DataAuditServiceIT {
 	}
 
 	@Test
-	void givenOneTeamAtHomeInBothPlayoffRaces_whenAudited_thenReportedUntilRaceTwoIsReversed() {
+	void givenOneTeamAtHomeInBothPlayoffRaces_whenAudited_thenTheRaceToAddAgainIsNamedUntilItIsReversed() {
 		// given
-		PlayoffMatchup semi = bracket().get(0);
+		PlayoffMatchup semi = twoRaceSemi();
 		matchupRace(semi, 1);
 		Race second = matchupRace(semi, 2);
 		flushAndClear();
 
 		// when / then
-		assertThat(findings(PAIRING, semi.getId())).as("both races at home").singleElement().satisfies(finding -> {
+		assertThat(findings(PAIRING, second.getId())).as("both races at home").singleElement().satisfies(finding -> {
 			assertThat(finding.resolution()).as("resolution").isEqualTo(RECONSTRUCTIBLE);
-			assertThat(finding.evidence()).as("evidence").isEqualTo("%s is at home in 2 races and %s in 0"
+			assertThat(finding.evidence()).as("evidence").isEqualTo("%s is at home in 2 races and %s in 0. No record explains the side of Race 2"
 					.formatted(alpha.getShortName(), bravo.getShortName()));
+			assertThat(finding.correction()).as("advice").isEqualTo("Delete Race 2 and add it again, then %s is at home in it".formatted(bravo.getShortName()));
 		});
 
 		// when
@@ -713,21 +714,78 @@ class DataAuditServiceIT {
 		flushAndClear();
 
 		// then
-		assertThat(findings(PAIRING, semi.getId())).as("both teams at home once").isEmpty();
-		assertThat(findings(PAIRING, second.getId())).as("swapped teams").isEmpty();
+		assertThat(findings(PAIRING, second.getId())).as("both teams at home once").isEmpty();
 	}
 
 	@Test
-	void givenAPlayoffRaceWithRecordedTeams_whenAudited_thenItsSidesAreNoFinding() {
+	void givenAWrongSideWithAPenalty_whenAudited_thenTheRecordIsNamedWithoutAdviceToChangeIt() {
 		// given
-		PlayoffMatchup semi = bracket().get(0);
+		PlayoffMatchup semi = twoRaceSemi();
 		matchupRace(semi, 1);
 		Race second = matchupRace(semi, 2);
 		entityManager.persist(new org.ctc.domain.model.RacePenaltyRevision(second, 1, 0, 5, 0, 0, "Test penalty", "Test manager", "0".repeat(64)));
 		flushAndClear();
 
 		// when / then
-		assertThat(findings(PAIRING, semi.getId())).as("race 2 keeps the teams of its penalty").isEmpty();
+		assertUndecidable(second, "A pick, publication, incident report, penalty or DSQ of Race 2 names " + alpha.getShortName() + " as its home team");
+	}
+
+	@Test
+	void givenAWrongSideAndAPendingPickOfTheOtherTeam_whenAudited_thenThePickIsNamedAndTheAdviceEndsWithTheDecision() {
+		// given
+		PlayoffMatchup semi = twoRaceSemi();
+		matchupRace(semi, 1);
+		Race second = matchupRace(semi, 2);
+		Race regular = testHelper.createRace(matchday, testHelper.createMatch(matchday, bravo, charlie));
+		entityManager.persist(new org.ctc.domain.model.MatchdayPick(regular, season, bravo));
+		flushAndClear();
+		String cause = "A pending pick of %s may reserve the track or car of Race 2".formatted(bravo.getShortName());
+
+		// when / then
+		assertThat(findings(PAIRING, second.getId())).singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).isEqualTo(RECONSTRUCTIBLE);
+			assertThat(finding.evidence()).endsWith(cause);
+		});
+
+		// when
+		playoffMatchupRepository.findById(semi.getId()).orElseThrow().setWinner(alpha);
+		flushAndClear();
+
+		// then
+		assertUndecidable(second, cause);
+	}
+
+	@Test
+	void givenAWrongSideWithAPoolEntryTheOtherTeamUsed_whenAudited_thenTheEntryIsNamed() {
+		// given
+		var entry = new org.ctc.domain.model.SeasonCarPoolEntry();
+		entry.setSeason(season);
+		entry.setLabel("Test audit entry");
+		entityManager.persist(entry);
+		PlayoffMatchup semi = twoRaceSemi();
+		matchupRace(semi, 1);
+		Race second = matchupRace(semi, 2);
+		second.setCarPoolEntry(entry);
+		testHelper.createRace(matchday, testHelper.createMatch(matchday, bravo, charlie)).setCarPoolEntry(entry);
+		flushAndClear();
+
+		// when / then
+		assertThat(findings(PAIRING, second.getId())).singleElement().satisfies(finding -> assertThat(finding.evidence())
+				.endsWith("%s already used the pool entry Test audit entry of Race 2 at home".formatted(bravo.getShortName())));
+	}
+
+	private void assertUndecidable(Race race, String cause) {
+		assertThat(findings(PAIRING, race.getId())).singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).as("resolution").isEqualTo(UNDETERMINABLE);
+			assertThat(finding.evidence()).as("evidence").endsWith(cause);
+			assertThat(finding.correction()).as("advice").isEqualTo("Keep the race as it is; its home team can no longer change");
+		});
+	}
+
+	private PlayoffMatchup twoRaceSemi() {
+		PlayoffMatchup semi = bracket().get(0);
+		semi.getRound().setBestOfLegs(2);
+		return semi;
 	}
 
 	@Test

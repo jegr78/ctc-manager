@@ -2,25 +2,20 @@ package org.ctc.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Match;
+import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
-import org.ctc.domain.service.PlayoffHomeSides.Leg;
-import org.ctc.domain.service.PlayoffHomeSides.Side;
 import org.junit.jupiter.api.Test;
 
 class PlayoffHomeSidesTest {
 
-	private static final Instant EARLY = Instant.parse("2035-01-01T19:00:00Z");
-	private static final Instant LATE = Instant.parse("2035-01-01T20:00:00Z");
-
 	private final Team alpha = team("ALF");
 	private final Team bravo = team("BRV");
+	private final Team charlie = team("CHA");
 	private final PlayoffMatchup matchup = new PlayoffMatchup();
 
 	PlayoffHomeSidesTest() {
@@ -29,118 +24,79 @@ class PlayoffHomeSidesTest {
 	}
 
 	@Test
-	void givenThreeUndatedRaces_whenPlanned_thenTheHomeTeamAlternatesInPlannedOrder() {
-		assertHomes(List.of(leg(3, null, false), leg(1, null, false), leg(2, null, false)), alpha, bravo, alpha);
-	}
-
-	@Test
-	void givenDatedRaces_whenPlanned_thenTheStartDecidesTheOrder() {
+	void givenRacesAddedInTurn_whenSeated_thenTheTeamWithFewerHomeRacesGetsTheNext() {
 		// given
-		var first = leg(1, LATE, false);
-		var second = leg(2, EARLY, false);
+		var first = race("Final - Race 1", 1);
+		var second = race("Final - Race 2", 2);
+		var third = race("Final - Race 3", 3);
 
 		// when
-		var sides = PlayoffHomeSides.plan(alpha, bravo, List.of(first, second));
+		PlayoffHomeSides.seatNew(first, List.of());
+		PlayoffHomeSides.seatNew(second, List.of(first));
+		PlayoffHomeSides.seatNew(third, List.of(first, second));
 
 		// then
-		assertThat(sides).extracting(Side::race).containsExactly(second.race(), first.race());
-		assertThat(sides).extracting(Side::home).containsExactly(alpha, bravo);
+		assertThat(List.of(first, second, third)).extracting(Race::getHomeTeam).containsExactly(alpha, bravo, alpha);
 	}
 
 	@Test
-	void givenOnlyRaceTwoWithAStart_whenOrdered_thenThePlannedOrderStays() {
+	void givenAnImportedHomeRaceOfTheSecondTeam_whenARaceIsAdded_thenItBelongsToTheFirstTeam() {
 		// given
-		var first = leg(1, null, false);
-		var second = leg(2, EARLY, false);
-
-		// when / then
-		assertThat(PlayoffHomeSides.ordered(List.of(second, first))).containsExactly(first, second);
-	}
-
-	@Test
-	void givenRaceOneFixedForTheSecondTeam_whenPlanned_thenRaceTwoBelongsToTheFirstTeam() {
-		// given
-		var fixed = leg(1, null, true);
-		fixed.race().seatPlayoffTeams(true);
-
-		// when / then
-		assertHomes(List.of(fixed, leg(2, null, false)), bravo, alpha);
-	}
-
-	@Test
-	void givenBothRacesFixedForTheFirstTeam_whenPlannedAndApplied_thenBothStay() {
-		// given
-		var legs = List.of(leg(1, null, true), leg(2, null, true));
-
-		// when
-		var sides = PlayoffHomeSides.plan(alpha, bravo, legs);
-		sides.forEach(Side::apply);
-
-		// then
-		assertThat(sides).noneMatch(Side::movesHome);
-		assertThat(legs).noneMatch(leg -> leg.race().hasTeamOverrides());
-	}
-
-	@Test
-	void givenAnImportedRace_whenPlannedAndApplied_thenItsMatchDecides() {
-		// given
-		var imported = leg(1, null, true);
+		var imported = race("Final", 1);
 		var match = new Match();
 		match.setHomeTeam(bravo);
 		match.setAwayTeam(alpha);
-		imported.race().setMatch(match);
-		var added = leg(2, null, false);
+		imported.setMatch(match);
+		var added = race("Final - Race 2", 2);
 
 		// when
-		PlayoffHomeSides.plan(alpha, bravo, List.of(imported, added)).forEach(Side::apply);
+		PlayoffHomeSides.seatNew(added, List.of(imported));
 
 		// then
-		assertThat(imported.race().hasTeamOverrides()).isFalse();
-		assertThat(imported.race().getHomeTeam()).isEqualTo(bravo);
-		assertThat(added.race().getHomeTeam()).isEqualTo(alpha);
+		assertThat(added.getHomeTeam()).isEqualTo(alpha);
+		assertThat(PlayoffHomeSides.reversed(matchup, alpha, charlie, List.of(imported, added))).as("an imported race is never reversed").isEmpty();
 	}
 
 	@Test
-	void givenAProposedTeam_whenPlannedOverAStaleOverride_thenRaceTwoNamesTheProposedTeam() {
+	void givenBothTeamsKnown_whenOneIsReplaced_thenTheReversedRacesStayReversed() {
 		// given
-		var charlie = team("CHA");
-		var second = leg(2, null, false);
-		second.race().seatPlayoffTeams(true);
+		var first = race("Final - Race 1", 1);
+		first.seatPlayoffTeams(true);
+		var second = race("Final - Race 2", 2);
 
-		// when
-		var sides = PlayoffHomeSides.plan(alpha, charlie, List.of(leg(1, null, false), second));
-
-		// then
-		assertThat(sides.getLast().home()).isEqualTo(charlie);
-		assertThat(sides.getLast().away()).isEqualTo(alpha);
-		assertThat(sides.getLast().movesHome()).isTrue();
+		// when / then
+		assertThat(PlayoffHomeSides.reversed(matchup, alpha, charlie, List.of(first, second))).containsExactly(first.getId());
+		assertThat(PlayoffHomeSides.reversed(matchup, alpha, null, List.of(first, second))).isEmpty();
 	}
 
 	@Test
-	void givenAMissingTeam_whenPlannedAndApplied_thenNoOverrideRemains() {
+	void givenAMissingTeam_whenItArrives_thenTheNumberInTheNameDecidesWhateverTheSortOrder() {
 		// given
-		var second = leg(2, null, false);
-		second.race().seatPlayoffTeams(true);
-		matchup.setTeam1(null);
+		var second = race("Final - Race 2", 1);
+		var third = race("Final - Race 3", 2);
+		var unnamed = race("Test own name", 0);
+		matchup.setTeam2(null);
 
-		// when
-		PlayoffHomeSides.plan(null, bravo, List.of(leg(1, null, false), second)).forEach(Side::apply);
-
-		// then
-		assertThat(second.race().hasTeamOverrides()).isFalse();
-		assertThat(second.race().getHomeTeam()).isNull();
-		assertThat(second.race().getAwayTeam()).isEqualTo(bravo);
+		// when / then
+		assertThat(PlayoffHomeSides.reversed(matchup, alpha, bravo, List.of(third, second, unnamed))).containsExactly(second.getId());
 	}
 
-	private void assertHomes(List<Leg> legs, Team... homes) {
-		assertThat(PlayoffHomeSides.plan(alpha, bravo, legs)).extracting(Side::home).containsExactlyElementsOf(Arrays.asList(homes));
+	@Test
+	void givenRacesThatShareAName_whenPlanned_thenTheSortOrderNumbersThem() {
+		// given
+		var first = race("Test finals", 1);
+		var second = race("Test finals", 2);
+
+		// when / then
+		assertThat(PlayoffHomeSides.planned(List.of(second, first))).containsExactly(second.getId());
 	}
 
-	private Leg leg(int number, Instant start, boolean fixed) {
+	private Race race(String matchdayLabel, int sortIndex) {
 		var race = new Race();
 		race.setId(UUID.randomUUID());
+		race.setMatchday(new Matchday(null, matchdayLabel, sortIndex));
 		race.setPlayoffMatchup(matchup);
-		return new Leg(race, start, number, fixed);
+		return race;
 	}
 
 	private static Team team(String shortName) {

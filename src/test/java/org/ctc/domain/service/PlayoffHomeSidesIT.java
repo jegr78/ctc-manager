@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Car;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
@@ -32,7 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Both teams of a playoff matchup are at home once: team 1 in the odd races, team 2 in the even ones. */
+/** Both teams of a playoff matchup are at home in turn, and a race keeps its side once it is added. */
 @CtcDevSpringBootContext
 @Tag("integration")
 @Transactional
@@ -69,6 +70,8 @@ class PlayoffHomeSidesIT {
 	private PlayoffMatchup semi;
 	private PlayoffMatchup otherSemi;
 	private PlayoffMatchup finale;
+	private Driver alphaDriver;
+	private Driver bravoDriver;
 
 	@BeforeEach
 	void createSeededFourTeamBracket() {
@@ -148,59 +151,6 @@ class PlayoffHomeSidesIT {
 	}
 
 	@Test
-	void givenTwoRaces_whenTheFirstIsDeletedAndAddedAgain_thenTheSidesFollowTheRaceNumbers() {
-		// given
-		var first = addRace(semi);
-		var second = addRace(semi);
-
-		// when
-		raceService.deleteRace(first.getId());
-
-		// then
-		assertHomes(semi, alpha);
-		assertThat(stored(second).hasTeamOverrides()).as("override of the only race").isFalse();
-
-		// when
-		addRace(semi);
-
-		// then
-		assertHomes(semi, alpha, bravo);
-		assertThat(legs(semi).get(1).getId()).isEqualTo(second.getId());
-	}
-
-	@Test
-	void givenThreeRaces_whenTheFirstMatchdayIsDeleted_thenTheRemainingSidesMoveUp() {
-		// given
-		playoffService.setRoundLegs(semi.getRound().getId(), 3);
-		var first = addRace(semi);
-		addRace(semi);
-		addRace(semi);
-		assertHomes(semi, alpha, bravo, alpha);
-		entityManager.flush();
-		entityManager.clear();
-
-		// when
-		matchdayService.deleteMatchday(first.getMatchday().getId());
-
-		// then
-		assertHomes(semi, alpha, bravo);
-	}
-
-	@Test
-	void givenRaceTwoOnATrackTheFirstTeamUsed_whenRaceOneIsDeleted_thenRefusedWithTheReason() {
-		// given
-		regularHomeRace(alpha, track, null);
-		var first = addRace(semi);
-		var second = addRace(semi);
-		assertThat(save(second, track, null, null).success()).isTrue();
-
-		// when / then
-		assertThatThrownBy(() -> raceService.deleteRace(first.getId())).isInstanceOf(BusinessRuleException.class)
-				.hasMessageStartingWith(alpha.getShortName() + " has already used " + track.getName() + " this season")
-				.hasMessageContaining("Clear the track and car");
-	}
-
-	@Test
 	void givenAFinalWithTwoRaces_whenItsTeamsChange_thenNoOldTeamStaysInAnyRace() {
 		// given
 		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Test adjudication");
@@ -264,116 +214,151 @@ class PlayoffHomeSidesIT {
 	}
 
 	@Test
-	void givenTwoUndatedRaces_whenRaceTwoGetsItsStartFirst_thenItStaysTheHomeRaceOfTheSecondTeam() {
-		// given
-		regularHomeRace(alpha, track, null);
-		var first = addRace(semi);
-		var second = addRace(semi);
-
-		// when
-		var saved = save(second, track, null, LATE);
-
-		// then
-		assertThat(saved.success()).as(saved.message()).isTrue();
-		assertThat(stored(second).getHomeTeam().getId()).isEqualTo(bravo.getId());
-
-		// when
-		save(first, null, null, EARLY);
-
-		// then
-		assertHomes(semi, alpha, bravo);
-	}
-
-	@Test
-	void givenTwoDatedRaces_whenRaceOneMovesBehindRaceTwo_thenTheSidesFollowTheNewOrder() {
-		// given
-		var first = addRace(semi);
-		var second = addRace(semi);
-		save(first, null, null, EARLY);
-		save(second, null, null, LATE);
-
-		// when
-		var saved = save(first, null, null, NEXT_WEEK);
-
-		// then
-		assertThat(saved.success()).as(saved.message()).isTrue();
-		assertThat(saved.message()).contains("home and away");
-		assertThat(legs(semi)).extracting(Race::getId).containsExactly(second.getId(), first.getId());
-		assertHomes(semi, alpha, bravo);
-	}
-
-	@Test
-	void givenRaceTwoOnATrackTheFirstTeamUsed_whenRaceOneMovesBehindIt_thenRefusedWithoutAChange() {
+	void givenTwoRacesWithResults_whenRaceOneIsPostponedAndResorted_thenSidesAndUsedTracksStay() {
 		// given
 		regularHomeRace(alpha, track, null);
 		var first = addRace(semi);
 		var second = addRace(semi);
 		save(first, null, null, EARLY);
-		save(second, track, null, LATE);
+		assertThat(save(second, track, null, LATE).success()).isTrue();
+		score(first);
+		score(second);
 
 		// when
 		var saved = save(first, null, null, NEXT_WEEK);
-
-		// then
-		assertThat(saved.success()).isFalse();
-		assertThat(saved.message()).startsWith(alpha.getShortName() + " has already used " + track.getName() + " this season")
-				.contains("start time");
-		assertThat(stored(first).getDateTime()).isEqualTo(EARLY);
-		assertHomes(semi, alpha, bravo);
-	}
-
-	@Test
-	void givenUndatedRaces_whenTheSortOrderOfTheirMatchdaysTurns_thenTheSidesFollow() {
-		// given
-		var first = addRace(semi);
-		var second = addRace(semi);
-		var day = first.getMatchday();
-
-		// when
+		var day = stored(first).getMatchday();
 		matchdayService.saveMatchday(day.getLabel(), 190, season.getId(), day.getId(), null);
 
 		// then
-		assertThat(legs(semi)).extracting(Race::getId).containsExactly(second.getId(), first.getId());
-		assertHomes(semi, alpha, bravo);
+		assertThat(saved.success()).as(saved.message()).isTrue();
+		assertThat(legs(semi)).extracting(Race::getId).as("order by start").containsExactly(second.getId(), first.getId());
+		assertHome(first, alpha);
+		assertHome(second, bravo);
+		assertThat(raceForms.getRaceFormData(first.getId()).usedTrackIds()).as("tracks of team 1").containsExactly(track.getId());
+		assertThat(raceForms.getRaceFormData(second.getId()).usedTrackIds()).as("tracks of team 2").isEmpty();
 	}
 
 	@Test
-	void givenRaceTwoWithPenaltyHistory_whenRaceOneIsDeletedAndTheOrderTurns_thenItKeepsItsTeams() {
+	void givenRaceTwoWasRunBeforeRaceOne_whenBothTrueStartsAreEntered_thenBothAreSavedAndNoSideChanges() {
 		// given
+		regularHomeRace(alpha, track, null);
 		var first = addRace(semi);
 		var second = addRace(semi);
-		save(second, null, null, LATE);
-		penalty(second, 0, 20);
+		score(first);
+		score(second);
+
+		// when
+		var savedSecond = save(second, track, null, EARLY);
+		var savedFirst = save(first, null, null, LATE);
+
+		// then
+		assertThat(savedSecond.success()).as(savedSecond.message()).isTrue();
+		assertThat(savedFirst.success()).as(savedFirst.message()).isTrue();
+		assertHome(first, alpha);
+		assertHome(second, bravo);
+	}
+
+	@Test
+	void givenTwoRaces_whenTheFirstIsDeletedAndAddedAgain_thenItIsTheHomeRaceOfTheFirstTeamAgain() {
+		// given
+		regularHomeRace(alpha, track, null);
+		var first = addRace(semi);
+		var second = addRace(semi);
+		assertThat(save(second, track, null, null).success()).isTrue();
 
 		// when
 		raceService.deleteRace(first.getId());
 
 		// then
-		assertHomes(semi, bravo);
+		assertHome(second, bravo);
 
 		// when
 		var again = addRace(semi);
-		save(again, null, null, NEXT_WEEK);
 
 		// then
-		assertThat(legs(semi)).extracting(Race::getId).containsExactly(second.getId(), again.getId());
-		assertHomes(semi, bravo, alpha);
+		assertHome(again, alpha);
+		assertHome(second, bravo);
+	}
+
+	@Test
+	void givenThreeRaces_whenTheMatchdayOfTheSecondIsDeleted_thenTheNextRaceBelongsToTheSecondTeam() {
+		// given
+		playoffService.setRoundLegs(semi.getRound().getId(), 3);
+		addRace(semi);
+		var second = addRace(semi);
+		addRace(semi);
+		assertHomes(semi, alpha, bravo, alpha);
+
+		// when
+		matchdayService.deleteMatchday(second.getMatchday().getId());
+
+		// then
+		assertHomes(semi, alpha, alpha);
+
+		// when
+		addRace(semi);
+
+		// then
+		assertHomes(semi, alpha, bravo, alpha);
+	}
+
+	@Test
+	void givenOnlyRaceTwoIsLeftInTheFinal_whenATeamLeavesAndAnotherArrives_thenItIsAgainTheHomeRaceOfTheSecondTeam() {
+		// given
+		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Test adjudication");
+		playoffService.setWinnerManually(otherSemi.getId(), charlie.getId(), "Test adjudication");
+		var first = addRace(finale);
+		var second = addRace(finale);
+		raceService.deleteRace(first.getId());
+
+		// when
+		playoffService.reopen(semi.getId(), "Test correction");
+		playoffService.setWinnerManually(semi.getId(), bravo.getId(), "Test adjudication");
+
+		// then
+		assertHome(second, charlie);
+		assertThat(stored(second).getAwayTeam().getId()).isEqualTo(bravo.getId());
+	}
+
+	@Test
+	void givenRaceTwoInTheFinalOnATrackTheFirstTeamUsed_whenTheSecondTeamLeaves_thenRefusedNamingTheFinal() {
+		// given
+		regularHomeRace(alpha, track, null);
+		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Test adjudication");
+		playoffService.setWinnerManually(otherSemi.getId(), charlie.getId(), "Test adjudication");
+		addRace(finale);
+		assertThat(save(addRace(finale), track, null, null).success()).isTrue();
+
+		// when / then
+		assertThatThrownBy(() -> playoffService.reopen(otherSemi.getId(), "Test correction")).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("%s has already used %s this season. This takes a team out of the %s, and until the next one arrives all its races "
+						.formatted(alpha.getShortName(), track.getName(), finale.getRound().getLabel())
+						+ "count as home races of the first team. Clear the track and car of those races first");
+	}
+
+	@Test
+	void givenRacesThatSwapTheirSortOrder_whenTheSeedsSwap_thenEachRaceKeepsItsSide() {
+		// given
+		var first = addRace(semi);
+		var second = addRace(semi);
+		var day = first.getMatchday();
+		matchdayService.saveMatchday(day.getLabel(), 190, season.getId(), day.getId(), null);
+
+		// when
+		seeding.saveSeed(playoff.getId(), List.of(new PlayoffSeedingService.SeedEntry(semi.getId(), 1, bravo.getId(), null),
+				new PlayoffSeedingService.SeedEntry(semi.getId(), 2, alpha.getId(), null)));
+
+		// then
+		assertHome(first, bravo);
+		assertHome(second, alpha);
 	}
 
 	@Test
 	void givenRaceTwoWithResultsAndPenalty_whenScored_thenTheTotalsStayInTheOrderOfTheMatchup() {
 		// given
-		var alphaDriver = testHelper.createDriver("Test_HomeSides_A_" + id, "Test Alpha");
-		var bravoDriver = testHelper.createDriver("Test_HomeSides_B_" + id, "Test Bravo");
-		testHelper.createSeasonDriver(season, alphaDriver, alpha);
-		testHelper.createSeasonDriver(season, bravoDriver, bravo);
-		entityManager.flush();
-		entityManager.clear();
 		addRace(semi);
 		var second = addRace(semi);
-		raceService.saveResults(second.getId(), List.of(
-				new RaceService.RaceResultData(bravoDriver.getId(), bravoDriver.getPsnId(), "", 1, 1, true),
-				new RaceService.RaceResultData(alphaDriver.getId(), alphaDriver.getPsnId(), "", 2, 2, false)));
+		score(second);
 		var plain = stored(semi);
 		int alphaPoints = plain.getHomeScore();
 		int bravoPoints = plain.getAwayScore();
@@ -389,6 +374,26 @@ class PlayoffHomeSidesIT {
 		var ofRace = scoringService.calculateRaceTotals(stored(second), stored(second).getHomeTeam().getId());
 		assertThat(ofRace.home().official()).isEqualTo(bravoPoints - 3);
 		assertThat(ofRace.away().official()).isEqualTo(alphaPoints);
+	}
+
+	private void score(Race race) {
+		if (alphaDriver == null) {
+			alphaDriver = testHelper.createDriver("Test_HomeSides_A_" + id, "Test Alpha");
+			bravoDriver = testHelper.createDriver("Test_HomeSides_B_" + id, "Test Bravo");
+			testHelper.createSeasonDriver(season, alphaDriver, alpha);
+			testHelper.createSeasonDriver(season, bravoDriver, bravo);
+			entityManager.flush();
+			entityManager.clear();
+		}
+		raceService.saveResults(race.getId(), List.of(
+				new RaceService.RaceResultData(bravoDriver.getId(), bravoDriver.getPsnId(), "", 1, 1, true),
+				new RaceService.RaceResultData(alphaDriver.getId(), alphaDriver.getPsnId(), "", 2, 2, false)));
+	}
+
+	private void assertHome(Race race, Team home) {
+		entityManager.flush();
+		entityManager.clear();
+		assertThat(stored(race).getHomeTeam().getShortName()).as("home team").isEqualTo(home.getShortName());
 	}
 
 	private void penalty(Race race, int home, int away) {

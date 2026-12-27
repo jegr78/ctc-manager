@@ -65,6 +65,13 @@ class PlayoffSeedingServiceTest {
 		playoff = PhaseTestFixtures.playoffForSeason(season, "Test Playoff");
 		playoff.setId(playoffId);
 
+		org.mockito.Mockito.lenient().doAnswer(call -> {
+			PlayoffCarSelectionService.Participants change = call.getArgument(0);
+			change.matchup().setTeam1(change.team1());
+			change.matchup().setTeam2(change.team2());
+			return null;
+		}).when(carSelections).seat(any());
+
 		team1 = createTeam("T1");
 		team2 = createTeam("T2");
 		team3 = createTeam("T3");

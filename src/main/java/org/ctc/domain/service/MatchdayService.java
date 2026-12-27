@@ -57,7 +57,6 @@ public class MatchdayService {
     private final EntityManager entityManager;
     private final ScoringService scoringService;
     private final MatchGroupService matchGroups;
-    private final PlayoffCarSelectionService playoffSelections;
 
     public record MatchdayData(UUID id, String label, int sortIndex, String groupName) {}
 
@@ -227,10 +226,6 @@ public class MatchdayService {
         if (moved) requireFreeSortIndex(matchday);
 
         matchdayRepository.save(matchday);
-        if (moved && matchdayId != null) {
-            raceRepository.findByMatchdayId(matchdayId).stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).distinct()
-                    .toList().forEach(playoffSelections::realign);
-        }
         log.info("Saved matchday: {} (season {})", sanitize(label), seasonId);
         return matchday;
     }
@@ -335,7 +330,6 @@ public class MatchdayService {
         matchdayRepository.delete(matchday);
         matchdayRepository.flush();
         PlayoffRaceNames.renameAfterDeletion(races, raceRepository, matchdayRepository);
-        playoffSelections.realignAfterDeletion(races);
         scoredMatchups.forEach(scoringService::recomputePlayoffMatchupScores);
         log.info("Deleted matchday: {}", matchday.getLabel());
         return seasonId;

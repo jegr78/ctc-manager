@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +13,7 @@ import org.ctc.admin.service.TeamCardService;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
+import org.ctc.domain.service.PlayoffHomeSides;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
 import org.ctc.domain.service.ScoringService;
@@ -1016,11 +1018,13 @@ public class TestDataService {
 				.limit(6)
 				.toList();
 
+		var races = new ArrayList<Race>();
 		for (int i = 0; i < numRaces; i++) {
 			var race = new Race();
 			race.setMatchday(matchday);
 			race.setPlayoffMatchup(matchup);
-			race.seatPlayoffTeams(i % 2 != 0);
+			PlayoffHomeSides.seatNew(race, races);
+			races.add(race);
 			race.setSettings(createTestSettings(race));
 			raceRepository.save(race);
 

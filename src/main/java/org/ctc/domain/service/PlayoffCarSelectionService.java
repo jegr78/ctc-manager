@@ -2,26 +2,20 @@ package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
-import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
-import org.ctc.domain.model.Race;
-import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Serializes indirect selection ownership changes through the owning season and seats the teams of playoff races. */
+/** Serializes indirect selection ownership changes through the owning season and seats the teams of a matchup. */
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -50,128 +44,73 @@ public class PlayoffCarSelectionService {
         }
     }
 
-    /** Checks the races of matchups whose teams are about to change; {@link #align} seats the new teams afterwards. */
+    /** Checks matchups whose teams are about to change; {@link #seat} changes them afterwards. */
     public void requireValid(Playoff playoff, List<Participants> changes) {
         try {
             var seasonId = playoff.getSeason().getId();
             seasons.findByIdForUpdate(seasonId).orElseThrow();
             var rows = races.findBySeasonForSelectionUpdate(seasonId);
-            var sides = new ArrayList<PlayoffHomeSides.Side>();
-            boolean teamMissing = false;
+            var assignments = new ArrayList<RaceCarSelectionService.Assignment>();
+            var tracks = new ArrayList<RaceTrackSelectionService.Assignment>();
             for (var change : changes) {
-                var matchup = change.matchup();
-                incidentGuard.requirePlayoffIdentity(matchup, change.team1(), change.team2());
-                penaltyGuard.requirePlayoffIdentity(matchup, change.team1(), change.team2());
-                disqualificationGuard.requirePlayoffIdentity(matchup, change.team1(), change.team2());
-                boolean teamsStay = same(matchup.getTeam1(), change.team1()) && same(matchup.getTeam2(), change.team2());
-                var legs = legsOf(matchup, rows);
-                var planned = PlayoffHomeSides.plan(change.team1(), change.team2(), teamsStay ? withRecords(legs) : withoutRecords(legs));
-                if (!teamsStay) planned.forEach(this::requireIdentity);
-                sides.addAll(planned);
-                teamMissing |= change.team1() == null || change.team2() == null;
+                incidentGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                if (change.teamsStay()) continue;
+                penaltyGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                disqualificationGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                var legs = rows.stream().filter(race -> race.getPlayoffMatchup() != null
+                        && race.getPlayoffMatchup().getId().equals(change.matchup().getId())).toList();
+                var reversed = PlayoffHomeSides.reversed(change.matchup(), change.team1(), change.team2(), legs);
+                for (var race : legs) {
+                    boolean imported = race.getMatch() != null;
+                    boolean swap = reversed.contains(race.getId());
+                    Team home = imported ? race.getHomeTeam() : swap ? change.team2() : change.team1();
+                    Team away = imported ? race.getAwayTeam() : swap ? change.team1() : change.team2();
+                    pickGuard.requireIdentity(race, race.getMatchday().getId(), home, away);
+                    incidentGuard.requireIdentity(race, race.getMatchday().getId(), home, away);
+                    penaltyGuard.requireIdentity(race, race.getMatchday().getId(), home, away);
+                    disqualificationGuard.requireIdentity(race, race.getMatchday().getId(), home, away);
+                    if (same(race.getHomeTeam(), home)) continue;
+                    assignments.add(new RaceCarSelectionService.Assignment(race.getId(), home == null ? null : home.getId(),
+                            race.isBye() || change.matchup().isBye(),
+                            race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
+                            race.getCar() == null ? null : race.getCar().getId()));
+                    tracks.add(race.isBye() || change.matchup().isBye() ? RaceTrackSelectionService.Assignment.cleared(race.getId())
+                            : new RaceTrackSelectionService.Assignment(race.getId(), home, race.getTrack()));
+                }
             }
-            var rejection = rejection(playoff.getSeason(), sides);
-            if (rejection != null) {
-                throw new BusinessRuleException(teamMissing ? sentence(rejection)
-                        + " While a team is missing, team 1 is at home in every race. Clear the track and car of the races first" : rejection);
-            }
+            var result = selections.validateAssignments(seasonId, assignments);
+            var rejection = result.valid() ? trackSelections.rejection(playoff.getSeason(), tracks) : result.message();
+            if (rejection != null) throw new BusinessRuleException(rejection + leavingHint(changes));
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }
     }
 
-    /** Seats the current teams of the matchup in its races, after {@link #requireValid} accepted them. */
-    public void align(PlayoffMatchup matchup) {
-        PlayoffHomeSides.plan(matchup.getTeam1(), matchup.getTeam2(), withRecords(races.findByPlayoffMatchupId(matchup.getId())))
-                .forEach(PlayoffHomeSides.Side::apply);
+    /** Changes the teams of the matchup; its races keep their sides, and without both teams none of them is reversed. */
+    public void seat(Participants change) {
+        var matchup = change.matchup();
+        if (change.teamsStay()) return;
+        var legs = races.findByPlayoffMatchupId(matchup.getId());
+        var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs);
+        matchup.setTeam1(change.team1());
+        matchup.setTeam2(change.team2());
+        legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
     }
 
-    /** Seats the teams again after the races of the matchup changed; rejects a track or car its new home team already used. */
-    public void realign(PlayoffMatchup matchup) {
-        try {
-            var season = matchup.getRound().getPlayoff().getSeason();
-            seasons.findByIdForUpdate(season.getId()).orElseThrow();
-            var legs = legsOf(matchup, races.findBySeasonForSelectionUpdate(season.getId()));
-            var sides = PlayoffHomeSides.plan(matchup.getTeam1(), matchup.getTeam2(), withRecords(legs));
-            var rejection = rejection(season, sides);
-            if (rejection != null) {
-                throw new BusinessRuleException(sentence(rejection)
-                        + " The remaining races get new numbers, which changes who is at home. Clear the track and car first");
-            }
-            sides.forEach(PlayoffHomeSides.Side::apply);
-        } catch (RuntimeException ex) {
-            throw RaceSelectionConcurrency.translate(ex);
-        }
-    }
-
-    public void realignAfterDeletion(Collection<Race> deleted) {
-        deleted.stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).distinct().forEach(this::realign);
-    }
-
-    /** Without validation, the sides of all races of the matchup when this start or matchday would change their order, else none. */
-    public List<PlayoffHomeSides.Side> sidesAfterEdit(Race edited, Matchday matchday, Instant start) {
-        var matchup = edited.getPlayoffMatchup();
-        if (matchup == null || !matchup.isReady()) return List.of();
-        var before = withRecords(races.findByPlayoffMatchupId(matchup.getId()));
-        var after = before.stream().map(leg -> leg.race() != edited ? leg
-                : new PlayoffHomeSides.Leg(edited, start, matchday.getSortIndex(), leg.fixed())).toList();
-        return order(before).equals(order(after)) ? List.of() : PlayoffHomeSides.plan(matchup.getTeam1(), matchup.getTeam2(), after);
-    }
-
-    private static List<UUID> order(List<PlayoffHomeSides.Leg> legs) {
-        return PlayoffHomeSides.ordered(legs).stream().map(leg -> leg.race().getId()).toList();
-    }
-
-    private static List<Race> legsOf(PlayoffMatchup matchup, List<Race> rows) {
-        return rows.stream().filter(race -> race.getPlayoffMatchup() != null && race.getPlayoffMatchup().getId().equals(matchup.getId())).toList();
-    }
-
-    /** An imported race takes its sides from the file, and a race whose teams are on record keeps them. */
-    private List<PlayoffHomeSides.Leg> withRecords(List<Race> legs) {
-        if (legs.isEmpty()) return List.of();
-        var recorded = races.findIdsWithRecordedTeams(legs.stream().map(Race::getId).toList());
-        return legs.stream().map(race -> PlayoffHomeSides.Leg.of(race, race.getMatch() != null || recorded.contains(race.getId()))).toList();
-    }
-
-    private static List<PlayoffHomeSides.Leg> withoutRecords(List<Race> legs) {
-        return legs.stream().map(race -> PlayoffHomeSides.Leg.of(race, race.getMatch() != null)).toList();
-    }
-
-    private void requireIdentity(PlayoffHomeSides.Side side) {
-        var race = side.race();
-        var matchday = race.getMatchday().getId();
-        pickGuard.requireIdentity(race, matchday, side.home(), side.away());
-        incidentGuard.requireIdentity(race, matchday, side.home(), side.away());
-        penaltyGuard.requireIdentity(race, matchday, side.home(), side.away());
-        disqualificationGuard.requireIdentity(race, matchday, side.home(), side.away());
-    }
-
-    private String rejection(Season season, List<PlayoffHomeSides.Side> sides) {
-        var assignments = new ArrayList<RaceCarSelectionService.Assignment>();
-        var tracks = new ArrayList<RaceTrackSelectionService.Assignment>();
-        for (var side : sides) {
-            if (!side.movesHome()) continue;
-            var race = side.race();
-            var home = side.home();
-            boolean bye = race.isBye() || race.getPlayoffMatchup().isBye();
-            assignments.add(new RaceCarSelectionService.Assignment(race.getId(), home == null ? null : home.getId(), bye,
-                    race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
-                    race.getCar() == null ? null : race.getCar().getId()));
-            tracks.add(bye ? RaceTrackSelectionService.Assignment.cleared(race.getId())
-                    : new RaceTrackSelectionService.Assignment(race.getId(), home, race.getTrack()));
-        }
-        if (assignments.isEmpty()) return null;
-        var cars = selections.validateAssignments(season.getId(), assignments);
-        return cars.valid() ? trackSelections.rejection(season, tracks) : cars.message();
-    }
-
-    static String sentence(String rejection) {
-        return rejection.endsWith(".") ? rejection : rejection + ".";
+    private static String leavingHint(List<Participants> changes) {
+        var changed = changes.stream().filter(change -> !change.teamsStay()).toList();
+        if (!changed.stream().allMatch(change -> change.matchup().isReady() && (change.team1() == null || change.team2() == null))) return "";
+        return ". This takes a team out of the " + changed.getFirst().matchup().getRound().getLabel() + ", and until the next one arrives all its races "
+                + "count as home races of the first team. Clear the track and car of those races first";
     }
 
     private static boolean same(Team first, Team second) {
         return Objects.equals(first == null ? null : first.getId(), second == null ? null : second.getId());
     }
 
-    public record Participants(PlayoffMatchup matchup, Team team1, Team team2) {}
+    public record Participants(PlayoffMatchup matchup, Team team1, Team team2) {
+        boolean teamsStay() {
+            return same(matchup.getTeam1(), team1) && same(matchup.getTeam2(), team2);
+        }
+    }
 }

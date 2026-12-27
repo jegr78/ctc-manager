@@ -3,80 +3,56 @@ package org.ctc.domain.service;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
 
-/** Who is at home in each race of a playoff matchup: team 1 in the odd races, team 2 in the even ones. */
+/** Who is at home in the races of a playoff matchup: both teams in turn, and a race keeps the side it was added with. */
 public final class PlayoffHomeSides {
 
-	private static final Comparator<Leg> PLANNED = Comparator.comparingInt(Leg::sortIndex)
-			.thenComparing(leg -> leg.race().getId(), Comparator.nullsLast(Comparator.<UUID>naturalOrder()));
-	private static final Comparator<Leg> BY_START = Comparator
-			.comparing(Leg::start, Comparator.nullsLast(Comparator.<Instant>naturalOrder())).thenComparing(PLANNED);
+	private static final Pattern NUMBER = Pattern.compile("- (?:Race|Leg) (\\d{1,3})$");
+	private static final Comparator<Race> ADDED = Comparator.comparingInt((Race race) -> race.getMatchday().getSortIndex())
+			.thenComparing(Race::getDateTime, Comparator.nullsLast(Comparator.<Instant>naturalOrder())).thenComparing(Race::getId);
 
 	private PlayoffHomeSides() {
 	}
 
-	/** A race with its start and matchday order; a {@code fixed} one keeps the teams it has. */
-	public record Leg(Race race, Instant start, int sortIndex, boolean fixed) {
-		public static Leg of(Race race, boolean fixed) {
-			return new Leg(race, race.getDateTime(), race.getMatchday().getSortIndex(), fixed);
-		}
+	/** Gives a new race to the team with fewer home races among {@code others}, at first to team 1. */
+	public static void seatNew(Race race, List<Race> others) {
+		var team1 = race.getPlayoffMatchup().getTeam1().getId();
+		long ofTeam1 = others.stream().filter(other -> other.getHomeTeam() != null && other.getHomeTeam().getId().equals(team1)).count();
+		race.seatPlayoffTeams(ofTeam1 > others.size() - ofTeam1);
 	}
 
-	public record Side(Race race, Team home, Team away, boolean fixed) {
-		public boolean movesHome() {
-			return !same(race.getHomeTeam(), home);
-		}
-
-		/** A fixed race stays with its own teams, whatever the order asks for. */
-		private Side kept() {
-			return fixed ? new Side(race, race.getHomeTeam(), race.getAwayTeam(), true) : this;
-		}
-
-		public void apply() {
-			if (!fixed) race.seatPlayoffTeams(home != null && same(home, race.getPlayoffMatchup().getTeam2()));
-		}
+	/** The races in which these teams put team 2 at home, none while a team is missing; an imported race follows its match. */
+	static Set<UUID> reversed(PlayoffMatchup matchup, Team team1, Team team2, List<Race> races) {
+		if (team1 == null || team2 == null) return Set.of();
+		var planned = matchup.isReady() ? races.stream().filter(Race::hasTeamOverrides).map(Race::getId).collect(Collectors.toCollection(HashSet::new)) : planned(races);
+		races.stream().filter(race -> race.getMatch() != null).map(Race::getId).forEach(planned::remove);
+		return planned;
 	}
 
-	/** The order of the race numbers; while only some races have a start time, the planned order counts. */
-	public static List<Leg> ordered(List<Leg> legs) {
-		boolean partlyDated = legs.stream().anyMatch(leg -> leg.start() == null) && legs.stream().anyMatch(leg -> leg.start() != null);
-		return legs.stream().sorted(partlyDated ? PLANNED : BY_START).toList();
-	}
-
-	/**
-	 * Starts with team 2 only where fixed races ask for it, so that both teams are still at home in turn. While a team is
-	 * unknown, every race names the teams in the order of the matchup.
-	 */
-	public static List<Side> plan(Team team1, Team team2, List<Leg> legs) {
-		var ordered = ordered(legs);
-		boolean ready = team1 != null && team2 != null;
-		var sides = alternate(team1, team2, ordered, ready, false);
-		if (ready && !keepsFixed(sides)) {
-			var turned = alternate(team1, team2, ordered, true, true);
-			if (keepsFixed(turned)) sides = turned;
+	/** The even races by the number in their matchday's name; a race without one takes the first free number. */
+	public static Set<UUID> planned(List<Race> races) {
+		var taken = new HashSet<Integer>();
+		var reversed = new HashSet<UUID>();
+		var unnamed = new ArrayList<Race>();
+		for (var race : races.stream().sorted(ADDED).toList()) {
+			var number = NUMBER.matcher(race.getMatchday().getLabel());
+			if (!number.find() || !taken.add(Integer.parseInt(number.group(1)))) unnamed.add(race);
+			else if (Integer.parseInt(number.group(1)) % 2 == 0) reversed.add(race.getId());
 		}
-		return sides.stream().map(Side::kept).toList();
-	}
-
-	private static List<Side> alternate(Team team1, Team team2, List<Leg> ordered, boolean ready, boolean team2First) {
-		var sides = new ArrayList<Side>();
-		for (int i = 0; i < ordered.size(); i++) {
-			boolean reversed = ready && (i % 2 != 0) != team2First;
-			sides.add(new Side(ordered.get(i).race(), reversed ? team2 : team1, reversed ? team1 : team2, ordered.get(i).fixed()));
+		int next = 1;
+		for (var race : unnamed) {
+			while (!taken.add(next)) next++;
+			if (next % 2 == 0) reversed.add(race.getId());
 		}
-		return sides;
-	}
-
-	private static boolean keepsFixed(List<Side> sides) {
-		return sides.stream().noneMatch(side -> side.fixed() && side.movesHome());
-	}
-
-	private static boolean same(Team first, Team second) {
-		return Objects.equals(first == null ? null : first.getId(), second == null ? null : second.getId());
+		return reversed;
 	}
 }

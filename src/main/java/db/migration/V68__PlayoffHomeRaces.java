@@ -12,13 +12,18 @@ import java.util.List;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
 
-/** Puts team 2 at home in the even races of existing playoff matchups. */
+/** Puts team 2 at home in the races of existing playoff matchups that were added with an even number. */
 public class V68__PlayoffHomeRaces extends BaseJavaMigration {
 
-    private record Leg(String race, LocalDateTime start, int sortIndex, String season, String team1, String team2, String entry, boolean owned) {
+    private static final Pattern NUMBER = Pattern.compile("- (?:Race|Leg) (\\d{1,3})$");
+    private static final Comparator<Leg> ADDED = Comparator.comparingInt(Leg::sortIndex)
+            .thenComparing(Leg::start, Comparator.nullsLast(Comparator.<LocalDateTime>naturalOrder())).thenComparing(leg -> UUID.fromString(leg.race()));
+
+    private record Leg(String race, String label, LocalDateTime start, int sortIndex, String season, String team1, String team2, String entry, boolean owned) {
     }
 
     @Override
@@ -26,7 +31,10 @@ public class V68__PlayoffHomeRaces extends BaseJavaMigration {
         align(context.getConnection());
     }
 
-    /** Also runs after a backup import, because an older archive has team 1 at home in every race. */
+    /**
+     * Also runs after a backup import, because an older archive has team 1 at home in every race. A race that keeps its team
+     * never moves another race of its matchup.
+     */
     public static void align(Connection connection) throws SQLException {
         var recorded = recordedRaces(connection);
         var pickingTeams = teamsWithPendingPicks(connection);
@@ -34,10 +42,7 @@ public class V68__PlayoffHomeRaces extends BaseJavaMigration {
         try (var update = connection.prepareStatement("UPDATE races SET home_team_id = ?, away_team_id = ? WHERE id = ?")) {
             for (var legs : legsByMatchup(connection)) {
                 if (legs.stream().anyMatch(Leg::owned)) continue;
-                boolean partlyDated = legs.stream().anyMatch(leg -> leg.start() == null) && legs.stream().anyMatch(leg -> leg.start() != null);
-                legs.sort(order(partlyDated));
-                for (int even = 1; even < legs.size(); even += 2) {
-                    var leg = legs.get(even);
+                for (var leg : evenRaces(legs)) {
                     String team2 = leg.season() + '/' + leg.team2();
                     if (recorded.contains(leg.race()) || pickingTeams.contains(team2)) continue;
                     if (leg.entry() != null && !usedEntries.add(team2 + '/' + leg.entry())) continue;
@@ -50,9 +55,22 @@ public class V68__PlayoffHomeRaces extends BaseJavaMigration {
         }
     }
 
-    private static Comparator<Leg> order(boolean partlyDated) {
-        var planned = Comparator.comparingInt(Leg::sortIndex).thenComparing(leg -> UUID.fromString(leg.race()));
-        return partlyDated ? planned : Comparator.comparing(Leg::start, Comparator.nullsLast(Comparator.<LocalDateTime>naturalOrder())).thenComparing(planned);
+    /** A race without its own number in the name of its matchday takes the first free one. */
+    private static List<Leg> evenRaces(List<Leg> legs) {
+        var taken = new HashSet<Integer>();
+        var even = new ArrayList<Leg>();
+        var unnamed = new ArrayList<Leg>();
+        for (var leg : legs.stream().sorted(ADDED).toList()) {
+            var number = NUMBER.matcher(leg.label());
+            if (!number.find() || !taken.add(Integer.parseInt(number.group(1)))) unnamed.add(leg);
+            else if (Integer.parseInt(number.group(1)) % 2 == 0) even.add(leg);
+        }
+        int next = 1;
+        for (var leg : unnamed) {
+            while (!taken.add(next)) next++;
+            if (next % 2 == 0) even.add(leg);
+        }
+        return even;
     }
 
     /** Matchups with two teams; a race with a match or its own teams has its sides already. */
@@ -60,7 +78,7 @@ public class V68__PlayoffHomeRaces extends BaseJavaMigration {
         var matchups = new LinkedHashMap<String, List<Leg>>();
         try (var select = connection.prepareStatement("""
                 SELECT r.playoff_matchup_id, r.id, r.date_time, d.sort_index, p.season_id, pm.team1_id, pm.team2_id, r.car_pool_entry_id,
-                       r.match_id, r.home_team_id, r.away_team_id
+                       r.match_id, r.home_team_id, r.away_team_id, d.label
                 FROM races r
                 JOIN playoff_matchups pm ON pm.id = r.playoff_matchup_id
                 JOIN matchdays d ON d.id = r.matchday_id
@@ -70,7 +88,7 @@ public class V68__PlayoffHomeRaces extends BaseJavaMigration {
              var rows = select.executeQuery()) {
             while (rows.next()) {
                 boolean owned = rows.getString(9) != null || rows.getString(10) != null || rows.getString(11) != null;
-                matchups.computeIfAbsent(rows.getString(1), id -> new ArrayList<>()).add(new Leg(rows.getString(2), rows.getObject(3, LocalDateTime.class),
+                matchups.computeIfAbsent(rows.getString(1), id -> new ArrayList<>()).add(new Leg(rows.getString(2), rows.getString(12), rows.getObject(3, LocalDateTime.class),
                         rows.getInt(4), rows.getString(5), rows.getString(6), rows.getString(7), rows.getString(8), owned));
             }
         }

@@ -46,7 +46,6 @@ public class RaceService {
     private final RaceDisqualificationService disqualifications;
     private final RaceTrackSelectionService trackSelections;
     private final MatchGroupService matchGroups;
-    private final PlayoffCarSelectionService playoffSelections;
 
 	public RaceListData getRaceListData(UUID matchdayId, UUID seasonId) {
 		List<Race> races;
@@ -279,20 +278,15 @@ public class RaceService {
                 rejection = matchGroups.rejection(matchday, homeTeam, awayTeam);
             }
             final Race editedRace = race;
-            var renumbered = race.getPlayoffMatchup() == null || race.getId() == null ? List.<PlayoffHomeSides.Side>of()
-                    : playoffSelections.sidesAfterEdit(race, matchday, dateTime);
-            var submitted = plannedPairing(race, homeTeam, awayTeam, track);
-            var planned = renumbered.isEmpty() ? submitted : renumbered.stream()
-                    .map(side -> new PlannedRace(side.race(), side.home(), side.away(), side.race() == editedRace ? track : side.race().getTrack())).toList();
+            var planned = plannedPairing(race, homeTeam, awayTeam, track);
             if (rejection == null) {
                 var assignments = planned.stream().map(plan -> new RaceCarSelectionService.Assignment(
                         plan.race().getId(), plan.home().getId(), bye,
                         plan.race() == editedRace ? carPoolEntryId : entryId(plan.race()),
                         plan.race() == editedRace ? carId : carId(plan.race()))).toList();
                 rejection = carSelections.validateAssignments(lockedSeason.getId(), assignments).message();
-                if (rejection != null) rejection = withOrderHint(rejection, renumbered);
             }
-            for (var plan : submitted) {
+            for (var plan : planned) {
                 if (rejection == null) rejection = pickGuard.identityRejection(plan.race(), matchdayId, plan.home(), plan.away());
                 if (rejection == null) rejection = incidentGuard.identityRejection(plan.race(), matchdayId, plan.home(), plan.away());
                 if (rejection == null) rejection = penaltyGuard.identityRejection(plan.race(), matchdayId, plan.home(), plan.away());
@@ -305,7 +299,7 @@ public class RaceService {
                     weather, timeOfDay, tyreInputs.available(), tyreInputs.mandatory(), startType, slipstream);
             rejection = trackSelections.rejection(lockedSeason, planned.stream()
                     .map(plan -> new RaceTrackSelectionService.Assignment(plan.race().getId(), plan.home(), plan.track())).toList());
-            if (rejection != null) return new SaveResult(false, withOrderHint(rejection, renumbered), id, matchdayId);
+            if (rejection != null) return new SaveResult(false, rejection, id, matchdayId);
             var selectedEntry = carPoolEntryId == null ? null : lockedSeason.getCarPoolEntries().stream()
                     .filter(entry -> carPoolEntryId.equals(entry.getId())).findFirst().orElseThrow();
             RaceTyrePolicy.require(lockedSeason, selectedEntry, car, submittedSettings);
@@ -317,10 +311,6 @@ public class RaceService {
 
             boolean dateTimeChanged = id != null && !Objects.equals(race.getDateTime(), dateTime);
             race.setDateTime(dateTime);
-            boolean sidesTurned = renumbered.stream().anyMatch(PlayoffHomeSides.Side::movesHome);
-            renumbered.forEach(PlayoffHomeSides.Side::apply);
-            var savedHome = sidesTurned ? race.getHomeTeam() : homeTeam;
-            var savedAway = sidesTurned ? race.getAwayTeam() : awayTeam;
 
             settingsApplication.apply(race, track, car, selectedEntry, submittedSettings);
 
@@ -328,21 +318,14 @@ public class RaceService {
             if (dateTimeChanged && race.getMatch() != null) {
                 eventPublisher.publishEvent(new MatchScheduleFieldsChangedEvent(race.getMatch().getId()));
             }
-            log.info("Saved race: {} vs {} ({})", savedHome.getShortName(), savedAway != null ? savedAway.getShortName() : "bye", matchday.getLabel());
+            log.info("Saved race: {} vs {} ({})", homeTeam.getShortName(), awayTeam != null ? awayTeam.getShortName() : "bye", matchday.getLabel());
             return new SaveResult(true,
-                    "Race saved: " + savedHome.getShortName() + " vs " + (savedAway != null ? savedAway.getShortName() : "bye")
-                            + (sidesTurned ? ". The races run in another order now, so home and away changed" : "")
+                    "Race saved: " + homeTeam.getShortName() + " vs " + (awayTeam != null ? awayTeam.getShortName() : "bye")
                             + openSetup(race),
                     race.getId(), matchdayId);
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }
-    }
-
-    private static String withOrderHint(String rejection, List<PlayoffHomeSides.Side> renumbered) {
-        if (renumbered.stream().noneMatch(PlayoffHomeSides.Side::movesHome)) return rejection;
-        return PlayoffCarSelectionService.sentence(rejection)
-                + " This start time changes the order of the races and with it who is at home. Change the start time of the other race first";
     }
 
     /** Names what is still open once a setup was started, because setup graphics and the trailer wait for all of it. */
@@ -517,7 +500,6 @@ public class RaceService {
 		raceRepository.delete(race);
 		raceRepository.flush();
 		PlayoffRaceNames.renameAfterDeletion(List.of(race), raceRepository, matchdayRepository);
-		playoffSelections.realignAfterDeletion(List.of(race));
 		if (hadResults && match != null) {
 			scoringService.recomputeMatchScores(match);
 		}

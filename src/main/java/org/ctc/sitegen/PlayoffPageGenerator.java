@@ -86,9 +86,9 @@ public class PlayoffPageGenerator {
 
     private static String accessibleName(Race race) {
         String label = RaceNumbering.label(race);
-        var home = race.getPlayoffMatchup().getTeam1();
+        var home = race.getHomeTeam();
         return (label == null ? PlayoffBracketViewService.ONLY_RACE : label) + ", " + (home == null ? "TBD" : home.getShortName())
-                + " vs " + (race.getPlayoffMatchup().getTeam2() == null ? "TBD" : race.getPlayoffMatchup().getTeam2().getShortName());
+                + " vs " + race.awayLabel();
     }
 
     public record PlaceRow(int place, String teamShortName, String url, TeamLook look) {

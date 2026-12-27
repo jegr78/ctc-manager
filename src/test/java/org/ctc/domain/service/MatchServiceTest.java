@@ -53,8 +53,6 @@ class MatchServiceTest {
 	@Mock
 	private org.ctc.domain.repository.PickPublicationAttemptRepository publications;
 
-	@Mock private PlayoffCarSelectionService playoffSelections;
-
 	@InjectMocks
 	private MatchService service;
 

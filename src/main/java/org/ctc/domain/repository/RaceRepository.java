@@ -32,7 +32,10 @@ public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelection
 			+ "WHERE leg.results IS NOT EMPTY AND (leg.match = r.match OR r.match IS NULL AND leg.playoffMatchup = r.playoffMatchup))")
 	Set<UUID> findIdsWithRecordedLegs(Collection<UUID> raceIds);
 
-	/** The given races with a record that names their home and away team, so their sides cannot change any more. */
+	/**
+	 * The given races whose home and away team a record names. Unlike {@code PickLifecycleGuard.protects} it leaves out lineup
+	 * submissions, which name no side, and adds publications, incident reports, penalties and DSQs.
+	 */
 	@Query("SELECT r.id FROM Race r WHERE r.id IN :raceIds AND (EXISTS (SELECT pick.id FROM MatchdayPick pick WHERE pick.race = r) "
 			+ "OR EXISTS (SELECT attempt.id FROM PickPublicationAttempt attempt WHERE attempt.race = r) "
 			+ "OR EXISTS (SELECT report.id FROM IncidentReport report WHERE report.race = r) "

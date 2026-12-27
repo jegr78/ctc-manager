@@ -75,7 +75,6 @@ public class MatchService {
 	private final SeasonRepository seasonRepository;
 	private final RaceLineupRepository raceLineupRepository;
 	private final MatchGroupService matchGroups;
-	private final PlayoffCarSelectionService playoffSelections;
 	private final PickPublicationAttemptRepository publications;
     private final EntityManager entityManager;
 
@@ -532,7 +531,6 @@ public class MatchService {
 		matchRepository.delete(match);
 		matchRepository.flush();
 		PlayoffRaceNames.renameAfterDeletion(races, raceRepository, matchdayRepository);
-		playoffSelections.realignAfterDeletion(races);
 		scoredMatchups.forEach(scoringService::recomputePlayoffMatchupScores);
 		log.info("Deleted match: {} vs {}", match.getHomeTeam().getShortName(),
 				match.getAwayTeam() != null ? match.getAwayTeam().getShortName() : "bye");

@@ -88,6 +88,7 @@ public class DataAuditService {
     private final LineupIntegrityAuditService lineupIntegrity;
     private final CatalogImageAuditService catalogImages;
     private final MusicAuditService musicLibrary;
+    private final PlayoffHomeAuditService playoffHomes;
 	private final PsnAliasRepository psnAliasRepository;
 
 	@Transactional(readOnly = true)
@@ -117,7 +118,7 @@ public class DataAuditService {
                         "Review the playoff decision and regular anchor. Preserve historical evidence; do not award both walkovers."));
         }
 		auditLegs(races, findings);
-		auditPlayoffHomes(matchups, legs, findings.get(PAIRING));
+		findings.get(PAIRING).addAll(playoffHomes.inspect(matchups));
 		auditPhaseGroups(matches, phaseTeams, findings.get(PHASE_GROUP));
 		var phasesWithBracket = matchups.stream().map(matchup -> matchup.getRound().getPlayoff().getPhase().getId())
 				.collect(Collectors.toSet());
@@ -583,34 +584,6 @@ public class DataAuditService {
 						"Race orientation %s vs %s, the match is %s vs %s".formatted(team(race.getHomeTeam()),
 								team(race.getAwayTeam()), team(match.getHomeTeam()), team(match.getAwayTeam())),
 						"Decide the race's orientation; an overridden race names the match teams swapped"));
-			}
-		}
-	}
-
-	/** An imported race takes its sides from the file, and a race whose teams are on record keeps them. */
-	private void auditPlayoffHomes(List<PlayoffMatchup> matchups, Legs legs, List<DataAuditFinding> out) {
-		var races = matchups.stream().flatMap(matchup -> legs.of(matchup).stream()).toList();
-		var recorded = races.isEmpty() ? Set.<UUID>of() : raceRepository.findIdsWithRecordedTeams(races.stream().map(Race::getId).toList());
-		for (var matchup : matchups) {
-			boolean swapped = true;
-			for (var race : legs.of(matchup)) {
-				if (race.getMatch() != null || !race.hasTeamOverrides()) continue;
-				boolean valid = matchup.isReady() && sameTeam(race.getHomeTeam(), matchup.getTeam2()) && sameTeam(race.getAwayTeam(), matchup.getTeam1());
-				swapped &= valid;
-				if (!valid) {
-					out.add(new DataAuditFinding(PAIRING, AMBIGUOUS, describe(race),
-							"Race orientation %s vs %s, the playoff matchup is %s vs %s".formatted(team(race.getHomeTeam()),
-									team(race.getAwayTeam()), team(matchup.getTeam1()), team(matchup.getTeam2())),
-							"Decide the race's orientation; an overridden race names the matchup teams swapped"));
-				}
-			}
-			boolean free = legs.of(matchup).stream().noneMatch(race -> race.getMatch() != null || recorded.contains(race.getId()));
-			long reversed = legs.of(matchup).stream().filter(Race::hasTeamOverrides).count();
-			long regular = legs.of(matchup).size() - reversed;
-			if (matchup.isReady() && swapped && free && (regular < reversed || regular > reversed + 1)) {
-				out.add(new DataAuditFinding(PAIRING, RECONSTRUCTIBLE, describe(matchup),
-						"%s is at home in %d races and %s in %d".formatted(team(matchup.getTeam1()), regular, team(matchup.getTeam2()), reversed),
-						"Both teams are at home in turn. Delete a race without results and add it again"));
 			}
 		}
 	}

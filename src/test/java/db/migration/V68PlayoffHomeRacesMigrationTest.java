@@ -42,17 +42,23 @@ class V68PlayoffHomeRacesMigrationTest {
         assertTeams(connection, data.two[0], null, "race 1 of two");
         assertTeams(connection, data.two[1], data.reversed(), "race 2 of two");
         assertTeams(connection, data.one, null, "the only race");
-        assertTeams(connection, data.startsLater, data.reversed(), "a race planned first that starts second");
-        assertTeams(connection, data.startsEarlier, null, "a race planned second that starts first");
+        assertTeams(connection, data.startsLater, null, "race 1 that starts second");
+        assertTeams(connection, data.startsEarlier, data.reversed(), "race 2 that starts first");
         assertTeams(connection, data.undatedFirst, null, "race 1 without a start");
         assertTeams(connection, data.datedSecond, data.reversed(), "race 2 that alone has a start");
         assertTeams(connection, data.openMatchup, null, "race 2 while a team is unknown");
         assertTeams(connection, data.ownTeams[0], data.reversed(), "teams that were set already");
         assertTeams(connection, data.ownTeams[1], null, "race 2 beside a race with its own teams");
-        assertTeams(connection, data.penalized, null, "race 2 with penalty history");
-        assertTeams(connection, data.picked, null, "race 2 with a pick");
+        assertTeams(connection, data.penalized[0], null, "race 1 beside a race with penalty history");
+        assertTeams(connection, data.penalized[1], null, "race 2 with penalty history");
+        assertTeams(connection, data.picked[0], null, "race 1 beside a race with a pick");
+        assertTeams(connection, data.picked[1], null, "race 2 with a pick");
         assertTeams(connection, data.imported, null, "race 2 of an imported match");
-        assertTeams(connection, data.usedEntry, null, "race 2 with a pool entry its new home team used");
+        assertTeams(connection, data.usedEntry[0], null, "race 1 beside a race with a pool entry its new home team used");
+        assertTeams(connection, data.usedEntry[1], null, "race 2 with a pool entry its new home team used");
+        assertTeams(connection, data.named[0], null, "the race named Race 1");
+        assertTeams(connection, data.named[1], null, "the race named Race 3");
+        assertTeams(connection, data.onlyRaceTwo, data.reversed(), "the race named Race 2 without a race 1");
         assertTeams(connection, data.freeEntry, data.reversed(), "race 2 with a free pool entry");
     }
 
@@ -86,11 +92,13 @@ class V68PlayoffHomeRacesMigrationTest {
         final UUID datedSecond;
         final UUID openMatchup;
         final UUID[] ownTeams;
-        final UUID penalized;
-        final UUID picked;
+        final UUID[] penalized;
+        final UUID[] picked;
         final UUID imported;
-        final UUID usedEntry;
+        final UUID[] usedEntry;
         final UUID freeEntry;
+        final UUID[] named;
+        final UUID onlyRaceTwo;
 
         Fixture(Statement sql) throws SQLException {
             this.sql = sql;
@@ -116,14 +124,14 @@ class V68PlayoffHomeRacesMigrationTest {
             ownTeams = races(matchup(alpha, bravo), null, null);
             sql.execute("update races set home_team_id='" + bravo + "', away_team_id='" + alpha + "' where id='" + ownTeams[0] + "'");
 
-            penalized = races(matchup(alpha, bravo), null, null)[1];
+            penalized = races(matchup(alpha, bravo), null, null);
             sql.execute("insert into race_penalty_revisions(id,race_id,season_id,phase_id,matchday_id,home_team_id,away_team_id,revision_number,home_penalty,"
                     + "away_penalty,home_gross,away_gross,reason,actor_id,result_fingerprint,created_at,updated_at) select '" + UUID.randomUUID() + "',id,'" + season
                     + "','" + phase + "',matchday_id,'" + alpha + "','" + bravo + "',1,5,0,20,20,'Test penalty','Test manager','" + "0".repeat(64)
-                    + "','2026-05-01 20:00:00','2026-05-01 20:00:00' from races where id='" + penalized + "'");
-            picked = races(matchup(charlie, bravo), null, null)[1];
+                    + "','2026-05-01 20:00:00','2026-05-01 20:00:00' from races where id='" + penalized[1] + "'");
+            picked = races(matchup(charlie, bravo), null, null);
             sql.execute("insert into matchday_picks(id,race_id,season_id,team_id,original_matchday_id,original_away_team_id) select '" + UUID.randomUUID()
-                    + "',id,'" + season + "','" + charlie + "',matchday_id,'" + bravo + "' from races where id='" + picked + "'");
+                    + "',id,'" + season + "','" + charlie + "',matchday_id,'" + bravo + "' from races where id='" + picked[1] + "'");
 
             var importedLegs = races(matchup(alpha, bravo), null, null);
             imported = importedLegs[1];
@@ -133,11 +141,20 @@ class V68PlayoffHomeRacesMigrationTest {
             sql.execute("update races set match_id='" + match + "' where id in ('" + importedLegs[0] + "','" + imported + "')");
 
             var used = entry(0);
-            usedEntry = races(matchup(alpha, bravo), null, null)[1];
-            choose(usedEntry, used);
+            usedEntry = races(matchup(alpha, bravo), null, null);
+            choose(usedEntry[1], used);
             choose(races(matchup(bravo, alpha), (String) null)[0], used);
             freeEntry = races(matchup(alpha, bravo), null, null)[1];
             choose(freeEntry, entry(1));
+            named = races(matchup(alpha, bravo), null, null);
+            name(named[0], "Final 90 - Race 1");
+            name(named[1], "Final 90 - Race 3");
+            onlyRaceTwo = races(matchup(alpha, bravo), (String) null)[0];
+            name(onlyRaceTwo, "Final 91 - Race 2");
+        }
+
+        private void name(UUID race, String label) throws SQLException {
+            sql.execute("update matchdays set label='" + label + "' where id=(select matchday_id from races where id='" + race + "')");
         }
 
         String reversed() {
