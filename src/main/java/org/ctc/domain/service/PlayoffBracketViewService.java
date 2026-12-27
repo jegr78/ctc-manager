@@ -118,7 +118,8 @@ public class PlayoffBracketViewService {
 				team2IsWinner,
 				matchup.isComplete(),
 				legViews,
-                matchup.getWalkoverTeam() == null ? null : matchup.getWalkoverTeam().getId()
+                matchup.getWalkoverTeam() == null ? null : matchup.getWalkoverTeam().getId(),
+				matchup.isNotPlayed()
 		);
 	}
 
@@ -146,12 +147,17 @@ public class PlayoffBracketViewService {
 			return !rounds.isEmpty() && (rounds.getFirst().bestPlace() > 1 || sections().size() > 1);
 		}
 
-		/** The places decided so far. */
+		/** The places settled so far; the teams of a match that was not played share its better place. */
 		public List<PlaceView> places() {
 			var places = new ArrayList<PlaceView>();
 			for (var round : rounds) {
-				if (round.matchups().size() != 1 || !round.matchups().getFirst().complete()) continue;
+				if (round.matchups().size() != 1) continue;
 				var match = round.matchups().getFirst();
+				if (match.notPlayed()) {
+					places.add(new PlaceView(round.bestPlace(), match.team1ShortName()));
+					places.add(new PlaceView(round.bestPlace(), match.team2ShortName()));
+				}
+				if (!match.complete()) continue;
 				places.add(new PlaceView(round.bestPlace(), match.team1IsWinner() ? match.team1ShortName() : match.team2ShortName()));
 				var loser = match.team1IsWinner() ? match.team2ShortName() : match.team1ShortName();
 				if (loser != null) places.add(new PlaceView(round.bestPlace() + 1, loser));
@@ -177,14 +183,16 @@ public class PlayoffBracketViewService {
 	public record MatchupView(UUID matchupId, int bracketPosition, UUID team1Id, UUID team2Id, String team1ShortName,
 	                          String team2ShortName, String team1LogoUrl, String team2LogoUrl, Integer team1Seed,
 	                          Integer team2Seed, int team1AggregatePoints, int team2AggregatePoints,
-	                          boolean team1IsWinner, boolean team2IsWinner, boolean complete, List<LegView> legs, UUID forfeitingTeamId) {
+	                          boolean team1IsWinner, boolean team2IsWinner, boolean complete, List<LegView> legs, UUID forfeitingTeamId,
+	                          boolean notPlayed) {
         public MatchupView(UUID matchupId, int bracketPosition, UUID team1Id, UUID team2Id, String team1ShortName,
                           String team2ShortName, String team1LogoUrl, String team2LogoUrl, Integer team1Seed,
                           Integer team2Seed, int team1AggregatePoints, int team2AggregatePoints,
                           boolean team1IsWinner, boolean team2IsWinner, boolean complete, List<LegView> legs) {
             this(matchupId, bracketPosition, team1Id, team2Id, team1ShortName, team2ShortName, team1LogoUrl, team2LogoUrl,
-                    team1Seed, team2Seed, team1AggregatePoints, team2AggregatePoints, team1IsWinner, team2IsWinner, complete, legs, null);
+                    team1Seed, team2Seed, team1AggregatePoints, team2AggregatePoints, team1IsWinner, team2IsWinner, complete, legs, null, false);
         }
+        public String status() { return notPlayed ? "Not played" : complete ? "Complete" : "Pending"; }
         public boolean isWalkover() { return forfeitingTeamId != null; }
         public boolean isScored() { return isWalkover() || legs.stream().anyMatch(LegView::hasResults); }
         public boolean isTeam1Forfeit() { return forfeitingTeamId != null && forfeitingTeamId.equals(team1Id); }

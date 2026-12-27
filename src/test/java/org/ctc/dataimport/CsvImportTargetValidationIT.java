@@ -328,6 +328,21 @@ class CsvImportTargetValidationIT {
 				"The playoff matchup does not belong to the selected season");
 	}
 
+	@Test
+	void givenMatchupMarkedAsNotPlayed_whenImported_thenItIsNeitherOfferedNorAccepted() throws Exception {
+		// given
+		var matchup = matchup(season, home, away);
+		matchup.setNotPlayed(true);
+		entityManager.flush();
+
+		// when
+		var rejection = rejectionOf(metadata(null, matchup.getId(), null));
+
+		// then
+		assertThat(rejection.getErrors()).as("errors").contains(PlayoffDecisionGuard.DECIDED);
+		assertThat(csvImportService.getPlayoffMatchups()).extracting(offered -> offered.id()).doesNotContain(matchup.getId());
+	}
+
 	private PlayoffMatchup matchup(Season target, Team team1, Team team2) {
 		var playoff = playoffService.createPlayoff(target.getId(), "Test Target Playoff " + id, 2);
 		var matchup = playoffMatchupRepository.findByRoundPlayoffId(playoff.getId()).getFirst();

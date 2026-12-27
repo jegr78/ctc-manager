@@ -1,0 +1,1 @@
+ALTER TABLE playoff_matchups ADD COLUMN not_played BOOLEAN DEFAULT FALSE NOT NULL;

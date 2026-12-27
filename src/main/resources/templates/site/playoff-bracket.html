@@ -22,7 +22,7 @@
             <summary><h2 class="bracket-round-label" th:text="${round.label}"></h2><span class="round-match-count" th:text="${round.matchups.size() + (round.matchups.size() == 1 ? ' match' : ' matches')}"></span></summary>
             <div class="playoff-round-matches">
                 <article th:each="matchup : ${round.matchups}" class="bracket-matchup" th:with="hasRecordedResults=${matchup.scored}">
-                    <p class="matchup-status" th:text="${matchup.complete ? 'Complete' : 'Pending'}"></p>
+                    <p class="matchup-status" th:text="${matchup.status}"></p>
                     <div class="bracket-team" th:classappend="${matchup.team1IsWinner ? 'winner' : ''}">
                         <span class="bracket-team-name"><span th:if="${matchup.team1Seed != null}" class="bracket-seed" th:text="${'(' + matchup.team1Seed + ')'}"></span><span th:text="${matchup.team1ShortName ?: 'TBD'}"></span><span class="bracket-winner" th:if="${matchup.team1IsWinner}">Winner</span></span>
                         <span th:if="${matchup.team1Forfeit}" class="text-dim">w/o</span><span class="bracket-team-score" th:if="${matchup.team1ShortName != null}" th:text="${hasRecordedResults ? matchup.team1AggregatePoints : '-'}"></span>

@@ -57,6 +57,7 @@
         .vs { width: 60px; flex: 0 0 60px; text-align: center; font-size: 26px; font-weight: 900; color: #f5c542; }
         .score { min-width: 220px; flex: 0 0 220px; text-align: center; font-size: 46px; font-weight: 900; color: #fff;
             letter-spacing: 2px; white-space: nowrap; }
+        .score.not-played { font-size: 28px; }
     </style>
 </head>
 <body>
@@ -84,7 +85,7 @@
                 </div>
                 <div class="chip"><img th:if="${m.awayLogoBase64 != null}" th:src="${m.awayLogoBase64}" alt=""></div>
             </div>
-            <span class="score" th:text="${m.homeScore != null ? m.homeScore + ' : ' + m.awayScore : ''}"></span>
+            <span class="score" th:classappend="${m.notPlayed ? 'not-played' : ''}" th:text="${m.scoreText()}"></span>
         </div>
     </div>
 </body>

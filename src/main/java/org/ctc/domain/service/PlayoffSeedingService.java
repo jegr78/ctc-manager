@@ -323,7 +323,7 @@ public class PlayoffSeedingService {
 
 	private boolean isSeedingFrozen(UUID playoffId) {
 		return playoffMatchupRepository.findByRoundPlayoffId(playoffId).stream()
-				.anyMatch(matchup -> matchup.isComplete() || raceRepository.findByPlayoffMatchupId(matchup.getId()).stream()
+				.anyMatch(matchup -> matchup.isSettled() || raceRepository.findByPlayoffMatchupId(matchup.getId()).stream()
 						.anyMatch(race -> !race.getResults().isEmpty()));
 	}
 

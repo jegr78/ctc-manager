@@ -10,6 +10,7 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.thymeleaf.context.Context;
@@ -163,6 +164,19 @@ class GraphicStandingsTemplateTest {
         // then
         assertThat(page.select(".score")).as("score of the open pairing").hasSize(1);
         assertThat(page.select(".score").text()).as("score of the open pairing").isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"playoff-round-schedule, .schedule-time", "playoff-round-results, .score"})
+    void givenMatchThatWasNotPlayed_whenRenderingARoundGraphic_thenItSaysSo(String template, String place) {
+        // given
+        var row = new MatchGraphicRow("Test Alpha", "T-A", null, "#fff", "#000", "#f00", 0, null,
+                "Test Bravo", "T-B", null, "#000", "#fff", "#00f", 0, null, null, null, null, UUID.randomUUID(), null, true);
+        var context = new Context();
+        context.setVariable("data", new MatchdayGraphicData("7th Place Match", "Test Season", "2026", null, null, List.of(row)));
+
+        // when / then
+        assertThat(render(template, context).select(place).eachText()).containsExactly("Not played");
     }
 
     @Test
