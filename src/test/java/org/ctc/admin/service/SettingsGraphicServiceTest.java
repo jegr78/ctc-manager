@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.ctc.domain.model.*;
-import org.ctc.domain.repository.PlayoffSeedRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.PhaseTestFixtures;
 import org.ctc.domain.service.StandingsService;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,17 +38,17 @@ class SettingsGraphicServiceTest {
 
 	private StandingsService standingsService;
 	private final TeamCardService cards = org.ctc.testsupport.TestTeamCards.stub();
-	private PlayoffSeedRepository playoffSeedRepository;
+	private BracketSeeds bracketSeeds;
 	private TemplateEngine templateEngine;
 	private SettingsGraphicService service;
 
 	@BeforeEach
 	void setUp() {
 		standingsService = mock(StandingsService.class);
-		playoffSeedRepository = mock(PlayoffSeedRepository.class);
+		bracketSeeds = mock(BracketSeeds.class);
 		templateEngine = mock(TemplateEngine.class);
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
-		service = new SettingsGraphicService(templateEngine, standingsService, playoffSeedRepository, cards, tempDir.toString());
+		service = new SettingsGraphicService(templateEngine, standingsService, bracketSeeds, cards, tempDir.toString());
 	}
 
     @org.junit.jupiter.params.ParameterizedTest

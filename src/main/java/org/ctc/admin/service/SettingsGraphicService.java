@@ -5,9 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Race;
-import org.ctc.domain.repository.PlayoffSeedRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.RaceCarPresentation;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,17 +24,17 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 
 	private final StandingsService standingsService;
 	private final TeamCardService teamCardService;
-	private final PlayoffSeedRepository playoffSeedRepository;
+	private final BracketSeeds bracketSeeds;
 
 	public SettingsGraphicService(TemplateEngine templateEngine,
 	                              StandingsService standingsService,
-	                              PlayoffSeedRepository playoffSeedRepository,
+	                              BracketSeeds bracketSeeds,
 	                              TeamCardService teamCardService,
 	                              @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
 		this.teamCardService = teamCardService;
 		this.standingsService = standingsService;
-		this.playoffSeedRepository = playoffSeedRepository;
+		this.bracketSeeds = bracketSeeds;
 	}
 
     public org.ctc.domain.picks.RenderedPickGraphic renderPublication(Race race) throws IOException {
@@ -82,19 +81,8 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 
 		var cards = teamCardService.cardsBefore(race.getMatchday(), homeTeam, awayTeam);
 
-		int homePosition = 0;
-		int awayPosition = 0;
-
-		if (race.getPlayoffMatchup() != null) {
-			var playoff = race.getPlayoffMatchup().getRound().getPlayoff();
-			var homeSeed = playoffSeedRepository.findByPlayoffIdAndTeamId(playoff.getId(), homeTeam.getId());
-			var awaySeed = playoffSeedRepository.findByPlayoffIdAndTeamId(playoff.getId(), awayTeam.getId());
-			homePosition = homeSeed.map(PlayoffSeed::getSeed).orElse(0);
-			awayPosition = awaySeed.map(PlayoffSeed::getSeed).orElse(0);
-		} else {
-			homePosition = standingsService.positionBefore(race, homeTeam);
-			awayPosition = standingsService.positionBefore(race, awayTeam);
-		}
+		var homePosition = position(race, homeTeam, standingsService, bracketSeeds);
+		var awayPosition = position(race, awayTeam, standingsService, bracketSeeds);
 
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
@@ -106,8 +94,10 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 		ctx.setVariable("seasonName", seasonName);
 		ctx.setVariable("homeCardBase64", cards.home());
 		ctx.setVariable("awayCardBase64", cards.away());
-		ctx.setVariable("homePosition", homePosition);
-		ctx.setVariable("awayPosition", awayPosition);
+		ctx.setVariable("homePosition", homePosition.number());
+		ctx.setVariable("homePositionLabel", homePosition.label());
+		ctx.setVariable("awayPosition", awayPosition.number());
+		ctx.setVariable("awayPositionLabel", awayPosition.label());
 		ctx.setVariable("ctcLogoBase64", encodeClasspathResource(CTC_LOGO_CLASSPATH, "image/png"));
 		ctx.setVariable("fontBase64", encodeClasspathResource(FONT_CLASSPATH, "font/woff2"));
 

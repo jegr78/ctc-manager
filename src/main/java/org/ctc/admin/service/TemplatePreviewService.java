@@ -71,6 +71,7 @@ public class TemplatePreviewService {
         ctx.setVariable("rating", 85);
         ctx.setVariable("points", 42);
         ctx.setVariable("record", "3 - 1 - 0");
+        ctx.setVariable("bracket", false);
         ctx.setVariable("primaryColor", "#E63946");
         ctx.setVariable("secondaryColor", "#1D3557");
         ctx.setVariable("accentColor", "#457B9D");
@@ -221,16 +222,16 @@ public class TemplatePreviewService {
         ctx.setVariable("homeLogoBase64", match.homeLogoBase64());
         ctx.setVariable("homePrimaryColor", match.homePrimaryColor());
         ctx.setVariable("homeSecondaryColor", match.homeSecondaryColor());
-        ctx.setVariable("homeRecord", match.homeRecord());
         ctx.setVariable("homeTeamLine", match.homeRecord());
+        ctx.setVariable("homeRecord", match.homeRecord());
         ctx.setVariable("awayTeamName", match.awayTeamName());
         ctx.setVariable("awayTeamNameHtml", OverlayGraphicService.formatTeamNameHtml(match.awayTeamName()));
         ctx.setVariable("awayTeamShortName", match.awayTeamShortName());
         ctx.setVariable("awayLogoBase64", match.awayLogoBase64());
         ctx.setVariable("awayPrimaryColor", match.awayPrimaryColor());
         ctx.setVariable("awaySecondaryColor", match.awaySecondaryColor());
-        ctx.setVariable("awayRecord", match.awayRecord());
         ctx.setVariable("awayTeamLine", match.awayRecord());
+        ctx.setVariable("awayRecord", match.awayRecord());
         ctx.setVariable("seasonYear", data.seasonYear());
         ctx.setVariable("matchdayName", data.matchdayLabel());
         ctx.setVariable("matchdayTitle", data.matchdayLabel() + " · Group 1");
@@ -296,6 +297,8 @@ public class TemplatePreviewService {
         ctx.setVariable("awayCardBase64", buildPlaceholderCard("#1D3557", "BRV"));
         ctx.setVariable("homePosition", 1);
         ctx.setVariable("awayPosition", 2);
+        ctx.setVariable("homePositionLabel", "P1");
+        ctx.setVariable("awayPositionLabel", "P2");
         ctx.setVariable("ctcLogoBase64", getLogoBase64());
         ctx.setVariable("fontBase64", getFontBase64());
         return ctx;

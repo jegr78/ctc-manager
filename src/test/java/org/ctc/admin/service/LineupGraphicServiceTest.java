@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.ctc.domain.model.*;
-import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.PhaseTestFixtures;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.testsupport.TestImages;
@@ -329,11 +329,11 @@ class LineupGraphicServiceTest {
 		// given
 		var standingsService = mock(StandingsService.class);
 		var raceLineupRepository = mock(RaceLineupRepository.class);
-		var playoffSeedRepository = mock(PlayoffSeedRepository.class);
+		var bracketSeeds = mock(BracketSeeds.class);
 		var templateEngine = mock(TemplateEngine.class);
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
 		var cards = org.ctc.testsupport.TestTeamCards.stub();
-		var service = new LineupGraphicService(templateEngine, standingsService, raceLineupRepository, playoffSeedRepository, cards, tempDir.toString());
+		var service = new LineupGraphicService(templateEngine, standingsService, raceLineupRepository, bracketSeeds, cards, tempDir.toString());
 
 		var season = new Season("Test", 2026, 1);
 		season.setId(UUID.randomUUID());
@@ -374,7 +374,7 @@ class LineupGraphicServiceTest {
 		var templateEngine = mock(TemplateEngine.class);
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
 		var service = new LineupGraphicService(templateEngine, mock(StandingsService.class), mock(RaceLineupRepository.class),
-				mock(PlayoffSeedRepository.class), org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString()) {
+				mock(BracketSeeds.class), org.ctc.testsupport.TestTeamCards.stub(), tempDir.toString()) {
 			@Override
 			protected void renderScreenshot(String html, Path outputFile) {
 			}

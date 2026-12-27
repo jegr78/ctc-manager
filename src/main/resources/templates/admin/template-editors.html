@@ -101,8 +101,10 @@
                         <tr><td><code>rating</code></td><td>Team rating (Integer or null)</td></tr>
                         <tr><td><code>teamName</code></td><td>Team display name</td></tr>
                         <tr><td><code>shortName</code></td><td>Team short name (e.g. "eRA", "CLR 1")</td></tr>
-                        <tr><td><code>points</code></td><td>Season points; 0 before the first result</td></tr>
-                        <tr><td><code>record</code></td><td>W - L - D record; 0 - 0 - 0 before the first result</td></tr>
+                        <tr><td><code>points</code></td><td>Points of the regular season; 0 before the first result</td></tr>
+                        <tr><td><code>record</code></td><td>W - L - D record, in a bracket with the bracket matches so far; 0 - 0 - 0 before the first result</td></tr>
+                        <tr><td><code>seed</code></td><td>Seed on a matchday of a bracket (e.g. 10), shown instead of the points; null in the regular season and without a stored seed</td></tr>
+                        <tr><td><code>bracket</code></td><td>Whether the matchday belongs to a bracket; a card without a seed then shows the record alone</td></tr>
                         <tr><td><code>primaryColor</code></td><td>Primary color hex</td></tr>
                         <tr><td><code>secondaryColor</code></td><td>Secondary color hex</td></tr>
                         <tr><td><code>accentColor</code></td><td>Accent color hex</td></tr>
@@ -170,6 +172,8 @@
                         <tr><td><code>awayCardBase64</code></td><td>Away team card PNG as data URI</td></tr>
                         <tr><td><code>homePosition</code></td><td>Home team position before the matchday, or its playoff seed; 0 without one</td></tr>
                         <tr><td><code>awayPosition</code></td><td>Away team position before the matchday, or its playoff seed; 0 without one</td></tr>
+                        <tr><td><code>homePositionLabel</code></td><td>Home team position as text: "P9" in the table, "#9" as a seed in a bracket; empty without one</td></tr>
+                        <tr><td><code>awayPositionLabel</code></td><td>Away team position as text, like <code>homePositionLabel</code></td></tr>
                         <tr><td><code>pairings</code></td><td>Driver pairs with names, nicknames and guest markers</td></tr>
                         <tr><td><code>p.homeIsGuest / p.awayIsGuest</code></td><td>Whether the driver is a guest</td></tr>
                         <tr><td><code>ctcLogoBase64</code></td><td>CTC logo as data URI</td></tr>
@@ -183,7 +187,7 @@
                         <li>Use <code>th:each="p : ${pairings}"</code> to iterate pairings</li>
                         <li>Access driver names: <code>${p.homeDriver}</code>, <code>${p.awayDriver}</code></li>
                         <li>Use <code>text-overflow: ellipsis</code> for long driver names</li>
-                        <li>Leave out a missing position: <code>th:text="${homePosition > 0 ? 'P' + homePosition : ''}"</code></li>
+                        <li>Show the position with <code>homePositionLabel</code> and <code>awayPositionLabel</code>; both are empty without one</li>
                     </ul>
                 </div>
             </div>
@@ -238,6 +242,8 @@
                         <tr><td><code>awayCardBase64</code></td><td>Away team card PNG as data URI</td></tr>
                         <tr><td><code>homePosition</code></td><td>Home team position before the matchday, or its playoff seed; 0 without one</td></tr>
                         <tr><td><code>awayPosition</code></td><td>Away team position before the matchday, or its playoff seed; 0 without one</td></tr>
+                        <tr><td><code>homePositionLabel</code></td><td>Home team position as text: "P9" in the table, "#9" as a seed in a bracket; empty without one</td></tr>
+                        <tr><td><code>awayPositionLabel</code></td><td>Away team position as text, like <code>homePositionLabel</code></td></tr>
                         <tr><td><code>ctcLogoBase64</code></td><td>CTC logo as data URI</td></tr>
                         <tr><td><code>fontBase64</code></td><td>Conthrax font as data URI</td></tr>
                         <tr><td><code>carName</code></td><td>Car display name</td></tr>
@@ -266,7 +272,7 @@
                     <ul class="editor-tips-list">
                         <li>Graphic size is 1920x1080px (Full HD 16:9)</li>
                         <li>Settings are displayed as labeled rows in the center</li>
-                        <li>Leave out a missing position: <code>th:text="${homePosition > 0 ? 'P' + homePosition : ''}"</code></li>
+                        <li>Show the position with <code>homePositionLabel</code> and <code>awayPositionLabel</code>; both are empty without one</li>
                         <li>Use <code>th:text</code> for all dynamic values</li>
                     </ul>
                 </div>

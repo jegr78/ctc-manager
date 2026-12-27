@@ -10,7 +10,7 @@ import org.ctc.TestHelper;
 import org.ctc.admin.service.LobbySettingsGraphicService;
 import org.ctc.admin.service.SettingsGraphicService;
 import org.ctc.domain.model.*;
-import org.ctc.domain.repository.PlayoffSeedRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.PhaseTestFixtures;
 import org.ctc.domain.service.StandingsService;
 import org.junit.jupiter.api.Tag;
@@ -30,7 +30,7 @@ class TimeProgressionGraphicsE2ETest extends PlaywrightConfig {
         // given
         Path output = Path.of(".screenshots/time-progression-graphics");
         var standings = mock(StandingsService.class);
-        var settingsService = new SettingsGraphicService(engine, standings, mock(PlayoffSeedRepository.class), org.ctc.testsupport.TestTeamCards.stub(), output.toString());
+        var settingsService = new SettingsGraphicService(engine, standings, mock(BracketSeeds.class), org.ctc.testsupport.TestTeamCards.stub(), output.toString());
         var lobbyService = new LobbySettingsGraphicService(engine, org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), output.toString());
         var season = new Season("Test Time", 2026, 1);
         season.setId(UUID.randomUUID());

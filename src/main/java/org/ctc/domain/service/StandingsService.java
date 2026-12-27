@@ -350,7 +350,8 @@ public class StandingsService {
 
 	/**
 	 * The figures of a team in the regular phase with which the matchday started, or including the matchday. A
-	 * matchday of another phase comes after the whole regular phase. A replaced team has those of its successor.
+	 * matchday of another phase comes after the whole regular phase. A matchday of a bracket adds the wins and losses of
+	 * the bracket matches so far, while the points stay. A replaced team has those of its successor.
 	 */
 	@Transactional(readOnly = true)
 	public Optional<TeamStanding> standingAt(Matchday matchday, Team team, boolean includingMatchday) {
@@ -363,7 +364,19 @@ public class StandingsService {
 			table = includingMatchday ? standingsThrough(matchday, null) : standingsBefore(matchday, null);
 		}
 		var teamId = season.activeTeam(team).getId();
-		return table.stream().filter(standing -> standing.getTeam().getId().equals(teamId)).findFirst();
+		var regularFigures = table.stream().filter(standing -> standing.getTeam().getId().equals(teamId)).findFirst();
+		if (!matchday.getPhase().isBracket()) return regularFigures;
+		var figures = new TeamStanding(season.activeTeam(team));
+		regularFigures.ifPresent(figures::merge);
+		var earlierBrackets = season.getPhases().stream().filter(phase -> phase.isBracket() && phase.getSortIndex() < matchday.getPhase().getSortIndex())
+				.flatMap(phase -> playoffMatchupRepository.findByRoundPlayoffPhaseIdAndWinnerIsNotNull(phase.getId()).stream());
+		var played = raceRepository.findByMatchdayId(matchday.getId()).stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull)
+				.filter(matchup -> BracketPath.playsIn(matchup, season, teamId)).collect(Collectors.toSet());
+		Stream.concat(earlierBrackets, BracketPath.to(played, includingMatchday).stream()).filter(matchup -> matchup.getLoser() != null).forEach(matchup -> {
+			if (season.activeTeam(matchup.getWinner()).getId().equals(teamId)) figures.addWin();
+			else if (season.activeTeam(matchup.getLoser()).getId().equals(teamId)) figures.addLoss();
+		});
+		return Optional.of(figures);
 	}
 
 	private List<TeamStanding> standingsAfterFirstResult(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {

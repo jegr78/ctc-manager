@@ -45,7 +45,8 @@ class MatchdayContextTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"Final - Race 1, 2, Final · Race 1", "Final- Race 1, 2, Final · Race 1", "Final - Race 1, 1, Final", "Final, 1, Final", "Final, 2, Final · Race 1"})
+    @CsvSource({"Places 9-12 - Match 2, 1, Places 9-12 - Match 2", "Places 5-8 - Match 1 - Race 1, 2, Places 5-8 - Match 1 · Race 1",
+            "Final - Race 1, 2, Final · Race 1", "Final- Race 1, 2, Final · Race 1", "Final - Race 1, 1, Final", "Final, 1, Final", "Final, 2, Final · Race 1"})
     void givenPlayoffLeg_whenMatchdayContext_thenTheNumberDependsOnTheRacesOfTheRound(String label, int races, String expected) {
         // given
         var race = playoffLeg(label, races);
@@ -83,6 +84,25 @@ class MatchdayContextTest {
         assertThat(AbstractGraphicService.raceHeader(playoff, null)).isEqualTo(new AbstractGraphicService.RaceHeader("Semifinal 2", "Race 1"));
         leg(Instant.parse("2026-03-01T21:00:00Z"));
         assertThat(AbstractGraphicService.raceHeader(only, null).race()).isEqualTo("Race 1");
+    }
+
+    @Test
+    void givenTableOrBracket_whenPosition_thenOnlyASeedIsWrittenWithANumberSign() {
+        // given
+        var standings = org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class);
+        var seeds = org.mockito.Mockito.mock(org.ctc.domain.service.BracketSeeds.class);
+        var regular = leg(null);
+        var bracket = playoffLeg("Final", 1);
+        var phase = PhaseTestFixtures.playoffPhase(new Season("Test", 2026, 1), "Test Playoffs", null, null);
+        bracket.setMatchday(new Matchday(phase, "Final", 1));
+        org.mockito.Mockito.when(standings.positionBefore(regular, match.getHomeTeam())).thenReturn(9);
+        org.mockito.Mockito.when(seeds.seedOf(bracket.getMatchday(), match.getHomeTeam())).thenReturn(java.util.Optional.of(13));
+
+        // when / then
+        assertThat(AbstractGraphicService.position(regular, match.getHomeTeam(), standings, seeds).label()).isEqualTo("P9");
+        assertThat(AbstractGraphicService.position(regular, match.getAwayTeam(), standings, seeds).label()).as("no table yet").isEmpty();
+        assertThat(AbstractGraphicService.position(bracket, match.getHomeTeam(), standings, seeds)).isEqualTo(new AbstractGraphicService.Position(13, "#13"));
+        assertThat(AbstractGraphicService.position(bracket, match.getAwayTeam(), standings, seeds)).as("no stored seed").isEqualTo(new AbstractGraphicService.Position(0, ""));
     }
 
     @Test

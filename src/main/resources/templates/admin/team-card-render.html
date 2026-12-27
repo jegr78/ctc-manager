@@ -122,11 +122,15 @@
 
         <div class="stats">
             <span class="brk brk-l"></span>
-            <div class="stat">
+            <div class="stat" th:unless="${bracket}">
                 <div class="stat-l">POINTS</div>
                 <div class="stat-v pts" th:text="${points}"></div>
             </div>
-            <div class="vline"></div>
+            <div class="stat" th:if="${seed != null}">
+                <div class="stat-l">SEED</div>
+                <div class="stat-v pts" th:text="${seed}"></div>
+            </div>
+            <div class="vline" th:if="${!bracket or seed != null}"></div>
             <div class="stat">
                 <div class="stat-l">RECORD</div>
                 <div class="stat-v rec" th:text="${record}"></div>

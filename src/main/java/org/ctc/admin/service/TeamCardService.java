@@ -29,6 +29,7 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
@@ -64,6 +65,7 @@ public class TeamCardService implements TemplateManageable {
 	private final MatchRepository matches;
 	private final TeamCardRenderer renderer;
 	private final PowerRankingService powerRankings;
+	private final BracketSeeds bracketSeeds;
 	private final TransactionTemplate readOnly;
 	private final Path uploadDir;
 	private final RenderedCards renderedCards = new RenderedCards();
@@ -77,6 +79,7 @@ public class TeamCardService implements TemplateManageable {
 	                       MatchRepository matches,
 	                       TeamCardRenderer renderer,
 	                       PowerRankingService powerRankings,
+	                       BracketSeeds bracketSeeds,
 	                       PlatformTransactionManager transactions,
 	                       @Value("${app.upload-dir:uploads}") String uploadDir) {
 		this.templateEngine = templateEngine;
@@ -87,6 +90,7 @@ public class TeamCardService implements TemplateManageable {
 		this.matches = matches;
 		this.renderer = renderer;
 		this.powerRankings = powerRankings;
+		this.bracketSeeds = bracketSeeds;
 		this.readOnly = new TransactionTemplate(transactions);
 		this.readOnly.setReadOnly(true);
 		this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
@@ -116,10 +120,10 @@ public class TeamCardService implements TemplateManageable {
 		return matchdayCardHtml(seasonTeam, matchday, includingMatchday);
 	}
 
-	/** Points, record and rating are always those of the same moment. */
+	/** Points, record and rating are always those of the same moment; in a bracket the stored seed takes the place of the points. */
 	private String matchdayCardHtml(SeasonTeam seasonTeam, Matchday matchday, boolean includingMatchday) throws IOException {
 		return cardHtml(seasonTeam, standingsService.standingAt(matchday, seasonTeam.getTeam(), includingMatchday).orElse(null),
-				powerRankings.ratingAt(seasonTeam, matchday, includingMatchday));
+				powerRankings.ratingAt(seasonTeam, matchday, includingMatchday), matchday.getPhase().isBracket(), bracketSeeds.seedOf(matchday, seasonTeam.getTeam()).orElse(null));
 	}
 
 	/** The card with the figures the team had when the matchday started; nothing is stored. */
@@ -207,7 +211,7 @@ public class TeamCardService implements TemplateManageable {
 		var regularPhase = seasonPhaseService.findRegularPhase(seasonTeam.getSeason().getId());
 		return cardHtml(seasonTeam, standingsService.standingsSoFar(regularPhase.getId(), null).stream()
 				.filter(standing -> standing.getTeam().getId().equals(seasonTeam.getTeam().getId()))
-				.findFirst().orElse(null), powerRankings.currentRatings(seasonTeam.getSeason()).get(seasonTeam.getId()));
+				.findFirst().orElse(null), powerRankings.currentRatings(seasonTeam.getSeason()).get(seasonTeam.getId()), false, null);
 	}
 
 	public String generateCard(SeasonTeam seasonTeam) throws IOException {
@@ -225,7 +229,7 @@ public class TeamCardService implements TemplateManageable {
 		return getCardPath(seasonTeam);
 	}
 
-	private String cardHtml(SeasonTeam seasonTeam, TeamStanding teamStanding, Integer rating) throws IOException {
+	private String cardHtml(SeasonTeam seasonTeam, TeamStanding teamStanding, Integer rating, boolean bracket, Integer seed) throws IOException {
 		var team = seasonTeam.getTeam();
 		String logoBase64 = encodeLogoBase64(seasonTeam.getEffectiveLogoUrl());
 		String fontBase64 = encodeFontBase64();
@@ -236,6 +240,8 @@ public class TeamCardService implements TemplateManageable {
 		ctx.setVariable("rating", rating);
 		ctx.setVariable("points", teamStanding != null ? teamStanding.getPoints() : 0);
 		ctx.setVariable("record", teamStanding != null ? teamStanding.getMatchRecord() : "0 - 0 - 0");
+		ctx.setVariable("bracket", bracket);
+		ctx.setVariable("seed", seed);
 		String primaryColor = seasonTeam.getEffectivePrimaryColor();
 		String secondaryColor = seasonTeam.getEffectiveSecondaryColor();
 		String accentColor = seasonTeam.getEffectiveAccentColor();

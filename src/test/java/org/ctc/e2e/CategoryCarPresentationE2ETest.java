@@ -19,6 +19,7 @@ import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.RaceService;
 import org.ctc.domain.service.SeasonCarPoolService;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.MatchdaysPageGenerator;
 import org.ctc.sitegen.SiteGeneratorService;
@@ -206,7 +207,7 @@ class CategoryCarPresentationE2ETest extends PlaywrightConfig {
     void givenLongCategoryContext_whenGeneratingRealSettingsPng_thenKeepBothNamesAndAllRowsInsideTheGraphic() throws Exception {
         // given
         var standings = mock(StandingsService.class);
-        var graphic = new InspectableSettings(engine, standings, mock(PlayoffSeedRepository.class), graphicRoot.toString());
+        var graphic = new InspectableSettings(engine, standings, mock(BracketSeeds.class), graphicRoot.toString());
         Path cards = graphicRoot.resolve("team-cards").resolve(fixture.season().getId().toString());
         Files.createDirectories(cards);
         for (String team : List.of(fixture.homeTeam().getShortName(), fixture.awayTeam().getShortName())) {
@@ -264,7 +265,7 @@ class CategoryCarPresentationE2ETest extends PlaywrightConfig {
 
     static class InspectableSettings extends SettingsGraphicService {
         String html;
-        InspectableSettings(TemplateEngine engine, StandingsService standings, PlayoffSeedRepository seeds, String output) {
+        InspectableSettings(TemplateEngine engine, StandingsService standings, BracketSeeds seeds, String output) {
             super(engine, standings, seeds, org.ctc.testsupport.TestTeamCards.stub(), output);
         }
         @Override

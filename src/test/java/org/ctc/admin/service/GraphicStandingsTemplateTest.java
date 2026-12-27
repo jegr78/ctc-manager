@@ -65,7 +65,7 @@ class GraphicStandingsTemplateTest {
         var page = matchday("playoff-round-overview", seed, null);
 
         // then
-        assertThat(page.select(".seed").eachText()).as("seeds").isEqualTo(seed == 0 ? List.of() : List.of("3", "3"));
+        assertThat(page.select(".seed").eachText()).as("seeds").isEqualTo(seed == 0 ? List.of() : List.of("#3", "#3"));
     }
 
     @ParameterizedTest
@@ -73,8 +73,8 @@ class GraphicStandingsTemplateTest {
     void givenOneTeamWithoutPosition_whenRenderingARaceGraphic_thenOnlyTheOtherPositionIsShown(String template) {
         // given
         var context = new Context();
-        context.setVariable("homePosition", 0);
-        context.setVariable("awayPosition", 2);
+        context.setVariable("homePositionLabel", "");
+        context.setVariable("awayPositionLabel", "P2");
 
         // when
         var page = render(template, context);
@@ -136,10 +136,35 @@ class GraphicStandingsTemplateTest {
     }
 
     @Test
+    void givenSeed_whenRenderingATeamCard_thenItTakesThePlaceOfThePoints() {
+        // given
+        var context = new Context();
+        context.setVariable("points", 12);
+        context.setVariable("record", "3 - 1 - 0");
+        context.setVariable("seed", 10);
+        context.setVariable("bracket", true);
+
+        // when
+        var page = render("team-card", context);
+
+        // then
+        assertThat(page.select(".stat").eachText()).containsExactly("SEED 10", "RECORD 3 - 1 - 0");
+
+        // when
+        context.setVariable("seed", null);
+
+        // then
+        var withoutSeed = render("team-card", context);
+        assertThat(withoutSeed.select(".stat").eachText()).as("no stored seed").containsExactly("RECORD 3 - 1 - 0");
+        assertThat(withoutSeed.select(".vline")).isEmpty();
+    }
+
+    @Test
     void givenSeasonStart_whenRenderingATeamCard_thenPointsAndRecordStayWithZeros() {
         // given
         var context = new Context();
         context.setVariable("points", 0);
+        context.setVariable("bracket", false);
         context.setVariable("record", "0 - 0 - 0");
 
         // when

@@ -42,6 +42,15 @@ public record MatchdayGraphicData(
 			String groupName,
 			boolean notPlayed
 	) {
+		/** The seed "#3" of a team in a bracket, empty without one. */
+		public String homeSeedLabel() {
+			return org.ctc.domain.service.BracketSeeds.label(homeSeed);
+		}
+
+		public String awaySeedLabel() {
+			return org.ctc.domain.service.BracketSeeds.label(awaySeed);
+		}
+
 		/** The start time, or why there is none. */
 		public String scheduleText() {
 			return notPlayed ? "Not played" : scheduledDateTime != null ? scheduledDateTime : "TBD";

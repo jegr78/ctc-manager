@@ -8,8 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.*;
-import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.StandingsService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -27,19 +27,19 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 	private final StandingsService standingsService;
 	private final TeamCardService teamCardService;
 	private final RaceLineupRepository raceLineupRepository;
-	private final PlayoffSeedRepository playoffSeedRepository;
+	private final BracketSeeds bracketSeeds;
 
 	public LineupGraphicService(TemplateEngine templateEngine,
 	                            StandingsService standingsService,
 	                            RaceLineupRepository raceLineupRepository,
-	                            PlayoffSeedRepository playoffSeedRepository,
+	                            BracketSeeds bracketSeeds,
 	                            TeamCardService teamCardService,
 	                            @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
 		this.teamCardService = teamCardService;
 		this.standingsService = standingsService;
 		this.raceLineupRepository = raceLineupRepository;
-		this.playoffSeedRepository = playoffSeedRepository;
+		this.bracketSeeds = bracketSeeds;
 	}
 
 	public String generateLineup(Race race) throws IOException {
@@ -63,19 +63,8 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 
 		var cards = teamCardService.cardsBefore(race.getMatchday(), homeTeam, awayTeam);
 
-		int homePosition = 0;
-		int awayPosition = 0;
-
-		if (race.getPlayoffMatchup() != null) {
-			var playoff = race.getPlayoffMatchup().getRound().getPlayoff();
-			var homeSeed = playoffSeedRepository.findByPlayoffIdAndTeamId(playoff.getId(), homeTeam.getId());
-			var awaySeed = playoffSeedRepository.findByPlayoffIdAndTeamId(playoff.getId(), awayTeam.getId());
-			homePosition = homeSeed.map(PlayoffSeed::getSeed).orElse(0);
-			awayPosition = awaySeed.map(PlayoffSeed::getSeed).orElse(0);
-		} else {
-			homePosition = standingsService.positionBefore(race, homeTeam);
-			awayPosition = standingsService.positionBefore(race, awayTeam);
-		}
+		var homePosition = position(race, homeTeam, standingsService, bracketSeeds);
+		var awayPosition = position(race, awayTeam, standingsService, bracketSeeds);
 
 		String seasonName = race.getPlayoffMatchup() != null
 				? race.getPlayoffMatchup().getRound().getPlayoff().getName()
@@ -88,8 +77,10 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 		ctx.setVariable("seasonName", seasonName);
 		ctx.setVariable("homeCardBase64", cards.home());
 		ctx.setVariable("awayCardBase64", cards.away());
-		ctx.setVariable("homePosition", homePosition);
-		ctx.setVariable("awayPosition", awayPosition);
+		ctx.setVariable("homePosition", homePosition.number());
+		ctx.setVariable("homePositionLabel", homePosition.label());
+		ctx.setVariable("awayPosition", awayPosition.number());
+		ctx.setVariable("awayPositionLabel", awayPosition.label());
 		ctx.setVariable("pairings", pairings);
 		ctx.setVariable("homeIsWalkover", homeIsWalkover);
 		ctx.setVariable("awayIsWalkover", awayIsWalkover);
