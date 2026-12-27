@@ -34,6 +34,7 @@ public class SeasonManagementService {
     private final CarRepository carRepository;
     private final TrackRepository trackRepository;
     private final SeasonTeamRepository seasonTeamRepository;
+    private final SeasonTeamPersonRepository seasonTeamPersonRepository;
     private final FileStorageService fileStorageService;
     private final PlayoffRepository playoffRepository;
     private final RaceScoringRepository raceScoringRepository;
@@ -460,11 +461,18 @@ public class SeasonManagementService {
         return team.getShortName();
     }
 
+    /** The people of a season by the ID of their season team; a team without people is missing. */
+    @Transactional(readOnly = true)
+    public Map<UUID, List<SeasonTeamPerson>> getPeopleBySeasonTeam(UUID seasonId) {
+        return seasonTeamPersonRepository.findBySeasonTeamSeasonIdOrderBySortIndexAsc(seasonId).stream()
+                .collect(Collectors.groupingBy(person -> person.getSeasonTeam().getId()));
+    }
+
     /**
      * Updates the colors, the people and the optional logo of a season team; its ratings belong to the power rankings.
      * Null instead of a list keeps the people. Returns the team's short name for flash messages.
      */
-    @Transactional
+    @Transactional(rollbackFor = IOException.class)
     public String updateSeasonTeam(UUID seasonId, UUID seasonTeamId,
                                    String primaryColor, String secondaryColor, String accentColor,
                                    List<PersonInput> people, MultipartFile logoOverride) throws IOException {

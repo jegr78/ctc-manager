@@ -14,6 +14,29 @@
     var addPerson = document.getElementById('season-people-add');
     var personRow = document.getElementById('season-person-row');
 
+    var logoInput = document.getElementById('season-logo-override');
+    var maxLogoBytes = 10 * 1024 * 1024;
+    // The characters SignupText refuses on the server.
+    var forbiddenCharacters = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
+
+    function checkLogo() {
+        var file = logoInput.files[0];
+        var message = '';
+        if (file && file.size === 0) message = 'This file is empty.';
+        if (file && file.size > maxLogoBytes) message = 'This file is larger than 10 MB.';
+        logoInput.setCustomValidity(message);
+    }
+
+    function checkName(input) {
+        input.setCustomValidity(forbiddenCharacters.test(input.value)
+            ? 'The name contains an invisible character. Delete it and type the name again.' : '');
+    }
+
+    logoInput.addEventListener('change', checkLogo);
+    peopleList.addEventListener('input', function (event) {
+        if (event.target.dataset.field === 'name') checkName(event.target);
+    });
+
     function renumberPeople() {
         Array.from(peopleList.children).forEach(function (row, index) {
             var number = index + 1;
@@ -72,6 +95,7 @@
         button.addEventListener('click', function () {
             var data = button.dataset;
             editDialog.querySelector('form').reset();
+            checkLogo();
             document.getElementById('modalSeasonTeamId').value = data.id;
             document.getElementById('modalTitle').textContent = 'Edit ' + data.shortname;
             ['Primary', 'Secondary', 'Accent'].forEach(function (field) {

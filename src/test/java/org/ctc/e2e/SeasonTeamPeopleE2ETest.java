@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.FilePayload;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
@@ -127,6 +128,42 @@ class SeasonTeamPeopleE2ETest extends PlaywrightConfig {
         assertThat(name(1)).isFocused();
         assertThat(dialog()).isVisible();
         assertThat(stored(away)).containsExactly(tuple(TeamRole.BROADCASTER, "Test Caster", null));
+    }
+
+    @Test
+    void givenOversizedLogoOrInvisibleCharacter_whenSaving_thenTheTypedRowsStayUntilTheyAreCorrected() {
+        // given
+        page.setViewportSize(1440, 1000);
+        var rows = openDialog(away);
+        dialog().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Add person")).click();
+        role(2).selectOption("STEWARD");
+        name(2).fill("Test\u200BTyped");
+        var logo = page.locator("#season-logo-override");
+
+        // when
+        save();
+
+        // then
+        assertThat(name(2)).isFocused();
+        assertThat(rows).hasCount(2);
+
+        // when
+        name(2).fill("Test Typed");
+        logo.setInputFiles(new FilePayload("logo.png", "image/png", new byte[10 * 1024 * 1024 + 1]));
+        save();
+
+        // then
+        assertThat(logo).isFocused();
+        assertThat(name(2)).hasValue("Test Typed");
+        assertThat(stored(away)).containsExactly(tuple(TeamRole.BROADCASTER, "Test Caster", null));
+
+        // when
+        logo.setInputFiles(new Path[0]);
+        save();
+
+        // then
+        assertThat(page.getByText("Updated: " + fixture.awayTeam().getShortName())).isVisible();
+        assertThat(stored(away)).containsExactly(tuple(TeamRole.BROADCASTER, "Test Caster", null), tuple(TeamRole.STEWARD, "Test Typed", null));
     }
 
     @Test

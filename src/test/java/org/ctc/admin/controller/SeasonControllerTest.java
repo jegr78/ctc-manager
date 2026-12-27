@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.containsString;
@@ -666,6 +667,40 @@ class SeasonControllerTest {
 				.andExpect(redirectedUrl("/admin/seasons/" + season.getId()))
 				.andExpect(flash().attribute("errorMessage",
 						"Team not updated. Discord user ID of person 1 must have 17 to 20 digits."));
+	}
+
+	@Test
+	void givenPeopleOfSeveralTeams_whenOpeningTheSeason_thenTheyAreNotLoadedTeamByTeam() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test Season People Query");
+		for (int number = 0; number < 3; number++) {
+			season.addTeam(teamRepository.save(new Team("Test People Query " + number, "T-PQ" + number)));
+		}
+		seasonRepository.saveAndFlush(season);
+		for (var place : season.getSeasonTeams()) {
+			var person = new org.ctc.domain.model.SeasonTeamPerson(place);
+			person.setRole(org.ctc.domain.model.TeamRole.MANAGER);
+			person.setName("Test Manager " + place.getTeam().getShortName());
+			entityManager.persist(person);
+		}
+		entityManager.flush();
+		entityManager.clear();
+		var statistics = entityManager.getEntityManagerFactory().unwrap(org.hibernate.SessionFactory.class).getStatistics();
+		statistics.setStatisticsEnabled(true);
+		try {
+			statistics.clear();
+
+			// when
+			mockMvc.perform(get("/admin/seasons/" + season.getId() + "/phases/" + season.getPhases().getFirst().getId()))
+					.andExpect(content().string(allOf(containsString("Test Manager T-PQ0"), containsString("Test Manager T-PQ1"),
+							containsString("Test Manager T-PQ2"))));
+
+			// then
+			assertThat(statistics.getCollectionStatistics("org.ctc.domain.model.SeasonTeam.people").getFetchCount())
+					.as("queries for the people of a single team").isZero();
+		} finally {
+			statistics.setStatisticsEnabled(false);
+		}
 	}
 
 	@ParameterizedTest

@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface SeasonTeamPersonRepository extends JpaRepository<SeasonTeamPerson, UUID> {
 
+	List<SeasonTeamPerson> findBySeasonTeamSeasonIdOrderBySortIndexAsc(UUID seasonId);
+
 	@EntityGraph(attributePaths = {"seasonTeam"})
 	@Query("SELECT e FROM SeasonTeamPerson e")
 	List<SeasonTeamPerson> findAllForBackup();

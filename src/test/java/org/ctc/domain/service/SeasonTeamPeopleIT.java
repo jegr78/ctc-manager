@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -191,6 +192,29 @@ class SeasonTeamPeopleIT {
         assertThat(unchanged.getLogoUrl()).isNull();
         var folder = files.resolve("/uploads/season-teams/" + first);
         if (Files.exists(folder)) assertThat(folder).isEmptyDirectory();
+    }
+
+    @Test
+    void givenLogoThatCannotBeStored_whenUpdatingPeopleAndColors_thenNeitherIsStored() throws Exception {
+        // given
+        service.savePeople(first, List.of(added(TeamRole.MANAGER, "Test Manager")));
+        var logo = new MockMultipartFile("logoOverride", "logo.png", "image/png", TestImages.png(10, 10)) {
+            @Override
+            public void transferTo(java.io.File target) throws IOException {
+                throw new IOException("disk full");
+            }
+
+            @Override
+            public void transferTo(java.nio.file.Path target) throws IOException {
+                throw new IOException("disk full");
+            }
+        };
+
+        // when / then
+        assertThatThrownBy(() -> service.updateSeasonTeam(season.getId(), first, "#123456", null, null, List.of(), logo))
+                .isInstanceOf(IOException.class).hasMessage("disk full");
+        assertThat(seasonTeams.findById(first).orElseThrow().getPrimaryColor()).isNull();
+        assertThat(stored(first)).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", null));
     }
 
     @Test
