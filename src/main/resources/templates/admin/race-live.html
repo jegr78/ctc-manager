@@ -44,7 +44,7 @@
     </div>
 
     <div th:if="${!live.saved}" class="card mt-md">
-        <form th:action="@{/admin/races/{id}/live(id=${live.raceId})}" th:object="${liveForm}" method="post" id="live-form" data-position-order>
+        <form th:action="@{/admin/races/{id}/live(id=${live.raceId})}" th:object="${liveForm}" method="post" id="live-form" data-position-order th:attr="data-resubmitted=${#fields.hasAnyErrors()} ? 'true' : null">
             <div class="field-error" role="alert" th:if="${#fields.hasAnyErrors()}"><p th:each="error : ${#fields.allErrors()}" th:text="${error}"></p></div>
             <input type="hidden" th:field="*{revision}">
             <fieldset class="live-mode">
@@ -54,13 +54,13 @@
                 <p class="form-hint">Telemetry places drivers with a sender; enter race positions for drivers without one. Manual uses only the entered positions.</p>
             </fieldset>
             <div th:replace="~{admin/fragments/position-order :: toolbar}"></div>
-            <p class="text-dim form-hint--sm" data-telemetry-hint hidden>Telemetry sets the race positions. Choose Manual to arrange them.</p>
+            <p class="text-dim form-hint--sm" data-telemetry-hint hidden>Telemetry sets these positions. Choose Manual to arrange them.</p>
             <div class="table-scroll" role="region" aria-label="Live positions" tabindex="0">
                 <table class="live-table" id="live-table">
-                    <thead><tr><th>Order</th><th>Pos</th><th>Driver</th><th>Team</th><th>Source</th><th>Race entry</th><th>Quali</th><th>Quali entry</th><th>FL</th><th>Pts</th></tr></thead>
+                    <thead><tr><th data-position-control hidden>Order</th><th>Pos</th><th>Driver</th><th>Team</th><th>Source</th><th>Race entry</th><th>Quali</th><th>Quali entry</th><th>FL</th><th>Pts</th></tr></thead>
                     <tbody data-position-list>
                     <tr th:each="row, iter : ${live.rows}" th:data-driver-id="${row.driverId}" th:data-driver-name="${row.psnId}" th:data-race-editable="${row.raceEditable}">
-                        <td class="live-order" data-label="Order" th:with="driverName=${row.psnId}"><th:block th:replace="~{admin/fragments/position-order :: controls}"></th:block></td>
+                        <td class="live-order" data-label="Order" data-position-control hidden th:with="driverName=${row.psnId}"><th:block th:replace="~{admin/fragments/position-order :: controls}"></th:block></td>
                         <td data-label="Pos" data-live="position" data-shown="race" th:text="${row.position}"></td>
                         <td class="live-driver" data-label="Driver" th:text="${row.psnId}"></td>
                         <td data-label="Team" th:text="${row.teamShortName}"></td>

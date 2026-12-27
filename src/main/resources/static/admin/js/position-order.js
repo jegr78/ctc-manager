@@ -8,6 +8,10 @@
     const rows = Array.from(body.children);
     let dragged = null;
 
+    if (!telemetryMode() || root.hasAttribute('data-resubmitted')) {
+        body.querySelectorAll('[data-position]').forEach(function (field) { if (field.value || !telemetryMode()) field.dataset.edited = 'true'; });
+    }
+
     function kind() { return toolbar.querySelector('[name=arrange]:checked').value; }
     function input(row, of) { return row.querySelector('[data-position="' + (of || kind()) + '"]'); }
     function label() { return kind() === 'quali' ? 'qualifying position ' : 'position '; }
@@ -15,14 +19,46 @@
         const mode = root.querySelector('[name=mode]:checked');
         return Boolean(mode) && mode.value === 'TELEMETRY';
     }
-    function telemetryDecides() { return kind() === 'race' && telemetryMode(); }
+    function shown(row, of) {
+        const cell = row.querySelector('[data-shown="' + of + '"]');
+        return cell ? Number(cell.textContent) || 0 : 0;
+    }
 
-    /** The entered position, or the shown one while the admin entered none. */
+    /** Racecast's qualifying order shows as positions that no entry holds. */
+    function telemetryDecides() {
+        if (!telemetryMode()) return false;
+        return kind() === 'race' || !root.hasAttribute('data-resubmitted') && rows.some(function (row) {
+            return shown(row, 'quali') > 0 && shown(row, 'quali') !== Number(input(row, 'quali').defaultValue);
+        });
+    }
+
+    /** In telemetry mode the shown position counts, otherwise the entered one. */
     function value(row, of) {
         const field = input(row, of);
         if (field.disabled) return 0;
-        const shown = field.value === '' && field.defaultValue === '' && !field.dataset.edited ? row.querySelector('[data-shown="' + (of || kind()) + '"]') : null;
-        return Number(shown ? shown.textContent : field.value) || 0;
+        const entered = Math.max(Number(field.value) || 0, 0);
+        const typed = (of || kind()) === 'quali' && field.dataset.edited;
+        return telemetryMode() && !typed ? shown(row, of || kind()) || entered : entered;
+    }
+
+    /** Manual mode uses only entries, so choosing it fills them with what telemetry mode showed. */
+    function enterShown(of) {
+        const fields = rows.map(function (row) { return input(row, of); });
+        const taken = fields.filter(function (field) { return field.dataset.edited; }).map(function (field) { return Number(field.value); });
+        rows.forEach(function (row, index) {
+            if (fields[index].dataset.edited) return;
+            const position = shown(row, of);
+            const free = position > 0 && taken.indexOf(position) < 0;
+            if (free) taken.push(position);
+            write(row, of, free ? position : '');
+        });
+    }
+
+    function enterShownFastestLap() {
+        const chosen = root.querySelector('[name=fastestLapDriverId]:checked');
+        if (chosen && chosen.value) return;
+        const row = rows.find(function (candidate) { return candidate.querySelector('[data-live=fastest]').textContent.trim() !== ''; });
+        if (row) row.querySelector('[name=fastestLapDriverId]').checked = true;
     }
 
     function placed() {
@@ -45,18 +81,23 @@
         if (telemetryHint) telemetryHint.hidden = !locked;
     }
 
-    function sort() {
-        const order = placed();
+    /** Moves the other rows around the anchor, which keeps its focus or its running drag. */
+    function sort(anchor) {
         const disabled = rows.filter(function (row) { return input(row).disabled; });
-        order.concat(open(), disabled).forEach(function (row) { body.appendChild(row); });
+        const order = placed().concat(open(), disabled);
+        const at = order.indexOf(anchor);
+        order.forEach(function (row, index) {
+            if (index < at) body.insertBefore(row, anchor);
+            else if (index !== at) body.appendChild(row);
+        });
         refresh();
     }
 
     function write(row, of, position) {
         const field = input(row, of);
-        if (field.value === String(position) && position !== '') return;
-        field.value = position;
         field.dataset.edited = 'true';
+        if (field.value === String(position)) return;
+        field.value = position;
         field.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
@@ -118,6 +159,8 @@
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', dragged.dataset.driverName);
         event.dataTransfer.setDragImage(dragged, 0, 0);
+        const row = dragged;
+        setTimeout(function () { if (dragged === row) sort(row); });
     });
 
     body.addEventListener('dragover', function (event) {
@@ -150,20 +193,32 @@
 
     root.querySelector('[data-use-quali]').addEventListener('click', function () {
         const starters = rows.filter(function (row) { return !input(row, 'race').disabled; });
-        const grid = starters.map(function (row) { return value(row, 'quali'); });
-        if (!grid.some(Boolean)) {
+        if (!starters.some(function (row) { return value(row, 'quali') > 0; })) {
             status.textContent = 'Enter the qualifying positions first.';
             return;
         }
         if (telemetryMode()) root.querySelector('[name=mode][value=MANUAL]').click();
         toolbar.querySelector('[name=arrange][value=race]').checked = true;
-        starters.forEach(function (row, index) { write(row, 'race', grid[index] || ''); });
+        const grid = starters.map(function (row) { return value(row, 'quali'); });
+        const complete = grid.every(Boolean);
+        const sorted = grid.slice().sort(function (first, second) { return first - second; });
+        starters.forEach(function (row, index) {
+            write(row, 'race', complete ? sorted.indexOf(grid[index]) + 1 : grid[index] || '');
+        });
         sort();
         status.textContent = 'The race starts in qualifying order. Not saved yet.';
     });
 
-    toolbar.addEventListener('change', sort);
-    root.addEventListener('change', refresh);
+    root.addEventListener('change', function (event) {
+        if (event.target.name === 'mode' && !telemetryMode()) {
+            enterShown('race');
+            enterShown('quali');
+            enterShownFastestLap();
+        }
+        if (event.target.name === 'mode' || event.target.name === 'arrange') sort();
+        else refresh();
+    });
+    root.addEventListener('positions-shown', refresh);
     root.addEventListener('input', function (event) {
         if (event.target.matches('[data-position]')) event.target.dataset.edited = 'true';
         refresh();

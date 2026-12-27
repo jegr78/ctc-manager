@@ -91,6 +91,7 @@
             states[row.driverId] = row.raceEditable === true;
         });
         applyEditable();
+        if (form) form.dispatchEvent(new Event('positions-shown'));
 
         var note = document.getElementById('live-revision-note');
         if (note) note.hidden = !state.saved && String(state.revision) === root.dataset.revision;

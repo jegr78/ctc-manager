@@ -2,6 +2,7 @@ package org.ctc.e2e;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.RaceLineup;
@@ -11,7 +12,11 @@ import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.live.LiveEntryService;
+import org.ctc.live.LiveEntryService.LiveEntryRow;
+import org.ctc.live.LiveMode;
 import org.ctc.live.LiveTelemetryMemory;
+import org.ctc.racecast.RacecastQualifyingMemory;
+import org.ctc.racecast.RacecastReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -38,6 +43,7 @@ class ArrangePositionsE2ETest extends PlaywrightConfig {
 	@Autowired private RaceLineupRepository lineups;
 	@Autowired private LiveTelemetryMemory telemetry;
 	@Autowired private LiveEntryService entries;
+	@Autowired private RacecastQualifyingMemory qualifying;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 6);
 	private TestHelper.SeasonFixture fixture;
@@ -65,6 +71,7 @@ class ArrangePositionsE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		entries.clear(raceId);
+		telemetry.forget(raceId);
 		tx.executeWithoutResult(status -> {
 			helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
 			seasons.flush();
@@ -108,7 +115,7 @@ class ArrangePositionsE2ETest extends PlaywrightConfig {
 		assertThat(row("A").locator("[data-position=quali]")).hasValue("2");
 
 		// when
-		row("B").locator("[data-position-handle]").dragTo(row("C"), new Locator.DragToOptions().setTargetPosition(20, 3));
+		drag("B", "C");
 
 		// then
 		assertOrder("A", "B", "C", "D");
@@ -194,6 +201,129 @@ class ArrangePositionsE2ETest extends PlaywrightConfig {
 		// then
 		assertOrder("C", "D", "A", "B");
 		assertPositions("race", "1", "2", "3", "4");
+	}
+
+	@Test
+	void givenQualifyingFromRacecast_whenUsedForTheRace_thenItsPointsStayAfterSaving() {
+		// given
+		qualifying.remember(RacecastReference.match(fixture.match().getId()).value(), raceId,
+				Map.of(driverIds.get(2), 1, driverIds.get(0), 2, driverIds.get(3), 3, driverIds.get(1), 4));
+		page.navigate(url("/admin/races/" + raceId + "/live"));
+		page.getByLabel("Quali", new Page.GetByLabelOptions().setExact(true)).check();
+		assertOrder("C", "A", "D", "B");
+		assertThat(up("A")).isDisabled();
+		assertThat(page.locator("[data-telemetry-hint]")).isVisible();
+
+		// when
+		copyQuali();
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save live positions")).click();
+
+		// then
+		assertThat(page.locator(".alert-success")).containsText("Live positions saved.");
+		assertPositions("race", "1", "2", "3", "4");
+		assertPositions("quali", "1", "2", "3", "4");
+		assertThat(row("C").locator("[data-live=quali]")).hasText("1");
+	}
+
+	@Test
+	void givenOldEntriesAndFreshTelemetry_whenChoosingManual_thenTheShownOrderAndFastestLapAreTheStart() {
+		// given
+		entries.save(raceId, 0, LiveMode.TELEMETRY, List.of(new LiveEntryRow(driverIds.get(0), 1, null, false)));
+		telemetry.remember(raceId, Map.of(driverIds.get(1), 1, driverIds.get(2), 2, driverIds.get(3), 3, driverIds.get(0), 4), Set.of(), true, driverIds.get(2));
+		page.navigate(url("/admin/races/" + raceId + "/live"));
+		assertOrder("B", "C", "D", "A");
+
+		// when
+		page.getByLabel("Manual", new Page.GetByLabelOptions().setExact(true)).check();
+
+		// then
+		assertPositions("race", "1", "2", "3", "4");
+		assertThat(row("C").locator("[name=fastestLapDriverId]")).isChecked();
+
+		// when
+		up("D").click();
+
+		// then
+		assertOrder("B", "D", "C", "A");
+	}
+
+	@Test
+	void givenTelemetryChangesTheOrder_whenDraggingInManualMode_thenTheDriverStaysWhereItIsDropped() {
+		// given
+		telemetry.remember(raceId, Map.of(driverIds.get(0), 1, driverIds.get(1), 2, driverIds.get(2), 3, driverIds.get(3), 4), Set.of(), false, null);
+		page.navigate(url("/admin/races/" + raceId + "/live"));
+		assertOrder("A", "B", "C", "D");
+		telemetry.remember(raceId, Map.of(driverIds.get(3), 1, driverIds.get(2), 2, driverIds.get(1), 3, driverIds.get(0), 4), Set.of(), false, null);
+		assertThat(row("D").locator("[data-live=position]")).hasText("1", new LocatorAssertions.HasTextOptions().setTimeout(12_000));
+
+		// when
+		page.getByLabel("Manual", new Page.GetByLabelOptions().setExact(true)).check();
+		assertOrder("D", "C", "B", "A");
+		drag("A", "C");
+
+		// then
+		assertOrder("D", "A", "C", "B");
+		assertPositions("race", "1", "2", "3", "4");
+	}
+
+	@Test
+	void givenTypedPositions_whenDraggingOrAborting_thenTheEnteredOrderIsTheStart() {
+		// given
+		page.navigate(url("/admin/races/" + raceId + "/results"));
+		row("A").locator("[data-position=race]").fill("4");
+		row("D").locator("[data-position=race]").fill("1");
+		assertOrder("A", "B", "C", "D");
+
+		// when
+		row("C").locator("[data-position-handle]").dragTo(page.locator("h1"));
+
+		// then
+		assertOrder("D", "B", "C", "A");
+		assertPositions("race", "1", "2", "3", "4");
+
+		// when
+		drag("A", "B");
+
+		// then
+		assertOrder("D", "A", "B", "C");
+		assertPositions("race", "1", "2", "3", "4");
+	}
+
+	@Test
+	void givenDnsOnTheGrid_whenTheQualiOrderIsUsed_thenTheOthersCloseTheGapAndTheHomeTotalStaysFirst() {
+		// given
+		page.navigate(url("/admin/races/" + raceId + "/results"));
+		row("B").locator(".outcome-input").selectOption("DNS");
+
+		// when
+		copyQuali();
+
+		// then
+		assertOrder("A", "C", "D", "B");
+		assertPositions("race", "1", "2", "3");
+		up("C").click();
+		assertOrder("C", "A", "D", "B");
+		assertThat(page.locator("#teamTotals .results-total-value").first()).hasClass(java.util.regex.Pattern.compile("results-total-value--home"));
+	}
+
+	@Test
+	void givenAPhone_whenArrangingLivePositions_thenArrowsFitTheScreen() {
+		// given
+		page.setViewportSize(390, 844);
+		page.navigate(url("/admin/races/" + raceId + "/live"));
+		page.getByLabel("Manual", new Page.GetByLabelOptions().setExact(true)).check();
+
+		// when
+		for (var name : List.of("B", "A")) up(name).click();
+
+		// then
+		assertOrder("B", "A", "C", "D");
+		org.assertj.core.api.Assertions.assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+				.as("the page fits the screen").isTrue();
+	}
+
+	private void drag(String driver, String before) {
+		row(driver).locator("[data-position-handle]").dragTo(row(before), new Locator.DragToOptions().setTargetPosition(20, 3));
 	}
 
 	private String name(String driver) { return "T-Arr" + driver + "-" + id; }

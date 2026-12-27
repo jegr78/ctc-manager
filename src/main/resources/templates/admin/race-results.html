@@ -52,7 +52,7 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Order</th>
+                        <th data-position-control hidden>Order</th>
                         <th>Team</th>
                         <th>Driver (PSN ID)</th>
                         <th>Classification / DSQ</th>
@@ -67,7 +67,7 @@
                 <tbody data-position-list>
                     <tr th:each="result, iter : ${raceForm.results}" th:with="saved=${resultStatuses[result.driverId]}"
                         th:attr="data-disqualified=${saved != null and saved.disqualified},data-keeps-points=${saved != null and saved.keepsPoints}" class="result-row" th:data-driver-name="${result.driverPsnId}">
-                        <td th:with="driverName=${result.driverPsnId}"><th:block th:replace="~{admin/fragments/position-order :: controls}"></th:block></td>
+                        <td data-position-control hidden th:with="driverName=${result.driverPsnId}"><th:block th:replace="~{admin/fragments/position-order :: controls}"></th:block></td>
                         <td>
                             <span th:text="${result.teamShortName}" class="results-team-name"></span>
                             <input type="hidden" th:name="'results[' + ${iter.index} + '].driverId'" th:value="${result.driverId}">
@@ -115,7 +115,8 @@
                 </tbody>
                 <tfoot>
                     <tr class="results-totals-row">
-                        <td colspan="9" class="results-totals-label">Team Totals</td>
+                        <td data-position-control hidden></td>
+                        <td colspan="8" class="results-totals-label">Team Totals</td>
                         <td class="td-center" id="teamTotals"></td>
                     </tr>
                 </tfoot>
@@ -197,7 +198,7 @@
             var totalsEl = document.getElementById('teamTotals');
             totalsEl.textContent = '';
             var first = true;
-            for (var t in totals) {
+            Object.keys(totals).sort(function(a, b) { return (b === homeTeam) - (a === homeTeam); }).forEach(function(t) {
                 if (!first) {
                     var sep = document.createElement('span');
                     sep.textContent = ' : ';
@@ -210,7 +211,7 @@
                 span.classList.add((t === homeTeam) ? 'results-total-value--home' : 'results-total-value--away');
                 totalsEl.appendChild(span);
                 first = false;
-            }
+            });
         }
 
         // FL: only one driver can have fastest lap
