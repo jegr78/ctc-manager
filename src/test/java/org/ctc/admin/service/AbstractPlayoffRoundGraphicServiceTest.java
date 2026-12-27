@@ -97,6 +97,26 @@ class AbstractPlayoffRoundGraphicServiceTest {
 	}
 
 	@Test
+	void givenMatchThatWasNotPlayed_whenPrepareBaseContext_thenTheGraphicsSaySo() {
+		// given
+		var season = createSeason();
+		var team1 = createTeam("Alpha", "ALF", "#fff", "#000", "#f00");
+		var team2 = createTeam("Beta", "BET", "#00f", "#333", "#0f0");
+		season.addTeam(team1);
+		season.addTeam(team2);
+		var round = createRoundWithMatchup(createPlayoff(season), team1, team2);
+		var open = service.prepareBaseContext(round).matches().getFirst();
+		round.getMatchups().getFirst().setNotPlayed(true);
+
+		// when
+		var row = service.prepareBaseContext(round).matches().getFirst();
+
+		// then
+		assertThat(List.of(open.scheduleText(), open.scoreText())).as("an open match").containsExactly("TBD", "");
+		assertThat(List.of(row.scheduleText(), row.scoreText())).containsOnly("Not played");
+	}
+
+	@Test
 	void givenSeededPlayoff_whenPrepareBaseContext_thenSeedsPopulated() {
 		// given
 		var season = createSeason();

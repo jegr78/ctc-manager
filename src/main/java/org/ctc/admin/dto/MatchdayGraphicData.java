@@ -39,8 +39,31 @@ public record MatchdayGraphicData(
 			Integer homeScore,
 			Integer awayScore,
 			java.util.UUID pairingId,
-			String groupName
+			String groupName,
+			boolean notPlayed
 	) {
+		/** The start time, or why there is none. */
+		public String scheduleText() {
+			return notPlayed ? "Not played" : scheduledDateTime != null ? scheduledDateTime : "TBD";
+		}
+
+		/** The score, or why there will be none; empty while it is open. */
+		public String scoreText() {
+			return notPlayed ? "Not played" : homeScore != null ? homeScore + " : " + awayScore : "";
+		}
+
+		public MatchGraphicRow(String homeTeamName, String homeTeamShortName, String homeLogoBase64, String homePrimaryColor,
+		                       String homeSecondaryColor, String homeAccentColor, int homeSeed, String homeRecord,
+		                       String awayTeamName, String awayTeamShortName, String awayLogoBase64, String awayPrimaryColor,
+		                       String awaySecondaryColor, String awayAccentColor, int awaySeed, String awayRecord,
+		                       String scheduledDateTime, Integer homeScore, Integer awayScore, java.util.UUID pairingId,
+		                       String groupName) {
+			this(homeTeamName, homeTeamShortName, homeLogoBase64, homePrimaryColor, homeSecondaryColor, homeAccentColor,
+					homeSeed, homeRecord, awayTeamName, awayTeamShortName, awayLogoBase64, awayPrimaryColor,
+					awaySecondaryColor, awayAccentColor, awaySeed, awayRecord, scheduledDateTime, homeScore, awayScore,
+					pairingId, groupName, false);
+		}
+
 		public MatchGraphicRow(String homeTeamName, String homeTeamShortName, String homeLogoBase64, String homePrimaryColor,
 		                       String homeSecondaryColor, String homeAccentColor, int homeSeed, String homeRecord,
 		                       String awayTeamName, String awayTeamShortName, String awayLogoBase64, String awayPrimaryColor,
@@ -49,7 +72,7 @@ public record MatchdayGraphicData(
 			this(homeTeamName, homeTeamShortName, homeLogoBase64, homePrimaryColor, homeSecondaryColor, homeAccentColor,
 					homeSeed, homeRecord, awayTeamName, awayTeamShortName, awayLogoBase64, awayPrimaryColor,
 					awaySecondaryColor, awayAccentColor, awaySeed, awayRecord, scheduledDateTime, homeScore, awayScore,
-					pairingId, null);
+					pairingId, null, false);
 		}
 	}
 }

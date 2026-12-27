@@ -181,7 +181,11 @@ class TrailerPlanServiceTest {
         half.setTeam2(new Team("Test_LON", "LON"));
         var bye = new org.ctc.domain.model.PlayoffMatchup();
         bye.setBye(true);
-        round.getMatchups().addAll(List.of(half, new org.ctc.domain.model.PlayoffMatchup(), bye));
+        var notPlayed = new org.ctc.domain.model.PlayoffMatchup();
+        notPlayed.setTeam1(new Team("Test_HOM", "HOM"));
+        notPlayed.setTeam2(new Team("Test_AWY", "AWY"));
+        notPlayed.setNotPlayed(true);
+        round.getMatchups().addAll(List.of(half, new org.ctc.domain.model.PlayoffMatchup(), bye, notPlayed));
         when(rounds.findById(round.getId())).thenReturn(Optional.of(round));
 
         // when

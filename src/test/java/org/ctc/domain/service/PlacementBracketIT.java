@@ -303,6 +303,21 @@ class PlacementBracketIT {
 		assertThatThrownBy(() -> playoffService.declareNotPlayed(third.getId(), null)).hasMessageContaining("Delete the races");
 	}
 
+	@Test
+	void givenPlacementBracketWithAMatchNotPlayed_whenReseedingOrDeletingThePhase_thenRejected() {
+		// given
+		var bracket = placement(2, 7);
+		seat(bracket, 6, 7);
+		var match = matchup(bracket, "7th Place Match", 0);
+		playoffService.declareNotPlayed(match.getId(), null);
+
+		// when / then
+		assertThatThrownBy(() -> seedingService.seedTeam(match.getId(), teams.get(0).getId(), 1))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("Seeding is frozen");
+		assertThatThrownBy(() -> seasonPhaseService.delete(bracket.getPhase().getId()))
+				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("Reopen them first");
+	}
+
 	/** Every matchup of a top eight decided for the better seed, only the match for place 7 still open. */
 	private Playoff decidedExceptSeventhPlace() {
 		var playoff = playoff(8, PlacementMatches.ALL);

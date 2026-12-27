@@ -99,7 +99,9 @@ public abstract class AbstractPlayoffRoundGraphicService extends AbstractGraphic
 				formatScheduledDateTime(matchup),
 				matchup.getOfficialHomeScore(),
 				matchup.getOfficialAwayScore(),
-				matchup.getId()
+				matchup.getId(),
+				null,
+				matchup.isNotPlayed()
 		);
 	}
 

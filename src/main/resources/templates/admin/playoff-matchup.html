@@ -134,7 +134,8 @@
 
     <div th:if="${matchup.settled}" class="card">
         <h2>Reopen Matchup</h2>
-        <p class="text-dim">Results and lineups of a decided matchup are locked. Reopening removes both teams from the matchups they moved on to.</p>
+        <p th:if="${matchup.notPlayed}" class="text-dim">Reopening takes the mark back, and the place is open again.</p>
+        <p th:unless="${matchup.notPlayed}" class="text-dim">Results and lineups of a decided matchup are locked. Reopening removes both teams from the matchups they moved on to.</p>
         <form th:action="@{/admin/playoffs/matchup/{id}/reopen(id=${matchup.id})}" method="post">
             <div class="form-group">
                 <label for="reopenReason">Reason</label>

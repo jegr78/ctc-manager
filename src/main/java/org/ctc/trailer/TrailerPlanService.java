@@ -101,7 +101,8 @@ public class TrailerPlanService {
                 var playoffRound = rounds.findById(round.roundId())
                         .orElseThrow(() -> new EntityNotFoundException("PlayoffRound", round.roundId()));
                 var played = playoffRound.getMatchups().stream()
-                        .filter(matchup -> matchup.getTeam1() != null && matchup.getTeam2() != null && matchup.getWalkoverTeam() == null)
+                        .filter(matchup -> matchup.getTeam1() != null && matchup.getTeam2() != null && matchup.getWalkoverTeam() == null
+                                && !matchup.isNotPlayed())
                         .toList();
                 playoffRound.getMatchups().stream()
                         .filter(matchup -> !matchup.isBye() && (matchup.getTeam1() == null || matchup.getTeam2() == null))
