@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.ctc.admin.dto.MatchdayGraphicData;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
@@ -27,7 +28,7 @@ class TrailerSceneModelTest {
     final CatalogImageService gallery = mock(CatalogImageService.class);
     final TrackRepository tracks = mock(TrackRepository.class);
     final FileStorageService files = mock(FileStorageService.class);
-    final TrailerSceneModel model = new TrailerSceneModel(gallery, tracks, files);
+    final TrailerSceneModel model = new TrailerSceneModel(gallery, tracks, files, image -> image);
     @TempDir Path dir;
     final UUID trackId = UUID.randomUUID();
     final UUID carId = UUID.randomUUID();
@@ -115,6 +116,48 @@ class TrailerSceneModelTest {
         // then
         assertThat(bright.getRGB(0, 0)).as("near-black becomes near-white").isEqualTo(0xFFEBEBEB);
         assertThat(bright.getRGB(1, 0)).as("red stays red").isEqualTo(0xFFE02020);
+    }
+
+    @Test
+    void givenDarkAvifLogo_whenScenes_thenConvertedAndBrightened() throws Exception {
+        // given
+        var dark = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        dark.setRGB(1, 1, 0xFF141414);
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(dark, "png", png);
+        byte[] avif = useAvifLogo();
+        var converting = new TrailerSceneModel(gallery, tracks, files,
+                image -> java.util.Arrays.equals(image, avif) ? png.toByteArray() : image);
+
+        // when
+        var logo = (String) converting.scenes(plan(scene("SPA", List.of(1)))).get(2).variables().get("trackLogo");
+
+        // then
+        assertThat(logo).startsWith("data:image/png;base64,");
+        var shown = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(
+                java.util.Base64.getDecoder().decode(logo.substring(logo.indexOf(',') + 1))));
+        assertThat(shown.getRGB(1, 1)).as("near-black becomes near-white").isEqualTo(0xFFEBEBEB);
+    }
+
+    @Test
+    void givenLogoThatCannotBeConverted_whenScenes_thenItIsUsedUnchanged() throws Exception {
+        // given
+        byte[] avif = useAvifLogo();
+        var failing = new TrailerSceneModel(gallery, tracks, files, image -> {
+            throw new BusinessRuleException("The image is damaged");
+        });
+
+        // when
+        var logo = failing.scenes(plan(scene("SPA", List.of(1)))).get(2).variables().get("trackLogo");
+
+        // then
+        assertThat(logo).isEqualTo("data:image/avif;base64," + java.util.Base64.getEncoder().encodeToString(avif));
+    }
+
+    private byte[] useAvifLogo() throws Exception {
+        byte[] avif = TestImages.fixture("opaque.avif");
+        when(files.resolve("/uploads/tracks/logo.png")).thenReturn(Files.write(dir.resolve("logo.avif"), avif));
+        return avif;
     }
 
     @Test

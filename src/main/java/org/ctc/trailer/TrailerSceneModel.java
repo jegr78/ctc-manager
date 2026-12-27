@@ -1,6 +1,7 @@
 package org.ctc.trailer;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
 import org.ctc.domain.model.PickPublicationContent;
@@ -22,6 +24,7 @@ import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.domain.service.PngConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +40,7 @@ public class TrailerSceneModel {
     private final CatalogImageService gallery;
     private final TrackRepository tracks;
     private final FileStorageService files;
+    private final PngConverter converter;
 
     public record Tile(String label, String value, int span) {
     }
@@ -166,12 +170,12 @@ public class TrailerSceneModel {
     private String logo(String url) {
         if (url == null) return null;
         try {
-            var image = ImageIO.read(files.resolve(url).toFile());
+            var image = ImageIO.read(new ByteArrayInputStream(converter.toPng(Files.readAllBytes(files.resolve(url)))));
             if (image == null || !isDark(image)) return upload(url);
             var png = new java.io.ByteArrayOutputStream();
             ImageIO.write(brighten(image), "png", png);
             return "data:image/png;base64," + Base64.getEncoder().encodeToString(png.toByteArray());
-        } catch (IOException | IllegalArgumentException unreadable) {
+        } catch (IOException | IllegalArgumentException | BusinessRuleException unreadable) {
             return upload(url);
         }
     }

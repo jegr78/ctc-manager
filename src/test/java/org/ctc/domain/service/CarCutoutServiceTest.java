@@ -1,16 +1,21 @@
 package org.ctc.domain.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import javax.imageio.ImageIO;
@@ -20,6 +25,7 @@ import org.ctc.domain.model.CarImageKind;
 import org.ctc.media.cutout.CutoutModel;
 import org.ctc.media.job.MediaJobAbandonedException;
 import org.ctc.media.job.MediaJobExecutor;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -34,7 +40,7 @@ class CarCutoutServiceTest {
         var files = mock(FileStorageService.class);
         var model = mock(CutoutModel.class);
         var epoch = new PickSessionEpoch();
-        var service = new CarCutoutService(gallery, files, model, new ImportLockService(), mock(MediaJobExecutor.class), epoch);
+        var service = new CarCutoutService(gallery, files, model, new ImportLockService(), mock(MediaJobExecutor.class), epoch, image -> image);
         UUID car = UUID.randomUUID();
         Path studioFile = dir.resolve("studio.png");
         ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", studioFile.toFile());
@@ -52,5 +58,35 @@ class CarCutoutServiceTest {
         assertThatThrownBy(() -> service.createCutout(car)).isInstanceOf(MediaJobAbandonedException.class);
         verify(gallery, never()).applyAutoCutout(any(), anyString(), anyInt(), anyInt());
         verify(files, never()).storeBytes(anyString(), any(), anyString(), any());
+    }
+
+    @Test
+    void givenWebpStudioImage_whenCreateCutout_thenModelReceivesTheConvertedImage() throws Exception {
+        // given
+        byte[] webp = TestImages.fixture("opaque.webp");
+        var converted = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB), "png", converted);
+        var gallery = mock(CatalogImageService.class);
+        var files = mock(FileStorageService.class);
+        var model = mock(CutoutModel.class);
+        PngConverter converter = image -> Arrays.equals(image, webp) ? converted.toByteArray() : image;
+        var service = new CarCutoutService(gallery, files, model, new ImportLockService(), mock(MediaJobExecutor.class),
+                new PickSessionEpoch(), converter);
+        UUID car = UUID.randomUUID();
+        Path studioFile = Files.write(dir.resolve("studio.webp"), webp);
+        var studio = new CarImage();
+        studio.setId(UUID.randomUUID());
+        studio.setImagePath("/uploads/car-images/x/studio.webp");
+        when(gallery.firstCarImage(car, CarImageKind.STUDIO)).thenReturn(Optional.of(studio));
+        when(files.resolve(studio.getImagePath())).thenReturn(studioFile);
+        when(files.storeBytes(eq("car-images"), eq(car), eq("cutout.png"), any())).thenReturn("/uploads/car-images/x/cutout.png");
+        when(model.cutout(any())).thenAnswer(call -> call.getArgument(0));
+
+        // when
+        boolean created = service.createCutout(car);
+
+        // then
+        assertThat(created).isTrue();
+        verify(gallery).applyAutoCutout(car, "/uploads/car-images/x/cutout.png", 64, 48);
     }
 }

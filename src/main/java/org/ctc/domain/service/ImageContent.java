@@ -56,6 +56,11 @@ public final class ImageContent {
         return null;
     }
 
+    /** GIF is no {@link Format}, because only logos, thumbnails and attachments accept it. */
+    public static boolean isGif(byte[] data) {
+        return startsWith(data, 0, 'G', 'I', 'F', '8');
+    }
+
     /** Rejects an image whose filename extension names another format than its content. */
     static void requireMatchingExtension(String filename, Format format) {
         Format declared;

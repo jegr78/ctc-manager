@@ -121,13 +121,9 @@ public class FileStorageService {
 			if (!"application/pdf".equals(file.getContentType())) {
 				throw new BusinessRuleException("File type not allowed. Allowed: " + IMAGE_TYPES + ", PDF");
 			}
-		} else if (!".gif".equals(ext) || !isGif(data)) {
+		} else if (!".gif".equals(ext) || !ImageContent.isGif(data)) {
 			throw new BusinessRuleException(name + " is not a PNG, JPEG, WebP, AVIF or GIF image");
 		}
-	}
-
-	private static boolean isGif(byte[] data) {
-		return data.length >= 4 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8';
 	}
 
 	/**

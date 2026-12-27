@@ -48,7 +48,7 @@ class TrailerSceneRendererE2ETest {
         resolver.setSuffix(".html");
         var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
-        renderer = new TrailerSceneRenderer(engine, new TrailerSceneModel(gallery, tracks, files));
+        renderer = new TrailerSceneRenderer(engine, new TrailerSceneModel(gallery, tracks, files, image -> image));
         Path background = image(dir.resolve("bg.jpg"), "jpg", new Color(60, 90, 50), false);
         Path cutout = image(dir.resolve("cut.png"), "png", new Color(200, 20, 30), true);
         Path logo = image(dir.resolve("logo.png"), "png", Color.WHITE, true);
