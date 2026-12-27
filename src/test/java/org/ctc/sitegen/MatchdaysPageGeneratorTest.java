@@ -383,6 +383,57 @@ class MatchdaysPageGeneratorTest {
         else assertThat(document.select(".race-card").text()).doesNotContain("Pool entry", "Gr.3 MR + Gr.3 RR");
     }
 
+    @Test
+    void givenQuickScoreOfAMatchWithTwoRaces_whenGeneratingDetails_thenEachCardShowsTheMatchScoreFromItsSide() throws Exception {
+        // given
+        var season = new Season("Test quick score", 2033, 99);
+        season.setId(UUID.randomUUID());
+        var day = org.ctc.domain.service.PhaseTestFixtures.matchdayInRegularPhase(season, "Test quick day", 0);
+        day.setId(UUID.randomUUID());
+        var alpha = new org.ctc.domain.model.Team("Test Alpha", "T-ALF");
+        var bravo = new org.ctc.domain.model.Team("Test Bravo", "T-BRV");
+        alpha.setId(UUID.randomUUID());
+        bravo.setId(UUID.randomUUID());
+        var match = new org.ctc.domain.model.Match(day, alpha, bravo);
+        match.setId(UUID.randomUUID());
+        match.setHomeScore(12);
+        match.setAwayScore(30);
+        for (int i = 0; i < 2; i++) {
+            var race = new org.ctc.domain.model.Race();
+            race.setId(UUID.randomUUID());
+            race.setMatchday(day);
+            race.setMatch(match);
+            race.setDateTime(java.time.Instant.parse("2033-03-07T20:00:00Z").plusSeconds(3600L * i));
+            match.getRaces().add(race);
+        }
+        match.getRaces().getLast().setHomeTeamOverride(bravo);
+        match.getRaces().getLast().setAwayTeamOverride(alpha);
+        var writer = org.mockito.Mockito.mock(TemplateWriter.class);
+        var days = org.mockito.Mockito.mock(org.ctc.domain.repository.MatchdayRepository.class);
+        var races = org.mockito.Mockito.mock(org.ctc.domain.repository.RaceRepository.class);
+        org.mockito.Mockito.when(days.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(day));
+        org.mockito.Mockito.when(races.findByMatchdayId(day.getId())).thenReturn(match.getRaces());
+        match.getRaces().forEach(race -> org.mockito.Mockito.when(races.findById(race.getId())).thenReturn(java.util.Optional.of(race)));
+        var generator = new MatchdaysPageGenerator(writer, new MatchdayTitles(), days, races,
+                org.mockito.Mockito.mock(org.ctc.domain.repository.RaceLineupRepository.class), null, null,
+                new org.ctc.domain.service.PickDisclosureService(races, publications(races)),
+                org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
+                org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
+
+        // when
+        generator.generateDetails(new org.ctc.sitegen.model.GenerationContext(tempDir, season, "", "", false), new SiteGeneratorService.GenerationResult());
+
+        // then
+        var context = org.mockito.ArgumentCaptor.forClass(Context.class);
+        org.mockito.Mockito.verify(writer).write(org.mockito.ArgumentMatchers.eq("site/matchday"), context.capture(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), anyString(), anyString());
+        var cards = ((List<?>) context.getValue().getVariable("races")).stream().map(org.ctc.sitegen.model.RaceView.class::cast).toList();
+        assertThat(cards).extracting(org.ctc.sitegen.model.RaceView::homeTeamShortName).containsExactly("T-ALF", "T-BRV");
+        assertThat(cards).extracting(org.ctc.sitegen.model.RaceView::getScore).containsExactly("12 : 30", "30 : 12");
+        assertThat(cards).extracting(org.ctc.sitegen.model.RaceView::homeTeamWon).as("Bravo won, away and at home").containsExactly(false, true);
+        assertThat(cards).as("the score belongs to the whole match").allMatch(org.ctc.sitegen.model.RaceView::isMatchScore);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void givenUnfinishedUnpublishedRace_whenGeneratingDetails_thenWithholdLiveCarTrackAndPoolLabel(boolean category) throws Exception {

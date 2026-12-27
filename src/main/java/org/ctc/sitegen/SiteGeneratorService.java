@@ -181,11 +181,8 @@ public class SiteGeneratorService {
         // Generate pages for each season
         var generatedSeasons = new ArrayList<Season>();
         for (var season : productionSeasons) {
-            // Skip seasons without a REGULAR phase. Every production Season has one;
-            // skipping mirrors the legacy behaviour where seasons without standings
-            // simply rendered empty pages.
             if (seasonPhaseService.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR).isEmpty()) {
-                log.debug("Skipping season {} — no REGULAR phase", season.getName());
+                log.warn("Season {} has no regular phase and is left out of the website", season.getId());
                 continue;
             }
             generatedSeasons.add(season);
@@ -401,11 +398,11 @@ public class SiteGeneratorService {
         result.incrementPages();
     }
 
-    private void generateTeamsOverview(Path outPath, List<Season> productionSeasons,
+    private void generateTeamsOverview(Path outPath, List<Season> generatedSeasons,
                                        String activeSeasonId, String activeSeasonName,
                                        java.util.Set<java.util.UUID> careers,
                                        TeamLooks currentLooks, GenerationResult result) throws IOException {
-        var sortedSeasons = productionSeasons.stream()
+        var sortedSeasons = generatedSeasons.stream()
                 .sorted(java.util.Comparator.comparing(Season::getYear).thenComparing(Season::getNumber))
                 .toList();
 
@@ -413,14 +410,7 @@ public class SiteGeneratorService {
         var teamsWithProfiles = new java.util.HashSet<java.util.UUID>();
         var standingsBySeasonId = new java.util.HashMap<java.util.UUID, java.util.Set<java.util.UUID>>();
         for (var season : sortedSeasons) {
-            // Phase-aware standings via REGULAR phase; skip seasons without one.
-            var regularPhaseOpt = seasonPhaseService.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR);
-            if (regularPhaseOpt.isEmpty()) {
-                standingsBySeasonId.put(season.getId(), java.util.Set.of());
-                continue;
-            }
-            var standings = standingsService.calculateStandings(regularPhaseOpt.get().getId(), null);
-            var teamIds = standings.stream()
+            var teamIds = regularStandings(season).stream()
                     .map(s -> s.getTeam().getId())
                     .collect(java.util.stream.Collectors.toSet());
             standingsBySeasonId.put(season.getId(), teamIds);
@@ -437,7 +427,6 @@ public class SiteGeneratorService {
             }
         }
 
-        String assetsPath = "assets";
         var teamEntries = teamToSeasons.entrySet().stream()
                 .sorted(java.util.Comparator.comparing(e -> e.getKey().getShortName()))
                 .map(e -> {
@@ -479,10 +468,10 @@ public class SiteGeneratorService {
         result.incrementPages();
     }
 
-    private void generateDriversOverview(Path outPath, List<Season> productionSeasons,
+    private void generateDriversOverview(Path outPath, List<Season> generatedSeasons,
                                          String activeSeasonId, String activeSeasonName,
                                          java.util.Set<java.util.UUID> careers, GenerationResult result) throws IOException {
-        var sortedSeasons = productionSeasons.stream()
+        var sortedSeasons = generatedSeasons.stream()
                 .sorted(java.util.Comparator.comparing(Season::getYear).thenComparing(Season::getNumber))
                 .toList();
 
@@ -527,15 +516,15 @@ public class SiteGeneratorService {
         result.incrementPages();
     }
 
-    private void generateAlltimeStandings(Path outPath, List<Season> productionSeasons,
+    private void generateAlltimeStandings(Path outPath, List<Season> generatedSeasons,
                                            String activeSeasonId, String activeSeasonName,
                                            java.util.Set<java.util.UUID> careers,
                                            TeamLooks currentLooks, GenerationResult result) throws IOException {
         var ctx = new Context(Locale.ENGLISH);
-        var standings = standingsService.calculateAlltimeStandings(productionSeasons);
+        var standings = standingsService.calculateAlltimeStandings(generatedSeasons);
 
         // Build teamUrls linking to latest season profile (root-relative paths)
-        var sortedSeasons = productionSeasons.stream()
+        var sortedSeasons = generatedSeasons.stream()
                 .sorted(java.util.Comparator.comparing(Season::getYear).thenComparing(Season::getNumber).reversed())
                 .toList();
         var teamUrls = new java.util.HashMap<java.util.UUID, String>();
@@ -546,15 +535,7 @@ public class SiteGeneratorService {
                 continue;
             }
             for (var season : sortedSeasons) {
-                // Phase-aware standings via the REGULAR phase. Seasons without a REGULAR
-                // phase are skipped by the outer generate() loop, so the empty case here is
-                // defensive.
-                var regularPhaseOpt = seasonPhaseService.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR);
-				if (regularPhaseOpt.isEmpty()) {
-					continue;
-				}
-                var seasonStandings = standingsService.calculateStandings(regularPhaseOpt.get().getId(), null);
-                if (seasonStandings.stream().anyMatch(st -> st.getTeam().getId().equals(teamId))) {
+                if (regularStandings(season).stream().anyMatch(st -> st.getTeam().getId().equals(teamId))) {
                     teamUrls.put(teamId, SiteAddresses.inSeason(season.getId(), SiteAddresses.team(teamId)));
                     break;
                 }
@@ -572,15 +553,15 @@ public class SiteGeneratorService {
         result.incrementPages();
     }
 
-    private void generateAlltimeDriverRanking(Path outPath, List<Season> productionSeasons,
+    private void generateAlltimeDriverRanking(Path outPath, List<Season> generatedSeasons,
                                                String activeSeasonId, String activeSeasonName,
                                                java.util.Set<java.util.UUID> careers, GenerationResult result) throws IOException {
         var ctx = new Context(Locale.ENGLISH);
-        var seasonIds = productionSeasons.stream().map(Season::getId).toList();
+        var seasonIds = generatedSeasons.stream().map(Season::getId).toList();
         var driverRanking = driverRankingService.calculateAlltimeRanking(seasonIds);
 
         // Build driverUrls (latest season profile) and driverTeamsMap (all teams per driver)
-        var chronologicalSeasons = productionSeasons.stream()
+        var chronologicalSeasons = generatedSeasons.stream()
                 .sorted(java.util.Comparator.comparing(Season::getYear).thenComparing(Season::getNumber))
                 .toList();
         var driverUrls = new java.util.HashMap<java.util.UUID, String>();
@@ -609,6 +590,12 @@ public class SiteGeneratorService {
         templateWriter.write("site/alltime-driver-ranking", ctx, outPath.resolve("alltime-driver-ranking.html"), outPath,
                 activeSeasonId, activeSeasonName);
         result.incrementPages();
+    }
+
+    /** The table of a season with pages, which always has a regular phase. */
+    private List<StandingsService.TeamStanding> regularStandings(Season season) {
+        var regular = seasonPhaseService.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR).orElseThrow();
+        return standingsService.calculateStandings(regular.getId(), null);
     }
 
     private String copyLogoToAssets(String logoUrl, Path outPath, String assetsPath) {

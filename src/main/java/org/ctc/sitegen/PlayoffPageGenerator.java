@@ -94,7 +94,7 @@ public class PlayoffPageGenerator {
     public record PlaceRow(int place, String teamShortName, String url, TeamLook look) {
     }
 
-    /** The matchday page of a race in the bracket its start, null without a date, and a link name with the match. */
+    /** The matchday page of a race in the bracket, its start, null without a date, and a link name with the match. */
     public record BracketRace(String url, SiteTime start, String accessibleName) {
     }
 }

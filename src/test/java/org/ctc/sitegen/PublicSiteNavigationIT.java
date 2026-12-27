@@ -20,11 +20,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @CtcDevSpringBootContext
+@ExtendWith(OutputCaptureExtension.class)
 @Tag("integration")
 class PublicSiteNavigationIT {
 
@@ -428,7 +432,7 @@ class PublicSiteNavigationIT {
 	}
 
 	@Test
-	void givenSeasonWithoutPages_whenGenerated_thenNoDirectoryLinksItOrTakesItsColors() throws IOException {
+	void givenSeasonWithoutPages_whenGenerated_thenNoDirectoryLinksItOrTakesItsColors(CapturedOutput output) throws IOException {
 		// given
 		var bare = fixtures.addSeasonWithoutPhases(fixture);
 
@@ -440,6 +444,7 @@ class PublicSiteNavigationIT {
 			assertThat(Files.readString(site(name))).as(name).doesNotContain(bare.getId().toString());
 		}
 		assertThat(directoryRow(fixture.alpha()).attr("style")).as("the latest published season").isEqualTo("--team:#ff0000");
+		assertThat(output).contains("Season " + bare.getId() + " has no regular phase and is left out of the website");
 	}
 
 	@Test

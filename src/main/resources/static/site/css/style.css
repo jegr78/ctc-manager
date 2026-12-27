@@ -705,6 +705,7 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
     .overview-row td:last-child { margin-top: 10px; }
     .directory-team-label { display: inline; }
     .team-row { border-left: 4px solid var(--team); background: linear-gradient(90deg, color-mix(in srgb, var(--team) var(--team-tint), transparent), transparent 60%), var(--bg-card); }
+    .team-row:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--team) var(--team-tint), transparent), transparent 60%), var(--bg-hover); }
     .team-row td:first-child { border-left: 0; background: none; }
 }
 
