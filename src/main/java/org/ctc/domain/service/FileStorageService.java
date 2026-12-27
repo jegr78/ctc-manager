@@ -29,7 +29,9 @@ public class FileStorageService {
 
 	private static final Set<String> IMAGE_EXTENSIONS = Set.of(".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif");
 	private static final String IMAGE_TYPES = "PNG, JPG, WebP, AVIF, GIF";
+	private static final String GIF = ".gif";
 	private static final String PDF = ".pdf";
+	private static final byte[] PDF_SIGNATURE = {'%', 'P', 'D', 'F', '-'};
 
 	private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -111,19 +113,25 @@ public class FileStorageService {
 		validateContent(name.replaceAll("\\p{Cntrl}", ""), ext, file);
 	}
 
-	/** Images are judged by their bytes, because browsers send no or a generic type for some formats. */
+	/** Files are judged by their bytes, because browsers send no or a generic type for some formats. */
 	private static void validateContent(String name, String ext, MultipartFile file) throws IOException {
 		byte[] data = file.getBytes();
 		var format = ImageContent.detect(data);
 		if (format != null) {
 			ImageContent.requireMatchingExtension(name, format);
-		} else if (PDF.equals(ext)) {
-			if (!"application/pdf".equals(file.getContentType())) {
-				throw new BusinessRuleException("File type not allowed. Allowed: " + IMAGE_TYPES + ", PDF");
+		} else if (ImageContent.isGif(data)) {
+			if (!GIF.equals(ext)) {
+				throw new BusinessRuleException(name + " is a GIF image; its file extension must be " + GIF);
 			}
-		} else if (!".gif".equals(ext) || !ImageContent.isGif(data)) {
+		} else if (PDF.equals(ext)) {
+			if (!isPdf(data)) throw new BusinessRuleException(name + " is not a PDF file");
+		} else {
 			throw new BusinessRuleException(name + " is not a PNG, JPEG, WebP, AVIF or GIF image");
 		}
+	}
+
+	private static boolean isPdf(byte[] data) {
+		return Arrays.equals(PDF_SIGNATURE, Arrays.copyOf(data, PDF_SIGNATURE.length));
 	}
 
 	/**

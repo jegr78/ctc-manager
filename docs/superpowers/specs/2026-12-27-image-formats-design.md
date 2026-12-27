@@ -26,7 +26,8 @@ them correctly in its own graphics.
 
 - Generated graphics as WebP or AVIF. They stay PNG for Discord, OBS and social media.
 - Converting images that are already stored.
-- Animated images. The first frame counts.
+- Animated images. Conversion to PNG and manual cutouts refuse animated WebP and AVIF files. Elsewhere
+  they are stored unchanged.
 
 ## Approaches
 
@@ -50,7 +51,7 @@ them correctly in its own graphics.
 
 - Real WebP and AVIF files, with and without transparency, for upload, team card, matchday graphic,
   cutout, trailer logo and website.
-- Damaged, disguised and oversized files.
+- Damaged, disguised, animated and oversized files.
 
 ## Left to the builder
 

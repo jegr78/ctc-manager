@@ -105,15 +105,30 @@ class FileStorageServiceTest {
 		assertTrue(ex.getMessage().contains("max 10 MB"));
 	}
 
-	@Test
-	void givenPdfWithAnotherDeclaredType_whenStore_thenThrowsException() {
+	@ParameterizedTest
+	@ValueSource(strings = {"<html></html>", "%PDF", " %PDF-1.7"})
+	void givenOtherContentNamedAsPdf_whenStore_thenRejectedWithTheFileName(String content) {
 		// given
-		var file = new MockMultipartFile("file", "report.pdf", "text/html", "<html></html>".getBytes());
+		var file = new MockMultipartFile("file", "report.pdf", "application/pdf", content.getBytes());
 
 		// when / then
 		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), file))
-				.isInstanceOf(BusinessRuleException.class)
-				.hasMessage("File type not allowed. Allowed: PNG, JPG, WebP, AVIF, GIF, PDF");
+				.isInstanceOf(BusinessRuleException.class).hasMessage("report.pdf is not a PDF file");
+		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "none", value = {"none", "application/octet-stream", "text/html"})
+	void givenPdfWithoutItsDeclaredType_whenStore_thenAccepted(String type) throws IOException {
+		// given
+		byte[] data = "%PDF-1.7".getBytes();
+		var file = new MockMultipartFile("file", "report.PDF", type, data);
+
+		// when
+		String attachment = fileStorageService.store(UUID.randomUUID(), file);
+
+		// then
+		assertThat(fileStorageService.resolve(attachment)).hasBinaryContent(data);
 	}
 
 	@Test
@@ -481,6 +496,29 @@ class FileStorageServiceTest {
 
 		// when / then
 		assertRejectedEverywhere(file, name + " is not a PNG, JPEG, WebP, AVIF or GIF image");
+		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
+	}
+
+	@Test
+	void givenPdfNamedAsImage_whenStoring_thenRejected() {
+		// given
+		var file = new MockMultipartFile("file", "logo.png", "application/pdf", "%PDF-1.7".getBytes());
+
+		// when / then
+		assertRejectedEverywhere(file, "logo.png is not a PNG, JPEG, WebP, AVIF or GIF image");
+	}
+
+	@Test
+	void givenGifNamedAsAnotherFormat_whenStoring_thenRejectedAsGif() {
+		// given
+		byte[] data = "GIF89a....".getBytes();
+		var asPng = new MockMultipartFile("file", "logo.png", "image/png", data);
+		var asPdf = new MockMultipartFile("file", "x.pdf", "application/pdf", data);
+
+		// when / then
+		assertRejectedEverywhere(asPng, "logo.png is a GIF image; its file extension must be .gif");
+		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), asPdf))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("x.pdf is a GIF image; its file extension must be .gif");
 		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
 	}
 

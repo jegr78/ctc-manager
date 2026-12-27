@@ -23,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -212,6 +214,20 @@ class TrailerSceneModelTest {
         assertThat((String) visual.get("trackLayout")).startsWith("data:image/png;base64,");
         assertThat((String) visual.get("trackLogo")).startsWith("data:image/png;base64,");
         assertThat((String) visual.get("carCutout")).startsWith("data:image/png;base64,");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"alpha.webp, image/webp", "alpha.avif, image/avif"})
+    void givenModernCutout_whenScenes_thenEmbeddedUnchangedWithItsType(String name, String type) throws Exception {
+        // given
+        byte[] data = TestImages.fixture(name);
+        when(files.resolve("/uploads/c/cut.png")).thenReturn(Files.write(dir.resolve(name), data));
+
+        // when
+        var visual = model.scenes(plan(scene("SPA", List.of(1)))).get(2).variables();
+
+        // then
+        assertThat(visual.get("carCutout")).isEqualTo("data:" + type + ";base64," + java.util.Base64.getEncoder().encodeToString(data));
     }
 
     @Test

@@ -89,6 +89,20 @@ class ImageContentTest {
     }
 
     @Test
+    void givenSizeMarkerInsideOtherData_whenReadingDimensions_thenOnlyRealSizeBoxesCount() {
+        // given
+        byte[] stray = TestImages.ispe(9000, 9000);
+        stray[3] = 24;
+        byte[] data = TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(64, 48), stray);
+
+        // when
+        var size = ImageContent.dimensions(data);
+
+        // then
+        assertThat(size).as("a size box is always 20 bytes long").isEqualTo(new Dimensions(64, 48));
+    }
+
+    @Test
     void givenTruncatedAvif_whenReadingDimensions_thenRejected() {
         // given
         byte[] header = TestImages.ftyp("avif");

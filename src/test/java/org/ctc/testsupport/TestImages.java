@@ -9,7 +9,7 @@ import java.util.Arrays;
 public final class TestImages {
     private TestImages() { }
 
-    /** A real 64x48 image: {@code opaque} or {@code alpha} as {@code .webp} or {@code .avif}. */
+    /** A real 64x48 image: {@code opaque}, {@code alpha} or the two-frame {@code animated} as {@code .webp} or {@code .avif}. */
     public static byte[] fixture(String name) {
         try (var in = TestImages.class.getResourceAsStream("/images/" + name)) {
             return in.readAllBytes();

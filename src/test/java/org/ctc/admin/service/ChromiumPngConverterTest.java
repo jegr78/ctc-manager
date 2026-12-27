@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.testsupport.TestImages;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -74,15 +73,19 @@ class ChromiumPngConverterTest {
 		}
 	}
 
-	@Test
-	void givenAnimatedAvif_whenToPng_thenRejectedWithoutBrowser() {
+	static Stream<byte[]> animated() {
+		return Stream.of(TestImages.fixture("animated.webp"), TestImages.fixture("animated.avif"), TestImages.ftyp("avis", "avif"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("animated")
+	void givenAnimatedImage_whenToPng_thenRejectedWithoutBrowser(byte[] image) {
 		// given
-		byte[] image = TestImages.concat(TestImages.ftyp("avis", "avif"), TestImages.ispe(64, 48));
 		try (var playwright = mockStatic(Playwright.class)) {
 
 			// when / then
 			assertThatThrownBy(() -> converter.toPng(image))
-					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("Animated AVIF");
+					.isInstanceOf(BusinessRuleException.class).hasMessage("Animated WebP and AVIF images cannot be converted");
 			playwright.verifyNoInteractions();
 		}
 	}

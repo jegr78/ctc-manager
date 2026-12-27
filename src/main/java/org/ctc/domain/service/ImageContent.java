@@ -5,6 +5,8 @@ import org.ctc.domain.exception.BusinessRuleException;
 
 /** Recognises PNG, JPEG, WebP and AVIF files by their leading bytes and reads their pixel size without decoding them. */
 public final class ImageContent {
+    private static final int ISPE_BOX_BYTES = 20;
+
     private ImageContent() { }
 
     public enum Format {
@@ -61,9 +63,10 @@ public final class ImageContent {
         return startsWith(data, 0, 'G', 'I', 'F', '8');
     }
 
-    /** Whether the file is an AVIF image sequence, whose pixel size comes from its track instead of an {@code ispe} box. */
-    public static boolean isAnimatedAvif(byte[] data) {
-        return isAvif(data) && startsWith(data, 8, 'a', 'v', 'i', 's');
+    /** Whether the file is an AVIF image sequence or a WebP file that declares an animation. */
+    public static boolean isAnimated(byte[] data) {
+        if (isAvif(data)) return startsWith(data, 8, 'a', 'v', 'i', 's');
+        return Format.WEBP.matches(data) && startsWith(data, 12, 'V', 'P', '8', 'X') && data.length > 20 && (data[20] & 0x02) != 0;
     }
 
     /** Rejects an image whose filename extension names another format than its content. */
@@ -138,8 +141,8 @@ public final class ImageContent {
     private static Dimensions avif(byte[] data) {
         Dimensions largest = null;
         long largestArea = 0;
-        for (int box = 0; box + 16 <= data.length; box++) {
-            if (!startsWith(data, box, 'i', 's', 'p', 'e')) continue;
+        for (int box = 4; box + 16 <= data.length; box++) {
+            if (!startsWith(data, box, 'i', 's', 'p', 'e') || int32(data, box - 4) != ISPE_BOX_BYTES) continue;
             int width = int32(data, box + 8), height = int32(data, box + 12);
             long area = (long) width * height;
             if (width > 0 && height > 0 && area > largestArea) {

@@ -65,18 +65,11 @@ public class CatalogImageService {
         return trackImages.findFirstByTrackIdAndKindOrderBySortIndexAscIdAsc(trackId, kind);
     }
 
-    /** Stores every file as a manual image of the kind and returns the number added. */
+    /** Stores every file as a manual image of the kind and returns the number added; cutouts refuse JPEG and animated images. */
     public int uploadCarImages(UUID carId, List<MultipartFile> uploads, CarImageKind kind, String label) {
         var car = lockCar(carId);
         if (kind == null) throw new BusinessRuleException("Choose an image kind");
-        var checked = check(uploads, label);
-        if (kind == CarImageKind.CUTOUT) {
-            for (var upload : checked) {
-                if (upload.format() != ImageContent.Format.PNG) {
-                    throw new BusinessRuleException("Cutouts must be PNG files with transparency; " + upload.file().getOriginalFilename() + " is not");
-                }
-            }
-        }
+        var checked = check(uploads, label, kind == CarImageKind.CUTOUT);
         int next = next(carImages(carId));
         for (var upload : checked) {
             var image = new CarImage();
@@ -92,7 +85,7 @@ public class CatalogImageService {
     public int uploadTrackImages(UUID trackId, List<MultipartFile> uploads, TrackImageKind kind, String label) {
         var track = lockTrack(trackId);
         if (kind == null) throw new BusinessRuleException("Choose an image kind");
-        var checked = check(uploads, label);
+        var checked = check(uploads, label, false);
         int next = next(trackImages(trackId));
         for (var upload : checked) {
             var image = new TrackImage();
@@ -266,7 +259,7 @@ public class CatalogImageService {
         return existing.stream().mapToInt(GalleryImage::getSortIndex).max().orElse(-1) + 1;
     }
 
-    private List<Checked> check(List<MultipartFile> uploads, String label) {
+    private List<Checked> check(List<MultipartFile> uploads, String label, boolean cutouts) {
         var present = uploads == null ? List.<MultipartFile>of() : uploads.stream().filter(file -> file != null && !file.isEmpty()).toList();
         if (present.isEmpty()) throw new BusinessRuleException("Choose at least one image file");
         String cleanLabel = label == null || label.isBlank() ? null : label.strip();
@@ -285,6 +278,7 @@ public class CatalogImageService {
             var format = ImageContent.detect(data);
             if (format == null) throw new BusinessRuleException(name(file) + " is not a PNG, JPEG, WebP or AVIF image");
             ImageContent.requireMatchingExtension(name(file), format);
+            if (cutouts) requireUsableCutout(name(file), format, data);
             ImageContent.Dimensions size;
             try {
                 size = ImageContent.dimensions(data);
@@ -294,6 +288,15 @@ public class CatalogImageService {
             checked.add(new Checked(file, cleanLabel, size, data, format));
         }
         return checked;
+    }
+
+    private static void requireUsableCutout(String name, ImageContent.Format format, byte[] data) {
+        if (format == ImageContent.Format.JPEG) {
+            throw new BusinessRuleException(name + " is a JPEG image without transparency; cutouts must be PNG, WebP or AVIF images");
+        }
+        if (ImageContent.isAnimated(data)) {
+            throw new BusinessRuleException(name + " is animated; cutouts must be still PNG, WebP or AVIF images");
+        }
     }
 
     /** Writes the checked bytes; uploads pass only the content checks above, never the browser's content type. */
