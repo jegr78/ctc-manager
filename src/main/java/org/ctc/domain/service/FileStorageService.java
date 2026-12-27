@@ -4,6 +4,7 @@ import static org.ctc.util.LogSanitizer.sanitize;
 import static org.springframework.util.StringUtils.hasText;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -31,7 +32,7 @@ public class FileStorageService {
 	private static final String IMAGE_TYPES = "PNG, JPG, WebP, AVIF, GIF";
 	private static final String GIF = ".gif";
 	private static final String PDF = ".pdf";
-	private static final byte[] PDF_SIGNATURE = {'%', 'P', 'D', 'F', '-'};
+	private static final String PDF_SIGNATURE = "%PDF-";
 
 	private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -131,7 +132,7 @@ public class FileStorageService {
 	}
 
 	private static boolean isPdf(byte[] data) {
-		return Arrays.equals(PDF_SIGNATURE, Arrays.copyOf(data, PDF_SIGNATURE.length));
+		return new String(data, 0, Math.min(data.length, PDF_SIGNATURE.length()), StandardCharsets.US_ASCII).equals(PDF_SIGNATURE);
 	}
 
 	/**

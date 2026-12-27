@@ -73,8 +73,8 @@ public class ChromiumPngConverter implements PngConverter {
 				html, body { margin: 0; background: transparent; }
 				img { width: 100vw; height: 100vh; }
 				img:not([hidden]) { display: block; }
-				</style></head><body><img hidden src="data:%s;base64,%s"></body></html>
-				""".formatted(format.mediaType(), Base64.getEncoder().encodeToString(image));
+				</style></head><body><img hidden src="data:""" + format.mediaType() + ";base64,"
+				+ Base64.getEncoder().encodeToString(image) + "\"></body></html>";
 		long end = System.nanoTime() + deadline.toNanos();
 		DoubleSupplier remaining = () -> remainingMillis(end);
 		return SandboxedHtmlRenderer.inSandbox(1, 1, new BrowserType.LaunchOptions().setTimeout(remaining.getAsDouble()), page -> {
@@ -90,8 +90,11 @@ public class ChromiumPngConverter implements PngConverter {
 	/** Uses {@code waitForFunction}, because {@code evaluate} has no timeout; the script must not return a falsy value. */
 	private static ImageContent.Dimensions size(Page page, String script, DoubleSupplier remaining) {
 		var handle = page.waitForFunction(script, null, new Page.WaitForFunctionOptions().setTimeout(remaining.getAsDouble()));
-		var size = (List<?>) handle.jsonValue();
-		return new ImageContent.Dimensions(((Number) size.get(0)).intValue(), ((Number) size.get(1)).intValue());
+		if (handle.jsonValue() instanceof List<?> size && size.size() == 2
+				&& size.get(0) instanceof Number width && size.get(1) instanceof Number height) {
+			return new ImageContent.Dimensions(width.intValue(), height.intValue());
+		}
+		throw new BusinessRuleException("The image is damaged and cannot be read");
 	}
 
 	private static double remainingMillis(long end) {
