@@ -114,6 +114,11 @@ class BackupImportPostCommitEdgeCasesIT {
     // Gap A — listener double-fire safety
     // ----------------------------------------------------------------------
 
+    @AfterEach
+    void removeImportAudits() {
+        auditRepository.deleteAll();
+    }
+
     @Test
     void givenAfterCommitListenerIsInvokedTwiceWithSameEvent_whenSecondCallFires_thenStep1FailsAndOriginalFsStateProtected(
             CapturedOutput output) throws IOException {

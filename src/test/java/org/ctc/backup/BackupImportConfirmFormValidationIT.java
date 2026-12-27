@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.dto.BackupImportPreview;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.service.BackupImportService;
@@ -96,6 +97,9 @@ class BackupImportConfirmFormValidationIT {
 		return preview.stagingId().toString();
 	}
 
+	@Autowired
+	private DataImportAuditRepository dataImportAudits;
+
 	/**
 	 * Wipe IMPORT_BACKUPS_ROOT contents between tests so two @Test methods that exercise
 	 * import-execute within the same second do not collide on
@@ -117,6 +121,7 @@ class BackupImportConfirmFormValidationIT {
 						}
 					});
 		}
+		dataImportAudits.deleteAll();
 	}
 
 	// -------------------------------------------------------------------------

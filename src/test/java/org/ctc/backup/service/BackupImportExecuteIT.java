@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.ctc.admin.TestDataService;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.dto.BackupImportPreview;
 import org.ctc.backup.dto.BackupImportResult;
 import org.ctc.domain.model.Season;
@@ -141,6 +142,14 @@ class BackupImportExecuteIT {
     // -------------------------------------------------------------------------
     // Scenario (a) — happy path: full round trip preserves verbatim timestamps + row counts
     // -------------------------------------------------------------------------
+
+    @Autowired
+    private DataImportAuditRepository dataImportAudits;
+
+    @AfterEach
+    void removeImportAudits() {
+        dataImportAudits.deleteAll();
+    }
 
     @Test
     void givenStagedZipFromDevFixture_whenExecuteInvoked_thenAllTablesRestoredWithVerbatimTimestamps()

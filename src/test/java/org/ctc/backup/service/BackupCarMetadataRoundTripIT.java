@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
 import org.ctc.admin.TestDataService;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -65,6 +66,15 @@ class BackupCarMetadataRoundTripIT {
                         });
             }
         }
+    }
+
+    @Autowired
+    private DataImportAuditRepository dataImportAudits;
+
+    @AfterEach
+    void removeCarsAndImportAudits() {
+        carRepository.deleteAll(carRepository.findAll().stream().filter(car -> car.getManufacturer().equals("Test_Metadata")).toList());
+        dataImportAudits.deleteAll();
     }
 
     @Test

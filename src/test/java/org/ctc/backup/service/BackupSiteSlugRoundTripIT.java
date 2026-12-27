@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
 import org.ctc.admin.TestDataService;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.domain.model.SiteSlug;
 import org.ctc.domain.model.SiteSlugKind;
 import org.ctc.domain.model.Team;
@@ -75,6 +76,16 @@ class BackupSiteSlugRoundTripIT {
                         });
             }
         }
+    }
+
+    @Autowired
+    private DataImportAuditRepository dataImportAudits;
+
+    @AfterEach
+    void removeSlugsTeamAndImportAudits() {
+        siteSlugRepository.deleteAll();
+        teamRepository.deleteAll(teamRepository.findAll().stream().filter(team -> team.getShortName().startsWith("Test_SB_")).toList());
+        dataImportAudits.deleteAll();
     }
 
     @Test

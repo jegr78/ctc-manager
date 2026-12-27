@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.ctc.admin.TestDataService;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.dto.BackupImportResult;
 import org.ctc.backup.schema.BackupManifest;
 import org.ctc.backup.schema.BackupSchema;
@@ -119,6 +120,14 @@ class AutoBackupBeforeImportPathIT {
     // -------------------------------------------------------------------------
     // Test 1 — happy path: auto-backup ZIP exists at correct path, shared <ts>
     // -------------------------------------------------------------------------
+
+    @Autowired
+    private DataImportAuditRepository dataImportAudits;
+
+    @AfterEach
+    void removeImportAudits() {
+        dataImportAudits.deleteAll();
+    }
 
     @Test
     void givenSuccessfulImport_whenExecuteCompletes_thenAutoBackupZipExistsWithSharedTimestampDirectory()

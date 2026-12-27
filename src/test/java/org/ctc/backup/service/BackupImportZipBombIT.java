@@ -11,11 +11,13 @@ import java.util.LinkedHashMap;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.exception.BackupArchiveException;
 import org.ctc.backup.exception.BackupArchiveException.Reason;
 import org.ctc.backup.exception.BackupImportException;
 import org.ctc.backup.schema.BackupSchema;
 import org.ctc.backup.schema.EntityRef;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -83,6 +85,14 @@ class BackupImportZipBombIT {
                         }
                     });
         }
+    }
+
+    @Autowired
+    private DataImportAuditRepository dataImportAudits;
+
+    @AfterEach
+    void removeImportAudits() {
+        dataImportAudits.deleteAll();
     }
 
     /**

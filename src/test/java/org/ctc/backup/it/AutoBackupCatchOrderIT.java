@@ -9,8 +9,10 @@ import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.UUID;
 import org.ctc.admin.TestDataService;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.service.BackupImportService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -88,6 +90,14 @@ class AutoBackupCatchOrderIT {
     @BeforeEach
     void resetSpy() {
         Mockito.reset(backupArchiveService);
+    }
+
+    @Autowired
+    private DataImportAuditRepository dataImportAudits;
+
+    @AfterEach
+    void removeImportAudits() {
+        dataImportAudits.deleteAll();
     }
 
     @Test

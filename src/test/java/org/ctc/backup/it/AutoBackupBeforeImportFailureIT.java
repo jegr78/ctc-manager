@@ -16,6 +16,7 @@ import org.ctc.backup.exception.AutoBackupBeforeImportException;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.service.BackupImportService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -120,6 +121,11 @@ class AutoBackupBeforeImportFailureIT {
     // -------------------------------------------------------------------------
     // Test 1 — primary failure-path assertion battery (D-17 / D-18)
     // -------------------------------------------------------------------------
+
+    @AfterEach
+    void removeImportAudits() {
+        dataImportAuditRepository.deleteAll();
+    }
 
     @Test
     void givenAutoExportTargetPreExisting_whenExecute_thenAutoBackupBeforeImportExceptionThrownAndNoWipeOccurred()

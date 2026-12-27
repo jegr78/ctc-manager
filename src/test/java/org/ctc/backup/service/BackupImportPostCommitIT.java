@@ -12,6 +12,7 @@ import org.ctc.backup.audit.DataImportAudit;
 import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.audit.DataImportAuditService;
 import org.ctc.backup.event.BackupImportSucceededEvent;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -126,6 +127,11 @@ class BackupImportPostCommitIT {
      */
     private void publishWithCommit(BackupImportSucceededEvent event) {
         transactionTemplate.executeWithoutResult(status -> eventPublisher.publishEvent(event));
+    }
+
+    @AfterEach
+    void removeImportAudits() {
+        auditRepository.deleteAll();
     }
 
     @Test

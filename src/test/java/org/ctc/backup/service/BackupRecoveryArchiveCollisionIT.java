@@ -9,6 +9,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.Stream;
+import org.ctc.backup.audit.DataImportAuditRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +52,14 @@ class BackupRecoveryArchiveCollisionIT {
 
 	@Autowired BackupImportService backupImportService;
 	@Autowired BackupArchiveService backupArchiveService;
+
+	@Autowired
+	private DataImportAuditRepository dataImportAudits;
+
+	@AfterEach
+	void removeImportAudits() {
+		dataImportAudits.deleteAll();
+	}
 
 	@Test
 	void givenTwoImportsInTheSameSecond_whenBothRun_thenEachKeepsItsOwnRecoveryArchive() throws Exception {

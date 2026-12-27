@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.backup.audit.DataImportAudit;
 import org.ctc.backup.audit.DataImportAuditRepository;
@@ -241,23 +242,8 @@ class BackupRoundTripIT {
 		discordPostRepo.save(post3);
 	}
 
-	static void cleanDiscordFixture(
-			DiscordGlobalConfigRepository discordCfgRepo,
-			DiscordPostRepository discordPostRepo) {
-		DiscordGlobalConfig cfg = discordCfgRepo.findFirstByOrderByIdAsc();
-		if (cfg != null) {
-			cfg.setGuildId("");
-			cfg.setAnnouncementWebhookUrl("");
-			cfg.setRaceResultsForumChannelId("");
-			cfg.setStandingsForumChannelId("");
-			cfg.setRaceResultsForumWebhookUrl("");
-			cfg.setStandingsForumWebhookUrl("");
-			cfg.setVsEmojiName("CTC");
-			cfg.setBotApplicationId(null);
-			cfg.setCurrentMatchCategoryId("");
-			cfg.setMatchdayPairingsTemplate(null);
-			discordCfgRepo.save(cfg);
-		}
+	static void cleanDiscordFixture(TestHelper testHelper, DiscordPostRepository discordPostRepo) {
+		testHelper.resetDiscordConfig();
 		discordPostRepo.deleteAll();
 	}
 
@@ -416,6 +402,9 @@ class BackupRoundTripIT {
 	class H2RoundTripTests {
 
 		@Autowired
+		TestHelper testHelper;
+
+		@Autowired
 		BackupImportService backupImportService;
 
 		@Autowired
@@ -478,7 +467,8 @@ class BackupRoundTripIT {
 		@AfterEach
 		void cleanImportBackupsRoot() throws IOException {
 			cleanDirContents(IMPORT_BACKUPS_ROOT);
-			cleanDiscordFixture(discordGlobalConfigRepository, discordPostRepository);
+			cleanDiscordFixture(testHelper, discordPostRepository);
+			dataImportAuditRepository.deleteAll();
 		}
 
 		@Test
@@ -677,6 +667,9 @@ class BackupRoundTripIT {
 		}
 
 		@Autowired
+		TestHelper testHelper;
+
+		@Autowired
 		BackupImportService backupImportService;
 
 		@Autowired
@@ -734,7 +727,7 @@ class BackupRoundTripIT {
 		@AfterEach
 		void cleanImportBackupsRoot() throws IOException {
 			cleanDirContents(IMPORT_BACKUPS_ROOT);
-			cleanDiscordFixture(discordGlobalConfigRepository, discordPostRepository);
+			cleanDiscordFixture(testHelper, discordPostRepository);
 		}
 
 		@Test

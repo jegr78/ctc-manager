@@ -9,7 +9,9 @@ import java.util.Comparator;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.ctc.admin.TestDataService;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.dto.BackupImportPreview;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -75,6 +77,14 @@ class BackupRestoreZipOpenCountIT {
                         }
                     });
         }
+    }
+
+    @Autowired
+    private DataImportAuditRepository dataImportAudits;
+
+    @AfterEach
+    void removeImportAudits() {
+        dataImportAudits.deleteAll();
     }
 
     @Test
