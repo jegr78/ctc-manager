@@ -93,7 +93,7 @@ public class RaceAttachmentService {
             return ResponseEntity.badRequest().build();
         }
 
-        // SECU-02: resolve path and enforce upload-dir boundary
+        // The stored URL must stay inside the upload directory.
         String url = attachment.getUrl();
         if (!url.startsWith("/uploads/")) {
             log.warn("Attachment URL has unexpected format, attachmentId={}", attachmentId);
@@ -118,7 +118,7 @@ public class RaceAttachmentService {
         }
         if (contentType == null) contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
 
-        // SECU-05: sanitize filename to prevent header injection
+        // Line breaks and quotes in the name could inject headers.
         String safeName = withExtension(attachment.getName(), file).replaceAll("[\\r\\n\";]", "_");
 
         return ResponseEntity.ok()

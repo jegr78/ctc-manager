@@ -106,14 +106,14 @@ class FileStorageServiceTest {
 	}
 
 	@Test
-	void givenDisallowedContentType_whenStore_thenThrowsException() {
+	void givenPdfWithAnotherDeclaredType_whenStore_thenThrowsException() {
 		// given
-		var file = new MockMultipartFile("file", "script.js", "application/javascript", new byte[]{1});
+		var file = new MockMultipartFile("file", "report.pdf", "text/html", "<html></html>".getBytes());
 
 		// when / then
-		var ex = assertThrows(BusinessRuleException.class,
-				() -> fileStorageService.store(UUID.randomUUID(), file));
-		assertTrue(ex.getMessage().contains("not allowed"));
+		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), file))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessage("File type not allowed. Allowed: PNG, JPG, WebP, AVIF, GIF, PDF");
 	}
 
 	@Test
