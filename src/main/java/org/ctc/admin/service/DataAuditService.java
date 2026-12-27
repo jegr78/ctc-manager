@@ -922,20 +922,17 @@ public class DataAuditService {
 			teams.put(team.getId(), team.getShortName());
 			organisations.put(team.getId(), team.getParentOrSelf().getId());
 		});
-		Map<UUID, String> drivers = new LinkedHashMap<>();
-		driverRepository.findAll().forEach(driver -> drivers.put(driver.getId(), driver.getPsnId()));
-		auditPublicUrls(SiteSlugKind.TEAM, teams, organisations, out);
-		auditPublicUrls(SiteSlugKind.DRIVER, drivers, Map.of(), out);
+		auditPublicUrls(teams, organisations, out);
 	}
 
-	private void auditPublicUrls(SiteSlugKind kind, Map<UUID, String> profiles, Map<UUID, UUID> organisations,
+	private void auditPublicUrls(Map<UUID, String> profiles, Map<UUID, UUID> organisations,
 			List<DataAuditFinding> out) {
-		List<SiteSlug> stored = siteSlugRepository.findByKind(kind);
+		List<SiteSlug> stored = siteSlugRepository.findByKind(SiteSlugKind.TEAM);
 		Set<String> taken = new HashSet<>();
 		Set<UUID> withSlug = new HashSet<>();
 		for (SiteSlug slug : stored) {
 			taken.add(slug.getSlug());
-			String subject = "%s URL '%s'".formatted(kind.name().toLowerCase(), slug.getSlug());
+			String subject = "team URL '%s'".formatted(slug.getSlug());
 			if (slug.getEntityId() == null) {
 				if (listsOneOrganisation(slug, stored, organisations)) continue;
 				out.add(new DataAuditFinding(PUBLIC_URL, AMBIGUOUS, subject,
@@ -957,12 +954,12 @@ public class DataAuditService {
 		});
 		unstored.forEach((base, names) -> {
 			if (base.isEmpty()) {
-				out.add(new DataAuditFinding(PUBLIC_URL, AMBIGUOUS, "%s profiles without a usable URL".formatted(kind.name().toLowerCase()),
+				out.add(new DataAuditFinding(PUBLIC_URL, AMBIGUOUS, "team profiles without a usable URL",
 						"The names give an empty slug: " + String.join(", ", names.stream().sorted().toList()),
 						"Decide a name with letters or digits for each profile"));
 			} else if (names.size() > 1 || taken.contains(base)) {
 				out.add(new DataAuditFinding(PUBLIC_URL, RECONSTRUCTIBLE,
-						"%s URL '%s'".formatted(kind.name().toLowerCase(), base),
+						"team URL '%s'".formatted(base),
 						"Profiles without a stored slug collide on it: " + String.join(", ", names.stream().sorted().toList()),
 						"The next site generation numbers them by creation order"));
 			}

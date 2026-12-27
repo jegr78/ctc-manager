@@ -132,7 +132,7 @@ class TeamProfilePageGeneratorTest {
 
     private static String normalizeOptionalLogo(String html) {
         return html.replaceAll(
-                "<img src=\"[^\"]*\\.png\" class=\"team-logo\"[^>]*>",
+                "<img src=\"[^\"]*\\.png\" class=\"team-logo[^\"]*\"[^>]*>",
                 "");
     }
 

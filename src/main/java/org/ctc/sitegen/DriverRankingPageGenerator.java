@@ -14,6 +14,7 @@ import org.ctc.domain.service.DriverRankingService.DriverRanking;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.sitegen.model.PhaseTabView;
+import org.ctc.sitegen.model.SiteSlugs;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
@@ -100,17 +101,17 @@ public class DriverRankingPageGenerator {
         var driverSlugMap = new HashMap<UUID, String>();
         for (var r : ranking) {
             driverSlugMap.put(r.getDriver().getId(),
-                    "driver/" + ctx.slugs().driver(r.getDriver().getId()) + ".html");
+                    "driver/" + SiteSlugs.driver(r.getDriver().getId()) + ".html");
         }
         tplCtx.setVariable("driverSlugMap", driverSlugMap);
 
         tplCtx.setVariable("currentPage", "driver-ranking"); // sub-nav stays coarse
         tplCtx.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
-        tplCtx.setVariable("seasonName", season.getName());
+        tplCtx.setVariable("seasonName", season.title());
         tplCtx.setVariable("hasPlayoff", ctx.hasPlayoff());
         tplCtx.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
         tplCtx.setVariable("breadcrumbCurrent", "Driver Ranking");
-        tplCtx.setVariable("pageTitle", "Driver Ranking " + season.getDisplayLabel());
+        tplCtx.setVariable("pageTitle", "Driver Ranking " + season.title());
         tplCtx.setVariable("showPhaseTabs", showPhaseTabs);
         tplCtx.setVariable("phaseTabs", phaseTabs);
 

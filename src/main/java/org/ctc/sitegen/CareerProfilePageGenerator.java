@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
 /**
- * Writes the alltime career pages {@code driver/<slug>.html} and {@code team/<slug>.html} with the figures behind the
+ * Writes the alltime career pages {@code driver/<id>.html} and {@code team/<slug>.html} with the figures behind the
  * public /stats command, with rows per season linking to that season's profile, one for each sub-team that played.
  */
 @Service
@@ -48,7 +48,7 @@ public class CareerProfilePageGenerator {
         var dir = outPath.resolve("driver");
         Files.createDirectories(dir);
         for (var stats : alltime.values()) {
-            String slug = slugs.driver(stats.driverId());
+            String slug = SiteSlugs.driver(stats.driverId());
             var rows = new ArrayList<DriverSeasonRow>();
             for (var season : seasons.reversed()) {
                 var figures = bySeason.get(season).get(stats.driverId());
@@ -109,7 +109,7 @@ public class CareerProfilePageGenerator {
 
     private Context page(String name, String currentPage) {
         var context = new Context(Locale.ENGLISH);
-        context.setVariable("pageTitle", name);
+        context.setVariable("pageTitle", name + " · Career");
         context.setVariable("currentPage", currentPage);
         context.setVariable("seasonSlug", null);
         context.setVariable("seasonName", null);

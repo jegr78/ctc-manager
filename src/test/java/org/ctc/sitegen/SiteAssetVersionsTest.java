@@ -39,7 +39,7 @@ class SiteAssetVersionsTest {
         write("season/x/standings.html", PAGE);
 
         // when
-        SiteAssetVersions.apply(site);
+        SiteAssetVersions.apply(site, null);
 
         // then
         var html = Files.readString(site.resolve("season/x/standings.html"));
@@ -95,7 +95,7 @@ class SiteAssetVersionsTest {
         write("index.html", "<link rel=\"stylesheet\" href=\"assets/css/style.css\">");
 
         // when
-        SiteAssetVersions.apply(site);
+        SiteAssetVersions.apply(site, null);
 
         // then
         assertThat(Files.readString(site.resolve("assets/css/style.css"))).isEqualTo(css
@@ -112,7 +112,7 @@ class SiteAssetVersionsTest {
         write("index.html", "<img alt=\"a > b\" src=\"assets/img/logo.png\">");
 
         // when
-        SiteAssetVersions.apply(site);
+        SiteAssetVersions.apply(site, null);
 
         // then
         assertThat(Files.readString(site.resolve("index.html")))
@@ -122,7 +122,7 @@ class SiteAssetVersionsTest {
     private String generateLinkingStylesheet(String css) throws Exception {
         write("assets/css/style.css", css);
         write("index.html", "<link href=\"assets/css/style.css\">");
-        SiteAssetVersions.apply(site);
+        SiteAssetVersions.apply(site, null);
         return Files.readString(site.resolve("index.html"));
     }
 
@@ -133,7 +133,7 @@ class SiteAssetVersionsTest {
         write("public/index.html", "<script src=\"../secret.js\"></script>");
 
         // when
-        SiteAssetVersions.apply(site.resolve("public"));
+        SiteAssetVersions.apply(site.resolve("public"), null);
 
         // then
         assertThat(Files.readString(site.resolve("public/index.html"))).isEqualTo("<script src=\"../secret.js\"></script>");

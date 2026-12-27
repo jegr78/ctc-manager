@@ -46,11 +46,11 @@ public class IncidentPageGenerator {
         context.setVariable("caseCount", cases.size());
         context.setVariable("currentPage", "incidents");
         context.setVariable("seasonSlug", slugger.slugify(season.getDisplayLabel()));
-        context.setVariable("seasonName", season.getName());
+        context.setVariable("seasonName", season.title());
         context.setVariable("hasPlayoff", generation.hasPlayoff());
         context.setVariable("playoffSeasonSlug", generation.playoffSeasonSlug());
         context.setVariable("breadcrumbCurrent", "Incidents & rulings");
-        context.setVariable("pageTitle", "Incidents & rulings — " + season.getDisplayLabel());
+        context.setVariable("pageTitle", "Incidents & rulings — " + season.title());
         var directory = generation.outPath().resolve("season").resolve(slugger.slugify(season.getDisplayLabel()));
         Files.createDirectories(directory);
         writer.write("site/incidents", context, directory.resolve("incidents.html"), generation.outPath(),

@@ -9,15 +9,15 @@
         </header>
         <div class="filter-bar directory-tools" hidden>
             <label for="search-input"><span>Find a driver</span>
-                <input type="search" id="search-input" class="search-input" placeholder="PSN ID or team" autocomplete="off"/>
+                <input type="search" id="search-input" class="search-input" placeholder="PSN ID, team or season" autocomplete="off"/>
             </label>
             <label for="season-filter"><span>Season</span>
                 <select id="season-filter">
                     <option value="">All seasons</option>
-                    <option th:each="entry : ${seasonEntries}" th:value="${entry.slug()}" th:text="${entry.season().displayLabel}">Season</option>
+                    <option th:each="entry : ${seasonEntries}" th:value="${entry.slug()}" th:text="${entry.title()}">Season</option>
                 </select>
             </label>
-            <button type="button" id="directory-reset" disabled>Reset filters</button>
+            <button type="button" id="directory-reset" disabled><svg th:replace="~{site/fragments/icons :: reset}"></svg>Reset filters</button>
             <p id="directory-count" role="status" th:attr="data-unit='driver',data-plural='drivers'"></p>
         </div>
         <p class="directory-hint text-dim">Profiles open the latest available season. Season links open that season's standings.</p>
@@ -35,7 +35,7 @@
                 <tr th:each="entry : ${driverEntries}"
                     class="overview-row" role="row"
                     th:attr="data-seasons=${#strings.listJoin(entry.seasonSlugs(), ' ')},
-                             data-search=${#strings.toLowerCase(entry.psnId() + ' ' + entry.teamName())}">
+                             data-search=${entry.search()}">
                     <td role="cell">
                         <a th:href="${entry.profileUrl()}"
                            th:text="${entry.psnId()}"

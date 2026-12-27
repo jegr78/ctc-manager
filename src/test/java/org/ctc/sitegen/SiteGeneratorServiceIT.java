@@ -45,7 +45,6 @@ class SiteGeneratorServiceIT {
     @Mock private SeasonDriverRepository seasonDriverRepository;
     @Mock private StandingsService standingsService;
     @Mock private DriverRankingService driverRankingService;
-    @Mock private PlayoffBracketViewService playoffBracketViewService;
     @Mock private PlayoffRepository playoffRepository;
     @Mock private SeasonTeamRepository seasonTeamRepository;
     @Mock private SiteProperties siteProperties;
@@ -63,7 +62,7 @@ class SiteGeneratorServiceIT {
     private SiteGeneratorService buildSut() {
         // Lombok @RequiredArgsConstructor field order:
         // SeasonRepository, SeasonDriverRepository, StandingsService, DriverRankingService,
-        // PlayoffBracketViewService, PlayoffRepository, SeasonTeamRepository, SiteProperties,
+        // PlayoffPageGenerator, PlayoffRepository, SeasonTeamRepository, SiteProperties,
         // YouTubeScraperService, SeasonPhaseService, SiteSlugger, TemplateWriter,
         // StandingsPageGenerator, DriverRankingPageGenerator, MatchdaysPageGenerator,
         // TeamProfilePageGenerator, DriverProfilePageGenerator, SiteSlugService
@@ -72,7 +71,7 @@ class SiteGeneratorServiceIT {
                 seasonDriverRepository,
                 standingsService,
                 driverRankingService,
-                playoffBracketViewService,
+                org.mockito.Mockito.mock(PlayoffPageGenerator.class),
                 playoffRepository,
                 seasonTeamRepository,
                 siteProperties,
@@ -116,7 +115,7 @@ class SiteGeneratorServiceIT {
         when(seasonPhaseService.findByType(seasonId, org.ctc.domain.model.PhaseType.REGULAR))
                 .thenReturn(java.util.Optional.of(regular));
         when(siteSlugService.allocate()).thenReturn(new org.ctc.sitegen.model.SiteSlugs(
-                java.util.Map.of(), java.util.Map.of(), List.of()));
+                java.util.Map.of(), List.of()));
         when(seasonRepository.findByActiveTrue()).thenReturn(java.util.Optional.empty());
         when(seasonRepository.findAll()).thenReturn(List.of(season));
         when(playoffRepository.findAllBySeasonId(seasonId)).thenReturn(List.of());

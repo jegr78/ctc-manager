@@ -92,6 +92,27 @@ class TemplateWriterTest {
 		assertThat(current.attr("href")).isEqualTo("./calendar.html");
 	}
 
+	@Test
+	void givenVideoIdOrNone_whenWritingTheHomePage_thenTheTrailerLinkFollowsIt() throws Exception {
+		// given
+		var with = new Context(Locale.ENGLISH);
+		with.setVariable("videoId", "dQw4w9WgXcQ");
+
+		// when
+		var page = write("site/index", null, with, "with.html");
+		var plain = write("site/index", null, new Context(Locale.ENGLISH), "without.html");
+
+		// then
+		var link = page.selectFirst(".landing-actions a[href*=youtube]");
+		assertThat(link.attr("href")).isEqualTo("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+		assertThat(link.attr("target")).isEqualTo("_blank");
+		assertThat(link.attr("rel")).isEqualTo("noopener");
+		assertThat(link.text()).isEqualTo("Watch trailer (opens in a new tab)");
+		assertThat(link.select("svg[data-icon=youtube]")).hasSize(1);
+		assertThat(page.selectFirst("#trailer-hint").hasAttr("hidden")).as("hint without a blocked player").isTrue();
+		assertThat(plain.select(".landing-actions a[href*=youtube], #trailer-hint")).as("without a video").isEmpty();
+	}
+
 	private static SiteProperties calendarProperties(boolean enabled) {
 		var properties = new SiteProperties();
 		properties.getCalendar().setIcsUrl("https://calendar.example.test/basic.ics");
@@ -107,6 +128,10 @@ class TemplateWriterTest {
 	}
 
 	private Document write(SiteProperties properties, Context context, String file) throws IOException {
+		return write("site/links", properties, context, file);
+	}
+
+	private Document write(String template, SiteProperties properties, Context context, String file) throws IOException {
 		var resolver = new ClassLoaderTemplateResolver();
 		resolver.setPrefix("templates/");
 		resolver.setSuffix(".html");
@@ -114,7 +139,7 @@ class TemplateWriterTest {
 		engine.setTemplateResolver(resolver);
 		Path out = root.resolve(file);
 		Files.createDirectories(out.getParent());
-		new TemplateWriter(engine, null, properties).write("site/links", context, out, root, "", "");
+		new TemplateWriter(engine, null, properties).write(template, context, out, root, "", "");
 		return Jsoup.parse(Files.readString(out));
 	}
 }

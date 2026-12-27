@@ -77,8 +77,7 @@ class RacePenaltyE2ETest extends PlaywrightConfig {
             // when
             var publicFile = tx.execute(status -> {
                 var season = seasons.findById(fixture.season().getId()).orElseThrow();
-                var slugs = new SiteSlugs(Map.of(fixture.homeTeam().getId(), "test-home", fixture.awayTeam().getId(), "test-away"),
-                        Map.of(driverIds.get(0), "test-home-driver", driverIds.get(1), "test-away-driver"), List.of());
+                var slugs = new SiteSlugs(Map.of(fixture.homeTeam().getId(), "test-home", fixture.awayTeam().getId(), "test-away"), List.of());
                 try { pages.generateDetails(new GenerationContext(output, season, "test", "Test", false, null, slugs), new SiteGeneratorService.GenerationResult()); }
                 catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
                 return output.resolve("season").resolve(slugger.slugify(season.getDisplayLabel())).resolve("matchday").resolve(slugger.slugify(fixture.matchday().getLabel()) + ".html");

@@ -4,9 +4,9 @@
     var UPCOMING_LIMIT = 10;
     var TICK_MS = 60000;
 
-    var dateTime = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
-    var timeOnly = new Intl.DateTimeFormat(undefined, {hour: '2-digit', minute: '2-digit'});
-    var dateTimeYear = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'});
+    var dateTime = window.ctcLocalTimes.dateTimeThisYear;
+    var timeOnly = window.ctcLocalTimes.timeOnly;
+    var dateTimeYear = window.ctcLocalTimes.dateTime;
     var dateOnly = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'});
     var dateOnlyYear = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
     var monthTitle = new Intl.DateTimeFormat(undefined, {month: 'long', year: 'numeric'});
@@ -378,10 +378,6 @@
             empty: document.getElementById('calendar-empty')
         };
         if (!cal.list || !cal.upcomingList || !cal.nextCard || !cal.month || !cal.title || !cal.previousButton || !cal.nextButton) return;
-
-        var zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        var timezone = document.getElementById('calendar-timezone');
-        if (timezone && zone) timezone.textContent = 'Times in ' + zone + ' (your timezone)';
 
         cal.events = Array.from(cal.list.querySelectorAll('article.calendar-event')).map(readEvent);
         cal.events.sort(function (a, b) { return a.start - b.start; });

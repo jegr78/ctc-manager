@@ -50,6 +50,7 @@ class DriverRankingPageGeneratorTest {
     @Autowired private DriverRankingService driverRankingService;
     @Autowired private SeasonPhaseService seasonPhaseService;
     @Autowired private SeasonRepository seasonRepository;
+    @Autowired private org.ctc.domain.repository.DriverRepository driverRepository;
 
     @MockitoBean private YouTubeScraperService youTubeScraperService;
 
@@ -216,7 +217,8 @@ class DriverRankingPageGeneratorTest {
 
     @Test
     void givenDriverHistory_whenGenerate_thenMobileResultsAndSummaryMatchRecordedResults() throws IOException {
-        Path file = tempDir.resolve("season/2026-4-regular-season/driver/adr-driver01.html");
+        var driver = driverRepository.findByPsnId("ADR_Driver01").orElseThrow();
+        Path file = tempDir.resolve("season/2026-4-regular-season/driver/" + driver.getId() + ".html");
         var doc = Jsoup.parse(Files.readString(file));
         var rows = doc.select(".profile-history tbody tr");
         var cards = doc.select(".history-entry");

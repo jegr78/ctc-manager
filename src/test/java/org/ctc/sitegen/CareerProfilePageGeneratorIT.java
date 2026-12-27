@@ -10,6 +10,7 @@ import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.TeamStatsService;
 import org.ctc.domain.stats.StatsPeriod;
+import org.ctc.sitegen.model.SiteSlugs;
 import org.ctc.testsupport.SitegenTestDir;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Tag;
@@ -52,11 +53,11 @@ class CareerProfilePageGeneratorIT {
         var teams = careers.generateTeams(out, counted, slugs, team -> null, "", "", new SiteGeneratorService.GenerationResult());
         // then
         assertThat(drivers).as("every ranked driver gets a career page").contains(expected.driverId());
-        var page = Jsoup.parse(Files.readString(out.resolve("driver").resolve(slugs.driver(expected.driverId()) + ".html")));
+        var page = Jsoup.parse(Files.readString(out.resolve("driver").resolve(SiteSlugs.driver(expected.driverId()) + ".html")));
         assertThat(page.selectFirst(".profile-total-points").text()).as("the career page shows the /stats points").isEqualTo(String.valueOf(expected.points()));
         assertThat(page.selectFirst(".career-rank").text()).isEqualTo(expected.rank() + " of " + expected.ranked());
         assertThat(page.select(".career-seasons a").attr("href")).as("each season row opens that season's profile")
-                .isEqualTo("../season/" + slugger.slugify(season.getDisplayLabel()) + "/driver/" + slugs.driver(expected.driverId()) + ".html");
+                .isEqualTo("../season/" + slugger.slugify(season.getDisplayLabel()) + "/driver/" + SiteSlugs.driver(expected.driverId()) + ".html");
         assertThat(teams).isNotEmpty();
         var team = teams.iterator().next();
         var teamFigures = teamStats.stats(team.toString(), period);

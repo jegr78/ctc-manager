@@ -16,7 +16,11 @@ document.addEventListener('DOMContentLoaded', () => {
         button.hidden = false;
         button.addEventListener('click', () => {
             navigator.clipboard.writeText(button.dataset.shareUrl)
-                .then(() => say('Link copied.'), () => say('Copying failed. Copy the address from the browser bar.'));
+                .then(() => {
+                    say('Link copied.');
+                    button.classList.add('is-copied');
+                    setTimeout(() => button.classList.remove('is-copied'), 2000);
+                }, () => say('Copying failed. Copy the address from the browser bar.'));
         });
     });
 });

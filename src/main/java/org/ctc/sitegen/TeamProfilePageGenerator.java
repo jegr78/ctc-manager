@@ -20,6 +20,7 @@ import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.sitegen.model.PhaseBreakdownEntry;
 import org.springframework.beans.factory.annotation.Value;
+import org.ctc.sitegen.model.SiteSlugs;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
@@ -52,7 +53,8 @@ public class TeamProfilePageGenerator {
     @Value("${app.upload-dir:data/dev/uploads}")
     private String uploadDir;
 
-    public void generate(GenerationContext ctx, SiteGeneratorService.GenerationResult result) throws IOException {
+    /** Writes the season page of every team in the standings and returns the IDs of those teams. */
+    public java.util.Set<java.util.UUID> generate(GenerationContext ctx, SiteGeneratorService.GenerationResult result) throws IOException {
         var season = ctx.season();
         var outPath = ctx.outPath();
         var teams = teamRepository.findAll();
@@ -171,7 +173,7 @@ public class TeamProfilePageGenerator {
                     .map(driver -> {
                         int totalPoints = teamResults.stream().filter(r -> r.getDriver().getId().equals(driver.getId()))
                                 .mapToInt(RaceResult::getPointsTotal).sum();
-                        String driverProfileUrl = "../driver/" + ctx.slugs().driver(driver.getId()) + ".html";
+                        String driverProfileUrl = "../driver/" + SiteSlugs.driver(driver.getId()) + ".html";
                         return new SiteGeneratorService.DriverEntry(driver.getPsnId(), driverProfileUrl, totalPoints);
                     })
                     .toList();
@@ -188,11 +190,11 @@ public class TeamProfilePageGenerator {
 
             context.setVariable("currentPage", "team");
             context.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
-            context.setVariable("seasonName", season.getName());
+            context.setVariable("seasonName", season.title());
             context.setVariable("hasPlayoff", ctx.hasPlayoff());
             context.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
             context.setVariable("breadcrumbCurrent", team.getShortName());
-            context.setVariable("pageTitle", team.getName());
+            context.setVariable("pageTitle", team.getName() + " · " + season.title());
 
             Files.createDirectories(teamDir);
             templateWriter.write("site/team-profile", context, teamDir.resolve(ctx.slugs().team(team.getId()) + ".html"),
@@ -200,9 +202,9 @@ public class TeamProfilePageGenerator {
             result.incrementPages();
             generatedNames.put(team.getId(), team.getShortName());
         }
-        sharedProfilePageGenerator.generate(ctx, SiteSlugKind.TEAM,
-                outPath.resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("team"),
+        sharedProfilePageGenerator.generate(ctx, outPath.resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("team"),
                 generatedNames, result);
+        return generatedNames.keySet();
     }
 
     /** The teams the standings pages list at zero points because their phase or group has no result yet. */

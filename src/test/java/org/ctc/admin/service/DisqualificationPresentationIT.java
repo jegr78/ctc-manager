@@ -50,8 +50,7 @@ class DisqualificationPresentationIT extends RacePenaltyFixture {
     private Path matchdayPage() {
         return tx.execute(status -> {
             var season = seasons.findById(seasonId).orElseThrow();
-            var slugs = new SiteSlugs(Map.of(homeId, "test-home", awayId, "test-away"),
-                    Map.of(homeDriver, "test-home-driver", awayDriver, "test-away-driver"), List.of());
+            var slugs = new SiteSlugs(Map.of(homeId, "test-home", awayId, "test-away"), List.of());
             try { pages.generateDetails(new GenerationContext(output, season, "test", "Test", false, null, slugs), new SiteGeneratorService.GenerationResult()); }
             catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
             var day = raceRows.findById(raceId).orElseThrow().getMatchday();

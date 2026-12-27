@@ -4,7 +4,7 @@
 <body>
 <section>
     <header class="standings-heading brand-stage"><p class="season-brand">COMMUNITY TEAM CUP</p>
-        <h1>Driver ranking</h1><p class="text-dim" th:text="${season.displayLabel}"></p>
+        <h1>Driver ranking</h1><p class="text-dim" th:text="${season.title()}"></p>
     </header><nav th:if="${showPhaseTabs}" class="phase-tab-row" role="tablist" aria-label="Phase navigation">
         <div class="phase-tab-row-inner">
             <a th:each="t : ${phaseTabs}"

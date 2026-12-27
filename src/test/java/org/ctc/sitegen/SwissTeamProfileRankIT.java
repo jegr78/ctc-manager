@@ -2,7 +2,6 @@ package org.ctc.sitegen;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.ctc.TestHelper;
@@ -80,7 +79,7 @@ class SwissTeamProfileRankIT {
 				mock(SharedProfilePageGenerator.class), seasonTeamRepository,
 				mock(org.ctc.domain.service.TeamStatsService.class));
 		generator.setUploadDir(out.toString());
-		var slugs = new SiteSlugs(teams.stream().collect(Collectors.toMap(Team::getId, team -> "team-" + team.getId())), Map.of(), List.of());
+		var slugs = new SiteSlugs(teams.stream().collect(Collectors.toMap(Team::getId, team -> "team-" + team.getId())), List.of());
 
 		// when
 		generator.generate(new GenerationContext(out, season, "", "", false, null, slugs), new SiteGeneratorService.GenerationResult());

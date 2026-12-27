@@ -30,7 +30,7 @@
                 <span class="nav-brand-name">COMMUNITY<small>TEAM CUP</small></span>
             </a>
             <details class="site-menu">
-                <summary aria-label="Main menu">Menu ☰</summary>
+                <summary aria-label="Main menu"><svg th:replace="~{site/fragments/icons :: menu}"></svg>Menu</summary>
                 <div class="nav-links">
                 <a th:href="${rootPath + '/index.html'}"
                    th:class="${currentPage == 'home'} ? 'nav-link-active' : ''"
@@ -58,6 +58,9 @@
                 <a th:href="${rootPath + '/archive.html'}"
                    th:class="${currentPage == 'archive'} ? 'nav-link-active' : ''"
                    th:attr="aria-current=${currentPage == 'archive' ? 'page' : null}">Archive</a>
+                <a th:href="${rootPath + '/links.html'}"
+                   th:class="${currentPage == 'links'} ? 'nav-link-active' : ''"
+                   th:attr="aria-current=${currentPage == 'links' ? 'page' : null}">Links</a>
                 </div>
             </details>
         </div>
@@ -107,19 +110,19 @@
             <h2 class="share-heading" id="share-heading">Share this page</h2>
             <ul class="share-links">
                 <li><a th:href="@{https://x.com/intent/post(url=${url},text=${text})}"
-                       target="_blank" rel="noopener noreferrer" aria-label="Share on X (opens in a new tab)">X</a></li>
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on X (opens in a new tab)"><svg th:replace="~{site/fragments/icons :: x}"></svg>X</a></li>
                 <li><a th:href="@{https://www.facebook.com/sharer/sharer.php(u=${url})}"
-                       target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook (opens in a new tab)">Facebook</a></li>
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook (opens in a new tab)"><svg th:replace="~{site/fragments/icons :: facebook}"></svg>Facebook</a></li>
                 <li><a th:href="@{https://wa.me/(text=${text + ' ' + url})}"
-                       target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp (opens in a new tab)">WhatsApp</a></li>
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp (opens in a new tab)"><svg th:replace="~{site/fragments/icons :: whatsapp}"></svg>WhatsApp</a></li>
                 <li><a th:href="@{https://www.reddit.com/submit(url=${url},title=${text})}"
-                       target="_blank" rel="noopener noreferrer" aria-label="Share on Reddit (opens in a new tab)">Reddit</a></li>
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on Reddit (opens in a new tab)"><svg th:replace="~{site/fragments/icons :: reddit}"></svg>Reddit</a></li>
                 <li><a th:href="@{https://bsky.app/intent/compose(text=${text + ' ' + url})}"
-                       target="_blank" rel="noopener noreferrer" aria-label="Share on Bluesky (opens in a new tab)">Bluesky</a></li>
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on Bluesky (opens in a new tab)"><svg th:replace="~{site/fragments/icons :: bluesky}"></svg>Bluesky</a></li>
                 <li><button type="button" class="share-native" hidden
-                            th:attr="data-share-url=${url},data-share-title=${text}">Share</button></li>
+                            th:attr="data-share-url=${url},data-share-title=${text}"><svg th:replace="~{site/fragments/icons :: share}"></svg>Share</button></li>
                 <li><button type="button" class="share-copy" hidden
-                            th:attr="data-share-url=${url}">Copy link</button></li>
+                            th:attr="data-share-url=${url}"><span class="copy-icon"><svg th:replace="~{site/fragments/icons :: link}"></svg></span><span class="copied-icon"><svg th:replace="~{site/fragments/icons :: check}"></svg></span>Copy link</button></li>
             </ul>
             <p class="share-status" role="status" aria-live="polite"></p>
         </aside>
@@ -139,7 +142,7 @@
         <p>Community Team Cup &mdash; <a href="https://www.youtube.com/@CommunityTeamCup"
            class="footer-link"
            target="_blank"
-           rel="noopener">YouTube</a></p>
+           rel="noopener"><svg th:replace="~{site/fragments/icons :: youtube}"></svg>YouTube</a></p>
     </footer>
 </body>
 </html>

@@ -78,7 +78,7 @@ class IncidentPublicReadServiceIT extends IncidentIntegrationFixture {
         Path out = Path.of("target/incident-public-preview", UUID.randomUUID().toString()).toAbsolutePath();Files.createDirectories(out);
         var result = new SiteGeneratorService.GenerationResult();
         var season = tx.execute(status -> seasons.findById(fixture.season().getId()).orElseThrow());
-        page.generate(new GenerationContext(out, season, "", "", false, null, new SiteSlugs(Map.of(), Map.of(), List.of())), result);
+        page.generate(new GenerationContext(out, season, "", "", false, null, new SiteSlugs(Map.of(), List.of())), result);
         Path htmlFile;
         try (var files = Files.walk(out)) { htmlFile = files.filter(path -> path.getFileName().toString().equals("incidents.html")).findFirst().orElseThrow(); }
         String html = Files.readString(htmlFile);

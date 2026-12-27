@@ -6,22 +6,22 @@
     <header class="standings-heading brand-stage">
         <p class="season-brand">COMMUNITY TEAM CUP</p>
         <h1 th:text="${matchdayTitle}"></h1>
-        <p class="text-dim" th:text="${season.displayLabel}"></p>
+        <p class="text-dim" th:text="${season.title()}"></p>
     </header>
-    <nav class="matchday-navigation" aria-label="Matchday links"><a class="matchday-back-link" th:href="${matchdaysIndexHref}">← Matchday overview</a>
+    <nav class="matchday-navigation" aria-label="Matchday links"><a class="matchday-back-link" th:href="${backHref}" th:text="${'← ' + backLabel}">← Matchday overview</a>
     <a class="matchday-back-link" th:href="${'../incidents.html'}">Incident reports and rulings →</a></nav>
+    <p class="text-dim race-times-note" data-timezone-note th:if="${dated}">Times are shown in UTC.</p>
     <div class="section">
         <div class="match-grid race-grid">
-            <article class="match-card race-card" th:each="race : ${races}" th:aria-label="${race.accessibleName}">
+            <article class="match-card race-card" th:each="race : ${races}" th:id="${race.details.anchor}" th:aria-label="${race.accessibleName}">
                 <h2 class="race-number" th:if="${race.heading != null}" th:text="${race.heading}"></h2>
                 <div class="match-teams">
-                    <span th:class="${race.homeTeamWon ? 'match-team match-team-winner' : 'match-team'}"
-                          th:text="${race.homeTeamShortName}"></span>
+                    <span th:class="${race.homeTeamWon ? 'match-team match-team-winner' : 'match-team'}"><a class="entity-link" th:if="${race.details.homeTeamUrl != null}" th:href="${race.details.homeTeamUrl}" th:text="${race.homeTeamShortName}"></a><th:block th:unless="${race.details.homeTeamUrl != null}" th:text="${race.homeTeamShortName}"></th:block></span>
                     <span class="match-score" th:if="${race.hasResults}" th:text="${race.score}"></span>
                     <span class="match-score match-score-draw" th:unless="${race.hasResults}">vs</span>
-                    <span th:class="${race.awayTeamWon ? 'match-team match-team-winner' : 'match-team'}"
-                          th:text="${race.awayTeamShortName}"></span>
+                    <span th:class="${race.awayTeamWon ? 'match-team match-team-winner' : 'match-team'}"><a class="entity-link" th:if="${race.details.awayTeamUrl != null}" th:href="${race.details.awayTeamUrl}" th:text="${race.awayTeamShortName}"></a><th:block th:unless="${race.details.awayTeamUrl != null}" th:text="${race.awayTeamShortName}"></th:block></span>
                 </div>
+                <p class="match-meta race-start" th:if="${race.details.start != null}"><time data-local="dateTime" th:datetime="${race.details.start.iso}" th:text="${race.details.start.text}"></time></p>
                 <p class="match-meta" th:if="${race.tieBreak}">Won on tie-break</p>
                 <dl class="match-meta" th:if="${race.track != null or race.car != null}">
                     <div th:if="${race.track != null}"><dt>Track</dt><dd th:text="${race.track}"></dd></div>
@@ -32,6 +32,7 @@
                     <div><dt th:text="${race.homeTeamShortName}"></dt><dd th:text="${race.penaltyTotals.home.summary()}"></dd></div>
                     <div><dt th:text="${race.awayTeamShortName}"></dt><dd th:text="${race.penaltyTotals.away.summary()}"></dd></div>
                 </dl>
+                <p class="match-meta race-siblings" th:unless="${race.details.otherRaces.isEmpty()}"><span>Same match: </span><a class="entity-link" th:each="other : ${race.details.otherRaces}" th:href="${other.url}" th:text="${other.label}"></a></p>
                 <p class="race-empty text-dim" th:unless="${race.hasResults}">No driver results recorded.</p>
                 <p th:if="${race.teamOnlyResult}" class="text-dim">Walkover · team result only.</p>
                 <details th:if="${!race.results.isEmpty()}" class="race-driver-results">
@@ -62,7 +63,7 @@
                                 <tbody>
                                     <tr th:each="result : ${race.results}">
                                         <td class="font-bold"><a class="entity-link" th:href="${result.driverProfileUrl}" th:text="${result.driverPsnId}"></a></td>
-                                        <td class="text-dim" th:text="${result.teamShortName}"></td>
+                                        <td class="text-dim"><a class="entity-link" th:if="${result.teamUrl != null}" th:href="${result.teamUrl}" th:text="${result.teamShortName}"></a><th:block th:unless="${result.teamUrl != null}" th:text="${result.teamShortName}"></th:block></td>
                                         <td class="text-center" th:text="${result.classificationLabel}"></td>
                                         <td class="text-center" th:text="${result.qualiLabel}"></td>
                                         <td class="text-center" th:text="${result.fastestLap ? 'FL' : ''}"></td>
@@ -78,6 +79,7 @@
         <p th:if="${races.isEmpty()}" class="text-dim">No races recorded for this matchday.</p>
     </div>
     <script th:src="${assetsPath + '/js/race-results.js'}" defer></script>
+    <script defer th:src="${assetsPath + '/js/local-times.js'}"></script>
 </section>
 </body>
 </html>

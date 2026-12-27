@@ -43,7 +43,7 @@ class IncidentPageGeneratorTest {
         round1.setId(first);
         when(matchdays.findWithPhaseAndGroupByPhaseSeasonId(season.getId())).thenReturn(List.of(round1));
         when(reads.forSeason(season.getId())).thenReturn(List.of(item(second, "Round 2", 2), item(first, "Round 1", 1), item(first, "Round 1", 1)));
-        var ctx = new GenerationContext(out, season, "active", "Active season", false, null, new SiteSlugs(Map.of(), Map.of(), List.of()));
+        var ctx = new GenerationContext(out, season, "active", "Active season", false, null, new SiteSlugs(Map.of(), List.of()));
         var result = new SiteGeneratorService.GenerationResult();
 
         generator.generate(ctx, result);

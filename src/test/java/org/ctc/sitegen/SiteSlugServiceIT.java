@@ -7,11 +7,13 @@ import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.SiteSlug;
 import org.ctc.domain.model.SiteSlugKind;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.SiteSlugRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.sitegen.model.SiteSlugs;
 import org.ctc.sitegen.model.SiteSlugs.SharedSlug;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
@@ -54,8 +56,8 @@ class SiteSlugServiceIT {
 		// then
 		assertThat(List.of(slugs.team(underscore.getId()), slugs.team(dash.getId())))
 				.as("suffixed slugs in creation order").containsExactly(base + "-2", base + "-3");
-		assertThat(slugs.shared(SiteSlugKind.TEAM)).as("the shared slug lists both teams")
-				.contains(new SharedSlug(SiteSlugKind.TEAM, base, List.of(underscore.getId(), dash.getId())));
+		assertThat(slugs.shared()).as("the shared slug lists both teams")
+				.contains(new SharedSlug(base, List.of(underscore.getId(), dash.getId())));
 	}
 
 	@Test
@@ -71,7 +73,7 @@ class SiteSlugServiceIT {
 		// then
 		assertThat(slugs.team(first.getId())).as("existing URL keeps its owner").isEqualTo(base);
 		assertThat(slugs.team(second.getId())).as("new colliding team").isEqualTo(base + "-2");
-		assertThat(slugs.shared(SiteSlugKind.TEAM)).as("no shared slug")
+		assertThat(slugs.shared()).as("no shared slug")
 				.noneMatch(shared -> shared.slug().equals(base));
 	}
 
@@ -103,8 +105,8 @@ class SiteSlugServiceIT {
 
 		// then
 		assertThat(slugs.team(dot.getId())).as("the reserved slug stays reserved").isEqualTo(base + "-4");
-		assertThat(slugs.shared(SiteSlugKind.TEAM)).as("the shared slug lists all three teams")
-				.contains(new SharedSlug(SiteSlugKind.TEAM, base,
+		assertThat(slugs.shared()).as("the shared slug lists all three teams")
+				.contains(new SharedSlug(base,
 						List.of(underscore.getId(), dash.getId(), dot.getId())));
 	}
 
@@ -125,18 +127,20 @@ class SiteSlugServiceIT {
 	}
 
 	@Test
-	void givenDriverWithStoredSlug_whenACollidingDriverIsAdded_thenTheFirstKeepsItsSlugAndTheNewOneGetsTheNextSuffix() {
+	void givenDriversAndStoredDriverSlugs_whenAllocated_thenTheyAreNeitherExtendedNorShared() {
 		// given
 		Driver first = driver("Test_AB_" + id);
-		siteSlugService.allocate();
-		Driver second = driver("Test-AB-" + id);
+		driver("Test-AB-" + id);
+		siteSlugRepository.save(new SiteSlug(SiteSlugKind.DRIVER, base, base, null));
 
 		// when
 		var slugs = siteSlugService.allocate();
 
 		// then
-		assertThat(slugs.driver(first.getId())).as("existing URL keeps its owner").isEqualTo(base);
-		assertThat(slugs.driver(second.getId())).as("new colliding driver").isEqualTo(base + "-2");
+		assertThat(siteSlugRepository.findByKind(SiteSlugKind.DRIVER)).filteredOn(row -> row.getBaseSlug().startsWith(base))
+				.as("the stored row stays, none is added").hasSize(1);
+		assertThat(slugs.shared()).noneMatch(shared -> shared.slug().equals(base));
+		assertThat(SiteSlugs.driver(first.getId())).isEqualTo(first.getId().toString());
 	}
 
 	private Team team(String shortName) {

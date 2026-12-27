@@ -191,12 +191,12 @@ public class StandingsPageGenerator {
         tplCtx.setVariable("teamSlugMap", teamSlugMap);
         tplCtx.setVariable("currentPage", "standings"); // sub-nav stays coarse
         tplCtx.setVariable("seasonSlug", seasonSlug);
-        tplCtx.setVariable("seasonName", season.getName());
+        tplCtx.setVariable("seasonName", season.title());
         tplCtx.setVariable("hasPlayoff", ctx.hasPlayoff());
         tplCtx.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
         tplCtx.setVariable("breadcrumbCurrent", "Standings");
         tplCtx.setVariable("matchdays", pager);
-        tplCtx.setVariable("pageTitle", "Standings " + (past != null ? "after " + pager.getLabel() + " " : "") + season.getDisplayLabel());
+        tplCtx.setVariable("pageTitle", "Standings " + (past != null ? "after " + pager.getLabel() + " " : "") + season.title());
         tplCtx.setVariable("showPhaseTabs", showPhaseTabs);
         tplCtx.setVariable("phaseTabs", phaseTabs);
         tplCtx.setVariable("showGroupTabs", showGroupTabs);

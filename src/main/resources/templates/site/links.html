@@ -13,7 +13,7 @@
         <div th:unless="${#lists.isEmpty(links)}" class="link-grid">
             <article th:each="link : ${links}" class="link-card">
                 <a th:href="${link.url}" target="_blank" rel="noopener" class="link-card-target">
-                    <span class="link-card-name" th:text="${link.name}">Link name</span>
+                    <span class="link-card-heading"><th:block th:switch="${link.icon}"><th:block th:case="'youtube'"><svg th:replace="~{site/fragments/icons :: youtube}"></svg></th:block><th:block th:case="'discord'"><svg th:replace="~{site/fragments/icons :: discord}"></svg></th:block><th:block th:case="*"><svg th:replace="~{site/fragments/icons :: external}"></svg></th:block></th:block><span class="link-card-name" th:text="${link.name}">Link name</span></span>
                     <span class="link-card-url" th:text="${link.url}">https://example.com</span>
                     <span class="link-card-action">Opens in a new tab <span aria-hidden="true">↗</span></span>
                 </a>

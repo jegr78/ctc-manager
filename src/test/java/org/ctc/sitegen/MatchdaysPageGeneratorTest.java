@@ -234,8 +234,13 @@ class MatchdaysPageGeneratorTest {
             var doc = Jsoup.parse(Files.readString(dir.resolve(entry.getKey())));
             var link = doc.selectFirst(".matchday-back-link");
             assertThat(link).isNotNull();
-            assertThat(link.attr("href")).isEqualTo(entry.getValue());
-            assertThat(dir.resolve(link.attr("href")).normalize()).exists();
+            var address = link.attr("href").split("#");
+            assertThat(address[0]).isEqualTo(entry.getValue());
+            assertThat(dir.resolve(address[0]).normalize()).exists();
+            if (address.length > 1) {
+                assertThat(Jsoup.parse(Files.readString(dir.resolve(address[0]).normalize())).getElementById(address[1]))
+                        .as("round of the races").isNotNull();
+            }
         }
     }
 
@@ -372,7 +377,7 @@ class MatchdaysPageGeneratorTest {
                 org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
                 org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
         var generation = new org.ctc.sitegen.model.GenerationContext(tempDir, season, "test", "Test display", false,
-                null, new org.ctc.sitegen.model.SiteSlugs(java.util.Map.of(), java.util.Map.of(), List.of()));
+                null, new org.ctc.sitegen.model.SiteSlugs(java.util.Map.of(), List.of()));
         // when
         generator.generateDetails(generation, new SiteGeneratorService.GenerationResult());
         var contexts = org.mockito.ArgumentCaptor.forClass(Context.class);
@@ -419,7 +424,7 @@ class MatchdaysPageGeneratorTest {
                 org.mockito.Mockito.mock(org.ctc.domain.service.ScoringService.class),
                 org.mockito.Mockito.mock(org.ctc.domain.service.MatchdayService.class), org.mockito.Mockito.mock(org.ctc.domain.service.MatchGroupService.class));
         var generation = new org.ctc.sitegen.model.GenerationContext(tempDir, season, "test-private", "Test private", false,
-                null, new org.ctc.sitegen.model.SiteSlugs(java.util.Map.of(), java.util.Map.of(), List.of()));
+                null, new org.ctc.sitegen.model.SiteSlugs(java.util.Map.of(), List.of()));
         // when
         generator.generateDetails(generation, new SiteGeneratorService.GenerationResult());
         var contexts = org.mockito.ArgumentCaptor.forClass(Context.class);

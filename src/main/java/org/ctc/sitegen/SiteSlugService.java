@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.SiteSlug;
 import org.ctc.domain.model.SiteSlugKind;
-import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.SiteSlugRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.sitegen.model.SiteSlugs;
@@ -24,10 +23,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Gives every team and driver a stored, unique profile slug. A stored slug never changes, so a
- * renamed or colliding profile keeps its URL. A new profile whose slug is taken gets the next
- * free {@code -2}, {@code -3} suffix. Profiles without a stored slug that share one (from before
- * slugs were stored) all get suffixes, and the shared slug is reserved for a page listing them.
+ * Gives every team a stored, unique profile slug. A stored slug never changes, so a renamed or
+ * colliding team keeps its URL. A new team whose slug is taken gets the next free {@code -2},
+ * {@code -3} suffix. Teams without a stored slug that share one (from before slugs were stored)
+ * all get suffixes, and the shared slug is reserved for a page leading to them. Stored driver
+ * slugs are ignored, because driver pages are named by ID.
  */
 @Slf4j
 @Service
@@ -39,21 +39,13 @@ public class SiteSlugService {
 
 	private final SiteSlugRepository siteSlugRepository;
 	private final TeamRepository teamRepository;
-	private final DriverRepository driverRepository;
 	private final SiteSlugger siteSlugger;
 
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public SiteSlugs allocate() {
-		var shared = new ArrayList<SharedSlug>();
-		var teams = allocate(SiteSlugKind.TEAM, teamRepository.findAll().stream()
-				.map(t -> new Profile(t.getId(), t.getShortName(), t.getCreatedAt())).toList(), shared);
-		var drivers = allocate(SiteSlugKind.DRIVER, driverRepository.findAll().stream()
-				.map(d -> new Profile(d.getId(), d.getPsnId(), d.getCreatedAt())).toList(), shared);
-		return new SiteSlugs(teams, drivers, shared);
-	}
-
-	private Map<UUID, String> allocate(SiteSlugKind kind, List<Profile> profiles, List<SharedSlug> shared) {
-		var stored = siteSlugRepository.findByKind(kind);
+		var profiles = teamRepository.findAll().stream()
+				.map(t -> new Profile(t.getId(), t.getShortName(), t.getCreatedAt())).toList();
+		var stored = siteSlugRepository.findByKind(SiteSlugKind.TEAM);
 		var taken = new HashSet<String>();
 		var slugs = new HashMap<UUID, String>();
 		for (SiteSlug row : stored) {
@@ -74,7 +66,7 @@ public class SiteSlugService {
 		var storedSlugs = Set.copyOf(taken);
 		pendingByBase.forEach((base, group) -> {
 			if (group.size() == 1 && !storedSlugs.contains(base)) {
-				assign(kind, group.getFirst(), base, base, slugs, created);
+				assign(group.getFirst(), base, base, slugs, created);
 			}
 		});
 		taken.addAll(pendingByBase.keySet());
@@ -85,32 +77,32 @@ public class SiteSlugService {
 			group.sort(Comparator.comparing(Profile::createdAt, Comparator.nullsFirst(Comparator.naturalOrder()))
 					.thenComparing(Profile::id));
 			if (!storedSlugs.contains(base)) {
-				created.add(new SiteSlug(kind, base, base, null));
-				log.warn("{} profiles {} shared the URL slug '{}'; it now lists them",
-						kind, group.stream().map(Profile::name).toList(), base);
+				created.add(new SiteSlug(SiteSlugKind.TEAM, base, base, null));
+				log.warn("Teams {} shared the URL slug '{}', which now leads to them",
+						group.stream().map(Profile::name).toList(), base);
 			}
 			for (Profile profile : group) {
 				String slug = nextFree(base, taken);
 				taken.add(slug);
-				assign(kind, profile, slug, base, slugs, created);
+				assign(profile, slug, base, slugs, created);
 			}
 		});
 		siteSlugRepository.saveAll(created);
 
 		var all = new ArrayList<>(stored);
 		all.addAll(created);
-		all.stream().filter(row -> row.getEntityId() == null).map(SiteSlug::getSlug).sorted()
-				.forEach(reserved -> shared.add(new SharedSlug(kind, reserved, all.stream()
+		var shared = all.stream().filter(row -> row.getEntityId() == null).map(SiteSlug::getSlug).sorted()
+				.map(reserved -> new SharedSlug(reserved, all.stream()
 						.filter(row -> row.getEntityId() != null && row.getBaseSlug().equals(reserved))
 						.sorted(SLUG_ORDER)
-						.map(SiteSlug::getEntityId).toList())));
-		return slugs;
+						.map(SiteSlug::getEntityId).toList())).toList();
+		return new SiteSlugs(slugs, shared);
 	}
 
-	private static void assign(SiteSlugKind kind, Profile profile, String slug, String base,
+	private static void assign(Profile profile, String slug, String base,
 	                           Map<UUID, String> slugs, List<SiteSlug> created) {
 		slugs.put(profile.id(), slug);
-		created.add(new SiteSlug(kind, slug, base, profile.id()));
+		created.add(new SiteSlug(SiteSlugKind.TEAM, slug, base, profile.id()));
 	}
 
 	private static String nextFree(String base, Set<String> taken) {

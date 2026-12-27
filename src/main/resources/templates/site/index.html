@@ -16,10 +16,13 @@
             <div class="landing-actions">
                 <a href="#about-cup" class="landing-primary">Discover CTC ↓</a>
                 <a th:if="${activeSeasonSlug != null and !#strings.isEmpty(activeSeasonSlug)}" class="landing-season-link"
-                   th:href="${rootPath + '/season/' + activeSeasonSlug + '/standings.html'}">Current season →</a>
+                   th:href="${rootPath + '/season/' + activeSeasonSlug + '/standings.html'}"><svg th:replace="~{site/fragments/icons :: flag}"></svg>Current season →</a>
                 <a th:unless="${activeSeasonSlug != null and !#strings.isEmpty(activeSeasonSlug)}" class="landing-season-link"
-                   th:href="${rootPath + '/archive.html'}">All seasons →</a>
+                   th:href="${rootPath + '/archive.html'}"><svg th:replace="~{site/fragments/icons :: archive}"></svg>All seasons →</a>
+                <a th:if="${videoId != null and !#strings.isEmpty(videoId)}" class="landing-season-link landing-trailer-link"
+                   th:href="${'https://www.youtube.com/watch?v=' + videoId}" target="_blank" rel="noopener"><svg th:replace="~{site/fragments/icons :: youtube}"></svg>Watch trailer<span class="sr-only"> (opens in a new tab)</span></a>
             </div>
+            <p id="trailer-hint" class="trailer-hint" th:if="${videoId != null and !#strings.isEmpty(videoId)}" hidden>Channel trailer plays here on the public website</p>
         </div>
     </div>
     <script th:if="${videoId != null and !#strings.isEmpty(videoId)}" th:inline="javascript">
@@ -27,6 +30,10 @@
         var videoId = /*[[${videoId}]]*/ '';
         var tag = document.createElement('script');
         tag.src = 'https://www.youtube.com/iframe_api';
+        // Only a sandboxed page has the origin "null", so visitors who block YouTube do not see the hint.
+        tag.onerror = function() {
+            if (window.origin === 'null') document.getElementById('trailer-hint').hidden = false;
+        };
         document.head.appendChild(tag);
 
         var playerReady = false;

@@ -1164,12 +1164,26 @@ class DataAuditServiceIT {
 		assertThat(findings).hasSize(sameOrganisation ? 0 : 1);
 	}
 
-	@org.junit.jupiter.params.ParameterizedTest
-	@org.junit.jupiter.params.provider.EnumSource(SiteSlugKind.class)
-	void givenReservedSharedSlug_whenAudited_thenAmbiguous(SiteSlugKind kind) {
+	@Test
+	void givenStoredDriverSlugsAndDriversOnOneBaseSlug_whenAudited_thenNotReported() {
+		// given
+		String slug = "test-audit-driver-" + id;
+		siteSlugRepository.save(new SiteSlug(SiteSlugKind.DRIVER, slug, slug, null));
+		siteSlugRepository.save(new SiteSlug(SiteSlugKind.DRIVER, slug + "-2", slug, UUID.randomUUID()));
+		testHelper.createDriver("Test_Audit_Twin_" + id, "Twin");
+		testHelper.createDriver("Test-Audit-Twin-" + id, "Twin");
+		flushAndClear();
+
+		// when / then
+		assertThat(findings(PUBLIC_URL, slug)).isEmpty();
+		assertThat(findings(PUBLIC_URL, "test-audit-twin-" + id)).isEmpty();
+	}
+
+	@Test
+	void givenReservedSharedSlug_whenAudited_thenAmbiguous() {
 		// given
 		String slug = "test-audit-shared-" + id;
-		siteSlugRepository.save(new SiteSlug(kind, slug, slug, null));
+		siteSlugRepository.save(new SiteSlug(SiteSlugKind.TEAM, slug, slug, null));
 		flushAndClear();
 
 		// when

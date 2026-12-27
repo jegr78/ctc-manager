@@ -53,11 +53,11 @@ class WalkoverPublicProjectionTest {
 
     GenerationContext context() {
         return new GenerationContext(out, season, "test-active", "Test active", false, null,
-                new SiteSlugs(Map.of(home.getId(), "test-home"), Map.of(driver.getId(), "test-driver"), List.of()));
+                new SiteSlugs(Map.of(home.getId(), "test-home"), List.of()));
     }
 
     @Test void givenRetainedWalkoverResults_whenGeneratingDriverProfile_thenExcludePointsAndAppearancesWithoutDeletingRows() throws Exception {
-        var generator = new DriverProfilePageGenerator(writer, slugger, roster, results, lineups, phases, shared, disclosure);
+        var generator = new DriverProfilePageGenerator(writer, slugger, roster, results, lineups, phases, disclosure);
         generator.generate(context(), new SiteGeneratorService.GenerationResult());
         var rendered = ArgumentCaptor.forClass(Context.class);
         verify(writer).write(eq("site/driver-profile"), rendered.capture(), any(), eq(out), anyString(), anyString());

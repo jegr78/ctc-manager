@@ -22,7 +22,6 @@ import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.DriverRankingService;
-import org.ctc.domain.service.PlayoffBracketViewService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.model.SiteSlugs;
@@ -46,7 +45,7 @@ public class SiteGeneratorService {
     private final SeasonDriverRepository seasonDriverRepository;
     private final StandingsService standingsService;
     private final DriverRankingService driverRankingService;
-    private final PlayoffBracketViewService playoffBracketViewService;
+    private final PlayoffPageGenerator playoffPageGenerator;
     private final PlayoffRepository playoffRepository;
     private final SeasonTeamRepository seasonTeamRepository;
     private final SiteProperties siteProperties;
@@ -172,15 +171,14 @@ public class SiteGeneratorService {
             return "Generation failed: another generation stored profile URLs at the same time. Try again.";
         }
         if (e instanceof SiteSlugs.MissingSlugException) {
-            return "Generation failed: " + e.getMessage() + ". A team or driver was added meanwhile; try again.";
+            return "Generation failed: " + e.getMessage() + ". A team was added meanwhile; try again.";
         }
         return "Generation failed: " + e.getMessage();
     }
 
     private void generateInto(Path outPath, GenerationResult result) throws IOException {
         var slugs = siteSlugService.allocate();
-        slugs.shared().forEach(shared -> result.addWarning("Profiles shared the URL " + shared.slug()
-                + ".html, which now lists them (" + shared.kind().name().toLowerCase(Locale.ENGLISH) + ")"));
+        slugs.shared().forEach(shared -> result.addWarning("Teams shared the URL " + shared.slug() + ".html, which now leads to them"));
 
         var allSeasons = seasonRepository.findAll();
         var productionSeasons = allSeasons.stream()
@@ -192,7 +190,7 @@ public class SiteGeneratorService {
                 .filter(s -> seasonPhaseService.findByType(s.getId(), org.ctc.domain.model.PhaseType.REGULAR).isPresent())
                 .orElse(null);
         String activeSeasonSlug = activeSeason != null ? siteSlugger.slugify(activeSeason.getDisplayLabel()) : "";
-        String activeSeasonName = activeSeason != null ? activeSeason.getDisplayLabel() : "";
+        String activeSeasonName = activeSeason != null ? activeSeason.title() : "";
 
         // Generate index
         generateIndex(outPath, activeSeason, activeSeasonSlug, activeSeasonName, result);
@@ -210,18 +208,18 @@ public class SiteGeneratorService {
             generatedSeasons.add(season);
             String playoffSeasonSlug = resolvePlayoffSeasonSlug(season);
             boolean hasPlayoff = playoffSeasonSlug != null;
-            var ctx = new org.ctc.sitegen.model.GenerationContext(
+            var profiles = new org.ctc.sitegen.model.GenerationContext(
                     outPath, season, activeSeasonSlug, activeSeasonName,
                     hasPlayoff, playoffSeasonSlug, slugs);
+            var ctx = profiles.withTeamPages(teamProfilePageGenerator.generate(profiles, result));
             standingsPageGenerator.generate(ctx, result);
             driverRankingPageGenerator.generate(ctx, result);
             matchdaysPageGenerator.generateDetails(ctx, result);
             matchdaysPageGenerator.generateIndex(ctx, result);
             incidentPageGenerator.generate(ctx, result);
             infoPageGenerator.generate(ctx, result);
-            teamProfilePageGenerator.generate(ctx, result);
+            playoffPageGenerator.generate(ctx, result);
             driverProfilePageGenerator.generate(ctx, result);
-            generatePlayoffBracket(outPath, season, activeSeasonSlug, activeSeasonName, result);
         }
         calendarPageGenerator.generate(outPath, generatedSeasons, activeSeasonSlug, activeSeasonName, result);
 
@@ -230,6 +228,7 @@ public class SiteGeneratorService {
 
         // Generate links page
         generateLinks(outPath, siteProperties.getLinks(), activeSeasonSlug, activeSeasonName, result);
+        generateNotFound(outPath, activeSeasonSlug, activeSeasonName, result);
 
         var careerSeasons = productionSeasons.stream()
                 .filter(s -> seasonPhaseService.findByType(s.getId(), org.ctc.domain.model.PhaseType.REGULAR).isPresent())
@@ -252,7 +251,7 @@ public class SiteGeneratorService {
         // Copy static assets
         copyAssets(outPath, result);
         // GitHub Pages lets browsers cache assets for 10 minutes, so changed assets need new URLs.
-        SiteAssetVersions.apply(outPath);
+        SiteAssetVersions.apply(outPath, siteProperties.publicRoot());
     }
 
     private static void validate(Path staging) throws IOException {
@@ -383,30 +382,13 @@ public class SiteGeneratorService {
         result.incrementPages();
     }
 
-    private void generatePlayoffBracket(Path outPath, Season season, String activeSeasonSlug,
-                                         String activeSeasonName, GenerationResult result) throws IOException {
-        var brackets = playoffRepository.findAllBySeasonId(season.getId()).stream()
-                .map(playoff -> playoffBracketViewService.getBracketView(playoff.getId())).toList();
-        if (brackets.isEmpty()) {
-            return;
-        }
-
+    private void generateNotFound(Path outPath, String activeSeasonSlug, String activeSeasonName, GenerationResult result) throws IOException {
         var ctx = new Context(Locale.ENGLISH);
-        ctx.setVariable("season", season);
-        ctx.setVariable("brackets", brackets);
-        ctx.setVariable("places", brackets.stream().anyMatch(PlayoffBracketViewService.PlayoffBracketView::playsForPlaces)
-                ? brackets.stream().flatMap(bracket -> bracket.places().stream()).toList() : java.util.List.of());
-
-        ctx.setVariable("currentPage", "playoff");
-        ctx.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
-        ctx.setVariable("seasonName", season.getName());
-        ctx.setVariable("hasPlayoff", true);
-        ctx.setVariable("breadcrumbCurrent", "Playoff");
-        ctx.setVariable("pageTitle", "Playoffs " + season.getDisplayLabel());
-
-        var dir = outPath.resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel()));
-        Files.createDirectories(dir);
-        templateWriter.write("site/playoff-bracket", ctx, dir.resolve("playoff.html"), outPath, activeSeasonSlug, activeSeasonName);
+        ctx.setVariable("currentPage", "not-found");
+        ctx.setVariable("seasonSlug", null);
+        ctx.setVariable("seasonName", null);
+        ctx.setVariable("breadcrumbCurrent", null);
+        templateWriter.writeNotFound(ctx, outPath, activeSeasonSlug, activeSeasonName);
         result.incrementPages();
     }
 
@@ -503,7 +485,8 @@ public class SiteGeneratorService {
                             logoRelPath,
                             profileUrl,
                             seasons.stream().map(s -> siteSlugger.slugify(s.getDisplayLabel())).toList(),
-                            seasons.stream().map(Season::getDisplayLabel).toList()
+                            seasons.stream().map(Season::title).toList(),
+                            search(java.util.List.of(team.getShortName()), seasons)
                     );
                 })
                 .toList();
@@ -544,17 +527,18 @@ public class SiteGeneratorService {
                     var driver = e.getKey();
                     var infos = e.getValue();
                     var latestInfo = infos.getLast();
-                    String profileUrl = careers.contains(driver.getId()) ? "driver/" + slugs.driver(driver.getId()) + ".html"
+                    String profileUrl = careers.contains(driver.getId()) ? "driver/" + SiteSlugs.driver(driver.getId()) + ".html"
                             : "season/" + siteSlugger.slugify(latestInfo.season().getDisplayLabel())
-                            + "/driver/" + slugs.driver(driver.getId()) + ".html";
+                            + "/driver/" + SiteSlugs.driver(driver.getId()) + ".html";
                     String teamName = latestInfo.team().getShortName();
                     return new DriverOverviewEntry(
                             driver.getPsnId(),
-                            slugs.driver(driver.getId()),
+                            SiteSlugs.driver(driver.getId()),
                             teamName,
                             profileUrl,
                             infos.stream().map(i -> siteSlugger.slugify(i.season().getDisplayLabel())).toList(),
-                            infos.stream().map(i -> i.season().getDisplayLabel()).toList()
+                            infos.stream().map(i -> i.season().title()).toList(),
+                            search(java.util.List.of(driver.getPsnId(), teamName), infos.stream().map(SeasonDriverInfo::season).toList())
                     );
                 })
                 .toList();
@@ -643,11 +627,11 @@ public class SiteGeneratorService {
                 }
                 // Latest season wins for the profile link
                 driverSlugMap.put(driverId, "season/" + siteSlugger.slugify(season.getDisplayLabel())
-                        + "/driver/" + slugs.driver(sd.getDriver().getId()) + ".html");
+                        + "/driver/" + SiteSlugs.driver(sd.getDriver().getId()) + ".html");
             }
         }
 
-        careers.forEach(driverId -> driverSlugMap.put(driverId, "driver/" + slugs.driver(driverId) + ".html"));
+        careers.forEach(driverId -> driverSlugMap.put(driverId, "driver/" + SiteSlugs.driver(driverId) + ".html"));
         ctx.setVariable("driverRanking", driverRanking);
         ctx.setVariable("driverSlugMap", driverSlugMap);
         ctx.setVariable("driverTeamsMap", driverTeamsMap);
@@ -728,7 +712,7 @@ public class SiteGeneratorService {
      * startDate/endDate live on the REGULAR SeasonPhase, not on Season; pre-computed here
      * so {@code archive.html} does not need SpEL traversal logic.
      */
-    record SeasonEntry(Season season, String slug, java.time.LocalDate startDate, java.time.LocalDate endDate) {}
+    record SeasonEntry(Season season, String slug, String title, String search, java.time.LocalDate startDate, java.time.LocalDate endDate) {}
 
     /**
      * Builds a SeasonEntry, pulling startDate/endDate from the REGULAR SeasonPhase. If no
@@ -739,16 +723,23 @@ public class SiteGeneratorService {
         var regular = seasonPhaseService.findByType(s.getId(), org.ctc.domain.model.PhaseType.REGULAR);
         var startDate = regular.map(org.ctc.domain.model.SeasonPhase::getStartDate).orElse(null);
         var endDate = regular.map(org.ctc.domain.model.SeasonPhase::getEndDate).orElse(null);
-        return new SeasonEntry(s, siteSlugger.slugify(s.getDisplayLabel()), startDate, endDate);
+        return new SeasonEntry(s, siteSlugger.slugify(s.getDisplayLabel()), s.title(), search(List.of(), List.of(s)), startDate, endDate);
+    }
+
+    /** What the search field of a list matches: the names of the row and the title, short name, year and number of its seasons. */
+    private static String search(List<String> names, java.util.Collection<Season> seasons) {
+        var words = new java.util.LinkedHashSet<>(names);
+        seasons.forEach(season -> words.addAll(List.of(season.title(), season.getName(), String.valueOf(season.getYear()), "#" + season.getNumber())));
+        return String.join(" ", words).toLowerCase(Locale.ENGLISH);
     }
 
     public record DriverEntry(String psnId, String driverProfileUrl, int totalPoints) {}
 
     record TeamOverviewEntry(String shortName, String teamSlug, String logoRelPath,
-                             String profileUrl, List<String> seasonSlugs, List<String> seasonLabels) {}
+                             String profileUrl, List<String> seasonSlugs, List<String> seasonLabels, String search) {}
 
     record DriverOverviewEntry(String psnId, String driverSlug, String teamName,
-                               String profileUrl, List<String> seasonSlugs, List<String> seasonLabels) {}
+                               String profileUrl, List<String> seasonSlugs, List<String> seasonLabels, String search) {}
 
     record SeasonDriverInfo(Season season, Team team) {}
 

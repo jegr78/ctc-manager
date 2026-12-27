@@ -46,10 +46,27 @@ public class TemplateWriter {
         context.setVariable("assetsPath", relativeAssets.toString().replace('\\', '/'));
         String rootStr = relativeRoot.toString().replace('\\', '/');
         context.setVariable("rootPath", rootStr.isEmpty() ? "." : rootStr);
+        context.setVariable("share", SiteShare.of(properties == null ? null : properties.getPublicBaseUrl(), outRoot, outputFile));
+        render(templateName, context, outputFile, activeSeasonSlug, activeSeasonName);
+    }
+
+    /**
+     * Writes {@code 404.html}. GitHub Pages serves it at any depth, so its links are absolute when a public base URL is
+     * configured; it carries no share bar, because it has no address of its own.
+     */
+    public void writeNotFound(Context context, Path outRoot, String activeSeasonSlug, String activeSeasonName) throws IOException {
+        String root = properties == null || properties.publicRoot() == null ? "." : properties.publicRoot();
+        context.setVariable("rootPath", root);
+        context.setVariable("assetsPath", root + "/assets");
+        context.setVariable("share", null);
+        render("site/not-found", context, outRoot.resolve("404.html"), activeSeasonSlug, activeSeasonName);
+    }
+
+    private void render(String templateName, Context context, Path outputFile, String activeSeasonSlug, String activeSeasonName)
+            throws IOException {
         context.setVariable("activeSeasonSlug", activeSeasonSlug);
         context.setVariable("activeSeasonName", activeSeasonName);
         context.setVariable("calendarEnabled", properties != null && properties.getCalendar().isActive());
-        context.setVariable("share", SiteShare.of(properties == null ? null : properties.getPublicBaseUrl(), outRoot, outputFile));
 
         var documents = new java.util.ArrayList<DocumentLink>();
         boolean hasInfo = false;

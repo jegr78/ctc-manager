@@ -5,12 +5,13 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.SiteSlug;
 import org.ctc.domain.model.SiteSlugKind;
 import org.ctc.domain.repository.SiteSlugRepository;
+import org.ctc.sitegen.model.SiteSlugs;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Absolute links to generated season profile pages, built from the stored slugs without allocating new ones.
- * Every method returns null when no public base URL is configured or the entity has no stored slug.
+ * Absolute links to generated profile pages, built from driver IDs and the stored team slugs without allocating new ones.
+ * Every method returns null when no public base URL is configured or a team has no stored slug.
  */
 @Service
 @RequiredArgsConstructor
@@ -20,15 +21,15 @@ public class SiteProfileLinks {
     private final SiteSlugRepository slugs;
     private final SiteSlugger slugger;
 
-    public String team(UUID teamId, String seasonLabel) { return link(SiteSlugKind.TEAM, "team", teamId, seasonLabel); }
+    public String team(UUID teamId, String seasonLabel) { return page(seasonLabel, "team", teamSlug(teamId)); }
 
-    public String driver(UUID driverId, String seasonLabel) { return link(SiteSlugKind.DRIVER, "driver", driverId, seasonLabel); }
+    public String driver(UUID driverId, String seasonLabel) { return page(seasonLabel, "driver", driverSlug(driverId)); }
 
     /** The alltime career page of a team, {@code team/<slug>.html}. */
-    public String teamCareer(UUID teamId) { return link(SiteSlugKind.TEAM, "team", teamId, ""); }
+    public String teamCareer(UUID teamId) { return page("", "team", teamSlug(teamId)); }
 
-    /** The alltime career page of a driver, {@code driver/<slug>.html}. */
-    public String driverCareer(UUID driverId) { return link(SiteSlugKind.DRIVER, "driver", driverId, ""); }
+    /** The alltime career page of a driver, {@code driver/<id>.html}. */
+    public String driverCareer(UUID driverId) { return page("", "driver", driverSlug(driverId)); }
 
     /** The generated page of a matchday, {@code season/<season>/matchday/<matchday>.html}. */
     public String matchday(String seasonLabel, org.ctc.domain.model.Matchday matchday) {
@@ -41,17 +42,22 @@ public class SiteProfileLinks {
     }
 
     private String seasonPage(String seasonLabel, String page) {
-        String base = properties.getPublicBaseUrl();
-        if (base == null || base.isBlank()) return null;
-        return (base.endsWith("/") ? base : base + "/") + "season/" + slugger.slugify(seasonLabel) + "/" + page;
+        String base = properties.publicRoot();
+        return base == null ? null : base + "/season/" + slugger.slugify(seasonLabel) + "/" + page;
     }
 
-    private String link(SiteSlugKind kind, String folder, UUID entityId, String seasonLabel) {
-        String base = properties.getPublicBaseUrl();
-        if (base == null || base.isBlank() || entityId == null || seasonLabel == null) return null;
+    private String page(String seasonLabel, String folder, String slug) {
+        String base = properties.publicRoot();
+        if (base == null || slug == null || seasonLabel == null) return null;
         String season = seasonLabel.isEmpty() ? "" : "season/" + slugger.slugify(seasonLabel) + "/";
-        return slugs.findFirstByKindAndEntityId(kind, entityId).map(SiteSlug::getSlug)
-                .map(slug -> (base.endsWith("/") ? base : base + "/") + season + folder + "/" + slug + ".html")
-                .orElse(null);
+        return base + "/" + season + folder + "/" + slug + ".html";
+    }
+
+    private static String driverSlug(UUID driverId) {
+        return driverId == null ? null : SiteSlugs.driver(driverId);
+    }
+
+    private String teamSlug(UUID teamId) {
+        return teamId == null ? null : slugs.findFirstByKindAndEntityId(SiteSlugKind.TEAM, teamId).map(SiteSlug::getSlug).orElse(null);
     }
 }

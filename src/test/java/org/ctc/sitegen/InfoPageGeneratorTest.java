@@ -109,7 +109,7 @@ class InfoPageGeneratorTest {
     }
 
     private GenerationContext context() {
-        return new GenerationContext(root, season, "", "", false, null, new SiteSlugs(java.util.Map.of(), java.util.Map.of(), List.of()));
+        return new GenerationContext(root, season, "", "", false, null, new SiteSlugs(java.util.Map.of(), List.of()));
     }
 
     private InfoGraphic graphic(String line1, String line2, String footer, String bullets, String slug) {

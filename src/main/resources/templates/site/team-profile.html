@@ -4,12 +4,12 @@
 <body>
 <section>
     <header class="team-header profile-heading brand-stage">
-        <img th:if="${teamLogoRelPath}" th:src="${teamLogoRelPath}" class="team-logo" th:alt="${team.shortName}">
+        <img th:if="${teamLogoRelPath}" th:src="${teamLogoRelPath}" class="team-logo logo-outline" th:alt="${team.shortName}">
         <div>
             <p class="season-brand">COMMUNITY TEAM CUP</p>
             <h1 class="text-white" th:text="${team.shortName}"></h1>
             <p class="profile-team-name" th:text="${team.name}"></p>
-            <p class="season-meta" th:text="${season.displayLabel}"></p>
+            <p class="season-meta" th:text="${season.title()}"></p>
         </div>
     </header>
 

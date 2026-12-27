@@ -7,7 +7,7 @@
         <p class="season-brand">COMMUNITY TEAM CUP</p>
         <h1 class="text-white" th:text="${driver.psnId}"></h1>
         <p class="text-dim" th:if="${driver.nickname != null and !#strings.isEmpty(driver.nickname)}" th:text="${driver.nickname}"></p>
-        <p class="season-meta" th:text="${season.displayLabel}"></p>
+        <p class="season-meta" th:text="${season.title()}"></p>
         <p class="text-dim" th:if="${team != null}" th:text="'Team: ' + ${team.shortName} + ' — ' + ${team.name}"></p>
         <p class="text-dim driver-aliases" th:if="${driver.aliases != null and !driver.aliases.isEmpty()}">
             <span>Also known as: </span>
@@ -24,7 +24,7 @@
             <div><dt>Best position</dt><dd th:text="${bestPosition != null ? 'P' + bestPosition : '-'}"></dd></div>
         </dl>
     </div>
-    <th:block th:if="${!showPhaseBreakdown}" th:with="rows=${profileRows}, heading=${'Race History — ' + season.displayLabel}">
+    <th:block th:if="${!showPhaseBreakdown}" th:with="rows=${profileRows}, heading=${'Race History — ' + season.title()}">
         <div th:insert="~{site/fragments/driver-history :: history}"></div>
     </th:block>
     <th:block th:if="${showPhaseBreakdown}" th:each="entry : ${profileRowsByPhase}" th:with="rows=${entry.value}, heading=${phaseHeadings[entry.key]}">

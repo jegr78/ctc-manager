@@ -2,7 +2,6 @@ package org.ctc.sitegen;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,7 +18,6 @@ import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
-import org.ctc.domain.model.SiteSlugKind;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceResultRepository;
@@ -27,6 +25,7 @@ import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.PickDisclosureService;
 import org.ctc.sitegen.model.GenerationContext;
+import org.ctc.sitegen.model.SiteSlugs;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
@@ -49,14 +48,12 @@ public class DriverProfilePageGenerator {
     private final RaceResultRepository raceResultRepository;
     private final RaceLineupRepository raceLineupRepository;
     private final SeasonPhaseService seasonPhaseService;
-    private final SharedProfilePageGenerator sharedProfilePageGenerator;
     private final PickDisclosureService disclosure;
 
     public void generate(GenerationContext ctx, SiteGeneratorService.GenerationResult result) throws IOException {
         var season = ctx.season();
         var seasonDrivers = seasonDriverRepository.findBySeasonId(season.getId());
         var generatedDriverIds = new HashSet<UUID>();
-        var generatedNames = new HashMap<UUID, String>();
 
         // showPhaseBreakdown is gated by season.phases.size() >= 2 (server-side flag).
         boolean seasonHasMultiplePhases =
@@ -81,7 +78,6 @@ public class DriverProfilePageGenerator {
 				continue;
 			}
             writeDriverProfile(ctx, season, driver, sd.getTeam(), seasonHasMultiplePhases, lineupLookup, result);
-            generatedNames.put(driver.getId(), driver.getPsnId());
         }
 
         // Second pass: pure guests appear only in a RaceLineup (no SeasonDriver row) and would
@@ -101,12 +97,8 @@ public class DriverProfilePageGenerator {
                 continue;
             }
             writeDriverProfile(ctx, season, driver, team, seasonHasMultiplePhases, lineupLookup, result);
-            generatedNames.put(driver.getId(), driver.getPsnId());
         }
 
-        sharedProfilePageGenerator.generate(ctx, SiteSlugKind.DRIVER,
-                ctx.outPath().resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("driver"),
-                generatedNames, result);
     }
 
     private void writeDriverProfile(GenerationContext ctx, Season season, Driver driver, Team team,
@@ -159,11 +151,11 @@ public class DriverProfilePageGenerator {
 
         context.setVariable("currentPage", "driver");
         context.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
-        context.setVariable("seasonName", season.getName());
+        context.setVariable("seasonName", season.title());
         context.setVariable("hasPlayoff", ctx.hasPlayoff());
         context.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
         context.setVariable("breadcrumbCurrent", driver.getPsnId());
-        context.setVariable("pageTitle", driver.getPsnId());
+        context.setVariable("pageTitle", driver.getPsnId() + " · " + season.title());
         context.setVariable("showPhaseBreakdown", showPhaseBreakdown);
         LinkedHashMap<PhaseType, List<DriverProfileRow>> profileRowsByPhase = new LinkedHashMap<>();
         resultsByPhase.forEach((pt, list) ->
@@ -173,7 +165,7 @@ public class DriverProfilePageGenerator {
 
         var dir = ctx.outPath().resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("driver");
         Files.createDirectories(dir);
-        templateWriter.write("site/driver-profile", context, dir.resolve(ctx.slugs().driver(driver.getId()) + ".html"),
+        templateWriter.write("site/driver-profile", context, dir.resolve(SiteSlugs.driver(driver.getId()) + ".html"),
                 ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
         result.incrementPages();
     }

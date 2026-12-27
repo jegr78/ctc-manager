@@ -17,6 +17,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -90,14 +91,30 @@ class SiteProfileSlugCollisionIT {
 				.contains("href=\"" + base + "-2.html\"", "href=\"" + base + "-3.html\"");
 		assertThat(Files.readString(seasonDir.resolve("standings.html"))).as("standings links")
 				.contains("href=\"team/" + base + "-2.html\"", "href=\"team/" + base + "-3.html\"");
-		assertThat(Files.readString(seasonDir.resolve("driver/" + base + "-2.html"))).as("first driver's page")
+		assertThat(Files.readString(seasonDir.resolve("driver/" + underscoreDriver.getId() + ".html"))).as("first driver's page")
 				.contains(underscoreDriver.getPsnId());
-		assertThat(Files.readString(seasonDir.resolve("driver/" + base + "-3.html"))).as("second driver's page")
+		assertThat(Files.readString(seasonDir.resolve("driver/" + dashDriver.getId() + ".html"))).as("second driver's page")
 				.contains(dashDriver.getPsnId());
-		assertThat(Files.readString(seasonDir.resolve("driver/" + base + ".html"))).as("shared driver URL")
-				.contains("href=\"" + base + "-2.html\"", "href=\"" + base + "-3.html\"");
+		assertThat(seasonDir.resolve("driver/" + base + ".html")).as("driver pages share no address").doesNotExist();
 		assertThat(Files.readString(seasonDir.resolve("team/" + base + "-3.html"))).as("second team's driver link")
-				.contains("href=\"../driver/" + base + "-3.html\"");
+				.contains("href=\"../driver/" + dashDriver.getId() + ".html\"");
+	}
+
+	@Test
+	void givenASharedAddressWithOneTeamInTheSeason_whenGenerated_thenItLeadsOnToThatTeam() throws IOException {
+		// given
+		Team playing = team("Test_AB_" + id);
+		Team opponent = team("Test_Other_" + id);
+		testHelper.createTeam("Test-AB-" + id + " Team", "Test-AB-" + id);
+		play(playing, opponent);
+
+		// when
+		generate();
+
+		// then
+		var page = Jsoup.parse(Files.readString(seasonDir.resolve("team/" + base + ".html")));
+		assertThat(page.select("meta[http-equiv=refresh]").attr("content")).isEqualTo("0; url=" + base + "-2.html");
+		assertThat(page.select("a").eachAttr("href")).containsExactly(base + "-2.html");
 	}
 
 	@Test

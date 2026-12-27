@@ -6,7 +6,7 @@
     <header class="standings-heading brand-stage">
         <p class="season-brand">COMMUNITY TEAM CUP</p>
         <h1>Matchdays</h1>
-        <p class="text-dim" th:text="${season.displayLabel}"></p>
+        <p class="text-dim" th:text="${season.title()}"></p>
     </header><nav th:if="${showPhaseTabs}" class="phase-tab-row" role="tablist" aria-label="Phase navigation">
         <div class="phase-tab-row-inner">
             <a th:each="t : ${phaseTabs}"
@@ -30,12 +30,13 @@
         <div th:if="${matchdays != null and !matchdays.isEmpty()}" class="matchday-index">
             <a th:each="md : ${matchdays}" class="matchday-link"
                th:href="${matchdayLinkMap.get(md.id)}">
-                <span><strong th:text="${matchdayTitles.get(md.id)}"></strong><span class="matchday-link-caption">Races and driver results</span></span>
+                <span><strong th:text="${matchdayTitles.get(md.id)}"></strong><span class="matchday-link-date" th:if="${matchdaySpans.containsKey(md.id)}" th:with="span=${matchdaySpans.get(md.id)}"><time data-local="day" th:datetime="${span.first.iso}" th:text="${span.first.day}"></time><span class="matchday-link-until" th:if="${span.last != null}" th:hidden="${span.sameDay}"> – <time data-local="day" th:datetime="${span.last.iso}" th:text="${span.last.day}"></time></span></span><span class="matchday-link-caption">Races and driver results</span></span>
                 <span aria-hidden="true">→</span>
             </a>
         </div>
         <p th:if="${matchdays == null or matchdays.isEmpty()}" class="text-dim">No matchdays recorded for this season.</p>
     </div>
+    <script defer th:src="${assetsPath + '/js/local-times.js'}"></script>
 </section>
 </body>
 </html>

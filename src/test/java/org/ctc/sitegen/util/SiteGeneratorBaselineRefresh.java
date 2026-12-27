@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.TestDataService;
+import org.ctc.domain.repository.DriverRepository;
 import org.ctc.sitegen.SiteGeneratorService;
 import org.ctc.sitegen.SiteProperties;
 import org.ctc.sitegen.YouTubeScraperService;
@@ -52,6 +53,7 @@ public class SiteGeneratorBaselineRefresh implements CommandLineRunner {
     private final SiteGeneratorService siteGeneratorService;
     private final SiteProperties siteProperties;
     private final TestDataService testDataService;
+    private final DriverRepository driverRepository;
     private final ApplicationContext applicationContext;
 
     @Override
@@ -68,7 +70,7 @@ public class SiteGeneratorBaselineRefresh implements CommandLineRunner {
 
         copyBaseline(seasonDir.resolve("standings.html"), BASELINE_DIR.resolve("single-league-standings.html"));
         copyBaseline(seasonDir.resolve("team").resolve("adr.html"), BASELINE_DIR.resolve("single-league-team-profile.html"));
-        copyBaseline(seasonDir.resolve("driver").resolve("adr-driver01.html"), BASELINE_DIR.resolve("single-league-driver-profile.html"));
+        copyBaseline(seasonDir.resolve("driver").resolve(driverRepository.findByPsnId("ADR_Driver01").orElseThrow().getId() + ".html"), BASELINE_DIR.resolve("single-league-driver-profile.html"));
 
         log.info("Baseline refresh complete — 3 files updated under {}", BASELINE_DIR);
         SpringApplication.exit(applicationContext, () -> 0);

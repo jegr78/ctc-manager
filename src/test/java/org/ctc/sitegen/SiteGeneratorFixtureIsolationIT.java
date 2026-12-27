@@ -682,17 +682,16 @@ class SiteGeneratorFixtureIsolationIT {
     }
 
     @Test
-    void givenSeason_whenGenerate_thenArchiveShowsYearAndNumber() throws IOException {
+    void givenSeason_whenGenerate_thenArchiveNamesTheSeasonWithItsYear() throws IOException {
         // when
         siteGeneratorService.generate();
 
         // then
         var html = Files.readString(tempDir.resolve("archive.html"));
         var doc = Jsoup.parse(html);
-        var meta = doc.select(".season-meta");
-        assertFalse(meta.isEmpty(), ".season-meta element should exist in archive");
-        assertTrue(meta.text().contains("2026"), "archive season-meta should contain year 2026");
-        assertTrue(meta.text().contains("#1"), "archive season-meta should contain season number #1");
+        assertTrue(doc.select(".archive-season h2").eachText().contains(season.title()), "archive card should show " + season.title());
+        assertTrue(doc.select("#archiveTable tbody td:first-child").eachText().contains(season.title()),
+                "archive table should show " + season.title());
     }
 
     @Test
@@ -753,7 +752,6 @@ class SiteGeneratorFixtureIsolationIT {
             var meta = doc.select(".season-meta");
             assertFalse(meta.isEmpty(), ".season-meta element should exist on team profile page");
             assertTrue(meta.text().contains("2026"), "team profile season-meta should contain year 2026");
-            assertTrue(meta.text().contains("#1"), "team profile season-meta should contain season number #1");
         }
     }
 
@@ -771,7 +769,6 @@ class SiteGeneratorFixtureIsolationIT {
             var meta = doc.select(".season-meta");
             assertFalse(meta.isEmpty(), ".season-meta element should exist on driver profile page");
             assertTrue(meta.text().contains("2026"), "driver profile season-meta should contain year 2026");
-            assertTrue(meta.text().contains("#1"), "driver profile season-meta should contain season number #1");
         }
     }
 
@@ -787,7 +784,7 @@ class SiteGeneratorFixtureIsolationIT {
 
         // then
         var profile = seasonDir().resolve("driver")
-                .resolve(slugify(driver1.getPsnId()) + ".html");
+                .resolve(driver1.getId() + ".html");
         assertTrue(Files.exists(profile), "driver profile should exist for driver1");
         var html = Files.readString(profile);
         assertTrue(html.contains("panic_alt_" + uniqueSuffix),
@@ -807,7 +804,7 @@ class SiteGeneratorFixtureIsolationIT {
 
         // then
         var profile = seasonDir().resolve("driver")
-                .resolve(slugify(driver1.getPsnId()) + ".html");
+                .resolve(driver1.getId() + ".html");
         var doc = Jsoup.parse(Files.readString(profile));
         assertTrue(doc.select(".driver-aliases").isEmpty(),
                 "alias section should not render when driver has no aliases");
@@ -815,36 +812,36 @@ class SiteGeneratorFixtureIsolationIT {
 
 
     @Test
-    void givenSeason_whenGenerate_thenDriverProfileRaceHistoryHeadingContainsSeasonLabel() throws IOException {
+    void givenSeason_whenGenerate_thenDriverProfileRaceHistoryHeadingContainsSeasonTitle() throws IOException {
         // when
         siteGeneratorService.generate();
 
         // then
-        var profile = seasonDir().resolve("driver").resolve(slugify(driver1.getPsnId()) + ".html");
+        var profile = seasonDir().resolve("driver").resolve(driver1.getId() + ".html");
         var doc = Jsoup.parse(Files.readString(profile));
         var heading = doc.select(".section-title").stream()
                 .filter(h -> h.text().startsWith("Race History"))
                 .findFirst().orElseThrow(() ->
                         new AssertionError("Race History heading not found on driver profile"));
-        assertTrue(heading.text().contains(season.getDisplayLabel()),
-                "Race History heading should contain season displayLabel but was: " + heading.text());
+        assertTrue(heading.text().contains(season.title()),
+                "Race History heading should contain the season title but was: " + heading.text());
     }
 
     @Test
-    void givenSeason_whenGenerate_thenDriverProfileTeamLineContainsSeasonLabel() throws IOException {
+    void givenSeason_whenGenerate_thenDriverProfileTeamLineContainsSeasonTitle() throws IOException {
         // when
         siteGeneratorService.generate();
 
         // then
-        var profile = seasonDir().resolve("driver").resolve(slugify(driver1.getPsnId()) + ".html");
+        var profile = seasonDir().resolve("driver").resolve(driver1.getId() + ".html");
         var header = Jsoup.parse(Files.readString(profile)).selectFirst(".driver-header");
         assertNotNull(header, ".driver-header should exist");
-        assertTrue(header.text().contains(season.getDisplayLabel()),
-                "driver-header should include season displayLabel but was: " + header.text());
+        assertTrue(header.text().contains(season.title()),
+                "driver-header should include the season title but was: " + header.text());
     }
 
     @Test
-    void givenSeason_whenGenerate_thenStandingsHeadingContainsSeasonLabel() throws IOException {
+    void givenSeason_whenGenerate_thenStandingsHeadingContainsSeasonTitle() throws IOException {
         // when
         siteGeneratorService.generate();
 
@@ -852,12 +849,12 @@ class SiteGeneratorFixtureIsolationIT {
         var doc = Jsoup.parse(Files.readString(seasonDir().resolve("standings.html")));
         var heading = doc.selectFirst(".standings-heading");
         assertNotNull(heading, "Standings heading should exist");
-        assertTrue(heading.text().contains(season.getDisplayLabel()),
-                "standings heading should contain season displayLabel but was: " + heading.text());
+        assertTrue(heading.text().contains(season.title()),
+                "standings heading should contain the season title but was: " + heading.text());
     }
 
     @Test
-    void givenSeason_whenGenerate_thenDriverRankingHeadingContainsSeasonLabel() throws IOException {
+    void givenSeason_whenGenerate_thenDriverRankingHeadingContainsSeasonTitle() throws IOException {
         // when
         siteGeneratorService.generate();
 
@@ -865,12 +862,12 @@ class SiteGeneratorFixtureIsolationIT {
         var doc = Jsoup.parse(Files.readString(seasonDir().resolve("driver-ranking.html")));
         var heading = doc.selectFirst(".standings-heading");
         assertNotNull(heading, ".standings-heading should exist on driver-ranking page");
-        assertTrue(heading.text().contains(season.getDisplayLabel()),
-                "driver-ranking heading should contain season displayLabel but was: " + heading.text());
+        assertTrue(heading.text().contains(season.title()),
+                "driver-ranking heading should contain the season title but was: " + heading.text());
     }
 
     @Test
-    void givenSeason_whenGenerate_thenMatchdaysOverviewHeadingContainsSeasonLabel() throws IOException {
+    void givenSeason_whenGenerate_thenMatchdaysOverviewHeadingContainsSeasonTitle() throws IOException {
         // when
         siteGeneratorService.generate();
 
@@ -878,12 +875,12 @@ class SiteGeneratorFixtureIsolationIT {
         var doc = Jsoup.parse(Files.readString(seasonDir().resolve("matchdays.html")));
         var heading = doc.selectFirst(".standings-heading");
         assertNotNull(heading, ".standings-heading should exist on matchdays page");
-        assertTrue(heading.text().contains(season.getDisplayLabel()),
-                "matchdays heading should contain season displayLabel but was: " + heading.text());
+        assertTrue(heading.text().contains(season.title()),
+                "matchdays heading should contain the season title but was: " + heading.text());
     }
 
     @Test
-    void givenSeason_whenGenerate_thenMatchdayHeadingContainsSeasonLabel() throws IOException {
+    void givenSeason_whenGenerate_thenMatchdayHeadingContainsSeasonTitle() throws IOException {
         // when
         siteGeneratorService.generate();
 
@@ -891,12 +888,12 @@ class SiteGeneratorFixtureIsolationIT {
         var doc = Jsoup.parse(Files.readString(seasonDir().resolve("matchday/spieltag-1.html")));
         var heading = doc.selectFirst(".standings-heading");
         assertNotNull(heading, ".standings-heading should exist on matchday page");
-        assertTrue(heading.text().contains(season.getDisplayLabel()),
-                "matchday heading should contain season displayLabel but was: " + heading.text());
+        assertTrue(heading.text().contains(season.title()),
+                "matchday heading should contain the season title but was: " + heading.text());
     }
 
     @Test
-    void givenSeason_whenGenerate_thenTeamProfileHeaderContainsSeasonLabel() throws IOException {
+    void givenSeason_whenGenerate_thenTeamProfileHeaderContainsSeasonTitle() throws IOException {
         // when
         siteGeneratorService.generate();
 
@@ -906,8 +903,8 @@ class SiteGeneratorFixtureIsolationIT {
             var firstProfile = files.filter(p -> p.toString().endsWith(".html")).findFirst().orElseThrow();
             var header = Jsoup.parse(Files.readString(firstProfile)).selectFirst(".team-header");
             assertNotNull(header, ".team-header should exist on team profile page");
-            assertTrue(header.text().contains(season.getDisplayLabel()),
-                    "team-header should include season displayLabel but was: " + header.text());
+            assertTrue(header.text().contains(season.title()),
+                    "team-header should include the season title but was: " + header.text());
         }
     }
 

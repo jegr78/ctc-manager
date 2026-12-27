@@ -33,7 +33,6 @@ import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.DriverRankingService;
-import org.ctc.domain.service.PlayoffBracketViewService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.model.SiteSlugs;
@@ -69,13 +68,13 @@ class SiteGeneratorPublishTest {
 		lenient().when(seasonRepository.findAll()).thenReturn(List.of());
 		lenient().when(standingsService.calculateAlltimeStandings(anyList())).thenReturn(List.of());
 		lenient().when(driverRankingService.calculateAlltimeRanking(anyList())).thenReturn(List.of());
-		lenient().when(siteSlugService.allocate()).thenReturn(new SiteSlugs(Map.of(), Map.of(), List.of()));
+		lenient().when(siteSlugService.allocate()).thenReturn(new SiteSlugs(Map.of(), List.of()));
 		service = newService(calendar);
 	}
 
 	private SiteGeneratorService newService(CalendarPageGenerator calendarGenerator) {
 		return new SiteGeneratorService(seasonRepository, mock(SeasonDriverRepository.class), standingsService,
-				driverRankingService, mock(PlayoffBracketViewService.class), mock(PlayoffRepository.class),
+				driverRankingService, mock(PlayoffPageGenerator.class), mock(PlayoffRepository.class),
 				mock(SeasonTeamRepository.class), siteProperties, mock(YouTubeScraperService.class),
 				phases, new SiteSlugger(), templateWriter,
 				mock(StandingsPageGenerator.class), mock(DriverRankingPageGenerator.class),

@@ -32,10 +32,9 @@ class SiteProfileLinksTest {
         properties.setPublicBaseUrl("https://example.test/ctc");
         when(slugs.findFirstByKindAndEntityId(SiteSlugKind.TEAM, team)).thenReturn(Optional.of(slug("t-alf")));
         var driver = UUID.randomUUID();
-        when(slugs.findFirstByKindAndEntityId(SiteSlugKind.DRIVER, driver)).thenReturn(Optional.of(slug("test-driver")));
         // when / then
         assertThat(links.team(team, "2026 | #1 | Spring Cup")).isEqualTo("https://example.test/ctc/season/2026-1-spring-cup/team/t-alf.html");
-        assertThat(links.driver(driver, "2026 | #1 | Spring Cup")).isEqualTo("https://example.test/ctc/season/2026-1-spring-cup/driver/test-driver.html");
+        assertThat(links.driver(driver, "2026 | #1 | Spring Cup")).isEqualTo("https://example.test/ctc/season/2026-1-spring-cup/driver/" + driver + ".html");
     }
 
     @Test
@@ -44,11 +43,10 @@ class SiteProfileLinksTest {
         properties.setPublicBaseUrl("https://example.test/ctc/");
         when(slugs.findFirstByKindAndEntityId(SiteSlugKind.TEAM, team)).thenReturn(Optional.of(slug("t-alf")));
         var driver = UUID.randomUUID();
-        when(slugs.findFirstByKindAndEntityId(SiteSlugKind.DRIVER, driver)).thenReturn(Optional.of(slug("test-driver")));
         // when / then
         assertThat(links.teamCareer(team)).isEqualTo("https://example.test/ctc/team/t-alf.html");
-        assertThat(links.driverCareer(driver)).isEqualTo("https://example.test/ctc/driver/test-driver.html");
-        assertThat(links.driverCareer(UUID.randomUUID())).as("a driver without a stored slug has no page").isNull();
+        assertThat(links.driverCareer(driver)).isEqualTo("https://example.test/ctc/driver/" + driver + ".html");
+        assertThat(links.driverCareer(null)).isNull();
     }
 
     @Test

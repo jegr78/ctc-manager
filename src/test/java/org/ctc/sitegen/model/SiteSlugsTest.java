@@ -12,7 +12,7 @@ class SiteSlugsTest {
 	@Test
 	void givenStoredSlugWithAPathSeparator_whenSlugsAreBuilt_thenRejected() {
 		// when / then
-		assertThatThrownBy(() -> new SiteSlugs(Map.of(UUID.randomUUID(), "../x"), Map.of(), List.of()))
+		assertThatThrownBy(() -> new SiteSlugs(Map.of(UUID.randomUUID(), "../x"), List.of()))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage("Invalid stored site slug: ../x");
 	}
@@ -21,7 +21,7 @@ class SiteSlugsTest {
 	void givenTeamWithoutAllocatedSlug_whenItsSlugIsRead_thenMissingSlug() {
 		// given
 		UUID teamId = UUID.randomUUID();
-		var slugs = new SiteSlugs(Map.of(), Map.of(), List.of());
+		var slugs = new SiteSlugs(Map.of(), List.of());
 
 		// when / then
 		assertThatThrownBy(() -> slugs.team(teamId))

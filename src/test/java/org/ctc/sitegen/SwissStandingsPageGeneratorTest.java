@@ -49,7 +49,7 @@ class SwissStandingsPageGeneratorTest {
         var expected = List.of(new StandingsService.TeamStanding(team));
         when(standings.officialStandings(phase.getId(), null)).thenReturn(expected);
         var context = new GenerationContext(output, season, "", "", false, null,
-                new SiteSlugs(Map.of(team.getId(), "test-swiss-team"), Map.of(), List.of()));
+                new SiteSlugs(Map.of(team.getId(), "test-swiss-team"), List.of()));
         // when
         generator.generate(context, new SiteGeneratorService.GenerationResult());
         // then

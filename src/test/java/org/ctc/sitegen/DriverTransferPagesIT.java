@@ -364,8 +364,7 @@ class DriverTransferPagesIT {
 				mock(SharedProfilePageGenerator.class), seasonTeamRepository,
 				mock(org.ctc.domain.service.TeamStatsService.class));
 		generator.setUploadDir(out.toString());
-		var slugs = new SiteSlugs(Map.of(home.getId(), "team-home", away.getId(), "team-away"),
-				Map.of(moved.getId(), "driver-m", teammate.getId(), "driver-t", laterTeammate.getId(), "driver-l", rival.getId(), "driver-r"), List.of());
+		var slugs = new SiteSlugs(Map.of(home.getId(), "team-home", away.getId(), "team-away"), List.of());
 		generator.generate(new GenerationContext(out, seasonRepository.findById(season.getId()).orElseThrow(), "", "", false, null, slugs),
 				new SiteGeneratorService.GenerationResult());
 		var pages = ArgumentCaptor.forClass(Context.class);

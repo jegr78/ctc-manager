@@ -50,8 +50,7 @@ class LineupPsnIdPresentationIT extends RacePenaltyFixture {
             try {
                 var race = raceRows.findById(raceId).orElseThrow();
                 var season = race.getMatchday().getSeason();
-                var slugs = new SiteSlugs(Map.of(homeId, "test-home", awayId, "test-away"),
-                        Map.of(homeDriver, "test-home-driver", awayDriver, "test-away-driver"), List.of());
+                var slugs = new SiteSlugs(Map.of(homeId, "test-home", awayId, "test-away"), List.of());
                 pages.generateDetails(new GenerationContext(output, season, "test", "Test", false, null, slugs), new SiteGeneratorService.GenerationResult());
                 var page = Files.readString(output.resolve("season").resolve(slugger.slugify(season.getDisplayLabel()))
                         .resolve("matchday").resolve(slugger.matchdayFile(race.getMatchday())));

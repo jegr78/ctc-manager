@@ -50,11 +50,11 @@ public class InfoPageGenerator {
         context.setVariable("infoGraphics", items);
         context.setVariable("currentPage", "info");
         context.setVariable("seasonSlug", seasonSlug);
-        context.setVariable("seasonName", season.getName());
+        context.setVariable("seasonName", season.title());
         context.setVariable("hasPlayoff", generation.hasPlayoff());
         context.setVariable("playoffSeasonSlug", generation.playoffSeasonSlug());
         context.setVariable("breadcrumbCurrent", "Info");
-        context.setVariable("pageTitle", "Info — " + season.getDisplayLabel());
+        context.setVariable("pageTitle", "Info — " + season.title());
         writer.write("site/info", context, directory.resolve("info.html"), generation.outPath(),
                 generation.activeSeasonSlug(), generation.activeSeasonName());
         result.incrementPages();

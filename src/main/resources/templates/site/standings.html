@@ -6,7 +6,7 @@
     <header class="standings-heading brand-stage">
         <p class="season-brand">COMMUNITY TEAM CUP</p>
         <h1>Team standings</h1>
-        <p class="text-dim" th:text="${matchdays.past ? season.displayLabel + ' · after ' + matchdays.label : season.displayLabel}"></p>
+        <p class="text-dim" th:text="${matchdays.past ? season.title() + ' · after ' + matchdays.label : season.title()}"></p>
     </header><nav th:if="${showPhaseTabs}" class="phase-tab-row" role="tablist" aria-label="Phase navigation">
         <div class="phase-tab-row-inner">
             <a th:each="t : ${phaseTabs}"

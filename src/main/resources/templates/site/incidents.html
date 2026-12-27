@@ -5,7 +5,7 @@
     <header class="standings-heading brand-stage">
         <p class="season-brand">COMMUNITY TEAM CUP</p>
         <h1>Incidents &amp; rulings</h1>
-        <p class="text-dim" th:text="${season.displayLabel}"></p>
+        <p class="text-dim" th:text="${season.title()}"></p>
     </header>
     <p class="text-dim">Published incident reports and final stewards' rulings for this season.</p>
     <p th:if="${incidentGroups.isEmpty()}" class="incident-empty">No final rulings published.</p>

@@ -12,6 +12,7 @@ import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.sitegen.model.GenerationContext;
+import org.ctc.sitegen.model.SiteSlugs;
 import org.flywaydb.core.Flyway;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -94,7 +95,7 @@ class DriverProfilePageGeneratorIT {
         driverProfilePageGenerator.generate(context, new SiteGeneratorService.GenerationResult());
         // then
         var profile = output.resolve("season").resolve(slug).resolve("driver")
-                .resolve(siteSlugger.slugify(guest.getPsnId()) + ".html");
+                .resolve(SiteSlugs.driver(guest.getId()) + ".html");
         var document = Jsoup.parse(Files.readString(profile));
         assertThat(document.select(".history-track")).isNotEmpty();
         assertThat(document.text()).as("a finished race no longer withholds its setup")
@@ -144,13 +145,13 @@ class DriverProfilePageGeneratorIT {
 
     /**
      * D-15 / SC4: a driver in a single-REGULAR-LEAGUE season's profile MUST NOT contain any of the
-     * per-phase result headings. Season 2026 ADR_Driver01 (PSN slug "adr-driver01") is the
+     * per-phase result headings. Season 2026 ADR_Driver01 is the
      * canonical single-LEAGUE driver fixture.
      */
     @Test
     void givenLeagueOnlySeasonDriver_whenGenerate_thenNoPhaseHeadings() throws IOException {
         Path driverProfile = tempDir.resolve("season").resolve("2026-4-regular-season")
-                .resolve("driver").resolve("adr-driver01.html");
+                .resolve("driver").resolve(driverFile("ADR_Driver01"));
         assertThat(driverProfile).exists();
         String html = Files.readString(driverProfile);
         for (String heading : PER_PHASE_HEADINGS) {
@@ -178,7 +179,7 @@ class DriverProfilePageGeneratorIT {
 
         // then — a profile page exists for the lineup-only guest
         Path driverProfile = tempDir.resolve("season").resolve(slug)
-                .resolve("driver").resolve(siteSlugger.slugify("Test_Guest_1") + ".html");
+                .resolve("driver").resolve(driverFile("Test_Guest_1"));
         assertThat(driverProfile).exists();
         String html = Files.readString(driverProfile);
         assertThat(html).contains("Test_Guest_1");
@@ -209,7 +210,7 @@ class DriverProfilePageGeneratorIT {
 
         // then — star glyph + inline sub-label naming the actual fielding sub-team
         Path profile = tempDir.resolve("season").resolve(slug)
-                .resolve("driver").resolve(siteSlugger.slugify("Test_Guest_1") + ".html");
+                .resolve("driver").resolve(driverFile("Test_Guest_1"));
         String html = Files.readString(profile);
         assertThat(html).contains("guest-marker");
         assertThat(html).contains("&#x2605;");
@@ -226,7 +227,7 @@ class DriverProfilePageGeneratorIT {
     void givenLeagueOnlySeasonDriver_whenGenerate_thenLegacyByteIdentical() throws IOException {
         Path baseline = Path.of("src/test/resources/sitegen/baseline/single-league-driver-profile.html");
         Path generated = tempDir.resolve("season").resolve("2026-4-regular-season")
-                .resolve("driver").resolve("adr-driver01.html");
+                .resolve("driver").resolve(driverFile("ADR_Driver01"));
         assertThat(generated).exists();
         assertThat(BaselineHtml.unversioned(generated)).isEqualTo(Files.readString(baseline));
     }
@@ -241,7 +242,7 @@ class DriverProfilePageGeneratorIT {
     @Test
     void givenMultiPhaseSeasonDriver_whenGenerate_thenPerPhaseHeadingsVisible() throws IOException {
         Path driverProfile = tempDir.resolve("season").resolve("2023-1-season-2023")
-                .resolve("driver").resolve("adr-driver01.html");
+                .resolve("driver").resolve(driverFile("ADR_Driver01"));
         assertThat(driverProfile).exists();
         Document doc = Jsoup.parse(Files.readString(driverProfile));
         var headingTexts = doc.select("h2.section-title, h3.section-title").stream()
@@ -260,7 +261,7 @@ class DriverProfilePageGeneratorIT {
     @Test
     void givenMultiPhaseSeasonDriver_whenGenerate_thenResultsSectionedByPhase() throws IOException {
         Path driverProfile = tempDir.resolve("season").resolve("2023-1-season-2023")
-                .resolve("driver").resolve("adr-driver01.html");
+                .resolve("driver").resolve(driverFile("ADR_Driver01"));
         Document doc = Jsoup.parse(Files.readString(driverProfile));
         // Combined "Race History — ..." legacy heading must NOT appear when phase breakdown is on
         boolean legacyHeadingPresent = doc.select("h2.section-title, h3.section-title").stream()
@@ -283,11 +284,11 @@ class DriverProfilePageGeneratorIT {
     @Test
     void givenMultiPhaseSeasonDriver_whenGenerate_thenSingleProfileUrl() {
         Path driverDir = tempDir.resolve("season").resolve("2023-1-season-2023").resolve("driver");
-        assertThat(driverDir.resolve("adr-driver01-regular.html")).doesNotExist();
-        assertThat(driverDir.resolve("adr-driver01-playoff.html")).doesNotExist();
-        assertThat(driverDir.resolve("adr-driver01-placement.html")).doesNotExist();
+        assertThat(driverDir.resolve(driverFile("ADR_Driver01").replace(".html", "-regular.html"))).doesNotExist();
+        assertThat(driverDir.resolve(driverFile("ADR_Driver01").replace(".html", "-playoff.html"))).doesNotExist();
+        assertThat(driverDir.resolve(driverFile("ADR_Driver01").replace(".html", "-placement.html"))).doesNotExist();
         // Also verify the stable canonical file IS present
-        assertThat(driverDir.resolve("adr-driver01.html")).exists();
+        assertThat(driverDir.resolve(driverFile("ADR_Driver01"))).exists();
     }
 
     /**
@@ -297,7 +298,7 @@ class DriverProfilePageGeneratorIT {
     @Test
     void givenMultiPhaseSeasonDriver_whenGenerate_thenPhaseHeadingsOrderedRegularPlayoffPlacement() throws IOException {
         Path driverProfile = tempDir.resolve("season").resolve("2023-1-season-2023")
-                .resolve("driver").resolve("adr-driver01.html");
+                .resolve("driver").resolve(driverFile("ADR_Driver01"));
         Document doc = Jsoup.parse(Files.readString(driverProfile));
         var perPhaseHeadings = doc.select("h2.section-title, h3.section-title").stream()
                 .map(e -> e.text())
@@ -322,7 +323,7 @@ class DriverProfilePageGeneratorIT {
         // then
         for (String psnId : List.of("Test_Guest_1", "Test_DualRole_1")) {
             var document = Jsoup.parse(Files.readString(output.resolve("season").resolve(slug).resolve("driver")
-                    .resolve(siteSlugger.slugify(psnId) + ".html")));
+                    .resolve(driverFile(psnId))));
             assertThat(document.select(".history-opponent").eachText())
                     .as(psnId + " started for a Bravo sub-team against Alpha").containsExactly("T-ALF");
             assertThat(document.select(".history-full-table tbody td:nth-child(2)").eachText()).containsExactly("T-ALF");
@@ -341,7 +342,7 @@ class DriverProfilePageGeneratorIT {
         var drivers = generate(season, "upcoming-guest");
 
         // then
-        assertThat(drivers.resolve(siteSlugService.allocate().driver(guest.getId()) + ".html")).doesNotExist();
+        assertThat(drivers.resolve(SiteSlugs.driver(guest.getId()) + ".html")).doesNotExist();
     }
 
     @Test
@@ -362,7 +363,7 @@ class DriverProfilePageGeneratorIT {
         var drivers = generate(season, "upcoming-playoff");
 
         // then
-        assertThat(Files.readString(drivers.resolve(siteSlugService.allocate().driver(driver.getId()) + ".html")))
+        assertThat(Files.readString(drivers.resolve(SiteSlugs.driver(driver.getId()) + ".html")))
                 .as("the playoff lineup stays private").doesNotContain("Playoff Results");
     }
 
@@ -379,5 +380,9 @@ class DriverProfilePageGeneratorIT {
         driverProfilePageGenerator.generate(new GenerationContext(output, season, slug, season.getName(), false, null,
                 siteSlugService.allocate()), new SiteGeneratorService.GenerationResult());
         return output.resolve("season").resolve(slug).resolve("driver");
+    }
+
+    private String driverFile(String psnId) {
+        return SiteSlugs.driver(driverRepository.findByPsnId(psnId).orElseThrow().getId()) + ".html";
     }
 }

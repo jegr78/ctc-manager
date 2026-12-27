@@ -387,7 +387,8 @@ tr:hover { background: var(--bg-hover); }
 .link-card-target { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 152px; padding: 24px; color: var(--white); text-decoration: none; border-radius: 4px; }
 .link-card-target:hover { background: var(--bg-hover); }
 .link-card-target:focus-visible { outline: 2px solid var(--white); outline-offset: 3px; }
-.link-card-name { display: block; font-size: 20px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.link-card-heading { display: flex; align-items: center; gap: 12px; }
+.link-card-name { display: block; min-width: 0; font-size: 20px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .link-card-url { display: block; color: var(--text-dim); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .link-card-action { margin-top: auto; padding-top: 12px; color: var(--text-dim); font-size: 13px; }
 
@@ -538,6 +539,7 @@ tr:hover { background: var(--bg-hover); }
     transition: color 0.2s;
 }
 
+.footer p .footer-link { display: inline-flex; align-items: center; gap: 6px; vertical-align: bottom; }
 .footer-link:hover { color: var(--accent); }
 
 .footer-sep {
@@ -662,7 +664,7 @@ tr:hover { background: var(--bg-hover); }
 .directory-tools label { display: grid; gap: 8px; font-size: 14px; min-width: 0; }
 .directory-tools input, .directory-tools select, .directory-tools button { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); color: var(--white); font: inherit; }
 .directory-tools input::placeholder { color: var(--text-dim); }
-.directory-tools button { cursor: pointer; }
+.directory-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
 .directory-tools button:hover:enabled { background: var(--bg-hover); border-color: var(--text-dim); }
 .directory-tools button:disabled { color: var(--text-dim); cursor: default; }
 .directory-tools input:focus-visible, .directory-tools select:focus-visible, .directory-tools button:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
@@ -896,6 +898,17 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
     margin-left: 4px;
 }
 
+.icon { flex: none; width: 18px; height: 18px; vertical-align: -0.2em; }
+.icon-brand { fill: currentColor; }
+.icon-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A thin light edge keeps dark logos visible on the dark background. */
+.logo-outline { filter: drop-shadow(1px 0 0 #ffffff8c) drop-shadow(-1px 0 0 #ffffff8c) drop-shadow(0 1px 0 #ffffff8c) drop-shadow(0 -1px 0 #ffffff8c); }
+
+.button-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 11px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text); font-size: 14px; line-height: 20px; text-decoration: none; }
+.button-link:hover { background: var(--bg-hover); border-color: var(--text-dim); }
+.not-found-links { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; }
+
 .shared-profile-list {
     list-style: none;
     margin: 16px 0 0;
@@ -923,7 +936,7 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .nav-brand .nav-brand-name { display: grid; gap: 2px; }
 .nav-brand-name small { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: var(--text-dim); font-size: 11px; letter-spacing: .14em; }
 .site-menu { position: relative; z-index: 30; }
-.site-menu > summary { cursor: pointer; list-style: none; padding: 10px 12px; border: 1px solid #686868; border-radius: 3px; min-height: 44px; font-size: 14px; }
+.site-menu > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 10px 12px; border: 1px solid #686868; border-radius: 3px; min-height: 44px; font-size: 14px; }
 .site-menu > summary::-webkit-details-marker { display: none; }
 .site-menu .nav-links {
     display: none;
@@ -972,7 +985,8 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .landing-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px 24px; margin-top: 28px; }
 .landing-primary { background: white; color: #0b0b0b; font-size: 14px; font-weight: 600; padding: 12px 16px; min-height: 44px; border-radius: 3px; text-decoration: none; }
 .landing-primary:hover { background: #ddd; }
-.landing-season-link { font-size: 14px; padding: 12px 0; text-underline-offset: 4px; }
+.landing-season-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; padding: 12px 0; text-underline-offset: 4px; }
+.trailer-hint { display: inline-block; margin-top: 24px; padding: 10px 14px; border: 1px dashed #777; border-radius: 3px; color: var(--text-dim); font-size: 14px; }
 .landing-about { max-width: 660px; padding: 36px 0; scroll-margin-top: 24px; }
 .landing-about h2 { margin: 12px 0; font-size: 24px; line-height: 1.4; }
 .landing-about > p:last-child { color: var(--text-dim); }
@@ -1033,6 +1047,7 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .matchday-link strong { display: block; font-size: 18px; overflow-wrap: anywhere; }
 .matchday-link > div { min-width: 0; }
 .matchday-link-caption { display: block; margin-top: 8px; font-size: 13px; color: var(--text-dim); }
+.matchday-link-date { display: block; margin-top: 6px; font-size: 14px; }
 .matchday-back-link { display: inline-block; color: var(--text); padding: 10px 0; margin-bottom: 20px; }
 .race-grid { align-items: start; }
 .race-card { min-width: 0; padding: 0; border-radius: 4px; text-align: left; overflow: hidden; }
@@ -1046,6 +1061,13 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .race-card .match-meta > div { display: grid; grid-template-columns: 45px minmax(0, 1fr); gap: 12px; margin-top: 6px; }
 .race-card .match-meta dt { color: var(--text-dim); }
 .race-card .match-meta dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.match-team a { display: inline-block; padding: 8px 0; color: inherit; }
+.race-card a:focus-visible { outline-offset: -2px; }
+.race-start time, .leg-start { font-variant-numeric: tabular-nums; }
+.race-siblings { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.race-siblings a { padding: 8px 0; text-decoration: underline; }
+.race-times-note { margin-bottom: 16px; font-size: 13px; }
+.race-card { scroll-margin-top: 24px; }
 .race-empty { padding: 0 20px 20px; font-size: 13px; }
 .race-driver-results { border-top: 1px solid var(--border); }
 .race-driver-results > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 20px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; }
@@ -1181,7 +1203,9 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .playoff-legs > summary { cursor: pointer; font-size: 13px; padding: 12px 14px; }
 .playoff-legs table { table-layout: fixed; font-size: 12px; }
 .playoff-legs th, .playoff-legs td { padding: 10px; overflow-wrap: anywhere; text-align: right; }
-.playoff-legs th:first-child { text-align: left; }
+.playoff-legs th:first-child { width: 46%; text-align: left; }
+.playoff-legs th a { display: inline-block; min-width: 44px; padding: 6px 0; text-decoration: underline; }
+.leg-start { display: block; font-weight: 400; color: var(--text-dim); }
 .playoff-legs > summary:focus-visible { outline-offset: -3px; }
 @media (max-width: 768px) {
     .archive-tools { grid-template-columns: minmax(0, 1fr); }
@@ -1276,7 +1300,9 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 }
 .share-links a,
 .share-links button {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     min-height: 44px;
     padding: 11px 16px;
     border: 1px solid var(--border);
@@ -1294,6 +1320,9 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
     background: var(--bg-hover);
     border-color: var(--text-dim);
 }
+.share-links li:has(> [hidden]) { display: none; }
+.share-copy .copied-icon, .share-copy.is-copied .copy-icon { display: none; }
+.share-copy .copy-icon, .share-copy.is-copied .copied-icon { display: inline-flex; }
 .share-status {
     min-height: 20px;
     margin: 8px 0 0;
@@ -1339,7 +1368,7 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .calendar-day-list { margin-top: 8px; }
 .calendar-day-heading { margin-bottom: 8px; }
 .calendar-subscribe-links { display: flex; flex-wrap: wrap; gap: 12px; }
-.calendar-subscribe { display: inline-block; min-height: 44px; padding: 11px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text); font-size: 14px; line-height: 20px; text-decoration: none; }
+.calendar-subscribe { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 11px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text); font-size: 14px; line-height: 20px; text-decoration: none; }
 .calendar-subscribe:hover { background: var(--bg-hover); border-color: var(--text-dim); }
 .calendar-month-group + .calendar-month-group { margin-top: 20px; }
 .calendar-event { padding: 10px 0; border-bottom: 1px solid var(--border); }
