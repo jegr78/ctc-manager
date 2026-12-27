@@ -143,9 +143,9 @@
                 <small id="reason-hint" class="form-hint">Optional. The team does not see it.</small>
                 <p id="reason-error" class="field-error" th:errors="*{reason}"></p>
             </div>
-            <div class="entity-editor-actions"><span class="text-dim">Decision</span><div class="actions">
+            <div class="entity-editor-actions"><span id="reject-hint" class="text-dim">Reject saves only the reason, not your corrections above.</span><div class="actions">
                 <button type="submit" class="btn btn-primary">Approve</button>
-                <button type="submit" class="btn btn-danger" th:formaction="@{/admin/signups/{id}/reject(id=${signup.id})}" formnovalidate>Reject</button>
+                <button type="submit" class="btn btn-danger" th:formaction="@{/admin/signups/{id}/reject(id=${signup.id})}" formnovalidate aria-describedby="reject-hint">Reject</button>
             </div></div>
         </form>
         <script th:src="@{/admin/js/signup-review.js}" defer></script>

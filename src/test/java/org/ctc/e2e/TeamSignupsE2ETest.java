@@ -157,6 +157,7 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         page.navigate(url("/admin/signups/" + id));
 
         // when
+        assertThat(button("Reject")).hasAccessibleDescription("Reject saves only the reason, not your corrections above.");
         page.getByLabel("Internal reason for a rejection").fill("Too late");
         button("Reject").click();
 
