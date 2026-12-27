@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -45,6 +46,10 @@ public class PlayoffService {
 	private final PlayoffBracketViewService playoffBracketViewService;
 	private final SeasonPhaseService seasonPhaseService;
 	private final PlayoffTreeBuilder treeBuilder;
+	private final IncidentMatchContextRepository incidentContexts;
+	private final PlayoffSeedRepository playoffSeeds;
+	private final PhaseTeamRepository phaseTeams;
+	private final PowerRankingRepository powerRankings;
 	private final RaceLineupRepository raceLineupRepository;
     private final PlayoffCarSelectionService carSelections;
     private final RacePenaltyLifecycleGuard penaltyGuard;
@@ -152,6 +157,103 @@ public class PlayoffService {
 		int added = treeBuilder.addPlacementRounds(playoff, placementMatches);
 		log.info("Added {} placement rounds to playoff {}", added, playoffId);
 		return playoff;
+	}
+
+	/** The size of the bracket, 0 teams while it has no rounds; {@code locked} once a match has results, a decision or an incident report. */
+	public record BracketSize(int numberOfTeams, PlacementMatches placementMatches, boolean locked) {
+	}
+
+	private BracketSize bracketSize(Playoff playoff) {
+		boolean anyPlacement = playoff.getRounds().size() > playoff.getMainRounds().size();
+		var placement = !anyPlacement ? PlacementMatches.NONE
+				: missingPlacementMatches(playoff).isEmpty() ? PlacementMatches.ALL : PlacementMatches.THIRD_PLACE;
+		int numberOfTeams = playoff.getMainRounds().stream().findFirst().map(round -> round.getMatchups().size() * 2).orElse(0);
+		return new BracketSize(numberOfTeams, placement, isStarted(playoff));
+	}
+
+	private boolean isStarted(Playoff playoff) {
+		var matchups = playoffMatchupRepository.findByRoundPlayoffId(playoff.getId());
+		return matchups.stream().anyMatch(PlayoffMatchup::isSettled) || seasonPhaseService.hasScoredPairing(playoff.getPhase().getId())
+				|| matchups.stream().anyMatch(matchup -> incidentContexts.findByPlayoffMatchupId(matchup.getId()).isPresent());
+	}
+
+	/**
+	 * Changes the number of teams and the placement matches of a bracket in which nothing was played yet. Another number of
+	 * teams builds all rounds again and clears the seeding and the teams of the phase; otherwise rounds that both sizes
+	 * have stay. The final power ranking stays in both cases.
+	 *
+	 * @return false when the bracket already has this size.
+	 * @throws BusinessRuleException when the bracket has started or a round to be removed has races.
+	 */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public boolean resize(UUID playoffId, int numberOfTeams, PlacementMatches placementMatches) {
+		var playoff = findPlayoff(playoffId);
+		carSelections.lock(playoff);
+		if (!TEAM_COUNTS.contains(numberOfTeams)) {
+			throw new IllegalArgumentException("Number of teams must be 2, 4 or 8, got: " + numberOfTeams);
+		}
+		if (isStarted(playoff)) {
+			throw new BusinessRuleException("The bracket can no longer change, a match has results, a decision or an incident report");
+		}
+		var size = bracketSize(playoff);
+		boolean rebuild = size.numberOfTeams() != numberOfTeams;
+		var placement = distinct(numberOfTeams, placementMatches);
+		if (!rebuild && size.placementMatches() == placement) return false;
+
+		int bestPlace = playoff.getBestPlace();
+		int legs = playoff.getMainRounds().stream().findFirst().map(PlayoffRound::getBestOfLegs).orElse(1);
+		var legsByRound = playoff.getRounds().stream().collect(Collectors.toMap(PlayoffService::roundKey, PlayoffRound::getBestOfLegs));
+		var removed = playoff.getRounds().stream().filter(round -> rebuild || !isKept(round, bestPlace, placement)).toList();
+		if (removed.stream().flatMap(round -> round.getMatchups().stream())
+				.anyMatch(matchup -> !raceRepository.findByPlayoffMatchupId(matchup.getId()).isEmpty())) {
+			throw new BusinessRuleException("Delete the races of the rounds that go away first");
+		}
+		var removedIds = removed.stream().map(PlayoffRound::getId).toList();
+		var rankings = powerRankings.findBySeasonId(playoff.getSeason().getId()).stream()
+				.filter(ranking -> ranking.getPlayoffRound() != null && removedIds.contains(ranking.getPlayoffRound().getId())).toList();
+		rankings.forEach(ranking -> ranking.setPlayoffRound(null));
+		powerRankings.saveAllAndFlush(rankings);
+		removeRounds(playoff, removed);
+		if (rebuild) {
+			playoff.getSeeds().clear();
+			playoffSeeds.deleteAll(playoffSeeds.findByPlayoffId(playoffId));
+			phaseTeams.deleteAll(phaseTeams.findByPhaseId(playoff.getPhase().getId()));
+			playoffRepository.saveAndFlush(playoff);
+			treeBuilder.build(playoff, numberOfTeams, bestPlace, placement, legs);
+			playoff.getRounds().forEach(round -> round.setBestOfLegs(legsByRound.getOrDefault(roundKey(round), legs)));
+		} else {
+			treeBuilder.addPlacementRounds(playoff, placement);
+		}
+		rankings.forEach(ranking -> ranking.setPlayoffRound(playoff.getMainRounds().getLast()));
+		powerRankings.saveAll(rankings);
+		log.info("Resized bracket {} from {} to {} teams with placement matches {}", playoffId, size.numberOfTeams(), numberOfTeams, placement);
+		return true;
+	}
+
+	/** A final has no beaten teams to place, and the semifinal losers are the only ones among four teams. */
+	private static PlacementMatches distinct(int numberOfTeams, PlacementMatches placement) {
+		if (numberOfTeams == 2) return PlacementMatches.NONE;
+		return numberOfTeams == 4 && placement == PlacementMatches.THIRD_PLACE ? PlacementMatches.ALL : placement;
+	}
+
+	private static boolean isKept(PlayoffRound round, int bestPlace, PlacementMatches placement) {
+		return round.getBestPlace() == bestPlace || placement == PlacementMatches.ALL
+				|| placement == PlacementMatches.THIRD_PLACE && round.getBestPlace() == bestPlace + 2;
+	}
+
+	/** Names the same round in brackets of different size. */
+	private static String roundKey(PlayoffRound round) {
+		return round.getBestPlace() + "/" + round.getMatchups().size();
+	}
+
+	private void removeRounds(Playoff playoff, List<PlayoffRound> removed) {
+		for (var matchup : playoffMatchupRepository.findByRoundPlayoffId(playoff.getId())) {
+			if (matchup.getLoserNextMatchup() != null && removed.contains(matchup.getLoserNextMatchup().getRound())) matchup.setLoserNextMatchup(null);
+			if (matchup.getNextMatchup() != null && removed.contains(matchup.getNextMatchup().getRound())) matchup.setNextMatchup(null);
+		}
+		playoffMatchupRepository.flush();
+		playoff.getRounds().removeAll(removed);
+		playoffRepository.saveAndFlush(playoff);
 	}
 
 	private Playoff findPlayoff(UUID playoffId) {
@@ -620,7 +722,8 @@ public class PlayoffService {
 	private PlayoffListData listData(Playoff playoff, List<Playoff> brackets, UUID seasonId, List<Season> allSeasons) {
 		return new PlayoffListData(playoff, playoff == null ? null : playoffBracketViewService.getBracketView(playoff.getId()),
 				allSeasons, seasonId, brackets, playoff == null ? List.of() : missingPlacementMatches(playoff),
-				brackets.stream().anyMatch(bracket -> bracket.getPhase().getPhaseType() == PhaseType.PLAYOFF));
+				brackets.stream().anyMatch(bracket -> bracket.getPhase().getPhaseType() == PhaseType.PLAYOFF),
+				playoff == null ? null : bracketSize(playoff));
 	}
 
 	@Transactional
@@ -703,12 +806,13 @@ public class PlayoffService {
 		return matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
 				.filter(day -> day.getLabel().equals(label) && !raceRepository.existsByMatchdayId(day.getId()))
 				.findFirst()
-				.map(PlayoffService::withoutPickWindow)
+				.map(day -> withoutPickWindow(day, PlayoffRaceNames.sortIndex(matchup, legNumber)))
 				.orElseGet(() -> matchdayRepository.save(
 						new Matchday(phase, label, PlayoffRaceNames.sortIndex(matchup, legNumber))));
 	}
 
-	private static Matchday withoutPickWindow(Matchday matchday) {
+	private static Matchday withoutPickWindow(Matchday matchday, int sortIndex) {
+		matchday.setSortIndex(sortIndex);
 		matchday.setPicksOpen(false);
 		matchday.setPickDeadline(null);
 		matchday.setScheduledWeekend(null);
@@ -749,7 +853,8 @@ public class PlayoffService {
 
 	public record PlayoffListData(Playoff playoff, PlayoffBracketViewService.PlayoffBracketView bracketView,
 	                              List<Season> allSeasons, UUID selectedSeasonId, List<Playoff> brackets,
-	                              List<PlacementMatches> missingPlacementMatches, boolean hasPlayoff) {
+	                              List<PlacementMatches> missingPlacementMatches, boolean hasPlayoff,
+	                              BracketSize bracketSize) {
 		/** The label of the match between the two semifinal losers of the shown bracket. */
 		public String semifinalLosersMatch() {
 			return PlayoffTreeBuilder.label(playoff.getBestPlace() + 2, 1);

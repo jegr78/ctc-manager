@@ -1,6 +1,6 @@
 # Power rankings per stand
 
-Approved by the owner on 2026-12-26.
+Approved by the owner on 2026-12-26. Changed on 2026-12-27: one final ranking at the end of the season replaces the stands of the playoff and placement rounds.
 
 ## Why
 

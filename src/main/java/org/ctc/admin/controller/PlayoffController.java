@@ -64,6 +64,7 @@ public class PlayoffController {
             model.addAttribute("bracket", data.bracketView());
             model.addAttribute("semifinalLosersMatch", data.semifinalLosersMatch());
             model.addAttribute("missingPlacementMatches", data.missingPlacementMatches());
+            model.addAttribute("bracketSize", data.bracketSize());
             model.addAttribute("roundTrailers", trailerViews.forPlayoff(data.playoff()));
         }
         return "admin/playoff-bracket";
@@ -76,6 +77,18 @@ public class PlayoffController {
             playoffService.addPlacementMatches(id, placementMatches);
             redirectAttributes.addFlashAttribute("successMessage", "Placement matches added");
         } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:" + playoffService.bracketPath(id);
+    }
+
+    @PostMapping("/{id}/size")
+    public String resize(@PathVariable UUID id, @RequestParam int numberOfTeams, @RequestParam PlacementMatches placementMatches,
+                         RedirectAttributes redirectAttributes) {
+        try {
+            boolean changed = playoffService.resize(id, numberOfTeams, placementMatches);
+            redirectAttributes.addFlashAttribute("successMessage", changed ? "Bracket changed" : "The bracket already has this size");
+        } catch (BusinessRuleException | IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
         return "redirect:" + playoffService.bracketPath(id);

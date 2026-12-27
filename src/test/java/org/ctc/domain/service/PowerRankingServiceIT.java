@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.ctc.TestHelper;
-import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Matchday;
@@ -193,19 +192,21 @@ class PowerRankingServiceIT {
 	}
 
 	@Test
-	void givenPlayoff_whenListingStands_thenItsRoundsFollowTheMatchdaysWithAllTeams() {
+	void givenPlayoffAndPlacementPhases_whenListingStands_thenOneFinalStandFollowsTheMatchdays() {
 		// given
-		var playoff = helper.createPlayoffInPhase(seasons.findById(season.getId()).orElseThrow(), "Test Playoff " + id, 4);
+		var cup = createCup(8);
+		playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLACEMENT, "Places " + id, 4, 9,
+				PlacementMatches.ALL, 1, null, null, null, null, null, null, false));
 		clear();
 
 		// when
-		var view = service.view(season.getId(), playoff.getRounds().getFirst().getId());
+		var view = service.view(season.getId(), round(cup, "Final").getId());
 
 		// then
-		assertThat(view.phases()).hasSize(3);
-		assertThat(view.phases().getFirst().stands()).extracting(PowerRankingService.StandLink::label).containsExactly("Pre Season");
+		assertThat(view.phases()).extracting(PowerRankingService.PhaseStands::phase).containsExactly(null, "Regular season", "Post Season");
 		assertThat(view.phases().get(1).stands()).extracting(PowerRankingService.StandLink::label).containsExactly("MD 1", "MD 2", "MD 3");
-		assertThat(view.phases().get(2).stands()).extracting(PowerRankingService.StandLink::id).startsWith(rounds(playoff).getFirst());
+		assertThat(view.phases().getLast().stands()).extracting(PowerRankingService.StandLink::label).containsExactly("Final Ranking");
+		assertThat(view.stand().subtitle()).isEqualTo("Final Ranking");
 		assertThat(ids(view)).as("beaten teams stay ranked").hasSize(4).contains(substitute.getId());
 	}
 
@@ -222,19 +223,20 @@ class PowerRankingServiceIT {
 	}
 
 	@Test
-	void givenPlacementMatchesAndAPlacementBracket_whenListingStands_thenTheFinalComesLast() {
+	void givenPlayoff_whenItsMatchdayPostsTheRankings_thenItShowsTheFinalOnes() {
 		// given
-		playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLAYOFF, "Cup " + id, 8, 1,
-				PlacementMatches.ALL, 1, null, null, null, null, null, null, false));
+		var cup = createCup(4);
+		var matchday = semifinalMatchday(cup);
+		save(season.getId(), round(cup, "Final").getId(), "Champions", List.of(bravo.getId(), alpha.getId()));
 		clear();
 
 		// when
-		var labels = service.view(season.getId(), null).phases().getLast().stands().stream().map(PowerRankingService.StandLink::label).toList();
+		var sheet = service.sheet(entityManager.find(Matchday.class, matchday));
 
 		// then
-		assertThat(labels.getLast()).isEqualTo("Final");
-		assertThat(labels.indexOf("Quarterfinal")).isZero();
-		assertThat(labels.indexOf("Semifinal")).as("decided before the matches for the single places").isLessThan(3);
+		assertThat(sheet.standId()).isEqualTo(round(cup, "Final").getId());
+		assertThat(sheet.subtitle()).isEqualTo("Champions");
+		assertThat(sheet.teams().getFirst().getTeam().getId()).isEqualTo(bravo.getId());
 	}
 
 	@Test
@@ -271,15 +273,16 @@ class PowerRankingServiceIT {
 	}
 
 	@Test
-	void givenPlayoffMatchdayWithoutARace_whenItAsksForItsSheet_thenRejected() {
+	void givenPlayoffWithSavedFinalRanking_whenARaceAsksForStands_thenItSeesOnlyTheRegularOnes() {
 		// given
-		var playoff = helper.createPlayoffInPhase(seasons.findById(season.getId()).orElseThrow(), "Test Empty " + id, 4);
-		var empty = entityManager.merge(new Matchday(playoff.getPhase(), "Semifinal 1", 101));
+		var cup = createCup(4);
+		var matchday = semifinalMatchday(cup);
+		save(season.getId(), round(cup, "Final").getId(), "", List.of(alpha.getId()));
 		clear();
 
 		// when / then
-		assertThatThrownBy(() -> service.sheet(entityManager.find(Matchday.class, empty.getId())))
-				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("no race");
+		assertThat(service.standsUpTo(entityManager.find(Matchday.class, matchday).getRaces().getFirst()))
+				.containsExactly(md3.getId(), md2.getId(), md1.getId(), season.getId());
 	}
 
 	@Test
@@ -406,41 +409,56 @@ class PowerRankingServiceIT {
 	}
 
 	@Test
-	void givenRoundsPlayedAtTheSameTime_whenOneIsRated_thenACardOfTheOtherStillHasTheRatingBeforeBoth() {
+	void givenFinalRanking_whenACardAsksForAPlayoffMatch_thenItKeepsTheRatingOfTheLastMatchday() {
 		// given
-		var playoff = playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLAYOFF, "Cup " + id, 8, 1,
-				PlacementMatches.ALL, 1, null, null, null, null, null, null, false));
-		var semifinal = round(playoff, "Semifinal");
-		var matchup = semifinal.getMatchups().getFirst();
-		matchup.setTeam1(alpha);
-		matchup.setTeam2(bravo);
-		var matchday = playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday().getId();
-		clear();
-		service.save(season.getId(), round(playoff, "Quarterfinal").getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 91));
-		service.save(season.getId(), parallelTo(semifinal, playoff).getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 95));
-		service.save(season.getId(), semifinal.getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 97));
+		var cup = createCup(4);
+		var matchday = semifinalMatchday(cup);
+		service.save(season.getId(), md3.getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 91));
+		service.save(season.getId(), round(cup, "Final").getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 97));
 		clear();
 
 		// when / then
-		assertThat(service.ratingAt(entry(alpha), entityManager.find(Matchday.class, matchday), false)).as("after the quarterfinal").isEqualTo(91);
-		assertThat(service.ratingAt(entry(alpha), entityManager.find(Matchday.class, matchday), true)).isEqualTo(97);
+		assertThat(service.ratingAt(entry(alpha), entityManager.find(Matchday.class, matchday), false)).as("before the semifinal").isEqualTo(91);
+		assertThat(service.ratingAt(entry(alpha), entityManager.find(Matchday.class, matchday), true)).as("after the semifinal").isEqualTo(91);
+		assertThat(service.currentRatings(entry(alpha).getSeason())).as("at the end of the season").containsEntry(entry(alpha).getId(), 97);
 	}
 
 	@Test
-	void givenPlacementTableAfterThePlayoff_whenListingStands_thenItComesAfterTheFinal() {
+	void givenOnlyAPlacementTableAfterTheRegularSeason_whenListingStands_thenTheFinalRankingBelongsToItsLastMatchday() {
 		// given
 		var managed = seasons.findById(season.getId()).orElseThrow();
-		helper.createPlayoffInPhase(managed, "Test Cup " + id, 4);
 		var table = new SeasonPhase(managed, PhaseType.PLACEMENT, PhaseLayout.LEAGUE, 20);
 		entityManager.persist(table);
 		entityManager.persist(new Matchday(table, "Placement 1", 0));
+		var last = new Matchday(table, "Placement 2", 1);
+		entityManager.persist(last);
 		clear();
 
 		// when
-		var phases = service.view(season.getId(), null).phases();
+		var stands = service.view(season.getId(), null).phases().getLast().stands();
 
 		// then
-		assertThat(phases.getLast().stands()).extracting(PowerRankingService.StandLink::label).containsExactly("Placement 1");
+		assertThat(stands).extracting(PowerRankingService.StandLink::label).containsExactly("Final Ranking");
+		assertThat(stands).extracting(PowerRankingService.StandLink::id).containsExactly(last.getId());
+	}
+
+	@Test
+	void givenTeamReplacedDuringThePlayoffs_whenOpeningTheFinalRanking_thenItsSuccessorIsRanked() {
+		// given
+		var cup = createCup(4);
+		var matchday = semifinalMatchday(cup);
+		clear();
+		var successor = enter(helper.createTeam("Test Late " + id, "T-LTE-" + id), 70);
+		var replaced = entry(bravo);
+		replaced.setSuccessor(successor);
+		replaced.setReplacedAt(LocalDate.of(2093, 6, 1));
+		entityManager.find(Matchday.class, matchday).getRaces().getFirst().setDateTime(java.time.Instant.parse("2093-05-01T19:00:00Z"));
+		clear();
+
+		// when / then
+		assertThat(teams(md3.getId())).contains(bravo.getId());
+		assertThat(teams(round(cup, "Final").getId())).contains(successor.getTeam().getId()).doesNotContain(bravo.getId());
+		assertThat(service.view(season.getId(), md3.getId()).joining()).extracting(ranked -> ranked.seasonTeam().getId()).contains(successor.getId());
 	}
 
 	@Test
@@ -475,13 +493,69 @@ class PowerRankingServiceIT {
 		return playoff.getRounds().stream().filter(round -> round.getLabel().equals(label)).findFirst().orElseThrow();
 	}
 
-	private static PlayoffRound parallelTo(PlayoffRound round, Playoff playoff) {
-		return playoff.getRounds().stream().filter(other -> other != round && other.getMatchups().size() == round.getMatchups().size())
-				.findFirst().orElseThrow();
+	@Test
+	void givenFinalRankingSavedWithAPlacementBracket_whenThePlayoffIsAddedLater_thenItMovesToTheFinal() {
+		// given
+		var places = playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLACEMENT, "Places " + id, 4, 5,
+				PlacementMatches.NONE, 1, null, null, null, null, null, null, false));
+		var storing = service.view(season.getId(), null).phases().getLast().stands().getFirst().id();
+		assertThat(storing).isEqualTo(places.getMainRounds().getLast().getId());
+		save(season.getId(), storing, "The end", List.of(bravo.getId(), alpha.getId()));
+
+		// when
+		var cup = createCup(4);
+		clear();
+		var view = service.view(season.getId(), round(cup, "Final").getId());
+
+		// then
+		assertThat(view.saved()).isTrue();
+		assertThat(view.subtitle()).isEqualTo("The end");
+		assertThat(ids(view)).startsWith(bravo.getId(), alpha.getId());
+		save(season.getId(), round(cup, "Final").getId(), "Later", List.of(alpha.getId()));
+		assertThat(rankings.findBySeasonId(season.getId())).as("moved, not copied").hasSize(1);
 	}
 
-	private static List<UUID> rounds(Playoff playoff) {
-		return playoff.getRounds().stream().map(round -> round.getId()).toList();
+	@Test
+	void givenPlayoffMatchday_whenTheFinalRankingIsNotSaved_thenItIsOpenForPosts() {
+		// given
+		var cup = createCup(4);
+		var matchday = semifinalMatchday(cup);
+		clear();
+		assertThat(service.isFinalRankingOpen(entityManager.find(Matchday.class, matchday))).isTrue();
+		assertThat(service.isFinalRankingOpen(entityManager.find(Matchday.class, md1.getId()))).as("a regular matchday").isFalse();
+
+		// when
+		save(season.getId(), round(cup, "Final").getId(), "", List.of(alpha.getId()));
+		clear();
+
+		// then
+		assertThat(service.isFinalRankingOpen(entityManager.find(Matchday.class, matchday))).isFalse();
+	}
+
+	@Test
+	void givenMatchdaysOfTwoGroupsAtTheSameTime_whenOneIsRated_thenACardOfTheOtherHasTheRatingBeforeBoth() {
+		// given
+		var parallel = helper.createMatchdayInRegularPhase(seasons.findById(season.getId()).orElseThrow(), "MD 2b", 1);
+		clear();
+		service.save(season.getId(), md1.getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 91));
+		service.save(season.getId(), md2.getId(), "", List.of(alpha.getId()), Map.of(alpha.getId(), 95));
+		clear();
+
+		// when / then
+		assertThat(service.ratingAt(entry(alpha), entityManager.find(Matchday.class, parallel.getId()), false)).isEqualTo(91);
+	}
+
+	private Playoff createCup(int numberOfTeams) {
+		return playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLAYOFF, "Cup " + id, numberOfTeams, 1,
+				PlacementMatches.ALL, 1, null, null, null, null, null, null, false));
+	}
+
+	/** The matchday of a race in the first semifinal, alpha against bravo. */
+	private UUID semifinalMatchday(Playoff cup) {
+		var matchup = round(cup, "Semifinal").getMatchups().getFirst();
+		matchup.setTeam1(alpha);
+		matchup.setTeam2(bravo);
+		return playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday().getId();
 	}
 
 	private PowerRankingService.Saved save(UUID seasonId, UUID stand, String subtitle, List<UUID> order) {
