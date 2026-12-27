@@ -735,7 +735,12 @@ public class RaceService {
 	}
 
 	public record ResultsFormData(RaceData data, Race race, RaceScoring raceScoring, RaceCarPresentation carPresentation,
-	                              boolean lineupMissing, List<String> driversWithoutResult) {
+	                              boolean lineupMissing, List<RaceResultData> driversWithoutResult) {
+		/** Names only drivers among the listed rows, because a rejected form can be older than the lineup. */
+		public List<String> namesWithoutResult(java.util.Collection<UUID> listed) {
+			return driversWithoutResult.stream().filter(row -> listed.contains(row.driverId())).map(RaceResultData::driverPsnId).toList();
+		}
+
 	    public Map<UUID, ResultStatus> resultStatuses() {
             return race.getResults().stream().collect(java.util.stream.Collectors.toMap(r -> r.getDriver().getId(),
                     r -> new ResultStatus(r.getId(), r.isDisqualified(), r.getClassificationLabel(), r.isDsqKeepsPoints())));

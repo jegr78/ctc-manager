@@ -89,6 +89,49 @@ class RacecastResultControllerIT {
     }
 
     @Test
+    void givenDriverFieldedAfterTheResults_whenReviewingADraftAndSavingRejectedRows_thenHeHasOneRowWithItsPosition() throws Exception {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcResultLate");
+        fixture.match().getRaces().add(fixture.race());
+        var ann = helper.createDriver("Test_RcResultLate_Ann", "Ann");
+        var bob = helper.createDriver("Test_RcResultLate_Bob", "Bob");
+        lineups.save(new RaceLineup(fixture.race(), ann, fixture.homeTeam()));
+        lineups.save(new RaceLineup(fixture.race(), bob, fixture.awayTeam()));
+        var raceId = fixture.race().getId();
+        var page = "/admin/races/" + raceId + "/results";
+        mvc.perform(post(page).param("results[0].driverId", ann.getId().toString()).param("results[0].driverPsnId", ann.getPsnId())
+                .param("results[0].position", "1").param("results[0].qualiPosition", "1")).andExpect(redirectedUrl(page));
+        mvc.perform(post("/racecast/v1/result").contentType(MediaType.APPLICATION_JSON).content("""
+                {"v": 1, "ref": "%s", "race": "%s", "entries": [
+                  {"pos": 1, "entry": "e2", "driver": "Test_RcResultLate_Bob", "status": "finished", "finished": true},
+                  {"pos": 2, "entry": "e1", "driver": "Test_RcResultLate_Ann", "status": "finished", "finished": true}]}
+                """.formatted(RacecastReference.match(fixture.match().getId()).value(), raceId))).andExpect(status().isOk());
+        var draft = drafts.findByRaceId(raceId).orElseThrow();
+
+        // when
+        var review = org.jsoup.Jsoup.parse(mvc.perform(get(page).param("draft", draft.getId().toString()))
+                .andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(review.select("input[value='" + bob.getId() + "']")).as("rows of the late driver").hasSize(1);
+        assertThat(review.select("[name='results[1].position']").val()).as("position from the draft").isEqualTo("1");
+
+        // when
+        var rejected = mvc.perform(post(page)
+                .param("results[0].driverId", ann.getId().toString()).param("results[0].driverPsnId", ann.getPsnId())
+                .param("results[0].position", "1").param("results[0].qualiPosition", "1")
+                .param("results[1].driverId", bob.getId().toString()).param("results[1].driverPsnId", bob.getPsnId())
+                .param("results[1].position", "1").param("results[1].qualiPosition", "2").param("results[1].outcome", "DNF")).andReturn();
+        var editor = org.jsoup.Jsoup.parse(mvc.perform(get(page).flashAttrs(rejected.getFlashMap()))
+                .andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(editor.select(".result-row")).hasSize(2);
+        assertThat(editor.select("[name='results[1].outcome'] option[selected]").val()).as("submitted status").isEqualTo("DNF");
+        assertThat(editor.select("[data-testid=drivers-without-result]").text()).contains(bob.getPsnId());
+    }
+
+    @Test
     void givenANewerDraftRevision_whenTheOldReviewIsSaved_thenRowsAndReviewedRevisionStay() throws Exception {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcResultOld");

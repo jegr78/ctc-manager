@@ -13,6 +13,11 @@ public final class PlayoffDecisionGuard {
 	private PlayoffDecisionGuard() {
 	}
 
+	public static boolean isOpen(Race race) {
+		return !org.ctc.domain.model.WalkoverScoring.isWalkover(race)
+				&& (race.getPlayoffMatchup() == null || !race.getPlayoffMatchup().isComplete());
+	}
+
 	public static void requireOpen(Race race) {
 
         if (org.ctc.domain.model.WalkoverScoring.isWalkover(race))

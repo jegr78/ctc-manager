@@ -215,12 +215,13 @@ public class RaceController {
 			if (prefill.isEmpty()) model.addAttribute("errorMessage", "There are no live positions for this race.");
 		}
 		model.addAttribute("resultStatuses", data.resultStatuses());
-		model.addAttribute("raceForm", rejected == null ? form : rejected);
+		var shown = rejected == null ? form : rejected;
+		model.addAttribute("raceForm", shown);
 		model.addAttribute("race", data.race());
         model.addAttribute("carPresentation", data.carPresentation());
 		model.addAttribute("raceScoring", data.raceScoring());
 		model.addAttribute("lineupMissing", data.lineupMissing());
-		model.addAttribute("driversWithoutResult", data.driversWithoutResult());
+		model.addAttribute("driversWithoutResult", data.namesWithoutResult(shown.getResults().stream().map(RaceResultForm::getDriverId).toList()));
 		return "admin/race-results";
 	}
 
