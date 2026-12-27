@@ -6,16 +6,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Matchday;
-import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,14 +35,17 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 
 	private final StandingsService standingsService;
 	private final SeasonTeamRepository seasonTeamRepository;
+	private final BracketSeeds bracketSeeds;
 
 	public OverlayGraphicService(TemplateEngine templateEngine,
 	                             StandingsService standingsService,
 	                             SeasonTeamRepository seasonTeamRepository,
+	                             BracketSeeds bracketSeeds,
 	                             @Value("${app.upload-dir:uploads}") String uploadDir) {
 		super(templateEngine, uploadDir);
 		this.standingsService = standingsService;
 		this.seasonTeamRepository = seasonTeamRepository;
+		this.bracketSeeds = bracketSeeds;
 	}
 
 	public String generateOverlay(Race race) throws IOException {
@@ -60,11 +62,9 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 			seasonTeamMap.put(st.getTeam().getId(), st);
 		}
 
-		Map<UUID, TeamStanding> standingMap = new HashMap<>();
-		for (var standing : recordStandings(race.getMatchday())) {
-			standingMap.put(standing.getTeam().getId(), standing);
-		}
-
+		var matchday = race.getMatchday();
+		boolean bracket = matchday.getPhase().isBracket();
+		var records = bracket ? Map.<UUID, String>of() : recordLines(matchday);
 		var homeSt = seasonTeamMap.get(homeTeam.getId());
 		var awaySt = seasonTeamMap.get(awayTeam.getId());
 
@@ -75,14 +75,17 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		ctx.setVariable("homeLogoBase64", encodeLogoBase64(homeTeam, homeSt));
 		ctx.setVariable("homePrimaryColor", homeSt != null ? homeSt.getEffectivePrimaryColor() : homeTeam.getPrimaryColor());
 		ctx.setVariable("homeSecondaryColor", homeSt != null ? homeSt.getEffectiveSecondaryColor() : homeTeam.getSecondaryColor());
-		ctx.setVariable("homeRecord", formatRecord(standingMap.get(season.activeTeam(homeTeam).getId())));
+		ctx.setVariable("homeTeamLine", bracket ? seedLine(matchday, homeTeam) : records.get(season.activeTeam(homeTeam).getId()));
 		ctx.setVariable("awayTeamName", awayTeam.getName());
 		ctx.setVariable("awayTeamNameHtml", formatTeamNameHtml(awayTeam.getName()));
 		ctx.setVariable("awayTeamShortName", awayTeam.getShortName());
 		ctx.setVariable("awayLogoBase64", encodeLogoBase64(awayTeam, awaySt));
 		ctx.setVariable("awayPrimaryColor", awaySt != null ? awaySt.getEffectivePrimaryColor() : awayTeam.getPrimaryColor());
 		ctx.setVariable("awaySecondaryColor", awaySt != null ? awaySt.getEffectiveSecondaryColor() : awayTeam.getSecondaryColor());
-		ctx.setVariable("awayRecord", formatRecord(standingMap.get(season.activeTeam(awayTeam).getId())));
+		ctx.setVariable("awayTeamLine", bracket ? seedLine(matchday, awayTeam) : records.get(season.activeTeam(awayTeam).getId()));
+		// Saved custom templates still read the former names.
+		ctx.setVariable("homeRecord", ctx.getVariable("homeTeamLine"));
+		ctx.setVariable("awayRecord", ctx.getVariable("awayTeamLine"));
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));
 		ctx.setVariable("matchdayName", race.getMatchday().getLabel());
 		var header = raceHeader(race, standingsService.groupNameOf(race));
@@ -106,17 +109,16 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		return "/uploads/races/" + race.getId() + "/overlay.png";
 	}
 
-	/** The table with which the matchday started; a playoff race shows the regular season records. */
-	private List<TeamStanding> recordStandings(Matchday matchday) {
-		var phase = matchday.getPhase();
-		if (!phase.isBracket()) {
-			return standingsService.standingsBefore(matchday, null);
-		}
-		return phase.getSeason().getPhases().stream()
-				.filter(candidate -> candidate.getPhaseType() == PhaseType.REGULAR)
-				.findFirst()
-				.map(regular -> standingsService.calculateStandings(regular.getId(), null))
-				.orElse(List.of());
+	/** The records of the table with which the matchday started, by active team. */
+	private Map<UUID, String> recordLines(Matchday matchday) {
+		var lines = new HashMap<UUID, String>();
+		standingsService.standingsBefore(matchday, null).forEach(standing -> lines.put(standing.getTeam().getId(), formatRecord(standing)));
+		return lines;
+	}
+
+	/** "Seed 2", null without a stored seed. */
+	private String seedLine(Matchday matchday, Team team) {
+		return bracketSeeds.seedOf(matchday, team).map(seed -> "Seed " + seed).orElse(null);
 	}
 
 	private String encodeLogoBase64(Team team, SeasonTeam seasonTeam) {
@@ -127,15 +129,13 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		return encodeCardBase64(logoUrl);
 	}
 
-	private String formatRecord(TeamStanding standing) {
-		if (standing == null) {
-			return null;
-		}
+	private static String formatRecord(TeamStanding standing) {
 		return standing.getWins() + "-" + standing.getLosses() + "-" + standing.getDraws();
 	}
 
-	/** The size of the matchday in its panel: large for a short one without race number, small for a very long one. */
+	/** The size of the matchday in its panel: large for a short one without race number, small for a very long one or to keep a counted match on one line. */
 	static String titleClass(RaceHeader header) {
+		if (header.matchday().contains(" - Match ")) return header.race() == null ? "alone counted" : "counted";
 		if (header.matchday().length() > 36) return "long";
 		if (header.race() != null) return "";
 		return header.matchday().length() <= 8 ? "large" : "alone";

@@ -222,6 +222,7 @@ public class TemplatePreviewService {
         ctx.setVariable("homePrimaryColor", match.homePrimaryColor());
         ctx.setVariable("homeSecondaryColor", match.homeSecondaryColor());
         ctx.setVariable("homeRecord", match.homeRecord());
+        ctx.setVariable("homeTeamLine", match.homeRecord());
         ctx.setVariable("awayTeamName", match.awayTeamName());
         ctx.setVariable("awayTeamNameHtml", OverlayGraphicService.formatTeamNameHtml(match.awayTeamName()));
         ctx.setVariable("awayTeamShortName", match.awayTeamShortName());
@@ -229,6 +230,7 @@ public class TemplatePreviewService {
         ctx.setVariable("awayPrimaryColor", match.awayPrimaryColor());
         ctx.setVariable("awaySecondaryColor", match.awaySecondaryColor());
         ctx.setVariable("awayRecord", match.awayRecord());
+        ctx.setVariable("awayTeamLine", match.awayRecord());
         ctx.setVariable("seasonYear", data.seasonYear());
         ctx.setVariable("matchdayName", data.matchdayLabel());
         ctx.setVariable("matchdayTitle", data.matchdayLabel() + " · Group 1");

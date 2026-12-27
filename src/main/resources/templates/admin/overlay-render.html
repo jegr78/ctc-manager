@@ -36,7 +36,7 @@
             display: grid; place-items: center; overflow: hidden; box-shadow: 0 3px 10px rgba(0,0,0,.6); }
         .chip img { width: 74%; height: 74%; object-fit: contain;
             filter: drop-shadow(0 0 2px rgba(0,0,0,.85)) drop-shadow(0 0 3px rgba(255,255,255,.5)); }
-        .team-record { font-size: 18px; font-weight: 900; color: #fff; letter-spacing: 1px; line-height: 1; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+        .team-line { font-size: 18px; font-weight: 900; color: #fff; letter-spacing: 1px; line-height: 1; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
         .team-name { font-size: 22px; font-weight: 700; line-height: 1.15; color: #fff; position: relative; z-index: 2; text-shadow: 0 2px 6px rgba(0,0,0,.85); }
         .team-bar.home .team-name { text-align: left; }
         .team-bar.away .team-name { text-align: left; }
@@ -79,6 +79,7 @@
         .matchday-title { font-size: 24px; letter-spacing: 2px; color: #c9c9d2; }
         .matchday-title.alone { font-size: 25px; color: #fff; }
         .matchday-title.large { font-size: 40px; color: #fff; }
+        .matchday-title.counted { font-size: 20px; letter-spacing: 1px; white-space: nowrap; }
         .matchday-title.long { font-size: 16px; letter-spacing: 1px; color: #fff; }
         .race-number { font-size: 40px; letter-spacing: 3px; color: #fff; }
         .commentator-img { width: 112px; height: 112px; object-fit: contain; }
@@ -91,7 +92,7 @@
             <span class="team-name" th:utext="${homeTeamNameHtml}"></span>
             <div class="logo-block">
                 <div class="chip"><img th:if="${homeLogoBase64 != null}" th:src="${homeLogoBase64}" alt=""></div>
-                <span class="team-record" th:if="${homeRecord != null}" th:text="${homeRecord}"></span>
+                <span class="team-line" th:if="${homeTeamLine != null}" th:text="${homeTeamLine}"></span>
             </div>
         </div>
         <div class="vs-badge">
@@ -100,7 +101,7 @@
         <div class="team-bar away" th:style="'--c: ' + ${awayPrimaryColor ?: '#5a5a64'} + ';'">
             <div class="logo-block">
                 <div class="chip"><img th:if="${awayLogoBase64 != null}" th:src="${awayLogoBase64}" alt=""></div>
-                <span class="team-record" th:if="${awayRecord != null}" th:text="${awayRecord}"></span>
+                <span class="team-line" th:if="${awayTeamLine != null}" th:text="${awayTeamLine}"></span>
             </div>
             <span class="team-name" th:utext="${awayTeamNameHtml}"></span>
         </div>

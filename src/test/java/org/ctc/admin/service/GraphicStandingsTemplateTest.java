@@ -86,19 +86,19 @@ class GraphicStandingsTemplateTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = "2-0-0")
-    void givenRecordOrNone_whenRenderingTheOverlay_thenOnlyAStoredRecordIsShown(String record) {
+    @ValueSource(strings = {"2-0-0", "Seed 10"})
+    void givenRecordSeedOrNone_whenRenderingTheOverlay_thenOnlyAPreparedLineIsShown(String line) {
         // given
         var context = new Context();
-        context.setVariable("homeRecord", record);
-        context.setVariable("awayRecord", record);
+        context.setVariable("homeTeamLine", line);
+        context.setVariable("awayTeamLine", line);
 
         // when
         var page = render("overlay", context);
 
         // then
-        assertThat(page.select(".team-record").eachText()).as("records")
-                .isEqualTo(record == null ? List.of() : List.of(record, record));
+        assertThat(page.select(".team-line").eachText()).as("lines under the logos")
+                .isEqualTo(line == null ? List.of() : List.of(line, line));
     }
 
     @ParameterizedTest
