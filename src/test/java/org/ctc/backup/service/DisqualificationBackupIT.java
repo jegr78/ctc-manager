@@ -89,7 +89,7 @@ class DisqualificationBackupIT extends RacePenaltyFixture {
             assertThat(row.getCreatedAt()).isEqualTo(time.toLocalDateTime()); assertThat(row.getUpdatedAt()).isEqualTo(time.toLocalDateTime());
             assertThat(row.getReason()).isEqualTo("Distinctive private DSQ evidence"); assertThat(row.getActorId()).isEqualTo("trusted-manager");
         });
-        assertThat(JSON.readTree(unzip(archive()).get(HISTORY))).isEqualTo(JSON.readTree(files.get(HISTORY)));
+        assertSameRows(archive(), bytes, HISTORY);
         assertScores(0, 80);
     }
 
@@ -106,10 +106,16 @@ class DisqualificationBackupIT extends RacePenaltyFixture {
         // when / then
         for (var saved : List.of(withDnf, withDns)) {
             backupImports.execute(backupImports.stage(upload(saved)).stagingId());
-            assertThat(JSON.readTree(unzip(archive()).get(RESULTS))).isEqualTo(JSON.readTree(unzip(saved).get(RESULTS)));
+            assertSameRows(archive(), saved, RESULTS);
             assertScores(80, 0);
         }
         assertThat(new String(unzip(withDnf).get(RESULTS), java.nio.charset.StandardCharsets.UTF_8)).contains("DNF", "\"dnfWithoutPoints\"");
+    }
+
+    /** An archive has no row order: the export reads its tables unsorted. */
+    private void assertSameRows(byte[] actual, byte[] expected, String file) throws Exception {
+        assertThat(JSON.readTree(unzip(actual).get(file))).as(file)
+                .containsExactlyInAnyOrderElementsOf(JSON.readTree(unzip(expected).get(file)));
     }
 
     private static org.ctc.domain.service.RaceService.RaceResultData outcome(UUID driver, int position, org.ctc.domain.model.RaceOutcome outcome,
