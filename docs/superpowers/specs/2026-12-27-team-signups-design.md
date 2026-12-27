@@ -44,6 +44,7 @@ CTC admin, which puts an approved team into its season.
   need not be, and links can be added later by hand.
 - The form refers to a season and knows whether its signups are open or closed.
 - Only one season can be open for signups at a time.
+- The number of people per role is not limited.
 - Every competing team signs up on its own, also when a community enters several, such as MRL 1 and
   MRL 2. Each has its own manager and steward.
 - Rejected signups stay until the owner deletes them.
@@ -111,7 +112,7 @@ Broadcaster            [ name ]   Discord name [            ]   + add
 ```
 
 - One manager and one steward are required and may be the same person. Broadcasters are optional.
-  Each role takes up to five people.
+  A role takes any number of people.
 - Primary, secondary and accent color are entered as on the admin's team page: the browser's color
   picker, whose panel offers RGB or HSL depending on the browser, next to a hex field. Both stay in
   step. A color counts as given only after the applicant chose one, so the picker's default is never
@@ -137,6 +138,7 @@ like `/live`.
   Colors must be hex values.
 - The logo may be PNG or JPEG up to 2 MB. The server decodes it, limits its dimensions to
   4096 by 4096 pixels and stores a newly encoded PNG. WebP and SVG are not accepted; decoding WebP would need another library.
+- A whole request may be 3 MB, which bounds its size without a limit on people.
 - One client may send 5 signups per hour, and a season holds at most 200 open signups. A hidden
   field that people leave empty catches simple bots.
 - The same team name or short name, ignoring case, can have only one open signup per season. A
@@ -221,5 +223,5 @@ endpoints, then the website page.
 
 ## Proposed, for the owner to confirm
 
-- Up to five people per role, 2 MB per logo and the limits against spam.
+- 2 MB per logo and the limits against spam.
 - Approving needs one linked Discord user.
