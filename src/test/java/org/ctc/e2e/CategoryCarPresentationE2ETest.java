@@ -22,8 +22,6 @@ import org.ctc.domain.service.SeasonCarPoolService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.MatchdaysPageGenerator;
 import org.ctc.sitegen.SiteGeneratorService;
-import org.ctc.sitegen.SiteSlugService;
-import org.ctc.sitegen.SiteSlugger;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
@@ -58,8 +56,6 @@ class CategoryCarPresentationE2ETest extends PlaywrightConfig {
     @Autowired RaceService races;
     @Autowired SeasonCarPoolService pools;
     @Autowired MatchdaysPageGenerator generator;
-    @Autowired SiteSlugService slugs;
-    @Autowired SiteSlugger slugger;
     @Autowired TemplateEngine engine;
     TestHelper.SeasonFixture fixture;
     UUID mr;
@@ -101,16 +97,16 @@ class CategoryCarPresentationE2ETest extends PlaywrightConfig {
         copyAssets();
         tx.executeWithoutResult(status -> {
             var season = seasons.findById(fixture.season().getId()).orElseThrow();
-            var context = new GenerationContext(PUBLIC_ROOT, season, slugger.slugify(season.getDisplayLabel()),
-                    season.getName(), false, null, slugs.allocate());
+            var context = new GenerationContext(PUBLIC_ROOT, season, "",
+                    season.getName(), false);
             try {
                 generator.generateDetails(context, new SiteGeneratorService.GenerationResult());
             } catch (IOException failure) {
                 throw new java.io.UncheckedIOException(failure);
             }
         });
-        publicUrl = url("/category-car-public/season/" + slugger.slugify(fixture.season().getDisplayLabel())
-                + "/matchday/" + slugger.slugify(fixture.matchday().getLabel()) + ".html");
+        publicUrl = url("/category-car-public/season/" + fixture.season().getId()
+                + "/matchday/" + fixture.matchday().getId() + ".html");
     }
 
     @AfterEach

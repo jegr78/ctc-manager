@@ -143,7 +143,7 @@ class SiteGeneratorFixtureIsolationIT {
         setupRegularPhase(archived);
         siteGeneratorService.generate();
         for (var owner : List.of(season, archived)) {
-            var directory = tempDir.resolve("season").resolve(siteSlugger.slugify(owner.getDisplayLabel()));
+            var directory = tempDir.resolve("season").resolve(owner.getId().toString());
             assertTrue(Files.isDirectory(directory));
             try (var paths = Files.walk(directory)) {
                 var pages = paths.filter(path -> path.toString().endsWith(".html")).toList();
@@ -234,9 +234,6 @@ class SiteGeneratorFixtureIsolationIT {
 
     @Autowired
     private org.ctc.domain.service.ScoringService scoringService;
-
-    @Autowired
-    private SiteSlugger siteSlugger;
 
     @MockitoBean
     private YouTubeScraperService youTubeScraperService;
@@ -345,11 +342,11 @@ class SiteGeneratorFixtureIsolationIT {
     }
 
     private Path seasonDir() {
-        return tempDir.resolve("season").resolve(slugify(season.getDisplayLabel()));
+        return tempDir.resolve("season").resolve(season.getId().toString());
     }
 
-    private String slugify(String input) {
-        return siteSlugger.slugify(input);
+    private String matchdayPage() {
+        return "matchday/" + testRace.getMatchday().getId() + ".html";
     }
 
     /**
@@ -387,14 +384,14 @@ class SiteGeneratorFixtureIsolationIT {
         // given
         season.setName("Gen Test Season " + uniqueSuffix);
         assertEquals(1, jdbc.update("update seasons set name = ? where id = ?", season.getName(), season.getId()));
-        var slug = new SiteSlugger().slugify(season.getDisplayLabel());
+        var slug = season.getId();
 
         // when
         var result = siteGeneratorService.generate();
 
         // then
         assertFalse(result.hasErrors(), "Errors: " + result.getErrors());
-        assertFalse(Files.exists(tempDir.resolve("season").resolve(slug)), "the test season gets no pages");
+        assertFalse(Files.exists(tempDir.resolve("season/" + slug)), "the test season gets no pages");
         assertFalse(Files.readString(tempDir.resolve("index.html")).contains("season/" + slug + "/"),
                 "the navigation must not point at an ungenerated season");
     }
@@ -423,7 +420,7 @@ class SiteGeneratorFixtureIsolationIT {
         siteGeneratorService.generate();
 
         // then
-        assertTrue(Files.exists(seasonDir().resolve("matchday/spieltag-1.html")), "matchday page should exist");
+        assertTrue(Files.exists(seasonDir().resolve(matchdayPage())), "matchday page should exist");
     }
 
     @Test
@@ -517,7 +514,7 @@ class SiteGeneratorFixtureIsolationIT {
         siteGeneratorService.generate();
 
         // then — matchday page should show sub-team short name for driver1
-        var html = Files.readString(seasonDir().resolve("matchday/spieltag-1.html"));
+        var html = Files.readString(seasonDir().resolve(matchdayPage()));
         assertTrue(html.contains("GSUB" + uniqueSuffix),
                 "Driver1 should be attributed to sub-team via RaceLineup, not parent team");
     }
@@ -549,17 +546,17 @@ class SiteGeneratorFixtureIsolationIT {
     }
 
     @Test
-    void givenSeason_whenGenerate_thenArchiveContainsCorrectSeasonSlug() throws IOException {
+    void givenSeason_whenGenerate_thenArchiveContainsTheSeasonById() throws IOException {
         // when
         siteGeneratorService.generate();
 
         // then
         var html = Files.readString(tempDir.resolve("archive.html"));
         var doc = Jsoup.parse(html);
-        String expectedSlug = slugify(season.getDisplayLabel());
-        var links = doc.select("a[href*='season/" + expectedSlug + "/standings.html']");
+        var seasonId = season.getId();
+        var links = doc.select("a[href*='season/" + seasonId + "/standings.html']");
         assertFalse(links.isEmpty(),
-                "Archive should link to season/" + expectedSlug + "/standings.html but found: "
+                "Archive should link to season/" + seasonId + "/standings.html but found: "
                 + doc.select("a[href*='season/']").stream().map(e -> e.attr("href")).toList());
     }
 
@@ -625,8 +622,7 @@ class SiteGeneratorFixtureIsolationIT {
 
         // then — team-profile HTML uses relative path, not /uploads/
         var teamProfileDir = seasonDir().resolve("team");
-        var profileSlug = slugify(testTeam.getShortName());
-        var profileHtml = Files.readString(teamProfileDir.resolve(profileSlug + ".html"));
+        var profileHtml = Files.readString(teamProfileDir.resolve(testTeam.getId() + ".html"));
         var profileDoc = Jsoup.parse(profileHtml);
         var logoImgs = profileDoc.select("img.team-logo");
         assertFalse(logoImgs.isEmpty(), "Team profile should have a logo image");
@@ -656,7 +652,7 @@ class SiteGeneratorFixtureIsolationIT {
         // when
         siteGeneratorService.generate();
         // then
-        var slug = slugify(testTeam.getShortName());
+        var slug = testTeam.getId();
         var profile = Jsoup.parse(Files.readString(seasonDir().resolve("team").resolve(slug + ".html")));
         assertTrue(BaselineHtml.withoutVersion(profile.select("img.team-logo").attr("src")).endsWith("img/logos/season-teams/s/season-logo.png"),
                 "The season profile shows the season logo: " + profile.select("img.team-logo").attr("src"));
@@ -885,7 +881,7 @@ class SiteGeneratorFixtureIsolationIT {
         siteGeneratorService.generate();
 
         // then
-        var doc = Jsoup.parse(Files.readString(seasonDir().resolve("matchday/spieltag-1.html")));
+        var doc = Jsoup.parse(Files.readString(seasonDir().resolve(matchdayPage())));
         var heading = doc.selectFirst(".standings-heading");
         assertNotNull(heading, ".standings-heading should exist on matchday page");
         assertTrue(heading.text().contains(season.title()),
@@ -914,8 +910,7 @@ class SiteGeneratorFixtureIsolationIT {
         // given — create a second season whose name contains "Test"
         var testSeason = new Season("Test Throwaway " + uniqueSuffix, 2025, 99);
         ownSeason(testSeason);
-        var testSeasonDir = tempDir.resolve("season").resolve(
-                slugify(testSeason.getDisplayLabel()));
+        var testSeasonDir = tempDir.resolve("season").resolve(testSeason.getId().toString());
 
         // when
         siteGeneratorService.generate();
@@ -954,7 +949,7 @@ class SiteGeneratorFixtureIsolationIT {
         siteGeneratorService.generate();
 
         // then — check matchday page
-        var html = Files.readString(seasonDir().resolve("matchday/spieltag-1.html"));
+        var html = Files.readString(seasonDir().resolve(matchdayPage()));
         var doc = Jsoup.parse(html);
         assertTrue(doc.select(".match-meta").isEmpty(),
                 "match-meta should not render when both track and car are null");
@@ -970,7 +965,7 @@ class SiteGeneratorFixtureIsolationIT {
         siteGeneratorService.generate();
 
         // then — match-meta should still render with just the track
-        var html = Files.readString(seasonDir().resolve("matchday/spieltag-1.html"));
+        var html = Files.readString(seasonDir().resolve(matchdayPage()));
         var doc = Jsoup.parse(html);
         assertFalse(doc.select(".match-meta").isEmpty(),
                 "match-meta should render when track is present (even if car is null)");
@@ -1033,7 +1028,7 @@ class SiteGeneratorFixtureIsolationIT {
         siteGeneratorService.generate();
 
         // then
-        var html = Files.readString(seasonDir().resolve("matchday/spieltag-1.html"));
+        var html = Files.readString(seasonDir().resolve(matchdayPage()));
         var doc = Jsoup.parse(html);
         var driverLinks = doc.select("td a.entity-link[href*='driver/']");
         assertFalse(driverLinks.isEmpty(), "Matchday results should contain driver profile links");
@@ -1754,7 +1749,7 @@ class SiteGeneratorFixtureIsolationIT {
         // then
         var link = Jsoup.parse(Files.readString(tempDir.resolve("index.html"))).selectFirst(".hero .landing-season-link");
         assertEquals("Current season →", link.text());
-        assertEquals("./season/" + slugify(season.getDisplayLabel()) + "/standings.html", link.attr("href"));
+        assertEquals("./season/" + season.getId() + "/standings.html", link.attr("href"));
         assertTrue(Files.exists(tempDir.resolve(link.attr("href"))), "The current season link must open an existing page");
     }
 
@@ -1791,8 +1786,8 @@ class SiteGeneratorFixtureIsolationIT {
 
         // then
         var doc = Jsoup.parse(Files.readString(tempDir.resolve("index.html")));
-        String expectedSlug = slugify(season.getDisplayLabel());
-        var link = doc.selectFirst(".tile-card[href*='season/" + expectedSlug + "/standings.html']");
+        var seasonId = season.getId();
+        var link = doc.selectFirst(".tile-card[href*='season/" + seasonId + "/standings.html']");
         assertNotNull(link, "Standings tile must link to active season standings page");
     }
 
@@ -1827,13 +1822,12 @@ class SiteGeneratorFixtureIsolationIT {
                 "0-game team should still appear in teams overview");
 
         // The team profile page should NOT exist (generateTeamProfiles skips 0-played teams)
-        var seasonSlug = slugify(season.getDisplayLabel());
-        var profilePath = tempDir.resolve("season/" + seasonSlug + "/team/" + slugify("GZGT" + uniqueSuffix) + ".html");
+        var profilePath = seasonDir().resolve("team/" + zeroGameTeam.getId() + ".html");
         assertFalse(Files.exists(profilePath),
                 "0-game team should NOT have a generated profile page");
 
         // The teams.html must NOT contain a link to a non-existent profile for this team
-        var brokenLinks = doc.select("a[href*='" + slugify("GZGT" + uniqueSuffix) + "']");
+        var brokenLinks = doc.select("a[href*='" + zeroGameTeam.getId() + "']");
         assertTrue(brokenLinks.isEmpty(),
                 "teams.html must NOT link to non-existent profile for 0-game team, but found: "
                 + brokenLinks.stream().map(e -> e.attr("href")).toList());

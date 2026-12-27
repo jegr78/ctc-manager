@@ -148,7 +148,7 @@ public class TeamStatsService {
         return new TeamStats(team.getId(), team.getName(), period, index + 1, table.size(),
                 row.getGroup() == null ? null : row.getGroup().getName(), row.getPlayed(), row.getWins(), row.getDraws(),
                 row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints(), races(Map.of(seasonId, own)),
-                playoffResult, 0, null, 0, 0, topDrivers(Map.of(seasonId, own)), period.label());
+                playoffResult, 0, null, 0, 0, topDrivers(Map.of(seasonId, own)), seasonId);
     }
 
     private TeamStats alltime(Team team, StatsPeriod period) {
@@ -162,12 +162,13 @@ public class TeamStatsService {
         for (var season : counted) ownBySeason.put(season.getId(),
                 candidate -> candidate != null && season.activeTeam(candidate).getParentOrSelf().getId().equals(team.getId()));
         int seasonCount = 0, bestRank = 0, bestCount = 0, appearances = 0, titles = 0;
-        String bestSeason = null, profileSeason = null;
+        String bestSeason = null;
+        UUID profileSeason = null;
         for (var season : counted) {
             var own = ownBySeason.get(season.getId());
             var regular = regularStandings(season.getId());
             int rank = indexOf(regular, standing -> own.test(standing.getTeam())) + 1;
-            if (indexOf(regular, standing -> standing.getTeam().getId().equals(team.getId())) >= 0) profileSeason = season.getDisplayLabel();
+            if (indexOf(regular, standing -> standing.getTeam().getId().equals(team.getId())) >= 0) profileSeason = season.getId();
             if (rank > 0) {
                 seasonCount++;
                 int best = finalResult(season, regular, own);

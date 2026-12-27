@@ -2,7 +2,6 @@ package org.ctc.sitegen;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
@@ -24,7 +23,6 @@ class WalkoverPublicProjectionTest {
     final RaceResultRepository results = mock(RaceResultRepository.class);
     final RaceLineupRepository lineups = mock(RaceLineupRepository.class);
     final SeasonPhaseService phases = mock(SeasonPhaseService.class);
-    final SharedProfilePageGenerator shared = mock(SharedProfilePageGenerator.class);
     final PickDisclosureService disclosure = mock(PickDisclosureService.class, RETURNS_DEEP_STUBS);
     final Season season = new Season("Test walkover publication", 2026, 1);
     final SeasonPhase phase = new SeasonPhase();
@@ -52,8 +50,7 @@ class WalkoverPublicProjectionTest {
     }
 
     GenerationContext context() {
-        return new GenerationContext(out, season, "test-active", "Test active", false, null,
-                new SiteSlugs(Map.of(home.getId(), "test-home"), List.of()));
+        return new GenerationContext(out, season, "test-active", "Test active", false);
     }
 
     @Test void givenRetainedWalkoverResults_whenGeneratingDriverProfile_thenExcludePointsAndAppearancesWithoutDeletingRows() throws Exception {
@@ -71,7 +68,7 @@ class WalkoverPublicProjectionTest {
         var teams = mock(TeamRepository.class); var standings = mock(StandingsService.class);
         when(teams.findAll()).thenReturn(List.of(home)); when(phases.findRegularPhase(season.getId())).thenReturn(phase);
         when(standings.officialStandings(phase.getId(), null)).thenReturn(List.of(new StandingsService.TeamStanding(home)));
-        var generator = new TeamProfilePageGenerator(writer, slugger, teams, lineups, roster, results, standings, phases, mock(PhaseTeamRepository.class), shared,
+        var generator = new TeamProfilePageGenerator(writer, teams, lineups, roster, results, standings, phases, mock(PhaseTeamRepository.class),
                 mock(org.ctc.domain.repository.SeasonTeamRepository.class), mock(org.ctc.domain.service.TeamStatsService.class));
         generator.setUploadDir(out.toString()); generator.generate(context(), new SiteGeneratorService.GenerationResult());
         var rendered = ArgumentCaptor.forClass(Context.class);

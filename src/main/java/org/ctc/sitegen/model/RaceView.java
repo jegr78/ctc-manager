@@ -48,10 +48,6 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
 		return homeTotal + " : " + awayTotal;
 	}
 
-    public static String anchor(java.util.UUID raceId) {
-        return "race-" + raceId;
-    }
-
     /** What the card links and dates: its anchor, the start, the pages of both teams and the other races of the match. */
     public record Details(String anchor, SiteTime start, String homeTeamUrl, String awayTeamUrl, List<RaceLink> otherRaces) {
         static final Details NONE = new Details(null, null, null, null, List.of());

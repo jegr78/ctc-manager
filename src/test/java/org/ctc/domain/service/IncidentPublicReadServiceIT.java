@@ -2,8 +2,6 @@ package org.ctc.domain.service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.ctc.domain.incidents.*;
 import org.ctc.domain.model.*;
@@ -11,7 +9,6 @@ import org.ctc.domain.repository.*;
 import org.ctc.sitegen.IncidentPageGenerator;
 import org.ctc.sitegen.SiteGeneratorService;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -78,7 +75,7 @@ class IncidentPublicReadServiceIT extends IncidentIntegrationFixture {
         Path out = Path.of("target/incident-public-preview", UUID.randomUUID().toString()).toAbsolutePath();Files.createDirectories(out);
         var result = new SiteGeneratorService.GenerationResult();
         var season = tx.execute(status -> seasons.findById(fixture.season().getId()).orElseThrow());
-        page.generate(new GenerationContext(out, season, "", "", false, null, new SiteSlugs(Map.of(), List.of())), result);
+        page.generate(new GenerationContext(out, season, "", "", false), result);
         Path htmlFile;
         try (var files = Files.walk(out)) { htmlFile = files.filter(path -> path.getFileName().toString().equals("incidents.html")).findFirst().orElseThrow(); }
         String html = Files.readString(htmlFile);

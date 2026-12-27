@@ -14,7 +14,7 @@
             <label for="season-filter"><span>Season</span>
                 <select id="season-filter">
                     <option value="">All seasons</option>
-                    <option th:each="entry : ${seasonEntries}" th:value="${entry.slug()}" th:text="${entry.title()}">Season</option>
+                    <option th:each="entry : ${seasonEntries}" th:value="${entry.id()}" th:text="${entry.title()}">Season</option>
                 </select>
             </label>
             <button type="button" id="directory-reset" disabled><svg th:replace="~{site/fragments/icons :: reset}"></svg>Reset filters</button>
@@ -34,7 +34,7 @@
             <tbody role="rowgroup">
                 <tr th:each="entry : ${driverEntries}"
                     class="overview-row" role="row"
-                    th:attr="data-seasons=${#strings.listJoin(entry.seasonSlugs(), ' ')},
+                    th:attr="data-seasons=${entry.seasonIds()},
                              data-search=${entry.search()}">
                     <td role="cell">
                         <a th:href="${entry.profileUrl()}"
@@ -43,9 +43,9 @@
                     </td>
                     <td role="cell" class="overview-row-team"><span class="directory-team-label">Latest team: </span><span th:text="${entry.teamName()}"></span></td>
                     <td role="cell" class="overview-row-seasons">
-                        <a th:each="slug, stat : ${entry.seasonSlugs()}"
-                           th:href="${rootPath + '/season/' + slug + '/standings.html'}"
-                           th:text="${entry.seasonLabels()[stat.index]}"
+                        <a th:each="season : ${entry.seasons()}"
+                           th:href="${rootPath + '/' + season.url()}"
+                           th:text="${season.title()}"
                            class="season-tag"></a>
                     </td>
                 </tr>

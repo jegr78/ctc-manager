@@ -15,7 +15,6 @@ import org.ctc.domain.service.PlayoffBracketViewService;
 import org.ctc.domain.service.PlayoffBracketViewService.PlaceView;
 import org.ctc.domain.service.PlayoffBracketViewService.PlayoffBracketView;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.RaceView;
 import org.ctc.sitegen.model.SiteTime;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
@@ -26,7 +25,6 @@ import org.thymeleaf.context.Context;
 public class PlayoffPageGenerator {
 
     private final TemplateWriter templateWriter;
-    private final SiteSlugger siteSlugger;
     private final PlayoffRepository playoffRepository;
     private final PlayoffBracketViewService bracketViews;
     private final RaceRepository raceRepository;
@@ -38,7 +36,6 @@ public class PlayoffPageGenerator {
             return;
         }
         var brackets = playoffs.stream().map(playoff -> bracketViews.getBracketView(playoff.getId())).toList();
-        String seasonSlug = siteSlugger.slugify(season.getDisplayLabel());
 
         var context = new Context(Locale.ENGLISH);
         context.setVariable("season", season);
@@ -48,16 +45,15 @@ public class PlayoffPageGenerator {
         context.setVariable("raceLinks", raceLinks);
         context.setVariable("dated", raceLinks.values().stream().anyMatch(race -> race.start() != null));
         context.setVariable("currentPage", "playoff");
-        context.setVariable("seasonSlug", seasonSlug);
         context.setVariable("seasonName", season.title());
         context.setVariable("hasPlayoff", true);
         context.setVariable("breadcrumbCurrent", "Playoff");
         context.setVariable("pageTitle", "Playoffs " + season.title());
 
-        var directory = ctx.outPath().resolve("season").resolve(seasonSlug);
+        var directory = ctx.directory();
         Files.createDirectories(directory);
-        templateWriter.write("site/playoff-bracket", context, directory.resolve("playoff.html"), ctx.outPath(),
-                ctx.activeSeasonSlug(), ctx.activeSeasonName());
+        templateWriter.write("site/playoff-bracket", context, directory.resolve(SiteAddresses.PLAYOFF), ctx.outPath(),
+                ctx.activeSeasonId(), ctx.activeSeasonName());
         result.incrementPages();
     }
 
@@ -72,8 +68,8 @@ public class PlayoffPageGenerator {
         for (var playoff : playoffs) {
             for (var race : raceRepository.findByPlayoffMatchupRoundPlayoffId(playoff.getId())) {
                 if (race.getMatchday() == null) continue;
-                links.put(race.getId(), new BracketRace("matchday/" + siteSlugger.matchdayFile(race.getMatchday()) + "#"
-                        + RaceView.anchor(race.getId()), SiteTime.of(race.getDateTime())));
+                links.put(race.getId(), new BracketRace(SiteAddresses.matchday(race.getMatchday().getId()) + "#"
+                        + SiteAddresses.raceAnchor(race.getId()), SiteTime.of(race.getDateTime())));
             }
         }
         return links;

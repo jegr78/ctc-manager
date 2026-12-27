@@ -14,7 +14,7 @@
     <div class="mobile-archive">
         <article th:each="entry : ${seasonEntries}" class="archive-season"
                  th:attr="data-year=${entry.season.year}, data-number=${entry.season.number}, data-search=${entry.search}">
-            <a th:href="${'season/' + entry.slug + '/standings.html'}">
+            <a th:href="${entry.url}">
                 <span class="archive-status" th:text="${entry.season.active ? 'Active' : 'Inactive'}"></span>
                 <h2 th:text="${entry.title}"></h2>
                 <p class="archive-period text-dim"><span th:if="${entry.startDate}" th:text="${entry.startDate}"></span><span th:if="${entry.startDate != null and entry.endDate != null}"> — </span><span th:if="${entry.endDate}" th:text="${entry.endDate}"></span></p>
@@ -32,7 +32,7 @@
                 <td class="font-bold"><span th:text="${entry.title}"></span></td>
                 <td class="text-dim"><span th:if="${entry.startDate}" th:text="${entry.startDate}"></span><span th:if="${entry.startDate != null and entry.endDate != null}"> — </span><span th:if="${entry.endDate}" th:text="${entry.endDate}"></span></td>
                 <td th:text="${entry.season.active ? 'Active' : 'Inactive'}"></td>
-                <td class="text-right"><a class="entity-link" th:href="${'season/' + entry.slug + '/standings.html'}">Standings</a></td>
+                <td class="text-right"><a class="entity-link" th:href="${entry.url}">Standings</a></td>
             </tr></tbody>
         </table></div>
     </details>

@@ -23,7 +23,6 @@ import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Season;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -35,7 +34,6 @@ import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.DriverRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,7 +48,6 @@ class SiteGeneratorPublishTest {
 	private final DriverRankingService driverRankingService = mock(DriverRankingService.class);
 	private final SiteProperties siteProperties = mock(SiteProperties.class);
 	private final TemplateWriter templateWriter = mock(TemplateWriter.class);
-	private final SiteSlugService siteSlugService = mock(SiteSlugService.class);
 	private SiteGeneratorService service;
 	private final SeasonPhaseService phases = mock(SeasonPhaseService.class);
 	private final IncidentPageGenerator incidents = mock(IncidentPageGenerator.class);
@@ -68,7 +65,6 @@ class SiteGeneratorPublishTest {
 		lenient().when(seasonRepository.findAll()).thenReturn(List.of());
 		lenient().when(standingsService.calculateAlltimeStandings(anyList())).thenReturn(List.of());
 		lenient().when(driverRankingService.calculateAlltimeRanking(anyList())).thenReturn(List.of());
-		lenient().when(siteSlugService.allocate()).thenReturn(new SiteSlugs(Map.of(), List.of()));
 		service = newService(calendar);
 	}
 
@@ -76,10 +72,10 @@ class SiteGeneratorPublishTest {
 		return new SiteGeneratorService(seasonRepository, mock(SeasonDriverRepository.class), standingsService,
 				driverRankingService, mock(PlayoffPageGenerator.class), mock(PlayoffRepository.class),
 				mock(SeasonTeamRepository.class), siteProperties, mock(YouTubeScraperService.class),
-				phases, new SiteSlugger(), templateWriter,
+				phases, templateWriter,
 				mock(StandingsPageGenerator.class), mock(DriverRankingPageGenerator.class),
 				mock(MatchdaysPageGenerator.class), mock(TeamProfilePageGenerator.class),
-				mock(DriverProfilePageGenerator.class), mock(CareerProfilePageGenerator.class), siteSlugService, publication, incidents,
+				mock(DriverProfilePageGenerator.class), mock(CareerProfilePageGenerator.class), publication, incidents,
 				mock(InfoPageGenerator.class), calendarGenerator);
 	}
 

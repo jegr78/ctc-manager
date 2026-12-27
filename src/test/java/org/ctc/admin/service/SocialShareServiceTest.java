@@ -22,7 +22,6 @@ import org.ctc.domain.service.StandingsService.TeamStanding;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.sitegen.SiteProfileLinks;
 import org.ctc.sitegen.SiteProperties;
-import org.ctc.sitegen.SiteSlugger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +30,7 @@ class SocialShareServiceTest {
 	private final SiteProperties properties = new SiteProperties();
 	private final StatsSeasonService seasons = mock(StatsSeasonService.class);
 	private final SocialShareService service = new SocialShareService(new SocialCaptionService(),
-			new SiteProfileLinks(properties, null, new SiteSlugger()), seasons);
+			new SiteProfileLinks(properties), seasons);
 
 	private Season season;
 	private Matchday matchday;
@@ -42,6 +41,7 @@ class SocialShareServiceTest {
 		season = new Season("Spring Cup", 2027, 1);
 		season.setId(UUID.randomUUID());
 		matchday = new Matchday(new SeasonPhase(season, PhaseType.REGULAR, PhaseLayout.LEAGUE, 0), "Matchday 4", 4);
+		matchday.setId(UUID.randomUUID());
 	}
 
 	@Test
@@ -59,7 +59,7 @@ class SocialShareServiceTest {
 		// then
 		assertThat(view.available()).isTrue();
 		assertThat(view.captions().shortText()).startsWith("Matchday 4 pairings are set: T-EAR vs T-RIV, T-LAT vs T-OTH, T-OPN vs T-FRE\n")
-				.contains("https://example.org/ctc/season/" + new SiteSlugger().slugify(season.getDisplayLabel()) + "/matchday/matchday-4.html");
+				.contains("https://example.org/ctc/season/" + season.getId() + "/matchday/" + matchday.getId() + ".html");
 		assertThat(view.captions().longText()).contains("Test Early vs Test Rival · Fri, 15 Jan. 20:00 GMT\n")
 				.contains("\nTest Open vs Test Free\n")
 				.startsWith("Spring Cup (2027) · Matchday 4 pairings");
@@ -187,7 +187,7 @@ class SocialShareServiceTest {
 		// then
 		assertThat(view.available()).isTrue();
 		assertThat(view.captions().longText()).contains("1. Test Alpha · 3 pts (1-0-0)")
-				.contains("https://example.org/ctc/season/" + new SiteSlugger().slugify(season.getDisplayLabel()) + "/standings.html");
+				.contains("https://example.org/ctc/season/" + season.getId() + "/standings.html");
 	}
 
 	@Test

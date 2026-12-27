@@ -10,7 +10,7 @@
     </header>
     <ul class="not-found-links">
         <li><a class="button-link" th:href="${rootPath + '/index.html'}"><svg th:replace="~{site/fragments/icons :: home}"></svg>Home</a></li>
-        <li th:if="${activeSeasonSlug != null and !#strings.isEmpty(activeSeasonSlug)}"><a class="button-link" th:href="${rootPath + '/season/' + activeSeasonSlug + '/standings.html'}"><svg th:replace="~{site/fragments/icons :: flag}"></svg>Current season</a></li>
+        <li th:if="${activeSeasonPages != null}"><a class="button-link" th:href="${rootPath + '/' + activeSeasonPages.standings}"><svg th:replace="~{site/fragments/icons :: flag}"></svg>Current season</a></li>
         <li><a class="button-link" th:href="${rootPath + '/archive.html'}"><svg th:replace="~{site/fragments/icons :: archive}"></svg>Season archive</a></li>
     </ul>
 </section>

@@ -10,7 +10,6 @@ import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.TeamStatsService;
 import org.ctc.domain.stats.StatsPeriod;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.ctc.testsupport.SitegenTestDir;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Tag;
@@ -33,8 +32,6 @@ class CareerProfilePageGeneratorIT {
     @Autowired SiteGeneratorService generator;
     @Autowired CareerProfilePageGenerator careers;
     @Autowired SeasonRepository seasons;
-    @Autowired SiteSlugService slugService;
-    @Autowired SiteSlugger slugger;
     @Autowired DriverStatsService driverStats;
     @Autowired TeamStatsService teamStats;
     @Autowired TeamRepository teamRows;
@@ -45,26 +42,25 @@ class CareerProfilePageGeneratorIT {
         var season = seasons.findByYearAndNumber(2026, 99).getFirst();
         var counted = List.of(season);
         var out = SitegenTestDir.create("career-profiles");
-        var slugs = slugService.allocate();
         var period = StatsPeriod.of(null, counted, false);
         var expected = driverStats.ranked(period).values().iterator().next();
         // when
-        var drivers = careers.generateDrivers(out, counted, slugs, "", "", new SiteGeneratorService.GenerationResult());
-        var teams = careers.generateTeams(out, counted, slugs, team -> null, "", "", new SiteGeneratorService.GenerationResult());
+        var drivers = careers.generateDrivers(out, counted, "", "", new SiteGeneratorService.GenerationResult());
+        var teams = careers.generateTeams(out, counted, team -> null, "", "", new SiteGeneratorService.GenerationResult());
         // then
         assertThat(drivers).as("every ranked driver gets a career page").contains(expected.driverId());
-        var page = Jsoup.parse(Files.readString(out.resolve("driver").resolve(SiteSlugs.driver(expected.driverId()) + ".html")));
+        var page = Jsoup.parse(Files.readString(out.resolve("driver").resolve(SiteAddresses.file(expected.driverId()))));
         assertThat(page.selectFirst(".profile-total-points").text()).as("the career page shows the /stats points").isEqualTo(String.valueOf(expected.points()));
         assertThat(page.selectFirst(".career-rank").text()).isEqualTo(expected.rank() + " of " + expected.ranked());
         assertThat(page.select(".career-seasons a").attr("href")).as("each season row opens that season's profile")
-                .isEqualTo("../season/" + slugger.slugify(season.getDisplayLabel()) + "/driver/" + SiteSlugs.driver(expected.driverId()) + ".html");
+                .isEqualTo("../season/" + season.getId() + "/driver/" + SiteAddresses.file(expected.driverId()));
         assertThat(teams).isNotEmpty();
         var team = teams.iterator().next();
         var teamFigures = teamStats.stats(team.toString(), period);
-        var teamPage = Jsoup.parse(Files.readString(out.resolve("team").resolve(slugs.team(team) + ".html")));
+        var teamPage = Jsoup.parse(Files.readString(out.resolve("team").resolve(SiteAddresses.file(team))));
         assertThat(teamPage.selectFirst(".profile-team-points").text()).isEqualTo(String.valueOf(teamFigures.matchPoints()));
         assertThat(teamPage.select(".career-seasons a").attr("href"))
-                .isEqualTo("../season/" + slugger.slugify(season.getDisplayLabel()) + "/team/" + slugs.team(team) + ".html");
+                .isEqualTo("../season/" + season.getId() + "/team/" + SiteAddresses.file(team));
         assertThat(teamPage.select("link[rel=stylesheet]").attr("href")).as("assets resolve from the root-level folder").startsWith("../assets/");
     }
 
@@ -94,16 +90,15 @@ class CareerProfilePageGeneratorIT {
         var season = seasons.findByYearAndNumber(2026, 4).getFirst();
         var parent = teamRows.findAllByShortName("VRX").stream().filter(team -> team.getParentTeam() == null).findFirst().orElseThrow();
         var out = SitegenTestDir.create("career-sub-teams");
-        var slugs = slugService.allocate();
 
         // when
-        careers.generateTeams(out, List.of(season), slugs, team -> null, "", "", new SiteGeneratorService.GenerationResult());
+        careers.generateTeams(out, List.of(season), team -> null, "", "", new SiteGeneratorService.GenerationResult());
 
         // then
-        var page = Jsoup.parse(Files.readString(out.resolve("team").resolve(slugs.team(parent.getId()) + ".html")));
+        var page = Jsoup.parse(Files.readString(out.resolve("team").resolve(SiteAddresses.file(parent.getId()))));
         var rows = page.select(".career-seasons tbody tr");
         assertThat(rows).as("VRX A and VRX B each have a row").hasSize(2);
-        assertThat(rows.select("a").eachAttr("href")).allMatch(href -> href.startsWith("../season/2026-4-regular-season/team/vrx-"))
+        assertThat(rows.select("a").eachAttr("href")).allMatch(href -> href.startsWith("../season/" + season.getId() + "/team/"))
                 .doesNotHaveDuplicates();
         var names = teamRows.findAll().stream().filter(team -> team.getParentTeam() != null
                 && team.getParentTeam().getId().equals(parent.getId())).map(org.ctc.domain.model.Team::getName).toList();

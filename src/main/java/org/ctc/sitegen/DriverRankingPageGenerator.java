@@ -14,7 +14,6 @@ import org.ctc.domain.service.DriverRankingService.DriverRanking;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.sitegen.model.PhaseTabView;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
@@ -22,7 +21,7 @@ import org.thymeleaf.context.Context;
  * Helper bean for {@code site/driver-ranking.html} page generation.
  *
  * <p>Phase-aware: generates {@code driver-ranking.html} (cross-phase aggregated) plus per-phase
- * variants {@code driver-ranking-{phaseSlug}.html} including PLAYOFF phases. Driver rankings have
+ * variants {@code driver-ranking-{phase}.html} including PLAYOFF phases. Driver rankings have
  * no per-group variants. Single-phase seasons render with no phase-tab row.
  */
 @Slf4j
@@ -33,7 +32,6 @@ public class DriverRankingPageGenerator {
     private static final String ARIA_CONTROLS_ID = "main-content";
 
     private final TemplateWriter templateWriter;
-    private final SiteSlugger siteSlugger;
     private final DriverRankingService driverRankingService;
     private final SeasonPhaseService seasonPhaseService;
 
@@ -42,28 +40,27 @@ public class DriverRankingPageGenerator {
         var allPhases = seasonPhaseService.findAllPhases(season.getId());
         boolean showPhaseTabs = allPhases.size() >= 2;
 
-        String seasonSlug = siteSlugger.slugify(season.getDisplayLabel());
-        Path dir = ctx.outPath().resolve("season").resolve(seasonSlug);
+        Path dir = ctx.directory();
         Files.createDirectories(dir);
 
         // Pre-compute per-phase rankings once. This both decides whether to emit
-        // driver-ranking-{phaseSlug}.html for PLAYOFF (skipped when empty) and whether to
+        // driver-ranking-{phase}.html for PLAYOFF (skipped when empty) and whether to
         // include the PLAYOFF entry in the tab list.
         List<PhaseWithRanking> perPhaseRankings = new ArrayList<>(allPhases.size());
         for (SeasonPhase p : allPhases) {
             perPhaseRankings.add(new PhaseWithRanking(p, driverRankingService.calculateRankingForPhase(p.getId())));
         }
 
-        // 1) Legacy /season/{slug}/driver-ranking.html — cross-phase aggregated (D-11 SC4-clean).
+        // 1) driver-ranking.html — cross-phase aggregated (D-11 SC4-clean).
         //    Data source UNCHANGED from pre-Plan-3 behavior.
         List<UUID> phaseIds = allPhases.stream().map(SeasonPhase::getId).toList();
         var legacyRanking = driverRankingService.aggregateAcrossPhases(phaseIds, season.getId());
-        writeRankingVariant(ctx, dir, "driver-ranking.html", legacyRanking,
+        writeRankingVariant(ctx, dir, SiteAddresses.page(SiteAddresses.DRIVER_RANKING), legacyRanking,
                 showPhaseTabs,
                 buildPhaseTabs(perPhaseRankings, /*activePhaseId*/ null, /*isLegacyView*/ true));
         result.incrementPages();
 
-        // 2) Per-phase variants: driver-ranking-{phaseSlug}.html for every phase (REGULAR,
+        // 2) Per-phase variants: driver-ranking-{phase}.html for every phase (REGULAR,
         //    PLAYOFF, PLACEMENT) that has driver data. PLAYOFF with no driver data is skipped
         //    AND its tab is omitted from the row (codified rule).
         for (PhaseWithRanking entry : perPhaseRankings) {
@@ -74,8 +71,7 @@ public class DriverRankingPageGenerator {
                 // and PLAYOFF tab omitted from the row (handled in buildPhaseTabs below).
                 continue;
             }
-            String phaseSlug = phaseSlug(p);
-            writeRankingVariant(ctx, dir, "driver-ranking-" + phaseSlug + ".html", phaseRanking,
+            writeRankingVariant(ctx, dir, phaseFile(p), phaseRanking,
                     showPhaseTabs,
                     buildPhaseTabs(perPhaseRankings, p.getId(), /*isLegacyView*/ false));
             result.incrementPages();
@@ -85,7 +81,7 @@ public class DriverRankingPageGenerator {
     /**
      * Writes a single driver-ranking HTML file.
      *
-     * @param filename "driver-ranking.html" (legacy) or "driver-ranking-{phaseSlug}.html"
+     * @param filename "driver-ranking.html" (legacy) or "driver-ranking-{phase}.html"
      * @param ranking the driver ranking rows for this variant
      * @param showPhaseTabs whether the phase-tab row should be emitted (≥2 phases)
      * @param phaseTabs the tab entries (first is always "All Phases" when showPhaseTabs=true)
@@ -101,22 +97,20 @@ public class DriverRankingPageGenerator {
         var driverSlugMap = new HashMap<UUID, String>();
         for (var r : ranking) {
             driverSlugMap.put(r.getDriver().getId(),
-                    "driver/" + SiteSlugs.driver(r.getDriver().getId()) + ".html");
+                    SiteAddresses.driver(r.getDriver().getId()));
         }
         tplCtx.setVariable("driverSlugMap", driverSlugMap);
 
         tplCtx.setVariable("currentPage", "driver-ranking"); // sub-nav stays coarse
-        tplCtx.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
         tplCtx.setVariable("seasonName", season.title());
         tplCtx.setVariable("hasPlayoff", ctx.hasPlayoff());
-        tplCtx.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
         tplCtx.setVariable("breadcrumbCurrent", "Driver Ranking");
         tplCtx.setVariable("pageTitle", "Driver Ranking " + season.title());
         tplCtx.setVariable("showPhaseTabs", showPhaseTabs);
         tplCtx.setVariable("phaseTabs", phaseTabs);
 
         templateWriter.write("site/driver-ranking", tplCtx, dir.resolve(filename),
-                ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
+                ctx.outPath(), ctx.activeSeasonId(), ctx.activeSeasonName());
     }
 
     /**
@@ -142,7 +136,7 @@ public class DriverRankingPageGenerator {
         var tabs = new ArrayList<PhaseTabView>();
         // First entry: "All Phases" → driver-ranking.html, active when no specific phase is active
         boolean allPhasesActive = activePhaseId == null;
-        tabs.add(new PhaseTabView("All Phases", "driver-ranking.html", allPhasesActive, ARIA_CONTROLS_ID));
+        tabs.add(new PhaseTabView("All Phases", SiteAddresses.page(SiteAddresses.DRIVER_RANKING), allPhasesActive, ARIA_CONTROLS_ID));
 
         // Per-phase entries
         for (PhaseWithRanking entry : perPhaseRankings) {
@@ -155,18 +149,15 @@ public class DriverRankingPageGenerator {
             String label = hasText(p.getLabel())
                     ? p.getLabel()
                     : capitalize(p.getPhaseType().name());
-            String href = "driver-ranking-" + phaseSlug(p) + ".html";
+            String href = phaseFile(p);
             boolean active = activePhaseId != null && activePhaseId.equals(p.getId());
             tabs.add(new PhaseTabView(label, href, active, ARIA_CONTROLS_ID));
         }
         return tabs;
     }
 
-    /**
-     * D-02 phase slug = lowercased PhaseType name (regular / playoff / placement).
-     */
-    private String phaseSlug(SeasonPhase phase) {
-        return phase.getPhaseType().name().toLowerCase(Locale.ENGLISH);
+    private static String phaseFile(SeasonPhase phase) {
+        return SiteAddresses.page(SiteAddresses.ofPhase(SiteAddresses.DRIVER_RANKING, phase.getPhaseType()));
     }
 
     private String capitalize(String input) {

@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import org.ctc.domain.repository.DriverRepository;
-import org.ctc.domain.repository.SiteSlugRepository;
-import org.ctc.domain.model.SiteSlugKind;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.ctc.testsupport.PublicSiteFixture;
 import org.jsoup.Jsoup;
@@ -27,10 +29,7 @@ class PublicSiteNavigationIT {
 
 	@Autowired private SiteGeneratorService generator;
 	@Autowired private SiteProperties properties;
-	@Autowired private SiteSlugger slugger;
 	@Autowired private PublicSiteFixture fixtures;
-	@Autowired private DriverRepository drivers;
-	@Autowired private SiteSlugRepository slugs;
 
 	@TempDir
 	Path out;
@@ -57,28 +56,100 @@ class PublicSiteNavigationIT {
 	}
 
 	@Test
-	void givenRenamedDriver_whenGeneratedAgain_thenTheAddressIsHisIdAndStays() throws IOException {
+	void givenEverythingRenamed_whenGeneratedAgain_thenEveryAddressStays() throws IOException {
 		// given
+		var groups = fixtures.splitIntoGroups(fixture);
 		generate();
-		var address = "driver/" + fixture.first().getId() + ".html";
-		assertThat(site(address)).as("career page").exists();
-		assertThat(season(address)).as("season page").exists();
-		var driver = drivers.findById(fixture.first().getId()).orElseThrow();
-		driver.setPsnId("Test_Renamed_" + fixture.id());
-		drivers.save(driver);
+		var before = files();
+		assertThat(before).contains(
+				"driver/" + fixture.first().getId() + ".html",
+				"team/" + fixture.alpha().getId() + ".html",
+				"season/" + fixture.season().getId() + "/driver/" + fixture.first().getId() + ".html",
+				"season/" + fixture.season().getId() + "/team/" + fixture.alpha().getId() + ".html",
+				"season/" + fixture.season().getId() + "/matchday/" + fixture.matchdayOne() + ".html",
+				"season/" + fixture.season().getId() + "/matchday/" + fixture.semifinalDayOne() + ".html",
+				"season/" + fixture.season().getId() + "/standings-regular-group-" + groups.groupA() + ".html",
+				"season/" + fixture.season().getId() + "/matchdays-regular-group-" + groups.groupB() + ".html",
+				"season/" + fixture.season().getId() + "/standings-regular-after-" + fixture.matchdayOne() + ".html");
+		assertThat(before).as("addresses with a name").noneMatch(path -> path.contains(fixture.id()) && !path.contains("assets/"));
+
+		// when
+		fixtures.renameEverything(fixture);
+		generate();
+
+		// then
+		assertThat(files()).isEqualTo(before);
+		assertThat(page(season("driver/" + fixture.first().getId() + ".html")).selectFirst("h1").text()).isEqualTo("Test_Renamed_" + fixture.id());
+		assertThat(page(season("team/" + fixture.alpha().getId() + ".html")).selectFirst("h1").text()).contains("Test_Renamed_" + fixture.id());
+		assertThat(page(season("matchday/" + fixture.matchdayOne() + ".html")).selectFirst("h1").text()).contains("Test Renamed Day");
+	}
+
+	@Test
+	void givenMatchdaysOfTwoGroupsUnderOneLabel_whenGenerated_thenEachHasAPageAndTheirSharedTableOneAddress() throws IOException {
+		// given
+		var groups = fixtures.splitIntoGroups(fixture);
 
 		// when
 		generate();
 
 		// then
-		assertThat(page(site(address)).selectFirst("h1").text()).isEqualTo("Test_Renamed_" + fixture.id());
-		assertThat(page(season(address)).selectFirst("h1").text()).isEqualTo("Test_Renamed_" + fixture.id());
+		assertThat(page(season("matchday/" + fixture.matchdayOne() + ".html")).select(".race-card").text()).contains(fixture.alpha().getShortName());
+		assertThat(page(season("matchday/" + groups.matchdayOneOfB() + ".html")).select(".race-card").text()).contains(fixture.charlie().getShortName());
+		var first = "standings-regular-after-" + fixture.matchdayOne() + ".html";
+		var joined = "standings-regular-after-" + groups.matchdayOneOfB() + ".html";
+		assertThat(page(season(first)).select(".standings-table tbody tr")).as("both groups").hasSize(4);
+		assertThat(page(season(joined)).selectFirst("meta[http-equiv=refresh]").attr("content")).isEqualTo("0; url=" + first);
+		assertThat(page(season("standings.html")).select("a[href*=-after-]").eachAttr("href")).as("links to the page itself")
+				.isNotEmpty().containsOnly(first);
+		assertThat(page(season("standings-regular-group-" + groups.groupB() + ".html")).select(".group-tab.active").eachText()).contains("Test Group B");
+	}
+
+	@Test
+	void givenTeamAndSubTeamWithOneShortName_whenGenerated_thenEachHasItsPageAndItsLinks() throws IOException {
+		// given
+		var sub = fixtures.addNamesakeOfDelta(fixture);
+
+		// when
+		generate();
+
+		// then
+		assertThat(page(teamPage(fixture.delta().getId())).title()).contains(fixture.delta().getName());
+		assertThat(page(teamPage(sub.getId())).title()).contains("Test Delta Two " + fixture.id());
+		assertThat(page(season("standings.html")).select(".standings-table tbody a").eachAttr("href"))
+				.contains("team/" + fixture.delta().getId() + ".html", "team/" + sub.getId() + ".html").doesNotHaveDuplicates();
+		assertThat(page(season("matchday/" + fixture.matchdayTwo() + ".html")).select(".match-team a").eachAttr("href"))
+				.contains("../team/" + sub.getId() + ".html").doesNotContain("../team/" + fixture.delta().getId() + ".html");
+	}
+
+	@Test
+	void givenAFullSite_whenFollowingEveryInternalReference_thenNoneIsDead() throws IOException {
+		// given
+		fixtures.splitIntoGroups(fixture);
+		fixtures.addNamesakeOfDelta(fixture);
+
+		// when
+		generate();
+
+		// then
+		var pages = new HashMap<Path, Document>();
 		try (var files = Files.walk(site("."))) {
-			assertThat(files.map(Path::toString).filter(path -> path.contains(fixture.id()) && path.contains("/driver/")
-					&& !path.contains("/season/")).toList()).as("addresses with a driver name").isEmpty();
+			for (var file : files.filter(path -> path.toString().endsWith(".html")).toList()) pages.put(file.normalize(), page(file));
 		}
-		assertThat(slugs.findByKind(SiteSlugKind.DRIVER)).as("driver slugs stored by the generation")
-				.noneMatch(slug -> fixture.first().getId().equals(slug.getEntityId()));
+		var dead = new ArrayList<String>();
+		pages.forEach((file, doc) -> {
+			var refresh = doc.select("meta[http-equiv=refresh]").eachAttr("content").stream().map(content -> content.substring("0; url=".length()));
+			var references = Stream.concat(refresh, doc.select("a[href], link[href], img[src], script[src]").stream()
+					.map(element -> element.attr(element.hasAttr("href") ? "href" : "src")));
+			references.filter(reference -> !reference.matches("(https?|mailto|webcal|data):.*")).forEach(reference -> {
+				var parts = reference.split("#", 2);
+				var path = parts[0].replaceFirst("\\?.*", "");
+				var target = path.isEmpty() ? file : file.resolveSibling(path).normalize();
+				boolean anchored = parts.length < 2 || parts[1].isEmpty() || pages.containsKey(target) && pages.get(target).getElementById(parts[1]) != null;
+				if (!Files.isRegularFile(target) || !anchored) dead.add(site(".").relativize(file) + " -> " + reference);
+			});
+		});
+		assertThat(pages).as("generated pages").hasSizeGreaterThan(50);
+		assertThat(dead).isEmpty();
 	}
 
 	@Test
@@ -114,13 +185,13 @@ class PublicSiteNavigationIT {
 		generate();
 
 		// then
-		var doc = page(season("matchday/matchday-1.html"));
+		var doc = page(season("matchday/" + fixture.matchdayOne() + ".html"));
 		assertThat(doc.selectFirst(".matchday-back-link").text()).isEqualTo("← Matchday overview");
 		assertThat(doc.select(".subnav a[aria-current=page]").text()).isEqualTo("Matchdays");
 		assertThat(doc.select(".race-siblings")).isEmpty();
 		assertThat(doc.select(".race-card time").eachAttr("datetime")).containsExactlyInAnyOrder("2098-03-07T20:00:00Z", "2098-03-08T23:30:00Z");
 		assertThat(doc.select(".race-card time").eachText()).contains("Fri 7 Mar 2098, 20:00 UTC");
-		assertThat(page(season("matchday/matchday-2.html")).select("time")).as("no date").isEmpty();
+		assertThat(page(season("matchday/" + fixture.matchdayTwo() + ".html")).select("time")).as("no date").isEmpty();
 	}
 
 	@Test
@@ -145,7 +216,7 @@ class PublicSiteNavigationIT {
 		var places = page(bracket).select(".playoff-places tbody tr");
 		assertThat(places.eachText()).extracting(text -> text.split(" ")[0]).containsExactly("1", "2", "3", "3");
 		assertThat(target(bracket, places.first().selectFirst("a"))).isEqualTo(teamPage(fixture.alpha().getId())).exists();
-		var matchday = season("matchday/matchday-1.html");
+		var matchday = season("matchday/" + fixture.matchdayOne() + ".html");
 		var teams = page(matchday).select(".race-card .match-team a");
 		assertThat(teams).hasSize(4);
 		assertThat(teams).allSatisfy(link -> assertThat(target(matchday, link)).exists());
@@ -165,7 +236,7 @@ class PublicSiteNavigationIT {
 			assertThat(doc.selectFirst(".breadcrumb").text()).as(name).contains("Season 1 - 2098");
 			assertThat(doc.text()).as(name).doesNotContain("| #");
 		}
-		var slug = slugger.slugify(fixture.season().getDisplayLabel());
+		var slug = fixture.season().getId();
 		var archive = page(site("archive.html"));
 		assertThat(archive.select(".archive-season:has(a[href*=" + slug + "]) h2").text()).isEqualTo("Season 1 - 2098");
 		assertThat(archive.select("tbody tr:has(a[href*=" + slug + "])").attr("data-search")).contains("2098", "test_s1-2098", "season 1 - 2098");
@@ -235,7 +306,7 @@ class PublicSiteNavigationIT {
 	}
 
 	private Path teamPage(java.util.UUID teamId) {
-		return season("team/" + slugs.findFirstByKindAndEntityId(SiteSlugKind.TEAM, teamId).orElseThrow().getSlug() + ".html");
+		return season("team/" + teamId + ".html");
 	}
 
 	private Path site(String name) {
@@ -243,7 +314,13 @@ class PublicSiteNavigationIT {
 	}
 
 	private Path season(String name) {
-		return site("season").resolve(slugger.slugify(fixture.season().getDisplayLabel())).resolve(name);
+		return site("season").resolve(fixture.season().getId().toString()).resolve(name);
+	}
+
+	private TreeSet<String> files() throws IOException {
+		try (var files = Files.walk(site("."))) {
+			return files.filter(Files::isRegularFile).map(file -> site(".").relativize(file).toString()).collect(Collectors.toCollection(TreeSet::new));
+		}
 	}
 
 	private static Path target(Path page, Element link) {

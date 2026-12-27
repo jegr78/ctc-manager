@@ -18,7 +18,6 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.ctc.sitegen.SiteGeneratorService;
 import org.ctc.sitegen.SiteProperties;
-import org.ctc.sitegen.SiteSlugger;
 import org.ctc.testsupport.PublicSiteFixture;
 import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
@@ -46,7 +45,6 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 
 	@Autowired private SiteGeneratorService generator;
 	@Autowired private SiteProperties properties;
-	@Autowired private SiteSlugger slugger;
 	@Autowired private PublicSiteFixture fixtures;
 
 	private PublicSiteFixture.Fixture fixture;
@@ -96,7 +94,7 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 			page = visitor.newPage();
 
 			// when
-			page.navigate(site(season("matchday/matchday-1.html")));
+			page.navigate(site(season("matchday/" + fixture.matchdayOne() + ".html")));
 
 			// then
 			assertThat(page.locator("[data-timezone-note]")).hasText("Times in Asia/Tokyo (your timezone)");
@@ -117,7 +115,7 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 			page = visitor.newPage();
 
 			// when
-			page.navigate(site(season("matchday/matchday-1.html")));
+			page.navigate(site(season("matchday/" + fixture.matchdayOne() + ".html")));
 
 			// then
 			assertThat(page.locator(".race-start time").first()).hasText("Fri 7 Mar 2098, 20:00 UTC");
@@ -218,13 +216,13 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 		var pages = new java.util.LinkedHashMap<String, String>();
 		pages.put("home", "index.html");
 		pages.put("matchdays", season("matchdays.html"));
-		pages.put("matchday", season("matchday/matchday-1.html"));
-		pages.put("playoff-race", season("matchday/semifinal-1-race-1-playoff.html"));
+		pages.put("matchday", season("matchday/" + fixture.matchdayOne() + ".html"));
+		pages.put("playoff-race", season("matchday/" + fixture.semifinalDayOne() + ".html"));
 		pages.put("bracket", season("playoff.html"));
 		pages.put("standings", season("standings.html"));
 		pages.put("alltime-standings", "alltime-standings.html");
 		pages.put("teams", "teams.html");
-		pages.put("team", season("team/test-alpha-" + fixture.id() + ".html"));
+		pages.put("team", season("team/" + fixture.alpha().getId() + ".html"));
 		pages.put("archive", "archive.html");
 		pages.put("links", "links.html");
 		pages.put("404", "404.html");
@@ -266,7 +264,7 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 	}
 
 	private String season(String name) {
-		return "season/" + slugger.slugify(fixture.season().getDisplayLabel()) + "/" + name;
+		return "season/" + fixture.season().getId() + "/" + name;
 	}
 
 	private String site(String name) {

@@ -25,7 +25,6 @@ import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.PickDisclosureService;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 
@@ -150,10 +149,8 @@ public class DriverProfilePageGenerator {
                 .map(RaceResult::getClassificationPosition).min(Integer::compareTo).orElse(null));
 
         context.setVariable("currentPage", "driver");
-        context.setVariable("seasonSlug", siteSlugger.slugify(season.getDisplayLabel()));
         context.setVariable("seasonName", season.title());
         context.setVariable("hasPlayoff", ctx.hasPlayoff());
-        context.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
         context.setVariable("breadcrumbCurrent", driver.getPsnId());
         context.setVariable("pageTitle", driver.getPsnId() + " · " + season.title());
         context.setVariable("showPhaseBreakdown", showPhaseBreakdown);
@@ -163,16 +160,16 @@ public class DriverProfilePageGenerator {
         context.setVariable("profileRowsByPhase", profileRowsByPhase);
         context.setVariable("phaseHeadings", PHASE_HEADINGS);
 
-        var dir = ctx.outPath().resolve("season").resolve(siteSlugger.slugify(season.getDisplayLabel())).resolve("driver");
+        var dir = ctx.directory().resolve("driver");
         Files.createDirectories(dir);
-        templateWriter.write("site/driver-profile", context, dir.resolve(SiteSlugs.driver(driver.getId()) + ".html"),
-                ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
+        templateWriter.write("site/driver-profile", context, dir.resolve(SiteAddresses.file(driver.getId())),
+                ctx.outPath(), ctx.activeSeasonId(), ctx.activeSeasonName());
         result.incrementPages();
     }
 
     private DriverProfileRow toProfileRow(RaceResult result, Team profileTeam, Map<String, RaceLineup> lineupLookup) {
         RaceLineup lineup = lineupLookup.get(result.getRace().getId() + ":" + result.getDriver().getId());
-        String matchdayUrl = "../matchday/" + siteSlugger.matchdayFile(result.getRace().getMatchday());
+        String matchdayUrl = "../" + SiteAddresses.matchday(result.getRace().getMatchday().getId());
         var trackName = disclosure.forPublic(result.getRace().getId()).trackName();
         boolean guest = lineup != null && lineup.isGuest();
         return new DriverProfileRow(result, guest, guest ? lineup.getTeam().getShortName() : null,

@@ -3,7 +3,6 @@ package org.ctc.sitegen;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
@@ -15,7 +14,6 @@ import org.ctc.domain.incidents.PublicIncidentCase;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.service.IncidentPublicReadService;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
@@ -43,17 +41,17 @@ class IncidentPageGeneratorTest {
         round1.setId(first);
         when(matchdays.findWithPhaseAndGroupByPhaseSeasonId(season.getId())).thenReturn(List.of(round1));
         when(reads.forSeason(season.getId())).thenReturn(List.of(item(second, "Round 2", 2), item(first, "Round 1", 1), item(first, "Round 1", 1)));
-        var ctx = new GenerationContext(out, season, "active", "Active season", false, null, new SiteSlugs(Map.of(), List.of()));
+        var ctx = new GenerationContext(out, season, "active", "Active season", false);
         var result = new SiteGeneratorService.GenerationResult();
 
         generator.generate(ctx, result);
 
         var rendered = ArgumentCaptor.forClass(Context.class);
-        verify(writer).write(eq("site/incidents"), rendered.capture(), eq(out.resolve("season/2027-1-test-publication/incidents.html")), eq(out), eq("active"), eq("Active season"));
+        verify(writer).write(eq("site/incidents"), rendered.capture(), eq(out.resolve("season/" + season.getId() + "/incidents.html")), eq(out), eq("active"), eq("Active season"));
         var groups = (List<IncidentPageGenerator.MatchdayCases>) rendered.getValue().getVariable("incidentGroups");
         assertThat(groups).extracting(IncidentPageGenerator.MatchdayCases::label).containsExactly("Round 1 · Group A", "Round 2");
         assertThat(groups.getFirst().cases()).hasSize(2);
-        assertThat(groups.getFirst().href()).as("grouped matchdays link to their group page").isEqualTo("matchday/round-1-group-a.html");
+        assertThat(groups.getFirst().href()).isEqualTo("matchday/" + first + ".html");
         assertThat(rendered.getValue().getVariable("caseCount")).isEqualTo(3);
         assertThat(result.getPagesGenerated()).isEqualTo(1);
     }

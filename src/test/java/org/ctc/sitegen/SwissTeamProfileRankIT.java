@@ -3,7 +3,6 @@ package org.ctc.sitegen;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
@@ -11,7 +10,6 @@ import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.model.GenerationContext;
 import org.ctc.sitegen.model.PhaseBreakdownEntry;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -74,15 +72,14 @@ class SwissTeamProfileRankIT {
 		play(matchdayRepository.save(new Matchday(placement, "Test_ProfileRank PL " + id, 50)), alpha, bravo, 30, 10);
 		matchRepository.flush();
 		var writer = mock(TemplateWriter.class);
-		var generator = new TeamProfilePageGenerator(writer, new SiteSlugger(), teamRepository, raceLineupRepository,
+		var generator = new TeamProfilePageGenerator(writer, teamRepository, raceLineupRepository,
 				seasonDriverRepository, raceResultRepository, standingsService, seasonPhaseService, phaseTeamRepository,
-				mock(SharedProfilePageGenerator.class), seasonTeamRepository,
+				seasonTeamRepository,
 				mock(org.ctc.domain.service.TeamStatsService.class));
 		generator.setUploadDir(out.toString());
-		var slugs = new SiteSlugs(teams.stream().collect(Collectors.toMap(Team::getId, team -> "team-" + team.getId())), List.of());
 
 		// when
-		generator.generate(new GenerationContext(out, season, "", "", false, null, slugs), new SiteGeneratorService.GenerationResult());
+		generator.generate(new GenerationContext(out, season, "", "", false), new SiteGeneratorService.GenerationResult());
 
 		// then
 		var pages = ArgumentCaptor.forClass(Context.class);

@@ -51,6 +51,7 @@ class StandingsPageGeneratorTest {
     }
 
     @Autowired private SiteGeneratorService siteGeneratorService;
+    @Autowired private org.ctc.testsupport.SeededSite seeded;
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
 
@@ -87,16 +88,15 @@ class StandingsPageGeneratorTest {
     }
 
     /**
-     * SC4 byte-identity invariant: the legacy {@code /season/2026-4-regular-season/standings.html}
+     * SC4 byte-identity invariant: the legacy {@code standings.html}
      * generated for a single-REGULAR-LEAGUE season must equal the Plan 0 golden snapshot.
      *
-     * <p>Season 2026 is a single-REGULAR-LEAGUE-format season (no PLAYOFF, no GROUPS). The slug
-     * derives from displayLabel "2026 | #4 | Regular Season" → "2026-4-regular-season".
+     * <p>Season 2026 is a single-REGULAR-LEAGUE-format season (no PLAYOFF, no GROUPS).
      */
     @Test
     void givenLeagueOnlySeason_whenGenerate_thenOutputIsByteIdenticalToBaseline() throws IOException {
         Path baseline = Path.of("src/test/resources/sitegen/baseline/single-league-standings.html");
-        Path generated = tempDir.resolve("season").resolve("2026-4-regular-season").resolve("standings.html");
+        Path generated = seeded.season(tempDir, 2026, 4).resolve("standings.html");
         assertThat(generated).exists();
         assertThat(BaselineHtml.unversioned(generated)).isEqualTo(Files.readString(baseline));
     }
@@ -104,7 +104,7 @@ class StandingsPageGeneratorTest {
     @Test
     void givenSeasonWithSeveralMatchdays_whenGenerate_thenEveryMatchdayHasItsTableAndAllLinksExist() throws IOException {
         // given
-        Path dir = tempDir.resolve("season").resolve("2026-4-regular-season");
+        Path dir = seeded.season(tempDir, 2026, 4);
         var current = Jsoup.parse(Files.readString(dir.resolve("standings.html")));
 
         // when
@@ -123,8 +123,7 @@ class StandingsPageGeneratorTest {
     @Test
     void givenLeagueStandings_whenGenerate_thenMobileDetailsPreserveScoresAndProfileLinks() throws IOException {
         // given
-        Document doc = Jsoup.parse(Files.readString(tempDir.resolve("season")
-                .resolve("2026-4-regular-season").resolve("standings.html")));
+        Document doc = Jsoup.parse(Files.readString(seeded.season(tempDir, 2026, 4).resolve("standings.html")));
 
         // when
         var rows = doc.select(".standings-table tbody tr");
@@ -146,8 +145,7 @@ class StandingsPageGeneratorTest {
     @Test
     void givenGroupsSeason_whenGenerate_thenMobileDetailsIncludeGroupAndFullTableIsReachable() throws IOException {
         // given
-        Document doc = Jsoup.parse(Files.readString(tempDir.resolve("season")
-                .resolve("2023-1-season-2023").resolve("standings.html")));
+        Document doc = Jsoup.parse(Files.readString(seeded.season(tempDir, 2023, 1).resolve("standings.html")));
 
         // when
         var mobileTeams = doc.select(".mobile-standings details");
@@ -164,19 +162,18 @@ class StandingsPageGeneratorTest {
      * {@code standings.html}. Combined view shows the Group column; per-group view hides it (D-32).
      *
      * <p>Season 2023 has GROUPS REGULAR with Group A and Group B (TestDataService line 207-210).
-     * Display label "2023 | #1 | Season 2023" → slug "2023-1-season-2023".
      */
     @Test
     void givenGroupsLayoutSeason_whenGenerate_thenPerGroupAndCombinedFilesExist() throws IOException {
-        Path seasonDir = tempDir.resolve("season").resolve("2023-1-season-2023");
+        Path seasonDir = seeded.season(tempDir, 2023, 1);
         assertThat(seasonDir.resolve("standings.html")).exists();
-        assertThat(seasonDir.resolve("standings-regular-group-group-a.html")).exists();
-        assertThat(seasonDir.resolve("standings-regular-group-group-b.html")).exists();
+        assertThat(seasonDir.resolve(seeded.groupFile("standings", 2023, 1, "Group A"))).exists();
+        assertThat(seasonDir.resolve(seeded.groupFile("standings", 2023, 1, "Group B"))).exists();
 
         Document combined = Jsoup.parse(Files.readString(seasonDir.resolve("standings.html")));
         assertNotNull(combined.selectFirst("th:contains(Group)"), "Combined view must show Group column");
 
-        Document groupA = Jsoup.parse(Files.readString(seasonDir.resolve("standings-regular-group-group-a.html")));
+        Document groupA = Jsoup.parse(Files.readString(seasonDir.resolve(seeded.groupFile("standings", 2023, 1, "Group A"))));
         assertThat(groupA.selectFirst("th:contains(Group)")).isNull();
     }
 
@@ -187,7 +184,7 @@ class StandingsPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerate_thenPhaseTabRowVisible() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("standings.html")));
         assertNotNull(doc.selectFirst("nav.phase-tab-row[role=tablist]"),
                 "Multi-phase standings.html must contain a phase-tab row with role=tablist");
         assertThat(doc.select("nav.phase-tab-row a.phase-tab").size()).isGreaterThanOrEqualTo(2);
@@ -200,7 +197,7 @@ class StandingsPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerate_thenPlayoffTabLinksToBracket() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("standings.html")));
         var playoffTab = doc.select("nav.phase-tab-row a.phase-tab").stream()
                 .filter(a -> "Playoff".equalsIgnoreCase(a.text()) || a.attr("href").endsWith("playoff.html"))
                 .findFirst()
@@ -214,7 +211,7 @@ class StandingsPageGeneratorTest {
      */
     @Test
     void givenPlayoffPhaseWithoutResults_whenGenerate_thenStandingsPlayoffNotGenerated() {
-        Path seasonDir = tempDir.resolve("season").resolve("2023-1-season-2023");
+        Path seasonDir = seeded.season(tempDir, 2023, 1);
         assertThat(seasonDir.resolve("standings-playoff.html")).doesNotExist();
     }
 
@@ -225,7 +222,7 @@ class StandingsPageGeneratorTest {
     @Test
     void givenMultiPhaseSeason_whenGenerate_thenTabRowHasA11yAttributes() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("standings.html")));
         var tabRow = doc.selectFirst("nav.phase-tab-row");
         assertNotNull(tabRow, "Phase-tab row <nav> must be present");
         assertThat(tabRow.attr("role")).isEqualTo("tablist");
@@ -242,7 +239,7 @@ class StandingsPageGeneratorTest {
     @Test
     void givenGroupsLayoutSeason_whenGenerate_thenGroupSubTabRowHasA11yAttributes() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("standings.html")));
         var groupRow = doc.selectFirst("nav.group-tab-row");
         assertNotNull(groupRow, "Group sub-tab row <nav> must be present on a GROUPS-layout combined view");
         assertThat(groupRow.attr("role")).isEqualTo("tablist");
@@ -253,15 +250,15 @@ class StandingsPageGeneratorTest {
 
     /**
      * Legacy {@code standings.html} group sub-tab hrefs MUST point to the actual per-phase
-     * group files {@code standings-{phaseSlug}-group-{groupSlug}.html}, not to
-     * {@code standings-group-{groupSlug}.html} (which does not exist — there is no
+     * group files {@code standings-{phase}-group-{groupId}.html}, not to
+     * {@code standings-group-{groupId}.html} (which does not exist — there is no
      * legacy group variant). Caught during Plan 7 visual sweep — broken click-through
      * on the GROUPS multi-phase landing page.
      */
     @Test
-    void givenGroupsLayoutSeason_whenGenerateLegacyView_thenGroupSubTabHrefsIncludePhaseSlug() throws IOException {
+    void givenGroupsLayoutSeason_whenGenerateLegacyView_thenGroupSubTabHrefsIncludeThePhase() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("standings.html")));
         var groupTabs = doc.select("nav.group-tab-row a.group-tab");
         assertThat(groupTabs).as("Legacy standings.html must render Combined + per-group sub-tabs").hasSizeGreaterThan(1);
         for (var tab : groupTabs) {
@@ -274,7 +271,7 @@ class StandingsPageGeneratorTest {
                         .as("Group '%s' sub-tab href on legacy standings.html must include phase slug", label)
                         .matches("standings-regular-group-[a-z0-9-]+\\.html")
                         .doesNotMatch("standings-group-[a-z0-9-]+\\.html");
-                assertThat(tempDir.resolve("season").resolve("2023-1-season-2023").resolve(href).toFile())
+                assertThat(seeded.season(tempDir, 2023, 1).resolve(href).toFile())
                         .as("Group sub-tab href '%s' must point to an actually generated file", href)
                         .exists();
             }
@@ -287,7 +284,7 @@ class StandingsPageGeneratorTest {
     @Test
     void givenGroupsLayoutSeason_whenGenerateCombined_thenShowGroupColumnTrue() throws IOException {
         Document doc = Jsoup.parse(
-                Files.readString(tempDir.resolve("season").resolve("2023-1-season-2023").resolve("standings.html")));
+                Files.readString(seeded.season(tempDir, 2023, 1).resolve("standings.html")));
         assertNotNull(doc.selectFirst("th:contains(Group)"), "Combined view must show Group column");
         var firstRow = doc.selectFirst("tbody tr");
         assertNotNull(firstRow, "Combined view must have at least one row");

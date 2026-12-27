@@ -25,8 +25,8 @@ import org.thymeleaf.context.Context;
  * Helper bean for {@code site/standings.html} page generation.
  *
  * <p>Phase- and group-aware: generates {@code standings.html} (REGULAR-combined) plus per-phase
- * variants {@code standings-{phaseSlug}.html} (PLAYOFF skipped) plus per-group variants
- * {@code standings-{phaseSlug}-group-{groupSlug}.html} for GROUPS-layout phases.
+ * variants {@code standings-{phase}.html} (PLAYOFF skipped) plus per-group variants
+ * {@code standings-{phase}-group-{groupId}.html} for GROUPS-layout phases.
  * Single-phase seasons render with no tab rows.
  */
 @Slf4j
@@ -37,7 +37,6 @@ public class StandingsPageGenerator {
     private static final String ARIA_CONTROLS_ID = "main-content";
 
     private final TemplateWriter templateWriter;
-    private final SiteSlugger siteSlugger;
     private final StandingsService standingsService;
     private final SeasonPhaseService seasonPhaseService;
     private final SeasonPhaseGroupRepository seasonPhaseGroupRepository;
@@ -52,13 +51,12 @@ public class StandingsPageGenerator {
                 .orElseThrow();
 
         boolean showPhaseTabs = allPhases.size() >= 2;
-        String seasonSlug = siteSlugger.slugify(season.getDisplayLabel());
-        Path dir = ctx.outPath().resolve("season").resolve(seasonSlug);
+        Path dir = ctx.directory();
         Files.createDirectories(dir);
 
-        // 1) Legacy /season/{slug}/standings.html — REGULAR combined view
+        // 1) standings.html — REGULAR combined view
         writeStandingsFile(ctx, allPhases, regularPhase, /* groupId */ null,
-                /* fileBaseName */ "standings", /* isLegacyView */ true,
+                /* fileBaseName */ SiteAddresses.STANDINGS, /* isLegacyView */ true,
                 showPhaseTabs, dir, result);
 
         // 2) Per-phase variants — REGULAR (and PLACEMENT, when present); skip PLAYOFF
@@ -66,10 +64,9 @@ public class StandingsPageGenerator {
             if (phase.isBracket()) {
                 continue; // PLAYOFF tab links to playoff.html; no standings-playoff.html
             }
-            String phaseSlug = phaseSlug(phase);
-            String phaseFileBase = "standings-" + phaseSlug;
+            String phaseFileBase = SiteAddresses.ofPhase(SiteAddresses.STANDINGS, phase.getPhaseType());
 
-            // 2a) Per-phase combined (or LEAGUE) page: standings-{phaseSlug}.html
+            // 2a) Per-phase combined (or LEAGUE) page: standings-{phase}.html
             writeStandingsFile(ctx, allPhases, phase, /* groupId */ null,
                     phaseFileBase, /* isLegacyView */ false,
                     showPhaseTabs, dir, result);
@@ -78,8 +75,7 @@ public class StandingsPageGenerator {
             // 2b) Per-group variants for GROUPS-layout phases
             if (phase.getLayout() == PhaseLayout.GROUPS) {
                 for (SeasonPhaseGroup group : seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId())) {
-                    String groupSlug = siteSlugger.slugify(group.getName());
-                    String groupFileBase = phaseFileBase + "-group-" + groupSlug;
+                    String groupFileBase = SiteAddresses.ofGroup(SiteAddresses.STANDINGS, phase.getPhaseType(), group.getId());
                     writeStandingsFile(ctx, allPhases, phase, group.getId(),
                             groupFileBase, /* isLegacyView */ false,
                             showPhaseTabs, dir, result);
@@ -89,16 +85,25 @@ public class StandingsPageGenerator {
         }
     }
 
-    /** One page per earlier matchday; the last matchday with results has the current table. */
+    /**
+     * One page per earlier matchday; the last matchday with results has the current table. The other matchdays a page
+     * joins lead on to it.
+     */
     private void writePastMatchdays(GenerationContext ctx, List<SeasonPhase> allPhases, SeasonPhase phase, UUID groupId,
                                     String fileBaseName, boolean showPhaseTabs, Path dir,
                                     SiteGeneratorService.GenerationResult result) throws IOException {
-        // MatchdaysPageGenerator reports matchdays that share an address.
-        var files = new HashSet<String>();
         for (var page : standingsService.matchdayPages(phase.getId(), groupId)) {
-            if (!page.current() && files.add(siteSlugger.matchdayFile(page.matchday()))) {
-                writeStandingsFile(ctx, allPhases, phase, groupId, fileBaseName,
-                        groupId == null && phase.getPhaseType() == PhaseType.REGULAR, showPhaseTabs, dir, result, page.matchday());
+            if (page.current()) continue;
+            writeStandingsFile(ctx, allPhases, phase, groupId, fileBaseName,
+                    groupId == null && phase.getPhaseType() == PhaseType.REGULAR, showPhaseTabs, dir, result, page.matchday());
+            for (var joined : page.joined()) {
+                var redirect = new Context(Locale.ENGLISH);
+                redirect.setVariable("target", SiteAddresses.after(fileBaseName, page.matchday().getId()));
+                redirect.setVariable("title", "Standings after " + page.label());
+                redirect.setVariable("notice", "All groups share this table.");
+                templateWriter.write("site/redirect", redirect, dir.resolve(SiteAddresses.after(fileBaseName, joined.getId())),
+                        ctx.outPath(), ctx.activeSeasonId(), ctx.activeSeasonName());
+                result.incrementPages();
             }
         }
     }
@@ -117,7 +122,7 @@ public class StandingsPageGenerator {
      * @param groupId nullable; when non-null the page is the per-group view (no Group column,
      *     Buchholz column rendered when format=Swiss)
      * @param fileBaseName file name without ".html" suffix (e.g. "standings",
-     *     "standings-regular", "standings-regular-group-group-a")
+     *     "standings-regular", "standings-regular-group-<id>")
      * @param isLegacyView true for the legacy {@code standings.html} (combined REGULAR view);
      *     drives the legacy URL pattern in the phase-tab href computation
      * @param past nullable; the matchday after which the table stops, written to {@code <base>-after-<matchday>.html}
@@ -127,21 +132,21 @@ public class StandingsPageGenerator {
                                     boolean isLegacyView, boolean showPhaseTabs,
                                     Path dir, SiteGeneratorService.GenerationResult result, Matchday past) throws IOException {
         var season = ctx.season();
-        var seasonSlug = siteSlugger.slugify(season.getDisplayLabel());
         boolean isGroupsLayout = phase.getLayout() == PhaseLayout.GROUPS;
         boolean isCombinedView = groupId == null;
         boolean useBuchholz = StandingsService.ranksByBuchholz(phase, groupId);
         List<StandingsService.TeamStanding> standings = past != null ? standingsService.standingsThrough(past, groupId)
                 : standingsService.officialStandings(phase.getId(), groupId);
         // Past pages belong to the phase's own files, also when the current table is the legacy standings.html.
-        String pastBase = groupId == null ? "standings-" + phaseSlug(phase) : fileBaseName;
-        String currentHref = isLegacyView ? "standings.html" : fileBaseName + ".html";
+        String perPhaseFileBase = SiteAddresses.ofPhase(SiteAddresses.STANDINGS, phase.getPhaseType());
+        String pastBase = groupId == null ? perPhaseFileBase : fileBaseName;
+        String currentHref = SiteAddresses.page(isLegacyView ? SiteAddresses.STANDINGS : fileBaseName);
         var pages = standingsService.matchdayPages(phase.getId(), groupId);
         int selected = IntStream.range(0, pages.size())
                 .filter(i -> past != null && pages.get(i).shows(past.getId()))
                 .findFirst().orElse(Math.max(0, pages.size() - 1));
         var pager = MatchdayPager.of(pages, selected,
-                page -> page.current() ? currentHref : pastBase + "-after-" + siteSlugger.matchdayFile(page.matchday()));
+                page -> page.current() ? currentHref : SiteAddresses.after(pastBase, page.matchday().getId()));
 
         // empty-state: build 0-point roster from PhaseTeam rows when standings list is empty
         boolean emptyState = standings.isEmpty();
@@ -162,7 +167,7 @@ public class StandingsPageGenerator {
         var teamSlugMap = new HashMap<UUID, String>();
         for (var s : standings) {
             teamSlugMap.put(s.getTeam().getId(),
-                    "team/" + ctx.slugs().team(s.getTeam().getId()) + ".html");
+                    SiteAddresses.team(s.getTeam().getId()));
         }
 
         // Tab row for season phases (visible when ≥2 phases).
@@ -172,13 +177,12 @@ public class StandingsPageGenerator {
 
         // Group sub-tab row (visible when current phase is GROUPS-layout).
         // phaseFileBase is ALWAYS per-phase (group sub-tab files only exist as
-        // standings-{phaseSlug}-group-{groupSlug}.html — there is no legacy group variant).
+        // standings-{phase}-group-{groupId}.html — there is no legacy group variant).
         // combinedHref is the legacy URL on the combined-REGULAR view, per-phase URL otherwise.
         boolean showGroupTabs = isGroupsLayout;
-        String perPhaseFileBase = "standings-" + phaseSlug(phase);
-        String combinedHref = isLegacyView ? "standings.html" : perPhaseFileBase + ".html";
+        String combinedHref = SiteAddresses.page(isLegacyView ? SiteAddresses.STANDINGS : perPhaseFileBase);
         List<GroupSubTabView> groupTabs = showGroupTabs
-                ? buildGroupTabs(phase, perPhaseFileBase, combinedHref, groupId)
+                ? buildGroupTabs(phase, combinedHref, groupId)
                 : List.of();
 
         boolean showGroupColumn = isGroupsLayout && isCombinedView;
@@ -190,10 +194,8 @@ public class StandingsPageGenerator {
         tplCtx.setVariable("standings", standings);
         tplCtx.setVariable("teamSlugMap", teamSlugMap);
         tplCtx.setVariable("currentPage", "standings"); // sub-nav stays coarse
-        tplCtx.setVariable("seasonSlug", seasonSlug);
         tplCtx.setVariable("seasonName", season.title());
         tplCtx.setVariable("hasPlayoff", ctx.hasPlayoff());
-        tplCtx.setVariable("playoffSeasonSlug", ctx.playoffSeasonSlug());
         tplCtx.setVariable("breadcrumbCurrent", "Standings");
         tplCtx.setVariable("matchdays", pager);
         tplCtx.setVariable("pageTitle", "Standings " + (past != null ? "after " + pager.getLabel() + " " : "") + season.title());
@@ -207,8 +209,8 @@ public class StandingsPageGenerator {
         tplCtx.setVariable("emptyStateHeading", "No results recorded yet.");
         tplCtx.setVariable("emptyStateBody", "Standings will appear once race results are recorded.");
 
-        templateWriter.write("site/standings", tplCtx, dir.resolve(past != null ? pastBase + "-after-" + siteSlugger.matchdayFile(past) : fileBaseName + ".html"),
-                ctx.outPath(), ctx.activeSeasonSlug(), ctx.activeSeasonName());
+        templateWriter.write("site/standings", tplCtx, dir.resolve(past != null ? SiteAddresses.after(pastBase, past.getId()) : SiteAddresses.page(fileBaseName)),
+                ctx.outPath(), ctx.activeSeasonId(), ctx.activeSeasonName());
         result.incrementPages();
     }
 
@@ -228,11 +230,11 @@ public class StandingsPageGenerator {
                     : capitalize(p.getPhaseType().name());
             String href;
             if (p.isBracket()) {
-                href = "playoff.html";
+                href = SiteAddresses.PLAYOFF;
             } else if (isLegacyView && p.getPhaseType() == PhaseType.REGULAR) {
-                href = "standings.html"; // legacy URL is the REGULAR canonical
+                href = SiteAddresses.page(SiteAddresses.STANDINGS); // legacy URL is the REGULAR canonical
             } else {
-                href = "standings-" + phaseSlug(p) + ".html";
+                href = SiteAddresses.page(SiteAddresses.ofPhase(SiteAddresses.STANDINGS, p.getPhaseType()));
             }
             boolean active = p.getPhaseType() == currentPhaseType;
             tabs.add(new PhaseTabView(label, href, active, ARIA_CONTROLS_ID));
@@ -244,32 +246,20 @@ public class StandingsPageGenerator {
      * Builds the group sub-tab row entries (Combined first, then one per group in sortIndex order).
      *
      * @param phase the GROUPS-layout phase whose sub-tabs are being rendered
-     * @param phaseFileBase always per-phase ({@code "standings-{phaseSlug}"}) — group sub-tab files
-     *     only exist as {@code standings-{phaseSlug}-group-{groupSlug}.html}; there is no legacy
-     *     group variant
      * @param combinedHref the "Combined" tab href: {@code standings.html} on the legacy view,
-     *     {@code standings-{phaseSlug}.html} on the per-phase view
+     *     {@code standings-{phase}.html} on the per-phase view
      * @param activeGroupId nullable; null on combined view, set on per-group view
      */
-    private List<GroupSubTabView> buildGroupTabs(SeasonPhase phase, String phaseFileBase,
-                                                 String combinedHref, UUID activeGroupId) {
+    private List<GroupSubTabView> buildGroupTabs(SeasonPhase phase, String combinedHref, UUID activeGroupId) {
         var tabs = new ArrayList<GroupSubTabView>();
         boolean combinedActive = activeGroupId == null;
         tabs.add(new GroupSubTabView("Combined", combinedHref, combinedActive, ARIA_CONTROLS_ID));
         for (SeasonPhaseGroup g : seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId())) {
-            String groupSlug = siteSlugger.slugify(g.getName());
-            String href = phaseFileBase + "-group-" + groupSlug + ".html";
+            String href = SiteAddresses.page(SiteAddresses.ofGroup(SiteAddresses.STANDINGS, phase.getPhaseType(), g.getId()));
             boolean active = activeGroupId != null && activeGroupId.equals(g.getId());
             tabs.add(new GroupSubTabView(g.getName(), href, active, ARIA_CONTROLS_ID));
         }
         return tabs;
-    }
-
-    /**
-     * D-02 phase slug = lowercased PhaseType name (regular / playoff / placement).
-     */
-    private String phaseSlug(SeasonPhase phase) {
-        return phase.getPhaseType().name().toLowerCase(Locale.ENGLISH);
     }
 
     private String capitalize(String input) {

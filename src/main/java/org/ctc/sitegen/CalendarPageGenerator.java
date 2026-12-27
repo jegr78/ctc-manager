@@ -46,7 +46,7 @@ public class CalendarPageGenerator {
     private final Clock clock;
 
     /** Writes the page unless the calendar is inactive; links race events to pages of {@code generatedSeasons}. */
-    public void generate(Path outRoot, Collection<Season> generatedSeasons, String activeSeasonSlug, String activeSeasonName,
+    public void generate(Path outRoot, Collection<Season> generatedSeasons, String activeSeasonId, String activeSeasonName,
                          SiteGeneratorService.GenerationResult result) throws IOException {
         var calendar = properties.getCalendar();
         if (!calendar.isActive()) {
@@ -72,7 +72,7 @@ public class CalendarPageGenerator {
         context.setVariable("currentPage", "calendar");
         context.setVariable("pageTitle", "Calendar");
         context.setVariable("breadcrumbCurrent", "Calendar");
-        writer.write("site/calendar", context, outRoot.resolve("calendar.html"), outRoot, activeSeasonSlug, activeSeasonName);
+        writer.write("site/calendar", context, outRoot.resolve("calendar.html"), outRoot, activeSeasonId, activeSeasonName);
         result.incrementPages();
     }
 

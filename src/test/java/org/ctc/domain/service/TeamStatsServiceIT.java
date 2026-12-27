@@ -244,7 +244,7 @@ class TeamStatsServiceIT {
         assertThat(stats.playoffAppearances()).isEqualTo(1);
         assertThat(stats.titles()).isZero();
         assertThat(stats.topDrivers()).containsExactly(new TeamStats.TopDriver("TSTC" + suffix, 33));
-        assertThat(stats.profileSeasonLabel()).isEqualTo(season().getDisplayLabel());
+        assertThat(stats.profileSeasonId()).isEqualTo(season().getId());
     }
 
     @Test
@@ -276,7 +276,7 @@ class TeamStatsServiceIT {
         assertThat(stats.teamId()).isEqualTo(parentOnly.getId());
         assertThat(stats.wins()).isEqualTo(1);
         assertThat(stats.seasons()).isEqualTo(1);
-        assertThat(stats.profileSeasonLabel()).as("the website writes no profile page for a parent without its own standings row").isNull();
+        assertThat(stats.profileSeasonId()).as("the website writes no profile page for a parent without its own standings row").isNull();
         assertThatThrownBy(() -> service.stats(parentOnly.getName(), period())).as("a season answer names the parent without its own row")
                 .isInstanceOf(StatsLookupException.class).hasMessage("No results for " + parentOnly.getName() + " in " + org.ctc.domain.stats.StatsPeriod.StatsSeason.title(season()));
     }

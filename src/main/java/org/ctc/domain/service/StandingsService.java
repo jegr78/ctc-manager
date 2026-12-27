@@ -285,13 +285,29 @@ public class StandingsService {
 		return other -> other.getSortIndex() <= matchday.getSortIndex();
 	}
 
-	/** A table to show: after a matchday, or the current one, which has no matchday when later byes already count in it. */
-	public record MatchdayPage(Matchday matchday, String label, boolean current) {
+	/**
+	 * A table to show: after a matchday, or the current one, which has no matchday when later byes already count in it.
+	 * {@code joined} are further matchdays of the same step, which other groups play on their own.
+	 */
+	public record MatchdayPage(Matchday matchday, List<Matchday> joined, String label, boolean current) {
+
+		public MatchdayPage {
+			joined = List.copyOf(joined);
+		}
+
+		public MatchdayPage(Matchday matchday, String label, boolean current) {
+			this(matchday, List.of(), label, current);
+		}
 
 		public boolean shows(UUID matchdayId) {
-			return matchday != null && matchday.getId().equals(matchdayId);
+			return matchday != null && matchday.getId().equals(matchdayId)
+					|| joined.stream().anyMatch(other -> other.getId().equals(matchdayId));
 		}
 	}
+
+	private static final Comparator<Matchday> CREATED = Comparator
+			.comparing(Matchday::getCreatedAt, Comparator.nullsFirst(Comparator.<java.time.LocalDateTime>naturalOrder()))
+			.thenComparing(Matchday::getId);
 
 	/**
 	 * The tables of a phase or group, one per step with a result of its own, in order; the last one is the current
@@ -317,7 +333,8 @@ public class StandingsService {
 					.sorted(Comparator.comparing(Matchday::getLabelWithGroup).thenComparing(Matchday::getId)).toList();
 			String label = matchdays.size() == 1 && groupId == null ? matchdays.getFirst().getLabelWithGroup()
 					: matchdays.stream().map(Matchday::getLabel).distinct().collect(Collectors.joining(" / "));
-			pages.add(new MatchdayPage(matchdays.getFirst(), label, !laterByes && index.equals(steps.lastKey())));
+			var byCreation = matchdays.stream().sorted(CREATED).toList();
+			pages.add(new MatchdayPage(byCreation.getFirst(), byCreation.subList(1, byCreation.size()), label, !laterByes && index.equals(steps.lastKey())));
 		});
 		if (laterByes) pages.add(new MatchdayPage(null, "Current table", true));
 		return pages;

@@ -34,8 +34,6 @@ import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonTeam;
-import org.ctc.domain.model.SiteSlug;
-import org.ctc.domain.model.SiteSlugKind;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.TieBreakRules;
@@ -51,11 +49,8 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
-import org.ctc.domain.repository.SiteSlugRepository;
-import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.SeasonCarPoolService;
-import org.ctc.sitegen.SiteSlugger;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_METADATA;
@@ -63,7 +58,6 @@ import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_POOL;
 import static org.ctc.admin.dto.DataAuditFinding.Category.PAIRING;
 import static org.ctc.admin.dto.DataAuditFinding.Category.PHASE_GROUP;
 import static org.ctc.admin.dto.DataAuditFinding.Category.PLAYOFF;
-import static org.ctc.admin.dto.DataAuditFinding.Category.PUBLIC_URL;
 import static org.ctc.admin.dto.DataAuditFinding.Category.RACE_SETTINGS;
 import static org.ctc.admin.dto.DataAuditFinding.Category.STALE_AGGREGATE;
 import static org.ctc.admin.dto.DataAuditFinding.Category.SUCCESSION;
@@ -83,13 +77,10 @@ public class DataAuditService {
 	private final MatchdayRepository matchdayRepository;
 	private final PhaseTeamRepository phaseTeamRepository;
 	private final SeasonTeamRepository seasonTeamRepository;
-	private final TeamRepository teamRepository;
 	private final DriverRepository driverRepository;
     private final CarRepository carRepository;
     private final org.ctc.domain.repository.TrackRepository trackRepository;
-	private final SiteSlugRepository siteSlugRepository;
 	private final ScoringService scoringService;
-	private final SiteSlugger siteSlugger;
     private final SeasonRepository seasonRepository;
     private final SeasonCarPoolService carPoolService;
     private final PickIntegrityAuditService pickIntegrity;
@@ -140,7 +131,6 @@ public class DataAuditService {
 		auditSuccession(seasonTeamRepository.findAllForBackup(), phaseTeams, findings.get(SUCCESSION));
 		auditPlayoffs(matchups, legs, findings.get(PLAYOFF));
 		auditPlayoffTieBreaks(matchups, findings.get(PLAYOFF));
-		auditPublicUrls(findings.get(PUBLIC_URL));
         auditCarMetadata(findings.get(CAR_METADATA));
         auditCarPools(races, findings.get(CAR_POOL));
         for (var track : trackRepository.findAll()) {
@@ -913,64 +903,6 @@ public class DataAuditService {
 					"The following matchup %s is decided while this one is not".formatted(describe(next)),
 					"Decide this matchup, or reopen the following one"));
 		}
-	}
-
-	private void auditPublicUrls(List<DataAuditFinding> out) {
-		Map<UUID, String> teams = new LinkedHashMap<>();
-		Map<UUID, UUID> organisations = new HashMap<>();
-		teamRepository.findAll().forEach(team -> {
-			teams.put(team.getId(), team.getShortName());
-			organisations.put(team.getId(), team.getParentOrSelf().getId());
-		});
-		auditPublicUrls(teams, organisations, out);
-	}
-
-	private void auditPublicUrls(Map<UUID, String> profiles, Map<UUID, UUID> organisations,
-			List<DataAuditFinding> out) {
-		List<SiteSlug> stored = siteSlugRepository.findByKind(SiteSlugKind.TEAM);
-		Set<String> taken = new HashSet<>();
-		Set<UUID> withSlug = new HashSet<>();
-		for (SiteSlug slug : stored) {
-			taken.add(slug.getSlug());
-			String subject = "team URL '%s'".formatted(slug.getSlug());
-			if (slug.getEntityId() == null) {
-				if (listsOneOrganisation(slug, stored, organisations)) continue;
-				out.add(new DataAuditFinding(PUBLIC_URL, AMBIGUOUS, subject,
-						"Several profiles share this base slug, so the URL lists them instead of leading to one profile",
-						"Keep the listing page, or decide which profile the old URL leads to"));
-			} else if (!profiles.containsKey(slug.getEntityId())) {
-				out.add(new DataAuditFinding(PUBLIC_URL, AMBIGUOUS, subject,
-						"The slug belongs to the deleted profile " + slug.getEntityId(),
-						"Decide whether the URL stays reserved or is released"));
-			} else {
-				withSlug.add(slug.getEntityId());
-			}
-		}
-		Map<String, List<String>> unstored = new LinkedHashMap<>();
-		profiles.forEach((id, name) -> {
-			if (!withSlug.contains(id) && name != null) {
-				unstored.computeIfAbsent(siteSlugger.slugify(name), ignored -> new ArrayList<>()).add(name);
-			}
-		});
-		unstored.forEach((base, names) -> {
-			if (base.isEmpty()) {
-				out.add(new DataAuditFinding(PUBLIC_URL, AMBIGUOUS, "team profiles without a usable URL",
-						"The names give an empty slug: " + String.join(", ", names.stream().sorted().toList()),
-						"Decide a name with letters or digits for each profile"));
-			} else if (names.size() > 1 || taken.contains(base)) {
-				out.add(new DataAuditFinding(PUBLIC_URL, RECONSTRUCTIBLE,
-						"team URL '%s'".formatted(base),
-						"Profiles without a stored slug collide on it: " + String.join(", ", names.stream().sorted().toList()),
-						"The next site generation numbers them by creation order"));
-			}
-		});
-	}
-
-	/** A parent and its sub-teams may share a short name; their common URL lists them on purpose. */
-	private static boolean listsOneOrganisation(SiteSlug shared, List<SiteSlug> stored, Map<UUID, UUID> organisations) {
-		var listed = stored.stream().filter(slug -> slug.getEntityId() != null && slug.getBaseSlug().equals(shared.getSlug()))
-				.map(SiteSlug::getEntityId).filter(organisations::containsKey).map(organisations::get).toList();
-		return !listed.isEmpty() && new HashSet<>(listed).size() == 1;
 	}
 
 	private static Team leader(PlayoffMatchup matchup) {

@@ -85,9 +85,6 @@ class SiteGeneratorE2ETest {
     @Autowired
     private PhaseTeamRepository phaseTeamRepository;
 
-    @Autowired
-    private SiteSlugger siteSlugger;
-
     @MockitoBean
     private YouTubeScraperService youTubeScraperService;
 
@@ -203,11 +200,6 @@ class SiteGeneratorE2ETest {
                 && !href.startsWith("mailto:")
                 && !href.startsWith("data:");
     }
-
-    private String slugify(String input) {
-        return siteSlugger.slugify(input);
-    }
-
 
     @Test
     void whenSiteGenerated_thenAllInternalLinksResolve() throws IOException {
@@ -355,13 +347,12 @@ class SiteGeneratorE2ETest {
 
     @Test
     void whenSiteGenerated_thenFooterYouTubePresentOnAllPageTypes() throws IOException {
-        var seasonSlug = slugify(season.getDisplayLabel());
         var pagesToCheck = List.of(
                 "index.html",
                 "archive.html",
                 "teams.html",
                 "drivers.html",
-                "season/" + seasonSlug + "/standings.html"
+                "season/" + season.getId() + "/standings.html"
         );
 
         var missing = new ArrayList<String>();

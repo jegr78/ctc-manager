@@ -17,7 +17,6 @@ import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.TeamManagementService;
 import org.ctc.sitegen.model.GenerationContext;
-import org.ctc.sitegen.model.SiteSlugs;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -359,13 +358,12 @@ class DriverTransferPagesIT {
 
 	private List<String> publicDrivers() throws Exception {
 		var writer = mock(TemplateWriter.class);
-		var generator = new TeamProfilePageGenerator(writer, new SiteSlugger(), teamRepository, raceLineupRepository,
+		var generator = new TeamProfilePageGenerator(writer, teamRepository, raceLineupRepository,
 				seasonDriverRepository, raceResultRepository, standingsService, seasonPhaseService, phaseTeamRepository,
-				mock(SharedProfilePageGenerator.class), seasonTeamRepository,
+				seasonTeamRepository,
 				mock(org.ctc.domain.service.TeamStatsService.class));
 		generator.setUploadDir(out.toString());
-		var slugs = new SiteSlugs(Map.of(home.getId(), "team-home", away.getId(), "team-away"), List.of());
-		generator.generate(new GenerationContext(out, seasonRepository.findById(season.getId()).orElseThrow(), "", "", false, null, slugs),
+		generator.generate(new GenerationContext(out, seasonRepository.findById(season.getId()).orElseThrow(), "", "", false),
 				new SiteGeneratorService.GenerationResult());
 		var pages = ArgumentCaptor.forClass(Context.class);
 		verify(writer, atLeastOnce()).write(eq("site/team-profile"), pages.capture(), any(), eq(out), eq(""), eq(""));

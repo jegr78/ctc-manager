@@ -12,13 +12,11 @@ import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PlayoffService;
-import org.ctc.sitegen.SiteSlugger;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @CtcDevSpringBootContext
 @Tag("integration")
@@ -27,13 +25,11 @@ class CalendarRaceLinksIT {
 	private static final Instant START = Instant.parse("2026-12-24T19:00:00Z");
 
 	@Autowired private CalendarRaceLinks raceLinks;
-	@Autowired private SiteSlugger siteSlugger;
 	@Autowired private TestHelper testHelper;
 	@Autowired private RaceRepository raceRepository;
 	@Autowired private TeamRepository teamRepository;
 	@Autowired private PlayoffService playoffService;
 	@Autowired private PlayoffMatchupRepository playoffMatchupRepository;
-	@Autowired private TransactionTemplate transactionTemplate;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
 	private final List<Season> seasons = new java.util.ArrayList<>();
@@ -57,9 +53,7 @@ class CalendarRaceLinksIT {
 		var links = raceLinks.resolve(List.of(fixture.season()));
 
 		// then
-		String expected = "season/" + siteSlugger.slugify(fixture.season().getDisplayLabel()) + "/matchday/"
-				+ transactionTemplate.execute(s -> siteSlugger.matchdayFile(
-						raceRepository.findById(fixture.race().getId()).orElseThrow().getMatchday()));
+		String expected = "season/" + fixture.season().getId() + "/matchday/" + fixture.matchday().getId() + ".html";
 		assertThat(links).as("link keyed by the stripped event id")
 				.containsExactly(new RaceLink("ev-" + id + "@google.com", expected, START));
 	}
@@ -82,7 +76,7 @@ class CalendarRaceLinksIT {
 		// then
 		assertThat(links).as("playoff race links its bracket round")
 				.containsExactly(new RaceLink("po-" + id + "@google.com",
-						"season/" + siteSlugger.slugify(fixture.season().getDisplayLabel()) + "/playoff.html#round-1", START));
+						"season/" + fixture.season().getId() + "/playoff.html#round-1", START));
 	}
 
 	@Test

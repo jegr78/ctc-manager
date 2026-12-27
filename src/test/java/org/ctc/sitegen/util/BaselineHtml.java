@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Reads a generated page without what differs between runs: asset version queries and driver IDs in addresses. */
+/** Reads a generated page without what differs between runs: asset version queries and the IDs in addresses. */
 public final class BaselineHtml {
 
     private BaselineHtml() {
@@ -12,7 +12,7 @@ public final class BaselineHtml {
 
     public static String unversioned(Path page) throws IOException {
         return Files.readString(page).replaceAll("\\?v=[0-9a-f]{10}\"", "\"")
-                .replaceAll("driver/[0-9a-f-]{36}\\.html", "driver/00000000-0000-0000-0000-000000000000.html");
+                .replaceAll("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "00000000-0000-0000-0000-000000000000");
     }
 
     public static String withoutVersion(String reference) {
