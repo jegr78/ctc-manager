@@ -88,6 +88,8 @@ ctc:
       subscribe-url: "https://calendar.google.com/calendar/u/0?cid=Y29tbXVuaXR5dGVhbWN1cEBnbWFpbC5jb20"
       default-duration: 90m
     links:
+      - name: "CTC Discord"
+        url: "https://discord.gg/Wh56Z8eg93"
       - name: "CTC YT"
         url: "https://www.youtube.com/@CommunityTeamCup"
       - name: "Shicuka YT"
@@ -95,7 +97,7 @@ ctc:
       - name: "DTR YT"
         url: "https://youtube.com/@dreamteamracing4836"
       - name: "Kruentis YT"
-        url: "https://youtube.com/@kruentis"
+        url: "https://www.youtube.com/@zfs_kruentis"
       - name: "GXR YT"
         url: "https://youtube.com/@gen-x-racing"
       - name: "Grey_roc YT"
