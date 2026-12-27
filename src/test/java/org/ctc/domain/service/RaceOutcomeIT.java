@@ -77,6 +77,48 @@ class RaceOutcomeIT extends RacePenaltyFixture {
     }
 
     @Test
+    void givenDriverFieldedAfterTheResults_whenOpeningTheEditor_thenHeIsListedAndCanBeSavedAsDns() {
+        // given
+        races.saveResults(raceId, List.of(finished(homeDriver, 1), finished(awayDriver, 2)));
+
+        // when
+        var form = forms.getResultsFormData(raceId);
+
+        // then
+        var late = form.data().results().getLast();
+        assertThat(late.driverId()).isEqualTo(third);
+        assertThat(List.of(late.position(), late.qualiPosition())).as("left for the admin to enter").containsOnly(0);
+        assertThat(late.outcome()).isEqualTo(RaceOutcome.FINISHED);
+        assertThat(late.racePoints()).isTrue();
+        assertThat(form.driversWithoutResult()).containsExactly(late.driverPsnId());
+        assertThatThrownBy(() -> races.saveResults(raceId, form.data().results())).isInstanceOf(BusinessRuleException.class);
+
+        // when
+        races.saveResults(raceId, List.of(finished(homeDriver, 1), finished(awayDriver, 2),
+                row(third, 0, 0, false, RaceOutcome.DNS, true, null)));
+
+        // then
+        assertThat(forms.getResultsFormData(raceId).driversWithoutResult()).isEmpty();
+        assertScores(80, 70);
+    }
+
+    @Test
+    void givenLineupRowOfATeamOutsideTheRace_whenOpeningTheEditor_thenItIsNotOffered() {
+        // given
+        races.saveResults(raceId, List.of(finished(homeDriver, 1), finished(awayDriver, 2)));
+        tx.executeWithoutResult(status -> {
+            var other = helper.createTeam("Test Outcome Other", "T-OO" + UUID.randomUUID().toString().substring(0, 4));
+            lineups.findByRaceIdAndDriverId(raceId, third).orElseThrow().setTeam(other);
+
+            // when / then
+            var form = forms.getResultsFormData(raceId);
+            assertThat(form.data().results()).extracting(RaceResultData::driverId).containsExactlyInAnyOrder(homeDriver, awayDriver);
+            assertThat(form.driversWithoutResult()).isEmpty();
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
     void givenDnf_whenSaving_thenItsPositionScoresUnlessSwitchedOffAndNobodyMovesUp() {
         // when
         races.saveResults(raceId, List.of(row(homeDriver, 2, 1, false, RaceOutcome.DNF, true, null), finished(awayDriver, 1), finished(third, 3)));

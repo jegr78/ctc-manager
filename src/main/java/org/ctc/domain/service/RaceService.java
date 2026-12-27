@@ -734,7 +734,8 @@ public class RaceService {
 		}
 	}
 
-	public record ResultsFormData(RaceData data, Race race, RaceScoring raceScoring, RaceCarPresentation carPresentation, boolean lineupMissing) {
+	public record ResultsFormData(RaceData data, Race race, RaceScoring raceScoring, RaceCarPresentation carPresentation,
+	                              boolean lineupMissing, List<String> driversWithoutResult) {
 	    public Map<UUID, ResultStatus> resultStatuses() {
             return race.getResults().stream().collect(java.util.stream.Collectors.toMap(r -> r.getDriver().getId(),
                     r -> new ResultStatus(r.getId(), r.isDisqualified(), r.getClassificationLabel(), r.isDsqKeepsPoints())));

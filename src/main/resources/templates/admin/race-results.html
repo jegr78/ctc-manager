@@ -19,6 +19,9 @@
     <div th:if="${lineupMissing}" class="alert alert-warning mb-md" data-testid="lineup-missing">
         No lineup is saved for this race. <a th:href="@{/admin/races/{id}/lineup(id=${race.id})}">Save the lineup first</a>: it decides which drivers are listed here and for which team they score.
     </div>
+    <div th:unless="${#lists.isEmpty(driversWithoutResult)}" class="alert alert-warning mb-md" data-testid="drivers-without-result">
+        In the lineup, but without a saved result: <span th:text="${#strings.listJoin(driversWithoutResult, ', ')}"></span>. Enter a position or choose DNS.
+    </div>
 
 
 

@@ -47,7 +47,7 @@ class RaceOutcomeE2ETest extends PlaywrightConfig {
             var away = List.of(helper.createDriver("T-OutC-" + id, "C"), helper.createDriver("T-OutD-" + id, "D"));
             home.forEach(driver -> lineups.save(new RaceLineup(race, driver, race.getHomeTeam())));
             away.forEach(driver -> lineups.save(new RaceLineup(race, driver, race.getAwayTeam())));
-            return List.of(home.getFirst().getId(), home.getLast().getId(), away.getFirst().getId(), away.getLast().getId());
+            return new java.util.ArrayList<>(List.of(home.getFirst().getId(), home.getLast().getId(), away.getFirst().getId(), away.getLast().getId()));
         });
         try {
             page.setViewportSize(1440, 900);
@@ -81,6 +81,31 @@ class RaceOutcomeE2ETest extends PlaywrightConfig {
             var dnf = page.locator(".result-row", new Page.LocatorOptions().setHas(page.locator("text=T-OutC-" + id)));
             assertThat(dnf.locator(".race-points-input")).not().isChecked();
             assertThat(page.locator(".outcome-reason:visible")).hasCount(0);
+
+            // when
+            tx.executeWithoutResult(status -> {
+                var race = races.findById(fixture.race().getId()).orElseThrow();
+                var late = helper.createDriver("T-OutE-" + id, "E");
+                driverIds.add(late.getId());
+                lineups.save(new RaceLineup(race, late, race.getAwayTeam()));
+            });
+            page.navigate(url("/admin/races/" + fixture.race().getId() + "/results"));
+
+            // then
+            var note = page.getByTestId("drivers-without-result");
+            assertThat(note).containsText("T-OutE-" + id);
+            var late = page.locator(".result-row", new Page.LocatorOptions().setHas(page.locator("text=T-OutE-" + id)));
+            assertThat(late.locator(".outcome-input")).hasValue("FINISHED");
+            assertThat(late.locator(".pos-input")).hasValue("");
+
+            // when
+            late.locator(".outcome-input").selectOption("DNS");
+            page.locator("button:has-text('Save Results')").click();
+
+            // then
+            assertThat(page.locator("body")).containsText("Results saved");
+            assertThat(note).hasCount(0);
+            assertThat(late.locator(".classification-label")).hasText("DNS");
         } finally {
             tx.executeWithoutResult(status -> helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow()));
             drivers.deleteAllById(driverIds);
