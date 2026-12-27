@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.discord.model.DiscordPost;
 import org.ctc.discord.model.DiscordPostType;
@@ -51,6 +53,8 @@ class MatchDetailMatchResultsStaleIT {
 	@Autowired
 	DiscordPostRepository discordPostRepository;
 
+	private final List<Season> seeded = new ArrayList<>();
+
 	@BeforeEach
 	void resetState() {
 		discordPostRepository.deleteAll();
@@ -59,10 +63,13 @@ class MatchDetailMatchResultsStaleIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		seeded.forEach(helper::deleteSeasonCascade);
+		seeded.clear();
 	}
 
 	private Match seedMatchWithResult(String suffix) {
 		Season season = helper.createSeason("Stale Season " + suffix);
+		seeded.add(season);
 		Matchday md = helper.createMatchdayInRegularPhase(season, "MD-St-" + suffix, 0);
 		Team home = helper.createTeam("St Home " + suffix, "st-h" + suffix);
 		Team away = helper.createTeam("St Away " + suffix, "st-a" + suffix);
