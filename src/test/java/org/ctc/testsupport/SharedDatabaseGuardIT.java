@@ -2,10 +2,10 @@ package org.ctc.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.sql.DriverManager;
-import java.sql.SQLException;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.ctc.CtcManagerApplication;
+import org.ctc.TestHelper;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.TeamRepository;
 import org.junit.jupiter.api.AfterAll;
@@ -26,6 +26,9 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 
 /** Runs small Spring test classes in a launcher of their own; this class starts no context, so the guard does not watch it. */
@@ -34,13 +37,11 @@ class SharedDatabaseGuardIT {
 
 	private static final String SHORT_NAME = "T-GRD";
 
+	private final JdbcTemplate shared = new JdbcTemplate(new DriverManagerDataSource(SharedDatabaseSnapshot.URL + ";IFEXISTS=TRUE", "sa", ""));
+
 	@AfterEach
-	void removeFixtureRows() throws SQLException {
-		try (var connection = DriverManager.getConnection(SharedDatabaseSnapshot.URL + ";IFEXISTS=TRUE", "sa", "");
-				var delete = connection.prepareStatement("DELETE FROM teams WHERE short_name = ?")) {
-			delete.setString(1, SHORT_NAME);
-			delete.executeUpdate();
-		}
+	void removeFixtureRows() {
+		shared.update("DELETE FROM teams WHERE short_name = ?", SHORT_NAME);
 	}
 
 	@Test
@@ -66,15 +67,60 @@ class SharedDatabaseGuardIT {
 	}
 
 	@Test
-	void givenClassesThatChangeAndRemoveARowTheyFound_whenTheyEnd_thenBothFail() {
+	void givenClassThatRemovesTheRowOfAnEarlierClass_whenItEnds_thenItIsNotBlamed() {
 		// when
-		var summary = run(LeavesTeam.class, RenamesTeam.class, RemovesTeam.class);
+		var summary = run(LeavesTeam.class, RemovesTeam.class);
 
 		// then
+		assertThat(summary.getFailures()).singleElement().satisfies(failure -> assertThat(failure.getException())
+				.hasMessageStartingWith(LeavesTeam.class.getName()));
+	}
+
+	@Test
+	void givenHelperRowOfAnEarlierClass_whenTheNextClassDeletesItsCreatedRows_thenTheRowStaysAndNobodyElseIsBlamed() {
+		// when
+		var summary = run(LeavesHelperTeam.class, DeletesCreatedRows.class);
+
+		// then
+		assertThat(summary.getTestsSucceededCount()).isEqualTo(2);
+		assertThat(summary.getFailures()).singleElement().satisfies(failure -> assertThat(failure.getException())
+				.hasMessageContainingAll(LeavesHelperTeam.class.getName(), "TEAMS added: 1"));
+		assertThat(shared.queryForList("SELECT id FROM teams WHERE short_name = ?", SHORT_NAME)).as("the row of the earlier class").hasSize(1);
+	}
+
+	@Test
+	void givenClassesThatChangeAndRemoveSeededRows_whenTheyEnd_thenBothFailAndTheRepairIsNoFinding() {
+		// given
+		run(Clean.class);
+		var team = shared.queryForMap("SELECT id, name FROM teams WHERE short_name = 'T-ALF'");
+		var alias = shared.queryForMap("SELECT * FROM psn_aliases ORDER BY id LIMIT 1");
+
+		// when
+		var summary = run(RenamesSeededTeam.class, RemovesSeededAlias.class);
+
+		// then
+		shared.update("UPDATE teams SET name = ? WHERE id = ?", team.get("NAME"), team.get("ID"));
+		new SimpleJdbcInsert(shared).withTableName("PSN_ALIASES").execute(alias);
 		assertThat(summary.getFailures()).extracting(failure -> failure.getException().getMessage()).satisfiesExactly(
-				added -> assertThat(added).startsWith(LeavesTeam.class.getName()),
-				changed -> assertThat(changed).startsWith(RenamesTeam.class.getName()).contains("TEAMS changed: 1", "'Test Guard Renamed' [NAME]"),
-				removed -> assertThat(removed).startsWith(RemovesTeam.class.getName()).contains("TEAMS removed: 1", "'Test Guard Renamed'"));
+				changed -> assertThat(changed).startsWith(RenamesSeededTeam.class.getName()).contains("TEAMS changed: 1", "'Test Guard Renamed' [NAME]"),
+				removed -> assertThat(removed).startsWith(RemovesSeededAlias.class.getName()).contains("PSN_ALIASES removed: 1", alias.get("ID").toString()));
+		assertThat(run(Clean.class).getFailures()).as("after the repair").isEmpty();
+	}
+
+	@Test
+	void givenRowWrittenBetweenTwoClasses_whenTheNextClassEnds_thenTheReportNamesTheEarlierClass() {
+		// given
+		run(Clean.class);
+		shared.update("INSERT INTO teams (id, name, short_name, created_at, updated_at) VALUES (?, 'Test Guard Late', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+				UUID.randomUUID(), SHORT_NAME);
+
+		// when
+		var summary = run(RemovesTeam.class, Clean.class);
+
+		// then
+		assertThat(summary.getTestsSucceededCount()).isEqualTo(2);
+		assertThat(summary.getFailures()).singleElement().satisfies(failure -> assertThat(failure.getException())
+				.hasMessageContainingAll("Rows were written after " + Clean.class.getName() + " ended", "TEAMS added: 1", "'Test Guard Late'"));
 	}
 
 	@Test
@@ -89,13 +135,14 @@ class SharedDatabaseGuardIT {
 	}
 
 	@Test
-	void givenContextThatWritesWhileItStarts_whenTheClassEnds_thenTheRowCountsAsSeed() {
+	void givenExistingDatabase_whenALaterContextWritesWhileItStarts_thenItsClassFails() {
 		// when
-		var summary = run(StartsSeedingContext.class);
+		var summary = run(Clean.class, StartsWritingContext.class);
 
 		// then
-		assertThat(summary.getFailures()).isEmpty();
-		assertThat(summary.getTestsSucceededCount()).isEqualTo(1);
+		assertThat(summary.getTestsSucceededCount()).isEqualTo(2);
+		assertThat(summary.getFailures()).singleElement().satisfies(failure -> assertThat(failure.getException())
+				.hasMessageContainingAll(StartsWritingContext.class.getName(), "TEAMS added: 1"));
 	}
 
 	@Test
@@ -138,12 +185,34 @@ class SharedDatabaseGuardIT {
 	}
 
 	@CtcDevSpringBootContext
-	static class RenamesTeam {
+	static class LeavesHelperTeam {
 		@Test
-		void rename(@Autowired TeamRepository teams) {
-			var team = teams.findAllByShortName(SHORT_NAME).getFirst();
-			team.setName("Test Guard Renamed");
-			teams.save(team);
+		void create(@Autowired TestHelper helper) {
+			helper.createTeam("Test Guard Team", SHORT_NAME);
+		}
+	}
+
+	@CtcDevSpringBootContext
+	static class DeletesCreatedRows {
+		@Test
+		void delete(@Autowired TestHelper helper) {
+			helper.deleteCreated();
+		}
+	}
+
+	@CtcDevSpringBootContext
+	static class RenamesSeededTeam {
+		@Test
+		void rename(@Autowired JdbcTemplate jdbc) {
+			assertThat(jdbc.update("UPDATE teams SET name = 'Test Guard Renamed' WHERE short_name = 'T-ALF'")).isEqualTo(1);
+		}
+	}
+
+	@CtcDevSpringBootContext
+	static class RemovesSeededAlias {
+		@Test
+		void remove(@Autowired JdbcTemplate jdbc) {
+			assertThat(jdbc.update("DELETE FROM psn_aliases WHERE id = (SELECT id FROM psn_aliases ORDER BY id LIMIT 1)")).isEqualTo(1);
 		}
 	}
 
@@ -178,12 +247,12 @@ class SharedDatabaseGuardIT {
 
 	@SpringBootTest(classes = CtcManagerApplication.class)
 	@ActiveProfiles("dev")
-	@Import(StartsSeedingContext.Seed.class)
-	static class StartsSeedingContext {
+	@Import(StartsWritingContext.Writer.class)
+	static class StartsWritingContext {
 		@TestConfiguration
-		static class Seed {
+		static class Writer {
 			@Bean
-			CommandLineRunner guardSeed(TeamRepository teams) {
+			CommandLineRunner guardRunner(TeamRepository teams) {
 				return args -> teams.save(guardTeam());
 			}
 		}

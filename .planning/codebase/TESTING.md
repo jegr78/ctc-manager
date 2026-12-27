@@ -304,17 +304,18 @@ private static final UUID SMOKE_SEASON_ID = UUID.fromString("00000000-0000-0057-
 All `dev` contexts of a fork share `jdbc:h2:mem:ctcdb`. `SharedDatabaseGuard` compares every row of that database before and after each Spring test class and fails the class that changed it. The error names the class, the tables, up to five rows per table and the changed columns.
 
 - A class must remove the rows it created and restore the seeded rows it changed or deleted. There is no list of ignored tables. The only ignored column is `updated_at`, because every save writes it.
-- Rows that a context writes while it starts count as seed data.
+- Only the context start that creates the database writes seed data. Later context starts must not write; the seeders skip an existing seed.
 - `@Nested` classes count as part of their outer Spring test class. Without an outer Spring class, each nested class is checked on its own.
 - Databases with another URL and Testcontainers are not checked.
-- After a failure the next class starts from the state it finds, so it is not blamed.
+- After a failure the next class starts from the state it finds, so it is not blamed, also not when it removes or restores the reported rows.
+- Rows that appear between two classes fail the next class with the message "Rows were written after <class> ended". Look for asynchronous work of the class named there.
 
 Ways to stay clean, in order of preference:
 
 1. `@Transactional` on the test class, unless the test needs real commits: browser tests, concurrency, after-commit listeners, `REQUIRES_NEW`.
-2. `TestHelper.deleteCreated()` in `@AfterEach`. It removes every season, team, driver and scoring that the helper created, plus all rows that refer to them through a foreign key. Pass other entities to `TestHelper.created(entity)` first, also those that a controller or a form created. `TestHelper.resetDiscordConfig()` restores the seeded Discord configuration.
+2. `TestHelper.deleteCreated()` in `@AfterEach`. It removes every season, team, driver and scoring that the helper created, plus all rows that refer to them through a foreign key, also a seeded row that the test pointed at a created one. Pass other entities to `TestHelper.created(entity)` first, also those that a controller or a form created. `TestHelper.resetDiscordConfig()` restores the seeded Discord configuration.
 3. Own clean-up in `@AfterEach` for rows without such a foreign key, for example `DiscordPost` or `DataImportAudit`.
-4. A private database for a class that replaces or hides the whole seed: `@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:<own name>;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")`. It costs an extra context start with migration and seeding.
+4. A private database for a class that replaces or hides the whole seed: `@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:<own name>;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")`. The name must belong to this class alone, `PrivateDatabaseNameTest` checks that. It costs an extra context start with migration and seeding.
 
 `target/test-perf/shared-database-guard-<PID>.tsv` lists class, row count, guard time in microseconds and number of findings.
 

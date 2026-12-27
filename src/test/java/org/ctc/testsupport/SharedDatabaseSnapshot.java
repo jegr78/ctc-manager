@@ -16,6 +16,8 @@ import java.util.TreeMap;
 /** All committed rows of the shared in-memory database at one moment: table, primary key, row. */
 record SharedDatabaseSnapshot(Map<String, Map<String, Row>> tables) {
 
+    static final SharedDatabaseSnapshot EMPTY = new SharedDatabaseSnapshot(Map.of());
+
     static final String URL = "jdbc:h2:mem:ctcdb";
 
     /** Every save writes these columns, so a seeded row that was changed and restored would still differ. */
@@ -63,10 +65,14 @@ record SharedDatabaseSnapshot(Map<String, Map<String, Row>> tables) {
             return new SharedDatabaseSnapshot(tables);
         } catch (SQLException e) {
             if (e.getErrorCode() == DATABASE_NOT_FOUND) {
-                return new SharedDatabaseSnapshot(Map.of());
+                return EMPTY;
             }
             throw new IllegalStateException("Cannot read the shared test database", e);
         }
+    }
+
+    boolean exists() {
+        return !tables.isEmpty();
     }
 
     int size() {
