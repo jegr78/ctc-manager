@@ -179,7 +179,7 @@ class TeamProfilePageGeneratorTest {
         assertThat(recordSection.select(".profile-metrics dd").eachText()).containsExactly(
                 String.valueOf(standing.getPoints()), String.valueOf(standing.getPlayed()),
                 String.valueOf(standing.getWins()), String.valueOf(standing.getDraws()),
-                String.valueOf(standing.getLosses()), standing.getPointsRatio());
+                String.valueOf(standing.getLosses()), standing.getPointsRatio(), standing.getPointDifferenceLabel());
     }
 
     @Test

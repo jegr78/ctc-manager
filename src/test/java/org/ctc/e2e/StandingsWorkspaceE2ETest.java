@@ -59,12 +59,16 @@ class StandingsWorkspaceE2ETest extends PlaywrightConfig {
         var first = new TeamStanding(bravo);
         first.addWin();
         first.addMatchPoints(12);
+        first.addPointsFor(50);
+        first.addPointsAgainst(80);
         first.setBuchholz(15);
         first.setGroup(group);
         var second = new TeamStanding(alpha);
         second.addWin();
         second.addLoss();
         second.addMatchPoints(3);
+        second.addPointsFor(142);
+        second.addPointsAgainst(100);
         second.setBuchholz(4);
         second.setGroup(group);
         standings = List.of(first, second);
@@ -108,6 +112,8 @@ class StandingsWorkspaceE2ETest extends PlaywrightConfig {
         assertThat(table.locator("tbody tr").first()).containsText("T-ALPHA");
         assertThat(table.locator("tbody tr").first().locator("td").first()).hasText("2");
         assertThat(table.locator("th[aria-sort='ascending']")).containsText("Pts");
+        table.getByRole(AriaRole.BUTTON, new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Sort by Point difference")).click();
+        assertThat(table.getByTestId("point-difference")).hasText(new String[]{"-30", "+42"});
         page.getByLabel("Search teams", new Page.GetByLabelOptions().setExact(true)).fill("t-alpha");
         assertThat(table.locator("tbody tr:visible")).hasCount(1);
         assertThat(table.locator("tbody tr:visible td").first()).hasText("2");

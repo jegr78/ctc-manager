@@ -996,13 +996,13 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--text-dim);
 .standing-details { margin: 0 16px 16px 56px; padding-top: 16px; border-top: 1px solid var(--border); }
 .standing-details dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; margin-bottom: 16px; }
 .standing-details dl div { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
-.standing-details dt { color: var(--text-dim); }
-.standing-details dd { margin: 0; font-variant-numeric: tabular-nums; }
+.standing-details dt { color: var(--text-dim); overflow-wrap: break-word; }
+.standing-details dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .standing-details .entity-link { display: inline-block; padding: 8px 0; }
-.alltime-standings .standing-details dl > div:last-child { grid-column: 1 / -1; }
 .standings-full > summary, .full-standings-link { display: none; }
 .standings-key { font-size: 13px; color: var(--text-dim); margin-bottom: 12px; }
 .standings-table td:last-child { font-size: 18px; }
+.standings-table th, .standings-table td:not(:nth-child(2)) { white-space: nowrap; }
 @media (max-width: 768px) {
     .main { padding: 24px 16px; }
     .hero.landing-hero { margin: -24px -16px 0; }

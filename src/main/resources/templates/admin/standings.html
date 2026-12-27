@@ -84,7 +84,7 @@
     <div th:if="${(phase != null and !#lists.isEmpty(standings)) or (isAlltime and standings != null and !standings.isEmpty())}" class="card admin-list standings-list mt-md" data-admin-list data-unit="team" data-plural="teams">
         <h2 th:if="${isAlltime}">Team standings, all-time</h2>
         <h2 th:unless="${isAlltime}" th:text="${matchdays.past ? 'Team standings after ' + matchdays.label : 'Team standings'}">Team standings</h2>
-        <p class="standings-legend text-dim">MP: matches played · W: wins · D: draws · L: losses · Pts: match points</p>
+        <p class="standings-legend text-dim">MP: matches played · W: wins · D: draws · L: losses · +/-: race points scored minus conceded · Pts: match points</p>
         <p th:if="${showBuchholz}" class="standings-legend text-dim">Buchholz is the sum of opponents' match points.</p>
         <div class="admin-list-controls standings-list-controls" data-list-tools hidden>
             <label for="teamSearch"><span>Search teams</span><input type="search" id="teamSearch" data-list-search placeholder="Team name or group" autocomplete="off"></label>
@@ -102,6 +102,7 @@
                         <th scope="col" class="sortable td-right" data-type="num" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Wins" disabled>W</button></th>
                         <th scope="col" class="sortable td-right" data-type="num" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Draws" disabled>D</button></th>
                         <th scope="col" class="sortable td-right" data-type="num" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Losses" disabled>L</button></th>
+                        <th scope="col" class="sortable td-right" data-type="num" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Point difference" disabled>+/-</button></th>
                         <th scope="col" class="sortable td-right" data-type="num" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Points" disabled>Pts</button></th>
                         <th scope="col" th:if="${showBuchholz}" class="sortable td-right" data-type="num" aria-sort="none"><button type="button" class="admin-sort-button" aria-label="Sort by Buchholz" disabled>Buchholz</button></th>
                     </tr>
@@ -117,6 +118,7 @@
                         <td class="td-right" th:text="${standing.wins}"></td>
                         <td class="td-right" th:text="${standing.draws}"></td>
                         <td class="td-right" th:text="${standing.losses}"></td>
+                        <td class="td-right" data-testid="point-difference" th:text="${standing.pointDifferenceLabel}"></td>
                         <td class="td-right td-numeric-bold" th:text="${standing.points}"></td>
                         <td class="td-right" th:if="${showBuchholz}" th:text="${standing.buchholz}"></td>
                     </tr>

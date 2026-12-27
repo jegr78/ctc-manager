@@ -25,7 +25,7 @@
                         <div><dt>Wins</dt><dd th:text="${s.wins}"></dd></div>
                         <div><dt>Draws</dt><dd th:text="${s.draws}"></dd></div>
                         <div><dt>Losses</dt><dd th:text="${s.losses}"></dd></div>
-                        <div><dt>Points ratio</dt><dd th:text="${s.pointsRatio}"></dd></div>
+                        <div><dt>Points ratio</dt><dd th:text="${s.pointsRatio}"></dd></div><div><dt>Points difference</dt><dd th:text="${s.pointDifferenceLabel}"></dd></div>
                     </dl>
                     <a class="entity-link" th:href="${teamSlugMap.get(s.team.id)}" th:text="${s.team.name + ' →'}"></a>
                 </div>
@@ -34,14 +34,14 @@
         <a href="#full-standings" class="full-standings-link">View full table →</a>
         <details id="full-standings" class="standings-full" open>
             <summary>Full alltime standings table</summary>
-            <p class="standings-key">MP = matches played · W = wins · D = draws · L = losses · PR = points ratio.</p>
+            <p class="standings-key">MP = matches played · W = wins · D = draws · L = losses · PR = points ratio · +/- = points difference.</p>
             <div class="table-wrap" role="region" aria-label="Full alltime standings table" tabindex="0">
             <table class="standings-table">
                 <thead>
                     <tr>
                         <th scope="col">#</th><th scope="col">Team</th><th scope="col" class="text-center">MP</th>
                         <th scope="col" class="text-center">W</th><th scope="col" class="text-center">D</th><th scope="col" class="text-center">L</th>
-                        <th scope="col" class="text-center">PR</th><th scope="col" class="text-right">Pts</th>
+                        <th scope="col" class="text-center">PR</th><th scope="col" class="text-center">+/-</th><th scope="col" class="text-right">Pts</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,7 +55,7 @@
                         <td class="text-center" th:text="${s.wins}"></td>
                         <td class="text-center" th:text="${s.draws}"></td>
                         <td class="text-center" th:text="${s.losses}"></td>
-                        <td class="text-center text-dim" th:text="${s.pointsRatio}"></td>
+                        <td class="text-center text-dim" th:text="${s.pointsRatio}"></td><td class="text-center" th:text="${s.pointDifferenceLabel}"></td>
                         <td class="text-right font-bold text-white text-lg" th:text="${s.points}"></td>
                     </tr>
                 </tbody>
