@@ -43,6 +43,25 @@ class TeamCardServiceTest {
 
 	private final TeamCardService service = new TeamCardService(null, null, null, null, null, null, null, null, null, "uploads");
 
+	@ParameterizedTest
+	@CsvSource({
+			"RA, Race Asylum, eRA, eSports Race Asylum, eSports Race Asylum,",
+			"ZFS, ZFS Racing, BFS, BFS Racing, BFS Racing,",
+			"RA, Race Asylum, RA, Race Asylum, Race Asylum,",
+			"CLR, Community League Racing, CLR 1, Community League Racing 1, Community League Racing, 1",
+			"RTR, Raw Talent Racing, RTRx, Raw Talent Racing X, Raw Talent Racing, x"
+	})
+	void givenSubTeam_whenNamingTheCard_thenOnlyASuffixOfTheParentBecomesALabel(
+			String parentShort, String parentName, String shortName, String name, String cardName, String label) {
+		// given
+		var team = new Team(name, shortName);
+		team.setParentTeam(new Team(parentName, parentShort));
+
+		// when / then
+		assertThat(TeamCardService.cardName(team)).isEqualTo(cardName);
+		assertThat(TeamCardService.subTeamLabel(team)).isEqualTo(label);
+	}
+
 	@Test
 	void givenTeamWithSimpleShortName_whenGetCardPath_thenReturnsExpectedPath() {
 		// given
