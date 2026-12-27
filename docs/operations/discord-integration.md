@@ -919,6 +919,8 @@ operator action, following the rollout checklist below.
 
 An open matchday allows teams to submit picks before agreeing the individual race date. Every
 unfinished race of an open matchday is a target, including reversed home races and generated pairings.
+Home and away of a match can be swapped only while its picks are closed and approved. The approved
+pick then stays with the team that made it, and the new home team cannot pick for that race.
 
 ### Private lineups
 
