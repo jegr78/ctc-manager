@@ -8,9 +8,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -20,6 +18,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SignupWindow;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.testsupport.ConcurrentAttempts;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -126,7 +125,7 @@ class SeasonSignupIT {
     @Test
     void givenSeasonOpenedMeanwhile_whenOpeningAnotherContinues_thenOnlyTheFirstSucceeds() throws Exception {
         // when
-        var failure = secondAttempt(() -> save(first, OPEN), () -> save(second, OPEN));
+        var failure = ConcurrentAttempts.second(tx, () -> save(first, OPEN), () -> save(second, OPEN));
 
         // then
         assertThat(ownOpenSeasons()).containsExactly(first.getId());
@@ -136,7 +135,7 @@ class SeasonSignupIT {
     @Test
     void givenSeasonCreatedOpenMeanwhile_whenCreatingAnotherOpenOneContinues_thenOnlyTheFirstSucceeds() throws Exception {
         // when
-        var failure = secondAttempt(() -> create(OPEN), () -> create(OPEN));
+        var failure = ConcurrentAttempts.second(tx, () -> create(OPEN), () -> create(OPEN));
 
         // then
         assertThat(ownOpenSeasons()).hasSize(1);
@@ -249,38 +248,5 @@ class SeasonSignupIT {
 
     private Season create(SignupWindow signups) {
         return service.save(null, prefix + " new", 2093, 1, "", false, null, null, null, null, null, signups);
-    }
-
-    /** Starts the second attempt while the first has not committed, and returns the second one's failure. */
-    private Throwable secondAttempt(Callable<?> first, Callable<?> second) throws Exception {
-        var saved = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var writer = workers.submit(() -> tx.execute(status -> {
-                try {
-                    first.call();
-                    saved.countDown();
-                    return release.await(15, TimeUnit.SECONDS);
-                } catch (Exception failure) {
-                    throw new IllegalStateException(failure);
-                }
-            }));
-            try {
-                assertThat(saved.await(15, TimeUnit.SECONDS)).as("first attempt finished").isTrue();
-                var waiting = workers.submit(second);
-                assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS))
-                        .as("the second attempt waits for the first").isInstanceOf(TimeoutException.class);
-                release.countDown();
-                assertThat(writer.get(15, TimeUnit.SECONDS)).isTrue();
-                try {
-                    waiting.get(15, TimeUnit.SECONDS);
-                    return null;
-                } catch (ExecutionException failure) {
-                    return failure.getCause();
-                }
-            } finally {
-                release.countDown();
-            }
-        }
     }
 }

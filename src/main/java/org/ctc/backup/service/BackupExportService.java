@@ -36,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>{@link #fetchAllForBackup(Class)} — per-entity dispatcher that delegates to
  *       the matching {@code findAllForBackup()} repository method on each repository
  *       enumerated by {@link BackupSchema#getExportOrder()}.</li>
- *   <li>{@link #enumerateReferencedUploads()} — walks Team / SeasonTeam / Car / Track /
+ *   <li>{@link #enumerateReferencedUploads()} — walks Team / SeasonTeam / Car / Track / TeamSignup /
  *       RaceAttachment(type=FILE) rows, collects the referenced upload-path URLs,
  *       deduplicates them via {@link LinkedHashSet}, and filters out orphan paths
  *       that do not exist on disk.</li>
@@ -101,6 +101,8 @@ public class BackupExportService {
     private final org.ctc.domain.repository.MusicTrackRepository musicTracks;
     private final org.ctc.domain.repository.InfoGraphicRepository infoGraphics;
     private final org.ctc.domain.repository.PowerRankingRepository powerRankings;
+    private final TeamSignupRepository teamSignups;
+    private final TeamSignupPersonRepository teamSignupPeople;
     private final PickPublicationAttemptRepository publicationAttempts;
     private final PickPublicationSnapshotRepository publicationSnapshots;
     private final IncidentMatchContextRepository incidentContexts;
@@ -179,6 +181,8 @@ public class BackupExportService {
             org.ctc.domain.repository.MusicTrackRepository musicTracks,
             org.ctc.domain.repository.InfoGraphicRepository infoGraphics,
             org.ctc.domain.repository.PowerRankingRepository powerRankings,
+            TeamSignupRepository teamSignups,
+            TeamSignupPersonRepository teamSignupPeople,
             FileStorageService files,
 			ObjectProvider<TemplateManageable> graphicTemplates,
 			@Value("${app.upload-dir:data/dev/uploads}") String uploadDirRaw
@@ -227,6 +231,8 @@ public class BackupExportService {
         this.musicTracks = musicTracks;
         this.infoGraphics = infoGraphics;
         this.powerRankings = powerRankings;
+        this.teamSignups = teamSignups;
+        this.teamSignupPeople = teamSignupPeople;
         this.publicationAttempts = publicationAttempts;
         this.publicationSnapshots = publicationSnapshots;
         this.incidentContexts = incidentContexts;
@@ -291,6 +297,8 @@ public class BackupExportService {
         this.repositoriesByEntityClass.put(org.ctc.domain.model.MusicTrack.class, musicTracks);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.InfoGraphic.class, infoGraphics);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.PowerRanking.class, powerRankings);
+        this.repositoriesByEntityClass.put(TeamSignup.class, teamSignups);
+        this.repositoriesByEntityClass.put(TeamSignupPerson.class, teamSignupPeople);
         this.repositoriesByEntityClass.put(PickPublicationAttempt.class, publicationAttempts);
         this.repositoriesByEntityClass.put(PickPublicationSnapshot.class, publicationSnapshots);
         this.repositoriesByEntityClass.put(IncidentMatchContext.class, incidentContexts);
@@ -356,7 +364,7 @@ public class BackupExportService {
 	 * and filters out orphan references whose target file does not exist on disk.
 	 *
 	 * <p>Order of traversal: {@code Team.logoUrl} → {@code SeasonTeam.logoUrl} →
-	 * {@code Car.imageUrl} → {@code Track.imageUrl} → {@code RaceAttachment.url}
+	 * {@code Car.imageUrl} → {@code Track.imageUrl} → {@code TeamSignup.logoUrl} → {@code RaceAttachment.url}
 	 * (only entries with {@code type=FILE} — {@code LINK} attachments hold absolute
 	 * URLs that have nothing to do with the local upload directory), then the custom graphic
 	 * templates, which no table references.
@@ -376,6 +384,8 @@ public class BackupExportService {
 				addIfPresent(relativePaths, car.getImageUrl()));
 		trackRepository.findAll().forEach(track ->
 				addIfPresent(relativePaths, track.getImageUrl()));
+		teamSignups.findAll().forEach(signup ->
+				addIfPresent(relativePaths, signup.getLogoUrl()));
 		raceAttachmentRepository.findAll().forEach(attachment -> {
 			if (attachment.getType() == AttachmentType.FILE) {
 				addIfPresent(relativePaths, attachment.getUrl());

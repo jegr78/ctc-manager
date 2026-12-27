@@ -47,6 +47,7 @@ public class SeasonManagementService {
     private final SeasonDriverRepository seasonDriverRepository;
     private final SeasonPhaseRepository seasonPhaseRepository;
     private final InfoGraphicRepository infoGraphicRepository;
+    private final TeamSignupRepository teamSignupRepository;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -298,6 +299,7 @@ public class SeasonManagementService {
         var graphics = infoGraphicRepository.findBySeasonIdOrderBySortIndexAscIdAsc(id);
         infoGraphicRepository.deleteAll(graphics);
         graphics.forEach(graphic -> events.publishEvent(new InfoGraphicDeletedEvent(graphic.getId())));
+        teamSignupRepository.deleteAll(teamSignupRepository.findBySeasonId(id));
         seasonRepository.delete(season);
         log.info("Deleted season: {}", season.getName());
         return season.getName();

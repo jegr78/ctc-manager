@@ -7,6 +7,7 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.model.TeamSignup;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +32,7 @@ public class StoredFileCleanup {
             case Matchday matchday -> List.of("trailers/matchday/" + matchday.getId(), "broadcast/matchdays/" + matchday.getId());
             case Season season -> List.of("broadcast/seasons/" + season.getId(), "team-cards/" + season.getId());
             case SeasonTeam team -> List.of("season-teams/" + team.getId());
+            case TeamSignup signup -> List.of("signups/" + signup.getId());
             default -> List.of();
         };
     }

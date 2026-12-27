@@ -62,6 +62,8 @@ class SeasonManagementServiceTest {
     private SeasonPhaseRepository seasonPhaseRepository;
     @Mock
     private org.ctc.domain.repository.InfoGraphicRepository infoGraphicRepository;
+    @Mock
+    private org.ctc.domain.repository.TeamSignupRepository teamSignupRepository;
 
     @Mock
     private java.time.Clock clock;

@@ -1,0 +1,177 @@
+package org.ctc.domain.service;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.SignupRejectedException;
+import org.ctc.domain.exception.SignupRejectedException.Reason;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SignupStatus;
+import org.ctc.domain.model.TeamRole;
+import org.ctc.domain.model.TeamSignup;
+import org.ctc.domain.model.TeamSignupPerson;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TeamSignupRepository;
+import org.ctc.domain.service.SignupRequest.Person;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Takes team signups for the season that is open for them. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class TeamSignupService {
+
+    private static final int MAX_OPEN_SIGNUPS = 200;
+    private static final int MAX_LOGO_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_STORED_LOGO_BYTES = 10 * 1024 * 1024;
+    private static final int MAX_LOGO_SIDE = 4096;
+    private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
+
+    private final SeasonRepository seasons;
+    private final TeamSignupRepository signups;
+    private final PngConverter converter;
+    private final FileStorageService files;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+    private final PlatformTransactionManager transactions;
+
+    /**
+     * Stores a signup and publishes {@link TeamSignupReceived} in the same transaction.
+     *
+     * @param logo the uploaded image as it came from the sender; null or empty means no logo
+     * @throws SignupRejectedException when the signup is invalid, a duplicate or not accepted at the moment
+     */
+    public TeamSignup submit(SignupRequest request, byte[] logo) {
+        var signup = validated(request);
+        UUID seasonId = openSeason();
+        // Decoding can take a minute, so it must not hold the lock on the season.
+        byte[] png = reencoded(logo);
+
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return transaction.execute(status -> store(signup, seasonId, png));
+    }
+
+    private TeamSignup store(TeamSignup signup, UUID seasonId, byte[] png) {
+        Instant now = clock.instant();
+        var season = seasons.findByIdForUpdate(seasonId).filter(locked -> locked.acceptsSignups(now)).orElseThrow(TeamSignupService::closed);
+        var open = signups.findBySeasonIdAndStatus(seasonId, SignupStatus.OPEN);
+        if (open.stream().anyMatch(other -> other.getName().equalsIgnoreCase(signup.getName()))) {
+            throw new SignupRejectedException(Reason.DUPLICATE, "name", "A team with this name has already signed up.");
+        }
+        if (open.stream().anyMatch(other -> other.getShortName().equalsIgnoreCase(signup.getShortName()))) {
+            throw new SignupRejectedException(Reason.DUPLICATE, "shortName", "A team with this short name has already signed up.");
+        }
+        if (open.size() >= MAX_OPEN_SIGNUPS) {
+            throw new SignupRejectedException(Reason.FULL, null, "No more signups can be taken at the moment. Please try again later.");
+        }
+        signup.setSeason(season);
+        signup.setSubmittedAt(now);
+        var saved = signups.saveAndFlush(signup);
+        if (png != null) saved.setLogoUrl(storeLogo(saved.getId(), png));
+        events.publishEvent(new TeamSignupReceived(saved.getId()));
+        log.info("Stored team signup {} for season {}", saved.getId(), seasonId);
+        return saved;
+    }
+
+    private String storeLogo(UUID signupId, byte[] png) {
+        try {
+            String url = files.storeBytes("signups", signupId, "logo.png", png);
+            files.deleteOnRollback(url);
+            return url;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("The logo of team signup " + signupId + " could not be stored", failure);
+        }
+    }
+
+    private UUID openSeason() {
+        Instant now = clock.instant();
+        return seasons.findBySignupOpenTrue().stream().filter(season -> season.acceptsSignups(now)).findFirst()
+                .map(Season::getId).orElseThrow(TeamSignupService::closed);
+    }
+
+    private byte[] reencoded(byte[] logo) {
+        if (logo == null || logo.length == 0) return null;
+        if (logo.length > MAX_LOGO_BYTES) throw invalid("logo", "The logo is larger than 2 MB.");
+        byte[] png;
+        try {
+            png = converter.reencode(logo, MAX_LOGO_SIDE);
+        } catch (BusinessRuleException refused) {
+            throw invalid("logo", refused.getMessage());
+        }
+        if (png.length > MAX_STORED_LOGO_BYTES) {
+            throw invalid("logo", "The logo is larger than 10 MB after its conversion to PNG. Upload a smaller image.");
+        }
+        return png;
+    }
+
+    private static TeamSignup validated(SignupRequest request) {
+        var signup = new TeamSignup();
+        signup.setName(required("name", "Team name", request.name(), TeamSignup.MAX_NAME));
+        signup.setShortName(required("shortName", "Short name", request.shortName(), TeamSignup.MAX_SHORT_NAME));
+        signup.setPrimaryColor(color("primaryColor", request.primaryColor()));
+        signup.setSecondaryColor(color("secondaryColor", request.secondaryColor()));
+        signup.setAccentColor(color("accentColor", request.accentColor()));
+        addPeople(signup, request.people() == null ? List.of() : request.people());
+        return signup;
+    }
+
+    private static void addPeople(TeamSignup signup, List<Person> people) {
+        for (int index = 0; index < people.size(); index++) {
+            var person = people.get(index);
+            String field = "people[" + index + "].";
+            if (person == null || person.role() == null) throw invalid(field + "role", "Choose a role for every person.");
+            signup.addPerson(person.role(), required(field + "name", "Name", person.name(), TeamSignupPerson.MAX_NAME),
+                    limited(field + "discordName", "Discord name", person.discordName(), TeamSignupPerson.MAX_NAME));
+        }
+        requireRole(signup, TeamRole.MANAGER, "manager", "Enter at least one team manager.");
+        requireRole(signup, TeamRole.STEWARD, "steward", "Enter at least one team steward.");
+        if (signup.getPeople().stream().allMatch(person -> person.getDiscordName() == null)) {
+            throw invalid("discordName", "Enter the Discord name of at least one person.");
+        }
+    }
+
+    private static void requireRole(TeamSignup signup, TeamRole role, String field, String message) {
+        if (signup.getPeople().stream().noneMatch(person -> person.getRole() == role)) throw invalid(field, message);
+    }
+
+    private static String required(String field, String label, String value, int limit) {
+        String text = limited(field, label, value, limit);
+        if (text == null) throw invalid(field, label + " is required.");
+        return text;
+    }
+
+    /** The trimmed text, or null when it is blank. */
+    private static String limited(String field, String label, String value, int limit) {
+        if (value == null || value.isBlank()) return null;
+        String text = value.strip();
+        if (text.length() > limit) throw invalid(field, label + " can have at most " + limit + " characters.");
+        return text;
+    }
+
+    private static String color(String field, String value) {
+        if (value == null || value.isBlank()) return null;
+        String color = value.strip();
+        if (!COLOR.matcher(color).matches()) throw invalid(field, "Enter the color as a hex value such as #ffdd00.");
+        return color;
+    }
+
+    private static SignupRejectedException invalid(String field, String message) {
+        return new SignupRejectedException(Reason.INVALID, field, message);
+    }
+
+    private static SignupRejectedException closed() {
+        return new SignupRejectedException(Reason.CLOSED, null, "Signups are closed.");
+    }
+}
