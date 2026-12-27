@@ -207,11 +207,11 @@ public class StandingsService {
 	 * {@link #calculateStandings(UUID, UUID)}, because teams of different groups do not meet.
 	 */
 	@Transactional(readOnly = true)
-	public List<TeamStanding> calculateStandingsWithBuchholz(UUID phaseId, UUID groupId) {
-		return calculateStandingsWithBuchholz(phaseId, groupId, matchday -> true);
+	public List<TeamStanding> calculateSwissStandings(UUID phaseId, UUID groupId) {
+		return calculateSwissStandings(phaseId, groupId, matchday -> true);
 	}
 
-	private List<TeamStanding> calculateStandingsWithBuchholz(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
+	private List<TeamStanding> calculateSwissStandings(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
 		var table = tableOf(phaseId, groupId, counted);
 		var standings = table.standings();
 		setSwissTieBreaks(table);
@@ -230,7 +230,7 @@ public class StandingsService {
 	}
 
 	/** Swiss league tables and single Swiss groups rank by the Swiss tie-breaks; a combined groups table cannot compare opponents. */
-	public static boolean ranksByBuchholz(SeasonPhase phase, UUID groupId) {
+	public static boolean ranksBySwissTieBreaks(SeasonPhase phase, UUID groupId) {
 		return phase.getFormat() == SeasonFormat.SWISS && (phase.getLayout() != PhaseLayout.GROUPS || groupId != null);
 	}
 
@@ -376,8 +376,8 @@ public class StandingsService {
 	}
 
 	private List<TeamStanding> officialStandings(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
-		return ranksByBuchholz(seasonPhaseService.findById(phaseId), groupId)
-				? calculateStandingsWithBuchholz(phaseId, groupId, counted)
+		return ranksBySwissTieBreaks(seasonPhaseService.findById(phaseId), groupId)
+				? calculateSwissStandings(phaseId, groupId, counted)
 				: calculateStandings(phaseId, groupId, counted);
 	}
 
@@ -486,6 +486,9 @@ public class StandingsService {
 			}
 			var home = byTeam.get(homeId);
 			var away = byTeam.get(awayId);
+			if (home == null && match.getWalkoverTeam() == null) {
+				continue;
+			}
 			opponentPoints.computeIfAbsent(homeId, id -> new ArrayList<>()).add(away == null ? 0 : away.getPoints());
 			opponentPoints.computeIfAbsent(awayId, id -> new ArrayList<>()).add(home == null ? 0 : home.getPoints());
 			if (home != null && away != null && home.getPoints() == away.getPoints()) {

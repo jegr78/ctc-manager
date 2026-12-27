@@ -96,7 +96,7 @@ class StandingsBuchholzPhaseIT {
 	private List<StandingsService.TeamStanding> regularStandings() {
 		entityManager.flush();
 		entityManager.clear();
-		return standingsService.calculateStandingsWithBuchholz(regular.getId(), null);
+		return standingsService.calculateSwissStandings(regular.getId(), null);
 	}
 
 	private void play(Matchday matchday, Team winner, Team loser) {

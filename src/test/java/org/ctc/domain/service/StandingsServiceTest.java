@@ -626,7 +626,7 @@ class StandingsServiceTest {
             when(matchRepository.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(match1, match2));
 
             // when
-            var standings = standingsService.calculateStandingsWithBuchholz(regularPhase.getId(), null);
+            var standings = standingsService.calculateSwissStandings(regularPhase.getId(), null);
 
             // then
             assertFalse(standings.isEmpty());
@@ -652,7 +652,7 @@ class StandingsServiceTest {
             when(matchRepository.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(match1));
 
             // when
-            var standings = standingsService.calculateStandingsWithBuchholz(regularPhase.getId(), null);
+            var standings = standingsService.calculateSwissStandings(regularPhase.getId(), null);
 
             // then
             assertEquals(2, standings.size());
@@ -668,7 +668,7 @@ class StandingsServiceTest {
             when(matchRepository.findByMatchdaySeasonId(season.getId())).thenReturn(List.of());
 
             // when
-            var standings = standingsService.calculateStandingsWithBuchholz(regularPhase.getId(), null);
+            var standings = standingsService.calculateSwissStandings(regularPhase.getId(), null);
 
             // then
             assertTrue(standings.isEmpty());
@@ -838,7 +838,7 @@ class StandingsServiceTest {
             when(phaseTeamRepository.findByPhaseId(groupsPhase.getId())).thenReturn(List.of(ptA1, ptA2, ptB1, ptB2));
 
             // when — combined view with groupId=null; Buchholz ignored in sorting
-            var result = standingsService.calculateStandingsWithBuchholz(groupsPhase.getId(), null);
+            var result = standingsService.calculateSwissStandings(groupsPhase.getId(), null);
 
             // then — sorted by points -> pointDifference -> pointsFor only (NOT buchholz)
             // teamA1 has 3pts, +40 diff; teamB1 has 3pts, +10 diff; losers have 0pts
@@ -873,7 +873,7 @@ class StandingsServiceTest {
             when(phaseTeamRepository.findByPhaseIdAndGroupId(groupsPhase.getId(), groupX.getId())).thenReturn(List.of(ptX1, ptX2));
 
             // when — per-group Buchholz
-            var result = standingsService.calculateStandingsWithBuchholz(groupsPhase.getId(), groupX.getId());
+            var result = standingsService.calculateSwissStandings(groupsPhase.getId(), groupX.getId());
 
             // then — list returned with Buchholz populated
             assertThat(result).hasSize(2);
@@ -910,7 +910,7 @@ class StandingsServiceTest {
                     PhaseTestFixtures.assignTeam(groupsPhase, teamY1, groupY)));
 
             // when
-            var result = standingsService.calculateStandingsWithBuchholz(groupsPhase.getId(), groupX.getId());
+            var result = standingsService.calculateSwissStandings(groupsPhase.getId(), groupX.getId());
 
             // then
             var x1 = result.stream().filter(st -> st.getTeam().getId().equals(teamX1.getId())).findFirst().orElseThrow();
@@ -955,7 +955,7 @@ class StandingsServiceTest {
             when(phaseTeamRepository.findByPhaseId(groupsPhase.getId())).thenReturn(List.of(ptY1, ptZ1));
 
             // when — combined-view Buchholz (D-06 fallback: standard tiebreaker)
-            var result = standingsService.calculateStandingsWithBuchholz(groupsPhase.getId(), null);
+            var result = standingsService.calculateSwissStandings(groupsPhase.getId(), null);
 
             // then — both teams returned; Buchholz field may be populated but sort is standard chain
             assertThat(result).hasSize(2);

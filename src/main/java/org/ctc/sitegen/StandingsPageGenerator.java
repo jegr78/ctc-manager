@@ -134,7 +134,7 @@ public class StandingsPageGenerator {
         var season = ctx.season();
         boolean isGroupsLayout = phase.getLayout() == PhaseLayout.GROUPS;
         boolean isCombinedView = groupId == null;
-        boolean useBuchholz = StandingsService.ranksByBuchholz(phase, groupId);
+        boolean useBuchholz = StandingsService.ranksBySwissTieBreaks(phase, groupId);
         List<StandingsService.TeamStanding> standings = past != null ? standingsService.standingsThrough(past, groupId)
                 : standingsService.officialStandings(phase.getId(), groupId);
         // Past pages belong to the phase's own files, also when the current table is the legacy standings.html.

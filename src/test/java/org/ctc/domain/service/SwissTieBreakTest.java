@@ -216,6 +216,40 @@ class SwissTieBreakTest {
 	}
 
 	@Test
+	void givenAMatchBetweenATeamAndItsSuccessor_whenRanking_thenTheTeamIsNotItsOwnOpponent() {
+		// given
+		playRound("Old New 60:50, B C 60:50");
+		playRound("New B 60:50, C D 60:50");
+		playRound("New C 60:50, B D 60:50");
+		playRound("D New 60:50");
+		replace("Old", "New");
+
+		// when / then
+		assertThat(standing("New").getBuchholz()).as("the middle one of B with 6, C and D with 3 points").isEqualTo(3);
+		assertThat(standing("New").getWinsAgainstTied()).as("a win over itself is none").isZero();
+	}
+
+	@Test
+	void givenAHomeTeamWithoutAPlace_whenRanking_thenItsMatchCountsOnlyAsAWalkover() {
+		// given
+		playRound("A B 60:50, C D 60:50");
+		playRound("A C 60:50, B D 60:50");
+		playRound("A D 60:50, C B 60:50");
+		playRound("Gone D 60:50");
+		places.removeIf(place -> place.getTeam() == teams.get("Gone"));
+		int scored = standing("D").getBuchholz();
+		var match = matches.getLast();
+		match.setHomeScore(null);
+		match.setAwayScore(null);
+		match.setWalkoverTeam(match.getHomeTeam());
+
+		// when / then
+		assertThat(scored).as("the table does not count the match, the middle one of 9, 6 and 3 points stays").isEqualTo(6);
+		assertThat(standing("D").getPoints()).as("the walkover is a win").isEqualTo(3);
+		assertThat(standing("D").getBuchholz()).as("its opponent without points replaces the lowest one: 6 + 3").isEqualTo(9);
+	}
+
+	@Test
 	void givenSwissGroups_whenRankingOneGroup_thenTheRuleHoldsAndTheCombinedTableStaysByDifference() {
 		// given
 		phase.setLayout(PhaseLayout.GROUPS);
