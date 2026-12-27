@@ -79,6 +79,7 @@ class MatchServiceScheduleEditHookIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
 	}
 
 	private Match seedMatch(String suffix, String webhookUrl) {

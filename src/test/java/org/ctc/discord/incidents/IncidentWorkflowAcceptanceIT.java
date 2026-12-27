@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.ctc.admin.service.IncidentCaseAdminService;
 import org.ctc.admin.service.TemplatePreviewService;
+import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.service.BackupImportService;
 import org.ctc.discord.DiscordRestClient;
@@ -67,6 +68,7 @@ class IncidentWorkflowAcceptanceIT extends IncidentIntakeIntegrationFixture {
     @Autowired IncidentRulingPublicationRepository publications;
     @Autowired SiteGeneratorService site;
     @Autowired TemplatePreviewService previews;
+    @Autowired DataImportAuditRepository dataImportAudits;
     @MockitoBean DiscordRestClient discord;
     @MockitoBean IncidentReceiptSender receiptPort;
     @MockitoBean IncidentThreadSender threadPort;
@@ -84,6 +86,7 @@ class IncidentWorkflowAcceptanceIT extends IncidentIntakeIntegrationFixture {
         tx.executeWithoutResult(status -> configs.findById(configId).ifPresent(config -> {
             config.setStewardsChannelId(previousParent); config.setIncidentStaffRoleIds(previousStaff); config.setStewardsForumTagIds(previousTags);
         }));
+        dataImportAudits.deleteAll();
     }
 
     @Override Instant plannedRaceStart() { return NOW.minusSeconds(3600); }

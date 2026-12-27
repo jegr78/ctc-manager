@@ -4,8 +4,6 @@ import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import javax.sql.DataSource;
-import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.service.PlayoffBracketViewService;
@@ -14,7 +12,6 @@ import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 import java.util.List;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.ctc.testsupport.SitegenTestDir;
@@ -51,9 +48,6 @@ class MatchdaysPageGeneratorTest {
     @Autowired private StatsSeasonService statsSeasons;
     @Autowired private MatchdayRepository matchdayRepository;
     @Autowired private TemplateEngine templateEngine;
-    @Autowired private TestDataService testDataService;
-    @Autowired private DataSource dataSource;
-
     @MockitoBean private YouTubeScraperService youTubeScraperService;
 
     @BeforeAll
@@ -61,19 +55,6 @@ class MatchdaysPageGeneratorTest {
         given(youTubeScraperService.scrapeVideoId(anyString(), anyString()))
                 .willReturn("dQw4w9WgXcQ");
 
-        Flyway.configure()
-                .dataSource(dataSource)
-                .cleanDisabled(false)
-                .locations("classpath:db/migration")
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
-
-        testDataService.seed();
         try {
             siteGeneratorService.generate();
         } catch (Exception e) {

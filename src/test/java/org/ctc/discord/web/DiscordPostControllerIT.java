@@ -45,6 +45,7 @@ class DiscordPostControllerIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
 	}
 
 	@Test

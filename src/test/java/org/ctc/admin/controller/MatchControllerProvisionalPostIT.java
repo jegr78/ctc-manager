@@ -11,8 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.util.ArrayList;
-import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
 import org.ctc.discord.repository.DiscordPostRepository;
@@ -82,8 +80,6 @@ class MatchControllerProvisionalPostIT {
 	@MockitoBean
 	ProvisionalScoresGraphicService provisionalScoresGraphicService;
 
-	private final List<Season> seeded = new ArrayList<>();
-
 	@BeforeEach
 	void resetState() throws Exception {
 		wm.resetAll();
@@ -94,13 +90,11 @@ class MatchControllerProvisionalPostIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
-		seeded.forEach(helper::deleteSeasonCascade);
-		seeded.clear();
+		helper.deleteCreated();
 	}
 
 	private Match seedMatch(String suffix, String webhookUrl, int racesWithResults) {
 		Season season = helper.createSeason("PP Season " + suffix);
-		seeded.add(season);
 		Matchday md = helper.createMatchdayInRegularPhase(season, "MD-PP-" + suffix, 0);
 		Team home = helper.createTeam("PP Home " + suffix, "pp-h" + suffix);
 		Team away = helper.createTeam("PP Away " + suffix, "pp-a" + suffix);

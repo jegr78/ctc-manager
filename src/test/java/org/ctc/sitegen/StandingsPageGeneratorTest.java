@@ -5,9 +5,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import javax.sql.DataSource;
-import org.ctc.admin.TestDataService;
-import org.flywaydb.core.Flyway;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.ctc.testsupport.SitegenTestDir;
@@ -53,9 +50,6 @@ class StandingsPageGeneratorTest {
 
     @Autowired private SiteGeneratorService siteGeneratorService;
     @Autowired private org.ctc.testsupport.SeededSite seeded;
-    @Autowired private TestDataService testDataService;
-    @Autowired private DataSource dataSource;
-
     @MockitoBean private YouTubeScraperService youTubeScraperService;
 
     @BeforeAll
@@ -63,24 +57,6 @@ class StandingsPageGeneratorTest {
         given(youTubeScraperService.scrapeVideoId(anyString(), anyString()))
                 .willReturn("dQw4w9WgXcQ");
 
-        // Flyway clean+migrate guarantees a fresh DB state regardless of preceding test classes
-        // having seeded data into the shared H2 in-memory DB (DB_CLOSE_DELAY=-1 keeps the DB
-        // alive across Spring context reloads). Without this, TestDataService.seed() short-circuits
-        // because seasonRepository.count() > 0 from preceding tests, leaving Season 2026 / 2023
-        // fixtures absent.
-        Flyway.configure()
-                .dataSource(dataSource)
-                .cleanDisabled(false)
-                .locations("classpath:db/migration")
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
-
-        testDataService.seed();
         try {
             siteGeneratorService.generate();
         } catch (Exception e) {

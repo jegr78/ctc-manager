@@ -73,6 +73,8 @@ class SeasonControllerPostStandingsIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Season seedSeason(String suffix, String webhookUrl) {

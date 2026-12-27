@@ -125,6 +125,8 @@ class MatchControllerPostMatchPreviewIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Match seedCompleteMatch(String suffix, String teaser, String streamLink) {

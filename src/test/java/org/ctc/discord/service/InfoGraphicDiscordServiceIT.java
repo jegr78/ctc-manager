@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.service.InfoGraphicImageService;
 import org.ctc.discord.model.DiscordPostType;
 import org.ctc.discord.repository.DiscordPostRepository;
@@ -68,14 +69,14 @@ class InfoGraphicDiscordServiceIT {
     @MockitoBean InfoGraphicImageService images;
 
     private Season season;
-    private String previousWebhook;
+
+    @Autowired
+    private TestHelper testHelper;
 
     @BeforeEach
     void setUp() throws Exception {
         wm.resetAll();
         when(images.bytes(any())).thenReturn(new byte[]{(byte) 0x89, 'P', 'N', 'G'});
-        var current = config.getOrInitialize();
-        previousWebhook = current.getInfoGraphicsWebhookUrl();
         setWebhook(wm.baseUrl() + WEBHOOK_PATH);
         var value = new Season();
         value.setName("Test-Info Discord " + UUID.randomUUID());
@@ -90,7 +91,7 @@ class InfoGraphicDiscordServiceIT {
             postRepository.deleteAll(postRepository.findByPostTypeAndInfoGraphicId(DiscordPostType.INFO_GRAPHIC, graphic.getId()));
         }
         seasonManagement.delete(season.getId());
-        setWebhook(previousWebhook);
+        testHelper.resetDiscordConfig();
     }
 
     @Test

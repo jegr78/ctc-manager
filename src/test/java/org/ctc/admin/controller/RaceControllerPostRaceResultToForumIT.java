@@ -18,8 +18,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.util.ArrayList;
-import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.ResultsGraphicService;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -99,8 +97,6 @@ class RaceControllerPostRaceResultToForumIT {
 	@MockitoBean
 	ResultsGraphicService resultsGraphicService;
 
-	private final List<Season> seeded = new ArrayList<>();
-
 	@BeforeEach
 	void resetState() throws Exception {
 		wm.resetAll();
@@ -111,8 +107,8 @@ class RaceControllerPostRaceResultToForumIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
-		seeded.forEach(helper::deleteSeasonCascade);
-		seeded.clear();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private record Seeded(Race race, Season season) {
@@ -120,7 +116,6 @@ class RaceControllerPostRaceResultToForumIT {
 
 	private Seeded seedRace(String suffix, boolean withResults, boolean withThreadId, String webhookPath) {
 		Season season = helper.createSeason("RCF " + suffix);
-		seeded.add(season);
 		if (withThreadId) {
 			season.setDiscordRaceResultsThreadId(THREAD_ID);
 			seasonRepository.save(season);

@@ -92,6 +92,7 @@ class MatchControllerPostLobbySettingsPreFlightIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
 	}
 
 	private Match seedMatch(String suffix, String webhookUrl, boolean allComplete) {
@@ -102,7 +103,7 @@ class MatchControllerPostLobbySettingsPreFlightIT {
 		season.addTeam(home);
 		season.addTeam(away);
 		Match match = helper.createMatch(md, home, away);
-		Track track = trackRepository.save(new Track("LS Track " + suffix, "JP"));
+		Track track = helper.created(trackRepository.save(new Track("LS Track " + suffix, "JP")));
 		for (int i = 0; i < 2; i++) {
 			Race race = helper.createRace(md, match);
 			if (allComplete || i == 0) {

@@ -25,6 +25,7 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -79,6 +80,11 @@ class DiscordChannelArchiveServiceWireMockIT {
 		Match match = helper.createMatch(md, home, away);
 		match.setDiscordChannelId("c1");
 		return matchRepository.save(match);
+	}
+
+	@AfterEach
+	void removeCreatedRows() {
+		helper.deleteCreated();
 	}
 
 	@Test

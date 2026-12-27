@@ -2,12 +2,9 @@ package org.ctc.admin;
 
 import java.util.List;
 import java.util.stream.Collectors;
-import javax.sql.DataSource;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.testsupport.CtcDevSpringBootContext;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,12 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Transactional
 class TestDataServiceIntegrationTest {
-
-	@Autowired
-	private DataSource dataSource;
-
-	@Autowired
-	private TestDataService testDataService;
 
 	@Autowired
 	private SeasonRepository seasonRepository;
@@ -47,27 +38,6 @@ class TestDataServiceIntegrationTest {
 
 	@Autowired
 	private SeasonPhaseRepository seasonPhaseRepository;
-
-
-	@BeforeAll
-	void setUp() {
-		// Reset shared H2 (DB_CLOSE_DELAY=-1 keeps state across Spring context reloads).
-		// Without this, a preceding sitegen test's Flyway.clean()+seed leaves data that lets
-		// DevDataSeeder.run() short-circuit (count > 0) without re-creating the seed fixtures
-		// this class queries — reproducible under Surefire random seed=1234.
-		Flyway.configure()
-				.dataSource(dataSource)
-				.cleanDisabled(false)
-				.locations("classpath:db/migration")
-				.load()
-				.clean();
-		Flyway.configure()
-				.dataSource(dataSource)
-				.locations("classpath:db/migration")
-				.load()
-				.migrate();
-		testDataService.seed();
-	}
 
 	private Season findSeason(int year, String name) {
 		return seasonRepository.findAll().stream()

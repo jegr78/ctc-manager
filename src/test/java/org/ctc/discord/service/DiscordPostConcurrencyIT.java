@@ -145,6 +145,7 @@ class DiscordPostConcurrencyIT {
 	void restoreConfig() {
 		posts.deleteAll(posts.findAll().stream().filter(row -> "99801".equals(row.getWebhookId())).toList());
 		setWebhook(previousWebhook);
+		helper.deleteCreated();
 	}
 
 	@Test

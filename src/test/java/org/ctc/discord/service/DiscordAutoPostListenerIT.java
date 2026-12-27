@@ -119,6 +119,8 @@ class DiscordAutoPostListenerIT {
 			matchRepository.findById(createdMatchId).ifPresent(matchRepository::delete);
 			createdMatchId = null;
 		}
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private void bindMockRequest() {

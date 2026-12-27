@@ -6,9 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import javax.sql.DataSource;
 import org.ctc.TestHelper;
-import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.RaceLineup;
@@ -24,7 +22,6 @@ import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.sitegen.model.GenerationContext;
-import org.flywaydb.core.Flyway;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.ctc.testsupport.SitegenTestDir;
@@ -61,8 +58,6 @@ class TeamProfilePageGeneratorTest {
     @Autowired private SeasonRepository seasonRepository;
     @Autowired private SeasonPhaseService seasonPhaseService;
     @Autowired private StandingsService standingsService;
-    @Autowired private TestDataService testDataService;
-    @Autowired private DataSource dataSource;
     @Autowired private TeamProfilePageGenerator teamProfilePageGenerator;
     @Autowired private TeamRepository teamRepository;
     @Autowired private RaceLineupRepository raceLineupRepository;
@@ -78,21 +73,6 @@ class TeamProfilePageGeneratorTest {
         given(youTubeScraperService.scrapeVideoId(anyString(), anyString()))
                 .willReturn("dQw4w9WgXcQ");
 
-
-
-        Flyway.configure()
-                .dataSource(dataSource)
-                .cleanDisabled(false)
-                .locations("classpath:db/migration")
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
-
-        testDataService.seed();
         try {
             siteGeneratorService.generate();
         } catch (Exception e) {

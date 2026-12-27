@@ -118,6 +118,8 @@ class DiscordChannelServiceIdempotencyIT {
 	void cleanup() {
 		discordPostRepository.deleteAll();
 		matchRepository.findById(matchId).ifPresent(matchRepository::delete);
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	@Test
