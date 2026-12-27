@@ -66,7 +66,7 @@ class LobbySheetTest {
         assertThat(sheet.timeOfDay()).isEqualTo("Afternoon");
         assertThat(sheet.timeMultiplier()).isEqualTo(2);
         assertThat(List.of(sheet.tyreWear(), sheet.fuelConsumption(), sheet.refuelingSpeed())).containsExactly(4, 3, 8);
-        assertThat(sheet.availableTyres()).as("wet compounds come with every Racing selection").isEqualTo("Soft, Medium, Hard");
+        assertThat(sheet.availableTyres()).isEqualTo("Soft, Medium, Hard, I, W");
         assertThat(sheet.mandatoryTyres()).as("the row of the compounds before 2026").isEqualTo("None");
         assertThat(sheet.startType()).isEqualTo(RaceStartType.GRID_FALSE_START);
         assertThat(sheet.slipstream()).isEqualTo(RaceSlipstream.REAL);
@@ -97,7 +97,7 @@ class LobbySheetTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
-            "Tyre Wear Rate|Off; tyreWear", "Usage Tyres|Sports; availableTyres",
+            "Tyre Wear Rate|Off; tyreWear",
             "Start Type|Flying; startType", "Preset Weather|--; weather", "Weather Selection Method|--; weather"})
     void givenUnknownValue_whenParsing_thenLeaveItOpen(String change, String field) throws Exception {
         // when

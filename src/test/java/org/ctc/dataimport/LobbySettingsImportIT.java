@@ -304,7 +304,7 @@ class LobbySettingsImportIT {
     }
 
     @Test
-    void givenDryTyresAndNoRequirement_whenSaving_thenThePreviewShowsWhatTheRaceGets() throws Exception {
+    void givenDryTyresAndNoRequirement_whenSaving_thenTheRaceFormRulesApply() throws Exception {
         // given
         workbook("one", "Sheet1", "Usable Tyre & Types|Soft, Medium", "Required Tyre Type|--");
 
@@ -334,7 +334,7 @@ class LobbySettingsImportIT {
     }
 
     @Test
-    void givenUnreadableMandatoryTyres_whenSaving_thenTheTyresStayOpenInsteadOfNone() throws Exception {
+    void givenUnreadableMandatoryTyres_whenSaving_thenTheRaceIsNotSavedInsteadOfStoringNone() throws Exception {
         // given
         workbook("one", "Sheet1", "Required Tyre Type Change|Softs or so");
 
@@ -343,10 +343,9 @@ class LobbySettingsImportIT {
         var outcome = imports.save(season.getId(), List.of(select(entry, first.getId()))).getFirst();
 
         // then
-        assertThat(entry.open()).contains("Available and mandatory tyres: the sheet does not state both");
-        assertThat(outcome.saved()).as(outcome.message()).isTrue();
-        assertThat(stored(first).getSettings().getAvailableTyres()).isNull();
-        assertThat(stored(first).getSettings().getMandatoryTyres()).isNull();
+        assertThat(entry.fields()).contains(new Field("Mandatory tyres", "Softs or so"));
+        assertThat(outcome.saved()).isFalse();
+        assertThat(outcome.message()).contains("known tyre compounds");
     }
 
     @Test
@@ -362,8 +361,8 @@ class LobbySettingsImportIT {
 
         // then
         assertThat(preview.races().getFirst().label()).endsWith("(results)");
-        assertThat(preview.entries().getFirst().open()).contains("Available and mandatory tyres: the sheet does not state both", "Car: this season has a category pool, choose the entry in the race",
-                "Start type: a race without settings gets \"Grid Start With False Start Check\"");
+        assertThat(preview.entries().getFirst().open()).contains("Car: this season has a category pool, choose the entry in the race",
+                "Start type");
     }
 
     @Test

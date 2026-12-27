@@ -35,8 +35,6 @@ import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceDistanceUnit;
 import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.RaceSettingsValues;
-import org.ctc.domain.model.RaceSlipstream;
-import org.ctc.domain.model.RaceStartType;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.TimeProgressionMode;
@@ -85,9 +83,7 @@ public class LobbySettingsImportService {
 
     public record Outcome(UUID raceId, String label, boolean saved, String message) { }
 
-    private record Tyres(String available, String mandatory) { }
-
-    private record Resolved(Track track, Car car, Integer distance, Tyres tyres, List<Field> fields, List<String> open) {
+    private record Resolved(Track track, Car car, Integer distance, List<Field> fields, List<String> open) {
         String fingerprint() { return Integer.toHexString((fields + "|" + open).hashCode()); }
     }
 
@@ -191,8 +187,8 @@ public class LobbySettingsImportService {
                 or(found.distance(), kept.laps()), or(sheet.tyreWear(), kept.tyreWear()), or(sheet.fuelConsumption(), kept.fuelConsumption()),
                 or(sheet.refuelingSpeed(), kept.refuelingSpeed()), or(sheet.initialFuel(), kept.initialFuel()),
                 or(sheet.requiredPitStops(), kept.requiredPitStops()), mode, multiplier, or(sheet.weather(), kept.weather()),
-                or(sheet.timeOfDay(), kept.timeOfDay()), or(found.tyres().available(), kept.availableTyres()),
-                or(found.tyres().mandatory(), kept.mandatoryTyres()), race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
+                or(sheet.timeOfDay(), kept.timeOfDay()), or(sheet.availableTyres(), kept.availableTyres()),
+                or(sheet.mandatoryTyres(), kept.mandatoryTyres()), race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
                 season.getLobbyRulesProfile(), or(sheet.startType(), kept.startType()), or(sheet.slipstream(), kept.slipstream()));
     }
 
@@ -221,34 +217,25 @@ public class LobbySettingsImportService {
         add(fields, open, "Refueling speed", sheet.refuelingSpeed() == null ? null : sheet.refuelingSpeed() + " l/s", null);
         add(fields, open, "Initial fuel", sheet.initialFuel(), null);
         add(fields, open, "Mandatory pit stops", sheet.requiredPitStops() == null ? null : sheet.requiredPitStops().toString(), null);
-        var tyres = new Tyres(tyres(season, sheet.availableTyres(), false), tyres(season, sheet.mandatoryTyres(), true));
-        if (tyres.available() == null || tyres.mandatory() == null) {
-            // A save of available tyres alone would store "None" as mandatory.
-            open.add("Available and mandatory tyres: the sheet does not state both");
-            tyres = new Tyres(null, null);
-        } else {
-            fields.add(new Field("Available tyres", tyres.available()));
-            fields.add(new Field("Mandatory tyres", tyres.mandatory()));
-        }
-        add(fields, open, "Start type", sheet.startType() == null ? null : sheet.startType().getLabel(),
-                "a race without settings gets \"" + RaceStartType.GRID_FALSE_START.getLabel() + "\"");
-        add(fields, open, "Slipstream", sheet.slipstream() == null ? null : sheet.slipstream().getLabel(),
-                "a race without settings gets \"" + RaceSlipstream.REAL.getLabel() + "\"");
+        add(fields, open, "Available tyres", tyres(season, sheet.availableTyres(), false), null);
+        add(fields, open, "Mandatory tyres", tyres(season, sheet.mandatoryTyres(), true), null);
+        add(fields, open, "Start type", sheet.startType() == null ? null : sheet.startType().getLabel(), null);
+        add(fields, open, "Slipstream", sheet.slipstream() == null ? null : sheet.slipstream().getLabel(), null);
         open.add("Start time");
-        return new Resolved(track, car, distance, tyres, List.copyOf(fields), List.copyOf(open));
+        return new Resolved(track, car, distance, List.copyOf(fields), List.copyOf(open));
     }
 
-    /** Read and completed like the tyre fields of the race form; null for a compound the app does not know. */
+    /** Named and completed like in the race form, else the text of the sheet, which the save then rejects. */
     private static String tyres(Season season, String text, boolean mandatory) {
         if (text == null) return null;
         try {
-            var read = PickTyreText.read(text, mandatory);
-            if (read.isEmpty()) return null;
-            if (read.get().isEmpty()) return mandatory ? "None" : null;
-            var tyres = mandatory ? read.get() : PickTyreSelection.withAutomaticWetTyres(season.getLobbyRulesProfile(), read.get());
+            var read = PickTyreText.read(text, mandatory).orElse(null);
+            if (read == null) return text;
+            if (read.isEmpty()) return "None";
+            var tyres = mandatory ? read : PickTyreSelection.withAutomaticWetTyres(season.getLobbyRulesProfile(), read);
             return Arrays.stream(PickTyre.values()).filter(tyres::contains).map(Enum::name).collect(Collectors.joining(", "));
         } catch (BusinessRuleException invalid) {
-            return null;
+            return text;
         }
     }
 

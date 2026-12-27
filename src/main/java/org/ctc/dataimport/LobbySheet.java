@@ -42,7 +42,8 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
             if (SECTIONS.contains(label) && value.isEmpty()) section = label;
             else if (!value.isEmpty()) values.putIfAbsent(section + "/" + label, value);
         }
-        String mandatoryTyres = mandatoryTyres(values);
+        // Sheets before 2026 name the row of the mandatory compounds like the later switch under "Race Settings".
+        String mandatoryTyres = tyres(values, values.containsKey(REGULATION + "/requiredtyretype") ? "/requiredtyretype" : "/requiredtyretypechange");
         values.values().removeIf(LobbySheet::isDash);
         String roomName = values.get(GENERAL + "/roomname");
         if (roomName == null || values.keySet().stream().noneMatch(name -> name.startsWith(TRACK))) return null;
@@ -54,7 +55,7 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
                 startType(values.get(RACE + "/starttype")), slipstream(values.get(RACE + "/slipstreamstrength")),
                 number(values.get(RACE + "/tyrewearrate")), number(values.get(RACE + "/fuelconsumptionrate")),
                 number(values.get(RACE + "/refuellingspeed")), values.get(RACE + "/initialfuel"),
-                number(values.get(RACE + "/minimumnoofpitstops")), availableTyres(values), mandatoryTyres);
+                number(values.get(RACE + "/minimumnoofpitstops")), tyres(values, "/usabletyretypes"), mandatoryTyres);
     }
 
     /** A race distance states laps or minutes; a tab with both or neither states none. */
@@ -99,24 +100,10 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
         return null;
     }
 
-    private static String availableTyres(Map<String, String> values) {
-        return "Racing".equalsIgnoreCase(values.get(REGULATION + "/usagetyres")) ? dry(values.get(REGULATION + "/usabletyretypes")) : null;
-    }
-
-    /**
-     * The compounds under "Regulation Settings". Sheets before 2026 call that row "Required Tyre Type Change"; the GT7 switch of
-     * that name exists since 2026 and stands under "Race Settings", which this never reads.
-     */
-    private static String mandatoryTyres(Map<String, String> values) {
-        String types = values.getOrDefault(REGULATION + "/requiredtyretype", values.get(REGULATION + "/requiredtyretypechange"));
-        return types != null && isDash(types) ? "None" : dry(types);
-    }
-
-    /** Without the wet compounds, which the app adds to every Racing selection. */
-    private static String dry(String types) {
-        return types == null ? null : java.util.Arrays.stream(types.split(",")).map(String::strip)
-                .filter(type -> !type.equalsIgnoreCase("Intermediate") && !type.equalsIgnoreCase("Wet"))
-                .collect(java.util.stream.Collectors.joining(", "));
+    private static String tyres(Map<String, String> values, String row) {
+        String text = values.get(REGULATION + row);
+        if (text == null) return null;
+        return isDash(text) ? "None" : text.replaceAll("(?i)\\bIntermediate\\b", "I").replaceAll("(?i)\\bWet\\b", "W");
     }
 
     private static boolean isDash(String text) { return text.matches("[-–]+"); }
