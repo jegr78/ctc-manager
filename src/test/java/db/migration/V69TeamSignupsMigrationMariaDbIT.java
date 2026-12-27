@@ -10,13 +10,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 @EnabledIfSystemProperty(named = "docker.available", matches = "true")
 @Tag("integration")
-class V68TeamSignupsMigrationMariaDbIT {
+class V69TeamSignupsMigrationMariaDbIT {
 
     @Container
     static final MariaDBContainer<?> DATABASE = new MariaDBContainer<>("mariadb:11");
 
     @Test
     void givenStoredSeasonOnMariaDb_whenMigrating_thenSignupsAreClosedAndTheirTablesFollowSeasonAndTeam() throws Exception {
-        V68TeamSignupsMigrationTest.verifyMigration(DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword());
+        V69TeamSignupsMigrationTest.verifyMigration(DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword());
     }
 }

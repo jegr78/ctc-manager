@@ -12,11 +12,11 @@ import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
-class V68TeamSignupsMigrationTest {
+class V69TeamSignupsMigrationTest {
 
     @Test
     void givenStoredSeason_whenMigrating_thenSignupsAreClosedAndTheirTablesFollowSeasonAndTeam() throws Exception {
-        verifyMigration("jdbc:h2:mem:v68-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
+        verifyMigration("jdbc:h2:mem:v69-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
     }
 
     static void verifyMigration(String url, String user, String password) throws Exception {
@@ -25,15 +25,15 @@ class V68TeamSignupsMigrationTest {
         var team = UUID.randomUUID();
         var seasonTeam = UUID.randomUUID();
         var signup = UUID.randomUUID();
-        Flyway.configure().dataSource(url, user, password).target("67").load().migrate();
+        Flyway.configure().dataSource(url, user, password).target("68").load().migrate();
         try (var connection = DriverManager.getConnection(url, user, password); var sql = connection.createStatement()) {
-            sql.execute("insert into seasons(id,name,season_year,season_number) values('" + season + "','Test V68',2023,1)");
-            sql.execute("insert into teams(id,name,short_name) values('" + team + "','Test V68 Team','T-V68')");
+            sql.execute("insert into seasons(id,name,season_year,season_number) values('" + season + "','Test V69',2023,1)");
+            sql.execute("insert into teams(id,name,short_name) values('" + team + "','Test V69 Team','T-V69')");
             sql.execute("insert into season_teams(id,season_id,team_id) values('" + seasonTeam + "','" + season + "','" + team + "')");
         }
 
         // when
-        Flyway.configure().dataSource(url, user, password).target("68").load().migrate();
+        Flyway.configure().dataSource(url, user, password).target("69").load().migrate();
 
         // then
         try (var connection = DriverManager.getConnection(url, user, password); var sql = connection.createStatement()) {
