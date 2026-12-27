@@ -9,6 +9,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SeasonTest {
 
 	@Test
+	void givenSignupSettings_whenAskingAroundTheClosingTime_thenSignupsAreAcceptedUntilItIsReached() {
+		// given
+		var closesAt = java.time.Instant.parse("2027-01-31T20:00:00Z");
+		var season = new Season("CTC Season 5", 2027, 5);
+		assertThat(season.acceptsSignups(closesAt)).as("closed by default").isFalse();
+
+		// when
+		season.setSignupOpen(true);
+
+		// then
+		assertThat(season.acceptsSignups(closesAt)).as("open without a closing time").isTrue();
+		season.setSignupClosesAt(closesAt);
+		assertThat(season.acceptsSignups(closesAt.minusMillis(1))).as("open just before the closing time").isTrue();
+		assertThat(season.acceptsSignups(closesAt)).as("closed at the closing time").isFalse();
+		season.setSignupOpen(false);
+		assertThat(season.acceptsSignups(closesAt.minusMillis(1))).as("the switch closes earlier").isFalse();
+	}
+
+	@Test
 	void givenSeasonWithoutDescription_whenGetDisplayLabel_thenFormatsCorrectly() {
 		// given
 		var season = new Season("CTC Season 4", 2026, 4);

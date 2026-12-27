@@ -4,6 +4,7 @@ import static org.ctc.util.LogSanitizer.sanitize;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -16,6 +17,7 @@ import org.ctc.domain.repository.*;
 import org.ctc.domain.util.HexColor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -45,6 +47,7 @@ public class SeasonManagementService {
     private final SeasonPhaseRepository seasonPhaseRepository;
     private final InfoGraphicRepository infoGraphicRepository;
     private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     public record SeasonEditFormData(Season season, List<Team> allTeams, List<Car> allCars,
                                      List<Track> allTracks, List<RaceScoring> allRaceScorings,
@@ -140,19 +143,20 @@ public class SeasonManagementService {
      */
     @Transactional
     public Season save(UUID id, String name, int year, int number, String description, boolean active) {
-        return saveMetadata(id, name, year, number, description, active, null, null, false, null, null, null);
+        return saveMetadata(id, name, year, number, description, active, null, null, false, null, null, null, null);
     }
 
     @Transactional
     public Season save(UUID id, String name, int year, int number, String description, boolean active,
                        String rulebookUrl, String racingEtiquetteUrl) {
-        return save(id, name, year, number, description, active, rulebookUrl, racingEtiquetteUrl, null, null, null);
+        return save(id, name, year, number, description, active, rulebookUrl, racingEtiquetteUrl, null, null, null, null);
     }
 
-    /** A null lineup size, distance unit or selection limit keeps the stored value, or the default for a new season. */
-    @Transactional
+    /** A null lineup size, distance unit, selection limit or signup window keeps the stored value, or the default for a new season. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Season save(UUID id, String name, int year, int number, String description, boolean active,
-                       String rulebookUrl, String racingEtiquetteUrl, Integer lineupSize, RaceDistanceUnit distanceUnit, Boolean homeSelectionsOnce) {
+                       String rulebookUrl, String racingEtiquetteUrl, Integer lineupSize, RaceDistanceUnit distanceUnit, Boolean homeSelectionsOnce,
+                       SignupWindow signups) {
         if (lineupSize != null && (lineupSize < 1 || lineupSize > Season.LINEUP_SIZE_MAX)) {
             throw new BusinessRuleException("Drivers per team must be between 1 and " + Season.LINEUP_SIZE_MAX);
         }
@@ -164,12 +168,13 @@ public class SeasonManagementService {
         } catch (IllegalArgumentException invalid) {
             throw new BusinessRuleException(SeasonDocumentLinks.MESSAGE);
         }
-        return saveMetadata(id, name, year, number, description, active, rulebook, etiquette, true, lineupSize, distanceUnit, homeSelectionsOnce);
+        return saveMetadata(id, name, year, number, description, active, rulebook, etiquette, true, lineupSize, distanceUnit, homeSelectionsOnce, signups);
     }
 
     private Season saveMetadata(UUID id, String name, int year, int number, String description, boolean active,
                                 String rulebookUrl, String racingEtiquetteUrl, boolean updateDocuments, Integer lineupSize, RaceDistanceUnit distanceUnit,
-                                Boolean homeSelectionsOnce) {
+                                Boolean homeSelectionsOnce, SignupWindow signups) {
+        if (signups != null && signups.accepts(clock.instant())) requireNoOtherOpenSignups(id);
         if (active && seasonRepository.findByActiveTrue().filter(current -> !current.getId().equals(id)).isPresent()) {
             throw new BusinessRuleException("Another season is active. Deactivate it before activating this season.");
         }
@@ -193,6 +198,10 @@ public class SeasonManagementService {
         if (lineupSize != null) season.setLineupSize(lineupSize);
         if (distanceUnit != null) season.setRaceDistanceUnit(distanceUnit);
         if (homeSelectionsOnce != null) season.setHomeSelectionsOnce(homeSelectionsOnce);
+        if (signups != null) {
+            season.setSignupOpen(signups.open());
+            season.setSignupClosesAt(signups.closesAt());
+        }
         Season saved;
         try {
             saved = seasonRepository.save(season);
@@ -215,6 +224,14 @@ public class SeasonManagementService {
 
         log.info("Saved season {} (year={}, number={})", saved.getId(), year, number);
         return saved;
+    }
+
+    private void requireNoOtherOpenSignups(UUID id) {
+        var openSeasons = seasonRepository.findSignupOpenForUpdate();
+        var now = clock.instant();
+        openSeasons.stream().filter(other -> !other.getId().equals(id) && other.acceptsSignups(now)).findFirst().ifPresent(other -> {
+            throw new BusinessRuleException("Team signups are open for \"" + other.getDisplayLabel() + "\". Close them there first.");
+        });
     }
 
     @Transactional

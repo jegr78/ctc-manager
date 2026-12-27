@@ -188,6 +188,53 @@ class SeasonControllerTest {
     }
 
     @Test
+    void givenSeasonForm_whenSavingSignupSettings_thenTheClosingTimeIsUtcAndCanBeCleared() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Signup Form Season");
+        var path = "/admin/seasons/" + season.getId() + "/edit";
+
+        // when
+        mockMvc.perform(saveSignups(season).param("signupOpen", "true").param("signupClosesAt", "2035-07-01T19:00"))
+                .andExpect(status().is3xxRedirection());
+
+        // then
+        assertThat(season.isSignupOpen()).isTrue();
+        assertThat(season.getSignupClosesAt()).isEqualTo(java.time.Instant.parse("2035-07-01T19:00:00Z"));
+        var html = org.jsoup.Jsoup.parse(mockMvc.perform(get(path)).andReturn().getResponse().getContentAsString());
+        assertThat(html.select("#signupOpen[checked]")).hasSize(1);
+        assertThat(html.select("#signupClosesAt.utc-time-input[type=datetime-local]").attr("data-utc-time")).isEqualTo("2035-07-01T19:00:00Z");
+        assertThat(html.select("#signupClosesAt").val()).isEqualTo("2035-07-01T19:00");
+
+        // when
+        mockMvc.perform(saveSignups(season).param("signupClosesAt", "")).andExpect(status().is3xxRedirection());
+
+        // then
+        assertThat(season.isSignupOpen()).isFalse();
+        assertThat(season.getSignupClosesAt()).isNull();
+    }
+
+    @Test
+    void givenUnreadableClosingTime_whenSaving_thenTheFormKeepsItAndNamesTheProblem() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Signup Error Season");
+
+        // when
+        var html = org.jsoup.Jsoup.parse(mockMvc.perform(saveSignups(season).param("signupOpen", "true").param("signupClosesAt", "soon"))
+                .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("seasonForm", "signupClosesAt"))
+                .andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(html.select("#signupClosesAt").val()).isEqualTo("soon");
+        assertThat(html.select("#signupClosesAt-error").text()).isEqualTo("Enter a valid date and time.");
+        assertThat(season.isSignupOpen()).isFalse();
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder saveSignups(org.ctc.domain.model.Season season) {
+        return post("/admin/seasons/save").param("id", season.getId().toString()).param("name", season.getName())
+                .param("year", "2091").param("number", "1").param("_signupOpen", "on");
+    }
+
+    @Test
     void givenAnActiveSeason_whenSavingAnotherActiveSeason_thenReturnConflictWithoutCreatingIt() throws Exception {
         // given
         var active = seasonRepository.findByActiveTrue().orElseGet(() -> {

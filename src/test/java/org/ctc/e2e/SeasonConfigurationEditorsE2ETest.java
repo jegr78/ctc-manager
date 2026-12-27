@@ -69,6 +69,43 @@ class SeasonConfigurationEditorsE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenClosingTimeInLondon_whenSavingOpenSignups_thenStoreUtcAndShowTheLocalTimeAgain() throws Exception {
+        // given
+        var season = helper.createFullSeasonFixture("Test Signup Editor " + UUID.randomUUID().toString().substring(0, 8)).season();
+        java.nio.file.Files.createDirectories(java.nio.file.Path.of(".screenshots"));
+        try (var london = browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions().setTimezoneId("Europe/London"))) {
+            var editor = london.newPage();
+            editor.navigate(url("/admin/seasons/" + season.getId() + "/edit"));
+            assertThat(editor.getByLabel("Open for team signups")).not().isChecked();
+
+            // when
+            editor.getByLabel("Open for team signups").check();
+            editor.getByLabel("Closes at").fill("2035-07-01T20:00");
+            for (int width : java.util.List.of(1440, 390)) {
+                editor.setViewportSize(width, 900);
+                if (width < 768) editor.waitForFunction("document.querySelector('.sidebar').getBoundingClientRect().right <= 0");
+                org.junit.jupiter.api.Assertions.assertFalse((Boolean) editor.evaluate("document.documentElement.scrollWidth > innerWidth"));
+                editor.locator("form[action='/admin/seasons/save']").screenshot(new com.microsoft.playwright.Locator.ScreenshotOptions()
+                        .setPath(java.nio.file.Path.of(".screenshots/season-signups-" + width + ".png")));
+            }
+            editor.locator("form[action='/admin/seasons/save'] .entity-editor-actions button").click();
+
+            // then
+            assertThat(editor).hasURL(url("/admin/seasons"));
+            var saved = seasons.findById(season.getId()).orElseThrow();
+            org.junit.jupiter.api.Assertions.assertTrue(saved.isSignupOpen());
+            assertEquals(java.time.Instant.parse("2035-07-01T19:00:00Z"), saved.getSignupClosesAt());
+            editor.navigate(url("/admin/seasons/" + season.getId() + "/edit"));
+            assertThat(editor.getByLabel("Open for team signups")).isChecked();
+            assertThat(editor.getByLabel("Closes at")).hasValue("2035-07-01T20:00");
+        } finally {
+            var opened = seasons.findById(season.getId()).orElseThrow();
+            opened.setSignupOpen(false);
+            seasons.save(opened);
+        }
+    }
+
+    @Test
     void givenExistingSeason_whenInvalidNameIsCorrected_thenCatalogsAndSubmittedDetailsRemainAndSaveSucceeds() {
         // given
         var fixture = helper.createFullSeasonFixture("Test Season Editor " + UUID.randomUUID().toString().substring(0, 8));

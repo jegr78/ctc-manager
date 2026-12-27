@@ -2,7 +2,9 @@ package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -18,8 +20,8 @@ public class SeasonRestorer implements EntityRestorer {
             "INSERT INTO seasons (id, name, season_year, season_number, description, active, "
                     + "created_at, updated_at, discord_race_results_thread_id, "
                     + "discord_standings_thread_id, car_pool_mode, car_pool_state, lobby_rules_profile, rulebook_url, racing_etiquette_url, lineup_size, "
-                    + "race_distance_unit, home_selections_once) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    + "race_distance_unit, home_selections_once, signup_open, signup_closes_at) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     @Override
     public String tableName() {
@@ -48,6 +50,8 @@ public class SeasonRestorer implements EntityRestorer {
                     ps.setInt(16, org.ctc.backup.schema.LineupArchive.lineupSize(row));
                     ps.setString(17, org.ctc.backup.schema.RaceDistanceArchive.unit(row).name());
                     ps.setBoolean(18, row.get("homeSelectionsOnce").booleanValue());
+                    ps.setBoolean(19, row.path("signupOpen").asBoolean(false));
+                    ps.setObject(20, nullableUtc(row, "signupClosesAt"));
                 });
         for (var row : rows) {
             restorePool(row, "cars", true, jdbcTemplate);
@@ -65,6 +69,11 @@ public class SeasonRestorer implements EntityRestorer {
         for (var value : values) ids.add(UUID.fromString(value.asText()));
         UUID seasonId = UUID.fromString(row.get("id").asText());
         jdbc.batchUpdate(sql, ids, 500, (statement, id) -> { statement.setObject(1, seasonId); statement.setObject(2, id); });
+    }
+
+    private static LocalDateTime nullableUtc(JsonNode row, String field) {
+        String value = nullableString(row, field);
+        return value == null ? null : LocalDateTime.ofInstant(Instant.parse(value), ZoneOffset.UTC);
     }
 
     private static String nullableString(JsonNode row, String field) {

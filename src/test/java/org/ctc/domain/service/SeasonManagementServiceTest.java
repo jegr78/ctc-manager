@@ -63,6 +63,9 @@ class SeasonManagementServiceTest {
     @Mock
     private org.ctc.domain.repository.InfoGraphicRepository infoGraphicRepository;
 
+    @Mock
+    private java.time.Clock clock;
+
     @InjectMocks
     private SeasonManagementService service;
 
