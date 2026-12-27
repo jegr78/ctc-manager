@@ -280,7 +280,7 @@ attaches `?thread_id=<id>` so Discord routes it into the same thread.
 
 URL: `/admin/discord-config`.
 
-### 2.1. Six Form Fields
+### 2.1. Form Fields
 
 | Field | Purpose | Validation |
 |-------|---------|------------|
@@ -289,6 +289,7 @@ URL: `/admin/discord-config`.
 | **Announcement Webhook URL** | League-wide announcement webhook (matchday previews + standings) | `https://discord.com/api/webhooks/…` or empty |
 | **Race-Results Forum Channel ID** | Snowflake of the forum channel where race-result threads land | snowflake or empty |
 | **Standings Forum Channel ID** | Snowflake of the forum channel for season-standings threads | snowflake or empty |
+| **Signups channel ID** | Snowflake of the text channel in which the bot announces new team signups. The bot needs View Channel and Send Messages there; without an ID nothing is sent | snowflake or empty |
 | **VS Emoji Name** | Short-name of the custom guild emoji used between team names in match previews (e.g. `CTC`, `VS`, `vs`) — resolved at post-time via `DiscordEmojiCache`, which loads the guild's emoji itself before a post when the last load is an hour old | `@NotBlank @Size(max=50)`, defaults to `CTC` |
 
 Empty fields show a small `.badge-warning` "not configured" badge so the

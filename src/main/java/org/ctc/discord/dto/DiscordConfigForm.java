@@ -60,6 +60,9 @@ public class DiscordConfigForm {
     @Pattern(regexp = "^$|^[0-9]{17,20}(,[0-9]{17,20}){0,4}$", message = "Use at most five comma-separated forum tag IDs")
     private String stewardsForumTagIds = "";
 
+    @Pattern(regexp = DiscordSnowflake.PATTERN, message = DiscordSnowflake.MESSAGE)
+    private String signupChannelId = "";
+
     @AssertTrue(message = "Configure the stewards parent and staff roles together")
     public boolean isIncidentDestinationComplete() {
         boolean parent = stewardsChannelId != null && !stewardsChannelId.isEmpty();

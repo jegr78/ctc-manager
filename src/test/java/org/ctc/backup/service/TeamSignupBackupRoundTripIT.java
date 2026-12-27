@@ -19,6 +19,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.ctc.TestHelper;
+import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SeasonTeamPerson;
 import org.ctc.domain.model.SignupStatus;
@@ -50,6 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class TeamSignupBackupRoundTripIT {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Path ROOT = SitegenTestDir.create("team-signup-backup");
+    private static final String CHANNEL = "323456789012345678";
     private static final byte[] LOGO = {1, 2, 3, 4};
     private static final Instant SUBMITTED = Instant.parse("2035-01-10T18:30:15.123456Z");
     private static final Instant DECIDED = Instant.parse("2035-07-11T19:00:00Z");
@@ -70,6 +72,7 @@ class TeamSignupBackupRoundTripIT {
     @Autowired SeasonTeamRepository seasonTeams;
     @Autowired SeasonTeamPersonRepository seasonTeamPeople;
     @Autowired FileStorageService files;
+    @Autowired DiscordGlobalConfigRepository discordConfigs;
     @Autowired BackupArchiveService archives;
     @Autowired BackupImportService imports;
     private TestHelper.SeasonFixture fixture;
@@ -110,6 +113,7 @@ class TeamSignupBackupRoundTripIT {
         });
         logoUrl = files.storeBytes("signups", signupId, "logo.png", LOGO);
         tx.executeWithoutResult(status -> signups.findById(signupId).orElseThrow().setLogoUrl(logoUrl));
+        signupChannel(CHANNEL);
     }
 
     @AfterEach
@@ -131,6 +135,7 @@ class TeamSignupBackupRoundTripIT {
             signups.deleteById(signupId);
             seasonTeams.findById(seasonTeamId).orElseThrow().getPeople().clear();
         });
+        signupChannel(null);
         files.delete(logoUrl);
 
         // when
@@ -138,6 +143,7 @@ class TeamSignupBackupRoundTripIT {
 
         // then
         assertThat(Files.readAllBytes(files.resolve(logoUrl))).isEqualTo(LOGO);
+        assertThat(discordConfigs.findFirstByOrderByIdAsc().getSignupChannelId()).isEqualTo(CHANNEL);
         tx.executeWithoutResult(status -> {
             var restored = signups.findById(signupId).orElseThrow();
             assertThat(restored.getSeason().getId()).isEqualTo(fixture.season().getId());
@@ -171,6 +177,11 @@ class TeamSignupBackupRoundTripIT {
         var season = seasons.findById(fixture.season().getId()).orElseThrow();
         assertThat(season.isSignupOpen()).isFalse();
         assertThat(season.getSignupClosesAt()).isNull();
+        assertThat(discordConfigs.findFirstByOrderByIdAsc().getSignupChannelId()).as("signups channel of an older archive").isNull();
+    }
+
+    private void signupChannel(String id) {
+        tx.executeWithoutResult(status -> discordConfigs.findFirstByOrderByIdAsc().setSignupChannelId(id));
     }
 
     private static byte[] asSchema37(byte[] archive) throws IOException {
@@ -186,6 +197,9 @@ class TeamSignupBackupRoundTripIT {
         var seasonRows = JSON.readTree(entries.get("data/seasons.json"));
         seasonRows.forEach(row -> ((ObjectNode) row).remove(List.of("signupOpen", "signupClosesAt")));
         entries.put("data/seasons.json", JSON.writeValueAsBytes(seasonRows));
+        var configRows = JSON.readTree(entries.get("data/discord-global-config.json"));
+        configRows.forEach(row -> assertThat(((ObjectNode) row).remove("signupChannelId").asText()).isEqualTo(CHANNEL));
+        entries.put("data/discord-global-config.json", JSON.writeValueAsBytes(configRows));
         var output = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(output)) {
             for (Map.Entry<String, byte[]> entry : entries.entrySet()) {

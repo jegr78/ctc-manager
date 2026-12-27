@@ -94,8 +94,8 @@
                 <p th:if="${!hasLogo and signup.logoUrl != null}" class="field-error">The logo file is missing.</p>
                 <p th:if="${signup.logoUrl == null}" class="text-dim">No logo given.</p>
             </fieldset>
-            <fieldset id="signup-people" aria-describedby="signup-people-hint people-error"><legend>People</legend>
-                <p id="signup-people-hint" class="form-hint mb-sm">Shown in the admin only. At least one person needs a Discord user ID. The others can be linked later on the season page.</p>
+            <fieldset id="signup-people" th:data-member-search-url="@{/admin/signups/members}" aria-describedby="signup-people-hint people-error"><legend>People</legend>
+                <p id="signup-people-hint" class="form-hint mb-sm">Shown in the admin only. At least one person needs a Discord user ID. The others can be linked later on the season page. The Discord search shows up to 20 members whose username or nickname starts with the text.</p>
                 <p id="people-error" class="field-error" th:errors="*{people}"></p>
                 <div th:each="person, row : *{people}" class="signup-person">
                     <div class="form-group">
@@ -124,6 +124,16 @@
                         <input type="text" th:field="*{people[__${row.index}__].discordUserId}" inputmode="numeric" maxlength="20" autocomplete="off" pattern="[0-9]{17,20}" title="17 to 20 digits"
                                th:attr="aria-invalid=${#fields.hasErrors('people[__${row.index}__].discordUserId')}" th:aria-describedby="|person-${row.index}-discordUserId-error|">
                         <p th:id="|person-${row.index}-discordUserId-error|" class="field-error" th:errors="*{people[__${row.index}__].discordUserId}"></p>
+                    </div>
+                    <!--/* Without names, because one more submitted field per person exceeds the 1000 parameters Tomcat takes. */-->
+                    <div class="signup-search" data-member-search hidden>
+                        <div class="form-group">
+                            <label th:for="|member-search-${row.index}|">Find<span class="sr-only" th:text="| person ${row.count}|"></span> on Discord</label>
+                            <input type="search" th:id="|member-search-${row.index}|" th:value="${person.discordName}" maxlength="64" autocomplete="off">
+                        </div>
+                        <button type="button" class="btn btn-secondary">Search<span class="sr-only" th:text="| person ${row.count}|"></span></button>
+                        <p class="form-hint" role="status"></p>
+                        <ul class="signup-hits" data-member-hits></ul>
                     </div>
                 </div>
             </fieldset>

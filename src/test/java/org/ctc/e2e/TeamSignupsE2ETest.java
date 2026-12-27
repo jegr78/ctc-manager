@@ -1,8 +1,15 @@
 package org.ctc.e2e;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.microsoft.playwright.Dialog;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -13,6 +20,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SignupStatus;
@@ -30,16 +38,30 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("e2e")
 class TeamSignupsE2ETest extends PlaywrightConfig {
     private static final Path SCREENSHOTS = Path.of(".screenshots/signups");
     private static final String USER_ID = "123456789012345678";
+    private static final String GUILD = "223456789012345678";
+
+    @RegisterExtension
+    static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+
+    @DynamicPropertySource
+    static void discord(DynamicPropertyRegistry registry) {
+        registry.add("app.discord.base-url", () -> wm.baseUrl() + "/api/v10");
+        registry.add("app.discord.bot-token", () -> "test-bot-token");
+        registry.add("app.discord.allowed-hosts", () -> "discord.com,localhost,127.0.0.1");
+    }
 
     @Autowired TestHelper helper;
     @Autowired SeasonManagementService seasonService;
@@ -48,6 +70,7 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
     @Autowired SeasonRepository seasons;
     @Autowired SeasonTeamRepository seasonTeams;
     @Autowired TeamRepository teams;
+    @Autowired DiscordGlobalConfigRepository discordConfigs;
     @Autowired FileStorageService files;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
@@ -58,11 +81,13 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
     void setUp() {
         setupPage();
         season = seasonService.save(null, "Test Signups " + suffix, 2091, 1, "", false);
+        guild(GUILD);
     }
 
     @AfterEach
     void tearDown() {
         teardownPage();
+        guild("");
         tx.executeWithoutResult(status -> {
             jdbc.update("delete from phase_teams where phase_id in (select id from season_phases where season_id = ?)", season.getId());
             signups.deleteAll(signups.findBySeasonId(season.getId()));
@@ -213,6 +238,12 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         var id = signup("Test Crowd " + suffix, "C" + suffix, 199);
         page.navigate(url("/admin/signups/" + id));
 
+        // then
+        assertThat(page.getByLabel("Find person 200 on Discord")).isVisible();
+        assertThat((Integer) page.evaluate("() => [...new FormData(document.querySelector('.signup-review form'))].length"))
+                .as("Tomcat takes at most 1000 parameters").isLessThan(900);
+        assertThat(wm.getAllServeEvents()).as("nothing is searched by itself").isEmpty();
+
         // when
         page.getByLabel("Discord user ID of person 200", new Page.GetByLabelOptions().setExact(true)).fill(USER_ID);
         button("Approve").click();
@@ -221,6 +252,72 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         assertThat(page.getByText("Approved: C" + suffix)).isVisible();
         assertThat(jdbc.queryForObject("select count(*) from season_team_people p join season_teams t on p.season_team_id = t.id where t.season_id = ?",
                 Integer.class, season.getId())).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenMembersOnDiscord_whenSearchingAndChoosingOne_thenTheUserIdIsFilledIn(int width) {
+        // given
+        page.setViewportSize(width, 1000);
+        var id = signup("Test Search " + suffix, "S" + suffix, 1);
+        members("test.manager", okJson("""
+                [{"nick":"Test Manager","user":{"id":"%s","username":"test.manager","global_name":"Test Global"}},
+                 {"nick":null,"user":{"id":"300000000000000002","username":"test.manager.with.a.long.name32","global_name":"<b>Test Manager With 32 Characters</b>"}}]
+                """.formatted(USER_ID)));
+        members("test+other", okJson("[]"));
+        members("test.broken", aResponse().withStatus(500));
+        page.navigate(url("/admin/signups/" + id));
+        var first = page.locator(".signup-person").first();
+        var search = first.getByLabel("Find person 1 on Discord");
+        var hits = first.locator("[data-member-hits] button");
+        var status = first.getByRole(AriaRole.STATUS);
+
+        // then
+        assertThat(search).hasValue("test.manager");
+        assertThat(page.locator("[data-member-search] [name]")).hasCount(0);
+
+        // when
+        search.press("Enter");
+
+        // then
+        assertThat(hits).hasText(new String[] {"Test Manager (test.manager)", "<b>Test Manager With 32 Characters</b> (test.manager.with.a.long.name32)"});
+        assertThat(status).hasText("2 members found. Choose one.");
+        assertThat((Boolean) page.evaluate("() => { const [first, second] = [...document.querySelectorAll('.signup-search > button')].map(b => b.offsetWidth); return first === second; }"))
+                .as("long names do not stretch the search button").isTrue();
+        fits();
+        page.screenshot(shot("search-hits-" + width + ".png"));
+
+        // when
+        hits.first().click();
+
+        // then
+        var userId = page.getByLabel("Discord user ID of person 1", new Page.GetByLabelOptions().setExact(true));
+        assertThat(userId).hasValue(USER_ID);
+        assertThat(userId).isFocused();
+        assertThat(hits).hasCount(0);
+        assertThat(status).hasText("Linked with Test Manager (test.manager).");
+
+        // when
+        search.fill("test+other");
+        first.getByRole(AriaRole.BUTTON).click();
+
+        // then
+        assertThat(status).hasText("No member's username or nickname starts with this text.");
+        assertThat(userId).hasValue(USER_ID);
+
+        // when
+        search.fill("test.broken");
+        first.getByRole(AriaRole.BUTTON).click();
+
+        // then
+        assertThat(status).hasText("Discord connection problem — retry. You can enter the user ID instead.");
+        fits();
+        page.screenshot(shot("search-failed-" + width + ".png"));
+        page.route("**/admin/signups/members*", route -> route.abort());
+        first.getByRole(AriaRole.BUTTON).click();
+        assertThat(status).hasText("The search failed. You can enter the user ID instead.");
+        button("Approve").click();
+        assertThat(page.getByText("Approved: S" + suffix)).isVisible();
     }
 
     @ParameterizedTest
@@ -255,6 +352,15 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         assertThat((Boolean) page.evaluate("() => [...document.querySelectorAll('.main-content :is(input:not([type=hidden]), select, textarea, button)')].filter(control => control.offsetParent)"
                 + ".every(control => { const box = control.getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= document.documentElement.clientWidth; })"))
                 .as("controls inside the page").isTrue();
+    }
+
+    private static void members(String query, com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder answer) {
+        wm.stubFor(get(urlPathEqualTo("/api/v10/guilds/" + GUILD + "/members/search"))
+                .withQueryParam("query", equalTo(query)).withQueryParam("limit", equalTo("20")).willReturn(answer));
+    }
+
+    private void guild(String id) {
+        tx.executeWithoutResult(status -> discordConfigs.findFirstByOrderByIdAsc().setGuildId(id));
     }
 
     private Locator button(String name) { return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name).setExact(true)); }

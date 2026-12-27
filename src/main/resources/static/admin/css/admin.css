@@ -3155,6 +3155,14 @@ table.race-summary-table { min-width: 1040px; }
 .signup-review textarea { width: 100%; font-family: inherit; }
 .signup-person { display: grid; grid-template-columns: 150px repeat(3, minmax(0, 1fr)); gap: 8px 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
 .signup-person .form-group { margin-bottom: 0; }
+.signup-search { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 360px) max-content minmax(0, 1fr); gap: 8px 12px; align-items: end; }
+.signup-search[hidden] { display: none; }
+.signup-search .btn { min-height: 44px; }
+.signup-search > .form-hint { grid-column: 1 / -1; margin: 0; }
+.signup-search > .form-hint:empty, .signup-hits:empty { display: none; }
+.signup-hits { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.signup-hits li { min-width: 0; }
+.signup-hits .btn { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .signup-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px 24px; margin: 0 0 24px; }
 .signup-facts dt { font-size: 13px; color: var(--text-dim); }
 .signup-facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -3162,4 +3170,7 @@ table.race-summary-table { min-width: 1040px; }
 .signup-reason { white-space: pre-line; }
 .signup-season-filter { margin-bottom: 16px; }
 
-@media (max-width: 640px) { .signup-person { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+    .signup-person { grid-template-columns: minmax(0, 1fr); }
+    .signup-search { grid-template-columns: minmax(0, 1fr) max-content; }
+}

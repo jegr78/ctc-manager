@@ -2,8 +2,11 @@ package org.ctc.admin.controller;
 
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.ctc.admin.dto.MemberSearchAnswer;
 import org.ctc.admin.dto.SignupReviewForm;
 import org.ctc.admin.dto.SignupTeamOptions;
+import org.ctc.discord.exception.DiscordApiException;
+import org.ctc.discord.service.GuildMemberSearch;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
@@ -11,6 +14,9 @@ import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamSignupDecisionService;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -32,6 +38,7 @@ public class TeamSignupController {
 
     private final TeamSignupDecisionService decisions;
     private final SeasonManagementService seasons;
+    private final GuildMemberSearch members;
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
@@ -47,6 +54,21 @@ public class TeamSignupController {
         var options = decisions.teamOptions(signup.getName(), signup.getShortName());
         model.addAttribute(FORM, SignupReviewForm.of(signup, options.matchIds()));
         return reviewPage(signup, options, model);
+    }
+
+    @GetMapping("/members")
+    public ResponseEntity<MemberSearchAnswer> members(@RequestParam(defaultValue = "") String query) {
+        try {
+            return memberAnswer(HttpStatus.OK, MemberSearchAnswer.of(members.search(query)));
+        } catch (BusinessRuleException refusal) {
+            return memberAnswer(HttpStatus.BAD_REQUEST, MemberSearchAnswer.failed(refusal.getMessage()));
+        } catch (DiscordApiException failure) {
+            return memberAnswer(HttpStatus.BAD_GATEWAY, MemberSearchAnswer.failed(failure.getMessage()));
+        }
+    }
+
+    private static ResponseEntity<MemberSearchAnswer> memberAnswer(HttpStatus status, MemberSearchAnswer answer) {
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).body(answer);
     }
 
     @PostMapping("/{id}/approve")

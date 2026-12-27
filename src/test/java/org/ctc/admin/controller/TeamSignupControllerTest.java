@@ -5,13 +5,18 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.ctc.admin.dto.SignupTeamOptions;
+import org.ctc.discord.exception.DiscordApiExceptionMapper;
+import org.ctc.discord.exception.DiscordDisabledException;
+import org.ctc.discord.service.GuildMemberSearch;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TeamSignup;
@@ -25,7 +30,8 @@ import org.springframework.validation.FieldError;
 
 class TeamSignupControllerTest {
     private final TeamSignupDecisionService decisions = mock(TeamSignupDecisionService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new TeamSignupController(decisions, mock(SeasonManagementService.class))).build();
+    private final GuildMemberSearch members = mock(GuildMemberSearch.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new TeamSignupController(decisions, mock(SeasonManagementService.class), members)).build();
     private final UUID id = UUID.randomUUID();
 
     @Test
@@ -50,6 +56,16 @@ class TeamSignupControllerTest {
         // then
         assertThat(errors).extracting(FieldError::getDefaultMessage).containsExactly(TeamSignupDecisionService.OVERLOOKED_MATCH);
         assertThat(errors.getFirst().getRejectedValue()).as("the choice is cleared").isEqualTo("");
+    }
+
+    @Test
+    void givenDisabledOutbound_whenSearchingMembers_thenTheAnswerNamesIt() throws Exception {
+        // given
+        when(members.search("test")).thenThrow(new DiscordDisabledException(null));
+
+        // when / then
+        mvc.perform(get("/admin/signups/members").param("query", "test")).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.members").isEmpty()).andExpect(jsonPath("$.message").value(DiscordApiExceptionMapper.DISABLED_MESSAGE));
     }
 
     private List<FieldError> errorsOfRefusedApproval(String message, List<Team> matches) throws Exception {

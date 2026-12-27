@@ -152,6 +152,7 @@ public class DiscordConfigController {
 		form.setStewardsChannelId(nullSafe(config.getStewardsChannelId()));
 		form.setIncidentStaffRoleIds(nullSafe(config.getIncidentStaffRoleIds()));
 		form.setStewardsForumTagIds(nullSafe(config.getStewardsForumTagIds()));
+		form.setSignupChannelId(nullSafe(config.getSignupChannelId()));
 		return form;
 	}
 
