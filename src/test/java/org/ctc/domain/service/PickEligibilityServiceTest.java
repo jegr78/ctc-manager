@@ -75,6 +75,20 @@ class PickEligibilityServiceTest {
     }
 
     @Test
+    void givenSeasonWithoutTheLimit_whenChecking_thenRepeatedAndReservedTracksAreFineButACategoryPoolKeepsIt() {
+        // given
+        season.setHomeSelectionsOnce(false);
+        when(races.findBySeasonForSelectionUpdate(season.getId())).thenReturn(List.of(used(home, UUID.randomUUID())));
+        when(reservations.pending(season.getId(), true)).thenReturn(List.of(
+                new PickReservationService.Reservation(UUID.randomUUID(), home.getId(), payload.carId(), null, payload.trackId())));
+
+        // when / then
+        assertThatCode(() -> service.validate(race, payload)).doesNotThrowAnyException();
+        season.setCarPoolMode(org.ctc.domain.model.CarPoolMode.CATEGORY_POOL);
+        assertThatThrownBy(() -> service.validate(race, payload)).isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
     void givenCurrentTargetOrOtherHomeTrackUsage_whenChecking_thenExcludeCurrentTargetOnce() {
         // given / when / then
         when(races.findBySeasonForSelectionUpdate(season.getId())).thenReturn(List.of(used(home, race.getId()), used(other, UUID.randomUUID())));

@@ -58,7 +58,7 @@ public class PickTeamReadService {
         reservations.pending(season.getId(), false).stream()
                 .filter(other -> !raceId.equals(other.raceId()) && actor.teamId().equals(other.teamId()))
                 .forEach(other -> usedTracks.add(other.trackId()));
-        var trackChoices = season.getTracks().stream().filter(track -> !usedTracks.contains(track.getId()))
+        var trackChoices = season.getTracks().stream().filter(track -> !season.limitsHomeSelections() || !usedTracks.contains(track.getId()))
                 .map(track -> {
                     var environment = org.ctc.domain.model.TrackEnvironmentValues.from(track);
                     return new Choice(track.getId(), null, track.getName(), false, null,

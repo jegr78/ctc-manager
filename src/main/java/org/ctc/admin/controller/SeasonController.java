@@ -109,6 +109,7 @@ public class SeasonController {
 		form.setActive(season.isActive());
         form.setLineupSize(season.getLineupSize());
         form.setRaceDistanceUnit(season.getRaceDistanceUnit());
+        form.setHomeSelectionsOnce(season.isHomeSelectionsOnce());
         form.setCarPoolMode(season.getCarPoolMode());
 		model.addAttribute("seasonForm", form);
 		model.addAttribute("season", season);
@@ -202,7 +203,8 @@ public class SeasonController {
 		}
 		var season = seasonManagementService.save(form.getId(), form.getName(),
 				form.getYear(), form.getNumber(), form.getDescription(), form.isActive(),
-                form.getRulebookUrl(), form.getRacingEtiquetteUrl(), form.getLineupSize(), form.getRaceDistanceUnit());
+                form.getRulebookUrl(), form.getRacingEtiquetteUrl(), form.getLineupSize(), form.getRaceDistanceUnit(),
+                form.getHomeSelectionsOnce());
 		redirectAttributes.addFlashAttribute("successMessage", "Season saved: " + season.getName());
 		return "redirect:/admin/seasons";
 	}

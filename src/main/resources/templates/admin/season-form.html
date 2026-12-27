@@ -62,6 +62,11 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
                         <p id="raceDistanceUnit-error" class="field-error" th:if="${#fields.hasErrors('raceDistanceUnit')}" th:errors="*{raceDistanceUnit}"></p>
                     </div>
                     <div class="form-check">
+                        <input type="checkbox" id="homeSelectionsOnce" th:field="*{homeSelectionsOnce}" aria-describedby="homeSelectionsOnce-help">
+                        <label for="homeSelectionsOnce">Each home team may use a car and a track only once per season</label>
+                    </div>
+                    <p id="homeSelectionsOnce-help" class="text-dim">Clear it for a season with other selection rules. Every car and track of the season pool then stays available. A category pool always keeps the limit.</p>
+                    <div class="form-check">
                         <input type="checkbox" id="active" th:field="*{active}">
                         <label for="active">Active season</label>
                     </div>

@@ -32,7 +32,8 @@ public class RaceCarSelectionService {
         var consumed = used.stream().map(SelectionUsage::entryId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         var usedCars = used.stream().map(SelectionUsage::carId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         if (season.getCarPoolMode() == CarPoolMode.FIXED_CARS) {
-            return new Availability(season.getCarPoolMode(), season.getCarPoolState(), List.of(), Set.of(), usedCars);
+            return new Availability(season.getCarPoolMode(), season.getCarPoolState(), List.of(), Set.of(),
+                    season.limitsHomeSelections() ? usedCars : Set.of());
         }
         boolean frozen = season.getCarPoolState() == CarPoolState.FROZEN;
         var choices = season.getCarPoolEntries().stream().filter(e -> ownedBy(e, seasonId)).map(entry -> {
@@ -73,7 +74,7 @@ public class RaceCarSelectionService {
             if (entryId != null) return rejected("Fixed-car seasons cannot select a category pool entry.");
             var car = season.getCars().stream().filter(c -> c.getId().equals(carId)).findFirst().orElse(null);
             if (car == null) return rejected("Car is not in this season's pool");
-            if (used.stream().anyMatch(r -> carId.equals(r.carId()))) {
+            if (season.limitsHomeSelections() && used.stream().anyMatch(r -> carId.equals(r.carId()))) {
                 var home = teams.findById(homeTeamId).orElseThrow();
                 return rejected(home.getShortName() + " has already used " + car.getDisplayName() + " this season");
             }
@@ -114,7 +115,7 @@ public class RaceCarSelectionService {
                 var result = validateSelection(season, assignment.homeTeamId(), assignment.entryId(), assignment.carId(),
                         selectionUsage(seasonId, retained, assignment.homeTeamId(), assignment.raceId(), true));
                 if (!result.valid()) return result;
-                if (assignment.carId() != null && proposed.stream().anyMatch(other ->
+                if (season.limitsHomeSelections() && assignment.carId() != null && proposed.stream().anyMatch(other ->
                         assignment.homeTeamId().equals(other.homeTeamId())
                         && (season.getCarPoolMode() == CarPoolMode.CATEGORY_POOL
                             ? assignment.entryId().equals(other.entryId()) : assignment.carId().equals(other.carId())))) {

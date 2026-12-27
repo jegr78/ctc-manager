@@ -38,5 +38,8 @@ public class SeasonForm {
     /** Null keeps the stored unit. */
     private org.ctc.domain.model.RaceDistanceUnit raceDistanceUnit;
 
+    /** Null keeps the stored limit. */
+    private Boolean homeSelectionsOnce;
+
     private CarPoolMode carPoolMode = CarPoolMode.FIXED_CARS;
 }

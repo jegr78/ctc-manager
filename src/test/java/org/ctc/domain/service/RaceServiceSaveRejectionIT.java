@@ -124,6 +124,20 @@ class RaceServiceSaveRejectionIT {
 	}
 
 	@Test
+	void givenSeasonWithoutTheLimit_whenRepeatingACar_thenOnlyThePoolStillCounts() {
+		// given
+		var secondRace = testHelper.createRace(fixture.matchday(), testHelper.createMatch(fixture.matchday(), fixture.homeTeam(), otherTeam));
+		secondRace.setCar(poolCar);
+		raceRepository.save(secondRace);
+		transactionTemplate.executeWithoutResult(status ->
+				seasonRepository.findById(fixture.season().getId()).orElseThrow().setHomeSelectionsOnce(false));
+
+		// when / then
+		assertThat(saveEdit(fixture.race().getId(), fixture.homeTeam(), foreignCar).message()).isEqualTo("Car is not in this season's pool");
+		assertThat(saveEdit(fixture.race().getId(), fixture.homeTeam(), poolCar).success()).isTrue();
+	}
+
+	@Test
 	void givenCarOutsideThePool_whenCreatingARace_thenNoMatchIsLeftBehind() {
 		// given
 		long matchesBefore = matchRepository.count();
@@ -192,7 +206,7 @@ class RaceServiceSaveRejectionIT {
 	private RaceService.SaveResult saveEdit(UUID raceId, Team home, Car car) {
 		return assertDoesNotThrow(() -> raceService.saveRace(raceId, fixture.matchday().getId(), home.getId(), fixture.awayTeam().getId(),
 				null, car.getId(), ORIGINAL_TIME.plus(3, ChronoUnit.DAYS),
-				99, 9, 9, 9, "50%", 3, 9, "rain", "night", "RS", "RH"));
+				99, 9, 9, 9, "50%", 3, 9, "rain", "night", "RS, RH", "RH"));
 	}
 
 	private void assertRaceUnchanged() {

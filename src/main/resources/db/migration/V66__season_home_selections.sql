@@ -1,0 +1,1 @@
+ALTER TABLE seasons ADD COLUMN home_selections_once BOOLEAN DEFAULT TRUE NOT NULL;

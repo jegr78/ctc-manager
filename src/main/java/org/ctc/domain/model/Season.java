@@ -58,6 +58,9 @@ public class Season extends BaseEntity {
     @Column(name = "race_distance_unit", nullable = false, length = 16)
     private RaceDistanceUnit raceDistanceUnit = RaceDistanceUnit.LAPS;
 
+    @Column(name = "home_selections_once", nullable = false)
+    private boolean homeSelectionsOnce = true;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "car_pool_mode", nullable = false, length = 24)
     private CarPoolMode carPoolMode = CarPoolMode.FIXED_CARS;
@@ -103,6 +106,9 @@ public class Season extends BaseEntity {
 	/** Oldest first: by year, then number, with the ID as a stable tie-breaker. */
 	public static final Comparator<Season> CHRONOLOGICAL = Comparator.comparingInt(Season::getYear)
 			.thenComparingInt(Season::getNumber).thenComparing(Season::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
+
+	/** Whether a home team may take a car and a track only once; a category pool always works that way. */
+	public boolean limitsHomeSelections() { return homeSelectionsOnce || carPoolMode == CarPoolMode.CATEGORY_POOL; }
 
 	public Season(String name) {
 		this.name = name;

@@ -93,6 +93,41 @@ class SeasonControllerTest {
     }
 
     @Test
+    void givenRepeatedHomeTrack_whenClearingTheLimitOfTheSeason_thenTheRaceFormOffersAndSavesItAgain() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Selection Limit Season");
+        var track = trackRepository.save(new org.ctc.domain.model.Track("Test Limit Track"));
+        season.getTracks().add(track);
+        var matchday = testHelper.createMatchdayInRegularPhase(season, "Test Limit MD", 1);
+        var home = testHelper.createTeam("Test Limit Home", "T-LIH");
+        var match = testHelper.createMatch(matchday, home, testHelper.createTeam("Test Limit Away", "T-LIA"));
+        testHelper.createRace(matchday, match).setTrack(track);
+        var race = testHelper.createRace(matchday, match);
+        entityManager.flush();
+        var used = get("/admin/races/used-selections").param("seasonId", season.getId().toString())
+                .param("homeTeamId", home.getId().toString()).param("excludeRaceId", race.getId().toString());
+        mockMvc.perform(used).andExpect(content().string(containsString("\"usedTrackIds\":[\"" + track.getId())));
+        mockMvc.perform(get("/admin/seasons/" + season.getId() + "/edit"))
+                .andExpect(model().attribute("seasonForm", hasProperty("homeSelectionsOnce", is(true))));
+
+        // when
+        mockMvc.perform(post("/admin/seasons/save").param("id", season.getId().toString()).param("name", season.getName())
+                .param("year", "2023").param("number", "1").param("_homeSelectionsOnce", "on")).andExpect(status().is3xxRedirection());
+        mockMvc.perform(post("/admin/seasons/save").param("id", season.getId().toString()).param("name", season.getName())
+                .param("year", "2023").param("number", "1")).andExpect(status().is3xxRedirection());
+
+        // then
+        assertThat(seasonRepository.findById(season.getId()).orElseThrow().isHomeSelectionsOnce())
+                .as("cleared, and kept by a form without the field").isFalse();
+        mockMvc.perform(used).andExpect(content().string(containsString("\"usedTrackIds\":[]")));
+        mockMvc.perform(post("/admin/races/save").param("id", race.getId().toString()).param("matchdayId", matchday.getId().toString())
+                        .param("homeTeamId", home.getId().toString()).param("awayTeamId", race.getAwayTeam().getId().toString())
+                        .param("trackId", track.getId().toString())
+                        .param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START").param("slipstream", "REAL"))
+                .andExpect(flash().attributeExists("successMessage"));
+    }
+
+    @Test
     void givenLineupSize_whenSavingSeason_thenStoreItAndRejectOutOfRangeValues() throws Exception {
         // given
         var season = testHelper.createSeason("Test Lineup Size Season");
