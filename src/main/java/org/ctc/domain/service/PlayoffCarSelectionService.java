@@ -80,7 +80,7 @@ public class PlayoffCarSelectionService {
             }
             var result = selections.validateAssignments(seasonId, assignments);
             var rejection = result.valid() ? trackSelections.rejection(playoff.getSeason(), tracks) : result.message();
-            if (rejection != null) throw new BusinessRuleException(rejection + leavingHint(changes));
+            if (rejection != null) throw new BusinessRuleException(withLeavingHint(rejection, changes));
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }
@@ -97,10 +97,10 @@ public class PlayoffCarSelectionService {
         legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
     }
 
-    private static String leavingHint(List<Participants> changes) {
+    private static String withLeavingHint(String rejection, List<Participants> changes) {
         var changed = changes.stream().filter(change -> !change.teamsStay()).toList();
-        if (!changed.stream().allMatch(change -> change.matchup().isReady() && (change.team1() == null || change.team2() == null))) return "";
-        return ". This takes a team out of the " + changed.getFirst().matchup().getRound().getLabel() + ", and until the next one arrives all its races "
+        if (!changed.stream().allMatch(change -> change.matchup().isReady() && (change.team1() == null || change.team2() == null))) return rejection;
+        return (rejection.endsWith(".") ? rejection : rejection + ".") + " This takes a team out of the " + changed.getFirst().matchup().getRound().getLabel() + ", and until the next one arrives all its races "
                 + "count as home races of the first team. Clear the track and car of those races first";
     }
 
