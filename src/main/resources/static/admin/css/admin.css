@@ -3137,3 +3137,10 @@ table.race-summary-table { min-width: 1040px; }
 .matchday-pager-all > summary { cursor: pointer; padding: 8px 12px; font-weight: 600; }
 .matchday-pager-list { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
 .matchday-pager { margin-top: 16px; }
+
+.season-people { list-style: none; margin: 0 0 12px; padding: 0; }
+.season-person { display: grid; grid-template-columns: minmax(140px, 2fr) minmax(0, 3fr) auto; gap: 8px 12px; align-items: end; padding: 12px 0; border-top: 1px solid var(--border); }
+.season-person .form-group { min-width: 0; margin-bottom: 0; }
+.season-person .form-group input, .season-person .form-group select, .season-person__remove { min-height: 44px; }
+.season-person__name { grid-column: 2 / -1; }
+.season-person__user { grid-column: 1 / 3; }

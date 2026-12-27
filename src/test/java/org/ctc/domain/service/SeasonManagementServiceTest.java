@@ -288,10 +288,10 @@ class SeasonManagementServiceTest {
         var seasonTeam = new SeasonTeam(season, team);
         seasonTeam.setId(UUID.randomUUID());
 
-        when(seasonTeamRepository.findById(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
+        when(seasonTeamRepository.findByIdForUpdate(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), "#ff0000", "#00ff00", "#0000ff", null);
+        service.updateSeasonTeam(season.getId(), seasonTeam.getId(), "#ff0000", "#00ff00", "#0000ff", null, null);
 
         // then
         assertThat(seasonTeam.getPrimaryColor()).isEqualTo("#ff0000");
@@ -309,14 +309,14 @@ class SeasonManagementServiceTest {
         seasonTeam.setId(UUID.randomUUID());
         seasonTeam.setLogoUrl("/uploads/old-logo.png");
 
-        when(seasonTeamRepository.findById(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
+        when(seasonTeamRepository.findByIdForUpdate(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
         when(fileStorageService.storeImage(eq("season-teams"), eq(seasonTeam.getId()), any()))
                 .thenReturn("/uploads/season-teams/" + seasonTeam.getId() + "/new-logo.png");
 
         var logoFile = new MockMultipartFile("logo", "logo.png", "image/png", new byte[]{1, 2, 3});
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), null, null, null, logoFile);
+        service.updateSeasonTeam(season.getId(), seasonTeam.getId(), null, null, null, null, logoFile);
 
         // then
         verify(fileStorageService).deleteAfterCommit("/uploads/old-logo.png");
@@ -374,10 +374,10 @@ class SeasonManagementServiceTest {
         var seasonTeam = new SeasonTeam(season, team);
         seasonTeam.setId(UUID.randomUUID());
 
-        when(seasonTeamRepository.findById(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
+        when(seasonTeamRepository.findByIdForUpdate(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), "  ", "", null, null);
+        service.updateSeasonTeam(season.getId(), seasonTeam.getId(), "  ", "", null, null, null);
 
         // then
         assertThat(seasonTeam.getPrimaryColor()).isNull();

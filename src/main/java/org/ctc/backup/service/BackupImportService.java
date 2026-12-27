@@ -153,7 +153,7 @@ public class BackupImportService {
     static final Set<String> MUSIC_TABLES = Set.of("music_tracks");
     static final Set<String> INFO_GRAPHIC_TABLES = Set.of("info_graphics");
     static final Set<String> POWER_RANKING_TABLES = Set.of("power_rankings");
-    static final Set<String> TEAM_SIGNUP_TABLES = Set.of("team_signups", "team_signup_people");
+    static final Set<String> TEAM_SIGNUP_TABLES = Set.of("team_signups", "team_signup_people", "season_team_people");
     static final Map<Integer, Set<String>> TABLES_ABSENT_IN_SCHEMA = beforeTeamSignups(beforePowerRankings(beforeInfoGraphics(beforeMusic(beforeImages(beforeLineups(beforeDisqualifications(beforePenalties(Map.of(
             1, beforeIncidents("pick_publication_attempts", "pick_publication_snapshots", "team_pick_channel_bindings", "discord_global_config", "discord_post", "site_slugs", "season_car_pool_entries", "season_car_pool_clauses", "season_car_pool_members", "matchday_picks", "matchday_pick_revisions", "matchday_pick_decisions"),
             2, beforeIncidents("pick_publication_attempts", "pick_publication_snapshots", "team_pick_channel_bindings", "site_slugs", "season_car_pool_entries", "season_car_pool_clauses", "season_car_pool_members", "matchday_picks", "matchday_pick_revisions", "matchday_pick_decisions"),

@@ -10,6 +10,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.discord.dto.DiscordSnowflake;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.SignupSettingsException;
@@ -460,15 +461,16 @@ public class SeasonManagementService {
     }
 
     /**
-     * Updates the colors and the optional logo of a season team; its ratings belong to the power rankings.
-     * Returns the team's short name for flash messages.
+     * Updates the colors, the people and the optional logo of a season team; its ratings belong to the power rankings.
+     * Null instead of a list keeps the people. Returns the team's short name for flash messages.
      */
     @Transactional
-    public String updateSeasonTeam(UUID seasonTeamId,
+    public String updateSeasonTeam(UUID seasonId, UUID seasonTeamId,
                                    String primaryColor, String secondaryColor, String accentColor,
-                                   MultipartFile logoOverride) throws IOException {
-        var seasonTeam = seasonTeamRepository.findById(seasonTeamId)
-                .orElseThrow(() -> new EntityNotFoundException("SeasonTeam", seasonTeamId));
+                                   List<PersonInput> people, MultipartFile logoOverride) throws IOException {
+        var seasonTeam = seasonTeamForUpdate(seasonTeamId);
+        if (!seasonTeam.getSeason().getId().equals(seasonId)) throw new BusinessRuleException("This team belongs to another season.");
+        if (people != null) replacePeople(seasonTeam, people);
         seasonTeam.setPrimaryColor(HexColor.sanitize(primaryColor));
         seasonTeam.setSecondaryColor(HexColor.sanitize(secondaryColor));
         seasonTeam.setAccentColor(HexColor.sanitize(accentColor));
@@ -482,6 +484,60 @@ public class SeasonManagementService {
 
         seasonTeamRepository.save(seasonTeam);
         return seasonTeam.getTeam().getShortName();
+    }
+
+    /**
+     * Replaces the people of one season team by the list, in its order. An ID keeps that person's entry.
+     *
+     * @throws BusinessRuleException when a person is invalid or an ID does not belong to this team
+     */
+    @Transactional
+    public void savePeople(UUID seasonTeamId, List<PersonInput> people) {
+        replacePeople(seasonTeamForUpdate(seasonTeamId), people);
+    }
+
+    private void replacePeople(SeasonTeam seasonTeam, List<PersonInput> people) {
+        if (people.size() > SeasonTeam.MAX_PEOPLE) {
+            throw new BusinessRuleException("A team can have at most " + SeasonTeam.MAX_PEOPLE + " people.");
+        }
+        var known = new HashMap<UUID, SeasonTeamPerson>();
+        seasonTeam.getPeople().forEach(person -> known.put(person.getId(), person));
+        var listed = new ArrayList<SeasonTeamPerson>();
+        for (int index = 0; index < people.size(); index++) {
+            listed.add(person(seasonTeam, known, people.get(index), index));
+        }
+        seasonTeam.getPeople().clear();
+        seasonTeam.getPeople().addAll(listed);
+        log.info("Saved {} people for season team {}", listed.size(), seasonTeam.getId());
+    }
+
+    private static SeasonTeamPerson person(SeasonTeam seasonTeam, Map<UUID, SeasonTeamPerson> known, PersonInput input, int index) {
+        String field = "people[" + index + "].";
+        String who = "person " + (index + 1);
+        if (input == null || input.role() == null) throw SignupText.invalid(field + "role", "Choose a role for " + who + ".");
+        var person = input.id() == null ? new SeasonTeamPerson(seasonTeam) : known.remove(input.id());
+        if (person == null) {
+            throw new BusinessRuleException("Person " + (index + 1) + " is no longer in this team's list. Reload the page and try again.");
+        }
+        person.setSortIndex(index);
+        person.setRole(input.role());
+        person.setName(SignupText.requiredName(field + "name", "Name of " + who, input.name(), TeamSignupPerson.MAX_NAME));
+        person.setDiscordUserId(discordUserId(field + "discordUserId", who, input.discordUserId()));
+        return person;
+    }
+
+    private static String discordUserId(String field, String who, String value) {
+        if (value == null || value.isBlank()) return null;
+        String userId = value.strip();
+        if (!userId.matches(DiscordSnowflake.PATTERN)) {
+            throw SignupText.invalid(field, "Discord user ID of " + who + " must have 17 to 20 digits.");
+        }
+        return userId;
+    }
+
+    private SeasonTeam seasonTeamForUpdate(UUID seasonTeamId) {
+        return seasonTeamRepository.findByIdForUpdate(seasonTeamId)
+                .orElseThrow(() -> new EntityNotFoundException("SeasonTeam", seasonTeamId));
     }
 
     /**

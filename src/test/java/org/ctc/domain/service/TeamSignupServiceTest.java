@@ -120,6 +120,8 @@ class TeamSignupServiceTest {
         return Stream.of(
                 Arguments.of("name", new SignupRequest("n".repeat(101), "T", null, null, null, both)),
                 Arguments.of("shortName", new SignupRequest("Team", "s".repeat(11), null, null, null, both)),
+                Arguments.of("shortName", new SignupRequest("Team", "\uFE0F", null, null, null, both)),
+                Arguments.of("shortName", new SignupRequest("Team", "---", null, null, null, both)),
                 Arguments.of("primaryColor", new SignupRequest("Team", "T", "red", null, null, both)),
                 Arguments.of("people[1].name", new SignupRequest("Team", "T", null, null, null, List.of(manager, new Person(TeamRole.STEWARD, "p".repeat(65), null)))),
                 Arguments.of("manager", new SignupRequest("Team", "T", null, null, null, List.of(steward))),

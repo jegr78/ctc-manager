@@ -19,11 +19,15 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.ctc.TestHelper;
+import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.model.SeasonTeamPerson;
 import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.TeamRole;
 import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.model.TeamSignupPerson;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.SeasonTeamPersonRepository;
+import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.repository.TeamSignupRepository;
 import org.ctc.domain.service.FileStorageService;
@@ -63,6 +67,8 @@ class TeamSignupBackupRoundTripIT {
     @Autowired SeasonRepository seasons;
     @Autowired TeamRepository teams;
     @Autowired TeamSignupRepository signups;
+    @Autowired SeasonTeamRepository seasonTeams;
+    @Autowired SeasonTeamPersonRepository seasonTeamPeople;
     @Autowired FileStorageService files;
     @Autowired BackupArchiveService archives;
     @Autowired BackupImportService imports;
@@ -83,6 +89,8 @@ class TeamSignupBackupRoundTripIT {
             seasons.saveAndFlush(season);
             var seasonTeam = season.findSeasonTeam(fixture.homeTeam()).orElseThrow();
             seasonTeamId = seasonTeam.getId();
+            addPerson(seasonTeam, 1, TeamRole.MANAGER, "Test Second", null);
+            addPerson(seasonTeam, 0, TeamRole.BROADCASTER, "Test First", "223456789012345678");
             var signup = new TeamSignup();
             signup.setSeason(season);
             signup.setSeasonTeam(seasonTeam);
@@ -119,7 +127,10 @@ class TeamSignupBackupRoundTripIT {
     void givenApprovedSignupWithLogo_whenRestoring_thenAllFieldsPeopleAndTheFileSurvive() throws Exception {
         // given
         byte[] archive = export();
-        tx.executeWithoutResult(status -> signups.deleteById(signupId));
+        tx.executeWithoutResult(status -> {
+            signups.deleteById(signupId);
+            seasonTeams.findById(seasonTeamId).orElseThrow().getPeople().clear();
+        });
         files.delete(logoUrl);
 
         // when
@@ -139,6 +150,9 @@ class TeamSignupBackupRoundTripIT {
                             TeamSignupPerson::getDiscordName, TeamSignupPerson::getDiscordUserId)
                     .containsExactly(tuple(TeamRole.STEWARD, "Test Steward", "test.steward", "123456789012345678"),
                             tuple(TeamRole.BROADCASTER, "Test Caster", null, null));
+            assertThat(seasonTeams.findById(seasonTeamId).orElseThrow().getPeople())
+                    .extracting(SeasonTeamPerson::getRole, SeasonTeamPerson::getName, SeasonTeamPerson::getDiscordUserId)
+                    .containsExactly(tuple(TeamRole.BROADCASTER, "Test First", "223456789012345678"), tuple(TeamRole.MANAGER, "Test Second", null));
         });
     }
 
@@ -152,6 +166,8 @@ class TeamSignupBackupRoundTripIT {
 
         // then
         assertThat(signups.count()).isZero();
+        assertThat(seasonTeamPeople.count()).isZero();
+        assertThat(seasonTeams.existsById(seasonTeamId)).isTrue();
         var season = seasons.findById(fixture.season().getId()).orElseThrow();
         assertThat(season.isSignupOpen()).isFalse();
         assertThat(season.getSignupClosesAt()).isNull();
@@ -162,10 +178,10 @@ class TeamSignupBackupRoundTripIT {
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
             for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) entries.put(entry.getName(), zip.readAllBytes());
         }
-        assertThat(entries.keySet().removeIf(name -> name.contains("signup"))).as("the new tables and files are left out").isTrue();
+        assertThat(entries.keySet().removeIf(name -> name.contains("signup") || name.contains("season-team-people"))).as("the new tables and files are left out").isTrue();
         var manifest = (ObjectNode) JSON.readTree(entries.get("manifest.json"));
         manifest.put("schema_version", 37);
-        ((ObjectNode) manifest.get("table_counts")).remove(List.of("team_signups", "team_signup_people"));
+        ((ObjectNode) manifest.get("table_counts")).remove(List.of("team_signups", "team_signup_people", "season_team_people"));
         entries.put("manifest.json", JSON.writeValueAsBytes(manifest));
         var seasonRows = JSON.readTree(entries.get("data/seasons.json"));
         seasonRows.forEach(row -> ((ObjectNode) row).remove(List.of("signupOpen", "signupClosesAt")));
@@ -179,6 +195,15 @@ class TeamSignupBackupRoundTripIT {
             }
         }
         return output.toByteArray();
+    }
+
+    private static void addPerson(SeasonTeam seasonTeam, int sortIndex, TeamRole role, String name, String discordUserId) {
+        var person = new SeasonTeamPerson(seasonTeam);
+        person.setSortIndex(sortIndex);
+        person.setRole(role);
+        person.setName(name);
+        person.setDiscordUserId(discordUserId);
+        seasonTeam.getPeople().add(person);
     }
 
     private byte[] export() throws IOException {

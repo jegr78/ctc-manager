@@ -36,6 +36,7 @@ public class BackupSerializationModule extends SimpleModule {
         setMixInAnnotation(org.ctc.domain.model.PowerRanking.class, PowerRankingMixIn.class);
         setMixInAnnotation(TeamSignup.class, TeamSignupMixIn.class);
         setMixInAnnotation(TeamSignupPerson.class, TeamSignupPersonMixIn.class);
+        setMixInAnnotation(SeasonTeamPerson.class, SeasonTeamPersonMixIn.class);
         setMixInAnnotation(TrackImage.class, TrackImageMixIn.class);
         setMixInAnnotation(LineupSubmissionRevision.class, LineupSubmissionRevisionMixIn.class);
         setMixInAnnotation(LineupWindowEvent.class, LineupWindowEventMixIn.class);

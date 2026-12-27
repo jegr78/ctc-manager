@@ -27,6 +27,7 @@ import org.ctc.domain.model.CarCategory;
 import org.ctc.domain.model.Drivetrain;
 import org.ctc.domain.service.SeasonCarPoolService;
 import org.ctc.domain.service.MatchdayGeneratorService;
+import org.ctc.domain.service.PersonInput;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.SwissPairingService;
@@ -55,7 +56,7 @@ public class SeasonController {
     private final jakarta.validation.Validator validator;
 
 	@GetMapping("/{id}")
-	public String detail(@PathVariable UUID id, Model model) {
+	public String detail(@PathVariable UUID id, Model model, RedirectAttributes redirectAttributes) {
 		var season = seasonManagementService.findById(id);
 		var regular = seasonPhaseService.findByType(id, PhaseType.REGULAR);
 
@@ -76,6 +77,9 @@ public class SeasonController {
 			model.addAttribute("availableTeams", seasonManagementService.getAvailableTeamsForReplacement(id));
 			model.addAttribute("pageTitle", "Season: " + season.getName());
 			return "admin/season-detail";
+		}
+		for (var message : List.of("successMessage", "errorMessage")) {
+			if (model.containsAttribute(message)) redirectAttributes.addFlashAttribute(message, model.getAttribute(message));
 		}
 		// Auto-redirect to REGULAR phase tab
 		return "redirect:/admin/seasons/" + id + "/phases/" + regular.get().getId();
@@ -247,11 +251,12 @@ public class SeasonController {
 	                               @RequestParam(required = false) String primaryColor,
 	                               @RequestParam(required = false) String secondaryColor,
 	                               @RequestParam(required = false) String accentColor,
+	                               @RequestPart(required = false) List<PersonInput> people,
 	                               @RequestParam(required = false) MultipartFile logoOverride,
 	                               RedirectAttributes redirectAttributes) {
 		try {
 			String teamName = seasonManagementService.updateSeasonTeam(
-					seasonTeamId, primaryColor, secondaryColor, accentColor, logoOverride);
+					id, seasonTeamId, primaryColor, secondaryColor, accentColor, people, logoOverride);
 			redirectAttributes.addFlashAttribute("successMessage", "Updated: " + teamName);
 		} catch (IOException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Logo upload failed: " + e.getMessage());

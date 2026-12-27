@@ -34,12 +34,12 @@ class BackupSchemaGuardIT {
     }
 
     @Test
-    void givenBackupSchema_whenInspected_thenExportOrderHasFiftyEightEntities() {
+    void givenBackupSchema_whenInspected_thenExportOrderHasFiftyNineEntities() {
         // when / then
         assertThat(backupSchema.getExportOrder().size())
-                .as("BackupSchema.EXPORT_ORDER size changed from 58; a new entity needs a SCHEMA_VERSION bump "
+                .as("BackupSchema.EXPORT_ORDER size changed from 59; a new entity needs a SCHEMA_VERSION bump "
                         + "and an entry in BackupImportService.TABLES_ABSENT_IN_SCHEMA for older versions")
-                .isEqualTo(58);
+                .isEqualTo(59);
     }
 
     @ParameterizedTest

@@ -108,11 +108,11 @@ public class TeamSignupService {
     private static TeamSignup validated(SignupRequest request) {
         List<Person> people = request.people();
         if (people.size() > MAX_PEOPLE_IN_TOTAL) {
-            throw invalid("people", "A signup can name at most " + MAX_PEOPLE_IN_TOTAL + " people.");
+            throw SignupText.invalid("people", "A signup can name at most " + MAX_PEOPLE_IN_TOTAL + " people.");
         }
         var signup = new TeamSignup();
-        signup.setName(name("name", "Team name", request.name(), TeamSignup.MAX_NAME));
-        signup.setShortName(required("shortName", "Short name", request.shortName(), TeamSignup.MAX_SHORT_NAME));
+        signup.setName(SignupText.requiredName("name", "Team name", request.name(), TeamSignup.MAX_NAME));
+        signup.setShortName(SignupText.requiredName("shortName", "Short name", request.shortName(), TeamSignup.MAX_SHORT_NAME));
         signup.setPrimaryColor(color("primaryColor", request.primaryColor()));
         signup.setSecondaryColor(color("secondaryColor", request.secondaryColor()));
         signup.setAccentColor(color("accentColor", request.accentColor()));
@@ -124,55 +124,26 @@ public class TeamSignupService {
         for (int index = 0; index < people.size(); index++) {
             var person = people.get(index);
             String field = "people[" + index + "].";
-            if (person.role() == null) throw invalid(field + "role", "Choose a role for every person.");
-            signup.addPerson(person.role(), name(field + "name", "Name", person.name(), TeamSignupPerson.MAX_NAME),
-                    limited(field + "discordName", "Discord name", person.discordName(), TeamSignupPerson.MAX_NAME));
+            if (person.role() == null) throw SignupText.invalid(field + "role", "Choose a role for every person.");
+            signup.addPerson(person.role(), SignupText.requiredName(field + "name", "Name", person.name(), TeamSignupPerson.MAX_NAME),
+                    SignupText.optional(field + "discordName", "Discord name", person.discordName(), TeamSignupPerson.MAX_NAME));
         }
         requireRole(signup, TeamRole.MANAGER, "manager", "Enter at least one team manager.");
         requireRole(signup, TeamRole.STEWARD, "steward", "Enter at least one team steward.");
         if (signup.getPeople().stream().allMatch(person -> person.getDiscordName() == null)) {
-            throw invalid("discordName", "Enter the Discord name of at least one person.");
+            throw SignupText.invalid("discordName", "Enter the Discord name of at least one person.");
         }
     }
 
     private static void requireRole(TeamSignup signup, TeamRole role, String field, String message) {
-        if (signup.getPeople().stream().noneMatch(person -> person.getRole() == role)) throw invalid(field, message);
-    }
-
-    private static String name(String field, String label, String value, int limit) {
-        String text = required(field, label, value, limit);
-        if (!SignupText.hasLetterOrDigit(text)) throw invalid(field, label + " must contain a letter or a digit.");
-        return text;
-    }
-
-    private static String required(String field, String label, String value, int limit) {
-        String text = limited(field, label, value, limit);
-        if (text == null) throw invalid(field, label + " is required.");
-        return text;
-    }
-
-    /** The normalised text, or null when it is blank. */
-    private static String limited(String field, String label, String value, int limit) {
-        if (value == null) return null;
-        // Normalising a very long text is slow, and no useful one shrinks this much.
-        boolean endless = value.length() > 10 * limit;
-        if (!endless && SignupText.hasForbiddenCharacter(value)) {
-            throw invalid(field, label + " contains a line break or an invisible character.");
-        }
-        String text = endless ? value : SignupText.normalized(value);
-        if (text.length() > limit) throw invalid(field, label + " can have at most " + limit + " characters.");
-        return text.isEmpty() ? null : text;
+        if (signup.getPeople().stream().noneMatch(person -> person.getRole() == role)) throw SignupText.invalid(field, message);
     }
 
     private static String color(String field, String value) {
         if (value == null || value.isBlank()) return null;
         String color = value.strip();
-        if (!COLOR.matcher(color).matches()) throw invalid(field, "Enter the color as a hex value such as #ffdd00.");
+        if (!COLOR.matcher(color).matches()) throw SignupText.invalid(field, "Enter the color as a hex value such as #ffdd00.");
         return color;
-    }
-
-    private static SignupRejectedException invalid(String field, String message) {
-        return new SignupRejectedException(Reason.INVALID, field, message);
     }
 
     private static SignupRejectedException closed() {

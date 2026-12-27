@@ -632,6 +632,64 @@ class SeasonControllerTest {
 				.andExpect(flash().attribute("errorMessage", "Team not updated. File too large (max 10 MB)"));
 	}
 
+	@Test
+	void givenPeopleOfASeasonTeam_whenSavingTheDialog_thenTheyAreStoredAndOfferedForEditing() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test Season People");
+		var place = seasonTeamPlace(season, "T-SPE");
+
+		// when
+		mockMvc.perform(multipart("/admin/seasons/" + season.getId() + "/update-season-team")
+						.file(peoplePart("[{\"role\":\"STEWARD\",\"name\":\" Test Steward \",\"discordUserId\":\"\"}]"))
+						.param("seasonTeamId", place.getId().toString()))
+				.andExpect(flash().attribute("successMessage", "Updated: T-SPE"));
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		assertThat(seasonTeamRepository.findById(place.getId()).orElseThrow().getPeople()).singleElement()
+				.returns("Test Steward", org.ctc.domain.model.SeasonTeamPerson::getName);
+		mockMvc.perform(get("/admin/seasons/" + season.getId() + "/phases/" + season.getPhases().getFirst().getId()))
+				.andExpect(content().string(containsString("data-name=\"Test Steward\"")));
+	}
+
+	@Test
+	void givenRejectedPerson_whenSavingTheDialog_thenTheMessageCountsRowsAndNamesNobody() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test Season People Rejected");
+		var place = seasonTeamPlace(season, "T-SPR");
+
+		// when / then
+		mockMvc.perform(multipart("/admin/seasons/" + season.getId() + "/update-season-team")
+						.file(peoplePart("[{\"role\":\"STEWARD\",\"name\":\"Private Name\",\"discordUserId\":\"12\"}]"))
+						.param("seasonTeamId", place.getId().toString()))
+				.andExpect(redirectedUrl("/admin/seasons/" + season.getId()))
+				.andExpect(flash().attribute("errorMessage",
+						"Team not updated. Discord user ID of person 1 must have 17 to 20 digits."));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"successMessage", "errorMessage"})
+	void givenMessageForTheSeason_whenForwardedToTheRegularPhase_thenTheMessageGoesAlong(String attribute) throws Exception {
+		// given
+		var season = testHelper.createSeason("Test Season Message");
+
+		// when / then
+		mockMvc.perform(get("/admin/seasons/" + season.getId()).flashAttr(attribute, "Test message"))
+				.andExpect(redirectedUrl("/admin/seasons/" + season.getId() + "/phases/" + season.getPhases().getFirst().getId()))
+				.andExpect(flash().attribute(attribute, "Test message"));
+	}
+
+	private org.ctc.domain.model.SeasonTeam seasonTeamPlace(org.ctc.domain.model.Season season, String shortName) {
+		season.addTeam(teamRepository.save(new Team("Test " + shortName, shortName)));
+		seasonRepository.saveAndFlush(season);
+		return season.getSeasonTeams().getFirst();
+	}
+
+	private static org.springframework.mock.web.MockMultipartFile peoplePart(String json) {
+		return new org.springframework.mock.web.MockMultipartFile("people", "blob", "application/json", json.getBytes());
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {"cars/add", "cars/remove", "tracks/add", "tracks/remove"})
 	void givenNothingSelected_whenChangingCatalog_thenRedirectsWithHint(String action) throws Exception {
