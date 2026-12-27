@@ -20,7 +20,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Matchday;
@@ -43,8 +42,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The power rankings of a season: team order and ratings per stand, from the pre-season to the last playoff round. The
- * stand of a matchday or round is the state after it, and the pre-season uses the ratings of the season.
+ * The power rankings of a season: team order and ratings per stand, for the pre-season, after each matchday of the regular
+ * season and once at the end of the season. The pre-season uses the ratings of the season.
  */
 @Slf4j
 @Service
@@ -53,7 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class PowerRankingService {
 
 	public static final String PRE_SEASON = "Pre Season";
-	public static final String WITHOUT_RACE = "This playoff matchday has no race yet";
+	public static final String POST_SEASON = "Post Season";
+	public static final String FINAL = "Final Ranking";
 
 	private final PowerRankingRepository rankings;
 	private final SeasonRepository seasons;
@@ -62,8 +62,18 @@ public class PowerRankingService {
 	private final MatchdayRepository matchdays;
 	private final PlayoffRepository playoffs;
 
-	/** A point of the season; {@code phase} is null for the pre-season, whose ID is that of the season. Stands of one step are played at the same time. */
+	/**
+	 * A point of the season; {@code phase} is null for the pre-season, whose ID is that of the season. The final stand is
+	 * stored with the last round or matchday after the regular season. Stands of one step are played at the same time.
+	 */
 	public record Stand(UUID id, String phase, String label, String subtitle, Matchday matchday, PlayoffRound round, int step) {
+		public boolean afterMatchday() {
+			return phase != null && !isFinal();
+		}
+
+		boolean isFinal() {
+			return POST_SEASON.equals(phase) && FINAL.equals(label);
+		}
 	}
 
 	public record StandLink(UUID id, String label, boolean active, boolean saved) {
@@ -176,7 +186,7 @@ public class PowerRankingService {
 		return !changed.isEmpty();
 	}
 
-	/** The rating with which the matchday started, or the one after it. */
+	/** The rating with which the matchday started, or the one after it; after the regular season always its last one. */
 	public Integer ratingAt(SeasonTeam seasonTeam, Matchday matchday, boolean includingMatchday) {
 		return ratingsAt(seasonTeam.getSeason(), matchday, includingMatchday).get(seasonTeam.getId());
 	}
@@ -184,7 +194,8 @@ public class PowerRankingService {
 	/** {@link #ratingAt} for every team, by season team ID. */
 	public Map<UUID, Integer> ratingsAt(Season season, Matchday matchday, boolean includingMatchday) {
 		var plan = plan(season);
-		int own = plan.indexOf(standId(matchday)).orElseGet(() -> plan.stands().size() - 1);
+		if (isPostSeason(matchday)) return plan.ratings(plan.lastRegular());
+		int own = plan.indexOf(matchday.getId()).orElseGet(() -> plan.stands().size() - 1);
 		return plan.ratings(includingMatchday ? own : plan.before(own));
 	}
 
@@ -206,18 +217,13 @@ public class PowerRankingService {
 		return new Sheet(plan.season(), stand.id(), shown, teams, asSaved ? savedState : null);
 	}
 
-	/** The rankings a matchday posts: those of its stand, or of the round for a playoff race. */
+	/** The rankings a matchday posts: those of its stand, or the final ones after the regular season. */
 	public Sheet sheet(Matchday matchday) {
 		String savedState = savedState(matchday.getSeason().getId());
 		var plan = plan(matchday.getSeason());
-		int index = plan.indexOf(standId(matchday)).orElseThrow(() -> new BusinessRuleException(WITHOUT_RACE));
+		int index = plan.standOf(matchday).orElseThrow(() -> new EntityNotFoundException("Power ranking stand", matchday.getId()));
 		var stand = plan.stands().get(index);
 		return new Sheet(plan.season(), stand.id(), subtitle(stand, plan.saved().get(stand.id())), plan.ordered(index), savedState);
-	}
-
-	/** A playoff matchday belongs to a round only through its race. */
-	public boolean isWithoutStand(Matchday matchday) {
-		return matchday.getPhase().isBracket() && standId(matchday).equals(matchday.getId());
 	}
 
 	/** Whether the sheet still shows the saved rankings, read past the entities the caller has loaded. */
@@ -232,23 +238,22 @@ public class PowerRankingService {
 	/** Whether the rankings the matchday shows, its own or those it starts with, were saved after that time. */
 	public boolean savedAfter(Matchday matchday, LocalDateTime time) {
 		var plan = plan(matchday.getSeason());
-		return time != null && plan.indexOf(standId(matchday)).flatMap(plan::source)
+		return time != null && plan.standOf(matchday).flatMap(plan::source)
 				.map(index -> plan.saved().get(plan.stands().get(index).id()).getUpdatedAt())
 				.filter(saved -> saved.isAfter(time)).isPresent();
 	}
 
-	/** The stand of the race and every earlier one, latest first. */
+	/** The stand of the race and every earlier one, latest first; a race after the regular season does not see the final one. */
 	public List<UUID> standsUpTo(Race race) {
 		if (race.getMatchday() == null) return List.of();
-		var stands = stands(race.getMatchday().getSeason()).stream().map(Stand::id).toList();
-		var own = race.getPlayoffMatchup() != null ? race.getPlayoffMatchup().getRound().getId() : race.getMatchday().getId();
-		int index = stands.indexOf(own);
+		boolean postSeason = isPostSeason(race.getMatchday());
+		var stands = stands(race.getMatchday().getSeason()).stream().filter(stand -> !postSeason || !stand.isFinal()).map(Stand::id).toList();
+		int index = postSeason ? stands.size() - 1 : stands.indexOf(race.getMatchday().getId());
 		return index < 0 ? List.of() : stands.subList(0, index + 1).reversed();
 	}
 
-	private static UUID standId(Matchday matchday) {
-		return matchday.getRaces().stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).findFirst()
-				.map(matchup -> matchup.getRound().getId()).orElse(matchday.getId());
+	private static boolean isPostSeason(Matchday matchday) {
+		return matchday.getPhase().getPhaseType() != PhaseType.REGULAR;
 	}
 
 	private static String subtitle(Stand stand, PowerRanking saved) {
@@ -264,23 +269,38 @@ public class PowerRankingService {
 		var saved = rankings.findBySeasonId(season.getId()).stream()
 				.collect(Collectors.toMap(PowerRanking::standId, Function.identity(), (first, second) -> first));
 		var teams = seasonTeams.findBySeasonId(season.getId());
-		return new Plan(season, stands, saved, teams, fielded(stands, replacements(teams)));
+		return new Plan(season, stands, saved, teams, fielded(season, stands, replacements(teams)));
 	}
 
 	private List<Stand> stands(Season season) {
 		var stands = new ArrayList<Stand>();
 		stands.add(new Stand(season.getId(), null, PRE_SEASON, PRE_SEASON, null, null, 0));
 		var all = phases.findBySeasonIdOrderBySortIndex(season.getId());
-		boolean bracketsAdded = false;
-		for (var phase : all) {
-			if (!phase.isBracket()) {
-				addMatchdays(stands, phase);
-			} else if (!bracketsAdded) {
-				addRounds(stands, all.stream().filter(SeasonPhase::isBracket).toList());
-				bracketsAdded = true;
-			}
-		}
+		all.stream().filter(phase -> phase.getPhaseType() == PhaseType.REGULAR).forEach(phase -> addMatchdays(stands, phase));
+		finalStand(all, nextStep(stands, false)).ifPresent(stands::add);
 		return stands;
+	}
+
+	/** One stand for everything after the regular season, kept with the final, or with the last matchday when no bracket is played. */
+	private Optional<Stand> finalStand(List<SeasonPhase> all, int step) {
+		var last = rounds(all).max(Comparator.comparing((PlayoffRound round) -> round.getPlayoff().getPhase().getPhaseType() == PhaseType.PLAYOFF)
+				.thenComparing(PlayoffRound::getBestPlace, Comparator.reverseOrder())
+				.thenComparing(round -> round.getMatchups().size(), Comparator.reverseOrder()));
+		if (last.isPresent()) {
+			return Optional.of(new Stand(last.get().getId(), POST_SEASON, FINAL, FINAL, null, last.get(), step));
+		}
+		return postSeasonMatchdays(all).reduce((earlier, later) -> later)
+				.map(matchday -> new Stand(matchday.getId(), POST_SEASON, FINAL, FINAL, matchday, null, step));
+	}
+
+	private Stream<PlayoffRound> rounds(List<SeasonPhase> all) {
+		return all.stream().filter(SeasonPhase::isBracket).flatMap(phase -> playoffs.findByPhaseId(phase.getId()).stream())
+				.flatMap(playoff -> playoff.getRounds().stream());
+	}
+
+	private Stream<Matchday> postSeasonMatchdays(List<SeasonPhase> all) {
+		return all.stream().filter(phase -> phase.getPhaseType() != PhaseType.REGULAR && !phase.isBracket())
+				.flatMap(phase -> matchdays.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream());
 	}
 
 	private void addMatchdays(List<Stand> stands, SeasonPhase phase) {
@@ -294,33 +314,8 @@ public class PowerRankingService {
 		}
 	}
 
-	/** The brackets of a season are played side by side. */
-	private void addRounds(List<Stand> stands, List<SeasonPhase> brackets) {
-		var rounds = brackets.stream().flatMap(phase -> playoffs.findByPhaseId(phase.getId()).stream())
-				.flatMap(playoff -> playoff.getRounds().stream()).sorted(PLAYING_ORDER).toList();
-		PlayoffRound previous = null;
-		for (var round : rounds) {
-			var phase = round.getPlayoff().getPhase();
-			boolean sameTime = previous != null && previous.getMatchups().size() == round.getMatchups().size()
-					&& (previous.getPlayoff() != round.getPlayoff() || previous.getBestPlace() != round.getBestPlace());
-			stands.add(new Stand(round.getId(), phase.title(), round.getLabel(), subtitle(phase, round), null, round, nextStep(stands, sameTime)));
-			previous = round;
-		}
-	}
-
 	private static int nextStep(List<Stand> stands, boolean sameTime) {
 		return stands.getLast().step() + (sameTime ? 0 : 1);
-	}
-
-	/** Every round halves its matchups, so all brackets of a season reach their last matches together; the final comes last. */
-	private static final Comparator<PlayoffRound> PLAYING_ORDER = Comparator
-			.comparing((PlayoffRound round) -> round.getMatchups().size(), Comparator.reverseOrder())
-			.thenComparing(PlayoffRound::getBestPlace, Comparator.reverseOrder())
-			.thenComparing(PlayoffRound::getRoundIndex);
-
-	/** Two brackets can both have a "Final", so a placement round also names its bracket. */
-	private static String subtitle(SeasonPhase phase, PlayoffRound round) {
-		return phase.getPhaseType() == PhaseType.PLACEMENT ? phase.title() + " · " + round.getLabel() : round.getLabel();
 	}
 
 	private record Span(int first, int last) {
@@ -341,22 +336,32 @@ public class PowerRankingService {
 	}
 
 	/** The first and last stand in which each team has a match. */
-	private static Map<UUID, Span> fielded(List<Stand> stands, Map<UUID, LocalDate> replacements) {
+	private Map<UUID, Span> fielded(Season season, List<Stand> stands, Map<UUID, LocalDate> replacements) {
 		var spans = new HashMap<UUID, Span>();
 		for (int i = 0; i < stands.size(); i++) {
 			var stand = stands.get(i);
 			Stream<Team> teams = Stream.empty();
-			if (stand.matchday() != null) {
-				teams = stand.matchday().getMatches().stream().flatMap(match -> Stream.of(match.getHomeTeam(), match.getAwayTeam())
-						.filter(Objects::nonNull).filter(team -> plays(team, replacements, match.getHomeScore() != null || match.getWalkoverTeam() != null, match.getRaces(), stand.matchday().getRaces())));
-			} else if (stand.round() != null) {
-				teams = stand.round().getMatchups().stream().flatMap(matchup -> Stream.of(matchup.getTeam1(), matchup.getTeam2())
-						.filter(Objects::nonNull).filter(team -> plays(team, replacements, matchup.isComplete(), matchup.getRaces(), matchup.getRaces())));
+			if (stand.isFinal()) {
+				var all = phases.findBySeasonIdOrderBySortIndex(season.getId());
+				teams = Stream.concat(postSeasonMatchdays(all).flatMap(matchday -> playing(matchday, replacements)),
+						rounds(all).flatMap(round -> playing(round, replacements)));
+			} else if (stand.matchday() != null) {
+				teams = playing(stand.matchday(), replacements);
 			}
 			int index = i;
 			teams.forEach(team -> spans.merge(team.getId(), new Span(index, index), (known, now) -> new Span(known.first(), now.last())));
 		}
 		return spans;
+	}
+
+	private static Stream<Team> playing(Matchday matchday, Map<UUID, LocalDate> replacements) {
+		return matchday.getMatches().stream().flatMap(match -> Stream.of(match.getHomeTeam(), match.getAwayTeam())
+				.filter(Objects::nonNull).filter(team -> plays(team, replacements, match.getHomeScore() != null || match.getWalkoverTeam() != null, match.getRaces(), matchday.getRaces())));
+	}
+
+	private static Stream<Team> playing(PlayoffRound round, Map<UUID, LocalDate> replacements) {
+		return round.getMatchups().stream().flatMap(matchup -> Stream.of(matchup.getTeam1(), matchup.getTeam2())
+				.filter(Objects::nonNull).filter(team -> plays(team, replacements, matchup.isComplete(), matchup.getRaces(), matchup.getRaces())));
 	}
 
 	/** Everything needed to answer for one season which teams a stand shows and in which order. */
@@ -367,6 +372,16 @@ public class PowerRankingService {
 				if (stands.get(i).id().equals(standId)) return Optional.of(i);
 			}
 			return Optional.empty();
+		}
+
+		/** The stand whose rankings a matchday shows. */
+		Optional<Integer> standOf(Matchday matchday) {
+			if (!isPostSeason(matchday)) return indexOf(matchday.getId());
+			return stands.getLast().isFinal() ? Optional.of(stands.size() - 1) : Optional.empty();
+		}
+
+		int lastRegular() {
+			return stands.getLast().isFinal() ? before(stands.size() - 1) : stands.size() - 1;
 		}
 
 		/** The last stand of an earlier step. */

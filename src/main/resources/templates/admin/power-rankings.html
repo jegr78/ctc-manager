@@ -4,7 +4,7 @@
 <body>
 <section class="entity-editor power-rankings-editor">
     <h1>Power Rankings</h1>
-    <p class="text-dim mb-md">Rank the teams before the season, after every matchday and in the playoffs. Order and rating belong to the selected stand; the team cards use the rating that matches their points and record.</p>
+    <p class="text-dim mb-md">Rank the teams before the season, after every matchday of the regular season and once at the end of the season. The playoffs use the ratings of the last matchday. Order and rating belong to the selected stand; the team cards use the rating that matches their points and record.</p>
 
     <div class="card mb-md">
         <form id="seasonForm" method="get" th:action="@{/admin/tools/power-rankings}" class="ranking-season-form">
@@ -58,7 +58,7 @@
             <fieldset>
                 <legend>Team order</legend>
                 <div class="ranking-list-toolbar">
-                    <p id="ranking-order-hint" class="text-dim" th:text="${ranking.stand.phase == null} ? |${ranking.teams.size()} teams, best first.| : |${ranking.teams.size()} teams after ${ranking.stand.label}, best first.|"></p>
+                    <p id="ranking-order-hint" class="text-dim" th:text="${!ranking.stand.afterMatchday()} ? |${ranking.teams.size()} teams, best first.| : |${ranking.teams.size()} teams after ${ranking.stand.label}, best first.|"></p>
                     <button type="button" class="btn btn-secondary btn-sm" data-reset-ranking hidden>Sort by Rating</button>
                 </div>
                 <p class="text-dim form-hint--sm" data-ranking-instructions hidden>Use the up and down buttons, or drag a team to another position.</p>
