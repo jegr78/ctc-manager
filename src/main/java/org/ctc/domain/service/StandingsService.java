@@ -712,6 +712,11 @@ public class StandingsService {
 			return pointsFor - pointsAgainst;
 		}
 
+		/** The difference with its sign, as tables and graphics show it. */
+		public String getPointDifferenceLabel() {
+			return (getPointDifference() > 0 ? "+" : "") + getPointDifference();
+		}
+
 		public String getPointsRatio() {
 			return pointsFor + ":" + pointsAgainst;
 		}

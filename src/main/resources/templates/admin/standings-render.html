@@ -44,6 +44,7 @@
 		filter: drop-shadow(0 0 2px rgba(0,0,0,.85)) drop-shadow(0 0 3px rgba(255,255,255,.5)); }
 	td.team-cell .name { font-size: [[${fontSizePx}]]px; font-weight: 700; }
 	td.num { width: 110px; text-align: center; font-size: [[${fontSizePx}]]px; }
+	td.num.diff { width: 150px; }
 	td.num.pts { color: #f5c542; font-weight: bold; }
 </style>
 </head>
@@ -63,6 +64,7 @@
 				<th class="num">W</th>
 				<th class="num">D</th>
 				<th class="num">L</th>
+				<th class="num">+/-</th>
 				<th class="num">PTS</th>
 			</tr>
 		</thead>
@@ -81,6 +83,7 @@
 				<td class="num" th:text="${row.wins}"></td>
 				<td class="num" th:text="${row.draws}"></td>
 				<td class="num" th:text="${row.losses}"></td>
+				<td class="num diff" th:text="${row.pointDifference}"></td>
 				<td class="num pts" th:text="${row.points}"></td>
 			</tr>
 		</tbody>

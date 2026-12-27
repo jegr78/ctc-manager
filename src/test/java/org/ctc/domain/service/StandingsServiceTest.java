@@ -1084,4 +1084,16 @@ class StandingsServiceTest {
         place.setGroup(null);
         assertThat(standingsService.groupNameOf(race)).isNull();
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"290, 248, +42", "228, 258, -30", "100, 100, 0"})
+    void givenPointsForAndAgainst_whenReadingTheDifference_thenItCarriesItsSign(int scored, int conceded, String expected) {
+        // given
+        var standing = new StandingsService.TeamStanding(new Team("Test Alpha", "T-A"));
+        standing.addPointsFor(scored);
+        standing.addPointsAgainst(conceded);
+
+        // when / then
+        org.assertj.core.api.Assertions.assertThat(standing.getPointDifferenceLabel()).isEqualTo(expected);
+    }
 }

@@ -43,6 +43,21 @@ class GraphicStandingsTemplateTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"standings", "standings-portrait"})
+    void givenStandings_whenRenderingTheTable_thenEveryRowShowsItsPointDifference(String template) {
+        // given
+        var context = new Context();
+        context.setVariable("standings", List.of(new StandingsGraphicService.StandingsRow(1, "Test Alpha", "T-A", null, "#fff", 1, 0, 1, "+42", 3),
+                new StandingsGraphicService.StandingsRow(2, "Test Bravo", "T-B", null, "#fff", 1, 0, 1, "-30", 3)));
+
+        // when
+        var page = render(template, context);
+
+        // then
+        assertThat(page.select("td.diff").eachText()).containsExactly("+42", "-30");
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {0, 3})
     void givenSeedOrNone_whenRenderingThePlayoffOverview_thenOnlyAStoredSeedIsShown(int seed) {
         // when

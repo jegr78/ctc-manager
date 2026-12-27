@@ -103,6 +103,7 @@ public class StandingsGraphicService extends AbstractGraphicService {
 					ts.getWins(),
 					ts.getDraws(),
 					ts.getLosses(),
+					ts.getPointDifferenceLabel(),
 					ts.getPoints()
 			));
 		}
@@ -171,6 +172,7 @@ public class StandingsGraphicService extends AbstractGraphicService {
 			int wins,
 			int draws,
 			int losses,
+			String pointDifference,
 			int points
 	) {
 	}
