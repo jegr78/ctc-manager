@@ -229,6 +229,51 @@ class SeasonControllerTest {
         assertThat(season.isSignupOpen()).isFalse();
     }
 
+    @Test
+    void givenImplausibleClosingYear_whenSaving_thenTheFormKeepsTheTimeAndNamesTheRange() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Signup Year Season");
+
+        // when
+        var html = org.jsoup.Jsoup.parse(mockMvc.perform(saveSignups(season).param("signupOpen", "true").param("signupClosesAt", "3035-07-01T19:00"))
+                .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("seasonForm", "signupClosesAt"))
+                .andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(html.select("#signupClosesAt-error").text()).isEqualTo("Enter a closing time between 2020 and 2099.");
+        var input = html.select("#signupClosesAt[type=datetime-local][aria-invalid=true]");
+        assertThat(input.val()).isEqualTo("3035-07-01T19:00");
+        assertThat(input.attr("data-utc-time")).as("shown in the browser's time zone again").isEqualTo("3035-07-01T19:00:00Z");
+        assertThat(season.isSignupOpen()).isFalse();
+    }
+
+    @Test
+    void givenAnotherSeasonOpenForSignups_whenOpeningOne_thenTheFormKeepsTheInputAndNamesTheOpenSeasonAtTheSwitch() throws Exception {
+        // given
+        var open = testHelper.createSeason("Test Signup Open Season");
+        open.setSignupOpen(true);
+        seasonRepository.saveAndFlush(open);
+        var season = testHelper.createSeason("Test Signup Second Season");
+
+        // when
+        var html = org.jsoup.Jsoup.parse(mockMvc.perform(saveSignups(season).param("signupOpen", "true")
+                        .param("signupClosesAt", "2035-07-01T19:00").param("description", "Entered description"))
+                .andExpect(status().isOk()).andExpect(view().name("admin/season-form"))
+                .andExpect(model().attributeExists("season", "allTeams", "lobbyRulesForm"))
+                .andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(html.select("#signupOpen-error").text()).contains("Test Signup Open Season");
+        assertThat(html.select("#signupOpen[checked][aria-invalid=true]")).hasSize(1);
+        assertThat(html.select("#signupClosesAt").val()).isEqualTo("2035-07-01T19:00");
+        assertThat(html.select("#description").val()).isEqualTo("Entered description");
+        assertThat(season.isSignupOpen()).isFalse();
+        mockMvc.perform(post("/admin/seasons/save").param("name", "Test Signup New Season").param("year", "2091").param("number", "1")
+                        .param("signupOpen", "true"))
+                .andExpect(status().isOk()).andExpect(model().attribute("pageTitle", "New Season"))
+                .andExpect(model().attributeHasFieldErrors("seasonForm", "signupOpen"));
+    }
+
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder saveSignups(org.ctc.domain.model.Season season) {
         return post("/admin/seasons/save").param("id", season.getId().toString()).param("name", season.getName())
                 .param("year", "2091").param("number", "1").param("_signupOpen", "on");

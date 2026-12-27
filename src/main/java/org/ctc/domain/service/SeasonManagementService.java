@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.exception.SignupSettingsException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.util.HexColor;
@@ -174,6 +175,10 @@ public class SeasonManagementService {
     private Season saveMetadata(UUID id, String name, int year, int number, String description, boolean active,
                                 String rulebookUrl, String racingEtiquetteUrl, boolean updateDocuments, Integer lineupSize, RaceDistanceUnit distanceUnit,
                                 Boolean homeSelectionsOnce, SignupWindow signups) {
+        if (signups != null && !signups.plausible()) {
+            throw new SignupSettingsException("signupClosesAt",
+                    "Enter a closing time between " + SignupWindow.FIRST_YEAR + " and " + SignupWindow.LAST_YEAR + ".");
+        }
         if (signups != null && signups.accepts(clock.instant())) requireNoOtherOpenSignups(id);
         if (active && seasonRepository.findByActiveTrue().filter(current -> !current.getId().equals(id)).isPresent()) {
             throw new BusinessRuleException("Another season is active. Deactivate it before activating this season.");
@@ -230,7 +235,8 @@ public class SeasonManagementService {
         var openSeasons = seasonRepository.findSignupOpenForUpdate();
         var now = clock.instant();
         openSeasons.stream().filter(other -> !other.getId().equals(id) && other.acceptsSignups(now)).findFirst().ifPresent(other -> {
-            throw new BusinessRuleException("Team signups are open for \"" + other.getDisplayLabel() + "\". Close them there first.");
+            throw new SignupSettingsException("signupOpen",
+                    "Team signups are open for \"" + other.getDisplayLabel() + "\". Close them there first.");
         });
     }
 

@@ -20,6 +20,7 @@ import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.SignupSettingsException;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.CarCategory;
@@ -191,26 +192,33 @@ public class SeasonController {
 	public String save(@Valid @ModelAttribute("seasonForm") SeasonForm form,
 	                   BindingResult result,
 	                   RedirectAttributes redirectAttributes, Model model) {
-		if (result.hasErrors()) {
-            model.addAttribute("pageTitle", form.getId() != null ? "Edit Season" : "New Season");
-            if (form.getId() != null) {
-                var data = seasonManagementService.getEditFormData(form.getId());
-                model.addAttribute("season", data.season());
-                model.addAttribute("allTeams", data.allTeams());
-                model.addAttribute("allCars", data.allCars());
-                model.addAttribute("allTracks", data.allTracks());
-                model.addAllAttributes(discordSeasonViewService.buildDiscordIntegrationModel(form.getId()));
-                preparePoolModels(form.getId(), model);
-                prepareLobbyRuleModels(data.season(), model);
-            }
-			return "admin/season-form";
+		if (result.hasErrors()) return showRejectedForm(form, model);
+		try {
+			var season = seasonManagementService.save(form.getId(), form.getName(),
+					form.getYear(), form.getNumber(), form.getDescription(), form.isActive(),
+					form.getRulebookUrl(), form.getRacingEtiquetteUrl(), form.getLineupSize(), form.getRaceDistanceUnit(),
+					form.getHomeSelectionsOnce(), form.signupWindow());
+			redirectAttributes.addFlashAttribute("successMessage", "Season saved: " + season.getName());
+			return "redirect:/admin/seasons";
+		} catch (SignupSettingsException rejected) {
+			result.rejectValue(rejected.getField(), "season.signups", rejected.getMessage());
+			return showRejectedForm(form, model);
 		}
-		var season = seasonManagementService.save(form.getId(), form.getName(),
-				form.getYear(), form.getNumber(), form.getDescription(), form.isActive(),
-                form.getRulebookUrl(), form.getRacingEtiquetteUrl(), form.getLineupSize(), form.getRaceDistanceUnit(),
-                form.getHomeSelectionsOnce(), form.signupWindow());
-		redirectAttributes.addFlashAttribute("successMessage", "Season saved: " + season.getName());
-		return "redirect:/admin/seasons";
+	}
+
+	private String showRejectedForm(SeasonForm form, Model model) {
+		model.addAttribute("pageTitle", form.getId() != null ? "Edit Season" : "New Season");
+		if (form.getId() != null) {
+			var data = seasonManagementService.getEditFormData(form.getId());
+			model.addAttribute("season", data.season());
+			model.addAttribute("allTeams", data.allTeams());
+			model.addAttribute("allCars", data.allCars());
+			model.addAttribute("allTracks", data.allTracks());
+			model.addAllAttributes(discordSeasonViewService.buildDiscordIntegrationModel(form.getId()));
+			preparePoolModels(form.getId(), model);
+			prepareLobbyRuleModels(data.season(), model);
+		}
+		return "admin/season-form";
 	}
 
 	@PostMapping("/{id}/add-team")

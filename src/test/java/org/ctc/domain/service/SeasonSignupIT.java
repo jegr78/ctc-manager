@@ -144,6 +144,62 @@ class SeasonSignupIT {
     }
 
     @Test
+    void givenIdsThatJavaAndSqlSortDifferently_whenLockingAllSeasons_thenTheyAreLockedInTheOrderOfTheOtherWriters() throws Exception {
+        // given
+        var tail = "000000-0000-4000-8000-" + UUID.randomUUID().toString().substring(24);
+        var firstInJava = UUID.fromString("80" + tail);
+        var firstInSql = UUID.fromString("10" + tail);
+        for (var id : List.of(firstInJava, firstInSql)) {
+            jdbc.update("insert into seasons(id,name,season_year,season_number) values(?,?,2094,1)", id, prefix + " " + id);
+        }
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var holder = workers.submit(() -> tx.execute(status -> {
+                seasons.findByIdForUpdate(firstInJava).orElseThrow();
+                held.countDown();
+                try {
+                    return release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            }));
+            try {
+                assertThat(held.await(15, TimeUnit.SECONDS)).isTrue();
+
+                // when
+                var allSeasons = workers.submit(() -> save(first, OPEN));
+                assertThatThrownBy(() -> allSeasons.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                var other = workers.submit(() -> tx.execute(status -> seasons.findByIdForUpdate(firstInSql).isPresent()));
+
+                // then
+                assertThat(other).as("a season later in the order is still free").succeedsWithin(Duration.ofSeconds(1)).isEqualTo(true);
+                release.countDown();
+                assertThat(holder.get(15, TimeUnit.SECONDS)).isTrue();
+                assertThat(allSeasons.get(15, TimeUnit.SECONDS).isSignupOpen()).isTrue();
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    @Test
+    void givenClosingTimeAtTheEndOfTheAllowedYears_whenSaving_thenItIsStoredAndAnyLaterYearIsRejected() {
+        // given
+        var latest = Instant.parse("2099-12-31T23:59:00Z");
+
+        // when
+        save(first, new SignupWindow(false, latest));
+
+        // then
+        assertThat(reload(first).getSignupClosesAt()).isEqualTo(latest);
+        for (var outside : List.of("2100-01-01T00:00:00Z", "2019-12-31T23:59:00Z")) {
+            assertThatThrownBy(() -> save(first, new SignupWindow(false, Instant.parse(outside))))
+                    .isInstanceOf(BusinessRuleException.class).hasMessage("Enter a closing time between 2020 and 2099.");
+        }
+    }
+
+    @Test
     void givenApprovedSignup_whenRemovingItsTeamAndThenTheSeason_thenTheirRowsFollow() {
         // given
         var signup = UUID.randomUUID();

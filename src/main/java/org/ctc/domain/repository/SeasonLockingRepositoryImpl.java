@@ -27,10 +27,11 @@ public class SeasonLockingRepositoryImpl implements SeasonLockingRepository {
     @Override
     public List<Season> findSignupOpenForUpdate() {
         entityManager.flush();
-        entityManager.createQuery("select s from Season s order by s.id", Season.class)
-                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        // Every writer that locks several seasons sorts the IDs in Java; SQL sorts them differently.
+        entityManager.createQuery("select s.id from Season s", UUID.class).getResultStream().sorted().toList()
+                .forEach(this::findByIdForUpdate);
         // A second query sees seasons that were added while this transaction waited for the locks.
-        var rows = entityManager.createQuery("select s from Season s where s.signupOpen = true order by s.id", Season.class)
+        var rows = entityManager.createQuery("select s from Season s where s.signupOpen = true", Season.class)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         for (var season : rows) entityManager.refresh(season, LockModeType.PESSIMISTIC_WRITE);
         return rows;

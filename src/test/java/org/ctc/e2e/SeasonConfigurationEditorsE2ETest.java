@@ -98,6 +98,24 @@ class SeasonConfigurationEditorsE2ETest extends PlaywrightConfig {
             editor.navigate(url("/admin/seasons/" + season.getId() + "/edit"));
             assertThat(editor.getByLabel("Open for team signups")).isChecked();
             assertThat(editor.getByLabel("Closes at")).hasValue("2035-07-01T20:00");
+
+            // when
+            editor.setViewportSize(1440, 900);
+            editor.navigate(url("/admin/seasons/new"));
+            editor.getByLabel("Name", new com.microsoft.playwright.Page.GetByLabelOptions().setExact(true)).fill("Test Signup Rejected");
+            editor.getByLabel("Year").fill("2035");
+            editor.getByLabel("Number").fill("1");
+            editor.getByLabel("Open for team signups").check();
+            editor.getByLabel("Closes at").fill("2035-08-01T20:00");
+            editor.locator("form[action='/admin/seasons/save'] .entity-editor-actions button").click();
+
+            // then
+            assertThat(editor.locator("#signupOpen-error")).containsText(season.getName());
+            assertThat(editor.getByLabel("Open for team signups")).isChecked();
+            assertThat(editor.getByLabel("Closes at")).hasValue("2035-08-01T20:00");
+            assertThat(editor.locator("#name")).hasValue("Test Signup Rejected");
+            editor.locator("#season-signups").screenshot(new com.microsoft.playwright.Locator.ScreenshotOptions()
+                    .setPath(java.nio.file.Path.of(".screenshots/season-signups-rejected.png")));
         } finally {
             var opened = seasons.findById(season.getId()).orElseThrow();
             opened.setSignupOpen(false);
