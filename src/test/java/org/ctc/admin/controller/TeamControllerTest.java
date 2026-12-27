@@ -3,6 +3,8 @@ package org.ctc.admin.controller;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
+import org.ctc.domain.service.FileStorageService;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -55,6 +57,9 @@ class TeamControllerTest {
 
 	@Autowired
 	private TestHelper testHelper;
+
+	@Autowired
+	private FileStorageService fileStorageService;
 
 	@Test
 	void whenGetTeams_thenReturnsTeamsView() throws Exception {
@@ -343,6 +348,30 @@ class TeamControllerTest {
 							"image/svg+xml", new byte[]{1})))
 					.andExpect(flash().attributeExists("errorMessage"));
 		} finally {
+			teamRepository.deleteById(team.getId());
+		}
+	}
+
+	@Test
+	void givenAvifLogo_whenUploading_thenItIsServedAsAvif() throws Exception {
+		// given
+		var team = teamRepository.save(new Team("Test Logo Avif", "T-LGA"));
+		byte[] avif = TestImages.fixture("alpha.avif");
+
+		try {
+			// when
+			mockMvc.perform(multipart("/admin/teams/" + team.getId() + "/logo")
+							.file(new MockMultipartFile("logo", "logo.avif", "application/octet-stream", avif)))
+					.andExpect(flash().attributeExists("successMessage"));
+
+			// then
+			String logoUrl = teamRepository.findById(team.getId()).orElseThrow().getLogoUrl();
+			mockMvc.perform(get(logoUrl))
+					.andExpect(status().isOk())
+					.andExpect(content().contentType("image/avif"))
+					.andExpect(content().bytes(avif));
+		} finally {
+			fileStorageService.delete(teamRepository.findById(team.getId()).orElseThrow().getLogoUrl());
 			teamRepository.deleteById(team.getId());
 		}
 	}

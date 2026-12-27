@@ -41,6 +41,96 @@ class ImageContentTest {
         assertThatThrownBy(() -> ImageContent.dimensions(TestImages.png(0, 10)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("The image size could not be read");
         assertThatThrownBy(() -> ImageContent.dimensions("GIF89a........".getBytes()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Only PNG, JPEG and WebP images are supported");
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Only PNG, JPEG, WebP and AVIF images are supported");
+    }
+
+    @Test
+    void givenAvif_whenDetecting_thenFormatAndSizeAreRead() {
+        for (String name : new String[] {"opaque.avif", "alpha.avif"}) {
+            // given
+            byte[] data = TestImages.fixture(name);
+
+            // when
+            var format = ImageContent.detect(data);
+
+            // then
+            assertThat(format).as(name).isEqualTo(Format.AVIF);
+            assertThat(ImageContent.dimensions(data)).as(name).isEqualTo(new Dimensions(64, 48));
+        }
+    }
+
+    @Test
+    void givenAvifBrands_whenDetecting_thenOnlyAvifBrandsCount() {
+        // given
+        byte[] sequence = TestImages.ftyp("avis");
+        byte[] compatibleOnly = TestImages.ftyp("mif1", "miaf", "avif");
+        byte[] heic = TestImages.ftyp("heic", "mif1");
+        byte[] brandAfterTheBox = TestImages.concat(TestImages.ftyp("isom"), "avif".getBytes());
+
+        // when / then
+        assertThat(ImageContent.detect(sequence)).isEqualTo(Format.AVIF);
+        assertThat(ImageContent.detect(compatibleOnly)).isEqualTo(Format.AVIF);
+        assertThat(ImageContent.detect(heic)).isNull();
+        assertThat(ImageContent.detect(brandAfterTheBox)).isNull();
+        assertThat(ImageContent.detect(Arrays.copyOf(sequence, 10))).isNull();
+    }
+
+    @Test
+    void givenAvifWithThumbnailSize_whenReadingDimensions_thenTheLargestCounts() {
+        // given
+        byte[] data = TestImages.concat(TestImages.ftyp("avif"),
+                TestImages.ispe(160, 90), TestImages.ispe(1920, 1080), TestImages.ispe(320, 180));
+
+        // when
+        var size = ImageContent.dimensions(data);
+
+        // then
+        assertThat(size).isEqualTo(new Dimensions(1920, 1080));
+    }
+
+    @Test
+    void givenSizeMarkerInsideOtherData_whenReadingDimensions_thenOnlyRealSizeBoxesCount() {
+        // given
+        byte[] stray = TestImages.ispe(9000, 9000);
+        stray[3] = 24;
+        byte[] data = TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(64, 48), stray);
+
+        // when
+        var size = ImageContent.dimensions(data);
+
+        // then
+        assertThat(size).as("a size box is always 20 bytes long").isEqualTo(new Dimensions(64, 48));
+    }
+
+    @Test
+    void givenTruncatedAvif_whenReadingDimensions_thenRejected() {
+        // given
+        byte[] header = TestImages.ftyp("avif");
+        byte[] data = TestImages.concat(header, TestImages.ispe(64, 48));
+
+        // when / then
+        for (int length : new int[] {header.length, data.length - 1}) {
+            assertThatThrownBy(() -> ImageContent.dimensions(Arrays.copyOf(data, length)))
+                    .as("cut to %d bytes", length)
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("The image size could not be read");
+        }
+    }
+
+    @Test
+    void givenEachFormat_whenAskedForMediaType_thenItIsTheStandardOne() {
+        // when / then
+        assertThat(Format.PNG.mediaType()).isEqualTo("image/png");
+        assertThat(Format.JPEG.mediaType()).isEqualTo("image/jpeg");
+        assertThat(Format.WEBP.mediaType()).isEqualTo("image/webp");
+        assertThat(Format.AVIF.mediaType()).isEqualTo("image/avif");
+    }
+
+    @Test
+    void givenEachFormat_whenItsExtensionIsReadBack_thenItNamesTheFormat() {
+        // when / then
+        assertThat(Format.AVIF.extension()).isEqualTo(".avif");
+        for (var format : Format.values()) {
+            assertThat(Format.ofFilename("logo" + format.extension())).isEqualTo(format);
+        }
     }
 }

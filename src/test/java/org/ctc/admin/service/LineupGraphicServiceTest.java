@@ -12,8 +12,10 @@ import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.service.PhaseTestFixtures;
 import org.ctc.domain.service.StandingsService;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.api.io.TempDir;
 import org.thymeleaf.TemplateEngine;
@@ -294,6 +296,20 @@ class LineupGraphicServiceTest {
 
 		// then
 		assertThat(result).startsWith("data:image/png;base64,");
+	}
+
+	@ParameterizedTest
+	@CsvSource({"opaque.avif, image/avif", "alpha.webp, image/webp"})
+	void givenLogoFile_whenEncodeCardBase64_thenTheDataUriNamesItsFormat(String name, String type) throws IOException {
+		// given
+		var service = createService();
+		Files.write(Files.createDirectories(tempDir.resolve("teams")).resolve(name), TestImages.fixture(name));
+
+		// when
+		String result = service.encodeCardBase64("/uploads/teams/" + name);
+
+		// then
+		assertThat(result).startsWith("data:" + type + ";base64,");
 	}
 
 	@Test

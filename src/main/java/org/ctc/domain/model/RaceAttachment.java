@@ -41,6 +41,6 @@ public class RaceAttachment extends BaseEntity {
 	}
 
 	public boolean isImage() {
-		return type == AttachmentType.FILE && name.matches("(?i).*\\.(png|jpg|jpeg|gif|webp)$");
+		return type == AttachmentType.FILE && name.matches("(?i).*\\.(png|jpg|jpeg|gif|webp|avif)$");
 	}
 }

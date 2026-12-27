@@ -10,6 +10,7 @@ import com.microsoft.playwright.options.ServiceWorkerPolicy;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Screenshots graphics HTML in a Chromium context without JavaScript and without network access.
@@ -27,9 +28,20 @@ public final class SandboxedHtmlRenderer {
 	}
 
 	public static void screenshot(String html, int width, int height, boolean omitBackground, Path outputFile) {
+		inSandbox(width, height, new BrowserType.LaunchOptions(), page -> {
+			page.setContent(html);
+			return page.screenshot(new Page.ScreenshotOptions()
+					.setPath(outputFile)
+					.setFullPage(false)
+					.setOmitBackground(omitBackground));
+		});
+	}
+
+	/** Runs the action on an empty page of the sandbox and ends the browser afterwards. */
+	static <T> T inSandbox(int width, int height, BrowserType.LaunchOptions launch, Function<Page, T> action) {
 		try (Playwright pw = Playwright.create(new Playwright.CreateOptions()
 				.setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
-		     Browser browser = pw.chromium().launch(new BrowserType.LaunchOptions()
+		     Browser browser = pw.chromium().launch(launch
 				     .setHeadless(true)
 				     .setArgs(NO_NETWORK_ARGS));
 		     BrowserContext context = browser.newContext(new Browser.NewContextOptions()
@@ -38,12 +50,7 @@ public final class SandboxedHtmlRenderer {
 				     .setServiceWorkers(ServiceWorkerPolicy.BLOCK)
 				     .setViewportSize(width, height))) {
 			context.route("**/*", Route::abort);
-			Page page = context.newPage();
-			page.setContent(html);
-			page.screenshot(new Page.ScreenshotOptions()
-					.setPath(outputFile)
-					.setFullPage(false)
-					.setOmitBackground(omitBackground));
+			return action.apply(context.newPage());
 		}
 	}
 }

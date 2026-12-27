@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.ctc.integration.OutboundPolicy;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -70,6 +71,19 @@ class SitePublicationServiceTest {
         Files.delete(source.resolve(".env"));
         Files.createSymbolicLink(source.resolve("linked.html"), source.resolve("index.html"));
         assertThatThrownBy(() -> service.capture(source)).isInstanceOf(Exception.class);
+    }
+
+    @Test
+    void givenAvifLogo_whenCaptured_thenTheSnapshotHoldsIt() throws Exception {
+        // given
+        byte[] avif = TestImages.fixture("opaque.avif");
+        Files.write(source.resolve("assets/logo.avif"), avif);
+
+        // when
+        var snapshot = service.capture(source);
+
+        // then
+        assertThat(service.asset(snapshot.id(), "assets/logo.avif")).hasBinaryContent(avif);
     }
 
     @Test

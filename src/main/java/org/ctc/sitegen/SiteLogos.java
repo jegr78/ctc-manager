@@ -11,7 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 /** Copies team logos from the upload directory into the site assets. */
 @Slf4j
 final class SiteLogos {
-    private static final Set<String> IMAGE_EXTENSIONS = Set.of("png", "jpg", "jpeg", "webp", "gif", "svg");
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of("png", "jpg", "jpeg", "webp", "avif", "gif", "svg");
 
     private SiteLogos() { }
 

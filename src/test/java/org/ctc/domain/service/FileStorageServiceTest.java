@@ -5,9 +5,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +67,7 @@ class FileStorageServiceTest {
 	@Test
 	void givenValidFile_whenStore_thenFileStoredAndUrlReturned() throws IOException {
 		// given
-		var file = new MockMultipartFile("file", "test.png", "image/png", new byte[]{1, 2, 3});
+		var file = new MockMultipartFile("file", "test.png", "image/png", TestImages.png(64, 48));
 		var raceId = UUID.randomUUID();
 
 		// when
@@ -76,7 +80,7 @@ class FileStorageServiceTest {
 		// Verify file exists on disk
 		Path storedFile = tempDir.resolve(url.substring("/uploads/".length()));
 		assertTrue(Files.exists(storedFile));
-		assertEquals(3, Files.size(storedFile));
+		assertThat(storedFile).hasBinaryContent(TestImages.png(64, 48));
 	}
 
 	@Test
@@ -101,15 +105,30 @@ class FileStorageServiceTest {
 		assertTrue(ex.getMessage().contains("max 10 MB"));
 	}
 
-	@Test
-	void givenDisallowedContentType_whenStore_thenThrowsException() {
+	@ParameterizedTest
+	@ValueSource(strings = {"<html></html>", "%PDF", " %PDF-1.7"})
+	void givenOtherContentNamedAsPdf_whenStore_thenRejectedWithTheFileName(String content) {
 		// given
-		var file = new MockMultipartFile("file", "script.js", "application/javascript", new byte[]{1});
+		var file = new MockMultipartFile("file", "report.pdf", "application/pdf", content.getBytes());
 
 		// when / then
-		var ex = assertThrows(BusinessRuleException.class,
-				() -> fileStorageService.store(UUID.randomUUID(), file));
-		assertTrue(ex.getMessage().contains("not allowed"));
+		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), file))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("report.pdf is not a PDF file");
+		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "none", value = {"none", "application/octet-stream", "text/html"})
+	void givenPdfWithoutItsDeclaredType_whenStore_thenAccepted(String type) throws IOException {
+		// given
+		byte[] data = "%PDF-1.7".getBytes();
+		var file = new MockMultipartFile("file", "report.PDF", type, data);
+
+		// when
+		String attachment = fileStorageService.store(UUID.randomUUID(), file);
+
+		// then
+		assertThat(fileStorageService.resolve(attachment)).hasBinaryContent(data);
 	}
 
 	@Test
@@ -127,7 +146,7 @@ class FileStorageServiceTest {
 	@Test
 	void givenStoredFile_whenDelete_thenFileRemoved() throws IOException {
 		// given
-		var file = new MockMultipartFile("file", "delete-me.png", "image/png", new byte[]{1, 2});
+		var file = new MockMultipartFile("file", "delete-me.png", "image/png", TestImages.png(64, 48));
 		var raceId = UUID.randomUUID();
 		String url = fileStorageService.store(raceId, file);
 
@@ -166,7 +185,7 @@ class FileStorageServiceTest {
 	@Test
 	void givenFilenameWithSpecialChars_whenStore_thenFilenameIsSanitized() throws IOException {
 		// given
-		var file = new MockMultipartFile("file", "my file (1).png", "image/png", new byte[]{1});
+		var file = new MockMultipartFile("file", "my file (1).png", "image/png", TestImages.png(64, 48));
 
 		// when
 		String url = fileStorageService.store(UUID.randomUUID(), file);
@@ -179,7 +198,7 @@ class FileStorageServiceTest {
 	@Test
 	void givenValidImageFile_whenStoreImage_thenFileStoredAndUrlReturned() throws IOException {
 		// given
-		var file = new MockMultipartFile("file", "logo.png", "image/png", new byte[]{1, 2, 3});
+		var file = new MockMultipartFile("file", "logo.png", "image/png", TestImages.png(64, 48));
 		var entityId = UUID.randomUUID();
 
 		// when
@@ -191,7 +210,7 @@ class FileStorageServiceTest {
 
 		Path storedFile = tempDir.resolve(url.substring("/uploads/".length()));
 		assertTrue(Files.exists(storedFile));
-		assertEquals(3, Files.size(storedFile));
+		assertThat(storedFile).hasBinaryContent(TestImages.png(64, 48));
 	}
 
 	@Test
@@ -422,7 +441,7 @@ class FileStorageServiceTest {
         // given
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
         try {
-            var file = new MockMultipartFile("image", "test.png", "image/png", new byte[]{1, 2, 3});
+            var file = new MockMultipartFile("image", "test.png", "image/png", TestImages.png(64, 48));
             String url = fileStorageService.storeImage("cars", UUID.randomUUID(), file);
             // when
             for (var synchronization : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
@@ -435,4 +454,108 @@ class FileStorageServiceTest {
         }
     }
 
+	@ParameterizedTest
+	@CsvSource(nullValues = "none", value = {"opaque.avif, image/avif", "alpha.avif, none", "opaque.avif, application/octet-stream",
+			"opaque.webp, image/webp", "alpha.webp, none", "alpha.webp, application/octet-stream"})
+	void givenModernImage_whenStoring_thenBytesAndExtensionStayWhateverTypeTheClientDeclares(String name, String type) throws IOException {
+		// given
+		byte[] data = TestImages.fixture(name);
+		var file = new MockMultipartFile("file", name, type, data);
+
+		// when
+		String image = fileStorageService.storeImage("teams", UUID.randomUUID(), file);
+		String attachment = fileStorageService.store(UUID.randomUUID(), file);
+
+		// then
+		assertThat(image).endsWith("_" + name);
+		assertThat(fileStorageService.resolve(image)).as("logo").hasBinaryContent(data);
+		assertThat(attachment).endsWith("_" + name);
+		assertThat(fileStorageService.resolve(attachment)).as("race attachment").hasBinaryContent(data);
+	}
+
+	@Test
+	void givenImageNamedAsAnotherFormat_whenStoring_thenRejectedWithTheFileName() {
+		// given
+		var png = new MockMultipartFile("file", "logo.avif", "image/avif", TestImages.png(64, 48));
+		var avif = new MockMultipartFile("file", "logo.png", "image/png", TestImages.fixture("opaque.avif"));
+		var asPdf = new MockMultipartFile("file", "logo.pdf", "application/pdf", TestImages.png(64, 48));
+
+		// when / then
+		assertRejectedEverywhere(png, "logo.avif is a PNG image; its file extension must be .png");
+		assertRejectedEverywhere(avif, "logo.png is an AVIF image; its file extension must be .avif");
+		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), asPdf))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("logo.pdf is a PNG image; its file extension must be .png");
+		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"logo.webp", "logo.avif", "logo.png", "logo.jpg", "logo.gif"})
+	void givenTextNamedAsImage_whenStoring_thenRejectedWithTheFileName(String name) {
+		// given
+		var file = new MockMultipartFile("file", name, "image/webp", "<html></html>".getBytes());
+
+		// when / then
+		assertRejectedEverywhere(file, name + " is not a PNG, JPEG, WebP, AVIF or GIF image");
+		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
+	}
+
+	@Test
+	void givenPdfNamedAsImage_whenStoring_thenRejected() {
+		// given
+		var file = new MockMultipartFile("file", "logo.png", "application/pdf", "%PDF-1.7".getBytes());
+
+		// when / then
+		assertRejectedEverywhere(file, "logo.png is not a PNG, JPEG, WebP, AVIF or GIF image");
+	}
+
+	@Test
+	void givenGifNamedAsAnotherFormat_whenStoring_thenRejectedAsGif() {
+		// given
+		byte[] data = "GIF89a....".getBytes();
+		var asPng = new MockMultipartFile("file", "logo.png", "image/png", data);
+		var asPdf = new MockMultipartFile("file", "x.pdf", "application/pdf", data);
+
+		// when / then
+		assertRejectedEverywhere(asPng, "logo.png is a GIF image; its file extension must be .gif");
+		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), asPdf))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("x.pdf is a GIF image; its file extension must be .gif");
+		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
+	}
+
+	@Test
+	void givenGif_whenStoring_thenItIsStillAccepted() throws IOException {
+		// given
+		byte[] data = "GIF89a....".getBytes();
+		var file = new MockMultipartFile("file", "logo.gif", "image/gif", data);
+
+		// when
+		String image = fileStorageService.storeImage("teams", UUID.randomUUID(), file);
+		String attachment = fileStorageService.store(UUID.randomUUID(), file);
+
+		// then
+		assertThat(fileStorageService.resolve(image)).hasBinaryContent(data);
+		assertThat(fileStorageService.resolve(attachment)).hasBinaryContent(data);
+	}
+
+	@Test
+	void givenPdf_whenStoring_thenOnlyRaceAttachmentsAcceptIt() throws IOException {
+		// given
+		byte[] data = "%PDF-1.7".getBytes();
+		var file = new MockMultipartFile("file", "report.pdf", "application/pdf", data);
+
+		// when
+		String attachment = fileStorageService.store(UUID.randomUUID(), file);
+
+		// then
+		assertThat(fileStorageService.resolve(attachment)).hasBinaryContent(data);
+		assertThatThrownBy(() -> fileStorageService.storeImage("teams", UUID.randomUUID(), file))
+				.isInstanceOf(BusinessRuleException.class).hasMessage("File extension not allowed. Allowed: PNG, JPG, WebP, AVIF, GIF");
+	}
+
+	private void assertRejectedEverywhere(MockMultipartFile file, String message) {
+		assertThatThrownBy(() -> fileStorageService.storeImage("teams", UUID.randomUUID(), file))
+				.as("image").isInstanceOf(BusinessRuleException.class).hasMessage(message);
+		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), file))
+				.as("race attachment").isInstanceOf(BusinessRuleException.class).hasMessage(message);
+	}
 }

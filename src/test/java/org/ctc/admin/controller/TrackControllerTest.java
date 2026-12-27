@@ -209,7 +209,7 @@ class TrackControllerTest {
 	@Test
 	void givenImageFile_whenUploadTrackImage_thenRedirectsAndSetsImageUrl() throws Exception {
 		var imageFile = new org.springframework.mock.web.MockMultipartFile(
-				"image", "track.png", "image/png", new byte[]{1, 2, 3});
+				"image", "track.png", "image/png", org.ctc.testsupport.TestImages.png(64, 48));
 
 		mockMvc.perform(multipart("/admin/tracks/" + track.getId() + "/image").file(imageFile))
 				.andExpect(status().is3xxRedirection())

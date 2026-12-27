@@ -1,6 +1,7 @@
 package org.ctc.trailer;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -12,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
 import org.ctc.domain.model.PickPublicationContent;
@@ -22,10 +25,13 @@ import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.domain.service.PngConverter;
+import org.ctc.util.LogSanitizer;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Prepares the template variables of every trailer scene; images and fonts become data URIs for the offline renderer. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class TrailerSceneModel {
@@ -37,6 +43,7 @@ public class TrailerSceneModel {
     private final CatalogImageService gallery;
     private final TrackRepository tracks;
     private final FileStorageService files;
+    private final PngConverter converter;
 
     public record Tile(String label, String value, int span) {
     }
@@ -166,12 +173,14 @@ public class TrailerSceneModel {
     private String logo(String url) {
         if (url == null) return null;
         try {
-            var image = ImageIO.read(files.resolve(url).toFile());
+            var image = ImageIO.read(new ByteArrayInputStream(converter.toPng(Files.readAllBytes(files.resolve(url)))));
             if (image == null || !isDark(image)) return upload(url);
             var png = new java.io.ByteArrayOutputStream();
             ImageIO.write(brighten(image), "png", png);
             return "data:image/png;base64," + Base64.getEncoder().encodeToString(png.toByteArray());
-        } catch (IOException | IllegalArgumentException unreadable) {
+        } catch (IOException | IllegalArgumentException | BusinessRuleException unreadable) {
+            log.warn("The track logo {} could not be checked for brightness and stays unchanged: {}",
+                    LogSanitizer.sanitize(url), LogSanitizer.sanitize(unreadable.getMessage()));
             return upload(url);
         }
     }
@@ -205,12 +214,7 @@ public class TrailerSceneModel {
             byte[] data = Files.readAllBytes(files.resolve(url));
             var format = ImageContent.detect(data);
             if (format == null) return null;
-            String mime = switch (format) {
-                case PNG -> "image/png";
-                case JPEG -> "image/jpeg";
-                case WEBP -> "image/webp";
-            };
-            return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(data);
+            return "data:" + format.mediaType() + ";base64," + Base64.getEncoder().encodeToString(data);
         } catch (IOException | IllegalArgumentException unreadable) {
             return null;
         }

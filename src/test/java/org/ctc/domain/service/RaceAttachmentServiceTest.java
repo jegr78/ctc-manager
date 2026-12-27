@@ -10,6 +10,7 @@ import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceAttachment;
 import org.ctc.domain.repository.RaceAttachmentRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -277,6 +278,28 @@ class RaceAttachmentServiceTest {
             // then
             assertThat(response.getStatusCode().value()).isEqualTo(200);
             assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_OCTET_STREAM);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"opaque.avif, image/avif", "opaque.webp, image/webp"})
+    void givenSystemThatKnowsNoType_whenDownloadingImage_thenTheContentNamesIt(String name, String expected, @TempDir Path tempDir)
+            throws Exception {
+        // given
+        ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
+        Files.write(Files.createDirectories(tempDir.resolve("races")).resolve(name), TestImages.fixture(name));
+        var attachmentId = UUID.randomUUID();
+        when(raceAttachmentRepository.findById(attachmentId)).thenReturn(
+                Optional.of(new RaceAttachment(new Race(), AttachmentType.FILE, name, "/uploads/races/" + name)));
+
+        try (MockedStatic<Files> mockedFiles = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            mockedFiles.when(() -> Files.probeContentType(any(Path.class))).thenReturn(null);
+
+            // when
+            var response = service.downloadAttachment(attachmentId);
+
+            // then
+            assertThat(response.getHeaders().getContentType()).hasToString(expected);
         }
     }
 

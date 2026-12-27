@@ -428,6 +428,7 @@
 						<exclude>org/ctc/admin/service/AbstractGraphicService.class</exclude>
 						<exclude>org/ctc/admin/service/PlaywrightScreenshotter.class</exclude>
 						<exclude>org/ctc/admin/service/SandboxedHtmlRenderer.class</exclude>
+						<exclude>org/ctc/admin/service/ChromiumPngConverter.class</exclude>
 						<exclude>org/ctc/trailer/TrailerSceneRenderer.class</exclude>
 						<exclude>org/ctc/admin/service/PlayoffRoundOverviewGraphicService.class</exclude>
 						<exclude>org/ctc/admin/service/PlayoffRoundScheduleGraphicService.class</exclude>

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -24,6 +25,20 @@ class SiteLogosTest {
         // then
         assertThat(path).isEqualTo("../assets/img/logos/teams/abc/logo.PNG");
         assertThat(out.resolve("assets/img/logos/teams/abc/logo.PNG")).exists();
+    }
+
+    @Test
+    void givenAvifLogo_whenCopying_thenItLandsInTheAssets() throws Exception {
+        // given
+        byte[] avif = TestImages.fixture("opaque.avif");
+        Files.write(Files.createDirectories(uploads.resolve("teams/abc")).resolve("logo.avif"), avif);
+
+        // when
+        var path = SiteLogos.copy(uploads.toString(), "/uploads/teams/abc/logo.avif", out, "../assets");
+
+        // then
+        assertThat(path).isEqualTo("../assets/img/logos/teams/abc/logo.avif");
+        assertThat(out.resolve("assets/img/logos/teams/abc/logo.avif")).hasBinaryContent(avif);
     }
 
     @Test

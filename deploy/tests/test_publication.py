@@ -34,6 +34,11 @@ class SnapshotTest(unittest.TestCase):
     def test_exact_snapshot_exports_only_manifest_files(self):
         self.assertEqual(publication.validate_snapshot(self.archive(), self.request), self.files)
 
+    def test_avif_logo_is_a_public_file(self):
+        self.files['assets/img/logos/logo.avif'] = b'avif'
+        self.manifest['files']['assets/img/logos/logo.avif'] = dict(bytes=4, sha256=hashlib.sha256(b'avif').hexdigest())
+        self.assertEqual(publication.validate_snapshot(self.archive(), self.request), self.files)
+
     def test_unlisted_private_and_traversing_entries_are_refused(self):
         for name in ['site/.env', '../index.html', 'site/extra.html', '/etc/passwd']:
             with self.subTest(name=name), self.assertRaises(ValueError):

@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Car;
 import org.ctc.domain.model.CarImage;
@@ -31,6 +32,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -93,7 +98,7 @@ class CatalogImageIT {
     void givenJpegUploadedAsCutout_whenUploading_thenRejectAndStoreNothing() {
         // when / then
         assertThatThrownBy(() -> gallery.uploadCarImages(car, List.of(png("ok.png", 10, 10), jpeg("cut.jpg", 10, 10)), CarImageKind.CUTOUT, null))
-                .isInstanceOf(BusinessRuleException.class).hasMessage("Cutouts must be PNG files with transparency; cut.jpg is not");
+                .isInstanceOf(BusinessRuleException.class).hasMessage("cut.jpg is a JPEG image without transparency; cutouts must be PNG, WebP or AVIF images");
         assertThat(gallery.carImages(car)).isEmpty();
     }
 
@@ -106,11 +111,42 @@ class CatalogImageIT {
                 assertThat(image.getSource()).isEqualTo(ImageSource.MANUAL));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"alpha.webp", "alpha.avif"})
+    void givenModernImageUploadedAsCutout_whenUploading_thenStoredUnchanged(String name) {
+        // given
+        byte[] data = TestImages.fixture(name);
+        // when
+        gallery.uploadCarImages(car, List.of(file(name, data)), CarImageKind.CUTOUT, null);
+        // then
+        assertThat(gallery.firstCarImage(car, CarImageKind.CUTOUT)).hasValueSatisfying(image -> {
+            assertThat(image.getSource()).isEqualTo(ImageSource.MANUAL);
+            assertThat(image.getWidth()).isEqualTo(64);
+            assertThat(image.getHeight()).isEqualTo(48);
+            assertThat(file(image.getImagePath())).hasBinaryContent(data);
+        });
+    }
+
+    static Stream<Arguments> animated() {
+        return Stream.of(Arguments.of("cut.webp", TestImages.fixture("animated.webp")),
+                Arguments.of("cut.avif", TestImages.fixture("animated.avif")),
+                Arguments.of("cut.avif", TestImages.ftyp("avis", "avif")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("animated")
+    void givenAnimatedImageUploadedAsCutout_whenUploading_thenRejectAndStoreNothing(String name, byte[] data) {
+        // when / then
+        assertThatThrownBy(() -> gallery.uploadCarImages(car, List.of(png("ok.png", 10, 10), file(name, data)), CarImageKind.CUTOUT, null))
+                .isInstanceOf(BusinessRuleException.class).hasMessage(name + " is animated; cutouts must be still PNG, WebP or AVIF images");
+        assertThat(gallery.carImages(car)).isEmpty();
+    }
+
     @Test
     void givenOneInvalidFileAmongValidOnes_whenUploading_thenStoreNothing() {
         // when / then
         assertThatThrownBy(() -> gallery.uploadCarImages(car, List.of(png("ok.png", 10, 10), file("fake.png", "GIF89a....".getBytes())), CarImageKind.STUDIO, null))
-                .isInstanceOf(BusinessRuleException.class).hasMessage("fake.png is not a PNG, JPEG or WebP image");
+                .isInstanceOf(BusinessRuleException.class).hasMessage("fake.png is not a PNG, JPEG, WebP or AVIF image");
         assertThat(gallery.carImages(car)).isEmpty();
         assertThat(Path.of(uploadDir, "car-images", car.toString())).as("no file is written before every file passes").doesNotExist();
     }
@@ -137,6 +173,29 @@ class CatalogImageIT {
             assertThat(image.getImagePath()).endsWith(".webp");
             assertThat(file(image.getImagePath())).exists();
         });
+    }
+
+    @Test
+    void givenAvifWithoutDeclaredType_whenUploading_thenStoreItWithItsSize() {
+        // given
+        byte[] data = TestImages.fixture("opaque.avif");
+        // when
+        gallery.uploadTrackImages(track, List.of(new MockMultipartFile("files", "track.avif", null, data)), TrackImageKind.BACKGROUND, null);
+        // then
+        assertThat(gallery.trackImages(track)).singleElement().satisfies(image -> {
+            assertThat(image.getWidth()).isEqualTo(64);
+            assertThat(image.getHeight()).isEqualTo(48);
+            assertThat(image.getImagePath()).endsWith(".avif");
+            assertThat(file(image.getImagePath())).hasBinaryContent(data);
+        });
+    }
+
+    @Test
+    void givenAvifNamedAsPng_whenUploading_thenRejectIt() {
+        // when / then
+        assertThatThrownBy(() -> gallery.uploadCarImages(car, List.of(file("photo.png", TestImages.fixture("opaque.avif"))), CarImageKind.STUDIO, null))
+                .isInstanceOf(BusinessRuleException.class).hasMessage("photo.png is an AVIF image; its file extension must be .avif");
+        assertThat(gallery.carImages(car)).isEmpty();
     }
 
     @Test

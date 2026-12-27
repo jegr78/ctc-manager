@@ -16,7 +16,7 @@ from config import atomic_json
 REPOSITORY = 'jegr78/ctc-manager'
 REMOTE = 'https://github.com/' + REPOSITORY + '.git'
 PUBLIC_URL = 'https://jegr78.github.io/ctc-manager/'
-EXTENSIONS = {'html', 'css', 'js', 'json', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico', 'woff', 'woff2', 'ttf'}
+EXTENSIONS = {'html', 'css', 'js', 'json', 'png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg', 'ico', 'woff', 'woff2', 'ttf'}
 MAX_SITE = 512 * 1024 * 1024
 
 

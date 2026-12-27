@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class SitePublicationService {
     private static final Pattern FONT_URL = Pattern.compile("url\\(\\s*(['\"]?)([^()'\"?\\r\\n]+\\.(?:woff2?|ttf))(?:\\?v=[0-9a-f]{10})?\\1\\s*\\)", Pattern.CASE_INSENSITIVE);
-    private static final Set<String> EXTENSIONS = Set.of("html", "css", "js", "json", "png", "jpg", "jpeg", "webp", "gif", "svg", "ico", "woff", "woff2", "ttf");
+    private static final Set<String> EXTENSIONS = Set.of("html", "css", "js", "json", "png", "jpg", "jpeg", "webp", "avif", "gif", "svg", "ico", "woff", "woff2", "ttf");
     private static final Set<String> FINISHED = Set.of("published", "no-change", "cancelled");
     private static final Set<String> STAGES = Set.of("preparing", "checking", "deploying", "published", "no-change", "cancelled", "failed");
     private static final long MAX_FILE = 32L * 1024 * 1024;

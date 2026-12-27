@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.awt.Color;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,11 +23,14 @@ import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.media.job.MediaJobContext;
+import org.ctc.testsupport.TestImages;
 import org.ctc.trailer.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
 @Tag("e2e")
@@ -48,7 +52,7 @@ class TrailerSceneRendererE2ETest {
         resolver.setSuffix(".html");
         var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
-        renderer = new TrailerSceneRenderer(engine, new TrailerSceneModel(gallery, tracks, files));
+        renderer = new TrailerSceneRenderer(engine, new TrailerSceneModel(gallery, tracks, files, image -> image));
         Path background = image(dir.resolve("bg.jpg"), "jpg", new Color(60, 90, 50), false);
         Path cutout = image(dir.resolve("cut.png"), "png", new Color(200, 20, 30), true);
         Path logo = image(dir.resolve("logo.png"), "png", Color.WHITE, true);
@@ -92,6 +96,38 @@ class TrailerSceneRendererE2ETest {
         assertThat(car.getRGB(0, 0) >>> 24).as("top-left corner transparent").isZero();
         assertThat(car.getRGB(1919, 0) >>> 24).as("top-right corner transparent").isZero();
         assertThat(car.getRGB(1500, 800) >>> 24).as("car area opaque").isGreaterThan(200);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"alpha.webp", "alpha.avif"})
+    void givenModernCutout_whenRender_thenCarLayerShowsItsColorAndKeepsItsTransparency(String cutout) throws Exception {
+        // given
+        when(files.resolve("/uploads/cut.png")).thenReturn(Files.write(dir.resolve(cutout), TestImages.fixture(cutout)));
+
+        // when
+        var layers = renderer.render(plan("Test_Home", "Car"), dir.resolve("work"), ctx);
+
+        // then
+        var car = ImageIO.read(layers.stream().filter(l -> l.name().equals("car")).findFirst().orElseThrow().png().toFile());
+        var painted = new Rectangle(-1, -1);
+        for (int y = 0; y < car.getHeight(); y++) {
+            for (int x = 0; x < car.getWidth(); x++) {
+                if (!yellow(car.getRGB(x, y))) continue;
+                painted = painted.isEmpty() ? new Rectangle(x, y, 1, 1) : painted.union(new Rectangle(x, y, 1, 1));
+            }
+        }
+        assertThat(painted.width).as("painted half of the 64 pixels wide cutout").isBetween(30, 32);
+        assertThat(painted.height).isBetween(46, 48);
+        for (int y = painted.y + 2; y < painted.y + painted.height - 2; y++) {
+            for (int x = painted.x - 28; x < painted.x - 2; x++) {
+                assertThat(car.getRGB(x, y) >>> 24).as("only the shadow at %d,%d", x, y).isLessThan(170);
+            }
+        }
+    }
+
+    private static boolean yellow(int argb) {
+        var color = new Color(argb, true);
+        return color.getAlpha() == 255 && color.getRed() > 245 && Math.abs(color.getGreen() - 0xdd) < 10 && color.getBlue() < 10;
     }
 
     @Test

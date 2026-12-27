@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.ctc.admin.dto.MatchdayGraphicData;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
@@ -20,14 +21,19 @@ import org.ctc.domain.service.FileStorageService;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 class TrailerSceneModelTest {
 
     final CatalogImageService gallery = mock(CatalogImageService.class);
     final TrackRepository tracks = mock(TrackRepository.class);
     final FileStorageService files = mock(FileStorageService.class);
-    final TrailerSceneModel model = new TrailerSceneModel(gallery, tracks, files);
+    final TrailerSceneModel model = new TrailerSceneModel(gallery, tracks, files, image -> image);
     @TempDir Path dir;
     final UUID trackId = UUID.randomUUID();
     final UUID carId = UUID.randomUUID();
@@ -118,6 +124,66 @@ class TrailerSceneModelTest {
     }
 
     @Test
+    void givenDarkAvifLogo_whenScenes_thenConvertedAndBrightened() throws Exception {
+        // given
+        var dark = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        dark.setRGB(1, 1, 0xFF141414);
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(dark, "png", png);
+        byte[] avif = useAvifLogo();
+        var converting = new TrailerSceneModel(gallery, tracks, files,
+                image -> java.util.Arrays.equals(image, avif) ? png.toByteArray() : image);
+
+        // when
+        var logo = (String) converting.scenes(plan(scene("SPA", List.of(1)))).get(2).variables().get("trackLogo");
+
+        // then
+        assertThat(logo).startsWith("data:image/png;base64,");
+        var shown = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(
+                java.util.Base64.getDecoder().decode(logo.substring(logo.indexOf(',') + 1))));
+        assertThat(shown.getRGB(1, 1)).as("near-black becomes near-white").isEqualTo(0xFFEBEBEB);
+    }
+
+    @Test
+    void givenLogoThatCannotBeConverted_whenScenes_thenItIsUsedUnchanged() throws Exception {
+        // given
+        byte[] avif = useAvifLogo();
+        var failing = new TrailerSceneModel(gallery, tracks, files, image -> {
+            throw new BusinessRuleException("The image is damaged");
+        });
+
+        // when
+        var logo = failing.scenes(plan(scene("SPA", List.of(1)))).get(2).variables().get("trackLogo");
+
+        // then
+        assertThat(logo).isEqualTo("data:image/avif;base64," + java.util.Base64.getEncoder().encodeToString(avif));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void givenLogoThatCannotBeConverted_whenScenes_thenWarningNamesTheSanitizedUrl(CapturedOutput output) throws Exception {
+        // given
+        byte[] avif = useAvifLogo();
+        tracks.findById(trackId).orElseThrow().setImageUrl("/uploads/tracks/a\nforged.png");
+        when(files.resolve("/uploads/tracks/a\nforged.png")).thenReturn(Files.write(dir.resolve("forged.avif"), avif));
+        var failing = new TrailerSceneModel(gallery, tracks, files, image -> {
+            throw new BusinessRuleException("The image is damaged");
+        });
+
+        // when
+        failing.scenes(plan(scene("SPA", List.of(1))));
+
+        // then
+        assertThat(output.getAll()).contains("/uploads/tracks/a_forged.png").contains("The image is damaged");
+    }
+
+    private byte[] useAvifLogo() throws Exception {
+        byte[] avif = TestImages.fixture("opaque.avif");
+        when(files.resolve("/uploads/tracks/logo.png")).thenReturn(Files.write(dir.resolve("logo.avif"), avif));
+        return avif;
+    }
+
+    @Test
     void givenNoShortName_whenScenes_thenFullNameIsHeadlineInSmallerSize() {
         // when
         var visual = model.scenes(plan(scene(null, List.of(2)))).get(2).variables();
@@ -148,6 +214,20 @@ class TrailerSceneModelTest {
         assertThat((String) visual.get("trackLayout")).startsWith("data:image/png;base64,");
         assertThat((String) visual.get("trackLogo")).startsWith("data:image/png;base64,");
         assertThat((String) visual.get("carCutout")).startsWith("data:image/png;base64,");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"alpha.webp, image/webp", "alpha.avif, image/avif"})
+    void givenModernCutout_whenScenes_thenEmbeddedUnchangedWithItsType(String name, String type) throws Exception {
+        // given
+        byte[] data = TestImages.fixture(name);
+        when(files.resolve("/uploads/c/cut.png")).thenReturn(Files.write(dir.resolve(name), data));
+
+        // when
+        var visual = model.scenes(plan(scene("SPA", List.of(1)))).get(2).variables();
+
+        // then
+        assertThat(visual.get("carCutout")).isEqualTo("data:" + type + ";base64," + java.util.Base64.getEncoder().encodeToString(data));
     }
 
     @Test

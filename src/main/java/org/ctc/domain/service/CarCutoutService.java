@@ -1,7 +1,9 @@
 package org.ctc.domain.service;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,7 @@ public class CarCutoutService {
     private final ImportLockService imports;
     private final MediaJobExecutor jobs;
     private final PickSessionEpoch epoch;
+    private final PngConverter converter;
 
     public static String scopeKey(UUID carId) {
         return "car:" + carId;
@@ -63,7 +66,8 @@ public class CarCutoutService {
         int width;
         int height;
         try {
-            var source = ImageIO.read(files.resolve(studio.get().getImagePath()).toFile());
+            var source = ImageIO.read(new ByteArrayInputStream(
+                    readableStudio(Files.readAllBytes(files.resolve(studio.get().getImagePath())))));
             if (source == null) throw new BusinessRuleException("The studio image cannot be read for a cutout.");
             var cut = model.cutout(source);
             width = cut.getWidth();
@@ -87,6 +91,14 @@ public class CarCutoutService {
             throw new BusinessRuleException("The cutout could not be stored.");
         } finally {
             imports.exitWriter();
+        }
+    }
+
+    private byte[] readableStudio(byte[] image) {
+        try {
+            return converter.toPng(image);
+        } catch (BusinessRuleException unreadable) {
+            throw new BusinessRuleException("The studio image cannot be read for a cutout: " + unreadable.getMessage());
         }
     }
 }

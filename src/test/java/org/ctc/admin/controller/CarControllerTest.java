@@ -182,7 +182,7 @@ class CarControllerTest {
 	@Test
 	void givenImageFile_whenUploadCarImage_thenRedirectsAndSetsImageUrl() throws Exception {
 		var imageFile = new org.springframework.mock.web.MockMultipartFile(
-				"image", "car.png", "image/png", new byte[]{1, 2, 3});
+				"image", "car.png", "image/png", org.ctc.testsupport.TestImages.png(64, 48));
 
 		mockMvc.perform(multipart("/admin/cars/" + car.getId() + "/image").file(imageFile))
 				.andExpect(status().is3xxRedirection())
