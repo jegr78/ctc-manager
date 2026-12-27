@@ -1,0 +1,246 @@
+package org.ctc.e2e;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.microsoft.playwright.Dialog;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.model.SignupStatus;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.model.TeamRole;
+import org.ctc.domain.model.TeamSignup;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.repository.TeamSignupRepository;
+import org.ctc.domain.service.FileStorageService;
+import org.ctc.domain.service.SeasonManagementService;
+import org.ctc.domain.service.TeamSignupDecisionService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Tag("e2e")
+class TeamSignupsE2ETest extends PlaywrightConfig {
+    private static final Path SCREENSHOTS = Path.of(".screenshots/signups");
+    private static final String USER_ID = "123456789012345678";
+
+    @Autowired TestHelper helper;
+    @Autowired SeasonManagementService seasonService;
+    @Autowired TeamSignupDecisionService decisions;
+    @Autowired TeamSignupRepository signups;
+    @Autowired SeasonRepository seasons;
+    @Autowired SeasonTeamRepository seasonTeams;
+    @Autowired TeamRepository teams;
+    @Autowired FileStorageService files;
+    @Autowired TransactionTemplate tx;
+    @Autowired JdbcTemplate jdbc;
+    private final String suffix = UUID.randomUUID().toString().substring(0, 5);
+    private Season season;
+
+    @BeforeEach
+    void setUp() {
+        setupPage();
+        season = seasonService.save(null, "Test Signups " + suffix, 2091, 1, "", false);
+    }
+
+    @AfterEach
+    void tearDown() {
+        teardownPage();
+        tx.executeWithoutResult(status -> {
+            jdbc.update("delete from phase_teams where phase_id in (select id from season_phases where season_id = ?)", season.getId());
+            signups.deleteAll(signups.findBySeasonId(season.getId()));
+            signups.flush();
+            seasons.findById(season.getId()).ifPresent(helper::deleteSeasonCascade);
+            seasons.flush();
+            var own = teams.findAll().stream().filter(team -> team.getName().contains(suffix)).toList();
+            teams.deleteAll(own.stream().filter(Team::isSubTeam).toList());
+            teams.flush();
+            teams.deleteAll(own.stream().filter(team -> !team.isSubTeam()).toList());
+        });
+    }
+
+    @Test
+    void givenKnownTeamAndItsSubTeam_whenApprovingAsTheSubTeam_thenTheOwnerChoosesLinksAndSeesTheDecision() {
+        // given
+        page.setViewportSize(1440, 1000);
+        var parent = helper.createTeam("Test Racing " + suffix, "R" + suffix);
+        var sub = helper.createSubTeam("Test Racing One " + suffix, "R" + suffix, parent);
+        var id = signup("Test Racing " + suffix, "R" + suffix, 1);
+
+        // when
+        page.navigate(url("/admin/teams"));
+        assertThat(page.getByTestId("open-signups")).hasText(decisions.openCount() + " open");
+        page.locator("#sidebar a[href='/admin/signups']").click();
+        page.getByLabel("Season", new Page.GetByLabelOptions().setExact(true)).selectOption(season.getId().toString());
+        button("Show").click();
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Test Racing " + suffix)).click();
+
+        // then
+        var choice = page.locator("#teamChoice");
+        assertThat(choice).hasValue("");
+        assertThat(page.locator("#parentTeamId")).isHidden();
+        assertThat(page.locator("#useLogo")).isHidden();
+
+        // when
+        choice.selectOption("new");
+        assertThat(page.locator("#parentTeamId")).isVisible();
+        choice.selectOption(sub.getId().toString());
+        assertThat(page.locator("#parentTeamId")).isHidden();
+        page.getByLabel("Known team: use this logo for this season").check();
+        button("Approve").click();
+
+        // then
+        assertThat(page.locator("#people-error")).hasText("Enter the Discord user ID of at least one person.");
+        assertThat(choice).hasValue(sub.getId().toString());
+        assertThat(page.locator("#useLogo")).isChecked();
+
+        // when
+        page.getByLabel("Discord user ID of person 1", new Page.GetByLabelOptions().setExact(true)).fill(USER_ID);
+        button("Approve").click();
+
+        // then
+        assertThat(page.getByText("Approved: R" + suffix)).isVisible();
+        assertThat(page.locator(".signup-facts")).containsText("Test Racing One " + suffix);
+        assertThat(signups.findById(id).orElseThrow().getStatus()).isEqualTo(SignupStatus.APPROVED);
+        assertThat(seasonTeams.findBySeasonIdAndTeamId(season.getId(), sub.getId()).map(SeasonTeam::getLogoUrl)).isPresent();
+        page.screenshot(shot("approved-1440.png"));
+    }
+
+    @Test
+    void givenOpenSignup_whenRejectingReopeningAndDeleting_thenOnlyAConfirmedDeletionRemovesIt() {
+        // given
+        page.setViewportSize(1440, 1000);
+        var id = signup("Test Late " + suffix, "L" + suffix, 1);
+        page.navigate(url("/admin/signups/" + id));
+
+        // when
+        page.getByLabel("Internal reason for a rejection").fill("Too late");
+        button("Reject").click();
+
+        // then
+        assertThat(page.getByText("Signup rejected")).isVisible();
+        assertThat(page.locator(".signup-reason")).hasText("Too late");
+
+        // when
+        button("Reopen").click();
+
+        // then
+        assertThat(page.getByText("Signup reopened")).isVisible();
+        button("Reject").click();
+
+        // when
+        page.onceDialog(Dialog::dismiss);
+        button("Delete").click();
+
+        // then
+        assertThat(signups.existsById(id)).isTrue();
+
+        // when
+        page.onceDialog(Dialog::accept);
+        button("Delete").click();
+
+        // then
+        assertThat(page.getByText("Signup deleted")).isVisible();
+        assertThat(signups.existsById(id)).isFalse();
+    }
+
+    @Test
+    void givenTwoHundredPeople_whenApproving_thenAllOfThemArrive() {
+        // given
+        page.setViewportSize(1440, 1000);
+        var id = signup("Test Crowd " + suffix, "C" + suffix, 199);
+        page.navigate(url("/admin/signups/" + id));
+
+        // when
+        page.getByLabel("Discord user ID of person 200", new Page.GetByLabelOptions().setExact(true)).fill(USER_ID);
+        button("Approve").click();
+
+        // then
+        assertThat(page.getByText("Approved: C" + suffix)).isVisible();
+        assertThat(jdbc.queryForObject("select count(*) from season_team_people p join season_teams t on p.season_team_id = t.id where t.season_id = ?",
+                Integer.class, season.getId())).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenViewport_whenOpeningBothPages_thenNothingIsCutOff(int width) {
+        // given
+        page.setViewportSize(width, 1000);
+        helper.createTeam("Test Known " + suffix, "W" + suffix);
+        var id = signup("Test Community League Racing Team Number One " + suffix, "W" + suffix, 2);
+        decisions.reject(signup("Test Rejected " + suffix, "J" + suffix, 1), "Too late");
+
+        // when / then
+        page.navigate(url("/admin/signups?seasonId=" + season.getId()));
+        fits();
+        page.screenshot(shot("signups-" + width + ".png"));
+        page.navigate(url("/admin/signups/" + id));
+        page.locator("#teamChoice").selectOption("new");
+        fits();
+        assertThat((Boolean) page.locator(".logo-preview").evaluate("image => image.decode().then(() => image.naturalWidth > 0)")).as("the logo is shown").isTrue();
+        page.screenshot(shot("review-" + width + ".png"));
+        page.getByLabel("Name of person 1", new Page.GetByLabelOptions().setExact(true)).fill("---");
+        page.locator("#name").evaluate("field => field.form.noValidate = true");
+        button("Approve").click();
+        assertThat(page.getByText("Name of person 1 must contain a letter or a digit.")).isVisible();
+        fits();
+        page.screenshot(shot("refused-" + width + ".png"));
+    }
+
+    private void fits() {
+        page.waitForFunction("innerWidth >= 768 || document.querySelector('.sidebar').getBoundingClientRect().right <= 0");
+        assertThat((Boolean) page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")).as("no sideways scrolling").isTrue();
+        assertThat((Boolean) page.evaluate("() => [...document.querySelectorAll('.main-content :is(input:not([type=hidden]), select, textarea, button)')].filter(control => control.offsetParent)"
+                + ".every(control => { const box = control.getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= document.documentElement.clientWidth; })"))
+                .as("controls inside the page").isTrue();
+    }
+
+    private Locator button(String name) { return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name).setExact(true)); }
+
+    private static Page.ScreenshotOptions shot(String file) {
+        return new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve(file)).setFullPage(true);
+    }
+
+    private static byte[] logo() throws IOException {
+        try (var image = TeamSignupsE2ETest.class.getResourceAsStream("/static/admin/img/ctc-logo-white.png")) {
+            return Objects.requireNonNull(image).readAllBytes();
+        }
+    }
+
+    private UUID signup(String name, String shortName, int stewards) {
+        return tx.execute(status -> {
+            var signup = new TeamSignup();
+            signup.setSeason(seasons.findById(season.getId()).orElseThrow());
+            signup.setName(name);
+            signup.setShortName(shortName);
+            signup.setPrimaryColor("#1144aa");
+            signup.setSubmittedAt(Instant.now());
+            signup.addPerson(TeamRole.MANAGER, "Test Manager", "test.manager");
+            for (int i = 0; i < stewards; i++) signup.addPerson(TeamRole.STEWARD, "Test Steward", null);
+            var saved = signups.saveAndFlush(signup);
+            try {
+                saved.setLogoUrl(files.storeBytes("signups", saved.getId(), "logo.png", logo()));
+            } catch (IOException failure) {
+                throw new IllegalStateException(failure);
+            }
+            return saved.getId();
+        });
+    }
+}

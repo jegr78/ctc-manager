@@ -6,7 +6,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.SignupRejectedException;
@@ -33,7 +32,6 @@ public class TeamSignupService {
 
     private static final int MAX_OPEN_SIGNUPS = 200;
     private static final int MAX_PEOPLE_IN_TOTAL = 200;
-    private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
 
     private final SeasonRepository seasons;
     private final TeamSignupRepository signups;
@@ -74,7 +72,8 @@ public class TeamSignupService {
         return saved;
     }
 
-    private void requireAccepted(TeamSignup signup, UUID seasonId) {
+    /** Refuses a signup whose names another open signup of the season has, or that exceeds the limit of open ones. */
+    void requireAccepted(TeamSignup signup, UUID seasonId) {
         var open = signups.findBySeasonIdAndStatus(seasonId, SignupStatus.OPEN);
         String name = SignupText.key(signup.getName());
         if (open.stream().anyMatch(other -> SignupText.key(other.getName()).equals(name))) {
@@ -113,9 +112,9 @@ public class TeamSignupService {
         var signup = new TeamSignup();
         signup.setName(SignupText.requiredName("name", "Team name", request.name(), TeamSignup.MAX_NAME));
         signup.setShortName(SignupText.requiredName("shortName", "Short name", request.shortName(), TeamSignup.MAX_SHORT_NAME));
-        signup.setPrimaryColor(color("primaryColor", request.primaryColor()));
-        signup.setSecondaryColor(color("secondaryColor", request.secondaryColor()));
-        signup.setAccentColor(color("accentColor", request.accentColor()));
+        signup.setPrimaryColor(SignupText.color("primaryColor", request.primaryColor()));
+        signup.setSecondaryColor(SignupText.color("secondaryColor", request.secondaryColor()));
+        signup.setAccentColor(SignupText.color("accentColor", request.accentColor()));
         addPeople(signup, people);
         return signup;
     }
@@ -137,13 +136,6 @@ public class TeamSignupService {
 
     private static void requireRole(TeamSignup signup, TeamRole role, String field, String message) {
         if (signup.getPeople().stream().noneMatch(person -> person.getRole() == role)) throw SignupText.invalid(field, message);
-    }
-
-    private static String color(String field, String value) {
-        if (value == null || value.isBlank()) return null;
-        String color = value.strip();
-        if (!COLOR.matcher(color).matches()) throw SignupText.invalid(field, "Enter the color as a hex value such as #ffdd00.");
-        return color;
     }
 
     private static SignupRejectedException closed() {

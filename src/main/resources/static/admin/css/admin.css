@@ -3144,3 +3144,21 @@ table.race-summary-table { min-width: 1040px; }
 .season-person .form-group input, .season-person .form-group select, .season-person__remove { min-height: 44px; }
 .season-person__name { grid-column: 2 / -1; }
 .season-person__user { grid-column: 1 / 3; }
+
+.sidebar-count { display: inline-block; min-width: 22px; margin-left: 6px; padding: 1px 7px; border-radius: 11px; background: var(--accent); color: #0b0b0b; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+
+.signup-review .form-row > .form-group, .signup-person .form-group { min-width: 0; }
+.signup-review select, .signup-review .signup-person input { width: 100%; min-height: 44px; }
+.signup-review .form-check { display: flex; align-items: start; gap: 10px; margin-bottom: 8px; }
+.signup-review .form-check input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; padding: 0; margin-top: 3px; accent-color: var(--accent); }
+.signup-review .form-check label { margin: 0; cursor: pointer; }
+.signup-review textarea { width: 100%; font-family: inherit; }
+.signup-person { display: grid; grid-template-columns: 150px repeat(3, minmax(0, 1fr)); gap: 8px 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
+.signup-person .form-group { margin-bottom: 0; }
+.signup-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px 24px; margin: 0 0 24px; }
+.signup-facts dt { font-size: 13px; color: var(--text-dim); }
+.signup-facts dd { margin: 0; overflow-wrap: anywhere; }
+.signup-reason { white-space: pre-line; }
+.signup-season-filter { margin-bottom: 16px; }
+
+@media (max-width: 640px) { .signup-person { grid-template-columns: minmax(0, 1fr); } }

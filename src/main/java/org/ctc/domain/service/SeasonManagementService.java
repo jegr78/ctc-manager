@@ -10,7 +10,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.discord.dto.DiscordSnowflake;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.SignupSettingsException;
@@ -69,6 +68,11 @@ public class SeasonManagementService {
     @Transactional(readOnly = true)
     public List<Season> findAll() {
         return seasonRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Season> findAllNewestFirst() {
+        return seasonRepository.findAll().stream().sorted(Season.CHRONOLOGICAL.reversed()).toList();
     }
 
     @Transactional(readOnly = true)
@@ -530,17 +534,8 @@ public class SeasonManagementService {
         person.setSortIndex(index);
         person.setRole(input.role());
         person.setName(SignupText.requiredName(field + "name", "Name of " + who, input.name(), TeamSignupPerson.MAX_NAME));
-        person.setDiscordUserId(discordUserId(field + "discordUserId", who, input.discordUserId()));
+        person.setDiscordUserId(SignupText.discordUserId(field + "discordUserId", who, input.discordUserId()));
         return person;
-    }
-
-    private static String discordUserId(String field, String who, String value) {
-        if (value == null || value.isBlank()) return null;
-        String userId = value.strip();
-        if (!userId.matches(DiscordSnowflake.PATTERN)) {
-            throw SignupText.invalid(field, "Discord user ID of " + who + " must have 17 to 20 digits.");
-        }
-        return userId;
     }
 
     private SeasonTeam seasonTeamForUpdate(UUID seasonTeamId) {

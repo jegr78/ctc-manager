@@ -174,6 +174,13 @@ public class FileStorageService {
 		return "/uploads/" + subDir + "/" + entityId + "/" + safeName;
 	}
 
+	/** Copies a stored file into another entity's folder and returns the new URL; a rollback removes the copy. */
+	public String copy(String url, String subDir, UUID entityId, String filename) throws IOException {
+		String copy = storeBytes(subDir, entityId, filename, Files.readAllBytes(resolve(url)));
+		deleteOnRollback(copy);
+		return copy;
+	}
+
 	/** Whether the stored file of an {@code /uploads/} URL holds exactly these bytes. */
 	public boolean hasContent(String url, byte[] data) {
 		if (!exists(url)) return false;

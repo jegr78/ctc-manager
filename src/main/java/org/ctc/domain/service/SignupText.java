@@ -3,6 +3,7 @@ package org.ctc.domain.service;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import org.ctc.discord.dto.DiscordSnowflake;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 
@@ -13,6 +14,7 @@ final class SignupText {
     private static final Pattern BLANKS = Pattern.compile("[\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u2800]+");
     private static final Pattern FORBIDDEN = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\u2028\\u2029]");
 
+    private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
     private static final Pattern INVISIBLE_MARKS = Pattern.compile("[\\u034F\\uFE00-\\uFE0F]");
 
     private SignupText() {
@@ -37,6 +39,24 @@ final class SignupText {
         String text = endless ? value : normalized(value);
         if (text.length() > limit) throw invalid(field, label + " can have at most " + limit + " characters.");
         return text.isEmpty() ? null : text;
+    }
+
+    /** The user ID without surrounding blanks, or null when it is blank. */
+    static String discordUserId(String field, String who, String value) {
+        if (value == null || value.isBlank()) return null;
+        String userId = value.strip();
+        if (!userId.matches(DiscordSnowflake.PATTERN)) {
+            throw invalid(field, "Discord user ID of " + who + " must have 17 to 20 digits.");
+        }
+        return userId;
+    }
+
+    /** A six digit hex color, or null when it is blank. */
+    static String color(String field, String value) {
+        if (value == null || value.isBlank()) return null;
+        String color = value.strip();
+        if (!COLOR.matcher(color).matches()) throw invalid(field, "Enter the color as a hex value such as #ffdd00.");
+        return color;
     }
 
     static SignupRejectedException invalid(String field, String message) {
