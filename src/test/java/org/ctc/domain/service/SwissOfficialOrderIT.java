@@ -87,7 +87,7 @@ class SwissOfficialOrderIT {
 	}
 
 	@Test
-	void givenBuchholzDecidesATie_whenAutoSeeding_thenTheSeedsFollowThePublishedOrder() {
+	void givenAWinAgainstATiedTeamDecides_whenAutoSeeding_thenTheSeedsFollowThePublishedOrder() {
 		// given
 		var playoff = playoffService.createPlayoff(season.getId(), "Test_SwissOrder PO " + id, 2);
 
@@ -100,11 +100,11 @@ class SwissOfficialOrderIT {
 				.sorted(Comparator.comparingInt(PlayoffSeed::getSeed))
 				.map(seed -> seed.getTeam().getShortName()))
 				.as("seeds in the order of the standings page")
-				.containsExactly(charlie.getShortName(), alpha.getShortName());
+				.containsExactly(alpha.getShortName(), bravo.getShortName());
 	}
 
 	@Test
-	void givenBuchholzDecidesATie_whenTheNextRoundIsGenerated_thenItPairsInThePublishedOrder() {
+	void givenAWinAgainstATiedTeamDecides_whenTheNextRoundIsGenerated_thenItPairsInThePublishedOrder() {
 		// when
 		var next = swissPairingService.generateNextRound(regular.getId(), null);
 
@@ -112,12 +112,12 @@ class SwissOfficialOrderIT {
 		assertThat(matchRepository.findByMatchdayId(next.getId()))
 				.as("the leader meets the best team it has not played yet")
 				.extracting(match -> match.getHomeTeam().getShortName() + " vs " + match.getAwayTeam().getShortName())
-				.containsExactlyInAnyOrder(charlie.getShortName() + " vs " + bravo.getShortName(),
-						alpha.getShortName() + " vs " + delta.getShortName());
+				.containsExactlyInAnyOrder(alpha.getShortName() + " vs " + bravo.getShortName(),
+						charlie.getShortName() + " vs " + delta.getShortName());
 	}
 
 	@Test
-	void givenBuchholzDecidesATie_whenBuildingTheResultsGraphic_thenItsPositionsIncludeTheMatchday() {
+	void givenAWinAgainstATiedTeamDecides_whenBuildingTheResultsGraphic_thenItsPositionsIncludeTheMatchday() {
 		// given
 		playAnotherRound();
 
@@ -127,7 +127,7 @@ class SwissOfficialOrderIT {
 		// then
 		assertThat(data.matches()).as("positions after the matchday, without the later one")
 				.extracting(row -> row.homeSeed() + "-" + row.awaySeed())
-				.containsExactlyInAnyOrder("2-1", "1-4", "3-4");
+				.containsExactlyInAnyOrder("1-3", "3-4", "2-4");
 	}
 
 	@Test
@@ -159,7 +159,7 @@ class SwissOfficialOrderIT {
 		// then
 		assertThat(data.matches()).as("Delta against Alpha before the matchday")
 				.extracting(row -> row.homeSeed() + " " + row.homeRecord() + " vs " + row.awaySeed() + " " + row.awayRecord())
-				.containsExactly("4 0-2-0 vs 2 1-0-0");
+				.containsExactly("4 0-2-0 vs 1 1-0-0");
 	}
 
 	@Test
@@ -171,28 +171,28 @@ class SwissOfficialOrderIT {
 		// when / then
 		assertThat(standingsService.positionBefore(first, first.getHomeTeam())).as("before the first matchday").isZero();
 		assertThat(standingsService.positionBefore(later, delta)).as("Delta before the second matchday").isEqualTo(4);
-		assertThat(standingsService.positionBefore(later, alpha)).as("Alpha before the second matchday").isEqualTo(2);
+		assertThat(standingsService.positionBefore(later, alpha)).as("Alpha before the second matchday").isEqualTo(1);
 	}
 
 	@Test
-	void givenBuchholzDecidesATie_whenReadingTeamStats_thenTheRankIsTheOneOfTheStandingsPage() {
+	void givenAWinAgainstATiedTeamDecides_whenReadingTeamStats_thenTheRankIsTheOneOfTheStandingsPage() {
 		// given
 		var stored = seasonRepository.findById(season.getId()).orElseThrow();
 		var period = StatsPeriod.of(stored, List.of(stored), false);
 
 		// when
-		var ranks = List.of(charlie, alpha, bravo, delta).stream()
+		var ranks = List.of(alpha, bravo, charlie, delta).stream()
 				.map(team -> teamStatsService.find(team.getId(), period).orElseThrow().rank()).toList();
 
 		// then
-		assertThat(ranks).as("season ranks of Charlie, Alpha, Bravo, Delta").containsExactly(1, 2, 3, 4);
+		assertThat(ranks).as("season ranks of Alpha, Bravo, Charlie, Delta").containsExactly(1, 2, 3, 4);
 	}
 
 	@Test
-	void givenSwissLeague_whenReadingOfficialStandings_thenBuchholzBreaksTheTie() {
+	void givenSwissLeague_whenReadingOfficialStandings_thenTheWinAgainstATiedTeamBreaksTheTie() {
 		assertThat(standingsService.officialStandings(regular.getId(), null)).as("official order")
 				.extracting(standing -> standing.getTeam().getShortName())
-				.containsExactly(charlie.getShortName(), alpha.getShortName(), bravo.getShortName(), delta.getShortName());
+				.containsExactly(alpha.getShortName(), bravo.getShortName(), charlie.getShortName(), delta.getShortName());
 	}
 
 	@Test
@@ -230,7 +230,7 @@ class SwissOfficialOrderIT {
 		entityManager.flush();
 
 		// when / then
-		assertThat(standingsService.positionBefore(later, alpha)).as("place of the successor").isEqualTo(2);
+		assertThat(standingsService.positionBefore(later, alpha)).as("place of the successor").isEqualTo(1);
 	}
 
 	@Test
@@ -263,7 +263,7 @@ class SwissOfficialOrderIT {
 		assertThat(pages).extracting(page -> page.matchday().getId(), StandingsService.MatchdayPage::current)
 				.containsExactly(org.assertj.core.groups.Tuple.tuple(matchday.getId(), false), org.assertj.core.groups.Tuple.tuple(second.getId(), true));
 		assertThat(standingsService.standingsThrough(second, null)).as("table of the last matchday")
-				.usingRecursiveFieldByFieldElementComparatorOnFields("points", "wins", "losses", "buchholz")
+				.usingRecursiveFieldByFieldElementComparatorOnFields("points", "wins", "losses", "winsAgainstTied", "buchholz")
 				.isEqualTo(standingsService.officialStandings(regular.getId(), null));
 		assertThat(standingsService.standingsThrough(matchday, null)).as("table after the first matchday")
 				.allSatisfy(standing -> assertThat(standing.getPlayed()).isLessThanOrEqualTo(2));

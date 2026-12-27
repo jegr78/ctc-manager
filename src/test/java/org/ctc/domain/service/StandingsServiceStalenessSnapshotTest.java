@@ -17,7 +17,6 @@ import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
-import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
@@ -29,7 +28,6 @@ class StandingsServiceStalenessSnapshotTest {
 		return new StandingsService(
 				mock(MatchRepository.class),
 				mock(SeasonRepository.class),
-				mock(RaceRepository.class),
 				mock(SeasonPhaseService.class),
 				mock(PhaseTeamRepository.class),
 				mock(RaceResultRepository.class),

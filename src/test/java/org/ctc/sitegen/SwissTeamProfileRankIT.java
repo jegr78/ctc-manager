@@ -48,7 +48,7 @@ class SwissTeamProfileRankIT {
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
 
 	@Test
-	void givenBuchholzDecidesATie_whenGeneratingTeamProfiles_thenThePhaseRankFollowsThePublishedOrder() throws Exception {
+	void givenAWinAgainstATiedTeamDecides_whenGeneratingTeamProfiles_thenThePhaseRankFollowsThePublishedOrder() throws Exception {
 		// given
 		var season = testHelper.createSeason("Test_ProfileRank_" + id);
 		var alpha = testHelper.createTeam("Test Profile Rank Alpha " + id, "Test_PRA_" + id);
@@ -82,8 +82,8 @@ class SwissTeamProfileRankIT {
 		// then
 		var pages = ArgumentCaptor.forClass(Context.class);
 		verify(writer, atLeastOnce()).write(eq("site/team-profile"), pages.capture(), any(), eq(out), eq(""), eq(""));
-		assertThat(regularSummary(pages.getAllValues(), alpha)).as("Alpha ranks before Bravo on Buchholz").isEqualTo("2nd place, 3 pts");
-		assertThat(regularSummary(pages.getAllValues(), bravo)).as("Bravo leads only on point difference").isEqualTo("3rd place, 3 pts");
+		assertThat(regularSummary(pages.getAllValues(), alpha)).as("Alpha ranks before Bravo on its win against Charlie").isEqualTo("1st place, 3 pts");
+		assertThat(regularSummary(pages.getAllValues(), bravo)).as("Bravo leads only on point difference").isEqualTo("2nd place, 3 pts");
 	}
 
 	private static String regularSummary(List<Context> pages, Team team) {

@@ -66,15 +66,16 @@ class StandingsBuchholzPhaseIT {
 		play(matchday, alpha, bravo);
 		play(matchday, bravo, delta);
 		play(matchday, charlie, delta);
+		play(matchday, delta, alpha);
 	}
 
 	@Test
 	void givenRegularPhaseStandings_whenAPlacementMatchIsPlayed_thenTheRegularBuchholzAndOrderStay() {
 		// given
 		var before = regularStandings();
-		assertThat(before).as("regular order before: three teams on 3 points, split by Buchholz")
+		assertThat(before).as("regular order before: four teams on 3 points with a win over one of them, Delta ahead by its median Buchholz")
 				.extracting(standing -> standing.getTeam().getShortName())
-				.containsExactly(alpha.getShortName(), bravo.getShortName(), charlie.getShortName(), delta.getShortName());
+				.containsExactly(delta.getShortName(), charlie.getShortName(), alpha.getShortName(), bravo.getShortName());
 		var placement = seasonPhaseService.create(season.getId(), PhaseType.PLACEMENT, PhaseLayout.LEAGUE, 5,
 				"Placement", regular.getRaceScoring(), regular.getMatchScoring(), SeasonFormat.LEAGUE,
 				null, null, null, 1, null);
@@ -86,10 +87,10 @@ class StandingsBuchholzPhaseIT {
 
 		// then
 		var after = regularStandings();
-		assertThat(after).as("regular Buchholz after the placement match")
-				.extracting(standing -> standing.getTeam().getShortName() + "=" + standing.getBuchholz())
-				.containsExactly(alpha.getShortName() + "=3", bravo.getShortName() + "=3",
-						charlie.getShortName() + "=0", delta.getShortName() + "=6");
+		assertThat(after).as("regular tie-breaks after the placement match")
+				.extracting(standing -> standing.getTeam().getShortName() + "=" + standing.getWinsAgainstTied() + "/" + standing.getBuchholz())
+				.containsExactly(delta.getShortName() + "=1/3", charlie.getShortName() + "=1/0",
+						alpha.getShortName() + "=1/0", bravo.getShortName() + "=1/0");
 	}
 
 	private List<StandingsService.TeamStanding> regularStandings() {

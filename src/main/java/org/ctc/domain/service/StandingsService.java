@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -12,7 +13,6 @@ import org.ctc.discord.model.DiscordPost;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
-import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
@@ -26,7 +26,6 @@ public class StandingsService {
 
 	private final MatchRepository matchRepository;
 	private final SeasonRepository seasonRepository;
-	private final RaceRepository raceRepository;
 	private final SeasonPhaseService seasonPhaseService;
 	private final PhaseTeamRepository phaseTeamRepository;
 	private final RaceResultRepository raceResultRepository;
@@ -148,6 +147,13 @@ public class StandingsService {
 	}
 
 	private List<TeamStanding> calculateStandings(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
+		return tableOf(phaseId, groupId, counted).standings();
+	}
+
+	/** Standings by points and difference with the matches they count. */
+	private record Table(List<TeamStanding> standings, List<Match> matches, Map<UUID, UUID> successionMap) {}
+
+	private Table tableOf(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
 		var phase = seasonPhaseService.findById(phaseId);
 		var matchScoring = phase.getMatchScoring();
 		var raceScoring = phase.getRaceScoring();
@@ -190,21 +196,15 @@ public class StandingsService {
 				.thenComparing(s -> s.getTeam().getShortName()));
 
 		log.debug("Calculated standings for phase {} group {}: {} teams", phaseId, groupId, standings.size());
-		return standings;
+		return new Table(standings, filteredMatches, successionMap);
 	}
 
 	/**
-	 * Calculates standings with Buchholz tiebreaker for the given phase and optional group.
+	 * Calculates standings with the Swiss tie-breaks: teams with equal points rank by their wins against
+	 * each other, then by median Buchholz, then by {@code pointDifference → pointsFor}.
 	 *
-	 * <p>For {@code layout=GROUPS} with a non-null {@code groupId}: Buchholz is the tiebreaker
-	 * (per-group Swiss pairing, opponents all within the same group).
-	 *
-	 * <p>For {@code layout=GROUPS} with {@code groupId=null} (combined-view): the {@code buchholz}
-	 * field on each {@link TeamStanding} is populated for display, but Buchholz is NOT used as a
-	 * tiebreaker — falls back to {@code points → pointDifference → pointsFor} to avoid cross-group
-	 * opposition bias.
-	 *
-	 * <p>For {@code layout=LEAGUE} (groupId always null): Buchholz is used as tiebreaker.
+	 * <p>The combined view of a phase with groups carries both values but keeps the order of
+	 * {@link #calculateStandings(UUID, UUID)}, because teams of different groups do not meet.
 	 */
 	@Transactional(readOnly = true)
 	public List<TeamStanding> calculateStandingsWithBuchholz(UUID phaseId, UUID groupId) {
@@ -212,45 +212,24 @@ public class StandingsService {
 	}
 
 	private List<TeamStanding> calculateStandingsWithBuchholz(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {
-		var standings = calculateStandings(phaseId, groupId, counted);
-		if (standings.isEmpty()) {
-			return standings;
-		}
-
-		var phase = seasonPhaseService.findById(phaseId);
-		boolean isGroupsCombinedView = phase.getLayout() == PhaseLayout.GROUPS && groupId == null;
-
-		// Populate buchholz field for display (regardless of whether it's used as tiebreaker)
-		Map<UUID, Integer> buchholzScores = calculateBuchholzScoresForPhase(phase, groupId, counted);
-		for (var standing : standings) {
-			standing.setBuchholz(buchholzScores.getOrDefault(standing.getTeam().getId(), 0));
-		}
-
-		if (isGroupsCombinedView) {
-			// Combined-view: Buchholz populated for display but NOT used as tiebreaker
+		var table = tableOf(phaseId, groupId, counted);
+		var standings = table.standings();
+		setSwissTieBreaks(table);
+		if (groupId != null || seasonPhaseService.findById(phaseId).getLayout() != PhaseLayout.GROUPS) {
 			standings.sort(Comparator
 					.comparing(TeamStanding::getPoints, Comparator.reverseOrder())
-					.thenComparing(TeamStanding::getPointDifference, Comparator.reverseOrder())
-					.thenComparing(TeamStanding::getPointsFor, Comparator.reverseOrder())
-					.thenComparing(s -> s.getTeam().getShortName()));
-			log.debug("Calculated combined-view standings with Buchholz (display-only) for phase {}: {} teams",
-					phaseId, standings.size());
-		} else {
-			// LEAGUE or per-group GROUPS: Buchholz used as tiebreaker
-			standings.sort(Comparator
-					.comparing(TeamStanding::getPoints, Comparator.reverseOrder())
+					.thenComparing(TeamStanding::getWinsAgainstTied, Comparator.reverseOrder())
 					.thenComparing(TeamStanding::getBuchholz, Comparator.reverseOrder())
 					.thenComparing(TeamStanding::getPointDifference, Comparator.reverseOrder())
 					.thenComparing(TeamStanding::getPointsFor, Comparator.reverseOrder())
 					.thenComparing(s -> s.getTeam().getShortName()));
-			log.debug("Calculated standings with Buchholz for phase {} group {}: {} teams",
-					phaseId, groupId, standings.size());
 		}
-
+		log.debug("Calculated standings with Swiss tie-breaks for phase {} group {}: {} teams",
+				phaseId, groupId, standings.size());
 		return standings;
 	}
 
-	/** Swiss league tables and single Swiss groups rank by Buchholz; a combined groups table cannot compare opponents. */
+	/** Swiss league tables and single Swiss groups rank by the Swiss tie-breaks; a combined groups table cannot compare opponents. */
 	public static boolean ranksByBuchholz(SeasonPhase phase, UUID groupId) {
 		return phase.getFormat() == SeasonFormat.SWISS && (phase.getLayout() != PhaseLayout.GROUPS || groupId != null);
 	}
@@ -489,48 +468,37 @@ public class StandingsService {
 	}
 
 	/**
-	 * Buchholz from the phase's own races, limited to the group's matches when a group is given,
-	 * so another phase or group never changes the totals. Byes and playoff races have no opponent.
+	 * Sets both tie-break values from the matches of the table that have a result, each match once, so a
+	 * rematch counts again and the races of a match do not. A bye has no opponent, so the median leaves it out.
 	 */
-	private Map<UUID, Integer> calculateBuchholzScoresForPhase(SeasonPhase phase, UUID groupId,
-	                                                           Predicate<Matchday> counted) {
-		var season = phase.getSeason();
-		if (season == null) {
-			return Map.of();
-		}
-
-		Map<UUID, UUID> successionMap = season.buildSuccessionMap();
-
-		// Build points map from canonical phase-aware standings (no seasonId roundtrip)
-		var standings = calculateStandings(phase.getId(), null, counted);
-		Map<UUID, Integer> pointsMap = standings.stream()
-				.collect(Collectors.toMap(s -> s.getTeam().getId(), TeamStanding::getPoints));
-
-		List<Race> races = raceRepository.findByMatchdayPhaseIdAndPlayoffMatchupIsNull(phase.getId());
-		var groups = groupsOf(phase);
-		Map<UUID, Set<UUID>> opponents = new HashMap<>();
-		for (Race race : races) {
-			if (race.isBye() || race.getHomeTeam() == null || race.getAwayTeam() == null
-					|| !counted.test(race.getMatchday())
-					|| groupId != null && !groups.contains(race, groupId)) {
+	private void setSwissTieBreaks(Table table) {
+		var byTeam = table.standings().stream()
+				.collect(Collectors.toMap(standing -> standing.getTeam().getId(), Function.identity()));
+		var opponentPoints = new HashMap<UUID, List<Integer>>();
+		for (Match match : table.matches()) {
+			if (!hasResult(match) || match.getAwayTeam() == null) {
 				continue;
 			}
-			UUID home = successionMap.getOrDefault(race.getHomeTeam().getId(), race.getHomeTeam().getId());
-			UUID away = successionMap.getOrDefault(race.getAwayTeam().getId(), race.getAwayTeam().getId());
-			opponents.computeIfAbsent(home, k -> new HashSet<>()).add(away);
-			opponents.computeIfAbsent(away, k -> new HashSet<>()).add(home);
+			UUID homeId = resolveTeamId(match.getHomeTeam().getId(), table.successionMap());
+			UUID awayId = resolveTeamId(match.getAwayTeam().getId(), table.successionMap());
+			if (homeId.equals(awayId)) {
+				continue;
+			}
+			var home = byTeam.get(homeId);
+			var away = byTeam.get(awayId);
+			opponentPoints.computeIfAbsent(homeId, id -> new ArrayList<>()).add(away == null ? 0 : away.getPoints());
+			opponentPoints.computeIfAbsent(awayId, id -> new ArrayList<>()).add(home == null ? 0 : home.getPoints());
+			if (home != null && away != null && home.getPoints() == away.getPoints()) {
+				if (match.isHomeWinner()) home.addWinAgainstTied();
+				if (match.isAwayWinner()) away.addWinAgainstTied();
+			}
 		}
+		byTeam.forEach((id, standing) -> standing.setBuchholz(medianSum(opponentPoints.getOrDefault(id, List.of()))));
+	}
 
-		// Buchholz = sum of opponents' points
-		Map<UUID, Integer> buchholz = new HashMap<>();
-		for (var entry : opponents.entrySet()) {
-			int sum = entry.getValue().stream()
-					.mapToInt(oppId -> pointsMap.getOrDefault(oppId, 0))
-					.sum();
-			buchholz.put(entry.getKey(), sum);
-		}
-
-		return buchholz;
+	/** The sum without the highest and the lowest value; 0 for up to two values. */
+	private static int medianSum(List<Integer> values) {
+		return values.stream().sorted().skip(1).limit(Math.max(0, values.size() - 2)).mapToInt(Integer::intValue).sum();
 	}
 
 	public PhaseGroups groupsOf(SeasonPhase phase) {
@@ -651,6 +619,7 @@ public class StandingsService {
 		private int points;
 		private int pointsFor;
 		private int pointsAgainst;
+		private int winsAgainstTied;
 		private int buchholz;
 		private boolean hasWalkover;
 		private SeasonPhaseGroup group;
@@ -738,6 +707,16 @@ public class StandingsService {
 			return pointsFor + ":" + pointsAgainst;
 		}
 
+		/** Matches won against teams with equal points, the first tie-break of a Swiss table. */
+		public int getWinsAgainstTied() {
+			return winsAgainstTied;
+		}
+
+		public void addWinAgainstTied() {
+			winsAgainstTied++;
+		}
+
+		/** The sum of the opponents' points without the highest and the lowest, the second tie-break of a Swiss table. */
 		public int getBuchholz() {
 			return buchholz;
 		}
