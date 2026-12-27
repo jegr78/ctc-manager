@@ -3,8 +3,8 @@ package org.ctc.domain.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.ctc.CtcManagerApplication;
+import org.ctc.TestHelper;
 import org.ctc.domain.model.PlacementMatches;
-import org.ctc.domain.repository.SeasonRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Propagation;
@@ -18,6 +18,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MariaDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.UUID;
 
 @SpringBootTest(classes = CtcManagerApplication.class)
 @ActiveProfiles({"local", "dev"})
@@ -36,13 +38,13 @@ class PlacementBracketMariaDbIT extends PlacementBracketIT {
     }
 
     @Autowired private PlayoffService playoffs;
-    @Autowired private SeasonRepository savedSeasons;
+    @Autowired private TestHelper seasons;
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void givenBracket_whenItsPageIsReadOutsideAWriteTransaction_thenItOpens() {
         // given
-        var season = savedSeasons.findAll().getLast();
+        var season = seasons.createSeason("Test_ReadOnly_" + UUID.randomUUID());
         var playoff = playoffs.createPlayoff(season.getId(), "Test read only", 4, PlacementMatches.NONE, null, null, null, false);
 
         // when
