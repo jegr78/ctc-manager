@@ -108,6 +108,19 @@ class TeamSignupServiceIT {
     }
 
     @Test
+    void givenTwoHundredPeopleInOneRole_whenSubmitting_thenAllAreStored() {
+        // given
+        var people = new ArrayList<>(PEOPLE);
+        IntStream.range(0, 198).forEach(i -> people.add(new Person(TeamRole.BROADCASTER, "Test Caster " + i, null)));
+
+        // when
+        var id = service.submit(form("Team", "T", people), null).getId();
+
+        // then
+        assertThat(jdbc.queryForObject("select count(*) from team_signup_people where signup_id = ?", Integer.class, id)).isEqualTo(200);
+    }
+
+    @Test
     void givenIncompletePeople_whenSubmitting_thenTheMissingFieldIsNamed() {
         // when / then
         refused(form("Team", "T", List.of(STEWARD)), Reason.INVALID, "manager");

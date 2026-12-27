@@ -33,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class TeamSignupService {
 
     private static final int MAX_OPEN_SIGNUPS = 200;
+    private static final int MAX_PEOPLE_IN_TOTAL = 200;
     private static final int MAX_LOGO_BYTES = 2 * 1024 * 1024;
     private static final int MAX_STORED_LOGO_BYTES = 10 * 1024 * 1024;
     private static final int MAX_LOGO_SIDE = 4096;
@@ -117,13 +118,17 @@ public class TeamSignupService {
     }
 
     private static TeamSignup validated(SignupRequest request) {
+        List<Person> people = request.people() == null ? List.of() : request.people();
+        if (people.size() > MAX_PEOPLE_IN_TOTAL) {
+            throw invalid("people", "A signup can name at most " + MAX_PEOPLE_IN_TOTAL + " people.");
+        }
         var signup = new TeamSignup();
         signup.setName(required("name", "Team name", request.name(), TeamSignup.MAX_NAME));
         signup.setShortName(required("shortName", "Short name", request.shortName(), TeamSignup.MAX_SHORT_NAME));
         signup.setPrimaryColor(color("primaryColor", request.primaryColor()));
         signup.setSecondaryColor(color("secondaryColor", request.secondaryColor()));
         signup.setAccentColor(color("accentColor", request.accentColor()));
-        addPeople(signup, request.people() == null ? List.of() : request.people());
+        addPeople(signup, people);
         return signup;
     }
 
