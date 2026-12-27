@@ -44,8 +44,7 @@ public class PlayoffSeedingService {
         var change = new PlayoffCarSelectionService.Participants(matchup,
                 slot == 1 ? team : matchup.getTeam1(), slot == 2 ? team : matchup.getTeam2());
         carSelections.requireValid(playoff, List.of(change));
-        matchup.setTeam1(change.team1());
-        matchup.setTeam2(change.team2());
+        carSelections.seat(change);
 		playoffMatchupRepository.save(matchup);
 	}
 
@@ -114,8 +113,7 @@ public class PlayoffSeedingService {
         requireDistinctSeedNumbers(seeds);
         carSelections.requireValid(playoff, List.copyOf(planned.values()));
         for (var change : planned.values()) {
-            change.matchup().setTeam1(change.team1());
-            change.matchup().setTeam2(change.team2());
+            carSelections.seat(change);
             playoffMatchupRepository.save(change.matchup());
         }
 
@@ -244,8 +242,7 @@ public class PlayoffSeedingService {
         carSelections.requireValid(playoff, planned);
         if (seeds.isEmpty()) persistDerivedSeeds(playoff, sortedTeams);
         for (var change : planned) {
-            change.matchup().setTeam1(change.team1());
-            change.matchup().setTeam2(change.team2());
+            carSelections.seat(change);
             playoffMatchupRepository.save(change.matchup());
         }
 		log.info("Auto-seeded bracket for playoff {} ({} teams)", playoffId, seededTeamCount);

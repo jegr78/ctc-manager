@@ -577,6 +577,10 @@ public class PlayoffService {
 		Advancement vacated() {
 			return new Advancement(target, firstSlot, null);
 		}
+
+		PlayoffCarSelectionService.Participants participants() {
+			return new PlayoffCarSelectionService.Participants(target, firstSlot ? team : target.getTeam1(), firstSlot ? target.getTeam2() : team);
+		}
 	}
 
 	/** The winner's slot and, where beaten teams play on, the loser's slot. */
@@ -619,10 +623,7 @@ public class PlayoffService {
 
 	private void validateAdvancement(PlayoffMatchup matchup, List<Advancement> changes) {
 		if (changes.isEmpty()) return;
-		carSelections.requireValid(matchup.getRound().getPlayoff(), changes.stream()
-				.map(change -> new PlayoffCarSelectionService.Participants(change.target(),
-						change.firstSlot() ? change.team() : change.target().getTeam1(),
-						change.firstSlot() ? change.target().getTeam2() : change.team())).toList());
+		carSelections.requireValid(matchup.getRound().getPlayoff(), changes.stream().map(Advancement::participants).toList());
 	}
 
 	private void decide(PlayoffMatchup matchup, Team winner, String reason) {
@@ -637,14 +638,14 @@ public class PlayoffService {
         pickWindows.closeCompletedForSeason(matchup.getRound().getPlayoff().getSeason().getId());
 
 		for (var advancement : advancements(matchup, winner)) {
-			advancement.target().setSlot(advancement.firstSlot(), advancement.team());
+			carSelections.seat(advancement.participants());
 			playoffMatchupRepository.save(advancement.target());
 		}
 	}
 
 	private void revoke(Advancement advancement) {
 		var target = advancement.target();
-		target.setSlot(advancement.firstSlot(), null);
+		carSelections.seat(advancement.vacated().participants());
 		playoffMatchupRepository.save(target);
 		UUID revokedClub = advancement.team().getParentOrSelf().getId();
 		for (Race race : raceRepository.findByPlayoffMatchupId(target.getId())) {
@@ -750,7 +751,7 @@ public class PlayoffService {
 				undecided && notPlayedRejection(matchup, legs) == null);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Race addRaceToMatchup(UUID matchupId, String track, String car, Instant dateTime) {
 		var matchup = findMatchup(matchupId);
 		requireUndecided(matchup);
@@ -773,6 +774,7 @@ public class PlayoffService {
 		race.setMatchday(matchday);
 		race.setDateTime(dateTime);
 		race.setPlayoffMatchup(matchup);
+		PlayoffHomeSides.seatNew(race, legs);
 		race = raceRepository.save(race);
 
 		log.info("Added leg {} to matchup {} (round: {})", legNumber, matchupId,

@@ -88,6 +88,7 @@ public class DataAuditService {
     private final LineupIntegrityAuditService lineupIntegrity;
     private final CatalogImageAuditService catalogImages;
     private final MusicAuditService musicLibrary;
+    private final PlayoffHomeAuditService playoffHomes;
 	private final PsnAliasRepository psnAliasRepository;
 
 	@Transactional(readOnly = true)
@@ -117,6 +118,7 @@ public class DataAuditService {
                         "Review the playoff decision and regular anchor. Preserve historical evidence; do not award both walkovers."));
         }
 		auditLegs(races, findings);
+		findings.get(PAIRING).addAll(playoffHomes.inspect(matchups));
 		auditPhaseGroups(matches, phaseTeams, findings.get(PHASE_GROUP));
 		var phasesWithBracket = matchups.stream().map(matchup -> matchup.getRound().getPlayoff().getPhase().getId())
 				.collect(Collectors.toSet());

@@ -339,20 +339,6 @@ class RaceCarSelectionServiceTest {
                 new RaceCarSelectionService.Assignment(null, home.getId(), false, null, mr.getId()))).valid()).isFalse();
     }
 
-    @Test
-    void givenExplicitOrRegularPairingOwnership_whenProjectingPlayoffHome_thenKeepExactResolutionPrecedence() {
-        // given
-        var own = race(season, home, other, combined, mr);
-        // when / then
-        assertThat(own.projectPlayoffHome(other)).isSameAs(home);
-        own.setMatch(null);
-        assertThat(own.projectPlayoffHome(other)).isSameAs(other);
-        own.setAwayTeamOverride(home);
-        assertThat(own.projectPlayoffHome(other)).isSameAs(other);
-        own.setHomeTeamOverride(home);
-        assertThat(own.projectPlayoffHome(other)).isSameAs(home);
-    }
-
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void givenExistingBye_whenValidatingAnEditedSelection_thenRejectCarsButAllowExplicitEmptyDraft(boolean playoff) {

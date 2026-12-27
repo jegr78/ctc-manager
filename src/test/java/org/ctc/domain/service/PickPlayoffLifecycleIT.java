@@ -162,6 +162,25 @@ class PickPlayoffLifecycleIT {
         assertParticipantsAndHistory();
     }
 
+    @Test
+    void givenRaceOneWithAPick_whenAnEarlierRaceIsAdded_thenThePickKeepsItsHomeAndTheOtherTeamPicksTheNewRace() {
+        // given
+        submitInitial();
+        tx.executeWithoutResult(status -> matchups.findById(first).orElseThrow().getRound().setBestOfLegs(2));
+        // when
+        UUID added = playoffService.addRaceToMatchup(first, null, null, Instant.parse("2034-12-31T20:00:00Z")).getId();
+        // then
+        assertParticipantsAndHistory();
+        tx.executeWithoutResult(status -> {
+            var target = races.findById(added).orElseThrow();
+            assertThat(target.getHomeTeam().getId()).as("both teams are at home once").isEqualTo(teamIds.get(1));
+            target.getMatchday().setPickDeadline(LocalDateTime.of(2034, 12, 31, 12, 0));
+            target.getMatchday().setPicksOpen(true);
+        });
+        assertThat(submissions.submit(added, 0, UUID.randomUUID(), actor(added, teamIds.get(1)), payload).revisionNumber())
+                .as("team 2 may choose what team 1 reserved").isEqualTo(1);
+    }
+
     private void assertTarget(UUID raceId) {
         tx.executeWithoutResult(status -> assertThat(org.ctc.domain.model.PickTargetRules.isUnfinishedTarget(races.findById(raceId).orElseThrow()))
                 .as("a seeded unfinished playoff leg is a pick target").isTrue());

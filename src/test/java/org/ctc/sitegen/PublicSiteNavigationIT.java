@@ -169,6 +169,8 @@ class PublicSiteNavigationIT {
 		assertThat(rows.select("th a").eachText()).as("a link per race row").containsExactly("Race 1", "Race 2");
 		assertThat(rows.first().selectFirst("th a").attr("aria-label"))
 				.isEqualTo("Race 1, " + fixture.alpha().getShortName() + " vs " + fixture.bravo().getShortName());
+		assertThat(rows.last().selectFirst("th a").attr("aria-label")).as("race 2 names its own home team first")
+				.isEqualTo("Race 2, " + fixture.bravo().getShortName() + " vs " + fixture.alpha().getShortName());
 		assertThat(rows.first().select("time").attr("datetime")).isEqualTo("2098-07-01T19:00:00Z");
 		assertThat(rows.first().select("time").text()).isEqualTo("Tue 1 Jul 2098, 19:00 UTC");
 		assertThat(rows.last().select("time")).as("a race without a date").isEmpty();

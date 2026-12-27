@@ -73,4 +73,34 @@ class RaceTest {
 		assertThat(race.getHomeTeam()).isNull();
 		assertThat(race.getAwayTeam()).isNull();
 	}
+
+	@Test
+	void givenReversedPlayoffRace_whenItIsSeated_thenHomeAwayAndScoreTurnAndAMissingTeamClearsBoth() {
+		// given
+		var first = teamWithId("H");
+		var second = teamWithId("A");
+		var matchup = new PlayoffMatchup();
+		matchup.setTeam1(first);
+		matchup.setTeam2(second);
+		matchup.setHomeScore(30);
+		matchup.setAwayScore(20);
+		var race = new Race();
+		race.setPlayoffMatchup(matchup);
+
+		// when
+		race.seatPlayoffTeams(true);
+
+		// then
+		assertThat(race.getHomeTeam()).isEqualTo(second);
+		assertThat(race.getAwayTeam()).isEqualTo(first);
+		assertThat(race.getHomeScore()).as("score of the home team").isEqualTo(20);
+		assertThat(race.getAwayScore()).as("score of the away team").isEqualTo(30);
+
+		// when
+		matchup.setTeam1(null);
+		race.seatPlayoffTeams(true);
+
+		// then
+		assertThat(race.hasTeamOverrides()).as("override without both teams").isFalse();
+	}
 }

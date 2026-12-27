@@ -15,7 +15,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Serializes indirect selection ownership changes through the owning season. */
+/** Serializes indirect selection ownership changes through the owning season and seats the teams of a matchup. */
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -44,6 +44,7 @@ public class PlayoffCarSelectionService {
         }
     }
 
+    /** Checks matchups whose teams are about to change; {@link #seat} changes them afterwards. */
     public void requireValid(Playoff playoff, List<Participants> changes) {
         try {
             var seasonId = playoff.getSeason().getId();
@@ -53,18 +54,22 @@ public class PlayoffCarSelectionService {
             var tracks = new ArrayList<RaceTrackSelectionService.Assignment>();
             for (var change : changes) {
                 incidentGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                if (change.teamsStay()) continue;
                 penaltyGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
                 disqualificationGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
-                for (var race : rows) {
-                    if (race.getPlayoffMatchup() == null || !race.getPlayoffMatchup().getId().equals(change.matchup().getId())) continue;
-                    Team home = race.projectPlayoffHome(change.team1());
-                    Team away = race.projectPlayoffAway(change.team2());
+                var legs = rows.stream().filter(race -> race.getPlayoffMatchup() != null
+                        && race.getPlayoffMatchup().getId().equals(change.matchup().getId())).toList();
+                var reversed = PlayoffHomeSides.reversed(change.matchup(), change.team1(), change.team2(), legs);
+                for (var race : legs) {
+                    boolean imported = race.getMatch() != null;
+                    boolean swap = reversed.contains(race.getId());
+                    Team home = imported ? race.getHomeTeam() : swap ? change.team2() : change.team1();
+                    Team away = imported ? race.getAwayTeam() : swap ? change.team1() : change.team2();
                     pickGuard.requireIdentity(race, race.getMatchday().getId(), home, away);
                     incidentGuard.requireIdentity(race, race.getMatchday().getId(), home, away);
                     penaltyGuard.requireIdentity(race, race.getMatchday().getId(), home, away);
                     disqualificationGuard.requireIdentity(race, race.getMatchday().getId(), home, away);
-                    var previousHome = race.getHomeTeam();
-                    if (Objects.equals(previousHome == null ? null : previousHome.getId(), home == null ? null : home.getId())) continue;
+                    if (same(race.getHomeTeam(), home)) continue;
                     assignments.add(new RaceCarSelectionService.Assignment(race.getId(), home == null ? null : home.getId(),
                             race.isBye() || change.matchup().isBye(),
                             race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
@@ -74,13 +79,38 @@ public class PlayoffCarSelectionService {
                 }
             }
             var result = selections.validateAssignments(seasonId, assignments);
-            if (!result.valid()) throw new BusinessRuleException(result.message());
-            var trackRejection = trackSelections.rejection(playoff.getSeason(), tracks);
-            if (trackRejection != null) throw new BusinessRuleException(trackRejection);
+            var rejection = result.valid() ? trackSelections.rejection(playoff.getSeason(), tracks) : result.message();
+            if (rejection != null) throw new BusinessRuleException(withLeavingHint(rejection, changes));
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }
     }
 
-    public record Participants(PlayoffMatchup matchup, Team team1, Team team2) {}
+    /** Changes the teams of the matchup; its races keep their sides, and without both teams none of them is reversed. */
+    public void seat(Participants change) {
+        var matchup = change.matchup();
+        if (change.teamsStay()) return;
+        var legs = races.findByPlayoffMatchupId(matchup.getId());
+        var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs);
+        matchup.setTeam1(change.team1());
+        matchup.setTeam2(change.team2());
+        legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
+    }
+
+    private static String withLeavingHint(String rejection, List<Participants> changes) {
+        var changed = changes.stream().filter(change -> !change.teamsStay()).toList();
+        if (!changed.stream().allMatch(change -> change.matchup().isReady() && (change.team1() == null || change.team2() == null))) return rejection;
+        return (rejection.endsWith(".") ? rejection : rejection + ".") + " This takes a team out of the " + changed.getFirst().matchup().getRound().getLabel() + ", and until the next one arrives all its races "
+                + "count as home races of the first team. Clear the track and car of those races first";
+    }
+
+    private static boolean same(Team first, Team second) {
+        return Objects.equals(first == null ? null : first.getId(), second == null ? null : second.getId());
+    }
+
+    public record Participants(PlayoffMatchup matchup, Team team1, Team team2) {
+        boolean teamsStay() {
+            return same(matchup.getTeam1(), team1) && same(matchup.getTeam2(), team2);
+        }
+    }
 }
