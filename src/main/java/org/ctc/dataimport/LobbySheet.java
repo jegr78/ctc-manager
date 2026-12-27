@@ -103,10 +103,10 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
         return "Racing".equalsIgnoreCase(values.get(REGULATION + "/usagetyres")) ? dry(values.get(REGULATION + "/usabletyretypes")) : null;
     }
 
-    /** Older sheets have only the row for a type change. */
+    /** The compounds of "Required Tyre Type"; the switch "Required Tyre Type Change" is another setting. */
     private static String mandatoryTyres(Map<String, String> values) {
-        String types = values.getOrDefault(REGULATION + "/requiredtyretype", values.get(REGULATION + "/requiredtyretypechange"));
-        return types != null && (isDash(types) || types.equalsIgnoreCase("Off")) ? "None" : dry(types);
+        String types = values.get(REGULATION + "/requiredtyretype");
+        return types != null && isDash(types) ? "None" : dry(types);
     }
 
     /** Without the wet compounds, which the app adds to every Racing selection. */

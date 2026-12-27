@@ -223,7 +223,7 @@ public class LobbySettingsImportService {
         add(fields, open, "Mandatory pit stops", sheet.requiredPitStops() == null ? null : sheet.requiredPitStops().toString(), null);
         var tyres = new Tyres(tyres(season, sheet.availableTyres(), false), tyres(season, sheet.mandatoryTyres(), true));
         add(fields, open, "Available tyres", tyres.available(), null);
-        add(fields, open, "Mandatory tyres", tyres.mandatory(), null);
+        add(fields, open, "Mandatory tyres", tyres.mandatory(), "a race without an entry has none");
         add(fields, open, "Start type", sheet.startType() == null ? null : sheet.startType().getLabel(),
                 "a race without settings gets \"" + RaceStartType.GRID_FALSE_START.getLabel() + "\"");
         add(fields, open, "Slipstream", sheet.slipstream() == null ? null : sheet.slipstream().getLabel(),

@@ -67,7 +67,7 @@ class LobbySheetTest {
         assertThat(sheet.timeMultiplier()).isEqualTo(2);
         assertThat(List.of(sheet.tyreWear(), sheet.fuelConsumption(), sheet.refuelingSpeed())).containsExactly(4, 3, 8);
         assertThat(sheet.availableTyres()).as("wet compounds come with every Racing selection").isEqualTo("Soft, Medium, Hard");
-        assertThat(sheet.mandatoryTyres()).isEqualTo("None");
+        assertThat(sheet.mandatoryTyres()).as("the switch for a tyre type change names no compound").isNull();
         assertThat(sheet.startType()).isEqualTo(RaceStartType.GRID_FALSE_START);
         assertThat(sheet.slipstream()).isEqualTo(RaceSlipstream.REAL);
         assertThat(sheet.requiredPitStops()).as("no row, no value").isNull();
@@ -108,11 +108,10 @@ class LobbySheetTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = ';', value = {"None", "--", "Off"})
+    @CsvSource(delimiter = ';', value = {"None", "--"})
     void givenNoRequiredTyre_whenParsing_thenThereIsNoObligation(String text) {
         // when / then
         assertThat(LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Required Tyre Type|" + text)).mandatoryTyres()).isEqualTo("None");
-        assertThat(LobbySheet.parse("Test Car", rows("CTC - 2025 - MD1 - A vs. B", "Required Tyre Type Change|" + text)).mandatoryTyres()).isEqualTo("None");
     }
 
     @Test
