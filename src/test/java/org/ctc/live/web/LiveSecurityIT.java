@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:racecastsecurity;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:livesecurity;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=validate", "spring.flyway.locations=classpath:db/migration",
         "logging.config=classpath:logback-test.xml", "ctc.outbound.enabled=false",
