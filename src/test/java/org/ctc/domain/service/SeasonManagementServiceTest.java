@@ -62,6 +62,11 @@ class SeasonManagementServiceTest {
     private SeasonPhaseRepository seasonPhaseRepository;
     @Mock
     private org.ctc.domain.repository.InfoGraphicRepository infoGraphicRepository;
+    @Mock
+    private org.ctc.domain.repository.TeamSignupRepository teamSignupRepository;
+
+    @Mock
+    private java.time.Clock clock;
 
     @InjectMocks
     private SeasonManagementService service;
@@ -283,10 +288,10 @@ class SeasonManagementServiceTest {
         var seasonTeam = new SeasonTeam(season, team);
         seasonTeam.setId(UUID.randomUUID());
 
-        when(seasonTeamRepository.findById(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
+        when(seasonTeamRepository.findByIdForUpdate(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), "#ff0000", "#00ff00", "#0000ff", null);
+        service.updateSeasonTeam(season.getId(), seasonTeam.getId(), "#ff0000", "#00ff00", "#0000ff", null, null, null);
 
         // then
         assertThat(seasonTeam.getPrimaryColor()).isEqualTo("#ff0000");
@@ -304,14 +309,14 @@ class SeasonManagementServiceTest {
         seasonTeam.setId(UUID.randomUUID());
         seasonTeam.setLogoUrl("/uploads/old-logo.png");
 
-        when(seasonTeamRepository.findById(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
+        when(seasonTeamRepository.findByIdForUpdate(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
         when(fileStorageService.storeImage(eq("season-teams"), eq(seasonTeam.getId()), any()))
                 .thenReturn("/uploads/season-teams/" + seasonTeam.getId() + "/new-logo.png");
 
         var logoFile = new MockMultipartFile("logo", "logo.png", "image/png", new byte[]{1, 2, 3});
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), null, null, null, logoFile);
+        service.updateSeasonTeam(season.getId(), seasonTeam.getId(), null, null, null, null, null, logoFile);
 
         // then
         verify(fileStorageService).deleteAfterCommit("/uploads/old-logo.png");
@@ -369,10 +374,10 @@ class SeasonManagementServiceTest {
         var seasonTeam = new SeasonTeam(season, team);
         seasonTeam.setId(UUID.randomUUID());
 
-        when(seasonTeamRepository.findById(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
+        when(seasonTeamRepository.findByIdForUpdate(seasonTeam.getId())).thenReturn(Optional.of(seasonTeam));
 
         // when
-        service.updateSeasonTeam(seasonTeam.getId(), "  ", "", null, null);
+        service.updateSeasonTeam(season.getId(), seasonTeam.getId(), "  ", "", null, null, null, null);
 
         // then
         assertThat(seasonTeam.getPrimaryColor()).isNull();
@@ -397,6 +402,7 @@ class SeasonManagementServiceTest {
             when(teamRepository.findById(successor.getId())).thenReturn(Optional.of(successor));
             when(seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), successor.getId()))
                     .thenAnswer(inv -> season.findSeasonTeam(successor));
+            when(seasonTeamRepository.findByIdForUpdate(any())).thenAnswer(inv -> season.findSeasonTeam(predecessor));
 
             var replacedAt = LocalDate.of(2026, 3, 15);
 
@@ -472,6 +478,7 @@ class SeasonManagementServiceTest {
             when(teamRepository.findById(successor.getId())).thenReturn(Optional.of(successor));
             when(seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), successor.getId()))
                     .thenAnswer(inv -> season.findSeasonTeam(successor));
+            when(seasonTeamRepository.findByIdForUpdate(any())).thenAnswer(inv -> season.findSeasonTeam(predecessor));
 
             // when
             service.replaceTeam(season.getId(), predecessor.getId(), successor.getId(), LocalDate.of(2026, 3, 15));
@@ -672,7 +679,7 @@ class SeasonManagementServiceTest {
     void givenExistingSeason_whenDelete_thenRemoves() {
         // given
         var season = createSeason("Delete Me");
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
 
         // when
         service.delete(season.getId());
@@ -836,7 +843,7 @@ class SeasonManagementServiceTest {
     void givenSeasonWithActiveMatchdays_whenDelete_thenThrowsBusinessRuleException() {
         // given
         var season = createSeason("S-Active-MDs");
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(matchdayRepository.existsByPhaseSeasonId(season.getId())).thenReturn(true);
 
         // when / then
@@ -850,7 +857,7 @@ class SeasonManagementServiceTest {
     void givenSeasonWithActivePlayoff_whenDelete_thenThrowsBusinessRuleException() {
         // given
         var season = createSeason("S-Active-Playoff");
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(matchdayRepository.existsByPhaseSeasonId(season.getId())).thenReturn(false);
         when(playoffRepository.existsByPhaseSeasonId(season.getId())).thenReturn(true);
 
@@ -865,7 +872,7 @@ class SeasonManagementServiceTest {
     void givenSeasonWithActivePhaseTeams_whenDelete_thenThrowsBusinessRuleException() {
         // given
         var season = createSeason("S-Active-PhaseTeams");
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(matchdayRepository.existsByPhaseSeasonId(season.getId())).thenReturn(false);
         when(playoffRepository.existsByPhaseSeasonId(season.getId())).thenReturn(false);
         when(phaseTeamRepository.existsByPhaseSeasonId(season.getId())).thenReturn(true);
@@ -881,7 +888,7 @@ class SeasonManagementServiceTest {
     void givenSeasonWithNoActiveContent_whenDelete_thenSucceeds() {
         // given
         var season = createSeason("S-Empty");
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(matchdayRepository.existsByPhaseSeasonId(season.getId())).thenReturn(false);
         when(playoffRepository.existsByPhaseSeasonId(season.getId())).thenReturn(false);
         when(phaseTeamRepository.existsByPhaseSeasonId(season.getId())).thenReturn(false);

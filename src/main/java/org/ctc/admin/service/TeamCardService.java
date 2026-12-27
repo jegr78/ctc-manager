@@ -272,7 +272,7 @@ public class TeamCardService implements TemplateManageable {
 
 	public String getCardPath(SeasonTeam seasonTeam) {
 		return "/uploads/team-cards/" + seasonTeam.getSeason().getId() + "/"
-				+ sanitizeFilename(seasonTeam.getTeam().getShortName()) + ".png";
+				+ fileName(seasonTeam) + ".png";
 	}
 
 	public boolean cardExists(SeasonTeam seasonTeam) {
@@ -281,10 +281,15 @@ public class TeamCardService implements TemplateManageable {
 
 	private String getCardStoragePath(SeasonTeam seasonTeam) {
 		return "team-cards/" + seasonTeam.getSeason().getId() + "/"
-				+ sanitizeFilename(seasonTeam.getTeam().getShortName()) + ".png";
+				+ fileName(seasonTeam) + ".png";
 	}
 
-	private String sanitizeFilename(String name) {
+	/** The short name of the team without characters that a path or a download header could misread. */
+	public static String fileName(SeasonTeam seasonTeam) {
+		return sanitizeFilename(seasonTeam.getTeam().getShortName());
+	}
+
+	private static String sanitizeFilename(String name) {
 		return name.replaceAll("[^a-zA-Z0-9._-]", "_");
 	}
 

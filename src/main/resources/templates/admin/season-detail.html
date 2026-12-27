@@ -225,6 +225,10 @@
                                             th:data-eff-primary="${st.effectivePrimaryColor ?: '#333333'}"
                                             th:data-eff-secondary="${st.effectiveSecondaryColor ?: '#555555'}"
                                             th:data-eff-accent="${st.effectiveAccentColor ?: '#b5b5b5'}">Edit</button>
+                                    <template th:unless="${st.replaced}" th:id="${'people-' + st.id}">
+                                        <span th:each="person : ${peopleBySeasonTeam.get(st.id)}" th:data-id="${person.id}" th:data-role="${person.role}"
+                                              th:data-name="${person.name}" th:data-discord-user-id="${person.discordUserId}"></span>
+                                    </template>
                                     <button th:unless="${st.replaced}" type="button" class="btn btn-secondary btn-sm replace-team-btn ml-xs"
                                             th:data-team-id="${st.team.id}"
                                             th:data-team-name="${st.team.shortName}">Replace</button>
@@ -278,6 +282,37 @@
                                    class="file-input">
                             <small class="text-dim form-hint">PNG, JPG, WebP, AVIF, GIF. Max 10 MB. Leave empty to use team logo.</small>
                         </div>
+
+                        <section id="season-people" aria-labelledby="season-people-heading">
+                            <h4 id="season-people-heading" class="modal-section-label">People</h4>
+                            <p id="season-people-hint" class="form-hint mb-sm">Shown in the admin only. The Discord user ID is optional.</p>
+                            <ol id="season-people-list" class="season-people"></ol>
+                            <button type="button" id="season-people-add" class="btn btn-secondary btn-sm">Add person</button>
+                        </section>
+                        <template id="season-person-row">
+                            <li class="season-person">
+                                <div class="form-group">
+                                    <label>Role</label>
+                                    <select data-field="role" required>
+                                        <option value="">Choose</option>
+                                        <option value="MANAGER">Manager</option>
+                                        <option value="STEWARD">Steward</option>
+                                        <option value="BROADCASTER">Broadcaster</option>
+                                    </select>
+                                </div>
+                                <div class="form-group season-person__name">
+                                    <label>Name</label>
+                                    <input type="text" data-field="name" required maxlength="64" autocomplete="off"
+                                           pattern=".*[\p{L}\p{Nd}].*" title="At least one letter or digit">
+                                </div>
+                                <div class="form-group season-person__user">
+                                    <label>Discord user ID</label>
+                                    <input type="text" data-field="discordUserId" inputmode="numeric" maxlength="20" autocomplete="off"
+                                           pattern="[0-9]{17,20}" title="17 to 20 digits" aria-describedby="season-people-hint">
+                                </div>
+                                <button type="button" class="btn btn-secondary season-person__remove" data-remove-person>Remove</button>
+                            </li>
+                        </template>
 
                         <div class="actions mt-md actions--end">
                             <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>

@@ -3,6 +3,7 @@ package org.ctc.domain.model;
 import jakarta.persistence.*;
 import org.ctc.domain.service.StoredFileCleanup;
 import jakarta.validation.constraints.NotBlank;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import lombok.Getter;
@@ -61,6 +62,13 @@ public class Season extends BaseEntity {
     @Column(name = "home_selections_once", nullable = false)
     private boolean homeSelectionsOnce = true;
 
+    @Column(name = "signup_open", nullable = false)
+    private boolean signupOpen;
+
+    @Convert(converter = UtcInstantConverter.class)
+    @Column(name = "signup_closes_at")
+    private Instant signupClosesAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "car_pool_mode", nullable = false, length = 24)
     private CarPoolMode carPoolMode = CarPoolMode.FIXED_CARS;
@@ -109,6 +117,8 @@ public class Season extends BaseEntity {
 
 	/** Whether a home team may take a car and a track only once; a category pool always works that way. */
 	public boolean limitsHomeSelections() { return homeSelectionsOnce || carPoolMode == CarPoolMode.CATEGORY_POOL; }
+
+	public boolean acceptsSignups(Instant now) { return new SignupWindow(signupOpen, signupClosesAt).accepts(now); }
 
 	public Season(String name) {
 		this.name = name;

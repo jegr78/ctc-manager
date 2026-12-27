@@ -1,12 +1,18 @@
 package org.ctc.admin.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.ctc.domain.service.TeamSignupDecisionService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.thymeleaf.context.LazyContextVariable;
 
 @ControllerAdvice
+@RequiredArgsConstructor
 public class GlobalModelAdvice {
+
+	private final TeamSignupDecisionService signups;
 
 	@Value("${app.version}")
 	private String appVersion;
@@ -14,6 +20,21 @@ public class GlobalModelAdvice {
 	@ModelAttribute("appVersion")
 	public String appVersion() {
 		return appVersion;
+	}
+
+	/** The number of open signups for the sidebar, counted only when a page shows it; null outside the admin pages. */
+	@ModelAttribute("openSignups")
+	public LazyContextVariable<Long> openSignups(HttpServletRequest request) {
+		String uri = request.getRequestURI();
+		if (uri == null || !uri.startsWith("/admin") || uri.startsWith("/admin/access-denied")) {
+			return null;
+		}
+		return new LazyContextVariable<>() {
+			@Override
+			protected Long loadValue() {
+				return signups.openCount();
+			}
+		};
 	}
 
 	@ModelAttribute("activeRoute")
@@ -39,6 +60,7 @@ public class GlobalModelAdvice {
 		if (uri.startsWith("/admin/races")) return "races";
 		if (uri.startsWith("/admin/playoffs")) return "playoffs";
 		if (uri.startsWith("/admin/playoff-matchups")) return "playoffs";
+		if (uri.startsWith("/admin/signups")) return "signups";
 		if (uri.startsWith("/admin/teams")) return "teams";
 		if (uri.startsWith("/admin/drivers")) return "drivers";
 		if (uri.startsWith("/admin/cars")) return "cars";

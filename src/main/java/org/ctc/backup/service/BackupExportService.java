@@ -19,6 +19,7 @@ import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.model.*;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.repository.*;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -101,6 +102,9 @@ public class BackupExportService {
     private final org.ctc.domain.repository.MusicTrackRepository musicTracks;
     private final org.ctc.domain.repository.InfoGraphicRepository infoGraphics;
     private final org.ctc.domain.repository.PowerRankingRepository powerRankings;
+    private final TeamSignupRepository teamSignups;
+    private final TeamSignupPersonRepository teamSignupPeople;
+    private final SeasonTeamPersonRepository seasonTeamPeople;
     private final PickPublicationAttemptRepository publicationAttempts;
     private final PickPublicationSnapshotRepository publicationSnapshots;
     private final IncidentMatchContextRepository incidentContexts;
@@ -179,6 +183,9 @@ public class BackupExportService {
             org.ctc.domain.repository.MusicTrackRepository musicTracks,
             org.ctc.domain.repository.InfoGraphicRepository infoGraphics,
             org.ctc.domain.repository.PowerRankingRepository powerRankings,
+            TeamSignupRepository teamSignups,
+            TeamSignupPersonRepository teamSignupPeople,
+            SeasonTeamPersonRepository seasonTeamPeople,
             FileStorageService files,
 			ObjectProvider<TemplateManageable> graphicTemplates,
 			@Value("${app.upload-dir:data/dev/uploads}") String uploadDirRaw
@@ -227,6 +234,9 @@ public class BackupExportService {
         this.musicTracks = musicTracks;
         this.infoGraphics = infoGraphics;
         this.powerRankings = powerRankings;
+        this.teamSignups = teamSignups;
+        this.teamSignupPeople = teamSignupPeople;
+        this.seasonTeamPeople = seasonTeamPeople;
         this.publicationAttempts = publicationAttempts;
         this.publicationSnapshots = publicationSnapshots;
         this.incidentContexts = incidentContexts;
@@ -291,6 +301,9 @@ public class BackupExportService {
         this.repositoriesByEntityClass.put(org.ctc.domain.model.MusicTrack.class, musicTracks);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.InfoGraphic.class, infoGraphics);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.PowerRanking.class, powerRankings);
+        this.repositoriesByEntityClass.put(TeamSignup.class, teamSignups);
+        this.repositoriesByEntityClass.put(TeamSignupPerson.class, teamSignupPeople);
+        this.repositoriesByEntityClass.put(SeasonTeamPerson.class, seasonTeamPeople);
         this.repositoriesByEntityClass.put(PickPublicationAttempt.class, publicationAttempts);
         this.repositoriesByEntityClass.put(PickPublicationSnapshot.class, publicationSnapshots);
         this.repositoriesByEntityClass.put(IncidentMatchContext.class, incidentContexts);
@@ -435,21 +448,29 @@ public class BackupExportService {
 
 	/** Tables whose rows and files the archive writer takes from one snapshot. */
 	public static boolean isGallery(Class<?> entityClass) {
-		return entityClass == CarImage.class || entityClass == TrackImage.class || entityClass == org.ctc.domain.model.MusicTrack.class;
+		return entityClass == CarImage.class || entityClass == TrackImage.class || entityClass == org.ctc.domain.model.MusicTrack.class
+				|| entityClass == TeamSignup.class;
 	}
 
 	/** The upload files of exactly these snapshot rows. */
 	public List<UploadEntry> galleryUploads(List<?> images) {
-		return images.stream().map(row -> {
-			String relative = ((org.ctc.domain.model.StoredFileRow) row).storedFilePath().substring("/uploads/".length());
+		return images.stream().map(row -> ((org.ctc.domain.model.StoredFileRow) row).storedFilePath()).filter(Objects::nonNull).map(path -> {
+			String relative = path.substring("/uploads/".length());
 			return new UploadEntry(uploadRoot.resolve(relative).toAbsolutePath().normalize(), relative);
 		}).toList();
 	}
 
-	/** Gallery rows whose file is gone cannot be restored, so the export leaves them out; the data audit lists them. */
+	/**
+	 * Gallery rows whose file is gone cannot be restored, so the export leaves them out; a signup only loses its logo.
+	 * The data audit lists both.
+	 */
 	private List<?> withStoredFile(List<?> images) {
 		var kept = new ArrayList<Object>();
 		for (Object row : images) {
+			if (row instanceof TeamSignup signup) {
+				kept.add(withStoredLogo(signup));
+				continue;
+			}
 			var image = (org.ctc.domain.model.StoredFileRow) row;
 			if (files.exists(image.storedFilePath())) {
 				kept.add(row);
@@ -459,6 +480,16 @@ public class BackupExportService {
 			}
 		}
 		return kept;
+	}
+
+	private TeamSignup withStoredLogo(TeamSignup signup) {
+		if (signup.getLogoUrl() == null
+				|| TeamSignup.isOwnLogo(signup.getId(), signup.getLogoUrl()) && files.exists(signup.getLogoUrl())) return signup;
+		log.warn("Exporting team signup {} without its logo, which is missing or outside its folder; see the data audit", signup.getId());
+		var copy = new TeamSignup();
+		BeanUtils.copyProperties(signup, copy, "people");
+		copy.setLogoUrl(null);
+		return copy;
 	}
 
 	private static String sanitizeForLog(String value) {

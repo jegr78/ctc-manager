@@ -25,8 +25,8 @@ public class DiscordGlobalConfigRestorer implements EntityRestorer {
           + "race_results_forum_webhook_url, standings_forum_webhook_url, vs_emoji_name, "
           + "bot_application_id, current_match_category_id, matchday_pairings_template, "
           + "created_at, updated_at, stewards_channel_id, incident_staff_role_ids, stewards_forum_tag_ids, "
-          + "info_graphics_webhook_url) "
-          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+          + "info_graphics_webhook_url, signup_channel_id) "
+          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     @Override
     public String tableName() {
@@ -53,6 +53,7 @@ public class DiscordGlobalConfigRestorer implements EntityRestorer {
             ps.setString(15, row.path("incidentStaffRoleIds").asText(""));
             ps.setString(16, row.path("stewardsForumTagIds").asText(""));
             setNullableString(ps, 17, row, "infoGraphicsWebhookUrl");
+            setNullableString(ps, 18, row, "signupChannelId");
         });
         log.debug("DiscordGlobalConfigRestorer: restored {} rows", rows.size());
     }

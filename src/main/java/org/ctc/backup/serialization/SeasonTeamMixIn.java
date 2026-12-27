@@ -2,10 +2,13 @@ package org.ctc.backup.serialization;
 
 import com.fasterxml.jackson.annotation.JsonIdentityInfo;
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.ObjectIdGenerators;
+import java.util.List;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
+import org.ctc.domain.model.SeasonTeamPerson;
 import org.ctc.domain.model.Team;
 
 /**
@@ -34,4 +37,7 @@ public abstract class SeasonTeamMixIn {
 
     @JsonIdentityReference(alwaysAsId = true)
     abstract SeasonTeam getSuccessor();
+
+    @JsonIgnore
+    abstract List<SeasonTeamPerson> getPeople();
 }

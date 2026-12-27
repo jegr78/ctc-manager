@@ -16,7 +16,7 @@ Feature invariants live in `.claude/rules/*.md`. A rule file loads when a file m
 * `live.md`: live scoring state, `/admin/races/{id}/live`, public `/live/{token}` page, live limiter, results editor prefill
 * `catalog-media.md`: GT7 sync and metadata, image downloads and galleries, music, cutouts, trailers, GT7 car shots, GT-Engine maps, lobby category
 * `site.md`: site generation, career profiles, share buttons and kit, info graphics, public templates, Pages publication, public incidents
-* `admin-ui.md`: admin editors, imports, admin CSS and navigation
+* `admin-ui.md`: admin editors, team signup review, imports, admin CSS and navigation
 * `deploy-ops.md`: recovery, rollout, release, CI partitions, browser cache, deployment, host provisioning, dependencies
 * `quality-gates.md`: SpotBugs, CodeQL and Checkstyle details
 

@@ -86,6 +86,7 @@ class DiscordConfigControllerIT {
 		seed.setStandingsForumChannelId("");
 		seed.setVsEmojiName("CTC");
 		seed.setBotApplicationId(null);
+		seed.setSignupChannelId(null);
 		configRepo.save(seed);
 	}
 
@@ -173,5 +174,35 @@ class DiscordConfigControllerIT {
 		mockMvc.perform(MockMvcRequestBuilders.post("/admin/discord-config/refresh-emoji-cache").with(csrf()))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(flash().attribute("successMessage", "Emoji cache refreshed (2 entries)."));
+	}
+
+	@Test
+	void givenSignupChannel_whenSavingChangingAndClearingIt_thenOnlyAnIdIsStoredAndShown() throws Exception {
+		// when
+		saveSignupChannel("123456789012345678").andExpect(status().is3xxRedirection());
+
+		// then
+		assertThat(configRepo.findFirstByOrderByIdAsc().getSignupChannelId()).isEqualTo("123456789012345678");
+		var page = org.jsoup.Jsoup.parse(mockMvc.perform(MockMvcRequestBuilders.get("/admin/discord-config")).andReturn().getResponse().getContentAsString());
+		assertThat(page.select("label[for=signupChannelId]").text()).isEqualTo("Signups channel ID");
+		assertThat(page.select("#signupChannelId").val()).isEqualTo("123456789012345678");
+
+		// when
+		var refused = saveSignupChannel("system-messages").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+		// then
+		assertThat(org.jsoup.Jsoup.parse(refused).select("#signupChannelId-error").text()).contains("Must be a Discord snowflake");
+		assertThat(configRepo.findFirstByOrderByIdAsc().getSignupChannelId()).isEqualTo("123456789012345678");
+
+		// when
+		saveSignupChannel("").andExpect(status().is3xxRedirection());
+
+		// then
+		assertThat(configRepo.findFirstByOrderByIdAsc().getSignupChannelId()).isNull();
+	}
+
+	private org.springframework.test.web.servlet.ResultActions saveSignupChannel(String channelId) throws Exception {
+		return mockMvc.perform(MockMvcRequestBuilders.post("/admin/discord-config/save").with(csrf())
+				.param("vsEmojiName", "CTC").param("signupChannelId", channelId));
 	}
 }

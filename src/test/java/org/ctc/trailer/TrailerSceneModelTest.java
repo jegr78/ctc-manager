@@ -19,6 +19,7 @@ import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.testsupport.TestImages;
+import org.ctc.testsupport.TestPngConverters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,7 +34,7 @@ class TrailerSceneModelTest {
     final CatalogImageService gallery = mock(CatalogImageService.class);
     final TrackRepository tracks = mock(TrackRepository.class);
     final FileStorageService files = mock(FileStorageService.class);
-    final TrailerSceneModel model = new TrailerSceneModel(gallery, tracks, files, image -> image);
+    final TrailerSceneModel model = new TrailerSceneModel(gallery, tracks, files, TestPngConverters.toPng(image -> image));
     @TempDir Path dir;
     final UUID trackId = UUID.randomUUID();
     final UUID carId = UUID.randomUUID();
@@ -132,7 +133,7 @@ class TrailerSceneModelTest {
         javax.imageio.ImageIO.write(dark, "png", png);
         byte[] avif = useAvifLogo();
         var converting = new TrailerSceneModel(gallery, tracks, files,
-                image -> java.util.Arrays.equals(image, avif) ? png.toByteArray() : image);
+                TestPngConverters.toPng(image -> java.util.Arrays.equals(image, avif) ? png.toByteArray() : image));
 
         // when
         var logo = (String) converting.scenes(plan(scene("SPA", List.of(1)))).get(2).variables().get("trackLogo");
@@ -148,9 +149,9 @@ class TrailerSceneModelTest {
     void givenLogoThatCannotBeConverted_whenScenes_thenItIsUsedUnchanged() throws Exception {
         // given
         byte[] avif = useAvifLogo();
-        var failing = new TrailerSceneModel(gallery, tracks, files, image -> {
+        var failing = new TrailerSceneModel(gallery, tracks, files, TestPngConverters.toPng(image -> {
             throw new BusinessRuleException("The image is damaged");
-        });
+        }));
 
         // when
         var logo = failing.scenes(plan(scene("SPA", List.of(1)))).get(2).variables().get("trackLogo");
@@ -166,9 +167,9 @@ class TrailerSceneModelTest {
         byte[] avif = useAvifLogo();
         tracks.findById(trackId).orElseThrow().setImageUrl("/uploads/tracks/a\nforged.png");
         when(files.resolve("/uploads/tracks/a\nforged.png")).thenReturn(Files.write(dir.resolve("forged.avif"), avif));
-        var failing = new TrailerSceneModel(gallery, tracks, files, image -> {
+        var failing = new TrailerSceneModel(gallery, tracks, files, TestPngConverters.toPng(image -> {
             throw new BusinessRuleException("The image is damaged");
-        });
+        }));
 
         // when
         failing.scenes(plan(scene("SPA", List.of(1))));

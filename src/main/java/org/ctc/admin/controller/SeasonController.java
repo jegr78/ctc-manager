@@ -20,12 +20,14 @@ import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.SignupSettingsException;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.CarCategory;
 import org.ctc.domain.model.Drivetrain;
 import org.ctc.domain.service.SeasonCarPoolService;
 import org.ctc.domain.service.MatchdayGeneratorService;
+import org.ctc.domain.service.PersonInput;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.SwissPairingService;
@@ -54,7 +56,7 @@ public class SeasonController {
     private final jakarta.validation.Validator validator;
 
 	@GetMapping("/{id}")
-	public String detail(@PathVariable UUID id, Model model) {
+	public String detail(@PathVariable UUID id, Model model, RedirectAttributes redirectAttributes) {
 		var season = seasonManagementService.findById(id);
 		var regular = seasonPhaseService.findByType(id, PhaseType.REGULAR);
 
@@ -73,8 +75,12 @@ public class SeasonController {
 			model.addAttribute("combinedView", false);
 			model.addAttribute("showGroupColumn", false);
 			model.addAttribute("availableTeams", seasonManagementService.getAvailableTeamsForReplacement(id));
+			model.addAttribute("peopleBySeasonTeam", seasonManagementService.getPeopleBySeasonTeam(id));
 			model.addAttribute("pageTitle", "Season: " + season.getName());
 			return "admin/season-detail";
+		}
+		for (var message : List.of("successMessage", "errorMessage")) {
+			if (model.containsAttribute(message)) redirectAttributes.addFlashAttribute(message, model.getAttribute(message));
 		}
 		// Auto-redirect to REGULAR phase tab
 		return "redirect:/admin/seasons/" + id + "/phases/" + regular.get().getId();
@@ -112,6 +118,8 @@ public class SeasonController {
         form.setLineupSize(season.getLineupSize());
         form.setRaceDistanceUnit(season.getRaceDistanceUnit());
         form.setHomeSelectionsOnce(season.isHomeSelectionsOnce());
+        form.setSignupOpen(season.isSignupOpen());
+        form.signupClosesInstant(season.getSignupClosesAt());
         form.setCarPoolMode(season.getCarPoolMode());
 		model.addAttribute("seasonForm", form);
 		model.addAttribute("season", season);
@@ -189,26 +197,33 @@ public class SeasonController {
 	public String save(@Valid @ModelAttribute("seasonForm") SeasonForm form,
 	                   BindingResult result,
 	                   RedirectAttributes redirectAttributes, Model model) {
-		if (result.hasErrors()) {
-            model.addAttribute("pageTitle", form.getId() != null ? "Edit Season" : "New Season");
-            if (form.getId() != null) {
-                var data = seasonManagementService.getEditFormData(form.getId());
-                model.addAttribute("season", data.season());
-                model.addAttribute("allTeams", data.allTeams());
-                model.addAttribute("allCars", data.allCars());
-                model.addAttribute("allTracks", data.allTracks());
-                model.addAllAttributes(discordSeasonViewService.buildDiscordIntegrationModel(form.getId()));
-                preparePoolModels(form.getId(), model);
-                prepareLobbyRuleModels(data.season(), model);
-            }
-			return "admin/season-form";
+		if (result.hasErrors()) return showRejectedForm(form, model);
+		try {
+			var season = seasonManagementService.save(form.getId(), form.getName(),
+					form.getYear(), form.getNumber(), form.getDescription(), form.isActive(),
+					form.getRulebookUrl(), form.getRacingEtiquetteUrl(), form.getLineupSize(), form.getRaceDistanceUnit(),
+					form.getHomeSelectionsOnce(), form.signupWindow());
+			redirectAttributes.addFlashAttribute("successMessage", "Season saved: " + season.getName());
+			return "redirect:/admin/seasons";
+		} catch (SignupSettingsException rejected) {
+			result.rejectValue(rejected.getField(), "season.signups", rejected.getMessage());
+			return showRejectedForm(form, model);
 		}
-		var season = seasonManagementService.save(form.getId(), form.getName(),
-				form.getYear(), form.getNumber(), form.getDescription(), form.isActive(),
-                form.getRulebookUrl(), form.getRacingEtiquetteUrl(), form.getLineupSize(), form.getRaceDistanceUnit(),
-                form.getHomeSelectionsOnce());
-		redirectAttributes.addFlashAttribute("successMessage", "Season saved: " + season.getName());
-		return "redirect:/admin/seasons";
+	}
+
+	private String showRejectedForm(SeasonForm form, Model model) {
+		model.addAttribute("pageTitle", form.getId() != null ? "Edit Season" : "New Season");
+		if (form.getId() != null) {
+			var data = seasonManagementService.getEditFormData(form.getId());
+			model.addAttribute("season", data.season());
+			model.addAttribute("allTeams", data.allTeams());
+			model.addAttribute("allCars", data.allCars());
+			model.addAttribute("allTracks", data.allTracks());
+			model.addAllAttributes(discordSeasonViewService.buildDiscordIntegrationModel(form.getId()));
+			preparePoolModels(form.getId(), model);
+			prepareLobbyRuleModels(data.season(), model);
+		}
+		return "admin/season-form";
 	}
 
 	@PostMapping("/{id}/add-team")
@@ -237,11 +252,13 @@ public class SeasonController {
 	                               @RequestParam(required = false) String primaryColor,
 	                               @RequestParam(required = false) String secondaryColor,
 	                               @RequestParam(required = false) String accentColor,
+	                               @RequestPart(required = false) List<PersonInput> people,
+	                               @RequestParam(required = false) List<UUID> shownPeople,
 	                               @RequestParam(required = false) MultipartFile logoOverride,
 	                               RedirectAttributes redirectAttributes) {
 		try {
 			String teamName = seasonManagementService.updateSeasonTeam(
-					seasonTeamId, primaryColor, secondaryColor, accentColor, logoOverride);
+					id, seasonTeamId, primaryColor, secondaryColor, accentColor, people, shownPeople, logoOverride);
 			redirectAttributes.addFlashAttribute("successMessage", "Updated: " + teamName);
 		} catch (IOException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Logo upload failed: " + e.getMessage());
@@ -260,7 +277,7 @@ public class SeasonController {
 		try {
 			String result = seasonManagementService.replaceTeam(id, predecessorTeamId, successorTeamId, replacedAt);
 			redirectAttributes.addFlashAttribute("successMessage", "Team replaced: " + result);
-		} catch (IllegalStateException e) {
+		} catch (IllegalStateException | BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}
 		return "redirect:/admin/seasons/" + id;

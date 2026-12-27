@@ -4,6 +4,7 @@ import static org.ctc.util.LogSanitizer.sanitize;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -11,11 +12,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.exception.SignupSettingsException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.util.HexColor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -30,6 +33,7 @@ public class SeasonManagementService {
     private final CarRepository carRepository;
     private final TrackRepository trackRepository;
     private final SeasonTeamRepository seasonTeamRepository;
+    private final SeasonTeamPersonRepository seasonTeamPersonRepository;
     private final FileStorageService fileStorageService;
     private final PlayoffRepository playoffRepository;
     private final RaceScoringRepository raceScoringRepository;
@@ -44,7 +48,9 @@ public class SeasonManagementService {
     private final SeasonDriverRepository seasonDriverRepository;
     private final SeasonPhaseRepository seasonPhaseRepository;
     private final InfoGraphicRepository infoGraphicRepository;
+    private final TeamSignupRepository teamSignupRepository;
     private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     public record SeasonEditFormData(Season season, List<Team> allTeams, List<Car> allCars,
                                      List<Track> allTracks, List<RaceScoring> allRaceScorings,
@@ -62,6 +68,11 @@ public class SeasonManagementService {
     @Transactional(readOnly = true)
     public List<Season> findAll() {
         return seasonRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Season> findAllNewestFirst() {
+        return seasonRepository.findAll().stream().sorted(Season.CHRONOLOGICAL.reversed()).toList();
     }
 
     @Transactional(readOnly = true)
@@ -140,19 +151,20 @@ public class SeasonManagementService {
      */
     @Transactional
     public Season save(UUID id, String name, int year, int number, String description, boolean active) {
-        return saveMetadata(id, name, year, number, description, active, null, null, false, null, null, null);
+        return saveMetadata(id, name, year, number, description, active, null, null, false, null, null, null, null);
     }
 
     @Transactional
     public Season save(UUID id, String name, int year, int number, String description, boolean active,
                        String rulebookUrl, String racingEtiquetteUrl) {
-        return save(id, name, year, number, description, active, rulebookUrl, racingEtiquetteUrl, null, null, null);
+        return save(id, name, year, number, description, active, rulebookUrl, racingEtiquetteUrl, null, null, null, null);
     }
 
-    /** A null lineup size, distance unit or selection limit keeps the stored value, or the default for a new season. */
-    @Transactional
+    /** A null lineup size, distance unit, selection limit or signup window keeps the stored value, or the default for a new season. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Season save(UUID id, String name, int year, int number, String description, boolean active,
-                       String rulebookUrl, String racingEtiquetteUrl, Integer lineupSize, RaceDistanceUnit distanceUnit, Boolean homeSelectionsOnce) {
+                       String rulebookUrl, String racingEtiquetteUrl, Integer lineupSize, RaceDistanceUnit distanceUnit, Boolean homeSelectionsOnce,
+                       SignupWindow signups) {
         if (lineupSize != null && (lineupSize < 1 || lineupSize > Season.LINEUP_SIZE_MAX)) {
             throw new BusinessRuleException("Drivers per team must be between 1 and " + Season.LINEUP_SIZE_MAX);
         }
@@ -164,12 +176,17 @@ public class SeasonManagementService {
         } catch (IllegalArgumentException invalid) {
             throw new BusinessRuleException(SeasonDocumentLinks.MESSAGE);
         }
-        return saveMetadata(id, name, year, number, description, active, rulebook, etiquette, true, lineupSize, distanceUnit, homeSelectionsOnce);
+        return saveMetadata(id, name, year, number, description, active, rulebook, etiquette, true, lineupSize, distanceUnit, homeSelectionsOnce, signups);
     }
 
     private Season saveMetadata(UUID id, String name, int year, int number, String description, boolean active,
                                 String rulebookUrl, String racingEtiquetteUrl, boolean updateDocuments, Integer lineupSize, RaceDistanceUnit distanceUnit,
-                                Boolean homeSelectionsOnce) {
+                                Boolean homeSelectionsOnce, SignupWindow signups) {
+        if (signups != null && !signups.plausible()) {
+            throw new SignupSettingsException("signupClosesAt",
+                    "Enter a closing time between " + SignupWindow.FIRST_YEAR + " and " + SignupWindow.LAST_YEAR + ".");
+        }
+        if (signups != null && signups.accepts(clock.instant())) requireNoOtherOpenSignups(id);
         if (active && seasonRepository.findByActiveTrue().filter(current -> !current.getId().equals(id)).isPresent()) {
             throw new BusinessRuleException("Another season is active. Deactivate it before activating this season.");
         }
@@ -193,6 +210,10 @@ public class SeasonManagementService {
         if (lineupSize != null) season.setLineupSize(lineupSize);
         if (distanceUnit != null) season.setRaceDistanceUnit(distanceUnit);
         if (homeSelectionsOnce != null) season.setHomeSelectionsOnce(homeSelectionsOnce);
+        if (signups != null) {
+            season.setSignupOpen(signups.open());
+            season.setSignupClosesAt(signups.closesAt());
+        }
         Season saved;
         try {
             saved = seasonRepository.save(season);
@@ -215,6 +236,15 @@ public class SeasonManagementService {
 
         log.info("Saved season {} (year={}, number={})", saved.getId(), year, number);
         return saved;
+    }
+
+    private void requireNoOtherOpenSignups(UUID id) {
+        var openSeasons = seasonRepository.findSignupOpenForUpdate();
+        var now = clock.instant();
+        openSeasons.stream().filter(other -> !other.getId().equals(id) && other.acceptsSignups(now)).findFirst().ifPresent(other -> {
+            throw new SignupSettingsException("signupOpen",
+                    "Team signups are open for \"" + other.getDisplayLabel() + "\". Close them there first.");
+        });
     }
 
     @Transactional
@@ -258,14 +288,20 @@ public class SeasonManagementService {
     }
 
     /**
-     * Deletes a season. Strict pre-check: if the season has any active phase content
+     * Deletes a season with its decided signups. Strict pre-check: if the season has open signups or any active phase content
      * (matchdays, playoffs, or {@code phase_teams} rows), the delete is refused with
      * {@link BusinessRuleException} (mapped to HTTP 409 by
      * {@link org.ctc.admin.controller.GlobalExceptionHandler}).
      */
     @Transactional
     public String delete(UUID id) {
-        var season = findById(id);
+        // A signup stored meanwhile must be seen here, or its logo folder would stay.
+        var season = seasonRepository.findByIdForUpdate(id).orElseThrow(() -> new EntityNotFoundException("Season", id));
+        long open = teamSignupRepository.countBySeasonIdAndStatus(id, SignupStatus.OPEN);
+        if (open > 0) {
+            throw new BusinessRuleException(open == 1 ? "This season has 1 open team signup. Approve or reject it first."
+                    : "This season has " + open + " open team signups. Approve or reject them first.");
+        }
         if (matchdayRepository.existsByPhaseSeasonId(id)
                 || playoffRepository.existsByPhaseSeasonId(id)
                 || phaseTeamRepository.existsByPhaseSeasonId(id)) {
@@ -275,6 +311,7 @@ public class SeasonManagementService {
         var graphics = infoGraphicRepository.findBySeasonIdOrderBySortIndexAscIdAsc(id);
         infoGraphicRepository.deleteAll(graphics);
         graphics.forEach(graphic -> events.publishEvent(new InfoGraphicDeletedEvent(graphic.getId())));
+        teamSignupRepository.deleteAll(teamSignupRepository.findBySeasonId(id));
         seasonRepository.delete(season);
         log.info("Deleted season: {}", season.getName());
         return season.getName();
@@ -366,6 +403,17 @@ public class SeasonManagementService {
         return team.getShortName();
     }
 
+    /** Gives a team of the season its place in the regular phase, without a group, unless it has one. */
+    @Transactional
+    public void ensureRegularPhasePlace(UUID seasonId, UUID teamId) {
+        seasonPhaseService.findByType(seasonId, PhaseType.REGULAR)
+                .filter(regular -> phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), teamId).isEmpty())
+                .ifPresent(regular -> {
+                    phaseTeamRepository.save(new PhaseTeam(regular, teamRepository.getReferenceById(teamId)));
+                    log.info("Added team {} to REGULAR phase {} (group=NULL)", teamId, regular.getId());
+                });
+    }
+
     private boolean isReferencedInSeason(Season season, Team team) {
         UUID seasonId = season.getId();
         UUID teamId = team.getId();
@@ -433,16 +481,28 @@ public class SeasonManagementService {
         return team.getShortName();
     }
 
+    /** The people of a season by the ID of their season team; a team without people is missing. */
+    @Transactional(readOnly = true)
+    public Map<UUID, List<SeasonTeamPerson>> getPeopleBySeasonTeam(UUID seasonId) {
+        return seasonTeamPersonRepository.findBySeasonTeamSeasonIdOrderBySortIndexAsc(seasonId).stream()
+                .collect(Collectors.groupingBy(person -> person.getSeasonTeam().getId()));
+    }
+
     /**
-     * Updates the colors and the optional logo of a season team; its ratings belong to the power rankings.
+     * Updates the colors, the people and the optional logo of a season team; its ratings belong to the power rankings.
+     * Null instead of a list keeps the people; a list must come with the IDs of the people the owner was shown.
      * Returns the team's short name for flash messages.
      */
-    @Transactional
-    public String updateSeasonTeam(UUID seasonTeamId,
+    @Transactional(rollbackFor = IOException.class)
+    public String updateSeasonTeam(UUID seasonId, UUID seasonTeamId,
                                    String primaryColor, String secondaryColor, String accentColor,
-                                   MultipartFile logoOverride) throws IOException {
-        var seasonTeam = seasonTeamRepository.findById(seasonTeamId)
-                .orElseThrow(() -> new EntityNotFoundException("SeasonTeam", seasonTeamId));
+                                   List<PersonInput> people, List<UUID> shownPeople, MultipartFile logoOverride) throws IOException {
+        var seasonTeam = seasonTeamForUpdate(seasonTeamId);
+        if (!seasonTeam.getSeason().getId().equals(seasonId)) throw new BusinessRuleException("This team belongs to another season.");
+        if (people != null) {
+            requireShown(seasonTeam, shownPeople);
+            replacePeople(seasonTeam, people);
+        }
         seasonTeam.setPrimaryColor(HexColor.sanitize(primaryColor));
         seasonTeam.setSecondaryColor(HexColor.sanitize(secondaryColor));
         seasonTeam.setAccentColor(HexColor.sanitize(accentColor));
@@ -459,11 +519,67 @@ public class SeasonManagementService {
     }
 
     /**
-     * Replaces a team in a season with a successor team.
-     * The predecessor's results are inherited by the successor in standings.
-     * Returns "OLD → NEW" for flash messages.
+     * Replaces the people of one season team by the list, in its order. An ID keeps that person's entry.
+     *
+     * @throws BusinessRuleException when a person is invalid or an ID does not belong to this team
      */
     @Transactional
+    public void savePeople(UUID seasonTeamId, List<PersonInput> people) {
+        replacePeople(seasonTeamForUpdate(seasonTeamId), people);
+    }
+
+    private static void requireShown(SeasonTeam seasonTeam, List<UUID> shownPeople) {
+        if (seasonTeam.isReplaced()) {
+            throw new BusinessRuleException(seasonTeam.getTeam().getShortName() + " was replaced by "
+                    + seasonTeam.getActiveSeasonTeam().getTeam().getShortName() + " in this season. Reload the page and edit the people there.");
+        }
+        var stored = seasonTeam.getPeople().stream().map(SeasonTeamPerson::getId).collect(Collectors.toSet());
+        if (!stored.equals(shownPeople == null ? Set.of() : new HashSet<>(shownPeople))) {
+            throw new BusinessRuleException("The people of this team changed after the page was opened. Reload the page and try again.");
+        }
+    }
+
+    private void replacePeople(SeasonTeam seasonTeam, List<PersonInput> people) {
+        if (people.size() > SeasonTeam.MAX_PEOPLE) {
+            throw new BusinessRuleException("A team can have at most " + SeasonTeam.MAX_PEOPLE + " people.");
+        }
+        var known = new HashMap<UUID, SeasonTeamPerson>();
+        seasonTeam.getPeople().forEach(person -> known.put(person.getId(), person));
+        var listed = new ArrayList<SeasonTeamPerson>();
+        for (int index = 0; index < people.size(); index++) {
+            listed.add(person(seasonTeam, known, people.get(index), index));
+        }
+        seasonTeam.getPeople().clear();
+        seasonTeam.getPeople().addAll(listed);
+        log.info("Saved {} people for season team {}", listed.size(), seasonTeam.getId());
+    }
+
+    private static SeasonTeamPerson person(SeasonTeam seasonTeam, Map<UUID, SeasonTeamPerson> known, PersonInput input, int index) {
+        String field = "people[" + index + "].";
+        String who = "person " + (index + 1);
+        if (input == null || input.role() == null) throw SignupText.invalid(field + "role", "Choose a role for " + who + ".");
+        var person = input.id() == null ? new SeasonTeamPerson(seasonTeam) : known.remove(input.id());
+        if (person == null) {
+            throw new BusinessRuleException("Person " + (index + 1) + " is no longer in this team's list. Reload the page and try again.");
+        }
+        person.setSortIndex(index);
+        person.setRole(input.role());
+        person.setName(SignupText.requiredName(field + "name", "Name of " + who, input.name(), TeamSignupPerson.MAX_NAME));
+        person.setDiscordUserId(SignupText.discordUserId(field + "discordUserId", who, input.discordUserId()));
+        return person;
+    }
+
+    private SeasonTeam seasonTeamForUpdate(UUID seasonTeamId) {
+        return seasonTeamRepository.findByIdForUpdate(seasonTeamId)
+                .orElseThrow(() -> new EntityNotFoundException("SeasonTeam", seasonTeamId));
+    }
+
+    /**
+     * Replaces a team in a season with a successor team.
+     * The predecessor's results are inherited by the successor in standings, and its people move there.
+     * Returns "OLD → NEW" for flash messages.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String replaceTeam(UUID seasonId, UUID predecessorTeamId, UUID successorTeamId, LocalDate replacedAt) {
         var season = seasonRepository.findByIdForUpdate(seasonId)
                 .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
@@ -508,6 +624,7 @@ public class SeasonManagementService {
         predecessorSt.setSuccessor(successorSt);
         predecessorSt.setReplacedAt(replacedAt);
         seasonTeamRepository.save(predecessorSt);
+        movePeople(predecessorSt.getId(), successorSt.getId());
         // Standings resolve the predecessor's matches to the successor, so the successor takes each place.
         inheritedPlaces.forEach(place -> place.setTeam(successor));
 
@@ -516,6 +633,16 @@ public class SeasonManagementService {
                 sanitize(season.getName()), replacedAt);
 
         return predecessor.getShortName() + " → " + successor.getShortName();
+    }
+
+    private void movePeople(UUID predecessorId, UUID successorId) {
+        // Both rows are locked before their people are read, so that a list saved meanwhile is seen.
+        var predecessor = seasonTeamForUpdate(predecessorId);
+        var successor = seasonTeamForUpdate(successorId);
+        if (predecessor.getPeople().isEmpty()) return;
+        var people = SeasonTeamPeople.merged(successor, SeasonTeamPeople.of(predecessor));
+        predecessor.getPeople().clear();
+        replacePeople(successor, people);
     }
 
     /**

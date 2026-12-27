@@ -121,18 +121,14 @@ public class TeamCardController {
 			return ResponseEntity.notFound().build();
 		}
 
-		return ResponseEntity.ok()
-				.contentType(MediaType.IMAGE_PNG)
-				.header(HttpHeaders.CONTENT_DISPOSITION,
-						"attachment; filename=\"" + seasonTeam.getTeam().getShortName() + "-card.png\"")
-				.body(new FileSystemResource(file));
+		return attachment(new FileSystemResource(file), MediaType.IMAGE_PNG, TeamCardService.fileName(seasonTeam) + "-card.png");
 	}
 
 	@GetMapping("/matchday/{matchdayId}/{seasonTeamId}")
 	public ResponseEntity<byte[]> downloadForMatchday(@PathVariable UUID matchdayId, @PathVariable UUID seasonTeamId) throws IOException {
 		var seasonTeam = teamManagementService.findSeasonTeamById(seasonTeamId);
 		byte[] png = matchdayTeamCards.card(seasonTeam, matchdayId);
-		return attachment(png, MediaType.IMAGE_PNG, seasonTeam.getTeam().getShortName() + "-card.png");
+		return attachment(png, MediaType.IMAGE_PNG, TeamCardService.fileName(seasonTeam) + "-card.png");
 	}
 
 	@GetMapping("/matchday/{matchdayId}/download-all")
@@ -144,7 +140,7 @@ public class TeamCardController {
 				"team-cards-" + (season.getName() + "-before-" + label).replaceAll("[^a-zA-Z0-9-]", "_") + ".zip");
 	}
 
-	private static ResponseEntity<byte[]> attachment(byte[] content, MediaType type, String filename) {
+	private static <T> ResponseEntity<T> attachment(T content, MediaType type, String filename) {
 		return ResponseEntity.ok().contentType(type).cacheControl(CacheControl.noStore())
 				.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
 				.body(content);
@@ -154,7 +150,7 @@ public class TeamCardController {
 	public ResponseEntity<byte[]> downloadAll(@RequestParam UUID seasonId) throws IOException {
 		var seasonTeams = teamManagementService.findSeasonTeamsBySeasonId(seasonId);
 		var baos = new ByteArrayOutputStream();
-		// A parent and its sub-team may share a short name and with it one card file.
+		// Teams whose short names give the same file name share one stored card.
 		var written = new HashSet<String>();
 
 		try (var zip = new ZipOutputStream(baos)) {
@@ -162,7 +158,7 @@ public class TeamCardController {
 				String cardPath = teamCardService.getCardPath(st);
 				Path file = Paths.get(uploadDir).toAbsolutePath().normalize()
 						.resolve(cardPath.substring("/uploads/".length()));
-				String entryName = st.getTeam().getShortName() + "-card.png";
+				String entryName = TeamCardService.fileName(st) + "-card.png";
 				if (Files.exists(file) && written.add(entryName)) {
 					zip.putNextEntry(new ZipEntry(entryName));
 					Files.copy(file, zip);
@@ -172,11 +168,8 @@ public class TeamCardController {
 		}
 
 		var season = seasonManagementService.findById(seasonId);
-		return ResponseEntity.ok()
-				.contentType(MediaType.APPLICATION_OCTET_STREAM)
-				.header(HttpHeaders.CONTENT_DISPOSITION,
-						"attachment; filename=\"team-cards-" + season.getName().replaceAll("[^a-zA-Z0-9-]", "_") + ".zip\"")
-				.body(baos.toByteArray());
+		return attachment(baos.toByteArray(), MediaType.APPLICATION_OCTET_STREAM,
+				"team-cards-" + season.getName().replaceAll("[^a-zA-Z0-9-]", "_") + ".zip");
 	}
 
 	public record CardState(SeasonTeam seasonTeam, Integer rating, boolean exists, String cardPath) {

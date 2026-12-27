@@ -63,6 +63,7 @@ public class SeasonPhaseController {
 
         model.addAttribute("season", season);
         model.addAttribute("availableTeams", seasonManagementService.getAvailableTeamsForReplacement(seasonId));
+        model.addAttribute("peopleBySeasonTeam", seasonManagementService.getPeopleBySeasonTeam(seasonId));
         model.addAttribute("phase", phase);
         model.addAttribute("allPhases", allPhases);
         model.addAttribute("groups", seasonPhaseService.findGroups(phaseId));
@@ -111,6 +112,7 @@ public class SeasonPhaseController {
 
         model.addAttribute("season", season);
         model.addAttribute("availableTeams", seasonManagementService.getAvailableTeamsForReplacement(seasonId));
+        model.addAttribute("peopleBySeasonTeam", seasonManagementService.getPeopleBySeasonTeam(seasonId));
         model.addAttribute("phase", phase);
         model.addAttribute("allPhases", seasonPhaseService.findAllPhases(seasonId));
         model.addAttribute("groups", seasonPhaseService.findGroups(phaseId));

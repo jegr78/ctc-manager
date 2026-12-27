@@ -5,25 +5,36 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.awt.Color;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.data.Offset;
 import org.ctc.admin.service.ChromiumPngConverter;
 import org.ctc.admin.service.PngConverterFixtures;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @Tag("e2e")
 class ChromiumPngConverterE2ETest {
@@ -103,5 +114,149 @@ class ChromiumPngConverterE2ETest {
 		assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(20));
 		await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(ProcessHandle.current().descendants())
 				.as("processes left by the conversion").isSubsetOf(before));
+	}
+
+	static Stream<Named<byte[]>> stillImages() throws IOException {
+		return Stream.of(Named.of("PNG", halfYellow("png")), Named.of("JPEG", halfYellow("jpg")),
+				Named.of("WebP", TestImages.fixture("alpha.webp")), Named.of("AVIF", TestImages.fixture("alpha.avif")));
+	}
+
+	@ParameterizedTest
+	@MethodSource("stillImages")
+	void givenStillImageWithForeignDataAtItsEnd_whenReencode_thenANewPngHoldsOnlyThePicture(byte[] image) throws IOException {
+		// given
+		byte[] foreign = "<script>foreign</script>".getBytes(StandardCharsets.US_ASCII);
+
+		// when
+		byte[] png = converter.reencode(TestImages.concat(image, foreign), 64, 64);
+
+		// then
+		assertThat(ImageContent.detect(png)).isEqualTo(ImageContent.Format.PNG);
+		assertThat(new String(png, StandardCharsets.ISO_8859_1)).doesNotContain("foreign");
+		var decoded = ImageIO.read(new ByteArrayInputStream(png));
+		assertThat(decoded.getWidth()).isEqualTo(64);
+		assertThat(decoded.getHeight()).isEqualTo(48);
+		if (ImageContent.detect(image) != ImageContent.Format.JPEG) {
+			assertThat(new Color(decoded.getRGB(5, 24), true).getAlpha()).as("alpha in the left half").isZero();
+		}
+		var right = new Color(decoded.getRGB(50, 24), true);
+		assertThat(right.getAlpha()).as("alpha in the right half").isEqualTo(255);
+		assertThat(right.getRed()).isCloseTo(0xff, Offset.offset(6));
+		assertThat(right.getGreen()).isCloseTo(0xdd, Offset.offset(6));
+		assertThat(right.getBlue()).isCloseTo(0x00, Offset.offset(6));
+	}
+
+	static Stream<Named<byte[]>> damagedInAnyFormat() throws IOException {
+		byte[] png = halfYellow("png");
+		byte[] jpeg = halfYellow("jpg");
+		return Stream.concat(damaged(), Stream.of(
+				Named.of("truncated PNG", Arrays.copyOf(png, png.length / 2)),
+				Named.of("truncated JPEG", Arrays.copyOf(jpeg, jpeg.length * 70 / 100)),
+				Named.of("PNG header without data", TestImages.png(64, 48)),
+				Named.of("JPEG header without data", TestImages.jpeg(64, 48))));
+	}
+
+	@ParameterizedTest
+	@MethodSource("damagedInAnyFormat")
+	void givenDamagedDataBehindValidHeader_whenReencode_thenRejected(byte[] image) {
+		// when / then
+		assertThatThrownBy(() -> converter.reencode(image, 4096, 1024))
+				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("damaged");
+	}
+
+	@Test
+	void givenAvifLargerThanItsHeaderDeclares_whenReencode_thenRejectedAtTheGivenSideBeforeDecoding() {
+		// given
+		byte[] image = TestImages.avifWithHiddenSize(4097, 100);
+		var neverDecoding = PngConverterFixtures.decodingWith("() => { throw new Error('decoded') }", Duration.ofSeconds(30));
+
+		// when / then
+		assertThatThrownBy(() -> neverDecoding.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("The image is too large; the limit is 4096 pixels per side");
+	}
+
+	@Test
+	void givenImageAtTheGivenSide_whenReencode_thenItKeepsItsSize() throws IOException {
+		// given
+		var out = new ByteArrayOutputStream();
+		ImageIO.write(new BufferedImage(4096, 4096, BufferedImage.TYPE_INT_RGB), "png", out);
+
+		// when
+		byte[] png = converter.reencode(out.toByteArray(), 4096, 4096);
+
+		// then
+		assertThat(ImageContent.dimensions(png)).isEqualTo(new ImageContent.Dimensions(4096, 4096));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"2000,1500,1024,768", "300,4000,77,1024", "4096,1,1024,1", "1024,1000,1024,1000", "40,30,40,30"})
+	void givenOutputLimit_whenReencode_thenLargerImagesShrinkInProportionAndSmallerOnesStay(int width, int height, int newWidth, int newHeight)
+			throws IOException {
+		// given
+		var picture = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+		var graphics = picture.createGraphics();
+		graphics.setColor(new Color(0xff, 0xdd, 0x00));
+		graphics.fillRect(width / 2, 0, width - width / 2, height);
+		graphics.dispose();
+		var out = new ByteArrayOutputStream();
+		ImageIO.write(picture, "png", out);
+
+		// when
+		byte[] png = converter.reencode(out.toByteArray(), 4096, 1024);
+
+		// then
+		var decoded = ImageIO.read(new ByteArrayInputStream(png));
+		assertThat(ImageContent.dimensions(png)).isEqualTo(new ImageContent.Dimensions(newWidth, newHeight));
+		assertThat(new Color(decoded.getRGB(newWidth / 4, newHeight / 2), true).getAlpha()).as("alpha in the left half").isZero();
+		var right = new Color(decoded.getRGB(newWidth * 3 / 4, newHeight / 2), true);
+		assertThat(right.getAlpha()).as("alpha in the right half").isEqualTo(255);
+		assertThat(right.getGreen()).isCloseTo(0xdd, Offset.offset(6));
+	}
+
+	@Test
+	@Timeout(value = 40, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	@ExtendWith(OutputCaptureExtension.class)
+	void givenDecodingThatNeverFinishes_whenReencode_thenItEndsAfterFifteenSecondsWithOneLogLine(CapturedOutput output) {
+		// given
+		var hanging = PngConverterFixtures.decodingWith("() => new Promise(() => {})");
+		long start = System.nanoTime();
+
+		// when / then
+		assertThatThrownBy(() -> hanging.reencode(TestImages.fixture("opaque.webp"), 4096, 1024))
+				.isInstanceOf(BusinessRuleException.class).isNotInstanceOf(ConversionUnavailableException.class).hasMessageContaining("took too long");
+		assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofSeconds(10), Duration.ofSeconds(20));
+		assertThat(converterLines(output)).hasSize(1);
+		assertThat(output.getAll()).doesNotContain("\tat org.ctc");
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void givenDamagedImage_whenReencode_thenOneLineWithoutStackTraceIsLogged(CapturedOutput output) {
+		// given
+		byte[] webp = TestImages.fixture("opaque.webp");
+
+		// when
+		assertThatThrownBy(() -> converter.reencode(Arrays.copyOf(webp, webp.length / 2), 4096, 1024)).isInstanceOf(BusinessRuleException.class);
+
+		// then
+		assertThat(converterLines(output)).singleElement(InstanceOfAssertFactories.STRING).contains("WEBP", "damaged");
+		assertThat(output.getAll()).doesNotContain("\tat org.ctc");
+	}
+
+	private static List<String> converterLines(CapturedOutput output) {
+		return output.getAll().lines().filter(line -> line.contains("ChromiumPngConverter")).toList();
+	}
+
+	/** A 64x48 image that is yellow on the right; the left is transparent where the format allows it. */
+	private static byte[] halfYellow(String format) throws IOException {
+		boolean transparent = "png".equals(format);
+		var picture = new BufferedImage(64, 48, transparent ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+		var graphics = picture.createGraphics();
+		graphics.setColor(new Color(0xff, 0xdd, 0x00));
+		graphics.fillRect(32, 0, 32, 48);
+		graphics.dispose();
+		var out = new ByteArrayOutputStream();
+		assertThat(ImageIO.write(picture, format, out)).isTrue();
+		return out.toByteArray();
 	}
 }

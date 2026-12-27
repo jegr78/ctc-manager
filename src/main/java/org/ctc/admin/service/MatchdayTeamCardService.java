@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -69,14 +70,18 @@ public class MatchdayTeamCardService {
 		var written = new HashSet<String>();
 		try (var zip = new ZipOutputStream(buffer)) {
 			for (var seasonTeam : TeamCardService.teamsWithCard(season)) {
-				String name = seasonTeam.getTeam().getShortName() + "-card.png";
-				if (!written.add(name)) continue;
-				zip.putNextEntry(new ZipEntry(name));
+				zip.putNextEntry(new ZipEntry(uniqueName(TeamCardService.fileName(seasonTeam), written)));
 				zip.write(teamCards.cardBefore(seasonTeam, matchday));
 				zip.closeEntry();
 			}
 		}
 		return buffer.toByteArray();
+	}
+
+	private static String uniqueName(String team, Set<String> written) {
+		String name = team + "-card.png";
+		for (int number = 2; !written.add(name); number++) name = team + "-" + number + "-card.png";
+		return name;
 	}
 
 	private List<Matchday> regularMatchdays(Season season) {

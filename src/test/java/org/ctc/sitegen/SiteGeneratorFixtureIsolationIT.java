@@ -224,6 +224,9 @@ class SiteGeneratorFixtureIsolationIT {
     private SeasonTeamRepository seasonTeamRepository;
 
     @Autowired
+    private org.ctc.domain.repository.SeasonTeamPersonRepository seasonTeamPeople;
+
+    @Autowired
     private SeasonPhaseRepository seasonPhaseRepository;
 
     @Autowired
@@ -657,6 +660,28 @@ class SiteGeneratorFixtureIsolationIT {
         var career = Jsoup.parse(Files.readString(tempDir.resolve("team").resolve(slug + ".html")));
         assertTrue(BaselineHtml.withoutVersion(career.select("img.team-logo").attr("src")).equals("../assets/img/logos/season-teams/s/season-logo.png"),
                 "The career page shows the current logo: " + career.select("img.team-logo").attr("src"));
+    }
+
+    @Test
+    void givenPeopleOfASeasonTeam_whenGenerate_thenNoPublishedFileNamesThem() throws IOException {
+        // given
+        var seasonTeam = seasonTeamRepository.findBySeasonId(season.getId()).getFirst();
+        var person = new org.ctc.domain.model.SeasonTeamPerson(seasonTeam);
+        person.setRole(org.ctc.domain.model.TeamRole.MANAGER);
+        person.setName("PrivatePersonOfTheTeam");
+        person.setDiscordUserId("323456789012345678");
+        seasonTeamPeople.saveAndFlush(person);
+
+        // when
+        siteGeneratorService.generate();
+
+        // then
+        try (var published = Files.walk(tempDir)) {
+            for (var file : published.filter(Files::isRegularFile).toList()) {
+                var content = Files.readString(file, java.nio.charset.StandardCharsets.ISO_8859_1);
+                assertFalse(content.contains(person.getName()) || content.contains(person.getDiscordUserId()), "No person in " + file);
+            }
+        }
     }
 
     @Test

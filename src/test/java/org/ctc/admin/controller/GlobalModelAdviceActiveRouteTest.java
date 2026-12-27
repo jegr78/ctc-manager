@@ -2,16 +2,22 @@ package org.ctc.admin.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.ctc.domain.service.TeamSignupDecisionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class GlobalModelAdviceActiveRouteTest {
 
-	private final GlobalModelAdvice advice = new GlobalModelAdvice();
+	private final TeamSignupDecisionService signups = mock(TeamSignupDecisionService.class);
+	private final GlobalModelAdvice advice = new GlobalModelAdvice(signups);
 
 	@ParameterizedTest
 	@CsvSource({
@@ -29,6 +35,8 @@ class GlobalModelAdviceActiveRouteTest {
 			"/admin/races,races",
 			"/admin/playoffs,playoffs",
 			"/admin/playoff-matchups/abc,playoffs",
+			"/admin/signups,signups",
+			"/admin/signups/abc-def,signups",
 			"/admin/teams,teams",
 			"/admin/teams/abc-def,teams",
 			"/admin/drivers,drivers",
@@ -82,6 +90,28 @@ class GlobalModelAdviceActiveRouteTest {
 		HttpServletRequest req = mock(HttpServletRequest.class);
 		when(req.getRequestURI()).thenReturn(null);
 		assertThat(advice.activeRoute(req)).isNull();
+	}
+
+	@Test
+	void givenAdminPage_whenItShowsTheOpenSignups_thenTheyAreCountedOnceAndNotBefore() {
+		// given
+		when(signups.openCount()).thenReturn(3L);
+
+		// when
+		var count = advice.openSignups(requestWith("/admin/teams"));
+
+		// then
+		verifyNoInteractions(signups);
+		assertThat(count.getValue()).isEqualTo(3L);
+		assertThat(count.getValue()).isEqualTo(3L);
+		verify(signups, times(1)).openCount();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"/", "/live/token", "/signup/state", "/error", "/admin/access-denied"})
+	void givenPublicOrErrorPage_whenPreparingTheModel_thenThereIsNoCountOfSignups(String uri) {
+		// when / then
+		assertThat(advice.openSignups(requestWith(uri))).isNull();
 	}
 
 	private static HttpServletRequest requestWith(String uri) {

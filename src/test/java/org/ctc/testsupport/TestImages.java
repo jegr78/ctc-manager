@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
+import java.util.zip.CRC32;
 
 /** Real image files and minimal image headers that carry a pixel size, for upload and parsing tests. */
 public final class TestImages {
@@ -27,10 +28,37 @@ public final class TestImages {
         return out.toByteArray();
     }
 
+    /** The PNG with a chunk behind its header that declares two animation frames. */
+    public static byte[] animated(byte[] png) {
+        int header = 33;
+        return concat(Arrays.copyOf(png, header), chunk("acTL", concat(int32(2), int32(0))),
+                Arrays.copyOfRange(png, Math.min(header, png.length), png.length));
+    }
+
+    /** A PNG chunk with length and checksum. */
+    public static byte[] chunk(String type, byte[] content) {
+        byte[] body = concat(ascii(type), content);
+        var checksum = new CRC32();
+        checksum.update(body);
+        return concat(int32(content.length), body, int32((int) checksum.getValue()));
+    }
+
     /** A JPEG with an APP0 segment before its baseline frame header. */
     public static byte[] jpeg(int width, int height) {
         return new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 4, 'J', 'F',
                 (byte) 0xFF, (byte) 0xC0, 0, 17, 8, (byte) (height >> 8), (byte) height, (byte) (width >> 8), (byte) width, 3, 0, 0, 0, 0};
+    }
+
+    /** A JPEG header followed by scans that hold a stuffed byte and a restart marker each. */
+    public static byte[] jpegWithScans(int scans) {
+        byte[] frame = {(byte) 0xFF, (byte) 0xC0, 0, 11, 8, 0, 48, 0, 64, 1, 1, 0x11, 0};
+        byte[] scan = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 0, 63, 0, 0x12, (byte) 0xFF, 0, 0x34, (byte) 0xFF, (byte) 0xD0, 0x56};
+        var out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xD8});
+        out.writeBytes(frame);
+        for (int i = 0; i < scans; i++) out.writeBytes(scan);
+        out.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xD9});
+        return out.toByteArray();
     }
 
     public static byte[] webpExtended(int width, int height) {

@@ -133,4 +133,54 @@ class ImageContentTest {
             assertThat(Format.ofFilename("logo" + format.extension())).isEqualTo(format);
         }
     }
+
+    @Test
+    void givenPng_whenAskedForAnimation_thenOnlyAnAnimationChunkBeforeTheImageDataCounts() {
+        // given
+        byte[] still = TestImages.png(64, 48);
+        byte[] afterTheData = TestImages.concat(TestImages.chunk("IDAT", new byte[4]), TestImages.chunk("acTL", new byte[8]));
+        byte[] insideText = TestImages.chunk("tEXt", "acTL".getBytes());
+        byte[] negativeLength = {-1, -1, -1, -1, 't', 'E', 'X', 't', 0, 0, 0, 0};
+
+        // when / then
+        assertThat(ImageContent.isAnimatedPng(TestImages.animated(still))).isTrue();
+        for (byte[] rest : new byte[][] {{}, afterTheData, insideText, negativeLength}) {
+            assertThat(ImageContent.isAnimatedPng(TestImages.concat(still, new byte[4], rest))).isFalse();
+        }
+        assertThat(ImageContent.isAnimatedPng(TestImages.fixture("animated.webp"))).isFalse();
+    }
+
+    @Test
+    void givenReservedMarkerWithLengthInsideScanData_whenCountingScans_thenTheScansBehindItCount() {
+        // given
+        byte[] picture = TestImages.jpegWithScans(150);
+        for (int marker : new int[] {0x02, 0xBF}) {
+            byte[] jump = {(byte) 0xFF, (byte) marker, 0x7F, 0x7F};
+            byte[] scan = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 0, 63, 0, 0x12};
+
+            // when
+            int scans = ImageContent.jpegScans(TestImages.concat(Arrays.copyOf(picture, 15), scan, jump, Arrays.copyOfRange(picture, 15, picture.length)));
+
+            // then
+            assertThat(scans).as("marker %x", marker).isEqualTo(151);
+        }
+    }
+
+    @Test
+    void givenJpeg_whenCountingScans_thenOnlyMarkersOutsideOfSegmentsAndBeforeTheEndCount() {
+        // given
+        byte[] scan = {(byte) 0xFF, (byte) 0xDA, 0, 2, 1};
+        byte[] start = {(byte) 0xFF, (byte) 0xD8};
+        byte[] thumbnail = {(byte) 0xFF, (byte) 0xE1, 0, 7, (byte) 0xFF, (byte) 0xDA, 0, 2, 1};
+        byte[] garbage = {1, 2, 3, (byte) 0xFF, (byte) 0xFF};
+        byte[] end = {(byte) 0xFF, (byte) 0xD9};
+
+        // when / then
+        assertThat(ImageContent.jpegScans(TestImages.jpegWithScans(3))).isEqualTo(3);
+        assertThat(ImageContent.jpegScans(TestImages.concat(start, thumbnail, scan))).as("a scan inside a segment").isEqualTo(1);
+        assertThat(ImageContent.jpegScans(TestImages.concat(start, scan, garbage, scan))).as("bytes a decoder skips").isEqualTo(2);
+        assertThat(ImageContent.jpegScans(TestImages.concat(start, scan, end, scan))).as("data behind the end").isEqualTo(1);
+        assertThat(ImageContent.jpegScans(TestImages.concat(start, new byte[] {(byte) 0xFF, (byte) 0xDA}))).as("cut in a scan").isEqualTo(1);
+        assertThat(ImageContent.jpegScans(TestImages.png(1, 1))).isZero();
+    }
 }

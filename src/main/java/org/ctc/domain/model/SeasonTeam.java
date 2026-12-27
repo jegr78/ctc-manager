@@ -3,6 +3,8 @@ package org.ctc.domain.model;
 import jakarta.persistence.*;
 import org.ctc.domain.service.StoredFileCleanup;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -15,6 +17,8 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class SeasonTeam extends BaseEntity {
+
+	public static final int MAX_PEOPLE = 200;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
@@ -43,6 +47,10 @@ public class SeasonTeam extends BaseEntity {
 	private SeasonTeam successor;
 
 	private LocalDate replacedAt;
+
+	@OneToMany(mappedBy = "seasonTeam", cascade = CascadeType.ALL, orphanRemoval = true)
+	@OrderBy("sortIndex ASC")
+	private List<SeasonTeamPerson> people = new ArrayList<>();
 
 	public SeasonTeam(Season season, Team team) {
 		this.season = season;

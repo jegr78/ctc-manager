@@ -31,7 +31,8 @@ class SocialShareSecurityIT {
             "/admin/matchdays/{id}/social/results.png?format=portrait",
             "/admin/matchdays/{id}/matches/{id}/social/match-results.png?format=portrait",
             "/admin/standings/{id}/social/standings.png?format=portrait",
-            "/admin/tools/power-rankings/social/preview.png?year=2026&number=1&teamIds={id}&format=portrait"})
+            "/admin/tools/power-rankings/social/preview.png?year=2026&number=1&teamIds={id}&format=portrait",
+            "/admin/signups/members?query=test"})
     void givenAnonymousUser_whenRequestingPreview_thenRequireAuthentication(String route) throws Exception {
         // when / then
         mvc.perform(get(path(route))).andExpect(status().isUnauthorized());

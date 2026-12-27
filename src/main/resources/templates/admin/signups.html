@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Signups', ~{::section})}">
+<body>
+<section class="admin-list signup-list">
+    <div class="toolbar"><h1>Signups</h1></div>
+    <p class="admin-list-intro text-dim">Teams that want to take part in a season. An approved team joins its season.</p>
+    <form th:action="@{/admin/signups}" method="get" class="inline-form signup-season-filter">
+        <div class="form-group form-group--inline">
+            <label for="seasonId">Season</label>
+            <select id="seasonId" name="seasonId">
+                <option value="">All seasons</option>
+                <option th:each="season : ${seasons}" th:value="${season.id}" th:text="${season.displayLabel}" th:selected="${season.id == seasonId}"></option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-secondary">Show</button>
+    </form>
+    <div th:each="group : ${groups}" class="card admin-list-card">
+        <h2 th:id="|signups-${group.title}|" th:text="|${group.title} (${group.signups.size()})|">Open (1)</h2>
+        <p th:if="${group.signups.isEmpty()}" class="empty-state empty-state--compact">None.</p>
+        <div th:unless="${group.signups.isEmpty()}" class="table-scroll" role="region" th:aria-labelledby="|signups-${group.title}|" tabindex="0">
+            <table>
+                <thead><tr><th scope="col">Team</th><th scope="col">Short name</th><th scope="col">Season</th><th scope="col">Submitted</th><th scope="col">Decided</th></tr></thead>
+                <tbody>
+                    <tr th:each="signup : ${group.signups}">
+                        <td><a th:href="@{/admin/signups/{id}(id=${signup.id})}" class="detail-link"><strong th:text="${signup.name}"></strong></a></td>
+                        <td th:text="${signup.shortName}"></td>
+                        <td th:text="${signup.season.displayLabel}"></td>
+                        <td th:data-utc-time="${signup.submittedAt}" th:text="${#temporals.format(signup.submittedAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></td>
+                        <td th:data-utc-time="${signup.decidedAt}" th:text="${signup.decidedAt != null ? #temporals.format(signup.decidedAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC' : '-'}"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+</body>
+</html>

@@ -17,7 +17,7 @@
 - One season open at a time. One manager, one steward and one Discord name are required.
 - Names of people never reach logs, Discord or the website.
 - Colors and logo of a known team go to the season's overrides only.
-- Migration V68 and backup schema 38, or the next free numbers. Released migrations never change.
+- Migration V69 and backup schema 38, or the next free numbers. Released migrations never change.
 - Every Discord call obeys `OutboundPolicy`; no privileged intent.
 - Repository `CLAUDE.md` applies.
 
@@ -35,7 +35,7 @@
 
 ### Task 1: Open and close signups per season
 
-**Files:** Create `V68__team_signups.sql`; modify `Season`, `SeasonForm`, `SeasonController`, `SeasonManagementService.save`, `season-form.html`. Test `SeasonSignupIT`, migration test on MariaDB.
+**Files:** Create `V69__team_signups.sql`; modify `Season`, `SeasonForm`, `SeasonController`, `SeasonManagementService.save`, `season-form.html`. Test `SeasonSignupIT`, migration test on MariaDB.
 
 **Interfaces:**
 - Produces: `Season.signupOpen: boolean`, `Season.signupClosesAt: Instant`, `Season.acceptsSignups(Instant now): boolean`; `SeasonRepository.findBySignupOpenTrue()`.
@@ -52,7 +52,9 @@
 - Produces: `TeamSignupService.submit(SignupRequest request, byte[] logo): TeamSignup`; `SignupRequest(String name, String shortName, String primaryColor, String secondaryColor, String accentColor, List<Person> people)`; `Person(TeamRole role, String name, String discordName)`; `TeamRole { MANAGER, STEWARD, BROADCASTER }`; `SignupStatus { OPEN, APPROVED, REJECTED }`; `SignupRejectedException(String field, String message)`; event `TeamSignupReceived(UUID signupId)`.
 
 - [ ] Tests: stored with 12 broadcasters; missing manager, steward or Discord name names the field; each length limit; invalid color; closed season; same name or short name ignoring case while one is open, allowed after a rejection; the 201st open signup is refused; WebP logo is stored as PNG; disguised, damaged and oversized logos are refused; a failed save leaves no file. Run, expect failures.
-- [ ] Implement. `submit` locks the season row, so duplicates and the limit hold under parallel requests. Logos go to `/uploads/signups/<id>/`. Run, expect pass, commit.
+- [ ] Implement. The logo is checked and converted before `submit` locks the season row; the lock makes duplicates and the limit hold under parallel requests. Logos go to `/uploads/signups/<id>/`.
+- [ ] `PngConverter.toPng` returns PNG and JPEG unchanged. Add `PngConverter.reencode(byte[] image, int maxSide): byte[]`, which checks the header size first and renders every format through the browser. GIF and animated files are refused.
+- [ ] Run, expect pass, commit.
 
 ### Task 3: People of a season team
 
@@ -82,7 +84,7 @@
 - Produces: `GuildMemberSearch.search(String prefix): List<MemberHit>` with `MemberHit(String userId, String username, String displayName)`; `GET /admin/signups/members?query=`; `DiscordGlobalConfig.signupChannelId`.
 
 - [ ] Tests: the search sends `query` and `limit=20` to `/guilds/{id}/members/search`; empty, failed and disabled outbound give a message and the ID field still works; the notice holds team, season and open count, no person and `allowed_mentions` empty; a failed post leaves the signup stored; nothing is sent without a channel. Run, expect failures.
-- [ ] Implement the notice as an after-commit listener on `TeamSignupReceived` through `DiscordRestClient.createBotMessage`, with the signup ID as nonce. The column belongs to V68. Run, commit.
+- [ ] Implement the notice as an after-commit listener on `TeamSignupReceived` through `DiscordRestClient.createBotMessage`, with the signup ID as nonce. The column belongs to V69. Run, commit.
 
 ### Task 6: Backup and audit
 
@@ -101,7 +103,7 @@
 - Produces: `GET /signup/state` → `{"open":true,"season":"2027","closesAt":"..."}`; `POST /signup` multipart with a JSON part `signup` and an optional file `logo` → 201 `{"team":"..."}`, 400 `{"field":"...","message":"..."}`, 409, 411, 413, 429 or 503 with `{"message":"..."}`.
 
 - [ ] Tests: every other path and method below `/signup` is refused without the admin page; admin paths stay locked; the website's origin gets CORS permission, any other none; missing length and 3 MB plus one byte are refused; the sixth signup in an hour gets 429, `/live` keeps its own count; a filled hidden field answers 201 and stores nothing; during an import 503; no log line holds a person's name. Run, expect failures.
-- [ ] Implement. One JSON part avoids the server's limit on multipart parts, so the number of people stays free. One logo is converted at a time. Run, commit.
+- [ ] Implement. One JSON part avoids the server's limit on multipart parts, so the number of people stays free. One logo is converted at a time, and a request that waits longer than 10 seconds for its turn answers 503. Measure the memory use of an AVIF whose image data is larger than its container states before the endpoint opens. Run, commit.
 
 ## Pull request C: website and operation
 

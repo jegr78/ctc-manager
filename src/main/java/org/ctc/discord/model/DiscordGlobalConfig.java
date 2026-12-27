@@ -65,4 +65,7 @@ public class DiscordGlobalConfig extends BaseEntity {
 
     @Column(length = 200, nullable = false)
     private String stewardsForumTagIds = "";
+
+    @Column(length = 32)
+    private String signupChannelId;
 }

@@ -9,6 +9,7 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
         <nav class="entity-section-nav" aria-label="Season editing sections">
             <a href="#season-identity">Season details</a>
             <a href="#season-documents">Rule documents</a>
+            <a href="#season-signups">Team signups</a>
             <a th:if="${seasonForm.id != null}" href="#season-lobby-rules">Lobby rules</a>
             <a th:if="${seasonForm.id != null}" href="#season-teams">Teams</a>
             <a th:if="${seasonForm.id != null}" href="#carPool">Cars</a>
@@ -86,8 +87,28 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
                         <p id="racingEtiquetteUrl-error" class="field-error" th:if="${#fields.hasErrors('racingEtiquetteUrl')}" th:errors="*{racingEtiquetteUrl}"></p>
                     </div>
                 </fieldset>
+                <fieldset id="season-signups">
+                    <legend>Team signups</legend>
+                    <div class="form-check">
+                        <input type="checkbox" id="signupOpen" th:field="*{signupOpen}" aria-describedby="signupOpen-help signupOpen-error" th:attr="aria-invalid=${#fields.hasErrors('signupOpen')}">
+                        <label for="signupOpen">Open for team signups</label>
+                    </div>
+                    <p id="signupOpen-help" class="text-dim">Only one season can be open at a time. Signups stay closed once the closing time has passed.</p>
+                    <p id="signupOpen-error" class="field-error" th:if="${#fields.hasErrors('signupOpen')}" th:errors="*{signupOpen}"></p>
+                    <div class="form-group">
+                        <label for="signupClosesAt">Closes at</label>
+                        <input th:unless="${seasonForm.signupClosesAt == null and #fields.hasErrors('signupClosesAt')}" type="datetime-local" id="signupClosesAt" name="signupClosesAt" class="utc-time-input"
+                               th:data-utc-time="${seasonForm.signupClosesInstant()}" aria-describedby="signupClosesAt-help signupClosesAt-error"
+                               th:attr="aria-invalid=${#fields.hasErrors('signupClosesAt')}"
+                               th:value="${seasonForm.signupClosesAt != null ? seasonForm.signupClosesAt.toString().substring(0, 16) : ''}">
+                        <input th:if="${seasonForm.signupClosesAt == null and #fields.hasErrors('signupClosesAt')}" type="text" id="signupClosesAt" th:field="*{signupClosesAt}"
+                               class="utc-time-input input-error" aria-invalid="true" aria-describedby="signupClosesAt-help signupClosesAt-error">
+                        <p id="signupClosesAt-error" class="field-error" th:if="${#fields.hasErrors('signupClosesAt')}" th:errors="*{signupClosesAt}"></p>
+                        <small id="signupClosesAt-help" class="text-dim">Optional. Stored in UTC and shown in your browser's time zone; without JavaScript enter UTC</small>
+                    </div>
+                </fieldset>
                 <div class="entity-editor-actions">
-                    <span class="text-dim">Season details and rule documents</span>
+                    <span class="text-dim">Season details, rule documents and team signups</span>
                     <div class="actions">
                         <button type="submit" class="btn btn-primary">Save</button>
                         <a th:href="@{/admin/seasons}" class="btn btn-secondary">Cancel</a>

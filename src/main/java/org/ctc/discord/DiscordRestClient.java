@@ -110,6 +110,23 @@ public class DiscordRestClient {
                 .body(new ParameterizedTypeReference<List<PermissionRole>>() { }));
     }
 
+    /** The members whose username or nickname starts with the text, for a page that must not wait for retries. */
+    public List<GuildMember> searchGuildMembers(String guildId, String text, int limit) throws DiscordApiException {
+        List<GuildMember> members = execute(() -> accessRead().uri(uri -> uri.path("/guilds/{guildId}/members/search")
+                        .queryParam("query", "{text}").queryParam("limit", limit).build(guildId, text))
+                .retrieve().body(new ParameterizedTypeReference<List<GuildMember>>() { }));
+        return members == null ? List.of() : members;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GuildMember(String nick, MemberUser user) {
+        @Override public String toString() { return "GuildMember[opaque]"; }
+    }
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record MemberUser(String id, String username, @JsonProperty("global_name") String globalName, Boolean bot) {
+        @Override public String toString() { return "MemberUser[opaque]"; }
+    }
+
     private RestClient.RequestHeadersUriSpec<?> accessRead() {
         var spec = access.get();
         spec.attribute(DiscordRateLimitInterceptor.FAIL_FAST, true);

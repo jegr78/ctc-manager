@@ -11,6 +11,7 @@
         <a href="#discord-announcements">Announcements</a>
         <a href="#discord-forums">Results and standings forums</a>
         <a href="#discord-incidents">Private incident discussions</a>
+        <a href="#discord-signups">Team signups</a>
         <a href="#discord-pairings">Pairings message</a>
         <a href="#discord-tests">Connection tests</a>
         <a th:href="@{/admin/discord-config/picks}">Private team picks</a>
@@ -122,6 +123,18 @@
             </div>
             <span th:errors="*{incidentDestinationComplete}" class="field-error" role="alert"></span>
             <span th:errors="*{incidentIdsUnique}" class="field-error" role="alert"></span>
+        </fieldset>
+        <fieldset id="discord-signups">
+            <legend>Team signups</legend>
+            <p class="text-dim mb-md">The bot announces every new team signup with the team, the season and the number of open signups. It never names people.</p>
+            <div class="form-group">
+                <label for="signupChannelId">Signups channel ID</label>
+                <input type="text" id="signupChannelId" th:field="*{signupChannelId}" placeholder="Discord channel snowflake"
+                       aria-describedby="signupChannelId-hint signupChannelId-error">
+                <small class="form-hint" id="signupChannelId-hint">Text channel in which the bot may send messages. Leave it empty to send nothing.</small>
+                <span th:if="${#strings.isEmpty(form.signupChannelId)}" class="badge-warning">not configured</span>
+                <span id="signupChannelId-error" th:errors="*{signupChannelId}" class="field-error" role="alert"></span>
+            </div>
         </fieldset>
         <fieldset id="discord-pairings">
             <legend>Pairings message</legend>

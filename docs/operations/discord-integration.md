@@ -65,7 +65,7 @@ Command registration and the outgoing Gateway connection are separate, explicit 
 | Use Application Commands | Let the bot grant this permission to participating team roles when creating match channels |
 | Manage Roles | Grant configured stewards missing access on the incident match channel after cutoff; required only when a grant is necessary |
 | Manage Webhooks | Create the per-channel webhook in a new match channel |
-| Send Messages | Bot-direct posts (when not using a webhook) |
+| Send Messages | Bot-direct posts (when not using a webhook), such as the notices about team signups |
 | Embed Links | Embed previews in match-channel posts |
 | Attach Files | Team Cards, Settings, Lineups, race-result graphics |
 | Read Message History | Edit-path — locate existing `discord_post` row |
@@ -280,7 +280,7 @@ attaches `?thread_id=<id>` so Discord routes it into the same thread.
 
 URL: `/admin/discord-config`.
 
-### 2.1. Six Form Fields
+### 2.1. Form Fields
 
 | Field | Purpose | Validation |
 |-------|---------|------------|
@@ -289,6 +289,7 @@ URL: `/admin/discord-config`.
 | **Announcement Webhook URL** | League-wide announcement webhook (matchday previews + standings) | `https://discord.com/api/webhooks/…` or empty |
 | **Race-Results Forum Channel ID** | Snowflake of the forum channel where race-result threads land | snowflake or empty |
 | **Standings Forum Channel ID** | Snowflake of the forum channel for season-standings threads | snowflake or empty |
+| **Signups channel ID** | Snowflake of the text channel in which the bot announces new team signups. The bot needs View Channel and Send Messages there; without an ID nothing is sent | snowflake or empty |
 | **VS Emoji Name** | Short-name of the custom guild emoji used between team names in match previews (e.g. `CTC`, `VS`, `vs`) — resolved at post-time via `DiscordEmojiCache`, which loads the guild's emoji itself before a post when the last load is an hour old | `@NotBlank @Size(max=50)`, defaults to `CTC` |
 
 Empty fields show a small `.badge-warning` "not configured" badge so the
@@ -309,7 +310,29 @@ when their prerequisite field is empty.
 All buttons share the same typed-exception → flash-badge wiring described in
 section 3.
 
-### 2.3. Daily Operations
+### 2.3. Team signups
+
+**Notice about a new signup.** After a signup is stored, the bot posts the team name, the season and
+the number of open signups to the **Signups channel ID**. It never names people and mentions nobody.
+The bot needs **View Channel** and **Send Messages** in this channel, also when the channel is hidden
+from other members. A notice is sent once. If Discord refuses it, the log holds `The notice for team
+signup <id> was not sent` and the signup stays. The **Signups** page lists every signup, with or
+without a notice.
+
+**Member search.** The review page of a signup finds people on the server of the **Guild ID** by the
+start of their username or nickname, with `GET /guilds/{guildId}/members/search`. It needs the bot
+token and the bot on the server, but no privileged intent: **Server Members Intent** stays off. If
+the search fails, enter the Discord user ID by hand.
+
+**After the deployment that brings team signups:**
+
+1. Save the **Signups channel ID** and check both permissions of the bot in that channel.
+2. Log in to the admin and open `/admin/signups/members?query=<start of a known name>`. The answer
+   lists the member. An answer with a message instead names the problem.
+3. Watch the first signup that is stored and check that its notice arrives. The public form does not
+   exist yet and the admin has no test button for the notice, so this step waits for the form.
+
+### 2.4. Daily Operations
 
 Eleven structured post types cover the full league lifecycle. Buttons live on
 the relevant admin page; every button has a pre-flight gate that disables it

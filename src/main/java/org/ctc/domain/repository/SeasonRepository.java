@@ -19,6 +19,9 @@ public interface SeasonRepository extends JpaRepository<Season, UUID>, SeasonLoc
 	 */
 	Optional<Season> findByActiveTrue();
 
+	/** Seasons with signups switched on, including those whose closing time has passed. */
+	List<Season> findBySignupOpenTrue();
+
 	/**
 	 * Returns seasons containing the given team via the {@code seasonTeams} association.
 	 */
