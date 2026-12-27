@@ -226,6 +226,13 @@ public class PowerRankingService {
 		return new Sheet(plan.season(), stand.id(), subtitle(stand, plan.saved().get(stand.id())), plan.ordered(index), savedState);
 	}
 
+	/** Whether the matchday would show the final rankings before they are saved. */
+	public boolean isFinalRankingOpen(Matchday matchday) {
+		if (!isPostSeason(matchday)) return false;
+		var plan = plan(matchday.getSeason());
+		return plan.standOf(matchday).map(index -> !plan.saved().containsKey(plan.stands().get(index).id())).orElse(true);
+	}
+
 	/** Whether the sheet still shows the saved rankings, read past the entities the caller has loaded. */
 	public boolean isCurrent(Sheet sheet) {
 		return sheet.savedState() != null && sheet.savedState().equals(savedState(sheet.season().getId()));
@@ -247,7 +254,8 @@ public class PowerRankingService {
 	public List<UUID> standsUpTo(Race race) {
 		if (race.getMatchday() == null) return List.of();
 		boolean postSeason = isPostSeason(race.getMatchday());
-		var stands = stands(race.getMatchday().getSeason()).stream().filter(stand -> !postSeason || !stand.isFinal()).map(Stand::id).toList();
+		var season = race.getMatchday().getSeason();
+		var stands = stands(season, phases.findBySeasonIdOrderBySortIndex(season.getId())).stream().filter(stand -> !postSeason || !stand.isFinal()).map(Stand::id).toList();
 		int index = postSeason ? stands.size() - 1 : stands.indexOf(race.getMatchday().getId());
 		return index < 0 ? List.of() : stands.subList(0, index + 1).reversed();
 	}
@@ -265,17 +273,26 @@ public class PowerRankingService {
 	}
 
 	private Plan plan(Season season) {
-		var stands = stands(season);
+		var all = phases.findBySeasonIdOrderBySortIndex(season.getId());
+		var stands = stands(season, all);
 		var saved = rankings.findBySeasonId(season.getId()).stream()
 				.collect(Collectors.toMap(PowerRanking::standId, Function.identity(), (first, second) -> first));
+		moveFinalRanking(saved, stands.getLast());
 		var teams = seasonTeams.findBySeasonId(season.getId());
-		return new Plan(season, stands, saved, teams, fielded(season, stands, replacements(teams)));
+		return new Plan(season, stands, saved, teams, fielded(all, stands, replacements(teams)));
 	}
 
-	private List<Stand> stands(Season season) {
+	/** A round or matchday added later can take over the final stand; the ranking saved before follows it. */
+	private static void moveFinalRanking(Map<UUID, PowerRanking> saved, Stand last) {
+		if (!last.isFinal() || saved.containsKey(last.id())) return;
+		saved.values().stream()
+				.filter(ranking -> ranking.getPlayoffRound() != null || ranking.getMatchday() != null && isPostSeason(ranking.getMatchday()))
+				.max(Comparator.comparing(PowerRanking::getUpdatedAt)).ifPresent(ranking -> saved.put(last.id(), ranking));
+	}
+
+	private List<Stand> stands(Season season, List<SeasonPhase> all) {
 		var stands = new ArrayList<Stand>();
 		stands.add(new Stand(season.getId(), null, PRE_SEASON, PRE_SEASON, null, null, 0));
-		var all = phases.findBySeasonIdOrderBySortIndex(season.getId());
 		all.stream().filter(phase -> phase.getPhaseType() == PhaseType.REGULAR).forEach(phase -> addMatchdays(stands, phase));
 		finalStand(all, nextStep(stands, false)).ifPresent(stands::add);
 		return stands;
@@ -336,13 +353,12 @@ public class PowerRankingService {
 	}
 
 	/** The first and last stand in which each team has a match. */
-	private Map<UUID, Span> fielded(Season season, List<Stand> stands, Map<UUID, LocalDate> replacements) {
+	private Map<UUID, Span> fielded(List<SeasonPhase> all, List<Stand> stands, Map<UUID, LocalDate> replacements) {
 		var spans = new HashMap<UUID, Span>();
 		for (int i = 0; i < stands.size(); i++) {
 			var stand = stands.get(i);
 			Stream<Team> teams = Stream.empty();
 			if (stand.isFinal()) {
-				var all = phases.findBySeasonIdOrderBySortIndex(season.getId());
 				teams = Stream.concat(postSeasonMatchdays(all).flatMap(matchday -> playing(matchday, replacements)),
 						rounds(all).flatMap(round -> playing(round, replacements)));
 			} else if (stand.matchday() != null) {
@@ -475,11 +491,14 @@ public class PowerRankingService {
 			return span == null ? taken : Math.min(taken, span.first());
 		}
 
-		/** A replaced team stays until its last match; the team that started the season is always part of the pre-season. */
+		/**
+		 * A replaced team stays until its last match, but the final ranking shows its successor; the team that started the
+		 * season is always part of the pre-season.
+		 */
 		private int lastStand(SeasonTeam entry) {
 			if (!entry.isReplaced()) return Integer.MAX_VALUE;
 			var span = fielded.get(entry.getTeam().getId());
-			if (span != null) return span.last();
+			if (span != null) return Math.min(span.last(), lastRegular());
 			return predecessors(entry).isEmpty() ? 0 : -1;
 		}
 

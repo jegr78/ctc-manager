@@ -65,7 +65,7 @@
 
     <div th:if="${playoff != null and !bracketSize.locked}" class="card" id="bracket-size">
         <h2>Edit bracket</h2>
-        <p id="bracket-size-hint" class="text-dim mb-md">Possible until a match has results or a decision. Another number of teams builds all rounds again: the seeding and the power rankings of these rounds are removed.</p>
+        <p id="bracket-size-hint" class="text-dim mb-md">Possible until a match has results, a decision or an incident report. Another number of teams builds all rounds again and clears the seeding and the teams of the phase. Rounds that go away must have no races.</p>
         <form th:action="@{/admin/playoffs/{id}/size(id=${playoff.id})}" method="post" aria-describedby="bracket-size-hint"
               onsubmit="return confirm('Change the bracket?')">
             <div class="form-row">

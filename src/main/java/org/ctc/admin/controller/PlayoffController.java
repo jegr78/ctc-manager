@@ -86,8 +86,8 @@ public class PlayoffController {
     public String resize(@PathVariable UUID id, @RequestParam int numberOfTeams, @RequestParam PlacementMatches placementMatches,
                          RedirectAttributes redirectAttributes) {
         try {
-            playoffService.resize(id, numberOfTeams, placementMatches);
-            redirectAttributes.addFlashAttribute("successMessage", "Bracket changed");
+            boolean changed = playoffService.resize(id, numberOfTeams, placementMatches);
+            redirectAttributes.addFlashAttribute("successMessage", changed ? "Bracket changed" : "The bracket already has this size");
         } catch (BusinessRuleException | IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }

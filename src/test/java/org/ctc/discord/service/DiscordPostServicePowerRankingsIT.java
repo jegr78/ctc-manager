@@ -8,6 +8,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -198,5 +199,24 @@ class DiscordPostServicePowerRankingsIT {
 		verify(powerRankingsGraphicService).generateRankings(captor.capture());
 		assertThat(captor.getValue().subtitle()).isEqualTo("Opening night");
 		assertThat(captor.getValue().teams()).extracting(entry -> entry.getTeam().getId()).containsExactlyElementsOf(order);
+	}
+
+	@Test
+	void givenMatchdayAfterTheRegularSeason_whenTheFinalRankingIsNotSaved_thenThePostWaitsForIt() throws Exception {
+		// given
+		String webhookPath = "/webhooks/993/tok-pr4";
+		setForumWebhook(wm.baseUrl() + webhookPath);
+		Matchday md = seedMatchday("R4", true, 2026, 7);
+		md.getPhase().setPhaseType(org.ctc.domain.model.PhaseType.PLACEMENT);
+		wm.stubFor(post(urlPathEqualTo(webhookPath)).willReturn(okJson("{\"id\":\"msg-pr4\",\"channel_id\":\"993\"}")));
+		assertThatThrownBy(() -> service.postPowerRankings(md)).hasMessageContaining("Save the final power ranking");
+		wm.verify(0, postRequestedFor(urlPathEqualTo(webhookPath)));
+
+		// when
+		var order = seasonTeamRepository.findBySeasonId(md.getSeason().getId()).stream().map(entry -> entry.getTeam().getId()).toList();
+		powerRankings.save(md.getSeason().getId(), md.getId(), "", order, java.util.Map.of());
+
+		// then
+		assertThat(service.postPowerRankings(md).getMessageId()).isEqualTo("msg-pr4");
 	}
 }

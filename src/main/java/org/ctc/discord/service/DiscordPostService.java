@@ -428,6 +428,9 @@ public class DiscordPostService {
 	}
 
 	public MatchPreviewPreFlightResult canPostPowerRankings(Matchday matchday, DiscordGlobalConfig config) {
+		if (powerRankings.isFinalRankingOpen(matchday)) {
+			return new MatchPreviewPreFlightResult(false, "Save the final power ranking of the season first");
+		}
 		String threadId = matchday.getSeason().getDiscordRaceResultsThreadId();
 		if (!hasText(threadId)) {
 			return new MatchPreviewPreFlightResult(false, "Link a race-results thread on the Season page first");
