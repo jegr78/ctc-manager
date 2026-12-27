@@ -14,6 +14,8 @@ import org.ctc.admin.dto.SignupReviewForm;
 import org.ctc.admin.dto.SignupTeamOptions;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.exception.SignupRejectedException;
+import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.Team;
@@ -107,7 +109,7 @@ public class TeamSignupDecisionService {
         correct(signup, form);
         boolean isNew = SignupReviewForm.NEW_TEAM.equals(form.getTeamChoice());
         if (isNew && form.overlooksMatch(teamOptions(signup.getName(), signup.getShortName()))) {
-            throw SignupText.invalid("teamChoice", OVERLOOKED_MATCH);
+            throw new SignupRejectedException(Reason.OVERLOOKED_MATCH, "teamChoice", OVERLOOKED_MATCH);
         }
         var team = isNew ? create(signup, form.getParentTeamId()) : known(form.getTeamChoice());
 
@@ -239,7 +241,7 @@ public class TeamSignupDecisionService {
 
     private static void refuseReplaced(SeasonTeam place) {
         throw SignupText.invalid("teamChoice", place.getTeam().getShortName() + " was replaced by "
-                + place.getSuccessor().getTeam().getShortName() + " in this season.");
+                + place.getActiveSeasonTeam().getTeam().getShortName() + " in this season.");
     }
 
     private void overrideLook(SeasonTeam place, TeamSignup signup, SignupReviewForm form) {

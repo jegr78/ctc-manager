@@ -463,6 +463,22 @@ class TeamSignupDecisionIT {
     }
 
     @Test
+    void givenSuccessorThatWasReplacedToo_whenApprovingASignupAsTheFirstTeam_thenTheActiveTeamIsNamed() {
+        // given
+        var first = knownTeam();
+        var second = helper.createTeam("Test Second " + suffix, "M" + suffix);
+        var active = helper.createTeam("Test Active " + suffix, "N" + suffix);
+        seasonService.addTeamToSeason(season.getId(), first.getId());
+        seasonService.replaceTeam(season.getId(), first.getId(), second.getId(), LocalDate.of(2091, 3, 1));
+        seasonService.replaceTeam(season.getId(), second.getId(), active.getId(), LocalDate.of(2091, 4, 1));
+        var id = signup(false);
+
+        // when / then
+        assertThatThrownBy(() -> service.approve(id, form(id, first.getId().toString())))
+                .hasMessage("K" + suffix + " was replaced by N" + suffix + " in this season.");
+    }
+
+    @Test
     void givenMatchTheOwnerWasNotShown_whenApprovingAsNewTeam_thenItIsRefusedUntilItWasShown() {
         // given
         var known = knownTeam();
@@ -472,7 +488,8 @@ class TeamSignupDecisionIT {
 
         // when / then
         assertThatThrownBy(() -> service.approve(id, form)).isInstanceOfSatisfying(SignupRejectedException.class,
-                refused -> assertThat(refused.getField()).isEqualTo("teamChoice"));
+                refused -> assertThat(refused).returns("teamChoice", SignupRejectedException::getField)
+                        .returns(SignupRejectedException.Reason.OVERLOOKED_MATCH, SignupRejectedException::getReason));
         assertThat(teamsOfSeason()).isEmpty();
 
         // when

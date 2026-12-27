@@ -6,7 +6,7 @@ import lombok.Getter;
 @Getter
 public class SignupRejectedException extends BusinessRuleException {
 
-    public enum Reason { INVALID, CLOSED, DUPLICATE, FULL, BUSY }
+    public enum Reason { INVALID, CLOSED, DUPLICATE, FULL, BUSY, OVERLOOKED_MATCH }
 
     private final Reason reason;
     private final String field;

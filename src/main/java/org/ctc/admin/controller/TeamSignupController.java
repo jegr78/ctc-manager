@@ -6,6 +6,7 @@ import org.ctc.admin.dto.SignupReviewForm;
 import org.ctc.admin.dto.SignupTeamOptions;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.SignupRejectedException;
+import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.service.SeasonManagementService;
@@ -104,20 +105,26 @@ public class TeamSignupController {
             redirectAttributes.addFlashAttribute("errorMessage", refusal.getMessage());
             return reviewUrl(id);
         }
-        // An overlooked match is reported with every other refusal too, see enteredPage.
-        if (!TeamSignupDecisionService.OVERLOOKED_MATCH.equals(refusal.getMessage())) {
-            if (refusal instanceof SignupRejectedException rejected && rejected.getField() != null) {
+        var rejected = refusal instanceof SignupRejectedException typed ? typed : null;
+        var options = decisions.teamOptions(form.getName(), form.getShortName());
+        // enteredPage marks an overlooked match itself, unless the match is gone again.
+        boolean markedLater = rejected != null && rejected.getReason() == Reason.OVERLOOKED_MATCH && form.overlooksMatch(options);
+        if (!markedLater) {
+            if (rejected != null && rejected.getField() != null) {
                 result.rejectValue(rejected.getField(), REFUSED, refusal.getMessage());
             } else {
                 result.reject(REFUSED, refusal.getMessage());
             }
         }
-        return enteredPage(id, form, result, model);
+        return enteredPage(id, form, options, result, model);
+    }
+
+    private String enteredPage(UUID id, SignupReviewForm form, BindingResult result, Model model) {
+        return enteredPage(id, form, decisions.teamOptions(form.getName(), form.getShortName()), result, model);
     }
 
     /** Shows the entered form with the matches of the entered name; "New team" is chosen again once one of them is new to the owner. */
-    private String enteredPage(UUID id, SignupReviewForm form, BindingResult result, Model model) {
-        var options = decisions.teamOptions(form.getName(), form.getShortName());
+    private String enteredPage(UUID id, SignupReviewForm form, SignupTeamOptions options, BindingResult result, Model model) {
         if (form.overlooksMatch(options)) {
             form.setTeamChoice("");
             result.rejectValue("teamChoice", REFUSED, TeamSignupDecisionService.OVERLOOKED_MATCH);
