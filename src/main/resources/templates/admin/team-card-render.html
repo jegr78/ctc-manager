@@ -75,8 +75,8 @@
         .name-block { display: flex; flex-direction: column; align-items: center; gap: 24px; }
         .team-name { font-size: 58px; font-weight: 600; line-height: 1.05; text-align: center;
             text-wrap: balance; max-width: 840px; }
-        .sub { font-size: 25px; letter-spacing: 7px; padding: 11px 28px 11px 35px;
-            border: 2px solid var(--accent-vis); color: var(--accent-vis); border-radius: 4px; text-transform: uppercase; }
+        .short-name { font-size: 25px; letter-spacing: 7px; padding: 11px 28px 11px 35px;
+            border: 2px solid var(--accent-vis); color: var(--accent-vis); border-radius: 4px; }
 
         .stats { position: relative; width: 100%; display: flex; align-items: center; justify-content: center; gap: 70px; }
         .stat { display: flex; flex-direction: column; align-items: center; gap: 14px; }
@@ -116,7 +116,7 @@
             </div>
             <div class="name-block">
                 <div class="team-name" th:text="${teamName}"></div>
-                <div class="sub" th:if="${subTeamLabel != null}" th:text="'TEAM ' + ${subTeamLabel}"></div>
+                <div class="short-name" th:text="${shortName}"></div>
             </div>
         </div>
 

@@ -231,8 +231,8 @@ public class TeamCardService implements TemplateManageable {
 		String fontBase64 = encodeFontBase64();
 
 		var ctx = new Context();
-		ctx.setVariable("teamName", cardName(team));
-		ctx.setVariable("subTeamLabel", subTeamLabel(team));
+		ctx.setVariable("teamName", team.getName());
+		ctx.setVariable("shortName", team.getShortName());
 		ctx.setVariable("rating", rating);
 		ctx.setVariable("points", teamStanding != null ? teamStanding.getPoints() : 0);
 		ctx.setVariable("record", teamStanding != null ? teamStanding.getMatchRecord() : "0 - 0 - 0");
@@ -250,19 +250,6 @@ public class TeamCardService implements TemplateManageable {
 		ctx.setVariable("fontBase64", fontBase64);
 
 		return renderTemplate(ctx);
-	}
-
-	/** A sub-team with a short name of its own keeps its name, the others show the parent's name and their suffix. */
-	static String cardName(Team team) {
-		return subTeamLabel(team) == null ? team.getName() : team.getParentTeam().getName();
-	}
-
-	static String subTeamLabel(Team team) {
-		if (!team.isSubTeam()) return null;
-		String parentShort = team.getParentTeam().getShortName();
-		if (!team.getShortName().startsWith(parentShort)) return null;
-		String suffix = team.getShortName().substring(parentShort.length()).trim();
-		return suffix.isEmpty() ? null : suffix;
 	}
 
 	public List<String> generateAllCards(Season season) throws IOException {
