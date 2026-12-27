@@ -3,6 +3,7 @@ package org.ctc.testsupport;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.Arrays;
 
 /** Real image files and minimal image headers that carry a pixel size, for upload and parsing tests. */
 public final class TestImages {
@@ -78,6 +79,26 @@ public final class TestImages {
         out.writeBytes(int32(width));
         out.writeBytes(int32(height));
         return out.toByteArray();
+    }
+
+    /**
+     * The {@code opaque.avif} fixture with another real size. Its {@code ispe} box uses a 64-bit box length, which
+     * {@code ImageContent} does not read, so only the unused 64x48 box at the end counts as the declared size.
+     */
+    public static byte[] avifWithHiddenSize(int width, int height) {
+        byte[] file = fixture("opaque.avif");
+        int box = indexOf(file, "ispe") - 4;
+        for (String container : new String[] {"meta", "iprp", "ipco"}) file[indexOf(file, container) - 1] += 8;
+        int payload = indexOf(file, "mdat") + 4;
+        int offset = indexOf(file, "iloc") + 16;
+        System.arraycopy(int32(payload + 8), 0, file, offset, 4);
+        byte[] hidden = concat(int32(1), ascii("ispe"), int32(0), int32(28), int32(0), int32(width), int32(height));
+        return concat(Arrays.copyOf(file, box), hidden, Arrays.copyOfRange(file, box + 20, file.length),
+                int32(28), ascii("free"), ispe(64, 48));
+    }
+
+    private static int indexOf(byte[] data, String type) {
+        return new String(data, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf(type);
     }
 
     public static byte[] concat(byte[]... parts) {

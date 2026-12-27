@@ -61,6 +61,11 @@ public final class ImageContent {
         return startsWith(data, 0, 'G', 'I', 'F', '8');
     }
 
+    /** Whether the file is an AVIF image sequence, whose pixel size comes from its track instead of an {@code ispe} box. */
+    public static boolean isAnimatedAvif(byte[] data) {
+        return isAvif(data) && startsWith(data, 8, 'a', 'v', 'i', 's');
+    }
+
     /** Rejects an image whose filename extension names another format than its content. */
     static void requireMatchingExtension(String filename, Format format) {
         Format declared;

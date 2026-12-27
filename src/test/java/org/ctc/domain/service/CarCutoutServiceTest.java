@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.ctc.backup.lock.ImportLockService;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.CarImage;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.media.cutout.CutoutModel;
@@ -88,5 +89,26 @@ class CarCutoutServiceTest {
         // then
         assertThat(created).isTrue();
         verify(gallery).applyAutoCutout(car, "/uploads/car-images/x/cutout.png", 64, 48);
+    }
+
+    @Test
+    void givenStudioImageThatCannotBeConverted_whenCreateCutout_thenTheMessageNamesItAndTheReason() throws Exception {
+        // given
+        var gallery = mock(CatalogImageService.class);
+        var files = mock(FileStorageService.class);
+        var service = new CarCutoutService(gallery, files, mock(CutoutModel.class), new ImportLockService(),
+                mock(MediaJobExecutor.class), new PickSessionEpoch(), image -> {
+                    throw new BusinessRuleException("The WEBP image is damaged");
+                });
+        UUID car = UUID.randomUUID();
+        var studio = new CarImage();
+        studio.setImagePath("/uploads/car-images/x/studio.webp");
+        when(gallery.firstCarImage(car, CarImageKind.STUDIO)).thenReturn(Optional.of(studio));
+        when(files.resolve(studio.getImagePath())).thenReturn(Files.write(dir.resolve("studio.webp"), new byte[] {1}));
+
+        // when / then
+        assertThatThrownBy(() -> service.createCutout(car)).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The studio image cannot be read for a cutout: The WEBP image is damaged");
+        verify(files, never()).storeBytes(anyString(), any(), anyString(), any());
     }
 }

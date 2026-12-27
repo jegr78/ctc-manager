@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.CarImageKind;
 import org.ctc.domain.model.GalleryImage;
@@ -25,10 +26,12 @@ import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.PngConverter;
+import org.ctc.util.LogSanitizer;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Prepares the template variables of every trailer scene; images and fonts become data URIs for the offline renderer. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class TrailerSceneModel {
@@ -176,6 +179,8 @@ public class TrailerSceneModel {
             ImageIO.write(brighten(image), "png", png);
             return "data:image/png;base64," + Base64.getEncoder().encodeToString(png.toByteArray());
         } catch (IOException | IllegalArgumentException | BusinessRuleException unreadable) {
+            log.warn("The track logo {} could not be checked for brightness and stays unchanged: {}",
+                    LogSanitizer.sanitize(url), LogSanitizer.sanitize(unreadable.getMessage()));
             return upload(url);
         }
     }

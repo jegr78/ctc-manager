@@ -2,19 +2,25 @@ package org.ctc.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.awt.Color;
 import java.io.ByteArrayInputStream;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.assertj.core.data.Offset;
 import org.ctc.admin.service.ChromiumPngConverter;
+import org.ctc.admin.service.PngConverterFixtures;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -68,5 +74,34 @@ class ChromiumPngConverterE2ETest {
 		// when / then
 		assertThatThrownBy(() -> converter.toPng(image))
 				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("damaged");
+	}
+
+	@Test
+	void givenAvifLargerThanItsHeaderDeclares_whenToPng_thenRejectedAsTooLargeBeforeDecoding() {
+		// given
+		byte[] image = TestImages.avifWithHiddenSize(8000, 5001);
+		assertThat(ImageContent.dimensions(image)).as("the declared size").isEqualTo(new ImageContent.Dimensions(64, 48));
+		var neverDecoding = PngConverterFixtures.decodingWith("() => { throw new Error('decoded') }", Duration.ofSeconds(30));
+
+		// when / then
+		assertThatThrownBy(() -> neverDecoding.toPng(image))
+				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("too large");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"() => new Promise(() => {})", "() => { while (true) { } }"})
+	@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void givenDecodingThatNeverFinishes_whenToPng_thenRejectedAtTheDeadlineAndBrowserEnds(String script) {
+		// given
+		var hanging = PngConverterFixtures.decodingWith(script, Duration.ofSeconds(8));
+		var before = ProcessHandle.current().descendants().collect(Collectors.toSet());
+		long start = System.nanoTime();
+
+		// when / then
+		assertThatThrownBy(() -> hanging.toPng(TestImages.fixture("opaque.webp")))
+				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("took too long");
+		assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(20));
+		await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(ProcessHandle.current().descendants())
+				.as("processes left by the conversion").isSubsetOf(before));
 	}
 }

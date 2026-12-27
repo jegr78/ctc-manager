@@ -21,7 +21,10 @@ import org.ctc.domain.service.FileStorageService;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 class TrailerSceneModelTest {
 
@@ -152,6 +155,24 @@ class TrailerSceneModelTest {
 
         // then
         assertThat(logo).isEqualTo("data:image/avif;base64," + java.util.Base64.getEncoder().encodeToString(avif));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void givenLogoThatCannotBeConverted_whenScenes_thenWarningNamesTheSanitizedUrl(CapturedOutput output) throws Exception {
+        // given
+        byte[] avif = useAvifLogo();
+        tracks.findById(trackId).orElseThrow().setImageUrl("/uploads/tracks/a\nforged.png");
+        when(files.resolve("/uploads/tracks/a\nforged.png")).thenReturn(Files.write(dir.resolve("forged.avif"), avif));
+        var failing = new TrailerSceneModel(gallery, tracks, files, image -> {
+            throw new BusinessRuleException("The image is damaged");
+        });
+
+        // when
+        failing.scenes(plan(scene("SPA", List.of(1))));
+
+        // then
+        assertThat(output.getAll()).contains("/uploads/tracks/a_forged.png").contains("The image is damaged");
     }
 
     private byte[] useAvifLogo() throws Exception {

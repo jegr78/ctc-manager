@@ -40,18 +40,20 @@ class ChromiumPngConverterTest {
 
 	static Stream<byte[]> tooLarge() {
 		return Stream.of(TestImages.webpExtended(8000, 5001),
-				TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(65536, 65536)));
+				TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(65536, 65536)),
+				TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(16_385, 10)),
+				TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(10, 16_385)));
 	}
 
 	@ParameterizedTest
 	@MethodSource("tooLarge")
-	void givenHeaderAboveThePixelLimit_whenToPng_thenRejectedWithoutBrowser(byte[] image) {
+	void givenHeaderAboveTheSizeLimits_whenToPng_thenRejectedWithoutBrowser(byte[] image) {
 		// given
 		try (var playwright = mockStatic(Playwright.class)) {
 
 			// when / then
 			assertThatThrownBy(() -> converter.toPng(image))
-					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("40 million pixels");
+					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("too large");
 			playwright.verifyNoInteractions();
 		}
 	}
@@ -73,14 +75,33 @@ class ChromiumPngConverterTest {
 	}
 
 	@Test
-	void givenBrowserThatCannotStart_whenToPng_thenBusinessRuleException() {
+	void givenAnimatedAvif_whenToPng_thenRejectedWithoutBrowser() {
+		// given
+		byte[] image = TestImages.concat(TestImages.ftyp("avis", "avif"), TestImages.ispe(64, 48));
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.toPng(image))
+					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("Animated AVIF");
+			playwright.verifyNoInteractions();
+		}
+	}
+
+	static Stream<RuntimeException> startFailures() {
+		return Stream.of(new PlaywrightException("no browser"), new RuntimeException("Failed to create driver"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("startFailures")
+	void givenBrowserThatCannotStart_whenToPng_thenBusinessRuleException(RuntimeException failure) {
 		// given
 		byte[] image = TestImages.fixture("opaque.webp");
 		try (var playwright = mockStatic(Playwright.class)) {
-			playwright.when(() -> Playwright.create(any())).thenThrow(new PlaywrightException("no browser"));
+			playwright.when(() -> Playwright.create(any())).thenThrow(failure);
 
 			// when / then
-			assertThatThrownBy(() -> converter.toPng(image)).isInstanceOf(BusinessRuleException.class);
+			assertThatThrownBy(() -> converter.toPng(image))
+					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("could not be converted");
 		}
 	}
 }

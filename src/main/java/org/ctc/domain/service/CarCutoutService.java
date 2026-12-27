@@ -67,7 +67,7 @@ public class CarCutoutService {
         int height;
         try {
             var source = ImageIO.read(new ByteArrayInputStream(
-                    converter.toPng(Files.readAllBytes(files.resolve(studio.get().getImagePath())))));
+                    readableStudio(Files.readAllBytes(files.resolve(studio.get().getImagePath())))));
             if (source == null) throw new BusinessRuleException("The studio image cannot be read for a cutout.");
             var cut = model.cutout(source);
             width = cut.getWidth();
@@ -91,6 +91,14 @@ public class CarCutoutService {
             throw new BusinessRuleException("The cutout could not be stored.");
         } finally {
             imports.exitWriter();
+        }
+    }
+
+    private byte[] readableStudio(byte[] image) {
+        try {
+            return converter.toPng(image);
+        } catch (BusinessRuleException unreadable) {
+            throw new BusinessRuleException("The studio image cannot be read for a cutout: " + unreadable.getMessage());
         }
     }
 }
