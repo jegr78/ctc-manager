@@ -94,6 +94,18 @@ public class GoogleSheetsService {
 		return readRange(spreadsheetId, fullRange);
 	}
 
+	/** Reads the same columns of several sheets with one request, in the order of the names. */
+	public List<List<List<Object>>> readColumns(String spreadsheetId, List<String> sheetNames, String columns) throws GoogleApiException {
+		var client = getSheetsClient();
+		var ranges = sheetNames.stream().map(name -> "'" + name.replace("'", "''") + "'!" + columns).toList();
+		try {
+			return client.spreadsheets().values().batchGet(spreadsheetId).setRanges(ranges).execute().getValueRanges().stream()
+					.map(range -> range.getValues() == null ? List.<List<Object>>of() : range.getValues()).toList();
+		} catch (IOException e) {
+			throw GoogleApiExceptionMapper.from(e);
+		}
+	}
+
 	/**
 	 * Lists all sheet names in a spreadsheet.
 	 *

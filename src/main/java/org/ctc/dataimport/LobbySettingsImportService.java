@@ -2,14 +2,17 @@ package org.ctc.dataimport;
 
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -17,23 +20,33 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.dataimport.exception.GoogleApiException;
+import org.ctc.discord.model.DiscordPost;
+import org.ctc.discord.model.DiscordPostType;
+import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Car;
 import org.ctc.domain.model.CarPoolMode;
+import org.ctc.domain.model.Match;
+import org.ctc.domain.model.PickTyre;
+import org.ctc.domain.model.PickTyreSelection;
+import org.ctc.domain.model.PickTyreText;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceDistanceUnit;
 import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.RaceSettingsValues;
+import org.ctc.domain.model.RaceSlipstream;
+import org.ctc.domain.model.RaceStartType;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.TimeProgressionMode;
 import org.ctc.domain.model.Track;
+import org.ctc.domain.model.WalkoverScoring;
 import org.ctc.domain.model.WeatherPreset;
+import org.ctc.domain.repository.MatchdayPickRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.RaceService;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 /** Reads lobby settings spreadsheets into existing races. A value a sheet does not state never changes the race. */
@@ -49,16 +62,22 @@ public class LobbySettingsImportService {
     private final SeasonRepository seasons;
     private final RaceRepository races;
     private final RaceService raceService;
+    private final MatchdayPickRepository picks;
+    private final DiscordPostRepository posts;
     private final EntityManager entities;
 
     public record RaceChoice(UUID id, String label) { }
 
-    /** {@code value} is what a save stores. */
-    public record Field(String label, String value) { }
+    /** {@code current} is the different value the race has now, or null. */
+    public record Field(String label, String value, String current) {
+        Field(String label, String value) { this(label, value, null); }
+    }
 
-    /** One race tab; {@code raceId} is null when the room name does not lead to exactly one race. */
-    public record Entry(String spreadsheetId, String tab, String roomName, String fingerprint, UUID raceId,
-                        List<Field> fields, List<String> open) { }
+    /** One race tab; without a {@code raceId} the {@code reason} says why no race is preselected. */
+    public record Entry(String spreadsheetId, String tab, String roomName, String fingerprint, UUID raceId, String reason,
+                        List<Field> fields, List<String> open) {
+        public boolean changesValues() { return fields.stream().anyMatch(field -> field.current() != null); }
+    }
 
     public record Preview(List<Entry> entries, List<String> problems, List<RaceChoice> races) { }
 
@@ -66,22 +85,31 @@ public class LobbySettingsImportService {
 
     public record Outcome(UUID raceId, String label, boolean saved, String message) { }
 
-    private record Resolved(Track track, Car car, Integer distance, List<Field> fields, List<String> open) { }
+    private record Tyres(String available, String mandatory) { }
+
+    private record Resolved(Track track, Car car, Integer distance, Tyres tyres, List<Field> fields, List<String> open) {
+        String fingerprint() { return Integer.toHexString((fields + "|" + open).hashCode()); }
+    }
+
+    private record Target(UUID raceId, String reason) { }
 
     public Preview preview(UUID seasonId, String links) {
         var season = season(seasonId);
         var seasonRaces = seasonRaces(seasonId);
         var entries = new ArrayList<Entry>();
         var problems = new ArrayList<String>();
+        var read = new HashSet<String>();
         for (String link : links(links)) {
             try {
                 String id = sheets.extractSpreadsheetId(link);
+                if (!read.add(id)) continue;
                 var tabs = read(id);
                 if (tabs.isEmpty()) problems.add(link + ": no lobby settings found");
                 for (var sheet : tabs) {
                     var resolved = resolve(season, sheet, tabs.size() == 1);
-                    entries.add(new Entry(id, sheet.tab(), sheet.roomName(), fingerprint(sheet), raceFor(season, seasonRaces, sheet, tabs.size()),
-                            resolved.fields(), resolved.open()));
+                    var target = raceFor(season, seasonRaces, sheet, tabs.size());
+                    entries.add(new Entry(id, sheet.tab(), sheet.roomName(), resolved.fingerprint(), target.raceId(), target.reason(),
+                            compared(resolved.fields(), seasonRaces, target.raceId()), resolved.open()));
                 }
             } catch (GoogleApiException failure) {
                 problems.add(link + ": " + GoogleSheetError.of(failure, "lobby settings preview").message());
@@ -89,11 +117,12 @@ public class LobbySettingsImportService {
                 problems.add(link + ": " + invalid.getMessage());
             }
         }
-        return new Preview(entries, problems, seasonRaces.stream().map(race -> new RaceChoice(race.getId(), label(race))).toList());
+        return new Preview(entries, problems, choices(seasonRaces));
     }
 
     /** Reads the spreadsheets again, so a tab that changed since the preview is not saved. */
     public List<Outcome> save(UUID seasonId, List<Selection> selections) {
+        if (seasonId == null) throw new BusinessRuleException("Choose a season");
         var chosen = selections.stream().filter(selection -> selection.raceId() != null).toList();
         if (chosen.isEmpty()) throw new BusinessRuleException("Choose a race for at least one sheet");
         var ids = new HashSet<UUID>();
@@ -121,18 +150,22 @@ public class LobbySettingsImportService {
     private Outcome save(UUID seasonId, Selection selection, List<LobbySheet> tabs) {
         String label = selection.tab();
         try {
-            var sheet = tabs.stream().filter(tab -> tab.tab().equals(selection.tab()) && fingerprint(tab).equals(selection.fingerprint())).findFirst();
             var race = races.findById(selection.raceId()).orElseThrow(() -> new EntityNotFoundException("Race", selection.raceId()));
             label = label(race);
-            if (sheet.isEmpty()) return new Outcome(race.getId(), label, false, "The sheet changed since the preview. Preview it again.");
             var season = race.getMatchday().getSeason();
             if (!season.getId().equals(seasonId)) return new Outcome(race.getId(), label, false, "The race belongs to another season");
-            var result = store(race, season, sheet.get(), resolve(season, sheet.get(), tabs.size() == 1));
+            if (!isPaired(race)) return new Outcome(race.getId(), label, false, "The race needs two teams");
+            var sheet = tabs.stream().filter(tab -> tab.tab().equals(selection.tab())).findFirst();
+            var resolved = sheet.map(tab -> resolve(season, tab, tabs.size() == 1));
+            if (resolved.isEmpty() || !resolved.get().fingerprint().equals(selection.fingerprint())) {
+                return new Outcome(race.getId(), label, false, "The sheet or the season changed since the preview. Preview it again.");
+            }
+            var result = store(race, season, sheet.get(), resolved.get());
             return result.success() ? new Outcome(race.getId(), label, true, result.message())
                     : rejected(selection, label, result.message());
         } catch (BusinessRuleException | EntityNotFoundException rejected) {
             return rejected(selection, label, rejected.getMessage());
-        } catch (DataAccessException failure) {
+        } catch (RuntimeException failure) {
             log.error("Could not save imported lobby settings for race {}", selection.raceId(), failure);
             return rejected(selection, label, "The race could not be saved. See the server log.");
         }
@@ -158,8 +191,8 @@ public class LobbySettingsImportService {
                 or(found.distance(), kept.laps()), or(sheet.tyreWear(), kept.tyreWear()), or(sheet.fuelConsumption(), kept.fuelConsumption()),
                 or(sheet.refuelingSpeed(), kept.refuelingSpeed()), or(sheet.initialFuel(), kept.initialFuel()),
                 or(sheet.requiredPitStops(), kept.requiredPitStops()), mode, multiplier, or(sheet.weather(), kept.weather()),
-                or(sheet.timeOfDay(), kept.timeOfDay()), or(sheet.availableTyres(), kept.availableTyres()),
-                or(sheet.mandatoryTyres(), kept.mandatoryTyres()), race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
+                or(sheet.timeOfDay(), kept.timeOfDay()), or(found.tyres().available(), kept.availableTyres()),
+                or(found.tyres().mandatory(), kept.mandatoryTyres()), race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
                 season.getLobbyRulesProfile(), or(sheet.startType(), kept.startType()), or(sheet.slipstream(), kept.slipstream()));
     }
 
@@ -172,8 +205,8 @@ public class LobbySettingsImportService {
         add(fields, open, "Track", track == null ? null : track.getName(),
                 sheet.track() == null ? null : "\"" + sheet.track() + "\" is not exactly one track of this season");
         var car = onlyRaceTab && season.getCarPoolMode() == CarPoolMode.FIXED_CARS ? car(season, sheet.tab()) : null;
-        add(fields, open, "Car", car == null ? null : car.getDisplayName(), onlyRaceTab
-                ? "the tab \"" + sheet.tab() + "\" is not exactly one car of this season" : null);
+        add(fields, open, "Car", car == null ? null : car.getDisplayName(), season.getCarPoolMode() != CarPoolMode.FIXED_CARS
+                ? "this season has a category pool, choose the entry in the race" : onlyRaceTab ? "the tab \"" + sheet.tab() + "\" is not exactly one car of this season" : null);
         var unit = season.getRaceDistanceUnit();
         Integer distance = !sheet.hasDistance() ? null : unit == RaceDistanceUnit.LAPS ? sheet.laps() : sheet.minutes();
         add(fields, open, "Race distance", distance == null ? null : distance + (unit == RaceDistanceUnit.LAPS ? " laps" : " minutes"),
@@ -188,12 +221,77 @@ public class LobbySettingsImportService {
         add(fields, open, "Refueling speed", sheet.refuelingSpeed() == null ? null : sheet.refuelingSpeed() + " l/s", null);
         add(fields, open, "Initial fuel", sheet.initialFuel(), null);
         add(fields, open, "Mandatory pit stops", sheet.requiredPitStops() == null ? null : sheet.requiredPitStops().toString(), null);
-        add(fields, open, "Available tyres", sheet.availableTyres(), null);
-        add(fields, open, "Mandatory tyres", sheet.mandatoryTyres(), null);
-        add(fields, open, "Start type", sheet.startType() == null ? null : sheet.startType().getLabel(), null);
-        add(fields, open, "Slipstream", sheet.slipstream() == null ? null : sheet.slipstream().getLabel(), null);
+        var tyres = new Tyres(tyres(season, sheet.availableTyres(), false), tyres(season, sheet.mandatoryTyres(), true));
+        add(fields, open, "Available tyres", tyres.available(), null);
+        add(fields, open, "Mandatory tyres", tyres.mandatory(), null);
+        add(fields, open, "Start type", sheet.startType() == null ? null : sheet.startType().getLabel(),
+                "a race without settings gets \"" + RaceStartType.GRID_FALSE_START.getLabel() + "\"");
+        add(fields, open, "Slipstream", sheet.slipstream() == null ? null : sheet.slipstream().getLabel(),
+                "a race without settings gets \"" + RaceSlipstream.REAL.getLabel() + "\"");
         open.add("Start time");
-        return new Resolved(track, car, distance, List.copyOf(fields), List.copyOf(open));
+        return new Resolved(track, car, distance, tyres, List.copyOf(fields), List.copyOf(open));
+    }
+
+    /** Read and completed like the tyre fields of the race form; null for a compound the app does not know. */
+    private static String tyres(Season season, String text, boolean mandatory) {
+        if (text == null) return null;
+        try {
+            var read = PickTyreText.read(text, mandatory);
+            if (read.isEmpty()) return null;
+            if (read.get().isEmpty()) return mandatory ? "None" : null;
+            var tyres = mandatory ? read.get() : PickTyreSelection.withAutomaticWetTyres(season.getLobbyRulesProfile(), read.get());
+            return Arrays.stream(PickTyre.values()).filter(tyres::contains).map(Enum::name).collect(Collectors.joining(", "));
+        } catch (BusinessRuleException invalid) {
+            return null;
+        }
+    }
+
+    private static List<Field> compared(List<Field> fields, List<Race> seasonRaces, UUID raceId) {
+        var current = seasonRaces.stream().filter(race -> race.getId().equals(raceId)).findFirst().map(LobbySettingsImportService::current).orElse(Map.of());
+        return fields.stream().map(field -> new Field(field.label(), field.value(),
+                Objects.equals(current.get(field.label()), field.value()) ? null : current.get(field.label()))).toList();
+    }
+
+    private static Map<String, String> current(Race race) {
+        var values = new HashMap<String, String>();
+        values.put("Track", race.getTrack() == null ? null : race.getTrack().getName());
+        values.put("Car", race.getCar() == null ? null : race.getCar().getDisplayName());
+        if (race.getSettings() == null) return values;
+        var settings = RaceSettingsValues.from(race.getSettings());
+        var unit = race.getMatchday().getSeason().getRaceDistanceUnit();
+        values.put("Race distance", settings.laps() == null ? null : settings.laps() + (unit == RaceDistanceUnit.LAPS ? " laps" : " minutes"));
+        values.put("Weather", weather(settings.weather()));
+        values.put("Time of day", settings.timeOfDay());
+        values.put("Time progression", settings.timeProgressionMode() == TimeProgressionMode.EQUAL_CONDITIONS ? "Equal Conditions"
+                : times(settings.timeProgressionMultiplier()));
+        values.put("Tyre wear", times(settings.tyreWear()));
+        values.put("Fuel consumption", times(settings.fuelConsumption()));
+        values.put("Refueling speed", settings.refuelingSpeed() == null ? null : settings.refuelingSpeed() + " l/s");
+        values.put("Initial fuel", settings.initialFuel());
+        values.put("Mandatory pit stops", settings.requiredPitStops() == null ? null : settings.requiredPitStops().toString());
+        values.put("Available tyres", settings.availableTyres());
+        values.put("Mandatory tyres", settings.mandatoryTyres());
+        values.put("Start type", settings.startType().getLabel());
+        values.put("Slipstream", settings.slipstream().getLabel());
+        return values;
+    }
+
+    /** The label names what already depends on the settings of a race. */
+    private List<RaceChoice> choices(List<Race> seasonRaces) {
+        var ids = seasonRaces.stream().map(Race::getId).toList();
+        var picked = picks.findSnapshotsByRaceIdIn(ids).stream().filter(pick -> pick.getLatestRevisionNumber() != null)
+                .map(pick -> pick.getRace().getId()).collect(Collectors.toSet());
+        var matches = seasonRaces.stream().map(Race::getMatch).filter(Objects::nonNull).map(Match::getId).distinct().toList();
+        var posted = posts.findByPostTypeInAndMatchIdIn(List.of(DiscordPostType.SETTINGS, DiscordPostType.LOBBY_SETTINGS), matches).stream()
+                .map(DiscordPost::getMatchId).collect(Collectors.toSet());
+        return seasonRaces.stream().map(race -> {
+            var marks = new ArrayList<String>();
+            if (picked.contains(race.getId())) marks.add("pick");
+            if (race.getMatch() != null && posted.contains(race.getMatch().getId())) marks.add("settings posted");
+            if (WalkoverScoring.isWalkover(race)) marks.add("walkover");
+            else if (!race.getResults().isEmpty()) marks.add("results");
+            return new RaceChoice(race.getId(), label(race) + (marks.isEmpty() ? "" : " (" + String.join(", ", marks) + ")"));
+        }).toList();
     }
 
     private static void add(List<Field> fields, List<String> open, String label, String value, String reason) {
@@ -237,20 +335,26 @@ public class LobbySettingsImportService {
 
     private static String nameKey(String name) { return LobbySheet.key(name.replaceAll("(?i)\\blayout\\b", "")); }
 
-    private static UUID raceFor(Season season, List<Race> seasonRaces, LobbySheet sheet, int raceTabs) {
+    private static Target raceFor(Season season, List<Race> seasonRaces, LobbySheet sheet, int raceTabs) {
+        var none = new Target(null, "The room name does not lead to exactly one race of this season. Choose the race yourself.");
         var room = sheet.room();
-        if (room == null || room.year() != season.getYear()) return null;
-        var teams = Set.of(LobbySheet.key(room.home()), LobbySheet.key(room.away()));
+        if (room == null || room.year() != season.getYear()) return none;
+        var teams = new HashSet<>(List.of(LobbySheet.key(room.home()), LobbySheet.key(room.away())));
         var pairings = seasonRaces.stream()
                 .filter(race -> LobbySheet.key(race.getMatchday().getLabel()).equals(LobbySheet.key(room.matchday())))
                 .filter(race -> new HashSet<>(List.of(LobbySheet.key(race.getHomeTeam().getShortName()),
                         LobbySheet.key(race.getAwayTeam().getShortName()))).equals(teams))
                 .collect(Collectors.groupingBy(LobbySettingsImportService::pairing));
-        if (pairings.size() != 1) return null;
+        if (pairings.size() != 1) return none;
         var legs = TieBreakRule.ordered(pairings.values().iterator().next());
         var number = RACE_TAB.matcher(sheet.tab());
         int leg = number.find() ? Integer.parseInt(number.group(1)) : raceTabs == 1 && legs.size() == 1 ? 1 : 0;
-        return leg < 1 || leg > legs.size() ? null : legs.get(leg - 1).getId();
+        if (leg < 1 || leg > legs.size()) return none;
+        var starts = legs.stream().map(Race::getDateTime).filter(Objects::nonNull).distinct().count();
+        if (legs.size() > 1 && starts < legs.size()) {
+            return new Target(null, "The races of this match have no different start times, so their order is open. Choose the race yourself.");
+        }
+        return new Target(legs.get(leg - 1).getId(), null);
     }
 
     private static UUID pairing(Race race) {
@@ -261,10 +365,14 @@ public class LobbySettingsImportService {
 
     private List<Race> seasonRaces(UUID seasonId) {
         return races.findByMatchdaySeasonId(seasonId).stream()
-                .filter(race -> race.getHomeTeam() != null && race.getAwayTeam() != null && !race.isBye()
-                        && (race.getMatch() != null || race.getPlayoffMatchup() != null))
+                .filter(LobbySettingsImportService::isPaired)
                 .sorted(Comparator.comparing((Race race) -> race.getMatchday().getSortIndex())
                         .thenComparing(race -> pairing(race).toString()).thenComparing(TieBreakRule.LEG_ORDER)).toList();
+    }
+
+    private static boolean isPaired(Race race) {
+        return race.getHomeTeam() != null && race.getAwayTeam() != null && !race.isBye()
+                && (race.getMatch() != null || race.getPlayoffMatchup() != null);
     }
 
     private static String label(Race race) {
@@ -275,10 +383,12 @@ public class LobbySettingsImportService {
 
     /** The race tabs of a spreadsheet; a separate qualifying lobby has no place in the race settings. */
     private List<LobbySheet> read(String spreadsheetId) throws GoogleApiException {
+        var names = sheets.getSheetNames(spreadsheetId).stream().filter(name -> !name.toLowerCase(Locale.ROOT).contains("quali")).toList();
         var tabs = new ArrayList<LobbySheet>();
-        for (String name : sheets.getSheetNames(spreadsheetId)) {
-            if (name.toLowerCase(java.util.Locale.ROOT).contains("quali")) continue;
-            var sheet = LobbySheet.parse(name, sheets.readRangeFromSheet(spreadsheetId, name, "A:B"));
+        if (names.isEmpty()) return tabs;
+        var contents = sheets.readColumns(spreadsheetId, names, "A:B");
+        for (int i = 0; i < names.size(); i++) {
+            var sheet = LobbySheet.parse(names.get(i), contents.get(i));
             if (sheet != null) tabs.add(sheet);
         }
         return tabs;
@@ -290,6 +400,4 @@ public class LobbySettingsImportService {
         if (links.size() > MAX_SHEETS) throw new BusinessRuleException("Enter at most " + MAX_SHEETS + " links at once");
         return links;
     }
-
-    private static String fingerprint(LobbySheet sheet) { return Integer.toHexString(Objects.hash(sheet.toString())); }
 }

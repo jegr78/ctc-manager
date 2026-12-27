@@ -16,6 +16,8 @@ public interface DiscordPostRepository
     boolean existsByPostTypeAndMatchId(DiscordPostType postType, UUID matchId);
     boolean existsByRaceId(UUID raceId);
 
+    List<DiscordPost> findByPostTypeInAndMatchIdIn(java.util.Collection<DiscordPostType> postTypes, java.util.Collection<UUID> matchIds);
+
 
 	/**
 	 * Full-table finder used by {@code BackupExportService}.

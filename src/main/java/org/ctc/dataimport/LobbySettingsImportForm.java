@@ -13,6 +13,7 @@ import lombok.Setter;
 public class LobbySettingsImportForm {
 
     private UUID seasonId;
+    private String links;
     private List<Row> rows = new ArrayList<>();
 
     @Getter

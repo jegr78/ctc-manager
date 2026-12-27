@@ -24,13 +24,14 @@ public class LobbySettingsImportController {
 
     @GetMapping
     public String form(@RequestParam(required = false) UUID seasonId, Model model) {
-        return form(seasonId, null, model);
+        return form(seasonId, (String) model.getAttribute("links"), model);
     }
 
     @PostMapping("/preview")
     public String preview(@RequestParam UUID seasonId, @RequestParam String links, Model model) {
         try {
             model.addAttribute("preview", imports.preview(seasonId, links));
+            model.addAttribute("links", links);
             model.addAttribute("season", seasons.findById(seasonId));
             return "admin/lobby-settings-import-preview";
         } catch (BusinessRuleException rejected) {
@@ -45,6 +46,7 @@ public class LobbySettingsImportController {
             redirect.addFlashAttribute("outcomes", imports.save(form.getSeasonId(), form.selections()));
         } catch (BusinessRuleException rejected) {
             redirect.addFlashAttribute("errorMessage", rejected.getMessage());
+            redirect.addFlashAttribute("links", form.getLinks());
         }
         return "redirect:/admin/import/lobby-settings?seasonId=" + form.getSeasonId();
     }

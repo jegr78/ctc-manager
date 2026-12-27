@@ -6,11 +6,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import org.ctc.domain.model.PickTyre;
 import org.ctc.domain.model.RaceSlipstream;
 import org.ctc.domain.model.RaceStartType;
 
-/** One race tab of a lobby settings spreadsheet. Every value the tab leaves out or spells in an unknown way is null. */
+/**
+ * One race tab of a lobby settings spreadsheet. Every value the tab leaves out or spells in an unknown way is null. The tyre texts
+ * are what {@code PickTyreText} reads.
+ */
 public record LobbySheet(String tab, Room room, String roomName, String track, Integer laps, Integer minutes, String weather,
                          String timeOfDay, Boolean equalConditions, Integer timeMultiplier, RaceStartType startType,
                          RaceSlipstream slipstream, Integer tyreWear, Integer fuelConsumption, Integer refuelingSpeed,
@@ -38,8 +40,10 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
             String label = key(cell(row, 0));
             String value = cell(row, 1);
             if (SECTIONS.contains(label) && value.isEmpty()) section = label;
-            else if (!value.isEmpty() && !value.matches("[-–]+")) values.putIfAbsent(section + "/" + label, value);
+            else if (!value.isEmpty()) values.putIfAbsent(section + "/" + label, value);
         }
+        String mandatoryTyres = mandatoryTyres(values);
+        values.values().removeIf(LobbySheet::isDash);
         String roomName = values.get(GENERAL + "/roomname");
         if (roomName == null || values.keySet().stream().noneMatch(name -> name.startsWith(TRACK))) return null;
         String equal = values.get(TIME_WEATHER + "/equalconditionsmode");
@@ -50,7 +54,7 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
                 startType(values.get(RACE + "/starttype")), slipstream(values.get(RACE + "/slipstreamstrength")),
                 number(values.get(RACE + "/tyrewearrate")), number(values.get(RACE + "/fuelconsumptionrate")),
                 number(values.get(RACE + "/refuellingspeed")), values.get(RACE + "/initialfuel"),
-                number(values.get(RACE + "/minimumnoofpitstops")), availableTyres(values), mandatoryTyres(values));
+                number(values.get(RACE + "/minimumnoofpitstops")), availableTyres(values), mandatoryTyres);
     }
 
     /** A race distance states laps or minutes; a tab with both or neither states none. */
@@ -96,35 +100,21 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
     }
 
     private static String availableTyres(Map<String, String> values) {
-        String types = values.get(REGULATION + "/usabletyretypes");
-        return types != null && types.equalsIgnoreCase("All") && racing(values) ? "RS, RM, RH, I, W" : tyres(values, types);
+        return "Racing".equalsIgnoreCase(values.get(REGULATION + "/usagetyres")) ? dry(values.get(REGULATION + "/usabletyretypes")) : null;
     }
 
-    /** Older sheets have only the row for a type change, where "None" is the league's note for no mandatory tyre. */
+    /** Older sheets have only the row for a type change. */
     private static String mandatoryTyres(Map<String, String> values) {
         String types = values.getOrDefault(REGULATION + "/requiredtyretype", values.get(REGULATION + "/requiredtyretypechange"));
-        return "None".equalsIgnoreCase(types) ? "None" : tyres(values, types);
+        return types != null && (isDash(types) || types.equalsIgnoreCase("Off")) ? "None" : dry(types);
     }
 
-    private static boolean racing(Map<String, String> values) {
-        return "Racing".equalsIgnoreCase(values.get(REGULATION + "/usagetyres"));
+    /** Without the wet compounds, which the app adds to every Racing selection. */
+    private static String dry(String types) {
+        return types == null ? null : java.util.Arrays.stream(types.split(",")).map(String::strip)
+                .filter(type -> !type.equalsIgnoreCase("Intermediate") && !type.equalsIgnoreCase("Wet"))
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
-    private static String tyres(Map<String, String> values, String types) {
-        if (types == null || !racing(values)) return null;
-        var codes = new java.util.ArrayList<String>();
-        for (String type : types.split(",")) {
-            var tyre = switch (key(type)) {
-                case "soft" -> PickTyre.RS;
-                case "medium" -> PickTyre.RM;
-                case "hard" -> PickTyre.RH;
-                case "intermediate" -> PickTyre.I;
-                case "wet" -> PickTyre.W;
-                default -> null;
-            };
-            if (tyre == null) return null;
-            codes.add(tyre.name());
-        }
-        return String.join(", ", codes);
-    }
+    private static boolean isDash(String text) { return text.matches("[-–]+"); }
 }

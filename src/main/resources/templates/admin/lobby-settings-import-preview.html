@@ -13,6 +13,7 @@
 
     <form th:unless="${#lists.isEmpty(preview.entries)}" th:action="@{/admin/import/lobby-settings/save}" method="post">
         <input type="hidden" name="seasonId" th:value="${season.id}">
+        <input type="hidden" name="links" th:value="${links}">
         <div class="card mb-md" th:each="entry, iter : ${preview.entries}" data-testid="lobby-entry">
             <h2 th:text="${entry.roomName}"></h2>
             <p class="text-dim">Tab: <span th:text="${entry.tab}"></span></p>
@@ -25,12 +26,13 @@
                     <option value="">Do not import</option>
                     <option th:each="race : ${preview.races}" th:value="${race.id}" th:text="${race.label}" th:selected="${race.id == entry.raceId}"></option>
                 </select>
-                <p class="text-dim" th:if="${entry.raceId == null}">The room name does not lead to exactly one race of this season. Choose the race yourself.</p>
+                <p class="text-dim" th:if="${entry.reason != null}" th:text="${entry.reason}"></p>
             </div>
             <div class="table-scroll">
                 <table>
+                    <thead><tr><th scope="col">Setting</th><th scope="col">Sheet</th><th scope="col" th:if="${entry.changesValues()}">Replaces in the preselected race</th></tr></thead>
                     <tbody>
-                        <tr th:each="field : ${entry.fields}"><th scope="row" th:text="${field.label}"></th><td th:text="${field.value}"></td></tr>
+                        <tr th:each="field : ${entry.fields}"><th scope="row" th:text="${field.label}"></th><td th:text="${field.value}"></td><td th:if="${entry.changesValues()}" th:text="${field.current}"></td></tr>
                     </tbody>
                 </table>
             </div>

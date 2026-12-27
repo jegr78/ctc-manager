@@ -10,8 +10,10 @@ import org.ctc.dataimport.LobbySettingsImportService.Selection;
 import org.ctc.dataimport.exception.PermissionGoogleApiException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Car;
+import org.ctc.domain.model.CarPoolMode;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceDistanceUnit;
+import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.TimeProgressionMode;
 import org.ctc.domain.model.Track;
@@ -91,7 +93,7 @@ class LobbySettingsImportIT {
 
     private void workbook(String id, String tab, String... changes) throws Exception {
         when(sheets.getSheetNames(id)).thenReturn(List.of(tab));
-        when(sheets.readRangeFromSheet(eq(id), eq(tab), any())).thenReturn(LobbySheetTest.rows(room, changes));
+        when(sheets.readColumns(eq(id), eq(List.of(tab)), any())).thenReturn(List.of(LobbySheetTest.rows(room, changes)));
     }
 
     private Entry only(String links) {
@@ -154,6 +156,7 @@ class LobbySettingsImportIT {
         assertThat(entry.open()).contains("Time of day", "Time progression",
                 "Car: the tab \"Sheet1\" is not exactly one car of this season",
                 "Race distance: the sheet states 30 minutes, this season races by laps");
+        assertThat(entry.fields()).filteredOn(field -> field.current() != null).extracting(Field::label).contains("Weather");
         assertThat(outcome.saved()).as(outcome.message()).isTrue();
         var race = stored(first);
         assertThat(race.getCar().getId()).isEqualTo(car.getId());
@@ -170,12 +173,13 @@ class LobbySettingsImportIT {
         season.setRaceDistanceUnit(RaceDistanceUnit.MINUTES);
         second = race(first.getMatch(), START.plusSeconds(3600));
         when(sheets.getSheetNames("two")).thenReturn(List.of("Quali Race 1", "Race 1", "Quali Race 2", "Race 2"));
-        when(sheets.readRangeFromSheet(eq("two"), anyString(), any()))
-                .thenReturn(LobbySheetTest.rows(room, "No. of Laps|--", "Time Limit|30 Minute(s)", "Track|Test Ring Layout B Full Course Reverse"));
+        var rows = LobbySheetTest.rows(room, "No. of Laps|--", "Time Limit|30 Minute(s)", "Track|Test Ring Layout B Full Course Reverse");
+        when(sheets.readColumns(eq("two"), eq(List.of("Race 1", "Race 2")), any())).thenReturn(List.of(rows, rows));
         entities.flush();
 
         // when
-        var preview = imports.preview(season.getId(), "two\ntwo\n");
+        when(sheets.extractSpreadsheetId(anyString())).thenReturn("two");
+        var preview = imports.preview(season.getId(), "two#gid=1\ntwo#gid=2\n");
 
         // then
         assertThat(preview.entries()).extracting(Entry::tab).containsExactly("Race 1", "Race 2");
@@ -253,5 +257,88 @@ class LobbySettingsImportIT {
                 .andReturn().getResponse().getContentAsString());
         assertThat(result.select("[data-testid=lobby-outcomes]").text()).contains("Saved").contains("MD 1 · T-LSA vs T-LSB");
         assertThat(stored(first).getSettings().getTyreWearMultiplier()).isEqualTo(4);
+
+        // when
+        var rejected = mvc.perform(post("/admin/import/lobby-settings/save").param("seasonId", season.getId().toString()).param("links", "one")).andReturn();
+
+        // then
+        assertThat(mvc.perform(get("/admin/import/lobby-settings").flashAttrs(rejected.getFlashMap())).andReturn().getResponse().getContentAsString())
+                .as("the links stay after a rejected save").contains(">one</textarea>");
+    }
+
+    @Test
+    void givenRacesWithoutDifferentStarts_whenPreviewing_thenTheOrderIsLeftToTheAdmin() throws Exception {
+        // given
+        first.setDateTime(null);
+        second = race(first.getMatch(), null);
+        when(sheets.getSheetNames("two")).thenReturn(List.of("Race 1"));
+        when(sheets.readColumns(eq("two"), any(), any())).thenReturn(List.of(LobbySheetTest.rows(room)));
+
+        // when
+        var entry = only("two");
+
+        // then
+        assertThat(entry.raceId()).isNull();
+        assertThat(entry.reason()).contains("no different start times");
+    }
+
+    @Test
+    void givenReversedSecondRace_whenSaving_thenItKeepsItsTeams() throws Exception {
+        // given
+        second = race(first.getMatch(), START.plusSeconds(3600));
+        second.setHomeTeamOverride(first.getMatch().getAwayTeam());
+        second.setAwayTeamOverride(first.getMatch().getHomeTeam());
+        workbook("two", "Race 2");
+
+        // when
+        var entry = only("two");
+        var outcome = imports.save(season.getId(), List.of(select(entry, entry.raceId()))).getFirst();
+
+        // then
+        assertThat(entry.raceId()).isEqualTo(second.getId());
+        assertThat(outcome.saved()).as(outcome.message()).isTrue();
+        assertThat(stored(second).getHomeTeam().getShortName()).isEqualTo("T-LSB");
+        assertThat(stored(second).getAwayTeam().getShortName()).isEqualTo("T-LSA");
+    }
+
+    @Test
+    void givenDryTyresAndNoRequirement_whenSaving_thenThePreviewShowsWhatTheRaceGets() throws Exception {
+        // given
+        workbook("one", "Sheet1", "Usable Tyre & Types|Soft, Medium", "Required Tyre Type Change|--");
+
+        // when
+        var entry = only("one");
+        imports.save(season.getId(), List.of(select(entry, first.getId())));
+
+        // then
+        assertThat(entry.fields()).contains(new Field("Available tyres", "RS, RM, I, W"), new Field("Mandatory tyres", "None"));
+        assertThat(stored(first).getSettings().getAvailableTyres()).isEqualTo("RS, RM, I, W");
+        assertThat(stored(first).getSettings().getMandatoryTyres()).isEqualTo("None");
+    }
+
+    @Test
+    void givenUnknownTyreCategoryPoolAndRaceWithResults_whenPreviewing_thenSayWhatStaysOpenAndMarkTheRace() throws Exception {
+        // given
+        season.setCarPoolMode(CarPoolMode.CATEGORY_POOL);
+        first.getResults().add(new RaceResult(first, helper.createDriver("T-LS-Driver", "Driver"), 1, 1, false));
+        workbook("one", "Test Lobby NSX GT500 '08", "Usable Tyre & Types|Soft, Banana", "Start Type|Flying");
+        entities.flush();
+
+        // when
+        var preview = imports.preview(season.getId(), "one");
+
+        // then
+        assertThat(preview.races().getFirst().label()).endsWith("(results)");
+        assertThat(preview.entries().getFirst().open()).contains("Available tyres", "Car: this season has a category pool, choose the entry in the race",
+                "Start type: a race without settings gets \"Grid Start With False Start Check\"");
+    }
+
+    @Test
+    void givenRoomThatNamesOneTeamTwice_whenPreviewing_thenTheTabIsListedWithoutARace() throws Exception {
+        // given
+        workbook("one", "Sheet1", "Room Name|CTC - " + season.getYear() + " - MD1 - T-LSA vs. T-LSA");
+
+        // when / then
+        assertThat(only("one").raceId()).isNull();
     }
 }

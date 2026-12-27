@@ -66,7 +66,7 @@ class LobbySheetTest {
         assertThat(sheet.timeOfDay()).isEqualTo("Afternoon");
         assertThat(sheet.timeMultiplier()).isEqualTo(2);
         assertThat(List.of(sheet.tyreWear(), sheet.fuelConsumption(), sheet.refuelingSpeed())).containsExactly(4, 3, 8);
-        assertThat(sheet.availableTyres()).isEqualTo("RS, RM, RH, I, W");
+        assertThat(sheet.availableTyres()).as("wet compounds come with every Racing selection").isEqualTo("Soft, Medium, Hard");
         assertThat(sheet.mandatoryTyres()).isEqualTo("None");
         assertThat(sheet.startType()).isEqualTo(RaceStartType.GRID_FALSE_START);
         assertThat(sheet.slipstream()).isEqualTo(RaceSlipstream.REAL);
@@ -81,7 +81,7 @@ class LobbySheetTest {
         // then
         assertThat(sheet.laps()).isNull();
         assertThat(sheet.minutes()).isEqualTo(30);
-        assertThat(sheet.availableTyres()).isEqualTo("RS, RM, RH, I, W");
+        assertThat(sheet.availableTyres()).isEqualTo("All");
     }
 
     @Test
@@ -92,12 +92,12 @@ class LobbySheetTest {
 
         // then
         assertThat(sheet.weather()).isEqualTo("Custom All Random");
-        assertThat(sheet.mandatoryTyres()).isEqualTo("RS, RM, RH");
+        assertThat(sheet.mandatoryTyres()).isEqualTo("Soft, Medium, Hard");
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
-            "Tyre Wear Rate|Off; tyreWear", "Usable Tyre & Types|Soft, Banana; availableTyres", "Usage Tyres|Sports; availableTyres",
+            "Tyre Wear Rate|Off; tyreWear", "Usage Tyres|Sports; availableTyres",
             "Start Type|Flying; startType", "Preset Weather|--; weather", "Weather Selection Method|--; weather"})
     void givenUnknownValue_whenParsing_thenLeaveItOpen(String change, String field) throws Exception {
         // when
@@ -105,6 +105,14 @@ class LobbySheetTest {
 
         // then
         assertThat(LobbySheet.class.getMethod(field).invoke(sheet)).as(field).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"None", "--", "Off"})
+    void givenNoRequiredTyre_whenParsing_thenThereIsNoObligation(String text) {
+        // when / then
+        assertThat(LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Required Tyre Type|" + text)).mandatoryTyres()).isEqualTo("None");
+        assertThat(LobbySheet.parse("Test Car", rows("CTC - 2025 - MD1 - A vs. B", "Required Tyre Type Change|" + text)).mandatoryTyres()).isEqualTo("None");
     }
 
     @Test
