@@ -149,4 +149,22 @@ class ImageContentTest {
         }
         assertThat(ImageContent.isAnimatedPng(TestImages.fixture("animated.webp"))).isFalse();
     }
+
+    @Test
+    void givenJpeg_whenCountingScans_thenOnlyMarkersOutsideOfSegmentsAndBeforeTheEndCount() {
+        // given
+        byte[] scan = {(byte) 0xFF, (byte) 0xDA, 0, 2, 1};
+        byte[] start = {(byte) 0xFF, (byte) 0xD8};
+        byte[] thumbnail = {(byte) 0xFF, (byte) 0xE1, 0, 7, (byte) 0xFF, (byte) 0xDA, 0, 2, 1};
+        byte[] garbage = {1, 2, 3, (byte) 0xFF, (byte) 0xFF};
+        byte[] end = {(byte) 0xFF, (byte) 0xD9};
+
+        // when / then
+        assertThat(ImageContent.jpegScans(TestImages.jpegWithScans(3))).isEqualTo(3);
+        assertThat(ImageContent.jpegScans(TestImages.concat(start, thumbnail, scan))).as("a scan inside a segment").isEqualTo(1);
+        assertThat(ImageContent.jpegScans(TestImages.concat(start, scan, garbage, scan))).as("bytes a decoder skips").isEqualTo(2);
+        assertThat(ImageContent.jpegScans(TestImages.concat(start, scan, end, scan))).as("data behind the end").isEqualTo(1);
+        assertThat(ImageContent.jpegScans(TestImages.concat(start, new byte[] {(byte) 0xFF, (byte) 0xDA}))).as("cut in a scan").isEqualTo(1);
+        assertThat(ImageContent.jpegScans(TestImages.png(1, 1))).isZero();
+    }
 }

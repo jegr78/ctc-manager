@@ -3,21 +3,23 @@ package org.ctc.domain.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.TeamRole;
+import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamSignupRepository;
 import org.ctc.domain.service.SignupRequest.Person;
@@ -31,41 +33,70 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 class TeamSignupServiceTest {
 
-    private static final int MEGABYTE = 1024 * 1024;
     private static final SignupRequest REQUEST = new SignupRequest("Test Team", "TST", null, null, null,
             List.of(new Person(TeamRole.MANAGER, "Private Name", "private.discord"), new Person(TeamRole.STEWARD, "Private Name", null)));
 
     private final SeasonRepository seasons = mock(SeasonRepository.class);
     private final TeamSignupRepository signups = mock(TeamSignupRepository.class);
-    private final PngConverter converter = mock(PngConverter.class);
+    private final SignupLogoConverter logos = mock(SignupLogoConverter.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-    private final TeamSignupService service = new TeamSignupService(seasons, signups, converter, mock(FileStorageService.class),
+    private final TeamSignupService service = new TeamSignupService(seasons, signups, logos, mock(FileStorageService.class),
             mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions);
+
+    private final Season season = new Season("Test");
 
     @BeforeEach
     void openSeason() {
-        var season = new Season("Test");
         season.setId(UUID.randomUUID());
         season.setSignupOpen(true);
         when(seasons.findBySignupOpenTrue()).thenReturn(List.of(season));
     }
 
-    @Test
-    void givenLogoAboveTwoMegabytes_whenSubmitting_thenItIsRefusedWithoutDecoding() {
+    static Stream<Arguments> waitingSignups() {
+        return Stream.of(
+                Arguments.of(Reason.DUPLICATE, "name", List.of(signup("TEST team", "OTHER"))),
+                Arguments.of(Reason.DUPLICATE, "shortName", List.of(signup("Other", "tst"))),
+                Arguments.of(Reason.FULL, null, IntStream.range(0, 200).mapToObj(i -> signup("Seed " + i, "S" + i)).toList()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("waitingSignups")
+    void givenDuplicateOrFullSeason_whenSubmittingWithLogo_thenItIsRefusedWithoutConversionOrLock(Reason reason, String field, List<TeamSignup> open) {
+        // given
+        when(signups.findBySeasonIdAndStatus(season.getId(), SignupStatus.OPEN)).thenReturn(open);
+
         // when / then
-        refusedLogo(new byte[2 * MEGABYTE + 1], "The logo is larger than 2 MB.");
-        verifyNoInteractions(converter);
+        assertThatThrownBy(() -> service.submit(REQUEST, new byte[1])).isInstanceOfSatisfying(SignupRejectedException.class, rejected -> {
+            assertThat(rejected.getReason()).isEqualTo(reason);
+            assertThat(rejected.getField()).isEqualTo(field);
+        });
+        verifyNoInteractions(logos, transactions);
     }
 
     @Test
-    void givenLogoThatGrowsAboveTenMegabytes_whenSubmitting_thenItIsRefusedBeforeAnyTransaction() {
+    void givenRefusedLogo_whenSubmitting_thenNoTransactionStarts() {
         // given
-        byte[] logo = new byte[2 * MEGABYTE];
-        when(converter.reencode(any(), eq(4096))).thenReturn(new byte[10 * MEGABYTE + 1]);
+        var refused = new SignupRejectedException(Reason.INVALID, "logo", "damaged");
+        when(logos.convert(any())).thenThrow(refused);
 
         // when / then
-        refusedLogo(logo, "The logo is larger than 10 MB after its conversion to PNG. Upload a smaller image.");
-        verify(converter).reencode(logo, 4096);
+        assertThatThrownBy(() -> service.submit(REQUEST, new byte[1])).isSameAs(refused);
+        verifyNoInteractions(transactions);
+    }
+
+    @Test
+    void givenListWithGaps_whenBuildingARequest_thenItIsCopied() {
+        // given
+        var people = new ArrayList<Person>();
+        people.add(null);
+
+        // when
+        var request = new SignupRequest("Team", "T", null, null, null, people);
+        people.clear();
+
+        // then
+        assertThat(request.people()).hasSize(1).doesNotContainNull().isUnmodifiable();
+        assertThat(new SignupRequest("Team", "T", null, null, null, null).people()).isEmpty();
     }
 
     @Test
@@ -79,7 +110,7 @@ class TeamSignupServiceTest {
             assertThat(rejected.getField()).isEqualTo("people");
             assertThat(rejected).hasMessage("A signup can name at most 200 people.");
         });
-        verifyNoInteractions(converter, seasons, signups, transactions);
+        verifyNoInteractions(logos, seasons, signups, transactions);
     }
 
     static Stream<Arguments> invalidForms() {
@@ -102,7 +133,7 @@ class TeamSignupServiceTest {
         // when / then
         assertThatThrownBy(() -> service.submit(request, new byte[1])).isInstanceOfSatisfying(SignupRejectedException.class,
                 rejected -> assertThat(rejected.getField()).isEqualTo(field));
-        verifyNoInteractions(converter, seasons, signups, transactions);
+        verifyNoInteractions(logos, seasons, signups, transactions);
     }
 
     @Test
@@ -111,12 +142,10 @@ class TeamSignupServiceTest {
         assertThat(REQUEST.toString()).contains("Test Team").doesNotContainIgnoringCase("private");
     }
 
-    private void refusedLogo(byte[] logo, String message) {
-        assertThatThrownBy(() -> service.submit(REQUEST, logo)).isInstanceOfSatisfying(SignupRejectedException.class, rejected -> {
-            assertThat(rejected.getReason()).isEqualTo(Reason.INVALID);
-            assertThat(rejected.getField()).isEqualTo("logo");
-            assertThat(rejected).hasMessage(message);
-        });
-        verifyNoInteractions(transactions, signups);
+    private static TeamSignup signup(String name, String shortName) {
+        var signup = new TeamSignup();
+        signup.setName(name);
+        signup.setShortName(shortName);
+        return signup;
     }
 }

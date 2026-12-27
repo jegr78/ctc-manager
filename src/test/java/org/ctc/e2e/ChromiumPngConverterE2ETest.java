@@ -12,22 +12,29 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.data.Offset;
 import org.ctc.admin.service.ChromiumPngConverter;
 import org.ctc.admin.service.PngConverterFixtures;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @Tag("e2e")
 class ChromiumPngConverterE2ETest {
@@ -121,7 +128,7 @@ class ChromiumPngConverterE2ETest {
 		byte[] foreign = "<script>foreign</script>".getBytes(StandardCharsets.US_ASCII);
 
 		// when
-		byte[] png = converter.reencode(TestImages.concat(image, foreign), 64);
+		byte[] png = converter.reencode(TestImages.concat(image, foreign), 64, 64);
 
 		// then
 		assertThat(ImageContent.detect(png)).isEqualTo(ImageContent.Format.PNG);
@@ -153,7 +160,7 @@ class ChromiumPngConverterE2ETest {
 	@MethodSource("damagedInAnyFormat")
 	void givenDamagedDataBehindValidHeader_whenReencode_thenRejected(byte[] image) {
 		// when / then
-		assertThatThrownBy(() -> converter.reencode(image, 4096))
+		assertThatThrownBy(() -> converter.reencode(image, 4096, 1024))
 				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("damaged");
 	}
 
@@ -164,7 +171,7 @@ class ChromiumPngConverterE2ETest {
 		var neverDecoding = PngConverterFixtures.decodingWith("() => { throw new Error('decoded') }", Duration.ofSeconds(30));
 
 		// when / then
-		assertThatThrownBy(() -> neverDecoding.reencode(image, 4096)).isInstanceOf(BusinessRuleException.class)
+		assertThatThrownBy(() -> neverDecoding.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
 				.hasMessage("The image is too large; the limit is 4096 pixels per side");
 	}
 
@@ -175,10 +182,69 @@ class ChromiumPngConverterE2ETest {
 		ImageIO.write(new BufferedImage(4096, 4096, BufferedImage.TYPE_INT_RGB), "png", out);
 
 		// when
-		byte[] png = converter.reencode(out.toByteArray(), 4096);
+		byte[] png = converter.reencode(out.toByteArray(), 4096, 4096);
 
 		// then
 		assertThat(ImageContent.dimensions(png)).isEqualTo(new ImageContent.Dimensions(4096, 4096));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"2000,1500,1024,768", "300,4000,77,1024", "4096,1,1024,1", "1024,1000,1024,1000", "40,30,40,30"})
+	void givenOutputLimit_whenReencode_thenLargerImagesShrinkInProportionAndSmallerOnesStay(int width, int height, int newWidth, int newHeight)
+			throws IOException {
+		// given
+		var picture = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+		var graphics = picture.createGraphics();
+		graphics.setColor(new Color(0xff, 0xdd, 0x00));
+		graphics.fillRect(width / 2, 0, width - width / 2, height);
+		graphics.dispose();
+		var out = new ByteArrayOutputStream();
+		ImageIO.write(picture, "png", out);
+
+		// when
+		byte[] png = converter.reencode(out.toByteArray(), 4096, 1024);
+
+		// then
+		var decoded = ImageIO.read(new ByteArrayInputStream(png));
+		assertThat(ImageContent.dimensions(png)).isEqualTo(new ImageContent.Dimensions(newWidth, newHeight));
+		assertThat(new Color(decoded.getRGB(newWidth / 4, newHeight / 2), true).getAlpha()).as("alpha in the left half").isZero();
+		var right = new Color(decoded.getRGB(newWidth * 3 / 4, newHeight / 2), true);
+		assertThat(right.getAlpha()).as("alpha in the right half").isEqualTo(255);
+		assertThat(right.getGreen()).isCloseTo(0xdd, Offset.offset(6));
+	}
+
+	@Test
+	@Timeout(value = 40, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	@ExtendWith(OutputCaptureExtension.class)
+	void givenDecodingThatNeverFinishes_whenReencode_thenItEndsAfterFifteenSecondsWithOneLogLine(CapturedOutput output) {
+		// given
+		var hanging = PngConverterFixtures.decodingWith("() => new Promise(() => {})");
+		long start = System.nanoTime();
+
+		// when / then
+		assertThatThrownBy(() -> hanging.reencode(TestImages.fixture("opaque.webp"), 4096, 1024))
+				.isInstanceOf(BusinessRuleException.class).isNotInstanceOf(ConversionUnavailableException.class).hasMessageContaining("took too long");
+		assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofSeconds(10), Duration.ofSeconds(20));
+		assertThat(converterLines(output)).hasSize(1);
+		assertThat(output.getAll()).doesNotContain("\tat org.ctc");
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void givenDamagedImage_whenReencode_thenOneLineWithoutStackTraceIsLogged(CapturedOutput output) {
+		// given
+		byte[] webp = TestImages.fixture("opaque.webp");
+
+		// when
+		assertThatThrownBy(() -> converter.reencode(Arrays.copyOf(webp, webp.length / 2), 4096, 1024)).isInstanceOf(BusinessRuleException.class);
+
+		// then
+		assertThat(converterLines(output)).singleElement(InstanceOfAssertFactories.STRING).contains("WEBP", "damaged");
+		assertThat(output.getAll()).doesNotContain("\tat org.ctc");
+	}
+
+	private static List<String> converterLines(CapturedOutput output) {
+		return output.getAll().lines().filter(line -> line.contains("ChromiumPngConverter")).toList();
 	}
 
 	/** A 64x48 image that is yellow on the right; the left is transparent where the format allows it. */

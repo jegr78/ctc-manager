@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionUnavailableException;
 
 /** Turns images into PNG without {@code ImageIO}. */
 public interface PngConverter {
@@ -13,10 +14,13 @@ public interface PngConverter {
     byte[] toPng(byte[] image);
 
     /**
-     * Draws a PNG, JPEG, WebP or AVIF image anew and returns it as PNG, so that nothing else of the file remains.
+     * Draws a PNG, JPEG, WebP or AVIF image from an untrusted sender anew and returns it as PNG, so that nothing else
+     * of the file remains.
      *
-     * @param maxSide the largest width and height in pixels
+     * @param maxSide the largest width and height in pixels the image may have
+     * @param maxResultSide the largest width and height of the PNG; larger images shrink in proportion
+     * @throws ConversionUnavailableException when the converter cannot start
      * @throws BusinessRuleException when the image has another format or is unreadable, animated or too large
      */
-    byte[] reencode(byte[] image, int maxSide);
+    byte[] reencode(byte[] image, int maxSide, int maxResultSide);
 }

@@ -289,7 +289,8 @@ public class SeasonManagementService {
      */
     @Transactional
     public String delete(UUID id) {
-        var season = findById(id);
+        // A signup stored meanwhile must be seen here, or its logo folder would stay.
+        var season = seasonRepository.findByIdForUpdate(id).orElseThrow(() -> new EntityNotFoundException("Season", id));
         if (matchdayRepository.existsByPhaseSeasonId(id)
                 || playoffRepository.existsByPhaseSeasonId(id)
                 || phaseTeamRepository.existsByPhaseSeasonId(id)) {

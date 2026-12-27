@@ -9,7 +9,6 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.model.Season;
@@ -34,14 +33,11 @@ public class TeamSignupService {
 
     private static final int MAX_OPEN_SIGNUPS = 200;
     private static final int MAX_PEOPLE_IN_TOTAL = 200;
-    private static final int MAX_LOGO_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_STORED_LOGO_BYTES = 10 * 1024 * 1024;
-    private static final int MAX_LOGO_SIDE = 4096;
     private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
 
     private final SeasonRepository seasons;
     private final TeamSignupRepository signups;
-    private final PngConverter converter;
+    private final SignupLogoConverter logos;
     private final FileStorageService files;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -56,8 +52,9 @@ public class TeamSignupService {
     public TeamSignup submit(SignupRequest request, byte[] logo) {
         var signup = validated(request);
         UUID seasonId = openSeason();
-        // Decoding can take a minute, so it must not hold the lock on the season.
-        byte[] png = reencoded(logo);
+        requireAccepted(signup, seasonId);
+        // The conversion takes seconds, so it runs before the season is locked; the checks repeat under the lock.
+        byte[] png = logo == null || logo.length == 0 ? new byte[0] : logos.convert(logo);
 
         var transaction = new TransactionTemplate(transactions);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -67,23 +64,29 @@ public class TeamSignupService {
     private TeamSignup store(TeamSignup signup, UUID seasonId, byte[] png) {
         Instant now = clock.instant();
         var season = seasons.findByIdForUpdate(seasonId).filter(locked -> locked.acceptsSignups(now)).orElseThrow(TeamSignupService::closed);
+        requireAccepted(signup, seasonId);
+        signup.setSeason(season);
+        signup.setSubmittedAt(now);
+        var saved = signups.saveAndFlush(signup);
+        if (png.length > 0) saved.setLogoUrl(storeLogo(saved.getId(), png));
+        events.publishEvent(new TeamSignupReceived(saved.getId()));
+        log.info("Stored team signup {} for season {}", saved.getId(), seasonId);
+        return saved;
+    }
+
+    private void requireAccepted(TeamSignup signup, UUID seasonId) {
         var open = signups.findBySeasonIdAndStatus(seasonId, SignupStatus.OPEN);
-        if (open.stream().anyMatch(other -> other.getName().equalsIgnoreCase(signup.getName()))) {
+        String name = SignupText.key(signup.getName());
+        if (open.stream().anyMatch(other -> SignupText.key(other.getName()).equals(name))) {
             throw new SignupRejectedException(Reason.DUPLICATE, "name", "A team with this name has already signed up.");
         }
-        if (open.stream().anyMatch(other -> other.getShortName().equalsIgnoreCase(signup.getShortName()))) {
+        String shortName = SignupText.key(signup.getShortName());
+        if (open.stream().anyMatch(other -> SignupText.key(other.getShortName()).equals(shortName))) {
             throw new SignupRejectedException(Reason.DUPLICATE, "shortName", "A team with this short name has already signed up.");
         }
         if (open.size() >= MAX_OPEN_SIGNUPS) {
             throw new SignupRejectedException(Reason.FULL, null, "No more signups can be taken at the moment. Please try again later.");
         }
-        signup.setSeason(season);
-        signup.setSubmittedAt(now);
-        var saved = signups.saveAndFlush(signup);
-        if (png != null) saved.setLogoUrl(storeLogo(saved.getId(), png));
-        events.publishEvent(new TeamSignupReceived(saved.getId()));
-        log.info("Stored team signup {} for season {}", saved.getId(), seasonId);
-        return saved;
     }
 
     private String storeLogo(UUID signupId, byte[] png) {
@@ -102,28 +105,13 @@ public class TeamSignupService {
                 .map(Season::getId).orElseThrow(TeamSignupService::closed);
     }
 
-    private byte[] reencoded(byte[] logo) {
-        if (logo == null || logo.length == 0) return null;
-        if (logo.length > MAX_LOGO_BYTES) throw invalid("logo", "The logo is larger than 2 MB.");
-        byte[] png;
-        try {
-            png = converter.reencode(logo, MAX_LOGO_SIDE);
-        } catch (BusinessRuleException refused) {
-            throw invalid("logo", refused.getMessage());
-        }
-        if (png.length > MAX_STORED_LOGO_BYTES) {
-            throw invalid("logo", "The logo is larger than 10 MB after its conversion to PNG. Upload a smaller image.");
-        }
-        return png;
-    }
-
     private static TeamSignup validated(SignupRequest request) {
-        List<Person> people = request.people() == null ? List.of() : request.people();
+        List<Person> people = request.people();
         if (people.size() > MAX_PEOPLE_IN_TOTAL) {
             throw invalid("people", "A signup can name at most " + MAX_PEOPLE_IN_TOTAL + " people.");
         }
         var signup = new TeamSignup();
-        signup.setName(required("name", "Team name", request.name(), TeamSignup.MAX_NAME));
+        signup.setName(name("name", "Team name", request.name(), TeamSignup.MAX_NAME));
         signup.setShortName(required("shortName", "Short name", request.shortName(), TeamSignup.MAX_SHORT_NAME));
         signup.setPrimaryColor(color("primaryColor", request.primaryColor()));
         signup.setSecondaryColor(color("secondaryColor", request.secondaryColor()));
@@ -136,8 +124,8 @@ public class TeamSignupService {
         for (int index = 0; index < people.size(); index++) {
             var person = people.get(index);
             String field = "people[" + index + "].";
-            if (person == null || person.role() == null) throw invalid(field + "role", "Choose a role for every person.");
-            signup.addPerson(person.role(), required(field + "name", "Name", person.name(), TeamSignupPerson.MAX_NAME),
+            if (person.role() == null) throw invalid(field + "role", "Choose a role for every person.");
+            signup.addPerson(person.role(), name(field + "name", "Name", person.name(), TeamSignupPerson.MAX_NAME),
                     limited(field + "discordName", "Discord name", person.discordName(), TeamSignupPerson.MAX_NAME));
         }
         requireRole(signup, TeamRole.MANAGER, "manager", "Enter at least one team manager.");
@@ -151,18 +139,29 @@ public class TeamSignupService {
         if (signup.getPeople().stream().noneMatch(person -> person.getRole() == role)) throw invalid(field, message);
     }
 
+    private static String name(String field, String label, String value, int limit) {
+        String text = required(field, label, value, limit);
+        if (!SignupText.hasLetterOrDigit(text)) throw invalid(field, label + " must contain a letter or a digit.");
+        return text;
+    }
+
     private static String required(String field, String label, String value, int limit) {
         String text = limited(field, label, value, limit);
         if (text == null) throw invalid(field, label + " is required.");
         return text;
     }
 
-    /** The trimmed text, or null when it is blank. */
+    /** The normalised text, or null when it is blank. */
     private static String limited(String field, String label, String value, int limit) {
-        if (value == null || value.isBlank()) return null;
-        String text = value.strip();
+        if (value == null) return null;
+        // Normalising a very long text is slow, and no useful one shrinks this much.
+        boolean endless = value.length() > 10 * limit;
+        if (!endless && SignupText.hasForbiddenCharacter(value)) {
+            throw invalid(field, label + " contains a line break or an invisible character.");
+        }
+        String text = endless ? value : SignupText.normalized(value);
         if (text.length() > limit) throw invalid(field, label + " can have at most " + limit + " characters.");
-        return text;
+        return text.isEmpty() ? null : text;
     }
 
     private static String color(String field, String value) {

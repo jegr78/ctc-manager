@@ -10,6 +10,7 @@ import com.microsoft.playwright.PlaywrightException;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -121,7 +122,7 @@ class ChromiumPngConverterTest {
 		try (var playwright = mockStatic(Playwright.class)) {
 
 			// when / then
-			assertThatThrownBy(() -> converter.reencode(image, 4096)).isInstanceOf(BusinessRuleException.class)
+			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
 					.hasMessage("The image is too large; the limit is 4096 pixels per side");
 			playwright.verifyNoInteractions();
 		}
@@ -133,9 +134,9 @@ class ChromiumPngConverterTest {
 		try (var playwright = mockStatic(Playwright.class)) {
 
 			// when / then
-			assertThatThrownBy(() -> converter.reencode(TestImages.png(16_385, 10), Integer.MAX_VALUE))
+			assertThatThrownBy(() -> converter.reencode(TestImages.png(16_385, 10), Integer.MAX_VALUE, 1024))
 					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("too large");
-			assertThatThrownBy(() -> converter.reencode(TestImages.png(8000, 5001), 16_000))
+			assertThatThrownBy(() -> converter.reencode(TestImages.png(8000, 5001), 16_000, 1024))
 					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("too large");
 			playwright.verifyNoInteractions();
 		}
@@ -154,8 +155,39 @@ class ChromiumPngConverterTest {
 		try (var playwright = mockStatic(Playwright.class)) {
 
 			// when / then
-			assertThatThrownBy(() -> converter.reencode(image, 4096)).isInstanceOf(BusinessRuleException.class);
+			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class);
 			playwright.verifyNoInteractions();
+		}
+	}
+
+	@Test
+	void givenJpegWithMoreThanAHundredScans_whenConverting_thenRejectedWithoutBrowser() {
+		// given
+		byte[] image = TestImages.jpegWithScans(101);
+		byte[] allowed = TestImages.jpegWithScans(100);
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
+					.hasMessage("The JPEG image has more than 100 scans");
+			assertThatThrownBy(() -> converter.toPng(image)).isInstanceOf(BusinessRuleException.class)
+					.hasMessage("The JPEG image has more than 100 scans");
+			assertThat(converter.toPng(allowed)).isSameAs(allowed);
+			playwright.verifyNoInteractions();
+		}
+	}
+
+	@ParameterizedTest
+	@MethodSource("startFailures")
+	void givenBrowserThatCannotStart_whenConverting_thenTheImageIsNotBlamed(RuntimeException failure) {
+		// given
+		byte[] image = TestImages.fixture("opaque.webp");
+		try (var playwright = mockStatic(Playwright.class)) {
+			playwright.when(() -> Playwright.create(any())).thenThrow(failure);
+
+			// when / then
+			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(ConversionUnavailableException.class);
+			assertThatThrownBy(() -> converter.toPng(image)).isInstanceOf(ConversionUnavailableException.class);
 		}
 	}
 }

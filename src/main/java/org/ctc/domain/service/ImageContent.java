@@ -82,6 +82,31 @@ public final class ImageContent {
         return false;
     }
 
+    /** The number of scans a JPEG decoder would read, or 0 for other formats. */
+    public static int jpegScans(byte[] data) {
+        if (!Format.JPEG.matches(data)) return 0;
+        int scans = 0;
+        int position = 2;
+        while (true) {
+            // Decoders skip everything up to the next marker, so stray bytes must not hide one.
+            while (position + 1 < data.length && !isMarker(data, position)) position++;
+            if (position + 1 >= data.length) return scans;
+            int marker = data[position + 1] & 0xFF;
+            position += 2;
+            if (marker == 0xD9) return scans;
+            if (marker == 0xDA) scans++;
+            boolean standalone = marker == 0x01 || marker >= 0xD0 && marker <= 0xD8;
+            if (standalone) continue;
+            if (position + 1 >= data.length) return scans;
+            position += Math.max(2, uint16(data, position));
+        }
+    }
+
+    /** 0xFF followed by 0x00 is a stuffed data byte, followed by 0xFF it is padding. */
+    private static boolean isMarker(byte[] data, int position) {
+        return (data[position] & 0xFF) == 0xFF && data[position + 1] != 0 && (data[position + 1] & 0xFF) != 0xFF;
+    }
+
     /** Rejects an image whose filename extension names another format than its content. */
     static void requireMatchingExtension(String filename, Format format) {
         Format declared;

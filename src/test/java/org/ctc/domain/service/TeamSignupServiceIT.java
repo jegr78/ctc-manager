@@ -147,6 +147,29 @@ class TeamSignupServiceIT {
     }
 
     @Test
+    void givenNamesWithInvisibleOrMissingCharacters_whenSubmitting_thenTheirFieldIsNamed() {
+        // when / then
+        for (var name : List.of("\u00A0", "\u200B", "\u3164", "Team\nTwo", "Team \u202Eowt", "---")) {
+            refused(form(name, "T", PEOPLE), Reason.INVALID, "name");
+            refused(form("Team", "T", List.of(MANAGER, new Person(TeamRole.STEWARD, name, null))), Reason.INVALID, "people[1].name");
+        }
+        refused(form("Team", "T\u200B", PEOPLE), Reason.INVALID, "shortName");
+        refused(form("Team", "T", List.of(new Person(TeamRole.MANAGER, "M", "d\nx"), STEWARD)), Reason.INVALID, "people[0].discordName");
+    }
+
+    @Test
+    void givenDecomposedLettersAndDoubleSpaces_whenSubmitting_thenOneFormIsStoredAndItsVariantsAreDuplicates() {
+        // when
+        var id = service.submit(form("Team  Mu\u0308ller \uD83C\uDFCE\uFE0F", "MU\u0308L", PEOPLE), null).getId();
+
+        // then
+        assertThat(signups.findById(id).orElseThrow().getName()).isEqualTo("Team M\u00FCller \uD83C\uDFCE\uFE0F");
+        refused(form("TEAM\u00A0M\u00DCLLER \uD83C\uDFCE\uFE0F", "X", PEOPLE), Reason.DUPLICATE, "name");
+        refused(form("Other", "\uFF2D\u00FCl", PEOPLE), Reason.DUPLICATE, "shortName");
+        assertThat(service.submit(form("u\u0308".repeat(100), "Y", PEOPLE), null).getName()).as("measured after composing").hasSize(100);
+    }
+
+    @Test
     void givenColorThatIsNoSixDigitHexValue_whenSubmitting_thenItsFieldIsNamed() {
         // when / then
         refused(new SignupRequest("Team", "T", "red", null, null, PEOPLE), Reason.INVALID, "primaryColor");
@@ -303,6 +326,21 @@ class TeamSignupServiceIT {
         // then
         assertThat(signups.existsById(id)).isFalse();
         assertThat(folder).doesNotExist();
+    }
+
+    @Test
+    void givenSignupBeingStored_whenItsSeasonIsDeletedMeanwhile_thenNoFolderStays() throws Exception {
+        // given
+        var before = storedLogos();
+
+        // when
+        var failure = ConcurrentAttempts.second(tx, () -> service.submit(form("Team", "T", PEOPLE), TestImages.fixture("opaque.webp")),
+                () -> seasonService.delete(season.getId()));
+
+        // then
+        assertThat(failure).isNull();
+        assertThat(signups.findBySeasonId(season.getId())).isEmpty();
+        assertThat(storedLogos()).isEqualTo(before);
     }
 
     private void refused(SignupRequest request, Reason reason, String field) {

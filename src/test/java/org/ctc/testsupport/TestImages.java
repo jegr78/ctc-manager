@@ -49,6 +49,18 @@ public final class TestImages {
                 (byte) 0xFF, (byte) 0xC0, 0, 17, 8, (byte) (height >> 8), (byte) height, (byte) (width >> 8), (byte) width, 3, 0, 0, 0, 0};
     }
 
+    /** A JPEG header followed by scans that hold a stuffed byte and a restart marker each. */
+    public static byte[] jpegWithScans(int scans) {
+        byte[] frame = {(byte) 0xFF, (byte) 0xC0, 0, 11, 8, 0, 48, 0, 64, 1, 1, 0x11, 0};
+        byte[] scan = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 0, 63, 0, 0x12, (byte) 0xFF, 0, 0x34, (byte) 0xFF, (byte) 0xD0, 0x56};
+        var out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xD8});
+        out.writeBytes(frame);
+        for (int i = 0; i < scans; i++) out.writeBytes(scan);
+        out.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xD9});
+        return out.toByteArray();
+    }
+
     public static byte[] webpExtended(int width, int height) {
         byte[] data = riff("VP8X", 30);
         put24le(data, 24, width - 1);

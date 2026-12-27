@@ -6,9 +6,11 @@ import com.microsoft.playwright.TimeoutError;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.DoubleSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.PngConverter;
 import org.springframework.stereotype.Component;
@@ -20,7 +22,10 @@ public class ChromiumPngConverter implements PngConverter {
 
 	private static final long MAX_PIXELS = 40_000_000;
 	private static final int MAX_SIDE = 16_384;
-	private static final Duration DEADLINE = Duration.ofSeconds(60);
+	/** Every scan repaints the whole picture; ordinary progressive files have about ten. */
+	private static final int MAX_JPEG_SCANS = 100;
+	static final Duration DEADLINE = Duration.ofSeconds(60);
+	static final Duration REENCODE_DEADLINE = Duration.ofSeconds(15);
 
 	private static final String NATURAL_SIZE = "() => [document.images[0].naturalWidth, document.images[0].naturalHeight]";
 
@@ -35,14 +40,16 @@ public class ChromiumPngConverter implements PngConverter {
 
 	private final String decodeScript;
 	private final Duration deadline;
+	private final Duration reencodeDeadline;
 
 	public ChromiumPngConverter() {
-		this(DECODE, DEADLINE);
+		this(DECODE, DEADLINE, REENCODE_DEADLINE);
 	}
 
-	ChromiumPngConverter(String decodeScript, Duration deadline) {
+	ChromiumPngConverter(String decodeScript, Duration deadline, Duration reencodeDeadline) {
 		this.decodeScript = decodeScript;
 		this.deadline = deadline;
+		this.reencodeDeadline = reencodeDeadline;
 	}
 
 	@Override
@@ -50,35 +57,52 @@ public class ChromiumPngConverter implements PngConverter {
 		if (ImageContent.isGif(image)) return image;
 		var format = ImageContent.detect(image);
 		if (format == null) throw new BusinessRuleException("The image is not a PNG, JPEG, WebP, AVIF or GIF image");
+		requireAllowedScans(image);
 		if (format == ImageContent.Format.PNG || format == ImageContent.Format.JPEG) return image;
 		if (ImageContent.isAnimated(image)) throw new BusinessRuleException("Animated WebP and AVIF images cannot be converted");
-		return convert(image, format, MAX_SIDE);
-	}
-
-	@Override
-	public byte[] reencode(byte[] image, int maxSide) {
-		var format = ImageContent.detect(image);
-		if (format == null) throw new BusinessRuleException("The image is not a PNG, JPEG, WebP or AVIF image");
-		if (ImageContent.isAnimated(image) || ImageContent.isAnimatedPng(image)) throw new BusinessRuleException("Animated images are not supported");
-		return convert(image, format, Math.min(maxSide, MAX_SIDE));
-	}
-
-	private byte[] convert(byte[] image, ImageContent.Format format, int maxSide) {
-		requireAllowedSize(declaredSize(image), maxSide);
+		requireAllowedSize(declaredSize(image), MAX_SIDE);
+		var browserStarted = new AtomicBoolean();
 		try {
-			return render(image, format, maxSide);
+			return render(image, format, MAX_SIDE, MAX_SIDE, deadline, browserStarted);
 		} catch (BusinessRuleException rejected) {
 			throw rejected;
-		} catch (TimeoutError slow) {
-			log.warn("Chromium did not convert a {} image within {}", format, deadline, slow);
-			throw new BusinessRuleException("The conversion of the " + format + " image took too long");
 		} catch (RuntimeException failure) {
 			log.warn("Chromium could not convert a {} image", format, failure);
-			throw new BusinessRuleException("The " + format + " image could not be converted");
+			throw explained(failure, format, browserStarted.get());
 		}
 	}
 
-	private byte[] render(byte[] image, ImageContent.Format format, int maxSide) {
+	@Override
+	public byte[] reencode(byte[] image, int maxSide, int maxResultSide) {
+		var format = ImageContent.detect(image);
+		if (format == null) throw new BusinessRuleException("The image is not a PNG, JPEG, WebP or AVIF image");
+		if (ImageContent.isAnimated(image) || ImageContent.isAnimatedPng(image)) throw new BusinessRuleException("Animated images are not supported");
+		int inputSide = Math.min(maxSide, MAX_SIDE);
+		var browserStarted = new AtomicBoolean();
+		try {
+			requireAllowedScans(image);
+			requireAllowedSize(declaredSize(image), inputSide);
+			return render(image, format, inputSide, maxResultSide, reencodeDeadline, browserStarted);
+		} catch (BusinessRuleException rejected) {
+			log.info("Refused a {} image: {}", format, rejected.getMessage());
+			throw rejected;
+		} catch (RuntimeException failure) {
+			if (browserStarted.get()) {
+				log.warn("Chromium could not convert an untrusted {} image: {}", format, failure.getClass().getSimpleName());
+			} else {
+				log.warn("Chromium did not start to convert a {} image", format, failure);
+			}
+			throw explained(failure, format, browserStarted.get());
+		}
+	}
+
+	private static BusinessRuleException explained(RuntimeException failure, ImageContent.Format format, boolean browserStarted) {
+		if (!browserStarted) return new ConversionUnavailableException("The " + format + " image could not be converted");
+		if (failure instanceof TimeoutError) return new BusinessRuleException("The conversion of the " + format + " image took too long");
+		return new BusinessRuleException("The " + format + " image could not be converted");
+	}
+
+	private byte[] render(byte[] image, ImageContent.Format format, int maxSide, int maxResultSide, Duration limit, AtomicBoolean browserStarted) {
 		String html = """
 				<!DOCTYPE html>
 				<html><head><style>
@@ -87,16 +111,23 @@ public class ChromiumPngConverter implements PngConverter {
 				img:not([hidden]) { display: block; }
 				</style></head><body><img hidden src="data:""" + format.mediaType() + ";base64,"
 				+ Base64.getEncoder().encodeToString(image) + "\"></body></html>";
-		long end = System.nanoTime() + deadline.toNanos();
+		long end = System.nanoTime() + limit.toNanos();
 		DoubleSupplier remaining = () -> remainingMillis(end);
 		return SandboxedHtmlRenderer.inSandbox(1, 1, new BrowserType.LaunchOptions().setTimeout(remaining.getAsDouble()), page -> {
+			browserStarted.set(true);
 			page.setContent(html, new Page.SetContentOptions().setTimeout(remaining.getAsDouble()));
 			requireAllowedSize(size(page, NATURAL_SIZE, remaining), maxSide);
 			var decoded = size(page, decodeScript, remaining);
 			requireAllowedSize(decoded, maxSide);
-			page.setViewportSize(decoded.width(), decoded.height());
+			var result = shrunk(decoded, maxResultSide);
+			page.setViewportSize(result.width(), result.height());
 			return page.screenshot(new Page.ScreenshotOptions().setOmitBackground(true).setTimeout(remaining.getAsDouble()));
 		});
+	}
+
+	private static ImageContent.Dimensions shrunk(ImageContent.Dimensions size, int maxSide) {
+		double factor = Math.min(1, (double) maxSide / Math.max(size.width(), size.height()));
+		return new ImageContent.Dimensions(Math.max(1, (int) Math.round(size.width() * factor)), Math.max(1, (int) Math.round(size.height() * factor)));
 	}
 
 	/** Uses {@code waitForFunction}, because {@code evaluate} has no timeout; the script must not return a falsy value. */
@@ -113,6 +144,12 @@ public class ChromiumPngConverter implements PngConverter {
 		long millis = Duration.ofNanos(end - System.nanoTime()).toMillis();
 		if (millis <= 0) throw new TimeoutError("The conversion deadline has passed");
 		return millis;
+	}
+
+	private static void requireAllowedScans(byte[] image) {
+		if (ImageContent.jpegScans(image) > MAX_JPEG_SCANS) {
+			throw new BusinessRuleException("The JPEG image has more than " + MAX_JPEG_SCANS + " scans");
+		}
 	}
 
 	private static ImageContent.Dimensions declaredSize(byte[] image) {

@@ -15,7 +15,7 @@ public final class TestPngConverters {
             }
 
             @Override
-            public byte[] reencode(byte[] image, int maxSide) {
+            public byte[] reencode(byte[] image, int maxSide, int maxResultSide) {
                 throw new UnsupportedOperationException("This converter only knows toPng");
             }
         };
