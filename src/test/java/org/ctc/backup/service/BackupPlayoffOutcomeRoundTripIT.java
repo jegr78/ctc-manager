@@ -151,6 +151,43 @@ class BackupPlayoffOutcomeRoundTripIT {
                 first -> assertThat(first).endsWith(" 8 - Race 9"), second -> assertThat(second).endsWith(" 9 - Race 9"));
     }
 
+    @Test
+    void givenArchiveWithOneTeamAtHomeInBothRaces_whenImported_thenTheSecondTeamHasRaceTwo() throws Exception {
+        // given
+        var races = new ArrayList<Race>();
+        var added = new UUID[1];
+        transactionTemplate.executeWithoutResult(status -> {
+            var ready = playoffMatchupRepository.findAll(Sort.by(Sort.Order.asc("id"))).stream().filter(PlayoffMatchup::isReady).findFirst().orElseThrow();
+            var matchup = new PlayoffMatchup(ready.getRound(), 7);
+            matchup.setTeam1(ready.getTeam1());
+            matchup.setTeam2(ready.getTeam2());
+            added[0] = playoffMatchupRepository.save(matchup).getId();
+            for (int number : new int[] {1, 2}) {
+                var race = new Race();
+                race.setMatchday(matchdayRepository.save(new Matchday(ready.getRound().getPlayoff().getPhase(), "Test home race " + number, 300 + number)));
+                race.setPlayoffMatchup(matchup);
+                races.add(raceRepository.save(race));
+            }
+        });
+
+        // when / then
+        try {
+            runFullBackupRoundTrip();
+            transactionTemplate.executeWithoutResult(status -> {
+                var matchup = playoffMatchupRepository.findById(added[0]).orElseThrow();
+                var homes = races.stream().map(race -> raceRepository.findById(race.getId()).orElseThrow().getHomeTeam().getId()).toList();
+                assertThat(homes).as("home team of race 1 and race 2").containsExactly(matchup.getTeam1().getId(), matchup.getTeam2().getId());
+            });
+        } finally {
+            transactionTemplate.executeWithoutResult(status -> {
+                raceRepository.deleteAllById(races.stream().map(Race::getId).toList());
+                raceRepository.flush();
+                matchdayRepository.deleteAllById(races.stream().map(race -> race.getMatchday().getId()).toList());
+                playoffMatchupRepository.deleteById(added[0]);
+            });
+        }
+    }
+
     private Race legWithSharedLabel(PlayoffMatchup matchup) {
         var round = matchup.getRound();
         var day = matchdayRepository.save(new Matchday(round.getPlayoff().getPhase(), round.getLabel() + " - Leg 9", 109));

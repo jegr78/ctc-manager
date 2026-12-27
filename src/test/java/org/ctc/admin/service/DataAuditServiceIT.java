@@ -673,6 +673,64 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenPlayoffOverridesThatDoNotSwapTheMatchupTeams_whenAudited_thenAmbiguous() {
+		// given
+		PlayoffMatchup semi = bracket().get(0);
+		Race leg = matchupRace(semi, 1);
+		leg.setHomeTeamOverride(charlie);
+		leg.setAwayTeamOverride(alpha);
+		PlayoffMatchup open = bracketFinal(semi);
+		Race early = matchupRace(open, 2);
+		early.setHomeTeamOverride(alpha);
+		flushAndClear();
+
+		// when / then
+		assertThat(findings(PAIRING, leg.getId())).as("race orientation").singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).as("resolution").isEqualTo(AMBIGUOUS);
+			assertThat(finding.evidence()).as("evidence").isEqualTo("Race orientation %s vs %s, the playoff matchup is %s vs %s"
+					.formatted(charlie.getShortName(), alpha.getShortName(), alpha.getShortName(), bravo.getShortName()));
+		});
+		assertThat(findings(PAIRING, early.getId())).as("half-set override without both teams").hasSize(1);
+	}
+
+	@Test
+	void givenOneTeamAtHomeInBothPlayoffRaces_whenAudited_thenReportedUntilRaceTwoIsReversed() {
+		// given
+		PlayoffMatchup semi = bracket().get(0);
+		matchupRace(semi, 1);
+		Race second = matchupRace(semi, 2);
+		flushAndClear();
+
+		// when / then
+		assertThat(findings(PAIRING, semi.getId())).as("both races at home").singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).as("resolution").isEqualTo(RECONSTRUCTIBLE);
+			assertThat(finding.evidence()).as("evidence").isEqualTo("%s is at home in 2 races and %s in 0"
+					.formatted(alpha.getShortName(), bravo.getShortName()));
+		});
+
+		// when
+		raceRepository.findById(second.getId()).orElseThrow().seatPlayoffTeams(true);
+		flushAndClear();
+
+		// then
+		assertThat(findings(PAIRING, semi.getId())).as("both teams at home once").isEmpty();
+		assertThat(findings(PAIRING, second.getId())).as("swapped teams").isEmpty();
+	}
+
+	@Test
+	void givenAPlayoffRaceWithRecordedTeams_whenAudited_thenItsSidesAreNoFinding() {
+		// given
+		PlayoffMatchup semi = bracket().get(0);
+		matchupRace(semi, 1);
+		Race second = matchupRace(semi, 2);
+		entityManager.persist(new org.ctc.domain.model.RacePenaltyRevision(second, 1, 0, 5, 0, 0, "Test penalty", "Test manager", "0".repeat(64)));
+		flushAndClear();
+
+		// when / then
+		assertThat(findings(PAIRING, semi.getId())).as("race 2 keeps the teams of its penalty").isEmpty();
+	}
+
+	@Test
 	void givenMatchOfATeamOffThePhaseRoster_whenAudited_thenAmbiguous() {
 		// given
 		Team outsider = testHelper.createTeam("Test Audit Outsider " + id, "Test_AUO_" + id);
@@ -1213,6 +1271,18 @@ class DataAuditServiceIT {
 				new RaceService.RaceResultData(awayDriver.getId(), awayDriver.getPsnId(), null, 2, 2, false)));
 		flushAndClear();
 		return match;
+	}
+
+	private Race matchupRace(PlayoffMatchup matchup, int number) {
+		Race race = new Race();
+		race.setMatchday(matchdayRepository.save(new Matchday(matchup.getRound().getPlayoff().getPhase(),
+				"Test_Audit PO " + number + " " + id, 20 + number)));
+		race.setPlayoffMatchup(matchup);
+		return raceRepository.save(race);
+	}
+
+	private static PlayoffMatchup bracketFinal(PlayoffMatchup semi) {
+		return semi.getNextMatchup();
 	}
 
 	private Race playoffLeg(PlayoffMatchup matchup, Team home, Team away) {

@@ -95,16 +95,12 @@ public class Race extends BaseEntity {
 		return null;
 	}
 
-    /** Projects a playoff participant edit while retaining explicit and regular-match ownership. */
-    public Team projectPlayoffHome(Team proposedHome) {
-        if (homeTeamOverride != null) return homeTeamOverride;
-        return match != null ? match.getHomeTeam() : proposedHome;
-    }
-
-    public Team projectPlayoffAway(Team proposedAway) {
-        if (awayTeamOverride != null) return awayTeamOverride;
-        return match != null ? match.getAwayTeam() : proposedAway;
-    }
+	/** Puts team 2 of the playoff matchup at home when {@code reversed}; without both teams no override stays. */
+	public void seatPlayoffTeams(boolean reversed) {
+		boolean swap = reversed && playoffMatchup.isReady();
+		homeTeamOverride = swap ? playoffMatchup.getTeam2() : null;
+		awayTeamOverride = swap ? playoffMatchup.getTeam1() : null;
+	}
 
 	public Team getAwayTeam() {
 		if (awayTeamOverride != null) {
@@ -119,7 +115,7 @@ public class Race extends BaseEntity {
 		return null;
 	}
 
-	/** Even legs carry overrides that reverse the Match pairing. */
+	/** Even legs carry overrides that reverse the teams of the match or playoff matchup. */
 	public boolean hasTeamOverrides() {
 		return homeTeamOverride != null || awayTeamOverride != null;
 	}
@@ -133,7 +129,16 @@ public class Race extends BaseEntity {
 		return match != null && match.isBye();
 	}
 
+	/** The pairing's score for the home team of this race. */
 	public Integer getHomeScore() {
+		return hasTeamOverrides() ? secondScore() : firstScore();
+	}
+
+	public Integer getAwayScore() {
+		return hasTeamOverrides() ? firstScore() : secondScore();
+	}
+
+	private Integer firstScore() {
 		if (match != null) {
 			return match.getHomeScore();
 		}
@@ -143,7 +148,7 @@ public class Race extends BaseEntity {
 		return null;
 	}
 
-	public Integer getAwayScore() {
+	private Integer secondScore() {
 		if (match != null) {
 			return match.getAwayScore();
 		}

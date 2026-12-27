@@ -1020,6 +1020,7 @@ public class TestDataService {
 			var race = new Race();
 			race.setMatchday(matchday);
 			race.setPlayoffMatchup(matchup);
+			race.seatPlayoffTeams(i % 2 != 0);
 			race.setSettings(createTestSettings(race));
 			raceRepository.save(race);
 

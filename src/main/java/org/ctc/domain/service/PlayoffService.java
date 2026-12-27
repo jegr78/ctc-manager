@@ -639,6 +639,7 @@ public class PlayoffService {
 		for (var advancement : advancements(matchup, winner)) {
 			advancement.target().setSlot(advancement.firstSlot(), advancement.team());
 			playoffMatchupRepository.save(advancement.target());
+			carSelections.align(advancement.target());
 		}
 	}
 
@@ -646,6 +647,7 @@ public class PlayoffService {
 		var target = advancement.target();
 		target.setSlot(advancement.firstSlot(), null);
 		playoffMatchupRepository.save(target);
+		carSelections.align(target);
 		UUID revokedClub = advancement.team().getParentOrSelf().getId();
 		for (Race race : raceRepository.findByPlayoffMatchupId(target.getId())) {
 			raceLineupRepository.findByRaceId(race.getId()).stream()
@@ -750,7 +752,7 @@ public class PlayoffService {
 				undecided && notPlayedRejection(matchup, legs) == null);
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Race addRaceToMatchup(UUID matchupId, String track, String car, Instant dateTime) {
 		var matchup = findMatchup(matchupId);
 		requireUndecided(matchup);
@@ -774,6 +776,7 @@ public class PlayoffService {
 		race.setDateTime(dateTime);
 		race.setPlayoffMatchup(matchup);
 		race = raceRepository.save(race);
+		carSelections.realign(matchup);
 
 		log.info("Added leg {} to matchup {} (round: {})", legNumber, matchupId,
 				sanitize(matchup.getRound().getLabel()));

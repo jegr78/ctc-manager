@@ -45,6 +45,8 @@ class RaceServiceTest {
     @Mock
     private MatchGroupService matchGroups;
 
+    @Mock private PlayoffCarSelectionService playoffSelections;
+
     @InjectMocks
     private RaceService service;
 

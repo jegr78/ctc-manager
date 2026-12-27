@@ -47,6 +47,7 @@ public class PlayoffSeedingService {
         matchup.setTeam1(change.team1());
         matchup.setTeam2(change.team2());
 		playoffMatchupRepository.save(matchup);
+        carSelections.align(matchup);
 	}
 
 	@Transactional(readOnly = true)
@@ -117,6 +118,7 @@ public class PlayoffSeedingService {
             change.matchup().setTeam1(change.team1());
             change.matchup().setTeam2(change.team2());
             playoffMatchupRepository.save(change.matchup());
+            carSelections.align(change.matchup());
         }
 
 		Map<UUID, Integer> teamSeeds = new LinkedHashMap<>();
@@ -247,6 +249,7 @@ public class PlayoffSeedingService {
             change.matchup().setTeam1(change.team1());
             change.matchup().setTeam2(change.team2());
             playoffMatchupRepository.save(change.matchup());
+            carSelections.align(change.matchup());
         }
 		log.info("Auto-seeded bracket for playoff {} ({} teams)", playoffId, seededTeamCount);
 	}

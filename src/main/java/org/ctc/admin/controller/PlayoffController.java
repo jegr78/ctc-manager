@@ -248,7 +248,7 @@ public class PlayoffController {
         try {
             playoffService.addRaceToMatchup(matchupId, null, null, null);
             redirectAttributes.addFlashAttribute("successMessage", "Race added");
-        } catch (IllegalStateException e) {
+        } catch (IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
         return "redirect:/admin/playoffs/matchup/" + matchupId;

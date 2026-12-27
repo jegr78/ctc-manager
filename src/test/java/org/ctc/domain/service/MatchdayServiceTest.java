@@ -44,6 +44,8 @@ class MatchdayServiceTest {
     @Mock
     private MatchGroupService matchGroups;
 
+    @Mock private PlayoffCarSelectionService playoffSelections;
+
     @InjectMocks
     private MatchdayService service;
 
