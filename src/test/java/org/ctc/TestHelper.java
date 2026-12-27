@@ -58,7 +58,10 @@ public class TestHelper {
     private final CreatedRows createdRows;
     private final JdbcTemplate jdbcTemplate;
 
-	/** Removes everything this helper created and every row that refers to it. For classes that commit. */
+	/**
+	 * Removes everything this helper created in the running test class and every row that refers to it through a foreign
+	 * key, also a seeded row that the test pointed at a created one. For classes that commit.
+	 */
 	public void deleteCreated() {
 		createdRows.delete();
 	}

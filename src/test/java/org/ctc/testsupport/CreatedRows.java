@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Table;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -12,12 +13,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
 
-/** Remembers entities a test committed and removes them together with every row that refers to them. */
+/**
+ * Remembers entities that the running test class committed and removes them together with every row that refers to them
+ * through a foreign key, directly or through other rows. A seeded row that refers to a created one is removed as well.
+ */
 @Component
 @RequiredArgsConstructor
 public class CreatedRows {
@@ -26,6 +31,9 @@ public class CreatedRows {
 	private final EntityManagerFactory entityManagerFactory;
 	private final Set<Reference> remembered = new LinkedHashSet<>();
 	private final Map<String, List<ForeignKey>> foreignKeys = new HashMap<>();
+	private int rememberedFor;
+
+	private static final AtomicInteger CURRENT_CLASS = new AtomicInteger();
 
 	private record Reference(String table, Object id) {
 	}
@@ -33,7 +41,13 @@ public class CreatedRows {
 	private record ForeignKey(String table, String column, boolean hasId) {
 	}
 
+	/** Makes every instance forget what earlier test classes left behind. */
+	static void startNewClass() {
+		CURRENT_CLASS.incrementAndGet();
+	}
+
 	public synchronized <T> T remember(T entity) {
+		forgetEarlierClasses();
 		var table = Hibernate.getClass(entity).getAnnotation(Table.class).name();
 		remembered.add(new Reference(table, entityManagerFactory.getPersistenceUnitUtil().getIdentifier(entity)));
 		return entity;
@@ -41,6 +55,7 @@ public class CreatedRows {
 
 	/** Removes all remembered rows and forgets them. Rows that were rolled back or already deleted are skipped. */
 	public synchronized void delete() {
+		forgetEarlierClasses();
 		try (var connection = dataSource.getConnection()) {
 			var rows = new LinkedHashSet<Reference>();
 			var joinRows = new LinkedHashSet<Map.Entry<ForeignKey, Object>>();
@@ -66,16 +81,30 @@ public class CreatedRows {
 		}
 	}
 
+	private void forgetEarlierClasses() {
+		if (rememberedFor != CURRENT_CLASS.get()) {
+			remembered.clear();
+			rememberedFor = CURRENT_CLASS.get();
+		}
+	}
+
 	private static void deleteAll(Connection connection, Set<Reference> rows, Set<Map.Entry<ForeignKey, Object>> joinRows) throws SQLException {
-		if (rows.isEmpty()) return;
-		boolean h2 = connection.getMetaData().getDatabaseProductName().equals("H2");
-		// Playoff matchups refer to each other, so no order of single deletes satisfies every foreign key.
-		execute(connection, h2 ? "SET REFERENTIAL_INTEGRITY FALSE" : "SET FOREIGN_KEY_CHECKS = 0");
-		try {
-			for (var row : joinRows) delete(connection, row.getKey().table(), row.getKey().column(), row.getValue());
-			for (var row : rows) delete(connection, row.table(), "id", row.id());
-		} finally {
-			execute(connection, h2 ? "SET REFERENTIAL_INTEGRITY TRUE" : "SET FOREIGN_KEY_CHECKS = 1");
+		for (var row : joinRows) delete(connection, row.getKey().table(), row.getKey().column(), row.getValue());
+		var remaining = new ArrayList<>(rows).reversed();
+		while (!remaining.isEmpty()) {
+			// Playoff matchups refer to each other, so a row may have to wait until the others are gone.
+			var blocked = new ArrayList<Reference>();
+			SQLIntegrityConstraintViolationException reason = null;
+			for (var row : remaining) {
+				try {
+					delete(connection, row.table(), "id", row.id());
+				} catch (SQLIntegrityConstraintViolationException e) {
+					blocked.add(row);
+					reason = e;
+				}
+			}
+			if (blocked.size() == remaining.size()) throw reason;
+			remaining = blocked;
 		}
 	}
 
@@ -112,12 +141,6 @@ public class CreatedRows {
 		try (var delete = connection.prepareStatement("DELETE FROM " + table + " WHERE " + column + " = ?")) {
 			delete.setObject(1, value);
 			delete.executeUpdate();
-		}
-	}
-
-	private static void execute(Connection connection, String sql) throws SQLException {
-		try (var statement = connection.createStatement()) {
-			statement.execute(sql);
 		}
 	}
 }
