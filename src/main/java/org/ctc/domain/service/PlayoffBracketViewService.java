@@ -154,13 +154,16 @@ public class PlayoffBracketViewService {
 				if (round.matchups().size() != 1) continue;
 				var match = round.matchups().getFirst();
 				if (match.notPlayed()) {
-					places.add(new PlaceView(round.bestPlace(), match.team1ShortName()));
-					places.add(new PlaceView(round.bestPlace(), match.team2ShortName()));
+					places.add(new PlaceView(round.bestPlace(), match.team1Id(), match.team1ShortName()));
+					places.add(new PlaceView(round.bestPlace(), match.team2Id(), match.team2ShortName()));
 				}
 				if (!match.complete()) continue;
-				places.add(new PlaceView(round.bestPlace(), match.team1IsWinner() ? match.team1ShortName() : match.team2ShortName()));
-				var loser = match.team1IsWinner() ? match.team2ShortName() : match.team1ShortName();
-				if (loser != null) places.add(new PlaceView(round.bestPlace() + 1, loser));
+				var first = new PlaceView(round.bestPlace(), match.team1Id(), match.team1ShortName());
+				var second = new PlaceView(round.bestPlace(), match.team2Id(), match.team2ShortName());
+				var winner = match.team1IsWinner() ? first : second;
+				var loser = match.team1IsWinner() ? second : first;
+				places.add(winner);
+				if (loser.teamId() != null) places.add(new PlaceView(round.bestPlace() + 1, loser.teamId(), loser.teamShortName()));
 			}
 			places.sort(Comparator.comparingInt(PlaceView::place));
 			return places;
@@ -171,7 +174,7 @@ public class PlayoffBracketViewService {
 	public record SectionView(String title, List<RoundView> rounds) {
 	}
 
-	public record PlaceView(int place, String teamShortName) {
+	public record PlaceView(int place, UUID teamId, String teamShortName) {
 	}
 
 	public record RoundView(String label, int roundIndex, List<MatchupView> matchups, int bestPlace, String anchor) {

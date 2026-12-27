@@ -51,6 +51,7 @@ public class TeamStatsService {
     private final TeamRepository teams;
     private final PhaseTeamRepository phaseTeams;
     private final PlayoffRepository playoffs;
+    private final PlayoffBracketViewService brackets;
     private final RaceRepository races;
     private final RaceLineupRepository lineups;
     private final RaceResultRepository results;
@@ -169,8 +170,9 @@ public class TeamStatsService {
             if (indexOf(regular, standing -> standing.getTeam().getId().equals(team.getId())) >= 0) profileSeason = season.getDisplayLabel();
             if (rank > 0) {
                 seasonCount++;
-                if (bestRank == 0 || rank < bestRank) { bestRank = rank; bestCount = 0; }
-                if (rank == bestRank) { bestCount++; bestSeason = StatsPeriod.StatsSeason.title(season); }
+                int best = finalResult(season, regular, own);
+                if (bestRank == 0 || best < bestRank) { bestRank = best; bestCount = 0; }
+                if (best == bestRank) { bestCount++; bestSeason = StatsPeriod.StatsSeason.title(season); }
             }
             var playoff = playoffs.findBySeasonId(season.getId());
             if (playoff.isPresent()) {
@@ -185,7 +187,20 @@ public class TeamStatsService {
                 races(ownBySeason), null, seasonCount, best, appearances, titles, topDrivers(ownBySeason), profileSeason);
     }
 
-    /** "1st in X" for one season with the best rank, "1st (2×, latest X)" when several seasons share it; null without a rank. */
+    /** The best of the team and its sub-teams in a season: each one's final place where the post-season decided it, else its regular rank. */
+    private int finalResult(Season season, List<StandingsService.TeamStanding> regular, Predicate<Team> own) {
+        var places = new HashMap<UUID, Integer>();
+        for (var playoff : playoffs.findAllBySeasonId(season.getId())) {
+            for (var place : brackets.getBracketView(playoff.getId()).places()) {
+                var active = season.activeTeam(teams.findById(place.teamId()).orElseThrow());
+                places.merge(active.getId(), place.place(), Math::min);
+            }
+        }
+        return java.util.stream.IntStream.range(0, regular.size()).filter(index -> own.test(regular.get(index).getTeam()))
+                .map(index -> places.getOrDefault(regular.get(index).getTeam().getId(), index + 1)).min().orElseThrow();
+    }
+
+    /** "1st in X" for one season with the best result, "1st (2×, latest X)" when several seasons share it; null without a rank. */
     static String bestResult(int rank, int seasons, String latest) {
         if (rank == 0) return null;
         return seasons == 1 ? ordinal(rank) + " in " + latest : ordinal(rank) + " (" + seasons + "×, latest " + latest + ")";
