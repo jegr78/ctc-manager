@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -416,6 +417,28 @@ class PlayoffControllerTest {
                         org.hamcrest.Matchers.containsString("Reopen Matchup"), org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Add New Race")))));
         mockMvc.perform(get("/admin/playoffs/" + playoff.getId())).andExpect(content().string(org.hamcrest.Matchers.containsString("Not played")));
         mockMvc.perform(post(page + "/not-played")).andExpect(flash().attributeExists("errorMessage"));
+    }
+
+    @Test
+    void givenUnplayedBracket_whenItsSizeIsChanged_thenThePageOffersItUntilAMatchIsDecided() throws Exception {
+        // given
+        var playoff = playoffService.createPlayoff(season.getId(), "Resize Test", 4);
+        String page = "/admin/playoffs?seasonId=" + season.getId();
+        mockMvc.perform(get(page)).andExpect(content().string(org.hamcrest.Matchers.containsString("Edit bracket")));
+
+        // when
+        mockMvc.perform(post("/admin/playoffs/" + playoff.getId() + "/size").param("numberOfTeams", "2").param("placementMatches", "NONE"))
+                .andExpect(redirectedUrl(page)).andExpect(flash().attribute("successMessage", "Bracket changed"));
+
+        // then
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        assertThat(playoff.getRounds()).hasSize(1);
+        mockMvc.perform(post("/admin/playoffs/" + playoff.getId() + "/size").param("numberOfTeams", "6").param("placementMatches", "NONE"))
+                .andExpect(flash().attribute("errorMessage", "Number of teams must be 2, 4 or 8, got: 6"));
+        matchup.setTeam1(season.getTeams().get(0));
+        matchup.setTeam2(season.getTeams().get(1));
+        playoffService.setWinnerManually(matchup.getId(), season.getTeams().get(0).getId(), "League record");
+        mockMvc.perform(get(page)).andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Edit bracket"))));
     }
 
     private org.ctc.domain.model.PlayoffMatchup decidedMatchup(String name) {

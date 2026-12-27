@@ -318,6 +318,87 @@ class PlacementBracketIT {
 				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("Reopen them first");
 	}
 
+	@Test
+	void givenSeededTopFour_whenResizedToEightTeams_thenAllRoundsAreBuiltAgainWithoutSeeding() {
+		// given
+		var playoff = playoff(4, PlacementMatches.THIRD_PLACE);
+		seat(playoff, 0, 3, 1, 2);
+		seedingService.saveSeedNumbers(playoff.getId(), java.util.Map.of(teams.get(0).getId(), 1));
+
+		// when
+		playoffService.resize(playoff.getId(), 8, PlacementMatches.ALL);
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		var resized = playoffRepository.findById(playoff.getId()).orElseThrow();
+		assertThat(resized.getRounds()).extracting(PlayoffRound::getLabel).containsExactly("Quarterfinal", "Semifinal",
+				"Final", "3rd Place Match", "Places 5-8", "5th Place Match", "7th Place Match");
+		assertThat(resized.getSeeds()).isEmpty();
+		assertThat(resized.getRounds()).flatExtracting(PlayoffRound::getMatchups).noneMatch(match -> match.getTeam1() != null);
+		seat(resized, 0, 7, 3, 4, 1, 6, 2, 5);
+		playAll(resized);
+		assertThat(bracketViews.getBracketView(resized.getId()).places()).as("the new tree connects every place").hasSize(8);
+	}
+
+	@Test
+	void givenPlacementBracketOfFour_whenResizedToTwoTeams_thenItKeepsItsBestPlaceAndLegs() {
+		// given
+		var bracket = placement(4, 5);
+
+		// when
+		playoffService.resize(bracket.getId(), 2, PlacementMatches.NONE);
+
+		// then
+		assertThat(bracket.getRounds()).singleElement().satisfies(round -> {
+			assertThat(round.getLabel()).isEqualTo("5th Place Match");
+			assertThat(round.getBestOfLegs()).isEqualTo(2);
+			assertThat(round.getRoundIndex()).isZero();
+		});
+	}
+
+	@Test
+	void givenSeededTopEightWithARace_whenOnlyThePlacementMatchesChange_thenTheMainRoundsStay() {
+		// given
+		var playoff = playoff(8, PlacementMatches.ALL);
+		seat(playoff, 0, 7, 3, 4, 1, 6, 2, 5);
+		var quarterfinal = matchup(playoff, "Quarterfinal", 0);
+		var race = playoffService.addRaceToMatchup(quarterfinal.getId(), null, null, null);
+
+		// when
+		playoffService.resize(playoff.getId(), 8, PlacementMatches.THIRD_PLACE);
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		var resized = playoffRepository.findById(playoff.getId()).orElseThrow();
+		assertThat(resized.getRounds()).extracting(PlayoffRound::getLabel).containsExactly("Quarterfinal", "Semifinal", "Final", "3rd Place Match");
+		var kept = matchup(resized, "Quarterfinal", 0);
+		assertThat(kept.getId()).isEqualTo(quarterfinal.getId());
+		assertThat(kept.getTeam1().getId()).isEqualTo(teams.get(0).getId());
+		assertThat(kept.getRaces()).extracting(org.ctc.domain.model.Race::getId).containsExactly(race.getId());
+		assertThat(kept.getLoserNextMatchup()).isNull();
+		assertThat(matchup(resized, "Semifinal", 0).getLoserNextMatchup()).isNotNull();
+	}
+
+	@Test
+	void givenPlannedRaceOrADecision_whenResized_thenRejectedAndTheBracketStays() {
+		// given
+		var playoff = playoff(4, PlacementMatches.ALL);
+		seat(playoff, 0, 3, 1, 2);
+		var semifinal = matchup(playoff, "Semifinal", 0);
+		playoffService.addRaceToMatchup(semifinal.getId(), null, null, null);
+		assertThatThrownBy(() -> playoffService.resize(playoff.getId(), 8, PlacementMatches.ALL))
+				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("Delete the races");
+		win(matchup(playoff, "Semifinal", 1), teams.get(1));
+
+		// when / then
+		assertThatThrownBy(() -> playoffService.resize(playoff.getId(), 4, PlacementMatches.NONE))
+				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("can no longer change");
+		assertThat(playoff.getRounds()).hasSize(3);
+		assertThat(semifinal.getTeam1()).isEqualTo(teams.get(0));
+	}
+
 	/** Every matchup of a top eight decided for the better seed, only the match for place 7 still open. */
 	private Playoff decidedExceptSeventhPlace() {
 		var playoff = playoff(8, PlacementMatches.ALL);
