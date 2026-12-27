@@ -17,9 +17,11 @@ import com.microsoft.playwright.options.AriaRole;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.admin.dto.SignupReviewForm;
 import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
@@ -186,6 +188,61 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         // then
         assertThat(page.getByText("Signup deleted")).isVisible();
         assertThat(signups.existsById(id)).isFalse();
+    }
+
+    @Test
+    void givenTeamDialogOpenedBeforeAnApproval_whenSavingAColor_thenThePeopleOfTheSignupStay() {
+        // given
+        page.setViewportSize(1440, 1000);
+        var known = helper.createTeam("Test Stale " + suffix, "S" + suffix);
+        seasonService.addTeamToSeason(season.getId(), known.getId());
+        var placeId = seasonTeams.findBySeasonIdAndTeamId(season.getId(), known.getId()).orElseThrow().getId();
+        openTeamDialog(placeId);
+        approve(signup("Test Stale " + suffix, "S" + suffix, 1), known.getId());
+
+        // when
+        page.locator("#modalPrimary").fill("#123456");
+        saveTeamDialog();
+
+        // then
+        assertThat(page.getByText("Updated: S" + suffix)).isVisible();
+        assertThat(seasonTeams.findById(placeId).orElseThrow().getPrimaryColor()).isEqualTo("#123456");
+        assertThat(peopleCount(placeId)).isEqualTo(2);
+
+        // when
+        openTeamDialog(placeId);
+        var second = signup("Test Stale " + suffix, "S" + suffix, 1);
+        tx.executeWithoutResult(status -> signups.findById(second).orElseThrow().getPeople().getLast().setName("Test Late Steward"));
+        approve(second, known.getId());
+        page.getByLabel("Name of person 1", new Page.GetByLabelOptions().setExact(true)).fill("Test Typed");
+        saveTeamDialog();
+
+        // then
+        assertThat(page.getByText("Team not updated. The people of this team changed after the page was opened.")).isVisible();
+        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve("people-stale-1440.png")));
+        assertThat(peopleCount(placeId)).isEqualTo(3);
+    }
+
+    private void openTeamDialog(UUID placeId) {
+        page.navigate(url("/admin/seasons/" + season.getId()));
+        page.locator("#season-setup > summary").click();
+        page.locator(".season-team-edit[data-id='" + placeId + "']").click();
+        assertThat(page.locator("#seasonTeamModal")).isVisible();
+    }
+
+    private void saveTeamDialog() {
+        page.locator("#seasonTeamModal").getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save")).click();
+    }
+
+    private void approve(UUID id, UUID teamId) {
+        var form = tx.execute(status -> SignupReviewForm.of(signups.findById(id).orElseThrow(), List.of()));
+        form.setTeamChoice(teamId.toString());
+        form.getPeople().getFirst().setDiscordUserId(USER_ID);
+        decisions.approve(id, form);
+    }
+
+    private int peopleCount(UUID placeId) {
+        return tx.execute(status -> seasonTeams.findById(placeId).orElseThrow().getPeople().size());
     }
 
     @Test

@@ -39,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Tag("integration")
 class SeasonTeamPeopleIT {
     private static final String USER_ID = "123456789012345678";
+    private static final String CHANGED = "The people of this team changed after the page was opened. Reload the page and try again.";
 
     @Autowired SeasonManagementService service;
     @Autowired SeasonRepository seasons;
@@ -160,7 +161,7 @@ class SeasonTeamPeopleIT {
         service.savePeople(first, List.of(added(TeamRole.MANAGER, "Test Manager")));
 
         // when / then
-        assertThatThrownBy(() -> service.updateSeasonTeam(UUID.randomUUID(), first, "#123456", null, null, List.of(), null))
+        assertThatThrownBy(() -> service.updateSeasonTeam(UUID.randomUUID(), first, "#123456", null, null, List.of(), null, null))
                 .isInstanceOf(BusinessRuleException.class).hasMessage("This team belongs to another season.");
         assertThat(seasonTeams.findById(first).orElseThrow().getPrimaryColor()).isNull();
         assertThat(stored(first)).hasSize(1);
@@ -172,7 +173,7 @@ class SeasonTeamPeopleIT {
         service.savePeople(first, List.of(added(TeamRole.MANAGER, "Test Manager")));
 
         // when
-        service.updateSeasonTeam(season.getId(), first, "#123456", null, null, null, null);
+        service.updateSeasonTeam(season.getId(), first, "#123456", null, null, null, null, null);
 
         // then
         assertThat(seasonTeams.findById(first).orElseThrow().getPrimaryColor()).isEqualTo("#123456");
@@ -185,7 +186,7 @@ class SeasonTeamPeopleIT {
         var logo = new MockMultipartFile("logoOverride", "logo.png", "image/png", TestImages.png(10, 10));
 
         // when / then
-        assertThatThrownBy(() -> service.updateSeasonTeam(season.getId(), first, "#123456", null, null, List.of(added(null, "Test")), logo))
+        assertThatThrownBy(() -> service.updateSeasonTeam(season.getId(), first, "#123456", null, null, List.of(added(null, "Test")), List.of(), logo))
                 .isInstanceOf(BusinessRuleException.class);
         var unchanged = seasonTeams.findById(first).orElseThrow();
         assertThat(unchanged.getPrimaryColor()).isNull();
@@ -211,26 +212,43 @@ class SeasonTeamPeopleIT {
         };
 
         // when / then
-        assertThatThrownBy(() -> service.updateSeasonTeam(season.getId(), first, "#123456", null, null, List.of(), logo))
+        assertThatThrownBy(() -> service.updateSeasonTeam(season.getId(), first, "#123456", null, null, List.of(), ids(first), logo))
                 .isInstanceOf(IOException.class).hasMessage("disk full");
         assertThat(seasonTeams.findById(first).orElseThrow().getPrimaryColor()).isNull();
         assertThat(stored(first)).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", null));
     }
 
     @Test
-    void givenTwoSavesOfOneTeam_whenTheyOverlap_thenTheSecondListReplacesTheFirst() throws Exception {
+    void givenTwoSavesOfOneTeam_whenTheyOverlap_thenTheSecondIsRefused() throws Exception {
         // when
-        var failure = ConcurrentAttempts.second(tx, () -> {
-            service.savePeople(first, List.of(added(TeamRole.MANAGER, "Test One")));
-            return true;
-        }, () -> {
-            service.savePeople(first, List.of(added(TeamRole.MANAGER, "Test Two")));
-            return true;
-        });
+        var failure = ConcurrentAttempts.second(tx, () -> update(List.of(added(TeamRole.MANAGER, "Test One")), List.of()),
+                () -> update(List.of(added(TeamRole.MANAGER, "Test Two")), List.of()));
 
         // then
-        assertThat(failure).isNull();
-        assertThat(stored(first)).containsExactly(tuple(TeamRole.MANAGER, "Test Two", null));
+        assertThat(failure).isInstanceOf(BusinessRuleException.class).hasMessage(CHANGED);
+        assertThat(stored(first)).containsExactly(tuple(TeamRole.MANAGER, "Test One", null));
+    }
+
+    @Test
+    void givenListShownBeforeItsPeopleChanged_whenSavingIt_thenItIsRefusedUntilTheCurrentPeopleWereShown() throws Exception {
+        // given
+        service.savePeople(first, List.of(added(TeamRole.MANAGER, "Test Manager")));
+        var shown = ids(first);
+        var kept = new PersonInput(shown.getFirst(), TeamRole.MANAGER, "Test Manager", null);
+        service.savePeople(first, List.of(kept, added(TeamRole.STEWARD, "Test Approved")));
+
+        // when / then
+        for (var stale : Arrays.asList(shown, List.<UUID>of(), null)) {
+            assertThatThrownBy(() -> update(List.of(kept), stale)).isInstanceOf(BusinessRuleException.class).hasMessage(CHANGED);
+        }
+        assertThat(stored(first)).hasSize(2);
+        assertThat(seasonTeams.findById(first).orElseThrow().getPrimaryColor()).isNull();
+
+        // when
+        update(List.of(kept), ids(first).reversed());
+
+        // then
+        assertThat(stored(first)).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", null));
     }
 
     @Test
@@ -254,6 +272,10 @@ class SeasonTeamPeopleIT {
     void givenPerson_whenPrinted_thenTheNameIsLeftOut() {
         // when / then
         assertThat(added(TeamRole.MANAGER, "Private Name").toString()).contains("MANAGER").doesNotContain("Private");
+    }
+
+    private String update(List<PersonInput> list, List<UUID> shown) throws IOException {
+        return service.updateSeasonTeam(season.getId(), first, "#123456", null, null, list, shown, null);
     }
 
     private void refused(List<PersonInput> list, String message) {

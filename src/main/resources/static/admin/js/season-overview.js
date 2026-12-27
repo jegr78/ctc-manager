@@ -13,6 +13,8 @@
     var peopleList = document.getElementById('season-people-list');
     var addPerson = document.getElementById('season-people-add');
     var personRow = document.getElementById('season-person-row');
+    var shownPeople;
+    var shownIds;
 
     var logoInput = document.getElementById('season-logo-override');
     var maxLogoBytes = 10 * 1024 * 1024;
@@ -59,12 +61,23 @@
         return row;
     }
 
+    function readPeople() {
+        return Array.from(peopleList.children).map(function (row) {
+            var person = { id: row.dataset.id || null };
+            row.querySelectorAll('[data-field]').forEach(function (input) { person[input.dataset.field] = input.value; });
+            return person;
+        });
+    }
+
     function showPeople(seasonTeamId) {
         peopleList.replaceChildren();
         Array.from(document.getElementById('people-' + seasonTeamId).content.children).forEach(function (person) {
             appendPerson(person.dataset);
         });
         renumberPeople();
+        var people = readPeople();
+        shownPeople = JSON.stringify(people);
+        shownIds = people.map(function (person) { return person.id; }).join(',');
     }
 
     addPerson.addEventListener('click', function () {
@@ -81,14 +94,12 @@
         renumberPeople();
         (next ? next.querySelector('select') : addPerson).focus();
     });
-    // One JSON part, because the server takes at most 50 parts in a multipart form.
+    // One part each, because the server takes at most 50 parts in a multipart form. An unchanged list stays out, so the server keeps its own.
     editDialog.querySelector('form').addEventListener('formdata', function (event) {
-        var people = Array.from(peopleList.children).map(function (row) {
-            var person = { id: row.dataset.id || null };
-            row.querySelectorAll('[data-field]').forEach(function (input) { person[input.dataset.field] = input.value; });
-            return person;
-        });
-        event.formData.set('people', new Blob([JSON.stringify(people)], { type: 'application/json' }));
+        var people = JSON.stringify(readPeople());
+        if (people === shownPeople) return;
+        event.formData.set('people', new Blob([people], { type: 'application/json' }));
+        event.formData.set('shownPeople', shownIds);
     });
 
     document.querySelectorAll('.season-team-edit').forEach(function (button) {

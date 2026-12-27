@@ -670,6 +670,38 @@ class SeasonControllerTest {
 	}
 
 	@Test
+	void givenPersonAddedAfterThePageWasOpened_whenSavingTheDialog_thenAListIsRefusedAndAColorAloneIsSaved() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test Season People Stale");
+		var place = seasonTeamPlace(season, "T-SPS");
+		var person = new org.ctc.domain.model.SeasonTeamPerson(place);
+		person.setRole(org.ctc.domain.model.TeamRole.MANAGER);
+		person.setName("Private Name");
+		entityManager.persist(person);
+		entityManager.flush();
+		entityManager.clear();
+		var url = "/admin/seasons/" + season.getId() + "/update-season-team";
+
+		// when / then
+		mockMvc.perform(multipart(url).file(peoplePart("[]")).param("shownPeople", "").param("seasonTeamId", place.getId().toString()))
+				.andExpect(flash().attribute("errorMessage",
+						"Team not updated. The people of this team changed after the page was opened. Reload the page and try again."));
+		mockMvc.perform(multipart(url).param("primaryColor", "#123456").param("seasonTeamId", place.getId().toString()))
+				.andExpect(flash().attribute("successMessage", "Updated: T-SPS"));
+		assertThat(seasonTeamRepository.findById(place.getId()).orElseThrow())
+				.returns("#123456", org.ctc.domain.model.SeasonTeam::getPrimaryColor)
+				.satisfies(saved -> assertThat(saved.getPeople()).hasSize(1));
+
+		// when
+		mockMvc.perform(multipart(url).file(peoplePart("[]")).param("shownPeople", person.getId().toString())
+						.param("seasonTeamId", place.getId().toString()))
+				.andExpect(flash().attribute("successMessage", "Updated: T-SPS"));
+
+		// then
+		assertThat(seasonTeamRepository.findById(place.getId()).orElseThrow().getPeople()).isEmpty();
+	}
+
+	@Test
 	void givenPeopleOfSeveralTeams_whenOpeningTheSeason_thenTheyAreNotLoadedTeamByTeam() throws Exception {
 		// given
 		var season = testHelper.createSeason("Test Season People Query");

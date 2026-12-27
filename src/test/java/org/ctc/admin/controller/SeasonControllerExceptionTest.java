@@ -39,7 +39,7 @@ class SeasonControllerExceptionTest {
 		// given
 		var seasonId = UUID.randomUUID();
 		var seasonTeamId = UUID.randomUUID();
-		when(seasonManagementService.updateSeasonTeam(any(), any(), anyString(), anyString(), anyString(), any(), any()))
+		when(seasonManagementService.updateSeasonTeam(any(), any(), anyString(), anyString(), anyString(), any(), any(), any()))
 				.thenThrow(new IOException("logo upload failed"));
 		// stub findAll for common attributes (seasons list in form)
 		when(seasonManagementService.findAll()).thenReturn(List.of());

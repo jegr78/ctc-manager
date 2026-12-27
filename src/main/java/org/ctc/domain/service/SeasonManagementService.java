@@ -490,15 +490,18 @@ public class SeasonManagementService {
 
     /**
      * Updates the colors, the people and the optional logo of a season team; its ratings belong to the power rankings.
-     * Null instead of a list keeps the people. Returns the team's short name for flash messages.
+     * Null instead of a list keeps the people; a list must come with the IDs of the people the owner was shown. Returns the team's short name for flash messages.
      */
     @Transactional(rollbackFor = IOException.class)
     public String updateSeasonTeam(UUID seasonId, UUID seasonTeamId,
                                    String primaryColor, String secondaryColor, String accentColor,
-                                   List<PersonInput> people, MultipartFile logoOverride) throws IOException {
+                                   List<PersonInput> people, List<UUID> shownPeople, MultipartFile logoOverride) throws IOException {
         var seasonTeam = seasonTeamForUpdate(seasonTeamId);
         if (!seasonTeam.getSeason().getId().equals(seasonId)) throw new BusinessRuleException("This team belongs to another season.");
-        if (people != null) replacePeople(seasonTeam, people);
+        if (people != null) {
+            requireShown(seasonTeam, shownPeople);
+            replacePeople(seasonTeam, people);
+        }
         seasonTeam.setPrimaryColor(HexColor.sanitize(primaryColor));
         seasonTeam.setSecondaryColor(HexColor.sanitize(secondaryColor));
         seasonTeam.setAccentColor(HexColor.sanitize(accentColor));
@@ -522,6 +525,13 @@ public class SeasonManagementService {
     @Transactional
     public void savePeople(UUID seasonTeamId, List<PersonInput> people) {
         replacePeople(seasonTeamForUpdate(seasonTeamId), people);
+    }
+
+    private static void requireShown(SeasonTeam seasonTeam, List<UUID> shownPeople) {
+        var stored = seasonTeam.getPeople().stream().map(SeasonTeamPerson::getId).collect(Collectors.toSet());
+        if (!stored.equals(shownPeople == null ? Set.of() : new HashSet<>(shownPeople))) {
+            throw new BusinessRuleException("The people of this team changed after the page was opened. Reload the page and try again.");
+        }
     }
 
     private void replacePeople(SeasonTeam seasonTeam, List<PersonInput> people) {

@@ -253,11 +253,12 @@ public class SeasonController {
 	                               @RequestParam(required = false) String secondaryColor,
 	                               @RequestParam(required = false) String accentColor,
 	                               @RequestPart(required = false) List<PersonInput> people,
+	                               @RequestParam(required = false) List<UUID> shownPeople,
 	                               @RequestParam(required = false) MultipartFile logoOverride,
 	                               RedirectAttributes redirectAttributes) {
 		try {
 			String teamName = seasonManagementService.updateSeasonTeam(
-					id, seasonTeamId, primaryColor, secondaryColor, accentColor, people, logoOverride);
+					id, seasonTeamId, primaryColor, secondaryColor, accentColor, people, shownPeople, logoOverride);
 			redirectAttributes.addFlashAttribute("successMessage", "Updated: " + teamName);
 		} catch (IOException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Logo upload failed: " + e.getMessage());
