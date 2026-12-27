@@ -27,9 +27,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
@@ -42,6 +45,44 @@ class TeamCardServiceTest {
 	Path tempDir;
 
 	private final TeamCardService service = new TeamCardService(null, null, null, null, null, null, null, null, null, "uploads");
+
+	@ParameterizedTest
+	@CsvSource({
+			"RA, Race Asylum, eRA, eSports Race Asylum",
+			"CLR, Community League Racing, CLR 1, Community League Racing 1",
+			", , AHR, Apex Hunter Racing"
+	})
+	void givenTeam_whenCardIsRendered_thenItShowsNameAndShortNameUnchanged(
+			String parentShort, String parentName, String shortName, String name) throws Exception {
+		// given
+		var resolver = new ClassLoaderTemplateResolver();
+		resolver.setPrefix("templates/");
+		resolver.setSuffix(".html");
+		var templates = new SpringTemplateEngine();
+		templates.setTemplateResolver(resolver);
+		var renderer = mock(TeamCardRenderer.class);
+		when(renderer.render(anyString())).thenReturn(new byte[]{1});
+		var phases = mock(SeasonPhaseService.class);
+		var season = new Season("Test", 2026, 1);
+		season.setId(UUID.randomUUID());
+		when(phases.findRegularPhase(season.getId())).thenReturn(PhaseTestFixtures.regularPhase(season, null, null));
+		var cards = new TeamCardService(templates, mock(StandingsService.class), phases, null, null, null, renderer,
+				mock(PowerRankingService.class), null, tempDir.toString());
+		var team = new Team(name, shortName);
+		team.setId(UUID.randomUUID());
+		team.setPrimaryColor("#ff8000");
+		if (parentShort != null) team.setParentTeam(new Team(parentName, parentShort));
+
+		// when
+		cards.generateCard(new SeasonTeam(season, team));
+
+		// then
+		var html = ArgumentCaptor.forClass(String.class);
+		verify(renderer).render(html.capture());
+		assertThat(html.getValue())
+				.contains("<div class=\"team-name\">" + name + "</div>")
+				.contains("<div class=\"short-name\">" + shortName + "</div>");
+	}
 
 	@Test
 	void givenTeamWithSimpleShortName_whenGetCardPath_thenReturnsExpectedPath() {

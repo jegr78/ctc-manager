@@ -67,7 +67,7 @@ public class TemplatePreviewService {
     private Context buildTeamCardContext() {
         var ctx = new Context();
         ctx.setVariable("teamName", "Team Alpha");
-        ctx.setVariable("subTeamLabel", null);
+        ctx.setVariable("shortName", "ALF");
         ctx.setVariable("rating", 85);
         ctx.setVariable("points", 42);
         ctx.setVariable("record", "3 - 1 - 0");

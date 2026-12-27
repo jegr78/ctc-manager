@@ -230,19 +230,9 @@ public class TeamCardService implements TemplateManageable {
 		String logoBase64 = encodeLogoBase64(seasonTeam.getEffectiveLogoUrl());
 		String fontBase64 = encodeFontBase64();
 
-		String subTeamLabel = null;
-		if (team.isSubTeam()) {
-			String parentShort = team.getParentTeam().getShortName();
-			String teamShort = team.getShortName();
-			subTeamLabel = teamShort.replace(parentShort, "").trim();
-			if (subTeamLabel.isEmpty()) {
-				subTeamLabel = null;
-			}
-		}
-
 		var ctx = new Context();
-		ctx.setVariable("teamName", team.isSubTeam() ? team.getParentTeam().getName() : team.getName());
-		ctx.setVariable("subTeamLabel", subTeamLabel);
+		ctx.setVariable("teamName", team.getName());
+		ctx.setVariable("shortName", team.getShortName());
 		ctx.setVariable("rating", rating);
 		ctx.setVariable("points", teamStanding != null ? teamStanding.getPoints() : 0);
 		ctx.setVariable("record", teamStanding != null ? teamStanding.getMatchRecord() : "0 - 0 - 0");
