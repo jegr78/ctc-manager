@@ -103,9 +103,12 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
         return "Racing".equalsIgnoreCase(values.get(REGULATION + "/usagetyres")) ? dry(values.get(REGULATION + "/usabletyretypes")) : null;
     }
 
-    /** The compounds of "Required Tyre Type"; the switch "Required Tyre Type Change" is another setting. */
+    /**
+     * The compounds under "Regulation Settings". Sheets before 2026 call that row "Required Tyre Type Change"; the GT7 switch of
+     * that name exists since 2026 and stands under "Race Settings", which this never reads.
+     */
     private static String mandatoryTyres(Map<String, String> values) {
-        String types = values.get(REGULATION + "/requiredtyretype");
+        String types = values.getOrDefault(REGULATION + "/requiredtyretype", values.get(REGULATION + "/requiredtyretypechange"));
         return types != null && isDash(types) ? "None" : dry(types);
     }
 

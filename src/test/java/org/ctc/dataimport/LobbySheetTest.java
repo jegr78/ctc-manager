@@ -67,7 +67,7 @@ class LobbySheetTest {
         assertThat(sheet.timeMultiplier()).isEqualTo(2);
         assertThat(List.of(sheet.tyreWear(), sheet.fuelConsumption(), sheet.refuelingSpeed())).containsExactly(4, 3, 8);
         assertThat(sheet.availableTyres()).as("wet compounds come with every Racing selection").isEqualTo("Soft, Medium, Hard");
-        assertThat(sheet.mandatoryTyres()).as("the switch for a tyre type change names no compound").isNull();
+        assertThat(sheet.mandatoryTyres()).as("the row of the compounds before 2026").isEqualTo("None");
         assertThat(sheet.startType()).isEqualTo(RaceStartType.GRID_FALSE_START);
         assertThat(sheet.slipstream()).isEqualTo(RaceSlipstream.REAL);
         assertThat(sheet.requiredPitStops()).as("no row, no value").isNull();
@@ -88,7 +88,7 @@ class LobbySheetTest {
     void givenCustomWeatherAndRequiredTyres_whenParsing_thenKeepTheTextOfTheSheet() {
         // when
         var sheet = LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Weather Selection Method|Custom Weather",
-                "Preset Weather|--", "Custom Weather|All Random", "Required Tyre Type Change|Off", "Required Tyre Type|Soft, Medium, Hard"));
+                "Preset Weather|--", "Custom Weather|All Random", "Required Tyre Type|Soft, Medium, Hard"));
 
         // then
         assertThat(sheet.weather()).isEqualTo("Custom All Random");
@@ -112,6 +112,19 @@ class LobbySheetTest {
     void givenNoRequiredTyre_whenParsing_thenThereIsNoObligation(String text) {
         // when / then
         assertThat(LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Required Tyre Type|" + text)).mandatoryTyres()).isEqualTo("None");
+    }
+
+    @Test
+    void givenSheetOf2026WithTheSwitch_whenParsing_thenOnlyTheCompoundsCount() {
+        // given
+        var rows = rows("CTC - 2026 - MD1 - A vs. B");
+        rows.removeIf(row -> row.getFirst().equals("Required Tyre Type Change"));
+        rows.add(rows.indexOf(List.<Object>of("Qualifier Settings")), List.of("Required Tyre Type Change", "On"));
+
+        // when / then
+        assertThat(LobbySheet.parse("Test Car", rows).mandatoryTyres()).as("the switch alone").isNull();
+        rows.add(List.of("Required Tyre Type", "Soft, Hard"));
+        assertThat(LobbySheet.parse("Test Car", rows).mandatoryTyres()).isEqualTo("Soft, Hard");
     }
 
     @Test

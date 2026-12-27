@@ -122,8 +122,7 @@ class LobbySettingsImportIT {
         // then
         assertThat(entry.raceId()).isEqualTo(first.getId());
         assertThat(entry.fields()).contains(new Field("Weather", "Preset S06 (Humid, Cloudless and Pleasant)"), new Field("Race distance", "21 laps"));
-        assertThat(entry.open()).containsExactly("Mandatory pit stops",
-                "Mandatory tyres: a race without an entry has none", "Start time");
+        assertThat(entry.open()).containsExactly("Mandatory pit stops", "Start time");
         assertThat(outcome.saved()).as(outcome.message()).isTrue();
         var race = stored(first);
         assertThat(race.getDateTime()).isEqualTo(START);
