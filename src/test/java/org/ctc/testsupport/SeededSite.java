@@ -1,7 +1,6 @@
 package org.ctc.testsupport;
 
 import java.nio.file.Path;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Season;
@@ -42,10 +41,6 @@ public class SeededSite {
 
 	public String teamFile(String shortName) {
 		return teams.findAllByShortName(shortName).getFirst().getId() + ".html";
-	}
-
-	public UUID seasonId(int year, int number) {
-		return seasonOf(year, number).getId();
 	}
 
 	private Season seasonOf(int year, int number) {
