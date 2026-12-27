@@ -42,15 +42,17 @@
     </div>
 
     <div class="card">
-        <form th:action="@{/admin/races/{id}/results(id=${race.id})}" th:object="${raceForm}" method="post" id="resultsForm">
+        <form th:action="@{/admin/races/{id}/results(id=${race.id})}" th:object="${raceForm}" method="post" id="resultsForm" data-position-order>
             <th:block th:if="${racecastReview != null}">
                 <input type="hidden" name="racecastDraft" th:value="${racecastReview.draftId}">
                 <input type="hidden" name="racecastRevision" th:value="${racecastRevision}">
             </th:block>
+            <div th:replace="~{admin/fragments/position-order :: toolbar}"></div>
             <div class="table-scroll">
             <table>
                 <thead>
                     <tr>
+                        <th data-position-control hidden>Order</th>
                         <th>Team</th>
                         <th>Driver (PSN ID)</th>
                         <th>Classification / DSQ</th>
@@ -62,9 +64,10 @@
                         <th class="td-center">Points</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody data-position-list>
                     <tr th:each="result, iter : ${raceForm.results}" th:with="saved=${resultStatuses[result.driverId]}"
-                        th:attr="data-disqualified=${saved != null and saved.disqualified},data-keeps-points=${saved != null and saved.keepsPoints}" class="result-row">
+                        th:attr="data-disqualified=${saved != null and saved.disqualified},data-keeps-points=${saved != null and saved.keepsPoints}" class="result-row" th:data-driver-name="${result.driverPsnId}">
+                        <td data-position-control hidden th:with="driverName=${result.driverPsnId}"><th:block th:replace="~{admin/fragments/position-order :: controls}"></th:block></td>
                         <td>
                             <span th:text="${result.teamShortName}" class="results-team-name"></span>
                             <input type="hidden" th:name="'results[' + ${iter.index} + '].driverId'" th:value="${result.driverId}">
@@ -85,7 +88,7 @@
                                 <input type="text" class="reason-input" th:name="'results[' + ${iter.index} + '].reason'" th:value="${result.reason}" maxlength="2000"></label>
                         </td>
                         <td class="td-center">
-                            <input type="number" class="pos-input results-pos-input" th:name="'results[' + ${iter.index} + '].position'"
+                            <input type="number" class="pos-input results-pos-input" data-position="race" th:name="'results[' + ${iter.index} + '].position'"
                                    th:value="${result.position > 0 ? result.position : ''}" min="1" max="12" required>
                         </td>
                         <td class="td-center">
@@ -94,7 +97,7 @@
                                    th:checked="${result.racePoints}" th:aria-label="'Race points for ' + ${result.driverPsnId}">
                         </td>
                         <td class="td-center">
-                            <input type="number" class="quali-input results-pos-input" th:name="'results[' + ${iter.index} + '].qualiPosition'"
+                            <input type="number" class="quali-input results-pos-input" data-position="quali" th:name="'results[' + ${iter.index} + '].qualiPosition'"
                                    th:value="${result.qualiPosition > 0 ? result.qualiPosition : ''}" min="1" max="12" required>
                         </td>
                         <td class="td-center">
@@ -112,6 +115,7 @@
                 </tbody>
                 <tfoot>
                     <tr class="results-totals-row">
+                        <td data-position-control hidden></td>
                         <td colspan="8" class="results-totals-label">Team Totals</td>
                         <td class="td-center" id="teamTotals"></td>
                     </tr>
@@ -163,7 +167,7 @@
                 var pos = dns ? 0 : parseInt(row.querySelector('.pos-input').value) || 0;
                 var quali = dns ? 0 : parseInt(row.querySelector('.quali-input').value) || 0;
                 var fl = row.querySelector('.fl-input').checked;
-                var team = row.querySelector('td span').textContent.trim();
+                var team = row.querySelector('.results-team-name').textContent.trim();
 
                 var classifiedPosition = pos;
                 rows.forEach(function(other) {
@@ -194,7 +198,7 @@
             var totalsEl = document.getElementById('teamTotals');
             totalsEl.textContent = '';
             var first = true;
-            for (var t in totals) {
+            Object.keys(totals).sort(function(a, b) { return (b === homeTeam) - (a === homeTeam); }).forEach(function(t) {
                 if (!first) {
                     var sep = document.createElement('span');
                     sep.textContent = ' : ';
@@ -207,7 +211,7 @@
                 span.classList.add((t === homeTeam) ? 'results-total-value--home' : 'results-total-value--away');
                 totalsEl.appendChild(span);
                 first = false;
-            }
+            });
         }
 
         // FL: only one driver can have fastest lap
@@ -237,6 +241,7 @@
         // Initial calculation
         calcPoints();
     </script>
+    <script defer th:src="@{/admin/js/position-order.js}"></script>
 </section>
 </body>
 </html>

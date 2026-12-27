@@ -2196,6 +2196,19 @@ input:not([type='checkbox']):not([type='radio']):not([type='color']), select { b
 .matchday-workspace .graphics-actions .btn-primary { background: #2a2a2a; border-color: #686868; color: white; }
 .results-save-bar { position: sticky; bottom: 0; padding: 16px; background: #202020; border: 1px solid #686868; z-index: 20; }
 .result-row:focus-within { background: #262626; }
+.position-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 16px; }
+.position-toolbar p { flex-basis: 100%; margin: 0; }
+.position-kind { display: flex; align-items: center; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.position-kind legend { float: left; padding: 0; font-weight: 600; }
+.position-kind label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.position-kind input { accent-color: var(--accent); }
+.position-controls { display: inline-flex; align-items: center; gap: 6px; }
+.position-controls .btn { min-width: 40px; min-height: 40px; font-size: 16px; }
+.position-handle { padding: 8px; color: var(--text-dim); cursor: grab; user-select: none; }
+.position-handle[draggable='false'] { opacity: 0.4; cursor: default; }
+[data-position-list] tr.dragging { opacity: 0.45; }
+[data-position-control][hidden], #live-table [data-position-control][hidden], [data-telemetry-hint][hidden] { display: none; }
+@media (pointer: coarse) { .position-handle, .position-drag-hint { display: none; } .position-controls .btn { min-width: 44px; min-height: 44px; } }
 @media (max-width: 1024px) {
     .workspace-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .workspace-summary > div:nth-child(2) { border-right: 0; }
@@ -3100,6 +3113,7 @@ table.race-summary-table { min-width: 1040px; }
     #live-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
     #live-table td { display: block; padding: 0; border: 0; white-space: normal; min-width: 0; }
     #live-table td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--text-dim); }
+    #live-table .live-order { grid-column: span 3; }
     #live-table .live-driver { grid-column: span 2; font-weight: 600; overflow-wrap: anywhere; }
     #live-table td[data-label="Source"] { grid-column: span 2; }
 }
