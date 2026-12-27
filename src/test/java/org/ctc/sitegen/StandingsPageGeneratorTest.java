@@ -139,7 +139,7 @@ class StandingsPageGeneratorTest {
                     .startsWith(row.selectFirst("td:last-child").text());
             assertThat(mobile.selectFirst("a.entity-link").attr("href"))
                     .isEqualTo(row.selectFirst("a.entity-link").attr("href"));
-            assertThat(mobile.select("dt").eachText()).contains("Matches played", "Wins", "Draws", "Losses", "Points ratio");
+            assertThat(mobile.select("dt").eachText()).contains("Matches played", "Wins", "Draws", "Losses", "Points ratio", "Points difference");
         }
     }
 

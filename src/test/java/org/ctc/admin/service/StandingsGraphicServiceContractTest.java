@@ -151,6 +151,8 @@ class StandingsGraphicServiceContractTest {
 		List<StandingsService.TeamStanding> combined = java.util.stream.IntStream.rangeClosed(1, 8)
 				.mapToObj(i -> new StandingsService.TeamStanding(new Team("Test Team " + i, "T-" + i)))
 				.toList();
+		combined.getFirst().addPointsFor(150);
+		combined.getFirst().addPointsAgainst(94);
 		when(standingsService.officialStandings(phaseId, null)).thenReturn(combined);
 		org.mockito.ArgumentCaptor<Context> context = org.mockito.ArgumentCaptor.forClass(Context.class);
 
@@ -167,6 +169,7 @@ class StandingsGraphicServiceContractTest {
 				.as("one table of every team of the phase, in the combined order")
 				.containsExactly("T-1", "T-2", "T-3", "T-4", "T-5", "T-6", "T-7", "T-8");
 		assertThat(rows).extracting(StandingsGraphicService.StandingsRow::position).containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
+		assertThat(rows).extracting(StandingsGraphicService.StandingsRow::pointDifference).startsWith("+56", "0");
 		verify(standingsService).officialStandings(eq(phaseId), isNull());
 		verifyNoMoreInteractions(standingsService);
 	}

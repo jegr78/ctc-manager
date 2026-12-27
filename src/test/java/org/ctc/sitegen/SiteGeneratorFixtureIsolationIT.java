@@ -1847,9 +1847,9 @@ class SiteGeneratorFixtureIsolationIT {
             var card = cards.get(index);
             assertEquals(cells.get(0).text(), card.selectFirst(".standing-rank").text());
             assertEquals(cells.get(1).selectFirst("a").text(), card.selectFirst(".standing-team-name").text());
-            assertEquals(cells.get(7).text(), card.selectFirst(".standing-points > span").text());
+            assertEquals(cells.get(8).text(), card.selectFirst(".standing-points > span").text());
             var values = card.select("dl dd");
-            assertEquals(5, values.size());
+            assertEquals(6, values.size());
             for (int field = 0; field < values.size(); field++) {
                 assertEquals(cells.get(field + 2).text(), values.get(field).text());
             }
