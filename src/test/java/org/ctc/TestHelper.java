@@ -1,5 +1,6 @@
 package org.ctc;
 
+import org.ctc.discord.service.DiscordPostService;
 import org.ctc.integration.OutboundPolicy;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -9,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.PlayoffService;
+import org.ctc.testsupport.CreatedRows;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +55,30 @@ public class TestHelper {
     private final org.ctc.domain.repository.LineupSubmissionRepository lineupSubmissions;
     private final org.ctc.domain.repository.LineupSubmissionRevisionRepository lineupRevisions;
     private final org.ctc.domain.repository.LineupWindowEventRepository lineupWindows;
+    private final CreatedRows createdRows;
+    private final JdbcTemplate jdbcTemplate;
+
+	/** Removes everything this helper created and every row that refers to it. For classes that commit. */
+	public void deleteCreated() {
+		createdRows.delete();
+	}
+
+	/** Gives the seeded Discord configuration the values of a freshly seeded database again. */
+	public void resetDiscordConfig() {
+		jdbcTemplate.update("""
+				UPDATE discord_global_config SET guild_id = DEFAULT, announcement_webhook_url = DEFAULT,
+				race_results_forum_channel_id = DEFAULT, standings_forum_channel_id = DEFAULT,
+				race_results_forum_webhook_url = DEFAULT, standings_forum_webhook_url = DEFAULT,
+				info_graphics_webhook_url = DEFAULT, vs_emoji_name = DEFAULT, bot_application_id = DEFAULT,
+				current_match_category_id = DEFAULT, matchday_pairings_template = ?,
+				stewards_channel_id = DEFAULT, incident_staff_role_ids = DEFAULT, stewards_forum_tag_ids = DEFAULT
+				""", DiscordPostService.DEFAULT_MATCHDAY_PAIRINGS_TEMPLATE);
+	}
+
+	/** Lets {@link #deleteCreated()} remove an entity that the test committed itself. */
+	public <T> T created(T entity) {
+		return createdRows.remember(entity);
+	}
 
 	/**
 	 * Deletes a helper-created Season together with its committed fixture graph (race
@@ -153,12 +180,12 @@ public class TestHelper {
 	 */
 	public Season createSeason(String name, int year, int number) {
 		var suffix = UUID.randomUUID().toString();
-		var rs = raceScoringRepository.save(
-				new RaceScoring("RS " + suffix, "20,17,14,12,10,8,7,6,5,4,3,2", "3,2,1", 2));
-		var ms = matchScoringRepository.save(
-				new MatchScoring("MS " + suffix, 3, 1, 0));
+		var rs = created(raceScoringRepository.save(
+				new RaceScoring("RS " + suffix, "20,17,14,12,10,8,7,6,5,4,3,2", "3,2,1", 2)));
+		var ms = created(matchScoringRepository.save(
+				new MatchScoring("MS " + suffix, 3, 1, 0)));
 		var season = new Season(name, year, number);
-		var saved = seasonRepository.save(season);
+		var saved = created(seasonRepository.save(season));
 		// Bootstrap REGULAR phase carrying scoring + format.
 		var regular = new SeasonPhase(saved, PhaseType.REGULAR, PhaseLayout.LEAGUE, 0);
 		regular.setFormat(SeasonFormat.LEAGUE);
@@ -219,11 +246,11 @@ public class TestHelper {
 	}
 
 	public Team createTeam(String name, String shortName) {
-		return teamRepository.save(new Team(name, shortName));
+		return created(teamRepository.save(new Team(name, shortName)));
 	}
 
 	public Team createSubTeam(String name, String shortName, Team parentTeam) {
-		return teamRepository.save(new Team(name, shortName, parentTeam));
+		return created(teamRepository.save(new Team(name, shortName, parentTeam)));
 	}
 
 	public Match createMatch(Matchday matchday, Team homeTeam, Team awayTeam) {
@@ -254,7 +281,7 @@ public class TestHelper {
 	}
 
 	public Driver createDriver(String psnId, String nickname) {
-		return driverRepository.save(new Driver(psnId, nickname));
+		return created(driverRepository.save(new Driver(psnId, nickname)));
 	}
 
 	public SeasonDriver createSeasonDriver(Season season, Driver driver, Team team) {
