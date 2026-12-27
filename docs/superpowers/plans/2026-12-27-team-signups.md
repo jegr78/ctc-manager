@@ -17,7 +17,7 @@
 - One season open at a time. One manager, one steward and one Discord name are required.
 - Names of people never reach logs, Discord or the website.
 - Colors and logo of a known team go to the season's overrides only.
-- Migration V68 and backup schema 38, or the next free numbers. Released migrations never change.
+- Migration V69 and backup schema 38, or the next free numbers. Released migrations never change.
 - Every Discord call obeys `OutboundPolicy`; no privileged intent.
 - Repository `CLAUDE.md` applies.
 
@@ -35,7 +35,7 @@
 
 ### Task 1: Open and close signups per season
 
-**Files:** Create `V68__team_signups.sql`; modify `Season`, `SeasonForm`, `SeasonController`, `SeasonManagementService.save`, `season-form.html`. Test `SeasonSignupIT`, migration test on MariaDB.
+**Files:** Create `V69__team_signups.sql`; modify `Season`, `SeasonForm`, `SeasonController`, `SeasonManagementService.save`, `season-form.html`. Test `SeasonSignupIT`, migration test on MariaDB.
 
 **Interfaces:**
 - Produces: `Season.signupOpen: boolean`, `Season.signupClosesAt: Instant`, `Season.acceptsSignups(Instant now): boolean`; `SeasonRepository.findBySignupOpenTrue()`.
@@ -84,7 +84,7 @@
 - Produces: `GuildMemberSearch.search(String prefix): List<MemberHit>` with `MemberHit(String userId, String username, String displayName)`; `GET /admin/signups/members?query=`; `DiscordGlobalConfig.signupChannelId`.
 
 - [ ] Tests: the search sends `query` and `limit=20` to `/guilds/{id}/members/search`; empty, failed and disabled outbound give a message and the ID field still works; the notice holds team, season and open count, no person and `allowed_mentions` empty; a failed post leaves the signup stored; nothing is sent without a channel. Run, expect failures.
-- [ ] Implement the notice as an after-commit listener on `TeamSignupReceived` through `DiscordRestClient.createBotMessage`, with the signup ID as nonce. The column belongs to V68. Run, commit.
+- [ ] Implement the notice as an after-commit listener on `TeamSignupReceived` through `DiscordRestClient.createBotMessage`, with the signup ID as nonce. The column belongs to V69. Run, commit.
 
 ### Task 6: Backup and audit
 

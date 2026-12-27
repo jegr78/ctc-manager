@@ -178,11 +178,14 @@ The review page shows all fields and lets the owner correct them.
   people. A team already in the season is reused and does not lose people it has.
 - **Colors and logo.** A new team takes them. For a known team they are written to the season's
   overrides, only when the owner ticks them, so past seasons keep their look.
-- **Reject** takes an optional internal reason. "Reopen" sets a rejected signup back to open.
+- **Reject** takes an optional internal reason. It does not save corrections, and the page says so. "Reopen" sets a rejected signup back to open.
   "Delete" removes a rejected signup with its people and logo after a confirmation.
 - An approved signup cannot be reopened. The team leaves the season as before: first out of the
   phases, then on the season page.
 - Group and rating are set as before.
+- A season with open signups cannot be deleted. Decided signups go with it.
+- When a team is replaced in the season, its people move to the successor.
+- The team dialog refuses an edited list of people when the team got other people after the page was opened.
 
 A signup can be approved or rejected after signups were closed. Only new ones stop.
 
