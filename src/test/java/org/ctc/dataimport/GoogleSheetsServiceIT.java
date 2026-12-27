@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -61,6 +62,25 @@ class GoogleSheetsServiceIT {
 		Field field = GoogleSheetsService.class.getDeclaredField("sheetsClient");
 		field.setAccessible(true);
 		field.set(service, client);
+	}
+
+	@Test
+	void givenTabNamedAfterACar_whenReadingColumns_thenItsNameIsQuotedInOneRequest() throws Exception {
+		// given
+		var mockSheets = mock(Sheets.class, RETURNS_DEEP_STUBS);
+		var ranges = org.mockito.ArgumentCaptor.forClass(java.util.List.class);
+		when(mockSheets.spreadsheets().values().batchGet("id").setRanges(ranges.capture()).execute()).thenReturn(
+				new com.google.api.services.sheets.v4.model.BatchGetValuesResponse().setValueRanges(java.util.List.of(
+						new com.google.api.services.sheets.v4.model.ValueRange().setValues(java.util.List.of(java.util.List.of("Track", "Test"))),
+						new com.google.api.services.sheets.v4.model.ValueRange())));
+		injectSheetsClient(googleSheetsService, mockSheets);
+
+		// when
+		var columns = googleSheetsService.readColumns("id", java.util.List.of("Honda NSX GT500 '08 (Gr.2)", "Race 2"), "A:B");
+
+		// then
+		assertThat(ranges.getValue()).isEqualTo(java.util.List.of("'Honda NSX GT500 ''08 (Gr.2)'!A:B", "'Race 2'!A:B"));
+		assertThat(columns).containsExactly(java.util.List.of(java.util.List.of("Track", "Test")), java.util.List.of());
 	}
 
 	@Test

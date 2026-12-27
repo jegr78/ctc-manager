@@ -41,6 +41,9 @@ class PlayoffCategorySelectionIT {
     @Autowired MatchRepository matches;
     @Autowired org.ctc.domain.repository.TrackRepository tracks;
     @Autowired ScoringService scoring;
+    @Autowired org.ctc.domain.repository.MatchdayPickRepository picks;
+    @Autowired org.ctc.discord.repository.DiscordPostRepository posts;
+    @Autowired jakarta.persistence.EntityManager entities;
     TestHelper.SeasonFixture graph;
     List<UUID> teamIds = new ArrayList<>();
     List<UUID> carIds = new ArrayList<>();
@@ -108,6 +111,34 @@ class PlayoffCategorySelectionIT {
             cars.deleteAllById(carIds);
             teams.deleteAllById(teamIds);
         });
+    }
+
+    @Test
+    void givenPlayoffRaceWithAPoolEntry_whenImportingLobbySettings_thenPairingEntryAndCarStay() throws Exception {
+        // given
+        UUID race = configurePlayoff(first, 0);
+        var sheets = org.mockito.Mockito.mock(org.ctc.dataimport.GoogleSheetsService.class);
+        org.mockito.Mockito.when(sheets.extractSpreadsheetId("sheet")).thenReturn("sheet");
+        org.mockito.Mockito.when(sheets.getSheetNames("sheet")).thenReturn(List.of("Test Car"));
+        org.mockito.Mockito.when(sheets.readColumns("sheet", List.of("Test Car"), "A:B")).thenReturn(List.of(List.of(
+                List.of("General"), List.of("Room Name", "Test final"), List.of("Track Settings"), List.of("Track", "Unknown"),
+                List.of("Race Settings"), List.of("Tyre Wear Rate", "7x"))));
+        var imports = new org.ctc.dataimport.LobbySettingsImportService(sheets, seasons, races, raceService, picks, posts, entities);
+
+        // when
+        var outcome = tx.execute(status -> {
+            var preview = imports.preview(graph.season().getId(), "sheet");
+            assertThat(preview.races()).extracting(org.ctc.dataimport.LobbySettingsImportService.RaceChoice::id).contains(race);
+            var sheet = preview.entries().getFirst();
+            return imports.save(graph.season().getId(), List.of(new org.ctc.dataimport.LobbySettingsImportService.Selection(
+                    sheet.spreadsheetId(), sheet.tab(), sheet.fingerprint(), race))).getFirst();
+        });
+
+        // then
+        assertThat(outcome.saved()).as(outcome.message()).isTrue();
+        assertHome(first, teamIds.get(0));
+        assertSelection(race, teamIds.get(0));
+        tx.executeWithoutResult(status -> assertThat(races.findById(race).orElseThrow().getSettings().getTyreWearMultiplier()).isEqualTo(7));
     }
 
     @Test
