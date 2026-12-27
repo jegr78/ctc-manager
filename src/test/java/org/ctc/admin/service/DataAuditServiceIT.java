@@ -224,6 +224,21 @@ class DataAuditServiceIT {
         });
     }
 
+    @Test
+    void givenPeopleOfAReplacedTeam_whenAuditing_thenReportThatTheSeasonPageDoesNotShowThem() {
+        // given
+        seasonTeam(alpha).setSuccessor(seasonTeam(bravo));
+        seasonTeamPerson(alpha, 0, "12");
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_SIGNUPS, seasonTeam(alpha).getId());
+        // then
+        assertThat(findings).hasSize(2).noneSatisfy(finding -> assertThat(finding.toString()).contains("Test Person"))
+                .noneSatisfy(finding -> assertThat(finding.correction()).contains("in the team's dialog"));
+        assertThat(findings).filteredOn(finding -> finding.evidence().contains("belongs to a replaced team")).singleElement()
+                .satisfies(finding -> assertThat(finding.evidence()).doesNotContain("cannot be restored"));
+    }
+
     @Autowired
     private org.ctc.discord.service.DiscordGlobalConfigService discordConfigs;
 

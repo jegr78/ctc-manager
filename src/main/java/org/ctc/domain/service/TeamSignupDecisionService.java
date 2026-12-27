@@ -2,12 +2,9 @@ package org.ctc.domain.service;
 
 import java.io.IOException;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.SignupReviewForm;
@@ -121,11 +118,9 @@ public class TeamSignupDecisionService {
         seasonManagement.ensureRegularPhasePlace(seasonId, team.getId());
         var place = seasonTeams.findBySeasonIdAndTeamId(seasonId, team.getId())
                 .orElseThrow(() -> new EntityNotFoundException("SeasonTeam", team.getId()));
-        var people = withExisting(place, signup.getPeople());
-        if (people.size() > SeasonTeam.MAX_PEOPLE) {
-            throw new BusinessRuleException("A team can have at most " + SeasonTeam.MAX_PEOPLE + " people. Shorten the list on the season page first.");
-        }
-        seasonManagement.savePeople(place.getId(), people);
+        var added = signup.getPeople().stream()
+                .map(person -> new PersonInput(null, person.getRole(), person.getName(), person.getDiscordUserId())).toList();
+        seasonManagement.savePeople(place.getId(), SeasonTeamPeople.merged(place, added));
         if (!isNew) overrideLook(place, signup, form);
 
         signup.setStatus(SignupStatus.APPROVED);
@@ -264,30 +259,6 @@ public class TeamSignupDecisionService {
             log.error("The logo of team signup {} could not be copied", signup.getId(), failure);
             throw new BusinessRuleException("The logo could not be copied. Try again.");
         }
-    }
-
-    /** The people the team has in the season, followed by the new ones; a known person only gains a missing user ID. */
-    private static List<PersonInput> withExisting(SeasonTeam place, List<TeamSignupPerson> added) {
-        var result = place.getPeople().stream()
-                .map(person -> new PersonInput(person.getId(), person.getRole(), person.getName(), person.getDiscordUserId()))
-                .collect(Collectors.toCollection(ArrayList::new));
-        int existing = result.size();
-        for (var person : added) {
-            int match = IntStream.range(0, existing).filter(index -> isSame(result.get(index), person)).findFirst().orElse(-1);
-            if (match < 0) {
-                result.add(new PersonInput(null, person.getRole(), person.getName(), person.getDiscordUserId()));
-            } else if (result.get(match).discordUserId() == null) {
-                var known = result.get(match);
-                result.set(match, new PersonInput(known.id(), known.role(), known.name(), person.getDiscordUserId()));
-            }
-        }
-        return result;
-    }
-
-    private static boolean isSame(PersonInput known, TeamSignupPerson person) {
-        if (known.role() != person.getRole()) return false;
-        if (known.discordUserId() != null && person.getDiscordUserId() != null) return known.discordUserId().equals(person.getDiscordUserId());
-        return SignupText.key(known.name()).equals(SignupText.key(person.getName()));
     }
 
     private static String reason(String value) {

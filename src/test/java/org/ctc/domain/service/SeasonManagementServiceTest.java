@@ -402,6 +402,7 @@ class SeasonManagementServiceTest {
             when(teamRepository.findById(successor.getId())).thenReturn(Optional.of(successor));
             when(seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), successor.getId()))
                     .thenAnswer(inv -> season.findSeasonTeam(successor));
+            when(seasonTeamRepository.findByIdForUpdate(any())).thenAnswer(inv -> season.findSeasonTeam(predecessor));
 
             var replacedAt = LocalDate.of(2026, 3, 15);
 
@@ -477,6 +478,7 @@ class SeasonManagementServiceTest {
             when(teamRepository.findById(successor.getId())).thenReturn(Optional.of(successor));
             when(seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), successor.getId()))
                     .thenAnswer(inv -> season.findSeasonTeam(successor));
+            when(seasonTeamRepository.findByIdForUpdate(any())).thenAnswer(inv -> season.findSeasonTeam(predecessor));
 
             // when
             service.replaceTeam(season.getId(), predecessor.getId(), successor.getId(), LocalDate.of(2026, 3, 15));

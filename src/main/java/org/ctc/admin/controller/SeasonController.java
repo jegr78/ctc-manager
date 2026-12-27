@@ -277,7 +277,7 @@ public class SeasonController {
 		try {
 			String result = seasonManagementService.replaceTeam(id, predecessorTeamId, successorTeamId, replacedAt);
 			redirectAttributes.addFlashAttribute("successMessage", "Team replaced: " + result);
-		} catch (IllegalStateException e) {
+		} catch (IllegalStateException | BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}
 		return "redirect:/admin/seasons/" + id;

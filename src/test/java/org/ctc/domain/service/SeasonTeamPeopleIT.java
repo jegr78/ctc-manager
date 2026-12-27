@@ -269,6 +269,75 @@ class SeasonTeamPeopleIT {
     }
 
     @Test
+    void givenPeopleOfBothTeams_whenReplacingOne_thenTheSuccessorTakesThemOverWithoutDoublesAndCanEditThem() {
+        // given
+        service.savePeople(first, List.of(new PersonInput(null, TeamRole.MANAGER, "Test Manager", USER_ID), added(TeamRole.STEWARD, "Test Steward"),
+                new PersonInput(null, TeamRole.BROADCASTER, "Test Renamed", "223456789012345678")));
+        service.savePeople(second, List.of(added(TeamRole.MANAGER, "TEST manager"),
+                new PersonInput(null, TeamRole.BROADCASTER, "Test Caster", "223456789012345678")));
+        var kept = ids(second);
+
+        // when
+        replace();
+
+        // then
+        assertThat(stored(first)).as("nobody stays at the replaced team").isEmpty();
+        assertThat(stored(second)).containsExactly(tuple(TeamRole.MANAGER, "TEST manager", USER_ID),
+                tuple(TeamRole.BROADCASTER, "Test Caster", "223456789012345678"), tuple(TeamRole.STEWARD, "Test Steward", null));
+        assertThat(ids(second)).startsWith(kept.toArray(UUID[]::new));
+
+        // when
+        service.savePeople(second, List.of(new PersonInput(ids(second).getLast(), TeamRole.MANAGER, "Test Steward", null)));
+
+        // then
+        assertThat(stored(second)).containsExactly(tuple(TeamRole.MANAGER, "Test Steward", null));
+    }
+
+    @Test
+    void givenTwoListsWithMoreThanTwoHundredPeople_whenReplacing_thenItIsRefusedAndNothingChanges() {
+        // given
+        service.savePeople(first, List.of(added(TeamRole.MANAGER, "Test Manager")));
+        service.savePeople(second, Collections.nCopies(200, added(TeamRole.BROADCASTER, "Test Caster")));
+
+        // when / then
+        assertThatThrownBy(this::replace).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A team can have at most 200 people. Shorten the list on the season page first.");
+        assertThat(seasonTeams.findById(first).orElseThrow().isReplaced()).isFalse();
+        assertThat(stored(first)).hasSize(1);
+        assertThat(stored(second)).hasSize(200);
+    }
+
+    @Test
+    void givenPeopleBeingSaved_whenReplacingTheTeamMeanwhile_thenTheyMoveToo() throws Exception {
+        // when
+        var failure = ConcurrentAttempts.second(tx, () -> update(List.of(added(TeamRole.MANAGER, "Test Manager")), List.of()), () -> {
+            replace();
+            return true;
+        });
+
+        // then
+        assertThat(failure).isNull();
+        assertThat(stored(first)).isEmpty();
+        assertThat(stored(second)).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", null));
+    }
+
+    @Test
+    void givenReplacedTeam_whenSavingItsDialogOpenedBefore_thenItsPeopleAreRefused() {
+        // given
+        replace();
+
+        // when / then
+        assertThatThrownBy(() -> update(List.of(added(TeamRole.MANAGER, "Test Manager")), List.of())).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("T-A" + suffix + " was replaced by T-B" + suffix + " in this season. Reload the page and edit the people there.");
+        assertThat(stored(first)).isEmpty();
+    }
+
+    private void replace() {
+        jdbc.update("delete from phase_teams where team_id = ?", teamIds.getLast());
+        service.replaceTeam(season.getId(), teamIds.getFirst(), teamIds.getLast(), java.time.LocalDate.of(2091, 3, 1));
+    }
+
+    @Test
     void givenPerson_whenPrinted_thenTheNameIsLeftOut() {
         // when / then
         assertThat(added(TeamRole.MANAGER, "Private Name").toString()).contains("MANAGER").doesNotContain("Private");

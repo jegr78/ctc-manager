@@ -490,7 +490,8 @@ public class SeasonManagementService {
 
     /**
      * Updates the colors, the people and the optional logo of a season team; its ratings belong to the power rankings.
-     * Null instead of a list keeps the people; a list must come with the IDs of the people the owner was shown. Returns the team's short name for flash messages.
+     * Null instead of a list keeps the people; a list must come with the IDs of the people the owner was shown.
+     * Returns the team's short name for flash messages.
      */
     @Transactional(rollbackFor = IOException.class)
     public String updateSeasonTeam(UUID seasonId, UUID seasonTeamId,
@@ -528,6 +529,10 @@ public class SeasonManagementService {
     }
 
     private static void requireShown(SeasonTeam seasonTeam, List<UUID> shownPeople) {
+        if (seasonTeam.isReplaced()) {
+            throw new BusinessRuleException(seasonTeam.getTeam().getShortName() + " was replaced by "
+                    + seasonTeam.getActiveSeasonTeam().getTeam().getShortName() + " in this season. Reload the page and edit the people there.");
+        }
         var stored = seasonTeam.getPeople().stream().map(SeasonTeamPerson::getId).collect(Collectors.toSet());
         if (!stored.equals(shownPeople == null ? Set.of() : new HashSet<>(shownPeople))) {
             throw new BusinessRuleException("The people of this team changed after the page was opened. Reload the page and try again.");
@@ -571,10 +576,10 @@ public class SeasonManagementService {
 
     /**
      * Replaces a team in a season with a successor team.
-     * The predecessor's results are inherited by the successor in standings.
+     * The predecessor's results are inherited by the successor in standings, and its people move there.
      * Returns "OLD → NEW" for flash messages.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String replaceTeam(UUID seasonId, UUID predecessorTeamId, UUID successorTeamId, LocalDate replacedAt) {
         var season = seasonRepository.findByIdForUpdate(seasonId)
                 .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
@@ -619,6 +624,7 @@ public class SeasonManagementService {
         predecessorSt.setSuccessor(successorSt);
         predecessorSt.setReplacedAt(replacedAt);
         seasonTeamRepository.save(predecessorSt);
+        movePeople(predecessorSt.getId(), successorSt.getId());
         // Standings resolve the predecessor's matches to the successor, so the successor takes each place.
         inheritedPlaces.forEach(place -> place.setTeam(successor));
 
@@ -627,6 +633,16 @@ public class SeasonManagementService {
                 sanitize(season.getName()), replacedAt);
 
         return predecessor.getShortName() + " → " + successor.getShortName();
+    }
+
+    private void movePeople(UUID predecessorId, UUID successorId) {
+        // Both rows are locked before their people are read, so that a list saved meanwhile is seen.
+        var predecessor = seasonTeamForUpdate(predecessorId);
+        var successor = seasonTeamForUpdate(successorId);
+        if (predecessor.getPeople().isEmpty()) return;
+        var people = SeasonTeamPeople.merged(successor, SeasonTeamPeople.of(predecessor));
+        predecessor.getPeople().clear();
+        replacePeople(successor, people);
     }
 
     /**

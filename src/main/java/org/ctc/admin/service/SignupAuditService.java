@@ -177,9 +177,14 @@ public class SignupAuditService {
             var problems = invalidPeople(people, SeasonTeam.MAX_PEOPLE, SeasonTeamPerson::getSortIndex, person ->
                     SignupText.isName(person.getName(), TeamSignupPerson.MAX_NAME)
                     && (person.getDiscordUserId() == null || SignupText.isDiscordId(person.getDiscordUserId())));
+            String subject = "People of season team " + place.getTeam().getShortName() + " · " + place.getId();
             if (!problems.isEmpty()) {
-                findings.add(finding("People of season team " + place.getTeam().getShortName() + " · " + place.getId(), "The list ", problems,
-                        BLOCKS_RESTORE, "Correct the people in the team's dialog on the season page and save them"));
+                findings.add(finding(subject, "The list ", problems, BLOCKS_RESTORE, place.isReplaced() ? "The app offers no correction for a replaced team"
+                        : "Correct the people in the team's dialog on the season page and save them"));
+            }
+            if (place.isReplaced()) {
+                findings.add(finding(subject, "The list ", List.of("belongs to a replaced team, so the season page does not show it"), "",
+                        "Enter these people in the dialog of the team that replaced it"));
             }
         });
     }

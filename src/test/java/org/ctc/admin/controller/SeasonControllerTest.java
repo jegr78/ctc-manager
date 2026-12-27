@@ -590,6 +590,33 @@ class SeasonControllerTest {
 
 
 	@Test
+	void givenTooManyPeopleInBothTeams_whenReplaceTeam_thenRedirectsWithReason() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test Season Replace People");
+		var place = seasonTeamPlace(season, "T-RPO");
+		var successor = teamRepository.save(new Team("Test T-RPN", "T-RPN"));
+		season.addTeam(successor);
+		seasonRepository.saveAndFlush(season);
+		for (int number = 0; number <= 200; number++) {
+			var person = new org.ctc.domain.model.SeasonTeamPerson(number == 0 ? place : season.getSeasonTeams().getLast());
+			person.setRole(org.ctc.domain.model.TeamRole.MANAGER);
+			person.setName("Test Manager " + number);
+			person.setSortIndex(Math.max(0, number - 1));
+			entityManager.persist(person);
+		}
+		entityManager.flush();
+		entityManager.clear();
+
+		// when / then
+		mockMvc.perform(post("/admin/seasons/" + season.getId() + "/replace-team")
+						.param("predecessorTeamId", place.getTeam().getId().toString())
+						.param("successorTeamId", successor.getId().toString())
+						.param("replacedAt", "2026-03-15"))
+				.andExpect(redirectedUrl("/admin/seasons/" + season.getId()))
+				.andExpect(flash().attribute("errorMessage", "A team can have at most 200 people. Shorten the list on the season page first."));
+	}
+
+	@Test
 	void givenSwissSeason_whenGetSwissRoundsPage_thenReturnsSwissView() throws Exception {
 		// given
 		var season = testHelper.createSeason("Swiss Test Season");
