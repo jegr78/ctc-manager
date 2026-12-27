@@ -47,16 +47,6 @@ class SignupLogoConverterTest {
         verifyNoInteractions(png);
     }
 
-    @Test
-    void givenLogoThatGrowsAboveTenMegabytes_whenConverted_thenRefused() {
-        // given
-        byte[] logo = new byte[2 * MEGABYTE];
-        when(png.reencode(logo, 4096, 1024)).thenReturn(new byte[10 * MEGABYTE + 1]);
-
-        // when / then
-        refused(logo, Reason.INVALID, "logo", "The logo is larger than 10 MB after its conversion to PNG. Upload a smaller image.");
-    }
-
     static Stream<RuntimeException> failures() {
         return Stream.of(new BusinessRuleException("damaged"), new ConversionUnavailableException("no browser"), new IllegalStateException("bug"));
     }

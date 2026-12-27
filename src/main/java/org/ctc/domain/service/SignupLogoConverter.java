@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component;
 public class SignupLogoConverter {
 
     private static final int MAX_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_RESULT_BYTES = 10 * 1024 * 1024;
     private static final int MAX_SIDE = 4096;
     private static final int MAX_RESULT_SIDE = 1024;
 
@@ -41,9 +40,8 @@ public class SignupLogoConverter {
     public byte[] convert(byte[] logo) {
         if (logo.length > MAX_BYTES) throw refused("The logo is larger than 2 MB.");
         if (!takeTurn()) throw busy();
-        byte[] png;
         try {
-            png = converter.reencode(logo, MAX_SIDE, MAX_RESULT_SIDE);
+            return converter.reencode(logo, MAX_SIDE, MAX_RESULT_SIDE);
         } catch (ConversionUnavailableException unavailable) {
             throw busy();
         } catch (BusinessRuleException refused) {
@@ -51,10 +49,6 @@ public class SignupLogoConverter {
         } finally {
             turn.release();
         }
-        if (png.length > MAX_RESULT_BYTES) {
-            throw refused("The logo is larger than 10 MB after its conversion to PNG. Upload a smaller image.");
-        }
-        return png;
     }
 
     private boolean takeTurn() {

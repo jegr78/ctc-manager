@@ -46,6 +46,14 @@ class SignupTextTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"Team\uFE0F", "Te\uFE00am", "Te\u034Fam"})
+    void givenInvisibleMark_whenCompared_thenOnlyTheKeyIgnoresIt(String text) {
+        // when / then
+        assertThat(SignupText.key(text)).isEqualTo(SignupText.key("Team"));
+        assertThat(SignupText.normalized(text)).isEqualTo(text);
+    }
+
+    @ParameterizedTest
     @CsvSource({"Stra\u00DFe,STRASSE", "\uFF34\uFF25\uFF21\uFF2D,team", "\uFB01n,FIN", "\u039F\u0394\u039F\u03A3,\u03BF\u03B4\u03BF\u03C3"})
     void givenNamesThatDifferInCaseOrWidth_whenCompared_thenTheirKeysAreEqual(String first, String second) {
         // when / then

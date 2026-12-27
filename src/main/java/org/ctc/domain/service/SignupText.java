@@ -11,6 +11,8 @@ final class SignupText {
     private static final Pattern BLANKS = Pattern.compile("[\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u2800]+");
     private static final Pattern FORBIDDEN = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\u2028\\u2029]");
 
+    private static final Pattern INVISIBLE_MARKS = Pattern.compile("[\\u034F\\uFE00-\\uFE0F]");
+
     private SignupText() {
     }
 
@@ -28,9 +30,10 @@ final class SignupText {
         return text.codePoints().anyMatch(Character::isLetterOrDigit);
     }
 
-    /** Equal for texts that differ only in case, width or ligatures. */
+    /** Equal for texts that differ only in case, width, ligatures or invisible marks. */
     static String key(String text) {
-        String folded = Normalizer.normalize(text, Normalizer.Form.NFKC).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
+        String folded = Normalizer.normalize(INVISIBLE_MARKS.matcher(text).replaceAll(""), Normalizer.Form.NFKC)
+                .toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
         return Normalizer.normalize(folded, Normalizer.Form.NFKC);
     }
 }

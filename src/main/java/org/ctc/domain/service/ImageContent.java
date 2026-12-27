@@ -95,7 +95,8 @@ public final class ImageContent {
             position += 2;
             if (marker == 0xD9) return scans;
             if (marker == 0xDA) scans++;
-            boolean standalone = marker == 0x01 || marker >= 0xD0 && marker <= 0xD8;
+            // Decoders resynchronise at reserved markers instead of skipping a length.
+            boolean standalone = marker < 0xC0 || marker >= 0xD0 && marker <= 0xD8;
             if (standalone) continue;
             if (position + 1 >= data.length) return scans;
             position += Math.max(2, uint16(data, position));

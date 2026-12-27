@@ -151,6 +151,22 @@ class ImageContentTest {
     }
 
     @Test
+    void givenReservedMarkerWithLengthInsideScanData_whenCountingScans_thenTheScansBehindItCount() {
+        // given
+        byte[] picture = TestImages.jpegWithScans(150);
+        for (int marker : new int[] {0x02, 0xBF}) {
+            byte[] jump = {(byte) 0xFF, (byte) marker, 0x7F, 0x7F};
+            byte[] scan = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 0, 63, 0, 0x12};
+
+            // when
+            int scans = ImageContent.jpegScans(TestImages.concat(Arrays.copyOf(picture, 15), scan, jump, Arrays.copyOfRange(picture, 15, picture.length)));
+
+            // then
+            assertThat(scans).as("marker %x", marker).isEqualTo(151);
+        }
+    }
+
+    @Test
     void givenJpeg_whenCountingScans_thenOnlyMarkersOutsideOfSegmentsAndBeforeTheEndCount() {
         // given
         byte[] scan = {(byte) 0xFF, (byte) 0xDA, 0, 2, 1};
