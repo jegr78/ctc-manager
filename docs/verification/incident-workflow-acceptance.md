@@ -125,7 +125,7 @@ with zero failures, errors or skips. The independent security pass reported no f
 canonical results, new-rule counterchecks and the merged PR are recorded at delivery below.
 
 Live test-guild UAT and production activation remain unchecked operator actions in the
-[incident rollout checklist](../operations/discord-integration.md#incident-rollout-checklist).
+[incident setup](https://github.com/jegr78/ctc-manager/wiki/Incident-Reporting#prepare-the-server-once).
 No automated evidence is presented as a live-guild test. No new issues were created.
 
 
