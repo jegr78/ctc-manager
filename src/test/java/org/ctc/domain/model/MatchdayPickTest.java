@@ -151,4 +151,47 @@ class MatchdayPickTest {
         team.setId(UUID.randomUUID());
         return new MatchdayPick(race, season, team);
     }
+
+    @Test
+    void givenSwappedSides_whenTheRaceMovesToAnotherMatchdayOrSeason_thenThePickIsNoLongerTheOneOfTheAwayTeam() {
+        // given
+        var season = new Season("Test_SwappedPick");
+        season.setId(UUID.randomUUID());
+        var phase = new SeasonPhase();
+        phase.setSeason(season);
+        var day = new Matchday(phase, "Test day", 1);
+        day.setId(UUID.randomUUID());
+        var first = new Team("Test first", "TF");
+        first.setId(UUID.randomUUID());
+        var second = new Team("Test second", "TS");
+        second.setId(UUID.randomUUID());
+        var race = new Race();
+        race.setId(UUID.randomUUID());
+        race.setMatchday(day);
+        race.setMatch(new Match(day, first, second));
+        var pick = new MatchdayPick(race, season, first);
+
+        // when
+        race.setMatch(new Match(day, second, first));
+
+        // then
+        assertThat(pick.isOfAwayTeam(race)).isTrue();
+
+        // when
+        var otherDay = new Matchday(phase, "Test other day", 2);
+        otherDay.setId(UUID.randomUUID());
+        race.setMatchday(otherDay);
+
+        // then
+        assertThat(pick.isOfAwayTeam(race)).as("another matchday").isFalse();
+
+        // when
+        var otherSeason = new Season("Test_OtherSwappedPick");
+        otherSeason.setId(UUID.randomUUID());
+        phase.setSeason(otherSeason);
+        race.setMatchday(day);
+
+        // then
+        assertThat(pick.isOfAwayTeam(race)).as("another season").isFalse();
+    }
 }

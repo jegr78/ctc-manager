@@ -73,7 +73,10 @@ public class MatchdayPick extends BaseEntity {
     /** Whether home and away were swapped after the pick, so that its team is the away team now. */
     public boolean isOfAwayTeam(Race target) {
         return !matchesTarget(target) && target.getHomeTeam() != null && target.getAwayTeam() != null && originalAwayTeam != null
-                && Objects.equals(race.getId(), target.getId()) && Objects.equals(team.getId(), target.getAwayTeam().getId())
+                && originalMatchday != null && target.getMatchday() != null
+                && Objects.equals(race.getId(), target.getId()) && Objects.equals(season.getId(), target.getMatchday().getSeason().getId())
+                && Objects.equals(originalMatchday.getId(), target.getMatchday().getId())
+                && Objects.equals(team.getId(), target.getAwayTeam().getId())
                 && Objects.equals(originalAwayTeam.getId(), target.getHomeTeam().getId());
     }
 
