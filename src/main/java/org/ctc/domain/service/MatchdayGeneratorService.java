@@ -148,7 +148,7 @@ public class MatchdayGeneratorService {
 			for (int seat = 0; seat < seats / 2; seat++) {
 				int team = circle[seat];
 				int opponent = circle[seats - 1 - seat];
-				boolean home = seat == 0 ? round % 2 == 0 : seat % 2 == 1;
+				boolean home = seat == 0 ? round % 2 == 0 : seat % 2 != 0;
 				if (team == -1) {
 					pairs.add(new int[]{opponent, -1});
 				} else {
@@ -171,7 +171,7 @@ public class MatchdayGeneratorService {
 	static List<List<int[]>> returnRounds(List<List<int[]>> rounds) {
 		var turned = new ArrayList<>(rounds.stream()
 				.map(round -> round.stream().map(pair -> pair[1] == -1 ? pair : new int[]{pair[1], pair[0]}).toList()).toList());
-		if (rounds.size() % 2 == 1) {
+		if (rounds.size() % 2 != 0) {
 			Collections.rotate(turned, -1);
 		}
 		return turned;
