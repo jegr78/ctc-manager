@@ -180,6 +180,7 @@ public class SiteGeneratorService {
 
         // Generate pages for each season
         var generatedSeasons = new ArrayList<Season>();
+        var seasonProfiles = new java.util.HashMap<Season, java.util.Map<org.ctc.domain.model.Driver, Team>>();
         for (var season : productionSeasons) {
             if (seasonPhaseService.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR).isEmpty()) {
                 log.warn("Season {} has no regular phase and is left out of the website", season.getId());
@@ -200,7 +201,7 @@ public class SiteGeneratorService {
             incidentPageGenerator.generate(ctx, result);
             infoPageGenerator.generate(ctx, result);
             playoffPageGenerator.generate(ctx, result);
-            driverProfilePageGenerator.generate(ctx, result);
+            seasonProfiles.put(season, driverProfilePageGenerator.generate(ctx, result));
         }
         calendarPageGenerator.generate(outPath, generatedSeasons, activeSeasonId, activeSeasonName, result);
 
@@ -221,7 +222,7 @@ public class SiteGeneratorService {
 
         // Generate overview pages
         generateTeamsOverview(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams, currentLooks, result);
-        generateDriversOverview(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerDrivers, result);
+        generateDriversOverview(outPath, generatedSeasons, seasonProfiles, activeSeasonId, activeSeasonName, careerDrivers, result);
 
         // Generate alltime pages (filtered to seasons with pages only)
         generateAlltimeStandings(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams, currentLooks, result);
@@ -469,6 +470,7 @@ public class SiteGeneratorService {
     }
 
     private void generateDriversOverview(Path outPath, List<Season> generatedSeasons,
+                                         java.util.Map<Season, java.util.Map<org.ctc.domain.model.Driver, Team>> seasonProfiles,
                                          String activeSeasonId, String activeSeasonName,
                                          java.util.Set<java.util.UUID> careers, GenerationResult result) throws IOException {
         var sortedSeasons = generatedSeasons.stream()
@@ -477,10 +479,8 @@ public class SiteGeneratorService {
 
         var driverToSeasonTeams = new java.util.LinkedHashMap<org.ctc.domain.model.Driver, java.util.List<SeasonDriverInfo>>();
         for (var season : sortedSeasons) {
-            for (var sd : seasonDriverRepository.findBySeasonId(season.getId())) {
-                driverToSeasonTeams.computeIfAbsent(sd.getDriver(), k -> new java.util.ArrayList<>())
-                        .add(new SeasonDriverInfo(season, sd.getTeam()));
-            }
+            seasonProfiles.get(season).forEach((driver, team) -> driverToSeasonTeams
+                    .computeIfAbsent(driver, k -> new java.util.ArrayList<>()).add(new SeasonDriverInfo(season, team)));
         }
 
         var driverEntries = driverToSeasonTeams.entrySet().stream()
@@ -491,7 +491,7 @@ public class SiteGeneratorService {
                     var latestInfo = infos.getLast();
                     String profileUrl = careers.contains(driver.getId()) ? SiteAddresses.driverCareer(driver.getId())
                             : SiteAddresses.inSeason(latestInfo.season().getId(), SiteAddresses.driver(driver.getId()));
-                    String teamName = latestInfo.team().getShortName();
+                    String teamName = latestInfo.team() == null ? "" : latestInfo.team().getShortName();
                     return new DriverOverviewEntry(
                             driver.getPsnId(),
                             teamName,

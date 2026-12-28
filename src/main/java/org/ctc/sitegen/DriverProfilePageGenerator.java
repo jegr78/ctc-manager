@@ -2,6 +2,7 @@ package org.ctc.sitegen;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,10 +50,12 @@ public class DriverProfilePageGenerator {
     private final SeasonPhaseService seasonPhaseService;
     private final PickDisclosureService disclosure;
 
-    public void generate(GenerationContext ctx, SiteGeneratorService.GenerationResult result) throws IOException {
+    /** Writes the profiles of the season and returns their drivers, each with the team it names or null. */
+    public Map<Driver, Team> generate(GenerationContext ctx, SiteGeneratorService.GenerationResult result) throws IOException {
         var season = ctx.season();
         var seasonDrivers = seasonDriverRepository.findBySeasonId(season.getId());
         var generatedDriverIds = new HashSet<UUID>();
+        var written = new LinkedHashMap<Driver, Team>();
 
         // showPhaseBreakdown is gated by season.phases.size() >= 2 (server-side flag).
         boolean seasonHasMultiplePhases =
@@ -65,7 +68,8 @@ public class DriverProfilePageGenerator {
         var playedRaces = seasonResults.stream()
                 .filter(org.ctc.domain.model.WalkoverScoring::countsForDriverStatistics)
                 .map(r -> r.getRace().getId()).collect(Collectors.toSet());
-        var seasonLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
+        var allLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId());
+        var seasonLineups = allLineups.stream()
                 .filter(rl -> playedRaces.contains(rl.getRace().getId())).toList();
         Map<String, RaceLineup> lineupLookup = new LinkedHashMap<>();
         for (var rl : seasonLineups) {
@@ -78,6 +82,7 @@ public class DriverProfilePageGenerator {
 				continue;
 			}
             writeDriverProfile(ctx, season, driver, sd.getTeam(), seasonHasMultiplePhases, lineupLookup, result);
+            written.put(driver, sd.getTeam());
         }
 
         // Second pass: pure guests appear only in a RaceLineup (no SeasonDriver row) and would
@@ -97,6 +102,7 @@ public class DriverProfilePageGenerator {
                 continue;
             }
             writeDriverProfile(ctx, season, driver, team, seasonHasMultiplePhases, lineupLookup, result);
+            written.put(driver, team);
         }
 
         // Matchday pages and rankings link every driver with a result, also one without registration and lineup row.
@@ -105,8 +111,19 @@ public class DriverProfilePageGenerator {
             if (org.ctc.domain.model.WalkoverScoring.isWalkover(raceResult.getRace()) || !generatedDriverIds.add(driver.getId())) {
                 continue;
             }
-            writeDriverProfile(ctx, season, driver, null, seasonHasMultiplePhases, lineupLookup, result);
+            Team team = fieldedTeam(driver, seasonResults, allLineups);
+            writeDriverProfile(ctx, season, driver, team, seasonHasMultiplePhases, lineupLookup, result);
+            written.put(driver, team);
         }
+        return written;
+    }
+
+    /** The team of a driver without registration in a race with his own result, or null when no lineup row names one. */
+    private static Team fieldedTeam(Driver driver, List<RaceResult> seasonResults, List<RaceLineup> lineups) {
+        var races = seasonResults.stream().filter(raceResult -> raceResult.getDriver().getId().equals(driver.getId()))
+                .map(raceResult -> raceResult.getRace().getId()).collect(Collectors.toSet());
+        return lineups.stream().filter(row -> row.getDriver().getId().equals(driver.getId()) && races.contains(row.getRace().getId()))
+                .map(row -> row.getTeam().getParentOrSelf()).min(Comparator.comparing(Team::getId)).orElse(null);
     }
 
     private void writeDriverProfile(GenerationContext ctx, Season season, Driver driver, Team team,
@@ -118,8 +135,7 @@ public class DriverProfilePageGenerator {
                 .filter(r -> r.getRace().getMatchday().getSeason().getId().equals(season.getId()))
                 .toList();
 
-        // Phase-participation detection runs against RaceLineup, not RaceResult: a driver can have
-        // a lineup in a played race without a result row of his own.
+        // A driver can have a lineup row in a played race without a result, and a result without a row.
         boolean showPhaseBreakdown = seasonHasMultiplePhases;
         LinkedHashMap<PhaseType, List<RaceResult>> resultsByPhase = new LinkedHashMap<>();
         if (showPhaseBreakdown) {
@@ -127,6 +143,7 @@ public class DriverProfilePageGenerator {
                     .filter(rl -> rl.getDriver().getId().equals(driver.getId()))
                     .map(rl -> rl.getRace().getMatchday().getPhase().getPhaseType())
                     .collect(Collectors.toCollection(HashSet::new));
+            results.forEach(r -> participatedPhases.add(r.getRace().getMatchday().getPhase().getPhaseType()));
             for (PhaseType pt : PHASE_ORDER) {
 				if (!participatedPhases.contains(pt)) {
 					continue;

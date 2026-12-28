@@ -66,6 +66,7 @@ class DriverProfilePageGeneratorIT {
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
     @Autowired private DriverProfilePageGenerator driverProfilePageGenerator;
+    @Autowired private org.ctc.domain.repository.SeasonPhaseRepository seasonPhases;
     @Autowired private DriverRankingPageGenerator rankings;
     @Autowired private MatchdaysPageGenerator matchdayPages;
     @Autowired private SeasonRepository seasonRepository;
@@ -139,6 +140,8 @@ class DriverProfilePageGeneratorIT {
                     .filter(leg -> leg.getMatchday().getPhase().getPhaseType() == org.ctc.domain.model.PhaseType.PLAYOFF)
                     .findFirst().orElseThrow();
             raceResults.save(new org.ctc.domain.model.RaceResult(race, driver, 1, 1, false));
+            var played = raceResults.findByRaceMatchdaySeasonId(seasonRepository.findByYearAndNumber(2026, 4).getFirst().getId()).getFirst().getRace();
+            raceResults.save(new org.ctc.domain.model.RaceResult(played, testHelper.createDriver("Test_Unregistered", "Test Unregistered"), 11, 11, false));
         });
     }
 
@@ -398,6 +401,63 @@ class DriverProfilePageGeneratorIT {
         assertThat(Jsoup.parse(Files.readString(profile)).select(".history-opponent").eachText()).as("his side is unknown")
                 .containsExactlyElementsOf(outcome == org.ctc.domain.model.RaceOutcome.DNS ? List.of()
                         : List.of(race.getHomeTeam().getShortName() + " vs " + race.getAwayTeam().getShortName()));
+    }
+
+    @Test
+    @Transactional
+    void givenResultWithoutLineupRowInAnotherPhase_whenGenerate_thenTheHistoryShowsEveryPhase() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2023, 1).getFirst();
+        var phases = season.getPhases().stream().collect(java.util.stream.Collectors.toMap(phase -> phase.getPhaseType(), phase -> phase));
+        var driver = testHelper.createDriver("Test_Two_Phases", "Test Two Phases");
+        var teams = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId()).stream().map(RaceLineup::getTeam).distinct().limit(2).toList();
+        phases.put(org.ctc.domain.model.PhaseType.PLACEMENT, seasonPhases.save(new org.ctc.domain.model.SeasonPhase(season,
+                org.ctc.domain.model.PhaseType.PLACEMENT, org.ctc.domain.model.PhaseLayout.LEAGUE, 9)));
+        for (var phase : phases.values()) {
+            var day = matchdays.save(new org.ctc.domain.model.Matchday(phase, "Test Day " + phase.getPhaseType(), 90));
+            var race = testHelper.createRace(day, testHelper.createMatch(day, teams.get(0), teams.get(1)));
+            race.getResults().add(raceResults.save(new org.ctc.domain.model.RaceResult(race, driver, 1, 1, false)));
+            if (phase.getPhaseType() != org.ctc.domain.model.PhaseType.PLAYOFF) raceLineupRepository.save(new RaceLineup(race, driver, teams.get(0)));
+        }
+        raceResults.flush();
+
+        // when
+        var profile = Jsoup.parse(Files.readString(generate(season, "two-phases").resolve(SiteAddresses.file(driver.getId()))));
+
+        // then
+        assertThat(profile.text()).contains("Test Day REGULAR", "Test Day PLAYOFF", "Test Day PLACEMENT");
+        assertThat(profile.select(".profile-total-races").text()).isEqualTo("3");
+    }
+
+    @Test
+    @Transactional
+    void givenDriverFieldedOnlyInARaceWithoutAnyStart_whenGenerate_thenTheProfileNamesHisTeam() throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2026, 4).getFirst();
+        var driver = testHelper.createDriver("Test_Only_DNS", "Test Only DNS");
+        fieldForUpcomingRace(testHelper.createMatchdayInRegularPhase(season, "Test No Start", 90), driver);
+        var row = raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), season.getId()).getFirst();
+        var missed = new org.ctc.domain.model.RaceResult(row.getRace(), driver, 0, 0, false);
+        missed.setOutcome(org.ctc.domain.model.RaceOutcome.DNS);
+        raceResults.saveAndFlush(missed);
+
+        // when
+        var profile = Jsoup.parse(Files.readString(generate(season, "only-dns").resolve(SiteAddresses.file(driver.getId()))));
+
+        // then
+        assertThat(profile.select(".driver-header").text()).contains("Team: " + row.getTeam().getParentOrSelf().getShortName());
+    }
+
+    @Test
+    void givenDriverWithoutRegistration_whenGenerate_thenTheDriverDirectoryListsHim() throws IOException {
+        // when
+        var row = Jsoup.parse(Files.readString(tempDir.resolve("drivers.html"))).select(".overview-row")
+                .stream().filter(entry -> entry.select(".overview-row-name").text().equals("Test_Unregistered")).findFirst().orElseThrow();
+
+        // then
+        assertThat(tempDir.resolve(row.select(".overview-row-name").attr("href"))).exists();
+        assertThat(row.select(".overview-row-team").text()).as("no team is known").isEmpty();
+        assertThat(row.select(".season-tag")).hasSize(1);
     }
 
     private void fieldForUpcomingRace(org.ctc.domain.model.Matchday matchday, org.ctc.domain.model.Driver driver) {
