@@ -11,7 +11,7 @@ final class LobbyRoomStage {
     private static final Pattern SEMIFINAL = Pattern.compile("(?:sf|semifinals?)\\d?");
     private static final Pattern FINAL = Pattern.compile("(?:grand)?final");
     private static final Pattern PLACE = Pattern.compile("(\\d{1,2})(?:st|nd|rd|th)place(?:final|match)?");
-    private static final Pattern PLACEMENT = Pattern.compile("pm\\d?|placement(?:match(?:es)?)?\\d?");
+    private static final Pattern PLACEMENT = Pattern.compile("(?:pm|placement|placementmatch|placementmatches)\\d?");
 
     private LobbyRoomStage() {
     }
