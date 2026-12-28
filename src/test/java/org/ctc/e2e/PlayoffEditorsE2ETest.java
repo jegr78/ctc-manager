@@ -170,6 +170,40 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
         // then
         assertThat(page.locator("#seed-number-0")).hasValue("14");
         assertThat(page.locator("#seed-number-2")).hasValue("");
+
+        // when
+        page.locator("#seed-number-2").evaluate("input => input.removeAttribute('max')");
+        page.locator("#seed-number-2").fill("200");
+        page.locator("#seed-team-2").selectOption(fixture.awayTeam().getId().toString());
+        page.locator(".entity-editor-actions button").click();
+        assertThat(page.locator(".alert-error")).containsText("Seed number 200 is not between 1 and 199");
+        page.locator("#seed-team-3").selectOption(fixture.homeTeam().getId().toString());
+        page.locator("#seed-team-0").selectOption("");
+
+        // then
+        assertThat(page.locator("#seed-number-0")).hasValue("14");
+        assertThat(page.locator("#seed-number-2")).hasValue("200");
+        assertThat(page.locator("#seed-number-3")).hasValue("10");
+
+        // when
+        page.locator("#suggest-seeds").click();
+
+        // then
+        assertThat(page.locator("#seed-number-0")).hasValue("");
+        assertThat(page.locator("#seed-number-2")).hasValue("9");
+        assertThat(page.locator("#suggest-seeds-status")).containsText("Save to store them");
+        assertEquals(java.util.Map.of(), seeding.getSeedingData(bracket.getId()).seedNumbers());
+
+        // when
+        page.locator("#seed-number-2").fill("30");
+        page.locator(".entity-editor-actions button").click();
+        page.navigate(url("/admin/playoffs/" + bracket.getId() + "/seed"));
+        page.locator("#seed-team-3").selectOption("");
+
+        // then
+        assertThat(page.locator("#seed-number-2")).hasValue("30");
+        page.locator("#suggest-seeds").click();
+        assertThat(page.locator("#seed-number-2")).hasValue("9");
     }
 
     @Test

@@ -14,6 +14,8 @@ import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -149,6 +151,44 @@ class PlayoffSeedingClearIT {
 	}
 
 	@Test
+	void givenOneDrivenAndOneOpenSemifinal_whenOnlyNumbersChange_thenResultsAndTeamsOfBothStay() {
+		// given
+		var season = testHelper.createSeason("Test_SeedClear_Open_" + id);
+		var teams = java.util.stream.IntStream.range(0, 4).mapToObj(i -> testHelper.createTeam("Test SeedClear Open " + i + " " + id, "Test_SO" + i + "_" + id)).toList();
+		teams.forEach(season::addTeam);
+		seasonRepository.save(season);
+		var bracket = playoffService.createPlayoff(season.getId(), "Test SeedClear Open " + id, 4);
+		var semifinals = bracket.getRounds().getFirst().getMatchups();
+		playoffSeedingService.saveSeed(bracket.getId(), numbered(semifinals, teams, 1, 4, 2, 3));
+		var driven = playoffService.addRaceToMatchup(semifinals.get(0).getId(), null, null, null);
+		var open = playoffService.addRaceToMatchup(semifinals.get(1).getId(), null, null, null);
+		var driver = testHelper.createDriver("test_seedclear_" + id, "Test SeedClear " + id);
+		var result = new org.ctc.domain.model.RaceResult(driven, driver, 1, 1, false);
+		result.setPointsTotal(20);
+		entityManager.persist(result);
+		driven.getResults().add(result);
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		playoffSeedingService.saveSeed(bracket.getId(), numbered(semifinals, teams, 9, 12, 10, 11));
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		assertThat(playoffSeedingService.getSeedingData(bracket.getId()).seedNumbers().values()).containsExactlyInAnyOrder(9, 12, 10, 11);
+		var after = List.of(entityManager.find(org.ctc.domain.model.Race.class, driven.getId()), entityManager.find(org.ctc.domain.model.Race.class, open.getId()));
+		assertThat(after).extracting(race -> race.getHomeTeam().getId()).as("the order of the seeds is the same").containsExactly(teams.get(0).getId(), teams.get(2).getId());
+		assertThat(after.getFirst().getResults()).singleElement().satisfies(stored -> assertThat(stored.getPointsTotal()).isEqualTo(20));
+		assertThat(after.getLast().getResults()).isEmpty();
+	}
+
+	private static List<PlayoffSeedingService.SeedEntry> numbered(List<PlayoffMatchup> matchups, List<Team> teams, int... numbers) {
+		return java.util.stream.IntStream.range(0, numbers.length)
+				.mapToObj(i -> new PlayoffSeedingService.SeedEntry(matchups.get(i / 2).getId(), i % 2 + 1, teams.get(i).getId(), numbers[i])).toList();
+	}
+
+	@Test
 	void givenStartedPlayoff_whenOnlyNumbersChange_thenTheyAreSavedAndNothingMoves() {
 		// given
 		save(alpha.getId(), 1, bravo.getId(), 2);
@@ -169,6 +209,37 @@ class PlayoffSeedingClearIT {
 		assertThatThrownBy(() -> save(alpha.getId(), 9, bravo.getId(), 9)).isInstanceOf(IllegalArgumentException.class)
 				.hasMessage("Seed number 9 is assigned to more than one team");
 		assertThatThrownBy(() -> save(bravo.getId(), 12, alpha.getId(), 9)).as("exchanged teams").isInstanceOf(IllegalStateException.class);
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {-3, 0, 200, Integer.MAX_VALUE})
+	void givenSeedNumberOutOfRange_whenSaved_thenRejectedWithoutChanges(int number) {
+		// given
+		save(alpha.getId(), 1, bravo.getId(), 2);
+
+		// when / then
+		assertThatThrownBy(() -> save(alpha.getId(), number, bravo.getId(), 2)).as("the form").isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("Seed number " + number + " is not between 1 and 199");
+		assertThatThrownBy(() -> playoffSeedingService.saveSeedNumbers(playoff.getId(), java.util.Map.of(alpha.getId(), number)))
+				.as("the numbers alone").isInstanceOf(IllegalArgumentException.class);
+		assertUnchanged();
+		save(alpha.getId(), 199, bravo.getId(), 2);
+		assertThat(reloaded().seedNumbers()).containsEntry(alpha.getId(), 199);
+	}
+
+	@Test
+	void givenStartedPlayoff_whenAFormWithoutEveryTeamIsSaved_thenNoNumberIsLost() {
+		// given
+		save(alpha.getId(), 1, bravo.getId(), 2);
+		playoffService.addRaceToMatchup(finale.getId(), null, null, null);
+		playoffService.setWinnerManually(finale.getId(), alpha.getId(), "Test_SeedClear bravo withdrew");
+
+		// when / then
+		for (var part : List.<List<PlayoffSeedingService.SeedEntry>>of(List.of(), List.of(new PlayoffSeedingService.SeedEntry(finale.getId(), 1, alpha.getId(), 5)))) {
+			assertThatThrownBy(() -> playoffSeedingService.saveSeed(playoff.getId(), part)).isInstanceOf(IllegalArgumentException.class)
+					.hasMessage("The form did not contain every team of the first round. Open the page again");
+		}
+		assertUnchanged();
 	}
 
 	private void assertUnchanged() {

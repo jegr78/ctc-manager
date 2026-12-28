@@ -97,6 +97,7 @@ class SeedSuggestionIT {
 		// then
 		var data = seeding.getSeedingData(bracket.getId());
 		assertThat(data.suggestsNumbers()).isFalse();
+		assertThat(data.canSuggest()).as("the table can still fill the form again").isTrue();
 		assertThat(data.seedNumber(table.get(4).getId())).isEqualTo(14);
 		assertThat(bracket.getRounds().getFirst().getMatchups()).extracting(match -> List.of(data.seedNumber(match.getTeam1().getId()), data.seedNumber(match.getTeam2().getId())))
 				.containsExactly(List.of(9, 99), List.of(13, 14), List.of(12, 17), List.of(10, 21));

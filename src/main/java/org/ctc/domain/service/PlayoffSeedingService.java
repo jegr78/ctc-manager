@@ -21,6 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PlayoffSeedingService {
 
+	/** Three digits still fit the graphics. */
+	public static final int HIGHEST_SEED = 199;
+
 	private final PlayoffRepository playoffRepository;
 	private final PlayoffMatchupRepository playoffMatchupRepository;
 	private final PlayoffSeedRepository playoffSeedRepository;
@@ -78,11 +81,10 @@ public class PlayoffSeedingService {
 				})
 				.collect(Collectors.toSet());
 
-		Map<UUID, Integer> seedNumbers = playoffSeedRepository.findByPlayoffId(playoffId).stream()
-				.collect(Collectors.toMap(s -> s.getTeam().getId(), PlayoffSeed::getSeed));
+		var seedNumbers = BracketSeeds.numbers(playoff.getSeason(), playoffSeedRepository.findByPlayoffId(playoffId));
 
 		return new SeedingData(playoff, bracket, firstRound, teams, seededTeamIds, seedNumbers,
-				isSeedingFrozen(playoffId), seedNumbers.isEmpty() ? regularPlaces(playoff.getSeason()) : Map.of());
+				isSeedingFrozen(playoffId), regularPlaces(playoff.getSeason()));
 	}
 
 	/**
@@ -115,8 +117,9 @@ public class PlayoffSeedingService {
 	 * Saves the seeding form: every submitted slot takes its team, and an empty slot is cleared.
 	 * The seed numbers are replaced by the submitted ones, so an all-empty form removes them.
 	 * Matchups whose teams stay turn if their better seed changed and nothing speaks against it.
-	 * Once a matchup has results or a winner only the numbers can change, the teams must be the stored ones.
-	 * Throws IllegalArgumentException when a team would hold two slots of the first round or two teams one seed number.
+	 * Once a matchup has results or a winner only the numbers can change: the teams must be the stored ones and every slot submitted.
+	 * Throws IllegalArgumentException when a team would hold two slots of the first round, two teams one seed number or a number is
+	 * out of range.
 	 */
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public SideChanges saveSeed(UUID playoffId, List<SeedEntry> seeds) {
@@ -137,9 +140,10 @@ public class PlayoffSeedingService {
             planned.put(matchup.getId(), new PlayoffCarSelectionService.Participants(matchup,
                     entry.slot() == 1 ? team : previous.team1(), entry.slot() == 2 ? team : previous.team2()));
         }
-        if (!planned.values().stream().allMatch(PlayoffCarSelectionService.Participants::teamsStay)) requireSeedingOpen(playoffId);
+        requireCompleteIfFrozen(playoff, planned, seeds);
         requireDistinctTeams(playoff, planned);
         requireDistinctSeedNumbers(seeds);
+        requireSeedRange(seeds.stream().map(SeedEntry::seedNumber).toList());
 		Map<UUID, Integer> teamSeeds = new LinkedHashMap<>();
 		for (var entry : seeds) {
 			if (entry.teamId() != null && entry.seedNumber() != null) {
@@ -158,6 +162,25 @@ public class PlayoffSeedingService {
 		log.info("Seeding saved for playoff {}", playoffId);
 		return sides;
 	}
+
+    private void requireCompleteIfFrozen(Playoff playoff, Map<UUID, PlayoffCarSelectionService.Participants> planned, List<SeedEntry> seeds) {
+        if (!isSeedingFrozen(playoff.getId())) return;
+        if (!planned.values().stream().allMatch(PlayoffCarSelectionService.Participants::teamsStay)) requireSeedingOpen(playoff.getId());
+        long slots = playoff.getRounds().stream().filter(round -> round.getRoundIndex() == 0).mapToLong(round -> round.getMatchups().size() * 2L).sum();
+        if (seeds.stream().map(entry -> entry.matchupId() + "/" + entry.slot()).distinct().count() < slots) {
+            throw new IllegalArgumentException("The form did not contain every team of the first round. Open the page again");
+        }
+    }
+
+    private static void requireSeedRange(Collection<Integer> numbers) {
+        numbers.stream().filter(number -> number != null && !isValidSeed(number)).findFirst().ifPresent(number -> {
+            throw new IllegalArgumentException("Seed number " + number + " is not between 1 and " + HIGHEST_SEED);
+        });
+    }
+
+    public static boolean isValidSeed(int number) {
+        return number >= 1 && number <= HIGHEST_SEED;
+    }
 
     private static void requireDistinctTeams(Playoff playoff, Map<UUID, PlayoffCarSelectionService.Participants> planned) {
         var seated = new HashSet<UUID>();
@@ -182,6 +205,7 @@ public class PlayoffSeedingService {
 	@Transactional
 	public void saveSeedNumbers(UUID playoffId, Map<UUID, Integer> teamSeeds) {
 		requireSeedingOpen(playoffId);
+		requireSeedRange(teamSeeds.values());
 		var playoff = playoffRepository.findById(playoffId)
 				.orElseThrow(() -> new EntityNotFoundException("Playoff", playoffId));
 		replaceSeedNumbers(playoff, teamSeeds);
@@ -377,6 +401,11 @@ public class PlayoffSeedingService {
 
 		/** Whether numbers come from the regular season table, because none is stored. */
 		public boolean suggestsNumbers() {
+			return seedNumbers.isEmpty() && canSuggest();
+		}
+
+		/** Whether the regular season has a table to take numbers from. */
+		public boolean canSuggest() {
 			return !regularPlaces.isEmpty();
 		}
 

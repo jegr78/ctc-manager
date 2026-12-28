@@ -16,8 +16,12 @@
     <div class="card" id="manual-seeding">
         <h2>Team assignments &amp; seed numbers</h2>
         <p id="seeding-hint" class="text-dim mb-md" th:if="${!seedingFrozen}">Choose the teams for each first-round matchup. Seed numbers are optional and determine the order for automatic seeding. An empty team slot is cleared on save.</p>
-        <p th:if="${suggestsNumbers}" class="text-dim mb-md" data-testid="seed-suggestion">No seed numbers are saved yet. The numbers follow the regular season table among the chosen teams, starting at [[${playoff.bestPlace}]]. Change them where needed, then save.</p>
-        <form class="entity-editor-form" th:action="@{/admin/playoffs/{id}/seed(id=${playoff.id})}" method="post" th:attr="aria-describedby=${seedingFrozen ? null : 'seeding-hint'},data-first-seed=${suggestsNumbers ? playoff.bestPlace : null}">
+        <p th:if="${suggestsNumbers}" class="text-dim mb-md" data-testid="seed-suggestion">No seed numbers are saved yet. Numbers that you do not type follow the regular season table among the chosen teams, starting at [[${playoff.bestPlace}]]. Change them where needed, then save.</p>
+        <div th:if="${!storedGraphics.isEmpty()}" class="alert alert-warning" data-testid="seed-graphics">
+            These graphics exist already and keep the seeds they were generated with. Generate them again after changing a number.
+            <ul><li th:each="graphic : ${storedGraphics}" th:text="${graphic}"></li></ul>
+        </div>
+        <form class="entity-editor-form" th:action="@{/admin/playoffs/{id}/seed(id=${playoff.id})}" method="post" th:attr="aria-describedby=${seedingFrozen ? null : 'seeding-hint'},data-first-seed=${canSuggest ? playoff.bestPlace : null},data-suggests=${suggestsNumbers}">
             <input type="hidden" name="playoffId" th:value="${playoff.id}">
             <fieldset th:each="matchup, iter : ${firstRound.matchups}" class="seed-matchup">
                 <legend th:text="'Matchup ' + ${iter.count}"></legend>
@@ -28,7 +32,7 @@
                         <input type="hidden" th:name="'seeds[' + ${seedIndex} + '].slot'" th:value="${slot}">
                         <div class="form-group" th:if="${seedingFrozen}">
                             <span class="text-dim" th:text="'Matchup ' + ${iter.count} + ' · Team ' + ${slot}"></span>
-                            <input type="hidden" th:name="'seeds[' + ${seedIndex} + '].teamId'" th:value="${entry.teamId}">
+                            <input type="hidden" th:name="'seeds[' + ${seedIndex} + '].teamId'" th:value="${entry.teamId}" th:attr="data-place=${entry.teamId == null ? null : regularPlaces[entry.teamId]}">
                             <p class="seed-team-name" th:with="team=${slot == 1 ? matchup.team1 : matchup.team2}"
                                th:text="${team == null ? 'No team' : team.shortName + ' — ' + team.name}"></p>
                         </div>
@@ -42,13 +46,17 @@
                         </div>
                         <div class="form-group seed-number-field" th:if="${!seedingFrozen or entry.teamId != null}">
                             <label th:for="'seed-number-' + ${seedIndex}" th:text="'Team ' + ${slot} + ' seed'"></label>
-                            <input type="number" min="1" class="seed-input" th:id="'seed-number-' + ${seedIndex}"
+                            <input type="number" min="1" th:max="${highestSeed}" class="seed-input" th:id="'seed-number-' + ${seedIndex}"
                                    th:name="'seeds[' + ${seedIndex} + '].seedNumber'"
                                    th:value="${entry.seedNumber}">
                         </div>
                     </div>
                 </div>
             </fieldset>
+            <div th:if="${canSuggest}" class="actions mb-md">
+                <button type="button" class="btn btn-secondary btn-sm" id="suggest-seeds" aria-describedby="suggest-seeds-status">Suggest again</button>
+                <span id="suggest-seeds-status" class="text-dim" role="status">Replaces the numbers above with those of the regular season table. Nothing is stored until you save.</span>
+            </div>
             <div class="entity-editor-actions">
                 <span class="text-dim" th:text="${playoff.name}"></span>
                 <div class="actions">
@@ -66,7 +74,7 @@
             <button type="submit" class="btn btn-secondary">Auto-Seed by Number</button>
         </form>
     </div>
-    <script th:if="${suggestsNumbers and !seedingFrozen}" defer th:src="@{/admin/js/seed-numbers.js}"></script>
+    <script th:if="${canSuggest}" defer th:src="@{/admin/js/seed-numbers.js}"></script>
 </section>
 </body>
 </html>

@@ -29,6 +29,7 @@ import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.SeasonFormat;
@@ -44,11 +45,13 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
+import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.PsnAliasRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.SeasonCarPoolService;
 import org.springframework.stereotype.Service;
@@ -72,6 +75,7 @@ public class DataAuditService {
 
 	private final MatchRepository matchRepository;
 	private final PlayoffMatchupRepository playoffMatchupRepository;
+	private final PlayoffSeedRepository playoffSeedRepository;
 	private final RaceRepository raceRepository;
 	private final RaceLineupRepository raceLineupRepository;
 	private final MatchdayRepository matchdayRepository;
@@ -135,6 +139,7 @@ public class DataAuditService {
 		auditSuccession(seasonTeamRepository.findAllForBackup(), phaseTeams, findings.get(SUCCESSION));
 		auditPlayoffs(matchups, legs, findings.get(PLAYOFF));
 		auditPlayoffTieBreaks(matchups, findings.get(PLAYOFF));
+		auditSeedNumbers(playoffSeedRepository.findAllForBackup(), findings.get(PLAYOFF));
         auditCarMetadata(findings.get(CAR_METADATA));
         auditCarPools(races, findings.get(CAR_POOL));
         for (var track : trackRepository.findAll()) {
@@ -783,6 +788,13 @@ public class DataAuditService {
 						"Move the place to the successor " + team(active)));
 			}
 		}
+	}
+
+	private static void auditSeedNumbers(List<PlayoffSeed> seeds, List<DataAuditFinding> out) {
+		seeds.stream().filter(seed -> !PlayoffSeedingService.isValidSeed(seed.getSeed())).forEach(seed -> out.add(new DataAuditFinding(PLAYOFF, AMBIGUOUS,
+				"Seed of %s in %s · %s".formatted(seed.getTeam().getShortName(), seed.getPlayoff().getName(), seed.getId()),
+				"The seed number is %d, not between 1 and %d".formatted(seed.getSeed(), PlayoffSeedingService.HIGHEST_SEED),
+				"Enter the right number on the seeding page of the bracket")));
 	}
 
 	private static void auditPlayoffs(List<PlayoffMatchup> matchups, Legs legs, List<DataAuditFinding> out) {

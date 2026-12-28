@@ -12,6 +12,7 @@ import org.ctc.admin.service.HomeSideSwapService;
 import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.RecordedIncidentAdminService;
 import org.ctc.admin.service.PlayoffRoundResultsGraphicService;
+import org.ctc.admin.service.SeedGraphicsService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.PlacementMatches;
@@ -25,6 +26,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -45,6 +47,7 @@ public class PlayoffController {
     private final LiveLinkAdminService liveLinks;
     private final HomeSideSwapService homeSides;
     private final RecordedIncidentAdminService recordedIncidents;
+    private final SeedGraphicsService seedGraphics;
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
@@ -165,10 +168,9 @@ public class PlayoffController {
     @GetMapping("/{id}/seed")
     public String seed(@PathVariable UUID id, Model model) {
         var data = playoffSeedingService.getSeedingData(id);
-        var stored = seedForm(id, data);
-        if (!(model.getAttribute("seedForm") instanceof SeedForm rejected) || rejected.getSeeds().size() != stored.getSeeds().size()) {
-            model.addAttribute("seedForm", stored);
-        }
+        var form = seedForm(id, data);
+        if (model.getAttribute("seedForm") instanceof SeedForm rejected) form.restore(rejected, data.seedingFrozen());
+        model.addAttribute("seedForm", form);
         model.addAttribute("playoff", data.playoff());
         model.addAttribute("bracket", data.bracketView());
         model.addAttribute("bracketUrl", playoffService.bracketPath(id));
@@ -178,6 +180,9 @@ public class PlayoffController {
         model.addAttribute("seedingFrozen", data.seedingFrozen());
         model.addAttribute("regularPlaces", data.regularPlaces());
         model.addAttribute("suggestsNumbers", data.suggestsNumbers());
+        model.addAttribute("canSuggest", data.canSuggest());
+        model.addAttribute("highestSeed", PlayoffSeedingService.HIGHEST_SEED);
+        model.addAttribute("storedGraphics", seedGraphics.stored(id));
         return "admin/playoff-seed";
     }
 
@@ -212,20 +217,31 @@ public class PlayoffController {
     }
 
     @PostMapping("/{id}/seed")
-    public String saveSeed(@PathVariable UUID id, @ModelAttribute SeedForm form,
+    public String saveSeed(@PathVariable UUID id, @ModelAttribute SeedForm form, BindingResult binding,
                            RedirectAttributes redirectAttributes) {
+        if (binding.hasErrors()) {
+            redirectAttributes.addFlashAttribute("errorMessage", unreadable(binding.getFieldError()));
+            redirectAttributes.addFlashAttribute("seedForm", form);
+            return "redirect:/admin/playoffs/" + id + "/seed";
+        }
         var seeds = form.getSeeds().stream()
                 .map(e -> new PlayoffSeedingService.SeedEntry(e.getMatchupId(), e.getSlot(), e.getTeamId(), e.getSeedNumber()))
                 .toList();
         try {
             var sides = playoffSeedingService.saveSeed(id, seeds);
-            redirectAttributes.addFlashAttribute("successMessage", "Seeding saved" + sides.sentences());
+            redirectAttributes.addFlashAttribute("successMessage", "Seeding saved" + sides.sentences() + seedGraphics.sentence(id));
         } catch (IllegalArgumentException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
             redirectAttributes.addFlashAttribute("seedForm", form);
             return "redirect:/admin/playoffs/" + id + "/seed";
         }
         return "redirect:" + playoffService.bracketPath(id);
+    }
+
+    private static String unreadable(FieldError error) {
+        return error != null && error.getField().endsWith("seedNumber")
+                ? "Seed number " + error.getRejectedValue() + " is not between 1 and " + PlayoffSeedingService.HIGHEST_SEED
+                : "The seeding form could not be read. Open the page again";
     }
 
     @GetMapping("/matchup/{matchupId}")

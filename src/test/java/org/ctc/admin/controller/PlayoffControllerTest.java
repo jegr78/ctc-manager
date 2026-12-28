@@ -8,6 +8,8 @@ import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -40,6 +42,8 @@ class PlayoffControllerTest {
     @Autowired private PlayoffSeedingService playoffSeedingService;
     @Autowired private TestHelper testHelper;
     @Autowired private TrackRepository trackRepository;
+    @Autowired private jakarta.persistence.EntityManager entityManager;
+    @Autowired private org.ctc.domain.service.FileStorageService fileStorage;
 
     private Season season;
 
@@ -123,6 +127,79 @@ class PlayoffControllerTest {
         assertTrue(page.text().contains("Seed number 7 is assigned to more than one team"), "the page names the duplicate");
         assertEquals(java.util.List.of(first, second), page.select(".seed-team-slot option[selected]").eachAttr("value"), "submitted teams");
         assertEquals(java.util.List.of("7", "7"), page.select(".seed-input").eachAttr("value"), "submitted seed numbers");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"99999999999", "200", "0", "-3"})
+    void givenSeedNumberOutOfRange_whenSeedingSaved_thenTheFormReturnsWithTheTeamsAndAMessage(String number) throws Exception {
+        // given
+        var playoff = playoffService.createPlayoff(season.getId(), "Test Seed Range", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        var team = season.getTeams().getFirst().getId().toString();
+
+        // when
+        var rejected = mockMvc.perform(post("/admin/playoffs/" + playoff.getId() + "/seed")
+                        .param("seeds[0].matchupId", matchup.getId().toString()).param("seeds[0].slot", "1")
+                        .param("seeds[0].teamId", team).param("seeds[0].seedNumber", number))
+                .andExpect(redirectedUrl("/admin/playoffs/" + playoff.getId() + "/seed")).andReturn();
+
+        // then
+        var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/playoffs/" + playoff.getId() + "/seed")
+                .flashAttrs(rejected.getFlashMap())).andReturn().getResponse().getContentAsString());
+        assertTrue(page.text().contains("Seed number " + number + " is not between 1 and 199"), "the page names the number");
+        assertEquals(java.util.List.of(team), page.select(".seed-team-slot option[selected]").eachAttr("value"), "submitted team");
+        assertEquals("199", page.select(".seed-input").first().attr("max"));
+    }
+
+    @Test
+    void givenFormWithAnotherTeam_whenAResultFreezesTheSeeding_thenTheReturnedFormHoldsTheStoredTeams() throws Exception {
+        // given
+        var matchup = decidedMatchup("Frozen Return Test");
+        var playoffId = matchup.getRound().getPlayoff().getId();
+        var stored = java.util.List.of(matchup.getTeam1().getId().toString(), matchup.getTeam2().getId().toString());
+        var other = season.getTeams().stream().map(team -> team.getId().toString()).filter(id -> !stored.contains(id)).findFirst().orElseThrow();
+
+        // when
+        var rejected = mockMvc.perform(post("/admin/playoffs/" + playoffId + "/seed")
+                        .param("seeds[0].matchupId", matchup.getId().toString()).param("seeds[0].slot", "1")
+                        .param("seeds[0].teamId", other).param("seeds[0].seedNumber", "7")
+                        .param("seeds[1].matchupId", matchup.getId().toString()).param("seeds[1].slot", "2")
+                        .param("seeds[1].teamId", stored.get(1)).param("seeds[1].seedNumber", "8")).andReturn();
+
+        // then
+        var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/playoffs/" + playoffId + "/seed")
+                .flashAttrs(rejected.getFlashMap())).andReturn().getResponse().getContentAsString());
+        assertEquals(stored, page.select("input[name$=.teamId]").eachAttr("value").stream().filter(value -> !value.isEmpty()).toList(), "stored teams");
+        assertEquals("8", page.select("#seed-number-1").attr("value"), "number entered for the team that stays");
+        assertEquals("", page.select("#seed-number-0").attr("value"), "number entered for the other team");
+    }
+
+    @Test
+    void givenStoredOverlayOfARace_whenSeedingSaved_thenPageAndMessageNameTheMatch() throws Exception {
+        // given
+        var playoff = playoffService.createPlayoff(season.getId(), "Test Stored Graphics", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        playoffSeedingService.seedTeam(matchup.getId(), season.getTeams().get(0).getId(), 1);
+        playoffSeedingService.seedTeam(matchup.getId(), season.getTeams().get(1).getId(), 2);
+        var race = playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
+        entityManager.flush();
+        entityManager.clear();
+        var overlay = fileStorage.resolve("/uploads/races/" + race.getId() + "/overlay.png");
+        java.nio.file.Files.createDirectories(overlay.getParent());
+        try {
+            java.nio.file.Files.write(overlay, new byte[] {1});
+
+            // when / then
+            mockMvc.perform(get("/admin/playoffs/" + playoff.getId() + "/seed")).andExpect(content().string(containsString("<li>Final (overlay)</li>")));
+            mockMvc.perform(post("/admin/playoffs/" + playoff.getId() + "/seed")
+                            .param("seeds[0].matchupId", matchup.getId().toString()).param("seeds[0].slot", "1")
+                            .param("seeds[0].teamId", season.getTeams().get(0).getId().toString()).param("seeds[0].seedNumber", "2"))
+                    .andExpect(flash().attribute("successMessage", "Seeding saved. These graphics keep the seeds they were generated with, "
+                            + "so generate them again if a number changed: Final (overlay)"));
+        } finally {
+            java.nio.file.Files.deleteIfExists(overlay);
+            java.nio.file.Files.deleteIfExists(overlay.getParent());
+        }
     }
 
     @Test
