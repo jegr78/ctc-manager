@@ -381,6 +381,25 @@ class HomeNextEventE2ETest extends PlaywrightConfig {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"2027-01-31T21:59:59Z,true", "2027-01-31T22:00:00Z,false", ",true"})
+    void givenTheClosingTimeOfTheSignups_whenOpeningHome_thenTheButtonEndsWithIt(Instant now, boolean shown) throws IOException {
+        // given
+        var season = new org.ctc.domain.model.Season();
+        season.setSignupClosesAt(now == null ? null : Instant.parse("2027-01-31T22:00:00Z"));
+        var home = new Context(Locale.ENGLISH);
+        home.setVariable("openSignup", season);
+        new TemplateWriter(engine, null, new SiteProperties(), new org.ctc.sitegen.SignupPageProperties("https://app.example.test", null))
+                .write("site/index", home, root.resolve("index.html"), root, "", "");
+
+        // when
+        visit(BERLIN, now == null ? GENERATED : now, 390, page -> {
+            // then
+            assertThat(page.locator("#home-signup")).isVisible(new com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions().setVisible(shown));
+            assertThat(page.locator("#explore-cup a[href='./signup.html']")).isVisible();
+        });
+    }
+
     @Test
     void givenThePrivatePreview_whenOpeningTheSnapshot_thenTheStripWorksInTheSandboxedFrame() throws IOException {
         // given

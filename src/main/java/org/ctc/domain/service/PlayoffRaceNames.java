@@ -29,6 +29,8 @@ public final class PlayoffRaceNames {
 	private static final Pattern RANGE = Pattern.compile("Places (\\d{1,3})-(\\d{1,3})");
 	private static final Pattern RANGE_MATCHDAY = Pattern.compile("(" + RANGE.pattern() + ")(?: - Match \\d{1,3})?( - Race \\d{1,3})?");
 
+	static final Pattern NUMBERED = Pattern.compile("- (?:Race|Leg) (\\d{1,3})$");
+
 	private PlayoffRaceNames() {
 	}
 
@@ -105,12 +107,27 @@ public final class PlayoffRaceNames {
 		return 100 + matchup.getRound().getRoundIndex() * 100 + matchup.getBracketPosition() * 10 + number;
 	}
 
-	/** The sort order for a matchday of the race, or the next one that no other matchday of the phase has. */
-	static int freeSortIndex(PlayoffMatchup matchup, int number, Matchday own, List<Matchday> ofPhase) {
+	/**
+	 * A free sort order for the matchday of race {@code number}, after the earlier and before the later races of the matchup.
+	 *
+	 * @param own the matchday that gets the number, or null for a new one
+	 */
+	static int freeSortIndex(PlayoffMatchup matchup, int number, Matchday own, List<Matchday> ofPhase, List<Race> races) {
 		var taken = ofPhase.stream().filter(day -> day != own).map(Matchday::getSortIndex).collect(Collectors.toSet());
-		int index = sortIndex(matchup, number);
+		var others = races.stream().map(Race::getMatchday).filter(day -> day != own).toList();
+		int after = others.stream().filter(day -> raceNumber(day) < number).mapToInt(Matchday::getSortIndex).max().orElse(Integer.MIN_VALUE);
+		int before = others.stream().filter(day -> raceNumber(day) > number).mapToInt(Matchday::getSortIndex).min().orElse(Integer.MAX_VALUE);
+		int index = Math.max(sortIndex(matchup, number), after == Integer.MIN_VALUE ? after : after + 1);
 		while (taken.contains(index)) index++;
+		if (index < before) return index;
+		for (int lower = before - 1; lower > Math.max(after, 0); lower--) if (!taken.contains(lower)) return lower;
 		return index;
+	}
+
+	/** The number in the name of the matchday; one without a number holds the first race. */
+	private static int raceNumber(Matchday matchday) {
+		var number = NUMBERED.matcher(matchday.getLabel());
+		return number.find() ? Integer.parseInt(number.group(1)) : 1;
 	}
 
 	/** The only race of a matchup gains or loses its number with the number of races in the round; texts given by hand stay. */
@@ -131,7 +148,7 @@ public final class PlayoffRaceNames {
 		holders.forEach(day -> day.setLabel(previous));
 		matchday.setLabel(label);
 		boolean automaticOrder = matchday.getSortIndex() > sortIndex(matchup, 1) && matchday.getSortIndex() < sortIndex(matchup, 10);
-		if (automaticOrder) matchday.setSortIndex(freeSortIndex(matchup, 1, matchday, ofPhase));
+		if (automaticOrder) matchday.setSortIndex(freeSortIndex(matchup, 1, matchday, ofPhase, remaining));
 	}
 
 	/** Renames the race that remains in a playoff matchup after others were deleted or replaced. */
