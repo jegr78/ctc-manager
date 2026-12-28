@@ -97,7 +97,7 @@ class HomeSideChecksTest {
 
 		// when / then
 		assertThat(checks.conflict(season, List.of(race)))
-				.contains("The pick of HOM for the race holds Test Car again once HOM is at home: This home team has already used Test entry this season.");
+				.contains("The pick of HOM for the race holds " + car.getDisplayName() + " again once HOM is at home: This home team has already used Test entry this season.");
 	}
 
 	private static Team team(String shortName) {
