@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
@@ -200,7 +201,7 @@ public class DriverProfilePageGenerator {
         boolean guest = lineup != null && lineup.isGuest();
         return new DriverProfileRow(result, guest, guest ? lineup.getTeam().getShortName() : null,
                 opponent(result.getRace(), lineup != null ? lineup.getTeam() : profileTeam),
-                titles.matchdayTitle(result.getRace().getMatchday()), matchdayUrl, trackName);
+                titles.matchdayTitle(result.getRace().getMatchday()), matchdayUrl, trackName, Broadcast.of(result.getRace()));
     }
 
     /** The side the driver did not race for; both sides when his team is unknown or cannot be told from them. */
@@ -223,6 +224,6 @@ public class DriverProfilePageGenerator {
     }
 
     public record DriverProfileRow(RaceResult result, boolean guest, String fieldingTeamName, String opponent,
-                                   String matchdayTitle, String matchdayUrl, String trackName) {
+                                   String matchdayTitle, String matchdayUrl, String trackName, Broadcast broadcast) {
     }
 }

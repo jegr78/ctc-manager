@@ -198,7 +198,7 @@ public class PlayoffBracketViewService {
         public String team1Outcome() { return outcome(team1IsWinner, team2IsWinner); }
         public String team2Outcome() { return outcome(team2IsWinner, team1IsWinner); }
         private static String outcome(boolean won, boolean lost) { return won ? "winner" : lost ? "beaten" : ""; }
-        public String status() { return notPlayed ? "Not played" : bye ? "Bye" : complete ? "Complete" : "Pending"; }
+        public String status() { return notPlayed ? "Not played" : bye ? "Bye" : isWalkover() ? "Walkover" : complete ? "Complete" : "Pending"; }
         public String team1Name() { return name(team1ShortName); }
         public String team2Name() { return name(team2ShortName); }
         private String name(String team) { return team != null ? team : bye ? "Bye" : "TBD"; }

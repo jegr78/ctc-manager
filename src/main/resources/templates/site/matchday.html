@@ -33,6 +33,7 @@
                     <div><dt th:text="${race.homeTeamShortName}"></dt><dd th:text="${race.penaltyTotals.home.summary()}"></dd></div>
                     <div><dt th:text="${race.awayTeamShortName}"></dt><dd th:text="${race.penaltyTotals.away.summary()}"></dd></div>
                 </dl>
+                <p class="match-meta" th:if="${race.details.broadcast != null}" th:with="broadcast=${race.details.broadcast}, broadcastMatch=${race.accessibleName}"><a th:replace="~{site/fragments/broadcast :: link}"></a></p>
                 <p class="match-meta race-siblings" th:unless="${race.details.otherRaces.isEmpty()}"><span>Same match: </span><a class="entity-link" th:each="other : ${race.details.otherRaces}" th:href="${other.url}" th:text="${other.label}"></a></p>
                 <p class="race-empty text-dim" th:unless="${race.hasResults}">No driver results recorded.</p>
                 <p th:if="${race.teamOnlyResult}" class="text-dim">Walkover · team result only.</p>
