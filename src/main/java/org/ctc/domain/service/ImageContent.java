@@ -104,7 +104,7 @@ public final class ImageContent {
     }
 
     /** 0xFF followed by 0x00 is a stuffed data byte, followed by 0xFF it is padding. */
-    private static boolean isMarker(byte[] data, int position) {
+    static boolean isMarker(byte[] data, int position) {
         return (data[position] & 0xFF) == 0xFF && data[position + 1] != 0 && (data[position + 1] & 0xFF) != 0xFF;
     }
 
@@ -143,12 +143,15 @@ public final class ImageContent {
             int marker = data[position + 1] & 0xFF;
             if (marker == 0xFF) { position++; continue; }
             int length = uint16(data, position + 2);
-            boolean frame = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
-            if (frame) return new Dimensions(uint16(data, position + 7), uint16(data, position + 5));
+            if (isJpegFrame(marker)) return new Dimensions(uint16(data, position + 7), uint16(data, position + 5));
             if (length < 2) return null;
             position += 2 + length;
         }
         return null;
+    }
+
+    static boolean isJpegFrame(int marker) {
+        return marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
     }
 
     private static Dimensions webp(byte[] data) {
@@ -192,7 +195,7 @@ public final class ImageContent {
         return largest;
     }
 
-    private static boolean startsWith(byte[] data, int offset, int... expected) {
+    static boolean startsWith(byte[] data, int offset, int... expected) {
         if (data == null || data.length < offset + expected.length) return false;
         for (int index = 0; index < expected.length; index++) {
             if ((data[offset + index] & 0xFF) != expected[index]) return false;
@@ -200,15 +203,15 @@ public final class ImageContent {
         return true;
     }
 
-    private static int int32(byte[] data, int offset) {
+    static int int32(byte[] data, int offset) {
         return ((data[offset] & 0xFF) << 24) | ((data[offset + 1] & 0xFF) << 16) | ((data[offset + 2] & 0xFF) << 8) | (data[offset + 3] & 0xFF);
     }
 
-    private static int uint16(byte[] data, int offset) { return ((data[offset] & 0xFF) << 8) | (data[offset + 1] & 0xFF); }
+    static int uint16(byte[] data, int offset) { return ((data[offset] & 0xFF) << 8) | (data[offset + 1] & 0xFF); }
 
-    private static int uint16le(byte[] data, int offset) { return (data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8); }
+    static int uint16le(byte[] data, int offset) { return (data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8); }
 
-    private static int uint24le(byte[] data, int offset) {
+    static int uint24le(byte[] data, int offset) {
         return (data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8) | ((data[offset + 2] & 0xFF) << 16);
     }
 }

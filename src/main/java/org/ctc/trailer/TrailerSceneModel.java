@@ -25,6 +25,7 @@ import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.domain.service.ImagePixels;
 import org.ctc.domain.service.PngConverter;
 import org.ctc.util.LogSanitizer;
 import org.springframework.stereotype.Component;
@@ -173,7 +174,9 @@ public class TrailerSceneModel {
     private String logo(String url) {
         if (url == null) return null;
         try {
-            var image = ImageIO.read(new ByteArrayInputStream(converter.toPng(Files.readAllBytes(files.resolve(url)))));
+            byte[] stored = Files.readAllBytes(files.resolve(url));
+            ImagePixels.requireAllowed(stored);
+            var image = ImageIO.read(new ByteArrayInputStream(converter.toPng(stored)));
             if (image == null || !isDark(image)) return upload(url);
             var png = new java.io.ByteArrayOutputStream();
             ImageIO.write(brighten(image), "png", png);

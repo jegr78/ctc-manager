@@ -13,6 +13,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.AvifGuard;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.domain.service.ImagePixels;
 import org.ctc.domain.service.PngConverter;
 import org.ctc.domain.service.UncheckableAvifException;
 import org.springframework.stereotype.Component;
@@ -22,7 +23,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class ChromiumPngConverter implements PngConverter {
 
-	private static final long MAX_PIXELS = 40_000_000;
 	private static final int MAX_SIDE = 16_384;
 	/** Every scan repaints the whole picture; ordinary progressive files have about ten. */
 	private static final int MAX_JPEG_SCANS = 100;
@@ -183,7 +183,7 @@ public class ChromiumPngConverter implements PngConverter {
 			throw new BusinessRuleException("This AVIF image is damaged or of a kind that cannot be checked. Save it as a plain AVIF, PNG, JPEG or WebP image.");
 		}
 		requireAllowedSize(new ImageContent.Dimensions(pictures.widest(), pictures.highest()), maxSide);
-		long allowedArea = Math.min(MAX_PIXELS, (long) maxSide * maxSide);
+		long allowedArea = Math.min(ImagePixels.MAX_PIXELS, (long) maxSide * maxSide);
 		if (pictures.largestArea() > allowedArea || pictures.totalArea() > 2 * allowedArea) {
 			throw new BusinessRuleException("The image is too large; its parts have too many pixels together");
 		}
@@ -202,7 +202,7 @@ public class ChromiumPngConverter implements PngConverter {
 		if (size.width() > maxSide || size.height() > maxSide) {
 			throw new BusinessRuleException("The image is too large; the limit is " + maxSide + " pixels per side");
 		}
-		if ((long) size.width() * size.height() > MAX_PIXELS) {
+		if ((long) size.width() * size.height() > ImagePixels.MAX_PIXELS) {
 			throw new BusinessRuleException("The image is too large; the limit is 40 million pixels");
 		}
 	}

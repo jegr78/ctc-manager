@@ -185,6 +185,22 @@ class TrailerSceneModelTest {
     }
 
     @Test
+    void givenStoredLogoWithTooManyPixels_whenScenes_thenItIsUsedUnchangedWithoutDecoding() throws Exception {
+        // given
+        byte[] huge = org.ctc.testsupport.TestImages.pngWithoutPixels(8000, 5001);
+        when(files.resolve("/uploads/tracks/logo.png")).thenReturn(Files.write(dir.resolve("huge.png"), huge));
+        var guarded = new TrailerSceneModel(gallery, tracks, files, TestPngConverters.toPng(image -> {
+            throw new AssertionError("The image must not reach the converter");
+        }));
+
+        // when
+        var logo = guarded.scenes(plan(scene("SPA", List.of(1)))).get(2).variables().get("trackLogo");
+
+        // then
+        assertThat(logo).isEqualTo("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(huge));
+    }
+
+    @Test
     void givenNoShortName_whenScenes_thenFullNameIsHeadlineInSmallerSize() {
         // when
         var visual = model.scenes(plan(scene(null, List.of(2)))).get(2).variables();

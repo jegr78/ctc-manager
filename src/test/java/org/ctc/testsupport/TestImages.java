@@ -28,6 +28,43 @@ public final class TestImages {
         return out.toByteArray();
     }
 
+    /** A PNG that ImageIO decodes to the stated size although it holds no pixels. */
+    public static byte[] pngWithoutPixels(int width, int height) {
+        return concat(Arrays.copyOf(png(width, height), 8), chunk("IHDR", concat(int32(width), int32(height), new byte[] {8, 0, 0, 0, 0})),
+                chunk("IDAT", new byte[] {0x78, (byte) 0x9C, 3, 0, 0, 0, 0, 1}), chunk("IEND", new byte[0]));
+    }
+
+    /** A GIF with a comment, a size for its screen and one for each frame, given as width and height; no frame holds pixels. */
+    public static byte[] gif(int screenWidth, int screenHeight, int... frames) {
+        var out = new ByteArrayOutputStream();
+        out.writeBytes(concat(ascii("GIF89a"), int16le(screenWidth), int16le(screenHeight), new byte[] {(byte) 0x80, 0, 0, 0, 0, 0, -1, -1, -1},
+                new byte[] {0x21, (byte) 0xFE, 4}, ascii(",,,,"), new byte[] {0}));
+        for (int i = 0; i < frames.length; i += 2) {
+            out.writeBytes(concat(new byte[] {0x2C, 0, 0, 0, 0}, int16le(frames[i]), int16le(frames[i + 1]), new byte[] {0, 2, 1, 0x2C, 0}));
+        }
+        out.write(0x3B);
+        return out.toByteArray();
+    }
+
+    /** An animated WebP with a canvas and one frame that states the size of its lossy picture. */
+    public static byte[] webpAnimation(int canvas, int frameWidth, int frameHeight, int pictureWidth, int pictureHeight) {
+        byte[] picture = Arrays.copyOfRange(webpLossy(pictureWidth, pictureHeight), 12, 30);
+        picture[4] = 10;
+        byte[] frame = new byte[24];
+        System.arraycopy(ascii("ANMF"), 0, frame, 0, 4);
+        frame[4] = (byte) (16 + picture.length);
+        put24le(frame, 14, frameWidth - 1);
+        put24le(frame, 17, frameHeight - 1);
+        byte[] header = webpExtended(canvas, canvas);
+        header[16] = 10;
+        header[20] = 2;
+        return concat(header, frame, picture);
+    }
+
+    private static byte[] int16le(int value) {
+        return new byte[] {(byte) value, (byte) (value >> 8)};
+    }
+
     /** The PNG with a chunk behind its header that declares two animation frames. */
     public static byte[] animated(byte[] png) {
         int header = 33;

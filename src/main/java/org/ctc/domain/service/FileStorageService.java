@@ -130,6 +130,7 @@ public class FileStorageService {
 		} else {
 			throw new BusinessRuleException(name + " is not a PNG, JPEG, WebP, AVIF or GIF image");
 		}
+		ImagePixels.requireAllowed(data);
 	}
 
 	private static boolean isPdf(byte[] data) {
