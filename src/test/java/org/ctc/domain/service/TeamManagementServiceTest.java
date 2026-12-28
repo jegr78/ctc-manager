@@ -24,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -339,7 +340,7 @@ class TeamManagementServiceTest {
 
 			// then
 			assertThat(existing.getName()).isEqualTo("Test Renamed");
-			verifyNoInteractions(teamParents);
+			verify(teamParents, never()).change(any(), any(), any(), anyBoolean(), any());
 		}
 
 		@Test
@@ -353,7 +354,7 @@ class TeamManagementServiceTest {
 			service.save(form);
 
 			// then
-			verifyNoInteractions(teamParents);
+			verify(teamParents, never()).change(any(), any(), any(), anyBoolean(), any());
 		}
 
 		@Test

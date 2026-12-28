@@ -24,6 +24,7 @@ import org.ctc.admin.dto.DataAuditReport;
 import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.CarPoolMode;
 import org.ctc.domain.model.CarPoolState;
+import org.ctc.domain.model.MainTeamRule;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
@@ -56,7 +57,6 @@ import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.SeasonCarPoolService;
-import org.ctc.domain.service.TeamParentService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import static org.ctc.admin.dto.DataAuditFinding.Category.CAR_METADATA;
@@ -172,7 +172,7 @@ public class DataAuditService {
         findings.get(Category.CATALOG_IMAGES).addAll(catalogImages.inspect());
         findings.get(Category.MUSIC_LIBRARY).addAll(musicLibrary.inspect());
         findings.get(Category.TEAM_SIGNUPS).addAll(teamSignups.inspect());
-		auditTeamParents(matches, matchups, findings.get(Category.TEAM_PARENTS));
+		auditTeamParents(matches, matchups, phaseTeams, findings.get(Category.TEAM_PARENTS));
 		auditDriverNames(findings.get(Category.DRIVER_NAMES));
 		auditLineupPsnIds(findings.get(Category.DRIVER_NAMES));
 
@@ -184,7 +184,7 @@ public class DataAuditService {
 		return report;
 	}
 
-	private void auditTeamParents(List<Match> matches, List<PlayoffMatchup> matchups, List<DataAuditFinding> out) {
+	private void auditTeamParents(List<Match> matches, List<PlayoffMatchup> matchups, List<PhaseTeam> phaseTeams, List<DataAuditFinding> out) {
 		teamRepository.findAllForBackup().stream().filter(team -> team.isSubTeam() && !team.getParentTeam().canBeParent())
 				.forEach(team -> out.add(new DataAuditFinding(Category.TEAM_PARENTS, AMBIGUOUS, "Team %s · %s".formatted(team.getShortName(), team.getId()),
 						"The parent team %s is itself a sub-team, so results of %s do not reach the top team"
@@ -197,21 +197,33 @@ public class DataAuditService {
 				.forEach(entry -> out.add(new DataAuditFinding(Category.TEAM_PARENTS, RECONSTRUCTIBLE,
 						"Season " + entry.getSeason().getDisplayLabel() + " · " + entry.getSeason().getId(),
 						"%s takes part without its parent team %s".formatted(entry.getTeam().getShortName(), entry.getTeam().getParentTeam().getShortName()),
-						"Add the parent team to the season and remove its place in the regular phase")));
-		matches.stream().filter(match -> TeamParentService.isOpen(match) && isParentOf(match.getHomeTeam(), match.getAwayTeam()))
+						"Add the parent team to the season; it is only registered there, without a place in a phase")));
+		auditMainTeamPlaces(phaseTeams, out);
+		matches.stream().filter(match -> MainTeamRule.isOpen(match)
+						&& MainTeamRule.pairingRejection(match.getMatchday().getSeason(), match.getHomeTeam(), match.getAwayTeam()) != null)
 				.forEach(match -> out.add(openFamilyPairing(describe(match))));
-		matchups.stream().filter(matchup -> TeamParentService.isOpen(matchup) && isParentOf(matchup.getTeam1(), matchup.getTeam2()))
+		matchups.stream().filter(matchup -> MainTeamRule.isOpen(matchup)
+						&& MainTeamRule.pairingRejection(matchup.getRound().getPlayoff().getSeason(), matchup.getTeam1(), matchup.getTeam2()) != null)
 				.forEach(matchup -> out.add(openFamilyPairing(describe(matchup))));
 	}
 
-	private static boolean isParentOf(Team first, Team second) {
-		return first.equals(second.getParentTeam()) || second.equals(first.getParentTeam());
+	private static void auditMainTeamPlaces(List<PhaseTeam> phaseTeams, List<DataAuditFinding> out) {
+		phaseTeams.stream().collect(Collectors.groupingBy(place -> place.getPhase().getSeason(), LinkedHashMap::new,
+				Collectors.mapping(PhaseTeam::getTeam, Collectors.toSet()))).forEach((season, holders) -> {
+			var entered = holders.stream().filter(team -> !MainTeamRule.isReplaced(season, team)).toList();
+			entered.stream().filter(sub -> sub.isSubTeam() && entered.stream().anyMatch(main -> main.getId().equals(sub.getParentTeam().getId())))
+					.collect(Collectors.groupingBy(Team::getParentTeam)).forEach((main, subs) -> out.add(new DataAuditFinding(Category.TEAM_PARENTS, AMBIGUOUS,
+							"Season " + season.getDisplayLabel() + " · " + season.getId(),
+							"%s holds a place in a phase beside its sub-teams %s".formatted(main.getShortName(),
+									subs.stream().map(Team::getShortName).sorted().collect(Collectors.joining(", "))),
+							"Remove the place of the main team or of its sub-teams in the roster of the phase; the main team stays registered in the season")));
+		});
 	}
 
 	private static DataAuditFinding openFamilyPairing(String subject) {
 		return new DataAuditFinding(Category.TEAM_PARENTS, AMBIGUOUS, subject,
 				"A parent and its sub-team still have to play against each other, and the home team would get every point",
-				"Change or delete the pairing before the race, or enter it as a quick score");
+				"Change or delete the pairing");
 	}
 
 	/** The database keeps PSN IDs and aliases unique only within their own table. */

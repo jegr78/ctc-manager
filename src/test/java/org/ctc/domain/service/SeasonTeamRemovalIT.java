@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.Team;
@@ -117,9 +118,9 @@ class SeasonTeamRemovalIT {
 	@Test
 	void givenLastSubTeamWhoseParentHasNoPhasePlace_whenRemoved_thenTheParentLeavesToo() {
 		// given
+		unroster(alpha);
 		var sub = subTeamOf(alpha);
 		unroster(sub);
-		unroster(alpha);
 
 		// when
 		assertThatCode(() -> seasonManagementService.removeTeamFromSeason(season.getId(), sub.getId()))
@@ -134,8 +135,10 @@ class SeasonTeamRemovalIT {
 	@Test
 	void givenLastSubTeamWhoseParentStillHasAPhasePlace_whenRemoved_thenTheParentStays() {
 		// given
+		unroster(alpha);
 		var sub = subTeamOf(alpha);
 		unroster(sub);
+		phaseTeamRepository.saveAndFlush(new PhaseTeam(regular, alpha));
 
 		// when
 		assertThatCode(() -> seasonManagementService.removeTeamFromSeason(season.getId(), sub.getId()))

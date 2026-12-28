@@ -850,8 +850,8 @@ public class TestDataService {
 
 		seasonRepository.save(testSeason1);
 
-		for (var st : testSeason1.getSeasonTeams()) {
-			phaseTeamRepository.save(new PhaseTeam(testSeason1Regular, st.getTeam()));
+		for (var team : testSeason1.getEligibleTeams()) {
+			phaseTeamRepository.save(new PhaseTeam(testSeason1Regular, team));
 		}
 
 		var md1 = matchdayRepository.save(new Matchday(testSeason1Regular, "Test MD 1", 1));

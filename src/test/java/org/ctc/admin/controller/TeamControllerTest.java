@@ -134,6 +134,31 @@ class TeamControllerTest {
 	}
 
 	@Test
+	void givenTickForAnotherParent_whenAnotherFieldIsRefused_thenTheTickIsGone() throws Exception {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("Test_Tick");
+		var parent = fixture.homeTeam();
+		var team = testHelper.createTeam("Test Parent Red", "T-RED");
+		var driver = testHelper.createDriver("Test_Tick_1", "Test Tick");
+		var race = fixture.race();
+		race.setHomeTeamOverride(team);
+		race.setAwayTeamOverride(fixture.awayTeam());
+		race.getResults().add(new RaceResult(race, driver, 1, 1, false));
+		raceRepository.save(race);
+		raceLineupRepository.save(new RaceLineup(race, driver, team));
+
+		// when / then
+		for (var confirmedFor : java.util.List.of(team, parent)) {
+			mockMvc.perform(saveRequest(team).param("discordRoleId", "no-role").param("parentTeamId", parent.getId().toString())
+							.param("parentChangeConfirmed", "true").param("confirmedParentTeamId", confirmedFor.getId().toString()))
+					.andExpect(status().isOk())
+					.andExpect(content().string(containsString("T-RED in place of Test_Tick_HOM")))
+					.andExpect(model().attribute("teamForm", org.hamcrest.Matchers.hasProperty("parentChangeConfirmed",
+							org.hamcrest.Matchers.is(confirmedFor == parent))));
+		}
+	}
+
+	@Test
 	void givenSubTeam_whenAddingASubTeamBelowIt_thenItIsRefused() throws Exception {
 		// given
 		var parent = testHelper.createTeam("Test Parent Racing", "T-PAR");

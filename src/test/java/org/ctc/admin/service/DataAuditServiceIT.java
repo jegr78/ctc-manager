@@ -141,6 +141,36 @@ class DataAuditServiceIT {
     }
 
     @Test
+    void givenPlacesOfAMainTeamAndItsSubTeam_whenAuditing_thenReportTheSeasonUnlessTheSubTeamWasReplaced() {
+        // given
+        bravo.setParentTeam(alpha);
+        flushAndClear();
+        // when / then
+        assertThat(findings(Category.TEAM_PARENTS, season.getId())).singleElement()
+                .satisfies(finding -> assertThat(finding.evidence()).contains(alpha.getShortName(), bravo.getShortName(), "place"));
+        // given
+        var stored = entityManager.find(Season.class, season.getId());
+        stored.findSeasonTeam(bravo).orElseThrow().setSuccessor(stored.findSeasonTeam(charlie).orElseThrow());
+        flushAndClear();
+        // when / then
+        assertThat(findings(Category.TEAM_PARENTS, season.getId())).isEmpty();
+    }
+
+    @Test
+    void givenOpenPairingOfAParentAndATeamThatItsSubTeamReplaced_whenAuditing_thenReportIt() {
+        // given
+        bravo.setParentTeam(alpha);
+        var stored = entityManager.find(Season.class, season.getId());
+        stored.findSeasonTeam(charlie).orElseThrow().setSuccessor(stored.findSeasonTeam(bravo).orElseThrow());
+        var open = testHelper.createMatch(matchday, charlie, alpha);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
+        // then
+        assertThat(findings).anySatisfy(finding -> assertThat(finding.subject()).contains(open.getId().toString()));
+    }
+
+    @Test
     void givenPairingsOfParentAndSubTeam_whenAuditing_thenReportOnlyTheUndecidedOne() {
         // given
         bravo.setParentTeam(alpha);
@@ -152,7 +182,10 @@ class DataAuditServiceIT {
         // when
         var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
         // then
-        assertThat(findings).anySatisfy(finding -> assertThat(finding.subject()).contains(open.getId().toString()));
+        assertThat(findings).anySatisfy(finding -> {
+            assertThat(finding.subject()).contains(open.getId().toString());
+            assertThat(finding.correction()).doesNotContain("quick score");
+        });
         assertThat(findings).noneMatch(finding -> finding.subject().contains(decided.getId().toString()));
     }
 

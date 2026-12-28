@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -18,9 +19,8 @@ import org.ctc.admin.dto.TeamParentField;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.TeamParentException;
-import org.ctc.domain.model.Match;
+import org.ctc.domain.model.MainTeamRule;
 import org.ctc.domain.model.Matchday;
-import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
@@ -65,10 +65,10 @@ public class TeamParentService {
                 .filter(other -> other.canBeParent() && !other.getId().equals(teamId) || other.equals(team.getParentTeam())).toList();
         var seasonsWithResults = seasonsWithResults(team);
         var chosen = chosenId == null || team.isSubTeam() && chosenId.equals(team.getParentTeam().getId()) ? null : teams.findById(chosenId).orElse(null);
-        var shared = chosen == null ? List.<Season>of() : seasonsWithOwnPlace(team, chosen);
+        var standIns = chosen == null ? List.<Race>of() : scoredStandIns(team, chosen);
         return new TeamParentField(SignupTeamOptions.sorted(parents), team.isSubTeam() ? null : subTeamRefusal(team),
                 seasonsWithResults.isEmpty() ? null : pastResults(team, seasonsWithResults),
-                shared.isEmpty() ? null : ownPlaces(team, chosen, shared));
+                standIns.isEmpty() ? List.of() : List.of(recalculated(team, chosen, standIns)));
     }
 
     /** The team, locked until the end of the transaction, so that it cannot become a sub-team meanwhile. */
@@ -104,18 +104,39 @@ public class TeamParentService {
             requireNoStandIns(team, previous);
             requireNoStarts(team, previous);
         }
-        boolean affectsParent = parent != null && !seasonsWithOwnPlace(team, parent).isEmpty();
-        if (affectsParent && !(confirmed && parentId.equals(confirmedFor)) || !confirmed && !seasonsWithResults(team).isEmpty()) {
+        var standIns = parent == null ? List.<Race>of() : scoredStandIns(team, parent);
+        if (!standIns.isEmpty() && !(confirmed && parentId.equals(confirmedFor)) || !confirmed && !seasonsWithResults(team).isEmpty()) {
             throw new TeamParentException(TeamParentException.CONFIRMATION, "Confirm the effects listed here.");
         }
-        var standIns = parent == null ? List.<Race>of() : standIns(team, parent);
 
         if (previous != null) previous.getSubTeams().removeIf(sub -> sub.getId().equals(teamId));
         team.setParentTeam(parent);
         if (parent != null) parent.getSubTeams().add(team);
         seasonManagement.followParent(team, previous);
-        standIns.forEach(scoring::aggregateMatchScores);
+        standIns.forEach(this::recalculate);
         log.info("Changed the parent of team {} from {} to {}", sanitize(team.getShortName()), name(previous), name(parent));
+    }
+
+    private void recalculate(Race race) {
+        try {
+            scoring.aggregateMatchScores(race);
+        } catch (BusinessRuleException decided) {
+            var round = race.getPlayoffMatchup().getRound();
+            var refusal = new TeamParentException("The score of the decided matchup in the " + round.getLabel() + " ("
+                    + StatsPeriod.StatsSeason.title(round.getPlayoff().getSeason()) + ") would change with this parent team. Reopen the matchup first.");
+            refusal.initCause(decided);
+            // The page shows the stored team again, not the change that is rolled back.
+            entityManager.clear();
+            throw refusal;
+        }
+    }
+
+    /** Locks a team with its sub-teams in the order of a parent change, before a save that also writes the sub-teams. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockFamily(UUID teamId) {
+        var subTeams = teams.findSubTeamIds(teamId);
+        Stream.concat(Stream.of(teamId), subTeams.stream()).sorted().map(teams::findById).flatMap(Optional::stream).forEach(this::locked);
+        if (!Set.copyOf(teams.findSubTeamIds(teamId)).equals(Set.copyOf(subTeams))) throw busy(null);
     }
 
     /** Before the teams, because every other writer locks the season first. */
@@ -140,7 +161,7 @@ public class TeamParentService {
 
     private static TeamParentException busy(RuntimeException cause) {
         var refusal = new TeamParentException("The team or one of its seasons is being saved elsewhere. Try again.");
-        refusal.initCause(cause);
+        if (cause != null) refusal.initCause(cause);
         return refusal;
     }
 
@@ -148,10 +169,8 @@ public class TeamParentService {
         String refusal = subTeamRefusal(team);
         if (refusal != null) throw new TeamParentException(refusal);
         requireNoStarts(team, parent);
-        var open = Stream.concat(
-                matches.findBetween(team.getId(), parent.getId()).stream().filter(TeamParentService::isOpen).map(match -> label(match.getMatchday())),
-                matchups.findBetween(team.getId(), parent.getId()).stream().filter(TeamParentService::isOpen).map(matchup -> matchup.getRound().getLabel()
-                        + " (" + StatsPeriod.StatsSeason.title(matchup.getRound().getPlayoff().getSeason()) + ")")).distinct().sorted().toList();
+        requireNotEntered(team, parent);
+        var open = openPairings(team, parent);
         if (!open.isEmpty()) {
             throw new TeamParentException(team.getShortName() + " and " + parent.getShortName() + " still have to play against each other: "
                     + shortened(open) + ". Between a parent and its sub-team the home team would get every point. Change or delete this pairing first.");
@@ -162,6 +181,29 @@ public class TeamParentService {
             throw new TeamParentException("A driver may field for only one team of an organisation on a matchday, but "
                     + overlaps.stream().map(row -> overlap(row, team)).distinct().sorted().limit(NAMED_MATCHDAYS).collect(Collectors.joining("; ")) + ".");
         }
+    }
+
+    private void requireNotEntered(Team team, Team parent) {
+        var both = seasons.findBySeasonTeamsTeamId(team.getId()).stream().distinct()
+                .filter(season -> holdsPlace(season, team) && holdsPlace(season, parent)).sorted(Season.CHRONOLOGICAL).toList();
+        if (both.isEmpty()) return;
+        throw new TeamParentException(parent.getShortName() + " takes part itself in " + titles(both) + ", like " + team.getShortName() + ". "
+                + MainTeamRule.EITHER_OR + " Take " + parent.getShortName() + " out of the phases of " + (both.size() == 1 ? "this season" : "these seasons") + " first.");
+    }
+
+    private boolean holdsPlace(Season season, Team team) {
+        return !MainTeamRule.isReplaced(season, team) && phaseTeams.existsByPhaseSeasonIdAndTeamId(season.getId(), team.getId());
+    }
+
+    private List<String> openPairings(Team team, Team parent) {
+        return Stream.concat(
+                matches.findAllForBackup().stream().filter(match -> MainTeamRule.isOpen(match)
+                        && MainTeamRule.pairs(match.getMatchday().getSeason(), match.getHomeTeam(), match.getAwayTeam(), team, parent))
+                        .map(match -> label(match.getMatchday())),
+                matchups.findAllForBackup().stream().filter(matchup -> MainTeamRule.isOpen(matchup)
+                        && MainTeamRule.pairs(matchup.getRound().getPlayoff().getSeason(), matchup.getTeam1(), matchup.getTeam2(), team, parent))
+                        .map(matchup -> matchup.getRound().getLabel() + " (" + StatsPeriod.StatsSeason.title(matchup.getRound().getPlayoff().getSeason()) + ")"))
+                .distinct().sorted().toList();
     }
 
     private static String overlap(RaceLineup row, Team team) {
@@ -188,29 +230,30 @@ public class TeamParentService {
         var days = standIns(team, previous).stream().map(race -> label(race.getMatchday())).distinct().sorted().toList();
         if (days.isEmpty()) return;
         throw new TeamParentException("Races of " + previous.getShortName() + " name " + team.getShortName() + " in its place: " + shortened(days)
-                + ". Correct the teams of these races first.");
+                + ". The parent team can only change after their results are removed: delete these races, or delete them and import them again for "
+                + previous.getShortName() + ".");
     }
 
     private List<Race> standIns(Team team, Team parent) {
         return races.findWhereTeamStartsForParent(team.getId(), parent.getId()).stream().filter(race -> standsIn(race, team, parent)).toList();
     }
 
-    /** An imported race can name a sub-team although its pairing names the parent. */
+    private List<Race> scoredStandIns(Team team, Team parent) {
+        return standIns(team, parent).stream().filter(race -> !race.getResults().isEmpty()).toList();
+    }
+
+    private static String recalculated(Team team, Team parent, List<Race> standIns) {
+        return "These races name " + team.getShortName() + " in place of " + parent.getShortName() + ": "
+                + shortened(standIns.stream().map(race -> label(race.getMatchday())).distinct().sorted().toList())
+                + ". Their points then count for " + parent.getShortName() + ", so the scores and the table can change.";
+    }
+
+    /** An imported race can name a sub-team although its pairing names the parent; a playoff race belongs to its matchup. */
     private static boolean standsIn(Race race, Team team, Team parent) {
-        var pairing = Stream.concat(race.getMatch() == null ? Stream.empty() : Stream.of(race.getMatch().getHomeTeam(), race.getMatch().getAwayTeam()),
-                race.getPlayoffMatchup() == null ? Stream.empty() : Stream.of(race.getPlayoffMatchup().getTeam1(), race.getPlayoffMatchup().getTeam2()))
+        var pairing = (race.getPlayoffMatchup() != null ? Stream.of(race.getPlayoffMatchup().getTeam1(), race.getPlayoffMatchup().getTeam2())
+                : race.getMatch() != null ? Stream.of(race.getMatch().getHomeTeam(), race.getMatch().getAwayTeam()) : Stream.<Team>empty())
                 .filter(Objects::nonNull).map(Team::getId).toList();
         return isSide(race, team) && !isSide(race, parent) && pairing.contains(parent.getId()) && !pairing.contains(team.getId());
-    }
-
-    /** Whether the match of two teams still waits for a result; the match behind a playoff race follows its matchup. */
-    public static boolean isOpen(Match match) {
-        return !match.isBye() && match.getHomeTeam() != null && match.getAwayTeam() != null && match.getWalkoverTeam() == null
-                && match.getHomeScore() == null && match.getAwayScore() == null && match.playoffMatchup() == null;
-    }
-
-    public static boolean isOpen(PlayoffMatchup matchup) {
-        return !matchup.isBye() && matchup.isReady() && matchup.getWalkoverTeam() == null && !matchup.isSettled();
     }
 
     private static String shortened(List<String> days) {
@@ -230,18 +273,6 @@ public class TeamParentService {
         if (!team.hasSubTeams()) return null;
         return "This team has sub-teams (" + team.getSubTeams().stream().map(Team::getShortName).collect(Collectors.joining(", "))
                 + ") and can therefore not be a sub-team itself. Choose another parent team for them first.";
-    }
-
-    /** Seasons of the team in which the parent takes part itself. */
-    private List<Season> seasonsWithOwnPlace(Team team, Team parent) {
-        return seasons.findBySeasonTeamsTeamId(team.getId()).stream().distinct()
-                .filter(season -> phaseTeams.existsByPhaseSeasonIdAndTeamId(season.getId(), parent.getId())).sorted(Season.CHRONOLOGICAL).toList();
-    }
-
-    private static String ownPlaces(Team team, Team parent, List<Season> seasons) {
-        return parent.getShortName() + " has a place of its own in " + titles(seasons) + ". There it gets no team card and leaves the power rankings, "
-                + "its season profile also lists the drivers and results of " + team.getShortName() + ", and the driver rankings name "
-                + parent.getShortName() + " for them.";
     }
 
     private static String titles(List<Season> seasons) {
@@ -266,7 +297,8 @@ public class TeamParentService {
         return team.getShortName() + " has results in " + titles(seasons)
                 + ". In the all-time standings, the statistics and the career pages they count for the parent team, or for "
                 + team.getShortName() + " itself without one. "
-                + "The driver rankings of these seasons name the parent team as well. Their team standings and the marks of guest starts stay the same.";
+                + "The driver rankings of these seasons name the parent team as well. The marks of guest starts stay the same, and so do the team standings, "
+                + "unless races of the chosen parent team are listed here before the change.";
     }
 
     private static String name(Team team) {

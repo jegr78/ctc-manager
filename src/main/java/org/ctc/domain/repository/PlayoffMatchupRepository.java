@@ -25,10 +25,6 @@ public interface PlayoffMatchupRepository extends JpaRepository<PlayoffMatchup, 
 			+ "AND (pm.homeScore IS NOT NULL OR pm.awayScore IS NOT NULL OR pm.winner IS NOT NULL)")
 	boolean existsDecided(UUID seasonId, Collection<UUID> teamIds);
 
-	@EntityGraph(attributePaths = {"round.playoff.phase.season"})
-	@Query("SELECT pm FROM PlayoffMatchup pm WHERE pm.team1.id = :teamId AND pm.team2.id = :otherId OR pm.team1.id = :otherId AND pm.team2.id = :teamId")
-	List<PlayoffMatchup> findBetween(UUID teamId, UUID otherId);
-
 	List<PlayoffMatchup> findByRoundPlayoffPhaseIdAndWinnerIsNotNull(UUID phaseId);
 
 	@Query("SELECT COUNT(pm) > 0 FROM PlayoffMatchup pm WHERE pm.round.playoff.phase.id = :phaseId AND pm.bye = false "

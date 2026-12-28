@@ -50,10 +50,6 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
 			+ "AND (m.bye = true OR m.homeScore IS NOT NULL OR m.awayScore IS NOT NULL OR m.walkoverTeam IS NOT NULL)")
 	boolean existsDecided(UUID seasonId, Collection<UUID> teamIds);
 
-	@EntityGraph(attributePaths = {"matchday.phase.season"})
-	@Query("SELECT m FROM Match m WHERE m.homeTeam.id = :teamId AND m.awayTeam.id = :otherId OR m.homeTeam.id = :otherId AND m.awayTeam.id = :teamId")
-	List<Match> findBetween(UUID teamId, UUID otherId);
-
 	@EntityGraph(attributePaths = {"homeTeam", "awayTeam", "matchday"})
 	List<Match> findByMatchdayPhaseId(UUID phaseId);
 

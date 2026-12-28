@@ -2,6 +2,7 @@ package org.ctc.admin.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -39,4 +40,9 @@ public class TeamForm {
 
 	/** The chosen parent whose effects the page listed beside the tick. */
 	private UUID confirmedParentTeamId;
+
+	/** A tick given for the effects of another parent does not count for the chosen one. */
+	public void dropForeignConfirmation() {
+		if (!Objects.equals(confirmedParentTeamId, parentTeamId)) parentChangeConfirmed = false;
+	}
 }

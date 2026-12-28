@@ -29,6 +29,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.LineupTargetRules;
+import org.ctc.domain.model.MainTeamRule;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
@@ -463,6 +464,10 @@ public class MatchService {
 				.orElseThrow(() -> new EntityNotFoundException("Matchday", requestedMatchday.getId()));
 		seasonRepository.findByIdForUpdate(matchday.getSeason().getId())
 				.orElseThrow(() -> new EntityNotFoundException("Season", matchday.getSeason().getId()));
+		var rejection = MainTeamRule.pairingRejection(matchday.getSeason(), homeTeam, awayTeam);
+		if (rejection != null) {
+			throw new IllegalStateException(rejection);
+		}
 		var match = new Match(matchday, homeTeam, awayTeam);
 		match.setBye(bye);
 		match = matchRepository.save(match);

@@ -76,7 +76,9 @@ public class TeamController {
 		model.addAttribute("pageTitle", form.getId() == null ? "New Team" : "Edit Team");
 		if (form.getId() != null) {
 			model.addAttribute("team", teamManagementService.findById(form.getId()));
-			model.addAttribute("parentField", teamParentService.field(form.getId(), form.getParentTeamId()));
+			var parentField = teamParentService.field(form.getId(), form.getParentTeamId());
+			if (!parentField.chosenEffects().isEmpty()) form.dropForeignConfirmation();
+			model.addAttribute("parentField", parentField);
 		}
 		model.addAttribute("discordRoles", discordRoleCache.snapshot());
 		return "admin/team-form";

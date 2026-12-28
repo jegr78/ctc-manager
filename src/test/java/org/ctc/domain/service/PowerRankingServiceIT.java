@@ -158,28 +158,6 @@ class PowerRankingServiceIT {
 	}
 
 	@Test
-	void givenRatedTeamThatBecameAParent_whenSavingTheStandAgain_thenItsStoredRatingAndPlaceStay() {
-		// given
-		var order = List.of(alpha.getId(), bravo.getId(), first.getId(), substitute.getId());
-		service.save(season.getId(), md2.getId(), "", order, Map.of(bravo.getId(), 77));
-		clear();
-		entityManager.find(Team.class, substitute.getId()).setParentTeam(entityManager.find(Team.class, bravo.getId()));
-		clear();
-
-		// when
-		assertThat(service.save(season.getId(), md2.getId(), "", List.of(first.getId(), alpha.getId(), substitute.getId()), Map.of()).sheet().teams())
-				.extracting(entry -> entry.getTeam().getId()).containsExactly(first.getId(), alpha.getId(), substitute.getId());
-		clear();
-		entityManager.find(Team.class, substitute.getId()).setParentTeam(null);
-		clear();
-
-		// then
-		assertThat(teams(md2.getId())).containsExactly(first.getId(), bravo.getId(), alpha.getId(), substitute.getId());
-		assertThat(service.view(season.getId(), md2.getId()).teams()).filteredOn(row -> row.seasonTeam().getTeam().getId().equals(bravo.getId()))
-				.extracting(PowerRankingService.RankedTeam::rating).containsExactly(77);
-	}
-
-	@Test
 	void givenSameOrderAgain_whenSaving_thenNothingChanged() {
 		// given
 		var order = List.of(alpha.getId(), first.getId(), second.getId(), bravo.getId());

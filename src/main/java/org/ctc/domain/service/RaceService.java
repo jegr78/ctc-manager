@@ -294,6 +294,7 @@ public class RaceService {
             var rejection = validatePairingChange(race, matchday, homeTeam, awayTeam);
             if (rejection == null) rejection = validateUniquePairing(race, matchday, homeTeam, awayTeam);
             boolean pairingKept = samePairing && race.getMatchday() != null && race.getMatchday().getId().equals(matchdayId);
+            if (rejection == null && !samePairing) rejection = MainTeamRule.pairingRejection(lockedSeason, homeTeam, awayTeam);
             if (rejection == null && race.getPlayoffMatchup() == null && !pairingKept) {
                 rejection = matchGroups.rejection(matchday, homeTeam, awayTeam);
             }

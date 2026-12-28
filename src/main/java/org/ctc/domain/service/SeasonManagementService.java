@@ -375,7 +375,8 @@ public class SeasonManagementService {
 
     /**
      * Adds a team to a season. Auto-adds the parent team when adding a sub-team.
-     * Atomically inserts a {@link PhaseTeam} into the REGULAR phase (group=NULL).
+     * Atomically inserts a {@link PhaseTeam} into the REGULAR phase (group=NULL), except for a main team whose sub-teams
+     * take part, which is only registered. Refuses a sub-team while its main team holds a place.
      * Returns the team's short name for flash messages.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -387,11 +388,15 @@ public class SeasonManagementService {
                 .orElseThrow(() -> new EntityNotFoundException("Team", teamId));
 
         if (!season.containsTeam(team)) {
+            boolean onlyRegistered = season.getActiveTeams().stream()
+                    .anyMatch(entered -> entered.isSubTeam() && entered.getParentTeam().getId().equals(teamId));
+            if (!onlyRegistered) seasonPhaseService.requirePlace(season, team, Set.of());
             addMissingParent(season, team);
             season.addTeam(team);
             seasonRepository.save(season);
             log.info("Added team {} to season {}", sanitize(team.getShortName()), sanitize(season.getName()));
 
+            if (onlyRegistered) return team.getShortName();
             seasonPhaseService.findByType(seasonId, PhaseType.REGULAR).ifPresent(regular -> {
                 var existing = phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), teamId);
                 if (existing.isEmpty()) {
@@ -447,7 +452,9 @@ public class SeasonManagementService {
         seasonPhaseService.findByType(seasonId, PhaseType.REGULAR)
                 .filter(regular -> phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), teamId).isEmpty())
                 .ifPresent(regular -> {
-                    phaseTeamRepository.save(new PhaseTeam(regular, teamRepository.getReferenceById(teamId)));
+                    var team = teamRepository.findById(teamId).orElseThrow(() -> new EntityNotFoundException("Team", teamId));
+                    seasonPhaseService.requirePlace(regular.getSeason(), team, Set.of());
+                    phaseTeamRepository.save(new PhaseTeam(regular, team));
                     log.info("Added team {} to REGULAR phase {} (group=NULL)", teamId, regular.getId());
                 });
     }
@@ -642,6 +649,8 @@ public class SeasonManagementService {
             }
             inheritedPlaces.add(place.get());
         }
+
+        if (!inheritedPlaces.isEmpty()) seasonPhaseService.requirePlace(season, successor, Set.of(predecessorTeamId));
 
         if (!season.containsTeam(successor)) {
             addMissingParent(season, successor);

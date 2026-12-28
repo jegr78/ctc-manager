@@ -253,6 +253,8 @@ public class TeamManagementService {
 		if (form.getId() != null && !Objects.equals(form.getParentTeamId(), form.getLoadedParentTeamId())) {
 			teamParents.change(form.getId(), form.getLoadedParentTeamId(), form.getParentTeamId(), form.isParentChangeConfirmed(),
 					form.getConfirmedParentTeamId());
+		} else if (form.getId() != null) {
+			teamParents.lockFamily(form.getId());
 		}
 		return save(form.getId(), form.getName(), form.getShortName(), form.getPrimaryColor(), form.getSecondaryColor(),
 				form.getAccentColor(), form.getDiscordRoleId());
@@ -288,12 +290,13 @@ public class TeamManagementService {
 	 * Uploads a team logo and propagates it to sub-teams. The previous file is deleted only when no
 	 * team shows it any more, because a parent and its sub-teams can share one file.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void uploadLogo(UUID id, MultipartFile logo) {
 		var team = findById(id);
 		try {
-            String previousUrl = team.getLogoUrl();
             var newUrl = fileStorageService.storeImage("teams", id, logo);
+			teamParents.lockFamily(id);
+			String previousUrl = team.getLogoUrl();
 			team.setLogoUrl(newUrl);
 			teamRepository.save(team);
 			propagateLogoToSubTeams(team, previousUrl, newUrl);

@@ -351,6 +351,7 @@ public class PlayoffSeedingService {
 					.stream().map(pt -> pt.getTeam().getId()).collect(Collectors.toSet());
 			for (Team t : topTeams) {
 				if (!existingTeamIds.contains(t.getId())) {
+					seasonPhaseService.requirePlace(playoff.getSeason(), t, Set.of());
 					phaseTeamRepository.save(new PhaseTeam(playoff.getPhase(), t));
 				}
 			}

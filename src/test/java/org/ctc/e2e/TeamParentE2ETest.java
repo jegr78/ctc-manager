@@ -113,7 +113,7 @@ class TeamParentE2ETest extends PlaywrightConfig {
     }
 
     @Test
-    void givenCommunityThatTakesPartItself_whenChoosingItAsParent_thenItsSeasonIsNamedBeforeTheChange() {
+    void givenCommunityThatTakesPartItself_whenChoosingItAsParent_thenTheSeasonIsNamedAtTheField() {
         // given
         var season = helper.createSeason("Test_Parent_" + id);
         seasonManagement.addTeamToSeason(season.getId(), team.getId());
@@ -121,22 +121,13 @@ class TeamParentE2ETest extends PlaywrightConfig {
 
         // when
         edit(team);
-        assertThat(page.locator("#parentChangeConfirmed")).hasCount(0);
         page.locator("#parentTeamId").selectOption(community.getId().toString());
         save();
 
         // then
-        assertThat(page.locator("#parentChange-hint")).containsText("TC" + id + " has a place of its own in Test_Parent_" + id);
-        assertThat(page.locator("#parentChangeConfirmed")).not().isChecked();
-
-        // when
-        page.locator("#parentChangeConfirmed").check();
-        save();
-
-        // then
-        assertThat(page).hasURL(Pattern.compile("/admin/teams$"));
-        edit(team);
+        assertThat(page.locator("#parentTeamId-error")).containsText("TC" + id + " takes part itself in Test_Parent_" + id);
         assertThat(page.locator("#parentTeamId")).hasValue(community.getId().toString());
+        assertThat(page.locator("#parentChangeConfirmed")).hasCount(0);
     }
 
     private void edit(Team edited) {
