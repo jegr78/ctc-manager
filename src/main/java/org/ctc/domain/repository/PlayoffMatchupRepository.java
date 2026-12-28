@@ -1,5 +1,6 @@
 package org.ctc.domain.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.PlayoffMatchup;
@@ -18,6 +19,11 @@ public interface PlayoffMatchupRepository extends JpaRepository<PlayoffMatchup, 
 	@Query("SELECT COUNT(pm) > 0 FROM PlayoffMatchup pm LEFT JOIN pm.team1 t1 LEFT JOIN pm.team2 t2 "
 			+ "WHERE pm.round.playoff.phase.season.id = :seasonId AND (t1.id = :teamId OR t2.id = :teamId)")
 	boolean existsInSeasonForTeam(UUID seasonId, UUID teamId);
+
+	@Query("SELECT COUNT(pm) > 0 FROM PlayoffMatchup pm LEFT JOIN pm.team1 t1 LEFT JOIN pm.team2 t2 "
+			+ "WHERE pm.round.playoff.phase.season.id = :seasonId AND (t1.id IN :teamIds OR t2.id IN :teamIds) "
+			+ "AND (pm.homeScore IS NOT NULL OR pm.awayScore IS NOT NULL OR pm.winner IS NOT NULL)")
+	boolean existsDecided(UUID seasonId, Collection<UUID> teamIds);
 
 	List<PlayoffMatchup> findByRoundPlayoffPhaseIdAndWinnerIsNotNull(UUID phaseId);
 

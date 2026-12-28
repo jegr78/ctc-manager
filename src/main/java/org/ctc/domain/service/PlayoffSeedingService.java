@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
@@ -48,6 +49,7 @@ public class PlayoffSeedingService {
         var team = teamId == null ? null : findTeam(teamId);
         var change = new PlayoffCarSelectionService.Participants(matchup,
                 slot == 1 ? team : matchup.getTeam1(), slot == 2 ? team : matchup.getTeam2());
+        requireNameable(playoff, List.of(change));
         carSelections.requireValid(playoff, List.of(change));
         var withoutBroadcast = carSelections.seat(change);
 		playoffMatchupRepository.save(matchup);
@@ -68,8 +70,6 @@ public class PlayoffSeedingService {
 		for (Team team : playoff.getSeason().getTeams()) {
 			teamMap.putIfAbsent(team.getId(), team);
 		}
-		List<Team> teams = new ArrayList<>(teamMap.values());
-
 		Set<UUID> seededTeamIds = firstRound.getMatchups().stream()
 				.flatMap(m -> {
 					var ids = new ArrayList<UUID>();
@@ -83,7 +83,12 @@ public class PlayoffSeedingService {
 				})
 				.collect(Collectors.toSet());
 
-		var seedNumbers = BracketSeeds.numbers(playoff.getSeason(), playoffSeedRepository.findByPlayoffId(playoffId));
+		var stored = playoffSeedRepository.findByPlayoffId(playoffId);
+		var seedNumbers = BracketSeeds.numbers(playoff.getSeason(), stored);
+		var numbered = stored.stream().map(seed -> seed.getTeam().getId()).collect(Collectors.toSet());
+		var holders = placeHolders(playoff.getSeason());
+		var teams = teamMap.values().stream().filter(team -> seededTeamIds.contains(team.getId()) || numbered.contains(team.getId())
+				|| !MainTeamRule.isOnlyRegistered(playoff.getSeason(), team, holders)).toList();
 
 		return new SeedingData(playoff, bracket, firstRound, teams, seededTeamIds, seedNumbers,
 				isSeedingFrozen(playoffId), regularPlaces(playoff.getSeason()));
@@ -153,6 +158,7 @@ public class PlayoffSeedingService {
 			}
 		}
         var seedChange = new PlayoffCarSelectionService.Seeds(BracketSeeds.numbers(playoff.getSeason(), playoffSeedRepository.findByPlayoffId(playoffId)), BracketSeeds.numbers(playoff.getSeason(), teamSeeds));
+        requireNameable(playoff, planned.values());
         carSelections.requireValid(playoff, List.copyOf(planned.values()), seedChange);
         var withoutBroadcast = new ArrayList<String>();
         for (var change : planned.values()) {
@@ -211,7 +217,33 @@ public class PlayoffSeedingService {
 		requireSeedRange(teamSeeds.values());
 		var playoff = playoffRepository.findById(playoffId)
 				.orElseThrow(() -> new EntityNotFoundException("Playoff", playoffId));
+		var numbered = playoffSeedRepository.findByPlayoffId(playoffId).stream().map(seed -> seed.getTeam().getId()).collect(Collectors.toSet());
+		requireNameable(playoff, teamSeeds.keySet().stream().filter(id -> !numbered.contains(id)).map(this::findTeam));
 		replaceSeedNumbers(playoff, teamSeeds);
+	}
+
+	private void requireNameable(Playoff playoff, Collection<PlayoffCarSelectionService.Participants> changes) {
+		changes.stream().filter(PlayoffCarSelectionService.Participants::isNewPair)
+				.map(change -> MainTeamRule.pairingRejection(playoff.getSeason(), change.team1(), change.team2()))
+				.filter(Objects::nonNull).findFirst().ifPresent(PlayoffSeedingService::refuse);
+		requireNameable(playoff, changes.stream().flatMap(change -> Stream.of(change.team1(), change.team2()).filter(Objects::nonNull)));
+	}
+
+	/** A team that already sits in the bracket stays usable. */
+	private void requireNameable(Playoff playoff, Stream<Team> teams) {
+		var seated = playoff.getRounds().stream().flatMap(round -> round.getMatchups().stream())
+				.flatMap(matchup -> Stream.of(matchup.getTeam1(), matchup.getTeam2())).filter(Objects::nonNull).map(Team::getId).collect(Collectors.toSet());
+		var holders = placeHolders(playoff.getSeason());
+		teams.filter(team -> !seated.contains(team.getId())).map(team -> MainTeamRule.namingRejection(playoff.getSeason(), team, holders))
+				.filter(Objects::nonNull).findFirst().ifPresent(PlayoffSeedingService::refuse);
+	}
+
+	private List<Team> placeHolders(Season season) {
+		return phaseTeamRepository.findByPhaseSeasonId(season.getId()).stream().map(PhaseTeam::getTeam).toList();
+	}
+
+	private static void refuse(String rejection) {
+		throw new BusinessRuleException(rejection);
 	}
 
 	private void replaceSeedNumbers(Playoff playoff, Map<UUID, Integer> teamSeeds) {
@@ -303,6 +335,7 @@ public class PlayoffSeedingService {
         }
         var stored = BracketSeeds.numbers(playoff.getSeason(), seeds);
         var seedChange = new PlayoffCarSelectionService.Seeds(stored, seeds.isEmpty() ? numbered(sortedTeams) : stored);
+        requireNameable(playoff, planned);
         carSelections.requireValid(playoff, planned, seedChange);
         if (seeds.isEmpty()) persistDerivedSeeds(playoff, sortedTeams);
         var withoutBroadcast = new ArrayList<String>();
@@ -351,6 +384,7 @@ public class PlayoffSeedingService {
 					.stream().map(pt -> pt.getTeam().getId()).collect(Collectors.toSet());
 			for (Team t : topTeams) {
 				if (!existingTeamIds.contains(t.getId())) {
+					seasonPhaseService.requirePlace(playoff.getSeason(), t, Set.of());
 					phaseTeamRepository.save(new PhaseTeam(playoff.getPhase(), t));
 				}
 			}

@@ -212,7 +212,7 @@ public class SeasonPhaseService {
      * season, or if a REGULAR phase uses the BRACKET layout.
      *
      * <p>Roster init: REGULAR+LEAGUE auto-derives {@link PhaseTeam} rows from existing
-     * {@link SeasonTeam} entries. All other phase types / layouts start with an empty roster.
+     * {@link SeasonTeam} entries, without main teams whose sub-teams take part. All other phase types / layouts start with an empty roster.
      */
     @Transactional
     public SeasonPhase create(UUID seasonId, PhaseType type, PhaseLayout layout, int sortIndex,
@@ -255,7 +255,7 @@ public class SeasonPhaseService {
         phase = seasonPhaseRepository.save(phase);
 
         if (type == PhaseType.REGULAR && layout == PhaseLayout.LEAGUE) {
-            for (Team team : season.getActiveTeams()) {
+            for (Team team : season.getEligibleTeams()) {
                 phaseTeamRepository.save(new PhaseTeam(phase, team));
             }
         }
@@ -505,8 +505,8 @@ public class SeasonPhaseService {
     public PhaseTeam assignTeamToPhase(UUID phaseId, UUID teamId, UUID groupId) {
         scoreLocks.lockPhase(phaseId);
         var phase = findById(phaseId);
-        var team = new Team();
-        team.setId(teamId);
+        var team = teamRepository.findById(teamId).orElseThrow(() -> new EntityNotFoundException("Team", teamId));
+        requirePlace(phase.getSeason(), team, Set.of());
         var pt = new PhaseTeam(phase, team);
         if (groupId != null) {
             pt.setGroup(groupOfPhase(phase, groupId));
@@ -514,6 +514,17 @@ public class SeasonPhaseService {
         var saved = phaseTeamRepository.save(pt);
         log.info("Assigned team {} to phase {} (group={})", teamId, phaseId, groupId);
         return saved;
+    }
+
+    /**
+     * Every phase place of a season is given through this check: a main team and its sub-teams never both hold one.
+     *
+     * @param leaving the teams whose places end with this change
+     */
+    @Transactional(readOnly = true)
+    public void requirePlace(Season season, Team team, Collection<UUID> leaving) {
+        MainTeamRule.requirePlace(season, team, phaseTeamRepository.findByPhaseSeasonId(season.getId()).stream()
+                .map(PhaseTeam::getTeam).filter(holder -> !leaving.contains(holder.getId())).toList());
     }
 
     /**
@@ -538,6 +549,8 @@ public class SeasonPhaseService {
         existing.forEach(place -> requireMatchesKept(place, requested));
         requested.values().stream().filter(added -> !existingByTeamId.containsKey(added.teamId())).forEach(added ->
                 teamRepository.findById(added.teamId()).ifPresent(team -> requireMatchesKept(new PhaseTeam(phase, team), requested)));
+
+        requireMainTeamsApart(phase, existingByTeamId.keySet(), requested.keySet());
 
         Set<UUID> includedTeamIds = new HashSet<>();
         for (var a : assignments) {
@@ -573,6 +586,16 @@ public class SeasonPhaseService {
             }
         }
         log.info("Assigned {} teams to phase {} (existing: {})", includedTeamIds.size(), phaseId, existing.size());
+    }
+
+    /** Only new places are checked, so that a historic season with both kinds can still be saved. */
+    private void requireMainTeamsApart(SeasonPhase phase, Set<UUID> existing, Set<UUID> requested) {
+        var season = phase.getSeason();
+        var holders = new ArrayList<>(phaseTeamRepository.findByPhaseSeasonId(season.getId()).stream()
+                .filter(place -> !place.getPhase().getId().equals(phase.getId())).map(PhaseTeam::getTeam).toList());
+        holders.addAll(teamRepository.findAllById(requested));
+        holders.stream().filter(team -> requested.contains(team.getId()) && !existing.contains(team.getId())).toList()
+                .forEach(team -> MainTeamRule.requirePlace(season, team, holders));
     }
 
     private static void requireNotReplaced(Season season, UUID teamId) {

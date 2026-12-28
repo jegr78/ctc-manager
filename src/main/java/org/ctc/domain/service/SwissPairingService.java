@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -253,32 +254,46 @@ public class SwissPairingService {
 			pairings.addAll(createLegs(matchday, byeTeam, null, true));
 		}
 
-		// Pair teams: iterate through sorted list, pair with next available opponent
-		while (unpaired.size() >= 2) {
-			Team team1 = unpaired.remove(0);
-			Set<UUID> team1Opponents = playedOpponents.getOrDefault(team1.getId(), Set.of());
-
-			Team opponent = null;
-			for (int i = 0; i < unpaired.size(); i++) {
-				Team candidate = unpaired.get(i);
-				if (!team1Opponents.contains(candidate.getId())) {
-					opponent = candidate;
-					unpaired.remove(i);
-					break;
-				}
+		for (var pair : pair(unpaired, playedOpponents, matchday.getPhase().getSeason())) {
+			if (playedOpponents.getOrDefault(pair.first().getId(), Set.of()).contains(pair.second().getId())) {
+				log.warn("Swiss pairing: forced rematch {} vs {}", pair.first().getShortName(), pair.second().getShortName());
 			}
-
-			if (opponent == null) {
-				// Fallback: all opponents already played, pair with closest rank anyway
-				opponent = unpaired.remove(0);
-				log.warn("Swiss pairing: forced rematch {} vs {}", team1.getShortName(), opponent.getShortName());
-			}
-
-			boolean team1IsHome = homeSides.betterPlacedIsHome(team1, opponent);
-			pairings.addAll(createLegs(matchday, team1IsHome ? team1 : opponent, team1IsHome ? opponent : team1, false));
+			boolean firstIsHome = homeSides.betterPlacedIsHome(pair.first(), pair.second());
+			pairings.addAll(createLegs(matchday, firstIsHome ? pair.first() : pair.second(), firstIsHome ? pair.second() : pair.first(), false));
 		}
 
 		return pairings;
+	}
+
+	private record Pair(Team first, Team second) {
+	}
+
+	/**
+	 * Pairs each team with the next one it has not met, or with the next one at all. A main team and its sub-team are no
+	 * opponents, so an earlier choice gives way when only they would be left.
+	 */
+	private static List<Pair> pair(List<Team> teams, Map<UUID, Set<UUID>> played, Season season) {
+		var barred = teams.stream().collect(Collectors.toMap(Team::getId, team -> teams.stream()
+				.filter(other -> MainTeamRule.pairingRejection(season, team, other) != null).map(Team::getId).collect(Collectors.toSet())));
+		return pair(teams, played, barred).orElseThrow(() -> new IllegalStateException(
+				"No round is possible without a match between a main team and its sub-team. Correct the teams of the phase first."));
+	}
+
+	private static Optional<List<Pair>> pair(List<Team> teams, Map<UUID, Set<UUID>> played, Map<UUID, Set<UUID>> barred) {
+		if (teams.isEmpty()) return Optional.of(List.of());
+		// A team without any opponent left ends this choice at once instead of after every arrangement of the others.
+		if (teams.stream().anyMatch(team -> teams.stream().allMatch(other -> other == team || barred.get(team.getId()).contains(other.getId())))) {
+			return Optional.empty();
+		}
+		var first = teams.getFirst();
+		var met = played.getOrDefault(first.getId(), Set.of());
+		var opponents = teams.stream().skip(1).filter(team -> !barred.get(first.getId()).contains(team.getId()))
+				.sorted(Comparator.comparing(team -> met.contains(team.getId()))).toList();
+		for (var opponent : opponents) {
+			var rest = pair(teams.stream().filter(team -> team != first && team != opponent).toList(), played, barred);
+			if (rest.isPresent()) return Optional.of(Stream.concat(Stream.of(new Pair(first, opponent)), rest.get().stream()).toList());
+		}
+		return Optional.empty();
 	}
 
 	private Team selectByeTeam(List<Team> teams, Set<UUID> byeTeams) {
@@ -301,8 +316,8 @@ public class SwissPairingService {
 			pairings.addAll(createLegs(matchday, byeTeam, null, true));
 		}
 
-		for (int i = 0; i < teams.size(); i += 2) {
-			pairings.addAll(createLegs(matchday, teams.get(i), teams.get(i + 1), false));
+		for (var pair : pair(teams, Map.of(), matchday.getPhase().getSeason())) {
+			pairings.addAll(createLegs(matchday, pair.first(), pair.second(), false));
 		}
 
 		return pairings;

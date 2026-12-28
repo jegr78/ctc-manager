@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -294,6 +295,8 @@ public class RaceService {
             var rejection = validatePairingChange(race, matchday, homeTeam, awayTeam);
             if (rejection == null) rejection = validateUniquePairing(race, matchday, homeTeam, awayTeam);
             boolean pairingKept = samePairing && race.getMatchday() != null && race.getMatchday().getId().equals(matchdayId);
+            if (rejection == null && !hasTeams(race, homeTeam, awayTeam) && !(id == null && hasMatch(matchday, homeTeam, awayTeam)))
+                rejection = matchGroups.pairingRejection(lockedSeason, homeTeam, awayTeam);
             if (rejection == null && race.getPlayoffMatchup() == null && !pairingKept) {
                 rejection = matchGroups.rejection(matchday, homeTeam, awayTeam);
             }
@@ -659,6 +662,20 @@ public class RaceService {
 			return;
 		}
 		race.setMatch(matchRepository.save(new Match(matchday, homeTeam, awayTeam)));
+	}
+
+	private boolean hasMatch(Matchday matchday, Team one, Team other) {
+		return matchRepository.findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(matchday.getId(), one.getId(), other.getId())
+				.or(() -> matchRepository.findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(matchday.getId(), other.getId(), one.getId())).isPresent();
+	}
+
+	/** Whether the race already names these teams, on either side. */
+	private static boolean hasTeams(Race race, Team one, Team other) {
+		return ids(race.getHomeTeam(), race.getAwayTeam()).equals(ids(one, other));
+	}
+
+	private static Set<UUID> ids(Team one, Team other) {
+		return Stream.of(one, other).filter(Objects::nonNull).map(Team::getId).collect(Collectors.toSet());
 	}
 
 	private static boolean sameTeam(Team a, Team b) {

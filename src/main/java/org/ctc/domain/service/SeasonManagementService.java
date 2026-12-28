@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -19,6 +20,7 @@ import org.ctc.domain.util.HexColor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -49,6 +51,7 @@ public class SeasonManagementService {
     private final SeasonPhaseRepository seasonPhaseRepository;
     private final InfoGraphicRepository infoGraphicRepository;
     private final TeamSignupRepository teamSignupRepository;
+    private final TeamPickChannelBindingRepository pickChannelBindingRepository;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -372,25 +375,28 @@ public class SeasonManagementService {
 
     /**
      * Adds a team to a season. Auto-adds the parent team when adding a sub-team.
-     * Atomically inserts a {@link PhaseTeam} into the REGULAR phase (group=NULL).
+     * Atomically inserts a {@link PhaseTeam} into the REGULAR phase (group=NULL), except for a main team whose sub-teams
+     * take part, which is only registered. Refuses a sub-team while its main team holds a place.
      * Returns the team's short name for flash messages.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String addTeamToSeason(UUID seasonId, UUID teamId) {
-        var season = seasonRepository.findById(seasonId)
+        // Locked before the team is read, so that a parent set meanwhile is seen.
+        var season = seasonRepository.findByIdForUpdate(seasonId)
                 .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
         var team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new EntityNotFoundException("Team", teamId));
 
         if (!season.containsTeam(team)) {
-            if (team.isSubTeam() && !season.containsTeam(team.getParentTeam())) {
-                season.addTeam(team.getParentTeam());
-                log.info("Auto-added parent team {} to season {}", team.getParentTeam().getShortName(), season.getName());
-            }
+            boolean onlyRegistered = season.getActiveTeams().stream()
+                    .anyMatch(entered -> entered.isSubTeam() && entered.getParentTeam().getId().equals(teamId));
+            if (!onlyRegistered) seasonPhaseService.requirePlace(season, team, Set.of());
+            addMissingParent(season, team);
             season.addTeam(team);
             seasonRepository.save(season);
-            log.info("Added team {} to season {}", team.getShortName(), season.getName());
+            log.info("Added team {} to season {}", sanitize(team.getShortName()), sanitize(season.getName()));
 
+            if (onlyRegistered) return team.getShortName();
             seasonPhaseService.findByType(seasonId, PhaseType.REGULAR).ifPresent(regular -> {
                 var existing = phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), teamId);
                 if (existing.isEmpty()) {
@@ -403,13 +409,52 @@ public class SeasonManagementService {
         return team.getShortName();
     }
 
+    private static void addMissingParent(Season season, Team team) {
+        if (team.isSubTeam() && !season.containsTeam(team.getParentTeam())) {
+            season.addTeam(team.getParentTeam());
+            log.info("Auto-added parent team {} to season {}", sanitize(team.getParentTeam().getShortName()), sanitize(season.getName()));
+        }
+    }
+
+    /**
+     * Adds the parent of a team to the seasons of that team and removes the previous parent from those it was only in as
+     * a parent. A season in which the team was replaced gets no new parent. A previous parent with people, a rating, a look of its own or a private channel in the season stays.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void followParent(Team team, Team previous) {
+        for (var season : seasonRepository.findBySeasonTeamsTeamId(team.getId()).stream().distinct().toList()) {
+            if (season.findSeasonTeam(team).filter(SeasonTeam::isReplaced).isEmpty()) addMissingParent(season, team);
+            if (previous != null && !hasOwnData(season, previous)) removeUnusedParent(season, previous);
+            seasonRepository.save(season);
+        }
+    }
+
+    private boolean hasOwnData(Season season, Team team) {
+        return season.findSeasonTeam(team).filter(entry -> !entry.getPeople().isEmpty() || entry.getRating() != null
+                || Stream.of(entry.getPrimaryColor(), entry.getSecondaryColor(), entry.getAccentColor(), entry.getLogoUrl()).anyMatch(Objects::nonNull)).isPresent()
+                || pickChannelBindingRepository.existsBySeasonIdAndTeamId(season.getId(), team.getId());
+    }
+
+    private void removeUnusedParent(Season season, Team parent) {
+        boolean hasOtherSubs = season.getTeams().stream()
+                .anyMatch(t -> t.isSubTeam() && t.getParentOrSelf().getId().equals(parent.getId()));
+        if (!hasOtherSubs && !phaseTeamRepository.existsByPhaseSeasonIdAndTeamId(season.getId(), parent.getId())
+                && !isReferencedInSeason(season, parent)) {
+            season.removeTeam(parent);
+            log.info("Auto-removed parent team {} from season {} (no sub-teams left)",
+                    sanitize(parent.getShortName()), sanitize(season.getName()));
+        }
+    }
+
     /** Gives a team of the season its place in the regular phase, without a group, unless it has one. */
     @Transactional
     public void ensureRegularPhasePlace(UUID seasonId, UUID teamId) {
         seasonPhaseService.findByType(seasonId, PhaseType.REGULAR)
                 .filter(regular -> phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), teamId).isEmpty())
                 .ifPresent(regular -> {
-                    phaseTeamRepository.save(new PhaseTeam(regular, teamRepository.getReferenceById(teamId)));
+                    var team = teamRepository.findById(teamId).orElseThrow(() -> new EntityNotFoundException("Team", teamId));
+                    seasonPhaseService.requirePlace(regular.getSeason(), team, Set.of());
+                    phaseTeamRepository.save(new PhaseTeam(regular, team));
                     log.info("Added team {} to REGULAR phase {} (group=NULL)", teamId, regular.getId());
                 });
     }
@@ -464,15 +509,7 @@ public class SeasonManagementService {
         season.removeTeamById(teamId);
 
         if (team.isSubTeam()) {
-            var parent = team.getParentTeam();
-            boolean hasOtherSubs = season.getTeams().stream()
-                    .anyMatch(t -> t.isSubTeam() && t.getParentOrSelf().getId().equals(parent.getId()));
-            if (!hasOtherSubs && !phaseTeamRepository.existsByPhaseSeasonIdAndTeamId(seasonId, parent.getId())
-                    && !isReferencedInSeason(season, parent)) {
-                season.removeTeam(parent);
-                log.info("Auto-removed parent team {} from season {} (no sub-teams left)",
-                        parent.getShortName(), season.getName());
-            }
+            removeUnusedParent(season, team.getParentTeam());
         }
 
         seasonRepository.save(season);
@@ -613,7 +650,10 @@ public class SeasonManagementService {
             inheritedPlaces.add(place.get());
         }
 
+        if (!inheritedPlaces.isEmpty()) seasonPhaseService.requirePlace(season, successor, Set.of(predecessorTeamId));
+
         if (!season.containsTeam(successor)) {
+            addMissingParent(season, successor);
             season.addTeam(successor);
         }
         seasonRepository.save(season);

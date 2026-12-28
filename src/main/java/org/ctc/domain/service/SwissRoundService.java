@@ -229,6 +229,7 @@ public class SwissRoundService {
         for (var error:SwissRoundRules.validate(scope.roster().places(),rows))
             errors.add(issue(error.index()<0?error.field():"rows["+error.index()+"]."+error.field(),error.message()));
         if (!errors.isEmpty()) throw new SwissRoundValidationException(errors);
+        var owned=scope.roster().teams().stream().collect(Collectors.toMap(Team::getId,t -> t));
         var claimed=new HashSet<>(explicit); var plans=new ArrayList<PlannedRow>();
         for (int index:active) {
             var row=form.getRows().get(index); Match match=row.getMatchId()==null?null:byId.get(row.getMatchId());
@@ -239,11 +240,18 @@ public class SwissRoundService {
             boolean changed=match==null || !same(match,row);
             if (changed && match!=null && scope.reasons().containsKey(match.getId()))
                 errors.add(issue("rows["+index+"].matchId","Keep this locked pairing unchanged. "+scope.reasons().get(match.getId())+" must retain its identity."));
+            if (changed && !row.isBye() && !sameTeams(match,row)) {
+                var family=MainTeamRule.pairingRejection(scope.phase().getSeason(),owned.get(row.getHomeTeamId()),owned.get(row.getAwayTeamId()));
+                if (family!=null) errors.add(issue("rows["+index+"].awayTeamId",family));
+            }
             var legs=changed?legs(match==null?List.of():scope.legs().get(match.getId()),row.isBye()?1:Math.max(1,scope.phase().getLegs())):List.<Leg>of();
             plans.add(new PlannedRow(index,row,match,changed,legs));
         }
         if (!errors.isEmpty()) throw new SwissRoundValidationException(errors);
         return List.copyOf(plans);
+    }
+    private static boolean sameTeams(Match match, SwissRoundForm.Pairing row) {
+        return match!=null && !match.isBye() && Set.of(match.getHomeTeam().getId(),match.getAwayTeam().getId()).equals(Set.of(row.getHomeTeamId(),row.getAwayTeamId()));
     }
     private List<Leg> legs(List<Race> existing, int count) {
         var unused=new ArrayList<>(existing); var plan=new ArrayList<Leg>();

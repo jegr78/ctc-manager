@@ -22,8 +22,16 @@ public record SignupTeamOptions(List<Option> matches, List<Option> others, List<
     public static SignupTeamOptions of(List<Team> matches, List<Team> all) {
         var matching = matches.stream().map(Option::of).toList();
         var matchingIds = matching.stream().map(Option::id).toList();
-        var sorted = all.stream().sorted(Comparator.comparing(Team::getShortName, String.CASE_INSENSITIVE_ORDER).thenComparing(Team::getName)).toList();
+        var sorted = inOrder(all);
         return new SignupTeamOptions(matching, sorted.stream().filter(team -> !matchingIds.contains(team.getId())).map(Option::of).toList(),
-                sorted.stream().filter(team -> !team.isSubTeam()).map(Option::of).toList());
+                sorted.stream().filter(Team::canBeParent).map(Option::of).toList());
+    }
+
+    public static List<Option> sorted(List<Team> teams) {
+        return inOrder(teams).stream().map(Option::of).toList();
+    }
+
+    private static List<Team> inOrder(List<Team> teams) {
+        return teams.stream().sorted(Comparator.comparing(Team::getShortName, String.CASE_INSENSITIVE_ORDER).thenComparing(Team::getName)).toList();
     }
 }

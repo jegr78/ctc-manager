@@ -21,6 +21,9 @@ public interface TeamRepository extends JpaRepository<Team, UUID> {
 
 	boolean existsByLogoUrl(String logoUrl);
 
+	@Query("SELECT t.id FROM Team t WHERE t.parentTeam.id = :parentId")
+	List<UUID> findSubTeamIds(UUID parentId);
+
 	/**
 	 * List finder for the parent + sub-team collision case. Returns all teams matching
 	 * the given shortName (parent and any sub-teams). Callers apply parent-precedence

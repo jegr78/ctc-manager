@@ -209,6 +209,11 @@ public class PlayoffCarSelectionService {
             return matchup.isReady() && Stream.of(matchup.getTeam1(), matchup.getTeam2()).anyMatch(team -> !same(team, team1) && !same(team, team2));
         }
 
+        /** Whether the matchup gets another pair of teams, not only other slots for them. */
+        boolean isNewPair() {
+            return !(same(matchup.getTeam1(), team1) && same(matchup.getTeam2(), team2) || same(matchup.getTeam1(), team2) && same(matchup.getTeam2(), team1));
+        }
+
         boolean teamsStay() {
             return same(matchup.getTeam1(), team1) && same(matchup.getTeam2(), team2);
         }

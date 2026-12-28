@@ -536,24 +536,24 @@ class TeamSignupDecisionIT {
     }
 
     @Test
-    void givenParentAndSubTeam_whenApprovingBothInEitherOrder_thenEachGetsItsPlaceInThePhase() {
+    void givenParentOrSubTeamWithAPlace_whenApprovingTheOther_thenItIsRefusedAndNamesBoth() {
         for (boolean parentFirst : List.of(true, false)) {
             // given
             var parent = helper.createTeam("Test Parent " + parentFirst + suffix, "P" + suffix);
             var sub = helper.createSubTeam("Test Sub " + parentFirst + suffix, "S" + suffix, parent);
-            var order = parentFirst ? List.of(parent, sub) : List.of(sub, parent);
+            var first = parentFirst ? parent : sub;
+            var second = parentFirst ? sub : parent;
+            var approved = signup(false);
+            service.approve(approved, form(approved, first.getId().toString()));
+            var id = signup(false);
+            var form = form(id, second.getId().toString());
 
-            // when
-            for (var team : order) {
-                var id = signup(false);
-                service.approve(id, form(id, team.getId().toString()));
-            }
-
-            // then
-            assertThat(phaseTeams()).as("parent first: %s", parentFirst).containsOnlyOnce(parent.getId(), sub.getId());
+            // when / then
+            assertThatThrownBy(() -> service.approve(id, form)).as("parent first: %s", parentFirst).isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining(second.getShortName() + " cannot get a place in")
+                    .hasMessageContaining((parentFirst ? "main team " : "sub-team ") + first.getShortName() + " already takes part");
+            assertThat(phaseTeams()).contains(first.getId()).doesNotContain(second.getId());
         }
-        assertThat(teamsOfSeason()).hasSize(4);
-        assertThat(phaseTeams()).hasSize(4);
     }
 
     @Test

@@ -627,7 +627,8 @@ public class CsvImportService {
                 continue;
             }
             var match = findPairing(matchday, home, away).orElse(null);
-            var rejection = match == null ? matchGroups.rejection(matchday, home, away) : null;
+            var rejection = match != null || metadata.isPlayoff() ? null : matchGroups.pairingRejection(season, home, away);
+            if (rejection == null && match == null) rejection = matchGroups.rejection(matchday, home, away);
             if (rejection != null) {
                 errors.add(rejection);
                 continue;
@@ -904,10 +905,8 @@ public class CsvImportService {
 	/** The scoring counts the drivers of a sub-team for its parent as well, so the parent would get all points. */
 	private static Optional<String> parentConflict(Team first, Team second) {
 		if (first == null || second == null) return Optional.empty();
-		if (first.getParentTeam() != null && first.getParentTeam().getId().equals(second.getId())) return parentConflict(second, first);
-		if (second.getParentTeam() == null || !second.getParentTeam().getId().equals(first.getId())) return Optional.empty();
-		return Optional.of("%s is the parent team of %s and would get the points of both. Their match cannot be imported"
-				.formatted(first.getShortName(), second.getShortName()));
+		return Optional.ofNullable(MainTeamRule.mainOf(first, second)).map(main -> "%s is the parent team of %s and would get the points of both. Their match cannot be imported"
+				.formatted(main.getShortName(), (main.equals(first) ? second : first).getShortName()));
 	}
 
 	/** Rejects metadata that points outside the season or at a playoff matchup the scorecards do not belong to. */

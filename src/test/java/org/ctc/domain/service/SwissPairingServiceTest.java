@@ -655,6 +655,37 @@ class SwissPairingServiceTest {
 	// Existing legacy helpers (updated to also populate PhaseTeam for the
 	// regularPhase so the canonical generateNextRound(phaseId, null) finds teams)
 
+	@Test
+	void givenMainTeamAndTwoSubTeamsWithPlaces_whenGeneratingRounds_thenTheyNeverMeetTheirMainTeam() {
+		// given
+		addTeams(4);
+		var teams = phaseTeamRepository.findByPhaseId(regularPhase.getId()).stream().map(PhaseTeam::getTeam).toList();
+		var main = teams.getFirst();
+		teams.subList(1, 3).forEach(sub -> sub.setParentTeam(main));
+
+		// when / then
+		for (int round = 0; round < 6; round++) {
+			var matchday = swissPairingService.generateNextRound(regularPhase.getId(), null);
+			assertThat(matchRepository.findByMatchdayId(matchday.getId())).hasSize(2).filteredOn(match -> match.getHomeTeam().equals(main) || match.getAwayTeam().equals(main))
+					.singleElement().satisfies(match -> assertThat(List.of(match.getHomeTeam(), match.getAwayTeam()))
+							.as("the only opponent of the main team").contains(teams.getLast()));
+			addDummyResults(matchday.getId());
+			entityManager.flush();
+		}
+	}
+
+	@Test
+	void givenOnlyAMainTeamAndItsSubTeam_whenGeneratingARound_thenItIsRefused() {
+		// given
+		addTeams(2);
+		var teams = phaseTeamRepository.findByPhaseId(regularPhase.getId()).stream().map(PhaseTeam::getTeam).toList();
+		teams.getLast().setParentTeam(teams.getFirst());
+
+		// when / then
+		assertThatThrownBy(() -> swissPairingService.generateNextRound(regularPhase.getId(), null)).isInstanceOf(IllegalStateException.class)
+				.hasMessage("No round is possible without a match between a main team and its sub-team. Correct the teams of the phase first.");
+	}
+
 	private void addTeams(int count) {
 		for (int i = 0; i < count; i++) {
 			var team = teamRepository.save(new Team("SwissT " + i + "_" + UUID.randomUUID().toString().substring(0, 4),

@@ -15,6 +15,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
+import org.ctc.domain.exception.TeamParentException;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.Team;
@@ -283,17 +284,19 @@ public class TeamSignupDecisionService {
     }
 
     private Team create(TeamSignup signup, UUID parentId) {
-        UUID id = parentId == null ? null
-                : teamManagement.addSubTeam(parent(parentId).getId(), signup.getName(), signup.getShortName()).getId();
+        UUID id = parentId == null ? null : createSubTeam(signup, parentId).getId();
         var team = teamManagement.save(id, signup.getName(), signup.getShortName(),
                 signup.getPrimaryColor(), signup.getSecondaryColor(), signup.getAccentColor(), null);
         if (hasLogo(signup)) team.setLogoUrl(copyLogo(signup, "teams", team.getId()));
         return team;
     }
 
-    private Team parent(UUID id) {
-        return teams.findById(id).filter(team -> !team.isSubTeam())
-                .orElseThrow(() -> SignupText.invalid("parentTeamId", "This team cannot be a parent team. Choose another one."));
+    private Team createSubTeam(TeamSignup signup, UUID parentId) {
+        try {
+            return teamManagement.addSubTeam(parentId, signup.getName(), signup.getShortName());
+        } catch (TeamParentException refusal) {
+            throw SignupText.invalid(refusal.getField(), refusal.getMessage());
+        }
     }
 
     private Team known(String choice) {

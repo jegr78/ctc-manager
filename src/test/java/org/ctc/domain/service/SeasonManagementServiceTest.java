@@ -109,7 +109,7 @@ class SeasonManagementServiceTest {
         var season = createSeason("Test Season");
         var team = createTeam("TST", "Test Team");
 
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(teamRepository.findById(team.getId())).thenReturn(Optional.of(team));
 
         // when
@@ -129,7 +129,7 @@ class SeasonManagementServiceTest {
         var subTeam = createTeam("SUB", "Sub Team");
         subTeam.setParentTeam(parent);
 
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(teamRepository.findById(subTeam.getId())).thenReturn(Optional.of(subTeam));
 
         // when
@@ -148,7 +148,7 @@ class SeasonManagementServiceTest {
         var team = createTeam("TST", "Test Team");
         season.addTeam(team);
 
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(teamRepository.findById(team.getId())).thenReturn(Optional.of(team));
 
         // when
@@ -662,7 +662,7 @@ class SeasonManagementServiceTest {
         ms.setId(UUID.randomUUID());
         var regular = PhaseTestFixtures.regularPhase(season, rs, ms);
 
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findByIdForUpdate(season.getId())).thenReturn(Optional.of(season));
         when(teamRepository.findById(team.getId())).thenReturn(Optional.of(team));
         when(seasonPhaseService.findByType(season.getId(), PhaseType.REGULAR))
                 .thenReturn(Optional.of(regular));
