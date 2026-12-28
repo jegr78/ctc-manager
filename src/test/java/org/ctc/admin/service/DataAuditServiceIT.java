@@ -1498,6 +1498,25 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenStreamLinksThatAreNoWebAddress_whenAudited_thenMatchAndMatchupAreReportedUnchanged() {
+		// given
+		var matchups = bracket();
+		matchups.get(0).setStreamLink("see Discord");
+		matchups.get(1).setStreamLink("https://example.test/recording");
+		Match match = testHelper.createMatch(matchday, alpha, bravo);
+		match.setStreamLink("twitch.tv/ctc");
+		flushAndClear();
+
+		// when
+		var findings = dataAuditService.audit().findings(Category.BROADCASTS);
+
+		// then
+		assertThat(findings).filteredOn(finding -> finding.correction().contains("match edit page")).hasSize(1);
+		assertThat(findings).filteredOn(finding -> finding.correction().contains("matchup page")).hasSize(1);
+		assertThat(playoffMatchupRepository.findById(matchups.get(0).getId()).orElseThrow().getStreamLink()).isEqualTo("see Discord");
+	}
+
+	@Test
 	void givenConsistentDecidedMatchup_whenAudited_thenNoPlayoffFinding() {
 		// given
 		List<PlayoffMatchup> bracket = bracket();

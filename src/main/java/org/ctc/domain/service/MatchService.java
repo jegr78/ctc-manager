@@ -27,6 +27,7 @@ import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
@@ -182,9 +183,19 @@ public class MatchService {
                 .filter(Objects::nonNull).max(LocalDateTime::compareTo).orElse(null);
 	}
 
+	/** Whether the link may be saved for the match, see {@link Broadcast#accepts}. */
+	@Transactional(readOnly = true)
+	public boolean acceptsStreamLink(UUID id, String streamLink) {
+		return Broadcast.accepts(streamLink, findById(id).getStreamLink());
+	}
+
 	@Transactional
 	public void updateDiscordFields(UUID id, MatchForm form) {
 		Match match = findById(id);
+		if (!Broadcast.accepts(form.getStreamLink(), match.getStreamLink())) {
+			throw new BusinessRuleException(Broadcast.INVALID_LINK);
+		}
+		if (form.getStreamLink() != null) form.setStreamLink(form.getStreamLink().strip());
 		String beforeTeaser = match.getDiscordTeaser();
 		String beforeStreamLink = match.getStreamLink();
 		String beforeLobbyHost = match.getLobbyHost();

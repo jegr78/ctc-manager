@@ -1,7 +1,5 @@
 package org.ctc.domain.incidents;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -13,6 +11,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.ctc.domain.exception.RecordedIncidentException;
+import org.ctc.domain.model.WebAddress;
 
 /** The checked values of a recorded incident; a blank value is null and every line break is a single line feed. */
 public record RecordedIncidentValues(String location, String involvedDrivers, String description, String analysis,
@@ -21,7 +20,7 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 	public static final int MAX_LOCATION = 200;
 	public static final int MAX_DRIVERS = 2000;
 	public static final int MAX_TEXT = 4000;
-	public static final int MAX_LINK = 500;
+	public static final int MAX_LINK = WebAddress.MAX_LENGTH;
 	public static final int MAX_LINKS = 4000;
 	public static final int MAX_NUMBER = 9999;
 	public static final String NO_NUMBER = "This match has no free number up to " + MAX_NUMBER + ".";
@@ -29,8 +28,6 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 	private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 	private static final Pattern UNSTORABLE = Pattern.compile("[\\p{Cc}\\p{Cs}&&[^\\n\\t]]");
 	private static final Pattern REFERENCE = Pattern.compile("[\\x21-\\x7E]{1," + MAX_LINK + "}");
-	private static final Set<String> SOURCE = Set.of("https");
-	private static final Set<String> EVIDENCE = Set.of("http", "https");
 
 	/** Checks the values as a person or a file wrote them; the errors carry the component names as fields. */
 	public static RecordedIncidentValues of(String location, String involvedDrivers, String description, String analysis,
@@ -48,7 +45,7 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 			errors.put("decisionDate", "The decision date must be between 2000 and 2099.");
 		}
 		String links = links(errors, evidenceLinks);
-		String source = sourceUrl == null || sourceUrl.isBlank() ? null : link(sourceUrl.strip(), SOURCE);
+		String source = sourceUrl == null || sourceUrl.isBlank() ? null : WebAddress.parse(sourceUrl.strip(), WebAddress.HTTPS).orElse(null);
 		if (source == null && sourceUrl != null && !sourceUrl.isBlank()) {
 			errors.put("sourceUrl", "This is not a valid web address. Enter one https link with at most " + MAX_LINK + " characters.");
 		}
@@ -72,7 +69,7 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 		if (value == null || value.isBlank()) return null;
 		var links = new LinkedHashSet<String>();
 		for (String line : value.lines().map(String::strip).filter(line -> !line.isEmpty()).toList()) {
-			String link = link(line, EVIDENCE);
+			String link = WebAddress.parse(line, WebAddress.HTTP_OR_HTTPS).orElse(null);
 			if (link == null) {
 				errors.put("evidenceLinks", "A line is not a valid web address. Enter one http or https link per line, each with at most " + MAX_LINK + " characters.");
 				return null;
@@ -82,20 +79,6 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 		String joined = String.join("\n", links);
 		if (joined.length() > MAX_LINKS) errors.put("evidenceLinks", "The evidence links can have at most " + MAX_LINKS + " characters together.");
 		return joined;
-	}
-
-	/** The link in ASCII, or null when it is no plain web address with one of the schemes. */
-	private static String link(String value, Set<String> schemes) {
-		if (value.length() > MAX_LINK) return null;
-		try {
-			var uri = new URI(value);
-			if (uri.getScheme() == null || !schemes.contains(uri.getScheme().toLowerCase(java.util.Locale.ROOT))
-					|| uri.getHost() == null || uri.getRawUserInfo() != null) return null;
-			String link = uri.toASCIIString();
-			return link.length() > MAX_LINK ? null : link;
-		} catch (URISyntaxException invalid) {
-			return null;
-		}
 	}
 
 	/** Whether the text can identify an imported incident: visible ASCII characters without a space. */

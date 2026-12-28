@@ -58,8 +58,8 @@ public class PlayoffMatchupRestorer implements EntityRestorer {
             "INSERT INTO playoff_matchups (id, round_id, team1_id, team2_id, winner_id, "
                     + "next_matchup_id, bracket_position, home_score, away_score, decision_reason, "
                     + "decision_history, bye, walkover_team_id, created_at, updated_at, pick_deadline_override, pick_window_version, "
-                    + "decided_by_tie_break, not_played, manual_team2_home) "
-                    + "VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    + "decided_by_tie_break, not_played, manual_team2_home, stream_link, streamer) "
+                    + "VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     /**
      * Pass-2 UPDATE binds {@code next_matchup_id} and {@code loser_next_matchup_id} from the JSON, scoped by {@code id}.
@@ -104,6 +104,8 @@ public class PlayoffMatchupRestorer implements EntityRestorer {
             ps.setBoolean(18, row.path("notPlayed").asBoolean(false));
             if (row.hasNonNull("manualTeam2Home")) ps.setBoolean(19, row.get("manualTeam2Home").asBoolean());
             else ps.setNull(19, Types.BOOLEAN);
+            setNullableString(ps, 20, row, "streamLink");
+            setNullableString(ps, 21, row, "streamer");
         });
         log.debug("PlayoffMatchupRestorer: rows={}", rows.size());
     }

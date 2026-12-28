@@ -128,4 +128,41 @@ class MatchEditFormIT {
 		assertThat(reloaded.getRaceDirector()).isEmpty();
 		assertThat(reloaded.getStreamer()).isEmpty();
 	}
+
+	@Test
+	void givenTextThatIsNoWebAddress_whenPostSaveEdit_thenTheLinkFieldExplainsItAndNothingIsStored() throws Exception {
+		// given
+		Match match = seedMatch("L");
+
+		// when / then
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/save-edit").with(csrf())
+						.param("id", match.getId().toString())
+						.param("streamLink", "https://user@example.test/live")
+						.param("streamer", "PSN_Streamer"))
+				.andExpect(status().isOk())
+				.andExpect(view().name("admin/match-form-edit"))
+				.andExpect(model().attributeHasFieldErrors("matchForm", "streamLink"))
+				.andExpect(content().string(containsString("id=\"streamLink-error\"")));
+		assertThat(matchRepository.findById(match.getId()).orElseThrow().getStreamer()).isNull();
+	}
+
+	@Test
+	void givenAnUnusableStoredLink_whenAnotherFieldIsEdited_thenBothAreKept() throws Exception {
+		// given
+		Match match = seedMatch("K");
+		match.setStreamLink("see Discord");
+		matchRepository.save(match);
+
+		// when
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/save-edit").with(csrf())
+						.param("id", match.getId().toString())
+						.param("streamLink", "see Discord")
+						.param("streamer", "PSN_Streamer"))
+				.andExpect(status().is3xxRedirection());
+
+		// then
+		Match reloaded = matchRepository.findById(match.getId()).orElseThrow();
+		assertThat(reloaded.getStreamLink()).isEqualTo("see Discord");
+		assertThat(reloaded.getStreamer()).isEqualTo("PSN_Streamer");
+	}
 }

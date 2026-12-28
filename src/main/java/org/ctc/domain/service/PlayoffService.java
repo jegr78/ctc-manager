@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import static org.ctc.util.LogSanitizer.sanitize;
+import static org.springframework.util.StringUtils.hasText;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -731,6 +732,22 @@ public class PlayoffService {
 		round.getMatchups().forEach(matchup -> PlayoffRaceNames.renameOnlyRace(matchup,
 				raceRepository.findByPlayoffMatchupId(matchup.getId()), raceRepository, matchdayRepository));
 		return playoffRoundRepository.save(round);
+	}
+
+	/** Whether the link may be saved for the matchup, see {@link Broadcast#accepts}. */
+	@Transactional(readOnly = true)
+	public boolean acceptsStreamLink(UUID matchupId, String streamLink) {
+		return Broadcast.accepts(streamLink, findMatchup(matchupId).getStreamLink());
+	}
+
+	/** Saves stream link and streamer, also of a settled matchup; blank values clear them. */
+	@Transactional
+	public void updateBroadcast(UUID matchupId, String streamLink, String streamer) {
+		var matchup = findMatchup(matchupId);
+		if (!Broadcast.accepts(streamLink, matchup.getStreamLink())) throw new BusinessRuleException(Broadcast.INVALID_LINK);
+		matchup.setStreamLink(hasText(streamLink) ? streamLink.strip() : null);
+		matchup.setStreamer(hasText(streamer) ? streamer.strip() : null);
+		log.info("Saved the broadcast of playoff matchup {}", matchupId);
 	}
 
 	@Transactional(readOnly = true)

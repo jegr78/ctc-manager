@@ -20,6 +20,7 @@ import org.ctc.discord.service.DiscordPostService;
 import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.GraphicRenderException;
+import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.service.MatchService;
@@ -180,6 +181,9 @@ public class MatchController {
 	                       BindingResult result,
 	                       Model model,
 	                       RedirectAttributes redirectAttributes) {
+		if (!result.hasFieldErrors("streamLink") && !matchService.acceptsStreamLink(id, form.getStreamLink())) {
+			result.rejectValue("streamLink", "invalid", Broadcast.INVALID_LINK);
+		}
 		if (result.hasErrors()) {
 			addEditContext(model, matchService.findById(id));
 			return "admin/match-form-edit";

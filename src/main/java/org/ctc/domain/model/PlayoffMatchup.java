@@ -80,6 +80,12 @@ public class PlayoffMatchup extends BaseEntity {
 	@Column(name = "manual_team2_home")
 	private Boolean manualTeam2Home;
 
+	@Column(name = "stream_link", length = 500)
+	private String streamLink;
+
+	@Column(name = "streamer", length = 100)
+	private String streamer;
+
 	@Column(name = "decision_reason", length = 500)
 	private String decisionReason;
 

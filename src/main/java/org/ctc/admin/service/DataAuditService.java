@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.DataAuditFinding.Category;
 import org.ctc.admin.dto.DataAuditFinding;
 import org.ctc.admin.dto.DataAuditReport;
+import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.CarPoolMode;
 import org.ctc.domain.model.CarPoolState;
 import org.ctc.domain.model.Match;
@@ -139,6 +140,10 @@ public class DataAuditService {
 		auditSuccession(seasonTeamRepository.findAllForBackup(), phaseTeams, findings.get(SUCCESSION));
 		auditPlayoffs(matchups, legs, findings.get(PLAYOFF));
 		auditPlayoffTieBreaks(matchups, findings.get(PLAYOFF));
+		matches.stream().filter(match -> !Broadcast.isValidLink(match.getStreamLink()))
+				.forEach(match -> findings.get(Category.BROADCASTS).add(invalidStreamLink(describe(match), "match edit page")));
+		matchups.stream().filter(matchup -> !Broadcast.isValidLink(matchup.getStreamLink()))
+				.forEach(matchup -> findings.get(Category.BROADCASTS).add(invalidStreamLink(describe(matchup), "matchup page")));
 		auditSeedNumbers(playoffSeedRepository.findAllForBackup(), findings.get(PLAYOFF));
         auditCarMetadata(findings.get(CAR_METADATA));
         auditCarPools(races, findings.get(CAR_POOL));
@@ -409,6 +414,12 @@ public class DataAuditService {
                 "More than one season is active; the current season cannot be selected uniquely.",
                 "Review which season should be current and deactivate the other seasons."));
     }
+
+	private static DataAuditFinding invalidStreamLink(String subject, String page) {
+		return new DataAuditFinding(Category.BROADCASTS, AMBIGUOUS, subject,
+				"The stored stream link is no http or https address, so the website does not show it",
+				"Enter the full address on the " + page + " or clear the field");
+	}
 
 	private void auditPairings(List<Match> matches, List<DataAuditFinding> out) {
 		Map<String, List<Match>> byPairing = new LinkedHashMap<>();

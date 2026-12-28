@@ -31,7 +31,7 @@
                     <div class="form-group">
                         <label for="streamLink">Stream link</label>
                         <input id="streamLink" type="text" th:field="*{streamLink}" maxlength="500" th:attr="aria-invalid=${#fields.hasErrors('streamLink')},aria-describedby=${#fields.hasErrors('streamLink') ? 'streamLink-error' : 'streamLink-hint'}">
-                        <p id="streamLink-hint" class="text-dim form-hint--sm">Optional link to the match broadcast.</p>
+                        <p id="streamLink-hint" class="text-dim form-hint--sm">Optional http or https link to the stream or its recording. The website shows it for every race of the match.</p>
                         <p id="streamLink-error" class="field-error" th:if="${#fields.hasErrors('streamLink')}" th:errors="*{streamLink}"></p>
                     </div>
             </fieldset>
@@ -53,7 +53,7 @@
                     <div class="form-group">
                         <label for="streamer">Streamer</label>
                         <input id="streamer" type="text" th:field="*{streamer}" maxlength="100" th:attr="aria-invalid=${#fields.hasErrors('streamer')},aria-describedby=${#fields.hasErrors('streamer') ? 'streamer-error' : 'streamer-hint'}">
-                        <p id="streamer-hint" class="text-dim form-hint--sm">Optional. Up to 100 characters.</p>
+                        <p id="streamer-hint" class="text-dim form-hint--sm">Optional. The website names the streamer beside the link. Up to 100 characters.</p>
                         <p id="streamer-error" class="field-error" th:if="${#fields.hasErrors('streamer')}" th:errors="*{streamer}"></p>
                     </div>
                 </div>
