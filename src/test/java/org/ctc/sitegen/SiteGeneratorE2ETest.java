@@ -216,8 +216,10 @@ class SiteGeneratorE2ETest {
                     for (var link : doc.select("a[href]")) {
                         var href = link.attr("href");
                         if (isInternal(href)) {
-                            var resolved = htmlFile.getParent().resolve(href).normalize();
-                            if (!Files.exists(resolved)) {
+                            var resolved = htmlFile.getParent().resolve(href.replaceFirst("#.*", "")).normalize();
+                            boolean found = Files.exists(resolved) && (!href.contains("#")
+                                    || Jsoup.parse(Files.readString(resolved)).getElementById(href.substring(href.indexOf('#') + 1)) != null);
+                            if (!found) {
                                 var relativePath = tempDir.relativize(htmlFile);
                                 brokenLinks.add(relativePath + " -> " + href);
                             }
