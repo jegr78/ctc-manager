@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -45,17 +46,21 @@ public class TeamSignupDecisionService {
     private final FileStorageService files;
     private final Clock clock;
 
-    /** The signups with one status, the open ones in the order they came and decided ones with the latest first. */
-    public record SignupGroup(String title, List<TeamSignup> signups) {}
+    /**
+     * The signups with one status, the open ones in the order they came and decided ones with the latest first; the open
+     * ones of a single season can be rejected together.
+     */
+    public record SignupGroup(String title, List<TeamSignup> signups, boolean rejectable) {}
 
     /** The signups of one season, or of all seasons for null. */
     @Transactional(readOnly = true)
     public List<SignupGroup> groups(UUID seasonId) {
         var all = seasonId == null ? signups.findAllByOrderBySubmittedAtAscIdAsc() : signups.findBySeasonIdOrderBySubmittedAtAscIdAsc(seasonId);
         var latestDecision = Comparator.comparing(TeamSignup::getDecidedAt, Comparator.nullsFirst(Comparator.naturalOrder())).reversed();
-        return List.of(new SignupGroup("Open", withStatus(all, SignupStatus.OPEN)),
-                new SignupGroup("Approved", withStatus(all, SignupStatus.APPROVED).stream().sorted(latestDecision).toList()),
-                new SignupGroup("Rejected", withStatus(all, SignupStatus.REJECTED).stream().sorted(latestDecision).toList()));
+        var open = withStatus(all, SignupStatus.OPEN);
+        return List.of(new SignupGroup("Open", open, seasonId != null && !open.isEmpty()),
+                new SignupGroup("Approved", withStatus(all, SignupStatus.APPROVED).stream().sorted(latestDecision).toList(), false),
+                new SignupGroup("Rejected", withStatus(all, SignupStatus.REJECTED).stream().sorted(latestDecision).toList(), false));
     }
 
     private static List<TeamSignup> withStatus(List<TeamSignup> all, SignupStatus status) {
@@ -132,11 +137,28 @@ public class TeamSignupDecisionService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reject(UUID id, String reason) {
-        var signup = openForUpdate(id);
+        reject(openForUpdate(id), reason);
+    }
+
+    private void reject(TeamSignup signup, String reason) {
         signup.setInternalReason(reason(reason));
         signup.setStatus(SignupStatus.REJECTED);
         signup.setDecidedAt(clock.instant());
-        log.info("Rejected team signup {}", id);
+        log.info("Rejected team signup {}", signup.getId());
+    }
+
+    /**
+     * Rejects those of the given signups that are still open in the season.
+     *
+     * @param shown the signups the owner saw, so that one that came meanwhile stays open
+     * @return the number of rejected signups
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public int rejectOpen(UUID seasonId, Collection<UUID> shown, String reason) {
+        seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
+        var open = signups.findBySeasonIdAndStatus(seasonId, SignupStatus.OPEN).stream().filter(signup -> shown.contains(signup.getId())).toList();
+        open.forEach(signup -> reject(signup, reason));
+        return open.size();
     }
 
     /** Sets a rejected signup back to open, unless the same team has signed up again meanwhile. */

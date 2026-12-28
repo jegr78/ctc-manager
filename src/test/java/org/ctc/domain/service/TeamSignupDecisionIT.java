@@ -397,6 +397,31 @@ class TeamSignupDecisionIT {
     }
 
     @Test
+    void givenOpenSignupsTheOwnerSaw_whenRejectingThemTogether_thenLaterDecidedAndForeignOnesStay() {
+        // given
+        var first = signup(true);
+        var second = signup(false);
+        var late = signup(false);
+        var approved = signup(false);
+        service.approve(approved, form(approved, SignupReviewForm.NEW_TEAM));
+
+        // when
+        int rejected = service.rejectOpen(season.getId(), List.of(first, second, approved, UUID.randomUUID()), " flood ");
+
+        // then
+        assertThat(rejected).isEqualTo(2);
+        assertThat(List.of(first, second)).allSatisfy(id -> assertThat(signups.findById(id).orElseThrow())
+                .returns(SignupStatus.REJECTED, TeamSignup::getStatus).returns("flood", TeamSignup::getInternalReason)
+                .satisfies(signup -> assertThat(signup.getDecidedAt()).isNotNull()));
+        assertThat(signups.findById(late).orElseThrow().getStatus()).as("came after the page was opened").isEqualTo(SignupStatus.OPEN);
+        assertThat(signups.findById(approved).orElseThrow().getStatus()).isEqualTo(SignupStatus.APPROVED);
+        assertThat(service.rejectOpen(season.getId(), List.of(first, second), null)).as("a second click").isZero();
+        assertThatThrownBy(() -> service.rejectOpen(season.getId(), List.of(late), "r".repeat(501))).isInstanceOf(SignupRejectedException.class);
+        assertThatThrownBy(() -> service.rejectOpen(UUID.randomUUID(), List.of(late), null)).isInstanceOf(EntityNotFoundException.class);
+        assertThat(signups.findById(late).orElseThrow().getStatus()).isEqualTo(SignupStatus.OPEN);
+    }
+
+    @Test
     void givenNewerOpenSignupOfTheSameTeam_whenReopeningTheRejectedOne_thenItStaysRejected() {
         // given
         var rejected = signup(false);

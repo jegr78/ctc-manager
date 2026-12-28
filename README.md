@@ -464,7 +464,7 @@ Isolated test installations can explicitly include Test-prefixed seasons with `C
 
 ### Team signups
 
-`CTC_SIGNUP_PUBLIC_BASE_URL` (`ctc.signup.public-base-url`) names the public address of this application below which the website reaches `/signup`; empty by default. `CTC_SIGNUP_DISCORD_INVITE_URL` (`ctc.signup.discord-invite-url`) is the invitation to the CTC Discord server, by default `https://discord.gg/Wh56Z8eg93`. The signup page will use both. Browsers may call `/signup` only from the origin of `CTC_SITE_PUBLIC_BASE_URL`. The limits per client trust the proxies in `CTC_LIVE_TRUSTED_PROXIES`, as for the live page.
+`CTC_SIGNUP_PUBLIC_BASE_URL` (`ctc.signup.public-base-url`) names the public address of this application below which the website reaches `/signup`; empty by default. `CTC_SIGNUP_DISCORD_INVITE_URL` (`ctc.signup.discord-invite-url`) is the invitation to the CTC Discord server, by default `https://discord.gg/Wh56Z8eg93`. The signup page will use both. Browsers may call `/signup` only from the origin of `CTC_SITE_PUBLIC_BASE_URL`. A client may send `ctc.signup.max-per-hour` signups per hour, 5 by default. The limits per client trust the proxies in `CTC_LIVE_TRUSTED_PROXIES`, as for the live page. When a flood fills the 200 places, choose the season on the Signups page and reject its open signups together.
 
 ## Third-party sources
 

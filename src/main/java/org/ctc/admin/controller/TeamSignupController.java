@@ -1,5 +1,6 @@
 package org.ctc.admin.controller;
 
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.MemberSearchAnswer;
@@ -46,6 +47,19 @@ public class TeamSignupController {
         model.addAttribute("seasonId", seasonId);
         model.addAttribute("groups", decisions.groups(seasonId));
         return "admin/signups";
+    }
+
+    @PostMapping("/reject-open")
+    public String rejectOpen(@RequestParam UUID seasonId, @RequestParam(defaultValue = "") Set<UUID> signupIds,
+                             @RequestParam(defaultValue = "") String reason, RedirectAttributes redirectAttributes) {
+        try {
+            int rejected = decisions.rejectOpen(seasonId, signupIds, reason);
+            redirectAttributes.addFlashAttribute("successMessage", "Rejected " + rejected + (rejected == 1 ? " signup" : " signups"));
+        } catch (BusinessRuleException refusal) {
+            redirectAttributes.addFlashAttribute("errorMessage", refusal.getMessage());
+        }
+        redirectAttributes.addAttribute("seasonId", seasonId);
+        return "redirect:/admin/signups";
     }
 
     @GetMapping("/{id}")

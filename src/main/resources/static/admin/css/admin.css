@@ -3167,6 +3167,7 @@ table.race-summary-table { min-width: 1040px; }
 .signup-review .entity-editor-actions { position: static; }
 .signup-reason { white-space: pre-line; }
 .signup-season-filter { margin-bottom: 16px; }
+.signup-reject-open { margin-top: 16px; }
 
 @media (max-width: 640px) {
     .signup-person { grid-template-columns: minmax(0, 1fr); }

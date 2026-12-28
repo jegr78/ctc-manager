@@ -190,6 +190,35 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         assertThat(signups.existsById(id)).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenSeveralOpenSignups_whenRejectingAllAfterAConfirmation_thenOnlyTheOneThatCameLaterStaysOpen(int width) {
+        // given
+        page.setViewportSize(width, 900);
+        signup("Test Flood A " + suffix, "A" + suffix, 1);
+        signup("Test Flood B " + suffix, "B" + suffix, 1);
+        page.navigate(url("/admin/signups?seasonId=" + season.getId()));
+        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve("reject-open-" + width + ".png")).setFullPage(true));
+        assertThat(page.evaluate("document.documentElement.scrollWidth <= innerWidth")).as("no horizontal scrolling").isEqualTo(true);
+        var late = signup("Test Late " + suffix, "L" + suffix, 1);
+
+        // when
+        page.onceDialog(Dialog::dismiss);
+        button("Reject all open (2)").click();
+
+        // then
+        assertThat(signups.countByStatus(SignupStatus.OPEN)).isEqualTo(3);
+
+        // when
+        page.getByLabel("Internal reason").fill("Flood");
+        page.onceDialog(Dialog::accept);
+        button("Reject all open (2)").click();
+
+        // then
+        assertThat(page.getByText("Rejected 2 signups")).isVisible();
+        assertThat(signups.findBySeasonIdAndStatus(season.getId(), SignupStatus.OPEN)).extracting(TeamSignup::getId).containsExactly(late);
+    }
+
     @Test
     void givenTeamDialogOpenedBeforeAnApproval_whenSavingAColor_thenThePeopleOfTheSignupStay() {
         // given
