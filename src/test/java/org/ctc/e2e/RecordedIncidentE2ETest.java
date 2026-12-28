@@ -175,6 +175,27 @@ class RecordedIncidentE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenFileOfThreeSeasons_whenImportingTwice_thenAllAreStoredOnce() {
+        // given
+        String text = "Facts and findings.\\n- item \u00FC ".repeat(80);
+        String entries = java.util.stream.IntStream.rangeClosed(1, 180).mapToObj(number -> """
+                {"season": "%s", "matchday": "%s", "match": "%s vs %s", "race": 1, "description": "%s", "decision": "%s",
+                 "sourceLink": "https://example.test/%s/%d"}""".formatted(fixture.season().getName(), fixture.matchday().getLabel(), fixture.homeTeam().getShortName(),
+                fixture.awayTeam().getShortName(), text, text, fixture.season().getId(), number)).collect(java.util.stream.Collectors.joining(","));
+        page.navigate(url("/admin/import/incidents"));
+
+        // when
+        preview(entries);
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Import all")).click();
+
+        // then
+        assertThat(page.locator(".alert-success")).hasText("Imported: 180 new, 0 updated, 0 unchanged");
+        preview(entries);
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Import all")).click();
+        assertThat(page.locator(".alert-success")).hasText("Imported: 0 new, 0 updated, 180 unchanged");
+    }
+
+    @Test
     void givenIncident_whenDeletingIt_thenItGoesOnlyAfterConfirmation() {
         // given
         page.navigate(url("/admin/races/" + fixture.race().getId() + "/recorded-incidents/new"));
