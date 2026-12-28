@@ -259,7 +259,7 @@ class HomeSideBackupIT extends RacePenaltyFixture {
         backupImports.execute(backupImports.stage(new MockMultipartFile("file", "sides.zip", "application/zip", bytes)).stagingId());
     }
 
-    private static byte[] olderArchive(byte[] current, int version) throws Exception {
+    static byte[] olderArchive(byte[] current, int version) throws Exception {
         var files = new LinkedHashMap<String, byte[]>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(current))) {
             ZipEntry entry;
