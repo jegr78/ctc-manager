@@ -4,7 +4,7 @@ A recovery unit contains the application database, all of `/app/data`, the insta
 
 ## units
 
-Nightly `backup` writes `recovery-*` units with an isolated restore proof. `deploy` writes `recovery-update-*` units right before it switches releases; those carry no proof. Both live under `/mnt/backup/ctc-manager/units` and use the same format.
+Nightly `backup` writes `recovery-*` units with an isolated restore proof. `deploy` writes `recovery-update-*` units right before it switches releases; those carry no proof. Both live under `/mnt/backup/ctc-manager/units` and use the same format. A failed proof keeps its reason in `state/recovery-checks/<run>/result.json` below the installation, beside the logs of its two containers.
 
 Capture refuses a missing or different backup device and needs 3 GiB free. It stops the app, waits for a clean exit, checks the selected database, storage and image identities and rejects other containers on the database network or volumes. MariaDB keeps running. The dump includes application tables, routines, events and triggers, without system users. Every artifact is private and checksummed. A unit appears only after a validated, flushed staging directory is renamed. A failed or interrupted capture removes its staging directory.
 
