@@ -209,7 +209,7 @@ class CsvImportControllerTest {
 				.andExpect(content().string(org.hamcrest.Matchers.containsString(
 						"An import with errors is rejected as a whole.")))
 				.andExpect(content().string(org.hamcrest.Matchers.containsString(
-						"<button type=\"submit\" class=\"btn btn-primary\" disabled=\"disabled\">Execute Import</button>")));
+						"<button type=\"submit\" autocomplete=\"off\" class=\"btn btn-primary\" disabled=\"disabled\">Execute Import</button>")));
 	}
 
 

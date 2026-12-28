@@ -808,7 +808,8 @@ public class PlayoffService {
 	/** The races the round plans and {@link #addRaceToMatchup} would add next, unsaved and without IDs. */
 	@Transactional(readOnly = true)
 	public List<Race> plannedRaces(UUID matchupId) {
-		var matchup = findMatchup(matchupId);
+		var matchup = playoffMatchupRepository.findById(matchupId)
+				.orElseThrow(() -> new EntityNotFoundException("PlayoffMatchup", matchupId));
 		var legs = new ArrayList<>(raceRepository.findByPlayoffMatchupId(matchupId));
 		var planned = new ArrayList<Race>();
 		var seeds = seedNumbers(matchup);

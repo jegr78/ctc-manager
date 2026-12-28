@@ -18,9 +18,10 @@ public record ImportTarget(List<String> replacements, List<RaceChoice> choices, 
 		choices = List.copyOf(choices);
 	}
 
-	/** Whether the import replaces results unless the admin chooses another race. */
+	/** Whether the import replaces results whatever race the admin chooses. */
 	public boolean replacesResults() {
-		return !replacements.isEmpty() || choices.stream().anyMatch(choice -> choice.options().stream().noneMatch(RaceOption::selected));
+		return !replacements.isEmpty() || choices.stream().anyMatch(choice -> choice.options().stream()
+				.allMatch(option -> option.blocked() || option.replacement() != null));
 	}
 
 	/** Whether the page needs the confirmation, at least for one of the races to choose from. */

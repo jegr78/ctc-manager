@@ -21,6 +21,7 @@ import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.PlayoffService;
 import org.ctc.domain.service.RaceService;
+import org.ctc.domain.service.ScoringService;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -67,6 +68,7 @@ class ImportPageIT {
 	@Autowired PlayoffMatchupRepository matchups;
 	@Autowired PlayoffService playoffs;
 	@Autowired RaceService raceService;
+	@Autowired ScoringService scoring;
 	@Autowired DataAuditService audit;
 	@MockitoBean GoogleSheetsService sheets;
 
@@ -390,14 +392,15 @@ class ImportPageIT {
 
 		// when
 		var firstPreview = preview(false, target, first);
-		var firstMessage = execute(firstPreview, false, Map.of("race_0", atHome(firstPreview, alpha)), first);
+		var firstMessage = execute(firstPreview, false, first);
 		var secondPreview = preview(false, target, second);
 		var secondMessage = execute(secondPreview, false, second);
 
 		// then
 		assertThat(List.of(firstMessage, secondMessage)).allSatisfy(message -> assertThat(message).contains("Import successful: 1 races"));
 		assertThat(secondPreview.select("input[name=race_0]")).hasSize(2);
-		assertThat(chosenRace(secondPreview)).contains(bravo.getShortName() + " at home");
+		assertThat(chosenRace(firstPreview)).startsWith(alpha.getShortName() + " at home");
+		assertThat(chosenRace(secondPreview)).startsWith(bravo.getShortName() + " at home");
 		tx.executeWithoutResult(status -> {
 			var match = matches.findByMatchdayId(matchday).getFirst();
 			assertThat(match.getHomeScore()).as("both races count").isEqualTo(50);
@@ -407,17 +410,141 @@ class ImportPageIT {
 		});
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void givenUndatedRacesInEitherOrderOfTheirIds_whenPreviewed_thenTheRaceWithTheListedHomeTeamIsPreselected(boolean reversedFirst) throws Exception {
+		// given
+		var matchday = twoRacePhase(2);
+		var expected = tx.execute(status -> {
+			var byId = TieBreakRule.ordered(races.findByMatchdayId(matchday));
+			for (var race : byId) {
+				boolean reversed = reversedFirst == (race == byId.getFirst());
+				race.setHomeTeamOverride(reversed ? bravo : null);
+				race.setAwayTeamOverride(reversed ? alpha : null);
+			}
+			return byId.get(reversedFirst ? 1 : 0).getId();
+		});
+		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+
+		// when
+		var preview = preview(false, new Target(matchday, null), card);
+
+		// then
+		assertThat(preview.select("input[name=race_0][checked]").eachAttr("value")).containsExactly(expected.toString());
+		assertThat(preview.select("#race-choice label").eachText()).as("no number that a later start time changes").noneMatch(label -> label.contains("Race "));
+		execute(preview, false, card);
+		tx.executeWithoutResult(status -> assertThat(races.findById(expected).orElseThrow().getResults()).hasSize(2));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void givenTwoOpenRacesWithOneHomeTeam_whenPreviewed_thenOnlyStartTimesAllowAPreselection(boolean dated) throws Exception {
+		// given
+		var matchday = twoRacePhase(2);
+		var first = tx.execute(status -> {
+			var stored = races.findByMatchdayId(matchday);
+			stored.forEach(race -> {
+				race.setHomeTeamOverride(null);
+				race.setAwayTeamOverride(null);
+			});
+			if (dated) {
+				stored.get(0).setDateTime(java.time.Instant.parse("2031-02-03T21:00:00Z"));
+				stored.get(1).setDateTime(java.time.Instant.parse("2031-02-03T20:00:00Z"));
+			}
+			return stored.get(1).getId();
+		});
+
+		// when
+		var chosen = preview(false, new Target(matchday, null), new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2))
+				.select("input[name=race_0][checked]").eachAttr("value");
+
+		// then
+		assertThat(chosen).isEqualTo(dated ? List.of(first.toString()) : List.of());
+	}
+
+	@Test
+	void givenNextRaceWithOtherSides_whenPreviewed_thenNothingIsPreselected() throws Exception {
+		// given
+		var matchup = finale(2);
+		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+		execute(preview(false, playoffTarget(matchup), card), false, card);
+
+		// when
+		var preview = preview(false, playoffTarget(matchup), card);
+
+		// then
+		assertThat(preview.select("input[name=race_0][checked]")).isEmpty();
+		assertThat(preview.select(".alert--warning-amber")).as("race 2 is free, so nothing is replaced yet").isEmpty();
+		assertThat(preview.select("#race-choice").text()).contains("Earlier missing races are added too, without results");
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void givenParentAgainstItsSubTeam_whenPreviewed_thenRefused(boolean playoff) throws Exception {
+		// given
+		var red = subTeam("R", alpha);
+		var target = playoff ? playoffTarget(finale(1, alpha, red)) : new Target(helper.createMatchday(season, "Test Page MD " + id, 1).getId(), null);
+
+		// when
+		var preview = preview(false, target, new Card(alpha, alphaDriver, 1, red, bravoDriver, 2));
+
+		// then
+		assertThat(preview.select(".alert-error").text()).contains(alpha.getShortName() + " is the parent team of " + red.getShortName());
+		assertThat(preview.select("#import-execute-form button[type=submit][disabled]")).hasSize(1);
+	}
+
+	@Test
+	void givenStoredScoreThatDiffersFromTheResults_whenAnotherRaceIsImported_thenItIsListedAndNeedsTheConfirmation() throws Exception {
+		// given
+		var matchup = finale(2);
+		var first = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+		var second = new Card(bravo, bravoDriver, 2, alpha, alphaDriver, 1);
+		execute(preview(false, playoffTarget(matchup), first), false, first);
+		tx.executeWithoutResult(status -> matchups.findById(matchup).orElseThrow().setHomeScore(99));
+
+		// when
+		var preview = preview(false, playoffTarget(matchup), second);
+
+		// then
+		assertThat(preview.select("#replace-results li:not([data-race-name])").text())
+				.isEqualTo(alpha.getShortName() + " vs " + bravo.getShortName() + ": score 99 : 19, which differs from the stored results 25 : 19");
+		assertThat(execute(preview, false, second)).contains("already has results");
+		assertThat(execute(preview, true, second)).contains("Import successful: 1 races");
+		assertThat(scores(matchup)).containsExactly(50, 38);
+	}
+
+	@Test
+	void givenEveryRaceClosedByADisqualification_whenPreviewed_thenTheImportIsBlocked() throws Exception {
+		// given
+		var matchup = finale(2);
+		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+		execute(preview(true, playoffTarget(matchup), card, card), false, card, card);
+		legs(matchup).forEach(leg -> disqualify(leg.id()));
+
+		// when
+		var preview = preview(false, playoffTarget(matchup), card);
+
+		// then
+		assertThat(preview.select(".alert-error").text()).contains("DSQ history");
+		assertThat(preview.select("#import-execute-form button[type=submit][disabled]")).hasSize(1);
+	}
+
+	@Test
+	void givenMatchup_whenItsPlannedRacesAreReadOutsideAWriteTransaction_thenTheyAreListed() {
+		// given
+		var matchup = finale(2);
+
+		// when / then
+		assertThat(playoffs.plannedRaces(matchup)).hasSize(2);
+	}
+
 	@Test
 	void givenDisqualificationInRace1_whenRace2IsImported_thenOnlyRace1IsClosed() throws Exception {
 		// given
 		var matchup = finale(2);
 		var first = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
 		execute(preview(false, playoffTarget(matchup), first), false, first);
-		tx.executeWithoutResult(status -> races.findById(legs(matchup).getFirst().id()).orElseThrow().getResults().forEach(result -> {
-			result.setDisqualified(true);
-			result.setPointsRace(0);
-			result.setPointsTotal(result.getPointsQuali() + result.getPointsFl());
-		}));
+		disqualify(onlyLeg(matchup).id());
 		var second = new Card(bravo, bravoDriver, 1, alpha, alphaDriver, 2);
 
 		// when
@@ -688,6 +815,18 @@ class ImportPageIT {
 		});
 	}
 
+	private void disqualify(UUID id) {
+		tx.executeWithoutResult(status -> {
+			var race = races.findById(id).orElseThrow();
+			race.getResults().forEach(result -> {
+				result.setDisqualified(true);
+				result.setPointsRace(0);
+				result.setPointsTotal(result.getPointsQuali() + result.getPointsFl());
+			});
+			scoring.recomputeMatchScoresFromAllLegs(race);
+		});
+	}
+
 	private Team subTeam(String suffix, Team parent) {
 		var team = helper.createSubTeam("Test Page Sub " + suffix + id, "Test_P" + suffix + "_" + id, parent);
 		tx.executeWithoutResult(status -> seasons.findById(season.getId()).orElseThrow().addTeam(team));
@@ -716,11 +855,6 @@ class ImportPageIT {
 		var chosen = preview.select("input[name=race_0][checked]");
 		assertThat(chosen).hasSize(1);
 		return preview.select("label[for=" + chosen.attr("id") + "]").text();
-	}
-
-	private static String atHome(Document preview, Team team) {
-		var label = preview.select("#race-choice label").stream().filter(option -> option.text().contains(team.getShortName() + " at home")).findFirst().orElseThrow();
-		return preview.getElementById(label.attr("for")).val();
 	}
 
 	private List<Integer> resultCounts(List<Leg> legs) {

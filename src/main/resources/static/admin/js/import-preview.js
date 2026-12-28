@@ -24,10 +24,22 @@
         if (confirmation) confirmation.checked = false;
         showReplacement();
     });
-    let sent = false;
-    form.addEventListener('submit', () => { sent = submit.disabled = true; });
+    let sent;
+    function unlock() {
+        if (!sent) return;
+        clearTimeout(sent);
+        sent = undefined;
+        submit.disabled = false;
+    }
+
+    // No event reports a request stopped in the browser, so Escape and a pause release the button again.
+    form.addEventListener('submit', () => {
+        submit.disabled = true;
+        sent = setTimeout(unlock, 10000);
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') unlock(); });
     window.addEventListener('pageshow', event => {
-        if (event.persisted && sent) sent = submit.disabled = false;
+        if (event.persisted) unlock();
         showReplacement();
     });
     form.addEventListener('change', event => {

@@ -456,7 +456,7 @@ class ImportE2eTest extends PlaywrightConfig {
 		var execute = page.locator("#import-execute-form button[type=submit]");
 		var overwrite = page.locator("#overwrite");
 		previewRegular(fixture, file);
-		page.getByLabel("Race 1 of 2").check();
+		page.getByLabel(fixture.homeTeam().getShortName() + " at home").check();
 		page.locator("#file").setInputFiles(file);
 		execute.click();
 		assertThat(page.locator(".alert-success")).containsText("Import successful");
@@ -465,7 +465,7 @@ class ImportE2eTest extends PlaywrightConfig {
 		previewRegular(fixture, file);
 
 		// then
-		assertThat(page.locator("#race-choice input:checked + label")).containsText("is added");
+		assertThat(page.locator("#race-choice input:checked")).hasCount(0);
 		assertThat(page.locator("#replace-results")).isHidden();
 		assertThat(execute).hasText("Execute Import");
 
@@ -482,10 +482,26 @@ class ImportE2eTest extends PlaywrightConfig {
 		assertThat(page.locator("#replace-results")).isHidden();
 		page.locator("#file").setInputFiles(file);
 		page.evaluate("document.getElementById('import-execute-form').addEventListener('submit', event => event.preventDefault())");
+		page.clock().install();
 		execute.click();
 
 		// then
 		assertThat(execute).isDisabled();
+		assertThat(execute).hasAttribute("autocomplete", "off");
+
+		// when
+		page.keyboard().press("Escape");
+
+		// then
+		assertThat(execute).isEnabled();
+
+		// when
+		execute.click();
+		assertThat(execute).isDisabled();
+		page.clock().fastForward(10_000);
+
+		// then
+		assertThat(execute).isEnabled();
 	}
 
 	private static FilePayload scorecard(TestHelper.SeasonFixture fixture, Driver home, Driver away) {

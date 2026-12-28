@@ -172,8 +172,8 @@
         <input type="hidden" name="shownState" th:value="${importTarget.state}">
         <div th:unless="${importTarget.choices.isEmpty()}" id="race-choice" class="card import-source-confirmation">
             <h2>Choose the race</h2>
-            <p>The match has more races than this import has scorecards. The results go into the race you choose. Its setup and sides stay, a saved lineup is replaced by the drivers of the scorecard, and live positions are deleted.</p>
-            <fieldset th:each="choice : ${importTarget.choices}" class="import-race-choice">
+            <p>The match has more races than this import has scorecards. The results go into the race you choose. A race that does not exist yet is added. Earlier missing races are added too, without results. The setup and sides of a stored race stay, a saved lineup is replaced by the drivers of the scorecard, and live positions are deleted.</p>
+            <fieldset th:each="choice : ${importTarget.choices}">
                 <legend th:text="${isMultiRace == true ? raceSheetNames[choice.scorecard] : 'Race of this scorecard'}"></legend>
                 <div th:each="option, stat : ${choice.options}" class="form-check">
                     <input type="radio" required th:id="|race-${choice.scorecard}-${stat.index}|" th:name="|race_${choice.scorecard}|" th:value="${option.value}"
@@ -222,7 +222,7 @@
         <div class="entity-editor-actions">
             <span class="text-dim">No data has been imported yet.</span>
             <div class="actions">
-            <button type="submit" class="btn" th:classappend="${replacesResults} ? 'btn-danger' : 'btn-primary'"
+            <button type="submit" autocomplete="off" class="btn" th:classappend="${replacesResults} ? 'btn-danger' : 'btn-primary'"
                     th:text="${replacesResults} ? 'Replace Results' : 'Execute Import'" th:disabled="${importBlocked}">Execute Import</button>
             <a th:href="@{/admin/import}" class="btn btn-secondary">Cancel</a>
             </div>
