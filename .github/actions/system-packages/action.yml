@@ -7,15 +7,16 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Resolve the packages
+    - name: Resolve the cache key
       id: packages
       shell: bash
       env:
         CLASSPATH_FILE: ${{ inputs.classpath-file }}
       run: |
-        java -cp "$(cat "$CLASSPATH_FILE")" com.microsoft.playwright.CLI install-deps --dry-run chromium > "$RUNNER_TEMP/ctc-install-deps.txt"
-        bash scripts/ci/system-packages.sh list "$RUNNER_TEMP/ctc-install-deps.txt" > "$RUNNER_TEMP/ctc-packages.txt"
-        echo "key=system-packages-$ImageOS-$ImageVersion-$(sha256sum "$RUNNER_TEMP/ctc-packages.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        playwright=$(grep -oE 'driver-[0-9][0-9.]*\.jar' "$CLASSPATH_FILE" | head -1)
+        [ -n "$playwright" ] || { echo "No Playwright driver on the test classpath" >&2; exit 1; }
+        script=$(sha256sum scripts/ci/system-packages.sh | cut -c1-12)
+        echo "key=system-packages-${ImageOS:?}-${ImageVersion:?}-$playwright-$script" >> "$GITHUB_OUTPUT"
     - name: Cache the packages
       uses: actions/cache@v6
       with:
@@ -23,6 +24,8 @@ runs:
         key: ${{ steps.packages.outputs.key }}
     - name: Install the packages
       shell: bash
+      env:
+        CLASSPATH_FILE: ${{ inputs.classpath-file }}
       run: |
-        bash scripts/ci/system-packages.sh install "$RUNNER_TEMP/ctc-packages.txt" "$HOME/.cache/ctc-packages"
+        scripts/ci/system-packages.sh install "$CLASSPATH_FILE" "$HOME/.cache/ctc-packages"
         ffmpeg -hide_banner -version | head -1

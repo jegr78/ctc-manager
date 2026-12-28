@@ -123,18 +123,20 @@ class CiPartitionWorkflowTest {
     @Test
     void givenPlaywrightsPackageList_whenReadingIt_thenOnlyPackageNamesAndFfmpegRemain(@TempDir Path directory) throws Exception {
         // given
-        Path dryRun = Files.writeString(directory.resolve("dry-run"),
-                "sudo -- sh -c \"apt-get update&& apt-get install -y --no-install-recommends  libnss3 fonts-noto-color-emoji libasound2t64\"\n");
-        Path empty = Files.writeString(directory.resolve("empty"), "nothing to do\n");
+        Path missing = Files.writeString(directory.resolve("missing"),
+                "Missing system dependencies (2):\n  libnss3\n  fonts-noto-color-emoji\n");
+        Path complete = Files.writeString(directory.resolve("complete"), "All system dependencies are installed.\n");
+        Path unknown = Files.writeString(directory.resolve("unknown"), "Failed to simulate dependency install\n");
 
         // when / then
-        assertThat(systemPackages(directory, dryRun)).containsExactly("0", "ffmpeg", "fonts-noto-color-emoji", "libasound2t64", "libnss3");
-        assertThat(systemPackages(directory, empty)).as("an unknown format must not pass silently").startsWith("1");
+        assertThat(systemPackages(directory, missing)).containsExactly("0", "ffmpeg", "fonts-noto-color-emoji", "libnss3");
+        assertThat(systemPackages(directory, complete)).containsExactly("0", "ffmpeg");
+        assertThat(systemPackages(directory, unknown)).as("an unknown report must not pass silently").containsExactly("1");
     }
 
-    private static List<String> systemPackages(Path directory, Path dryRun) throws Exception {
+    private static List<String> systemPackages(Path directory, Path report) throws Exception {
         Path output = directory.resolve("packages");
-        Process process = new ProcessBuilder("scripts/ci/system-packages.sh", "list", dryRun.toString()).redirectOutput(output.toFile()).start();
+        Process process = new ProcessBuilder("scripts/ci/system-packages.sh", "list", report.toString()).redirectOutput(output.toFile()).start();
         assertThat(process.waitFor(20, TimeUnit.SECONDS)).isTrue();
         var result = new java.util.ArrayList<>(List.of(String.valueOf(process.exitValue())));
         result.addAll(Files.readAllLines(output));
