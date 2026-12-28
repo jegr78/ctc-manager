@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -411,7 +412,7 @@ public class SeasonManagementService {
 
     /**
      * Adds the parent of a team to the seasons of that team and removes the previous parent from those it was only in as
-     * a parent. A previous parent with people or a private channel in the season stays.
+     * a parent. A previous parent with people, a rating, a look of its own or a private channel in the season stays.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void followParent(Team team, Team previous) {
@@ -423,7 +424,8 @@ public class SeasonManagementService {
     }
 
     private boolean hasOwnData(Season season, Team team) {
-        return season.findSeasonTeam(team).filter(entry -> !entry.getPeople().isEmpty()).isPresent()
+        return season.findSeasonTeam(team).filter(entry -> !entry.getPeople().isEmpty() || entry.getRating() != null
+                || Stream.of(entry.getPrimaryColor(), entry.getSecondaryColor(), entry.getAccentColor(), entry.getLogoUrl()).anyMatch(Objects::nonNull)).isPresent()
                 || pickChannelBindingRepository.existsBySeasonIdAndTeamId(season.getId(), team.getId());
     }
 

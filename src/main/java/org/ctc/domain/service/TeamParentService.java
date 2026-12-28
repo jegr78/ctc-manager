@@ -111,12 +111,6 @@ public class TeamParentService {
     private void requireFree(Team team, Team parent) {
         String refusal = subTeamRefusal(team);
         if (refusal != null) throw new TeamParentException(refusal);
-        var meetings = Stream.concat(matches.findSeasonsBetween(team.getId(), parent.getId()).stream(),
-                matchups.findSeasonsBetween(team.getId(), parent.getId()).stream()).map(StatsPeriod.StatsSeason::title).distinct().sorted().toList();
-        if (!meetings.isEmpty()) {
-            throw new TeamParentException(team.getShortName() + " plays against " + parent.getShortName() + " in " + String.join(", ", meetings)
-                    + ". A sub-team's points count for its parent team, so opponents cannot be parent and sub-team.");
-        }
         requireNoStarts(team, parent);
         var organisation = Stream.concat(Stream.of(parent), parent.getSubTeams().stream()).map(Team::getId).toList();
         var overlaps = lineups.findStartsOnSameMatchday(team.getId(), organisation);
@@ -135,11 +129,21 @@ public class TeamParentService {
     private void requireNoStarts(Team team, Team parent) {
         var starts = races.findWhereTeamStartsForParent(team.getId(), parent.getId());
         if (starts.isEmpty()) return;
+        var meetings = starts.stream().filter(race -> isSide(race, team) && isSide(race, parent))
+                .map(race -> StatsPeriod.StatsSeason.title(race.getMatchday().getSeason())).distinct().sorted().toList();
+        if (!meetings.isEmpty()) {
+            throw new TeamParentException(team.getShortName() + " drove against " + parent.getShortName() + " in " + String.join(", ", meetings)
+                    + ". The points of a sub-team count for its parent team, so the scores of these races would change.");
+        }
         var days = starts.stream().map(Race::getMatchday).map(TeamParentService::label).distinct().sorted().toList();
         throw new TeamParentException(team.getShortName() + " has drivers in races of " + parent.getShortName() + ": "
                 + days.stream().limit(NAMED_MATCHDAYS).collect(Collectors.joining(", "))
                 + (days.size() > NAMED_MATCHDAYS ? " and " + (days.size() - NAMED_MATCHDAYS) + " more" : "")
                 + ". Their points would count for another team. Correct the lineups of these races first.");
+    }
+
+    private static boolean isSide(Race race, Team team) {
+        return Stream.of(race.getHomeTeam(), race.getAwayTeam()).filter(Objects::nonNull).anyMatch(side -> side.getId().equals(team.getId()));
     }
 
     private static String label(Matchday matchday) {
@@ -168,7 +172,7 @@ public class TeamParentService {
     private static String pastResults(Team team, List<Season> seasons) {
         return team.getShortName() + " has results in " + seasons.stream().map(StatsPeriod.StatsSeason::title).collect(Collectors.joining(", "))
                 + ". In the all-time standings, the statistics and the career pages they count for the parent team, or for "
-                + team.getShortName() + " itself without one. The standings of these seasons stay the same.";
+                + team.getShortName() + " itself without one. The standings of these seasons and the marks of guest starts stay the same.";
     }
 
     private static String name(Team team) {

@@ -4,7 +4,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Match;
-import org.ctc.domain.model.Season;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -50,11 +49,6 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
 			+ "WHERE m.matchday.phase.season.id = :seasonId AND (m.homeTeam.id IN :teamIds OR away.id IN :teamIds) "
 			+ "AND (m.homeScore IS NOT NULL OR m.awayScore IS NOT NULL OR m.walkoverTeam IS NOT NULL)")
 	boolean existsDecided(UUID seasonId, Collection<UUID> teamIds);
-
-	/** The seasons in which the two teams have a match against each other. */
-	@Query("SELECT DISTINCT season FROM Match m JOIN m.matchday matchday JOIN matchday.phase phase JOIN phase.season season "
-			+ "WHERE m.homeTeam.id = :teamId AND m.awayTeam.id = :otherId OR m.homeTeam.id = :otherId AND m.awayTeam.id = :teamId")
-	List<Season> findSeasonsBetween(UUID teamId, UUID otherId);
 
 	@EntityGraph(attributePaths = {"homeTeam", "awayTeam", "matchday"})
 	List<Match> findByMatchdayPhaseId(UUID phaseId);

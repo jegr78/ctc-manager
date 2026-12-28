@@ -192,6 +192,20 @@ class TeamParentServiceIT {
     }
 
     @Test
+    void givenPreviousParentWithARatingInTheSeason_whenTheParentIsRemoved_thenItsEntryStays() {
+        // given
+        enter(team);
+        service.save(form(community));
+        tx.executeWithoutResult(status -> seasonTeams.findBySeasonIdAndTeamId(season.getId(), community.getId()).orElseThrow().setRating(80));
+
+        // when
+        service.save(form(null));
+
+        // then
+        assertThat(teamsOfSeason()).contains(community.getId());
+    }
+
+    @Test
     void givenTheRuleOfOneLevel_whenBreakingIt_thenTheFieldIsRefusedAndNothingChanges() {
         // given
         var sub = helper.createSubTeam("Test Parent Sub " + id, "TS" + id, community);
@@ -335,27 +349,57 @@ class TeamParentServiceIT {
     }
 
     @Test
-    void givenMatchOrMatchupAgainstTheCommunity_whenMakingItTheParent_thenItIsRefused() {
+    void givenRaceAgainstTheCommunity_whenMakingItTheParent_thenOnlyAPairingWithoutStartsIsFine() {
         // given
         var match = match(community, team);
-        var race = race(match);
-        row(race, driver("A"), team);
 
-        // when / then
-        refusedFor(form(community), "TR" + id + " plays against TC" + id + " in " + StatsPeriod.StatsSeason.title(season));
+        // when
+        service.save(form(community));
+
+        // then
+        assertThat(parentId()).as("nobody drove yet").isEqualTo(community.getId());
 
         // given
-        lineups.deleteAll(lineups.findByRaceId(race.getId()));
-        races.delete(race);
-        matches.delete(match);
-        var playoff = helper.createPlayoffInPhase(season, "Test Playoff " + id, 2);
-        var matchup = matchups.findByRoundPlayoffId(playoff.getId()).getFirst();
-        matchup.setTeam1(team);
-        matchup.setTeam2(community);
-        matchups.save(matchup);
+        service.save(form(null));
+        row(race(match), driver("A"), team);
 
         // when / then
-        refusedFor(form(community), "TR" + id + " plays against TC" + id + " in " + StatsPeriod.StatsSeason.title(season));
+        refused(form(community), "TR" + id + " drove against TC" + id + " in " + StatsPeriod.StatsSeason.title(season)
+                + ". The points of a sub-team count for its parent team, so the scores of these races would change.");
+    }
+
+    @Test
+    void givenPlayoffRaceOfTheCommunityWithADriver_whenMakingItTheParent_thenItIsRefused() {
+        // given
+        var playoff = helper.createPlayoffInPhase(season, "Test Playoff " + id, 2);
+        var matchup = matchups.findByRoundPlayoffId(playoff.getId()).getFirst();
+        matchup.setTeam1(rival);
+        matchup.setTeam2(community);
+        matchups.save(matchup);
+        var race = new Race();
+        race.setMatchday(helper.createMatchday(season, "MD 1", 1));
+        race.setPlayoffMatchup(matchup);
+        row(races.save(race), driver("A"), team);
+
+        // when / then
+        refusedFor(form(community), "has drivers in races of TC" + id);
+    }
+
+    @Test
+    void givenGuestStartOfACommunityDriver_whenJoiningTheCommunity_thenTheRecordedMarkStays() {
+        // given
+        var guest = driver("G");
+        helper.createSeasonDriver(season, guest, community);
+        var row = new RaceLineup(race(match(team, rival)), guest, team);
+        row.setGuest(true);
+        var rowId = lineups.save(row).getId();
+
+        // when
+        service.save(form(community));
+
+        // then
+        assertThat(parentId()).isEqualTo(community.getId());
+        assertThat(lineups.findById(rowId).orElseThrow().isGuest()).isTrue();
     }
 
     @Test
