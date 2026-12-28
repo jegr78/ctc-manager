@@ -14,7 +14,7 @@ class RecordedIncidentValuesTest {
     @Test
     void givenTextsFromABrowser_whenChecking_thenLineBreaksAreOneCharacterAndBlanksAreAbsent() {
         // when
-        var values = RecordedIncidentValues.of(" Lap 3,\r\nturn 1 ", "Alpha 1 · T-ALF\r\n\r\n Bravo 1 · T-BRV \r\nAlpha 1 · T-ALF",
+        var values = RecordedIncidentValues.of(" Lap 3,\r\n\r\nturn  1 ", "Alpha 1 · T-ALF\r\n\r\n Bravo 1 · T-BRV \r\nAlpha 1 · T-ALF",
                 "First line\r\n\r\n- second\u0000 line\t\uD83C\uDFC1", "  ", "\r\n", null, " ", "");
 
         // then
@@ -60,6 +60,46 @@ class RecordedIncidentValuesTest {
         assertThatThrownBy(() -> RecordedIncidentValues.of(null, null, "Report", null, null, null, link, link))
                 .isInstanceOfSatisfying(RecordedIncidentException.class,
                         refused -> assertThat(refused.getErrors()).containsOnlyKeys("evidenceLinks", "sourceUrl"));
+    }
+
+    @Test
+    void givenCheckedValues_whenCheckingThemAgain_thenNothingChanges() {
+        // given
+        var values = RecordedIncidentValues.of(" Lap\t3 \u0001 ", "\u0001 A \r\u0001\n B", "\u0001 x\r\r\n", " a \u2028 b", "\u0001 ok", LocalDate.of(2025, 3, 1),
+                "https://example.test/\u00FC%20x", "https://example.test/%7e");
+
+        // when / then
+        assertThat(RecordedIncidentValues.of(values.location(), values.involvedDrivers(), values.description(), values.analysis(), values.decision(),
+                values.decisionDate(), values.evidenceLinks(), values.sourceUrl())).isEqualTo(values);
+    }
+
+    @Test
+    void givenOnlyControlCharactersAsDecision_whenChecking_thenThereIsNone() {
+        // when / then
+        assertThat(RecordedIncidentValues.of(null, null, "Report", null, "\u0001", null, null, null).decision()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1999, 2100, 20255})
+    void givenImplausibleYear_whenChecking_thenTheDateIsRefused(int year) {
+        // when / then
+        assertThatThrownBy(() -> RecordedIncidentValues.of(null, null, "Report", null, "Decision", LocalDate.of(year, 3, 1), null, null))
+                .isInstanceOfSatisfying(RecordedIncidentException.class, refused -> assertThat(refused.getErrors()).containsOnlyKeys("decisionDate"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://my_host.example/a", "https://\u00FCmlaut.example/", "https://example.test/a|b"})
+    void givenAddressThatIsNotValid_whenChecking_thenTheMessageSaysSo(String link) {
+        // when / then
+        assertThatThrownBy(() -> RecordedIncidentValues.of(null, null, "Report", null, null, null, link, link))
+                .isInstanceOfSatisfying(RecordedIncidentException.class,
+                        refused -> assertThat(refused.getErrors().values()).allSatisfy(message -> assertThat(message).contains("not a valid web address")));
+    }
+
+    @Test
+    void givenValues_whenLoggingThem_thenNoTextAppears() {
+        // when / then
+        assertThat(description("Private report").toString()).doesNotContain("Private");
     }
 
     private static RecordedIncidentValues description(String text) {

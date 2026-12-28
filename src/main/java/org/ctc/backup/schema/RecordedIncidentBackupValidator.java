@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.ctc.domain.exception.RecordedIncidentException;
@@ -55,7 +56,7 @@ public final class RecordedIncidentBackupValidator {
             throw invalid(id, "refers to a team outside the archive");
         }
         var number = row.get("caseNumber");
-        if (number == null || !number.isInt() || number.intValue() < 1) throw invalid(id, "has an invalid number");
+        if (number == null || !number.isInt() || number.intValue() < 1 || number.intValue() > RecordedIncidentValues.MAX_NUMBER) throw invalid(id, "has an invalid number");
         if (!numbers.add(race + ":" + number.intValue())) throw invalid(id, "repeats a number of its race");
         String reference = text(row, "externalReference");
         if (reference != null) {
@@ -67,20 +68,30 @@ public final class RecordedIncidentBackupValidator {
         time(id, row, "updatedAt");
     }
 
+    /** The restore writes the archived texts, so they must already have the form the app stores. */
     private static void values(UUID id, JsonNode row) {
+        String location = text(row, "location"), drivers = text(row, "involvedDrivers"), description = text(row, "description");
+        String analysis = text(row, "analysis"), decision = text(row, "decision"), links = text(row, "evidenceLinks"), source = text(row, "sourceUrl");
+        RecordedIncidentValues checked;
         try {
             String date = text(row, "decisionDate");
-            RecordedIncidentValues.of(text(row, "location"), text(row, "involvedDrivers"), text(row, "description"), text(row, "analysis"),
-                    text(row, "decision"), date == null ? null : LocalDate.parse(date), text(row, "evidenceLinks"), text(row, "sourceUrl"));
+            checked = RecordedIncidentValues.of(location, drivers, description, analysis, decision, date == null ? null : LocalDate.parse(date), links, source);
         } catch (RecordedIncidentException refused) {
             throw invalid(id, "has invalid values: " + String.join(", ", refused.getErrors().keySet().stream().sorted().toList()));
         } catch (DateTimeException unreadable) {
             throw invalid(id, "has an invalid decision date");
         }
-        for (String field : new String[]{"analysis", "decision"}) {
-            String text = text(row, field);
-            if (text != null && text.isBlank()) throw invalid(id, "has a blank " + field);
-        }
+        require(id, "location", location, checked.location());
+        require(id, "involvedDrivers", drivers, checked.involvedDrivers());
+        require(id, "description", description, checked.description());
+        require(id, "analysis", analysis, checked.analysis());
+        require(id, "decision", decision, checked.decision());
+        require(id, "evidenceLinks", links, checked.evidenceLinks());
+        require(id, "sourceUrl", source, checked.sourceUrl());
+    }
+
+    private static void require(UUID id, String field, String archived, String checked) {
+        if (!Objects.equals(archived, checked)) throw invalid(id, "has invalid values: " + field);
     }
 
     private void requireBudget() {

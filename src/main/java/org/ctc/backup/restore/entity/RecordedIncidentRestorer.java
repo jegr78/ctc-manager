@@ -2,6 +2,7 @@ package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.backup.restore.EntityRestorer;
@@ -33,8 +34,8 @@ public class RecordedIncidentRestorer implements EntityRestorer {
             ps.setString(11, nullable(row, "evidenceLinks"));
             ps.setString(12, nullable(row, "sourceUrl"));
             ps.setString(13, nullable(row, "externalReference"));
-            ps.setTimestamp(14, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(15, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(14, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(15, LocalDateTime.parse(row.get("updatedAt").asText()));
         });
     }
 

@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 
 class V72RecordedIncidentsMigrationTest {
 
+    private static final String TEXT = "\uD83C\uDFC1".repeat(2000);
+
     @Test
     void givenStoredRace_whenMigrating_thenIncidentsWithFullTextsKeepTheirRaceAndNumber() throws Exception {
         verifyMigration("jdbc:h2:mem:v72-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
@@ -48,14 +50,14 @@ class V72RecordedIncidentsMigrationTest {
             assertThatThrownBy(() -> sql.execute("delete from teams where id = '" + team + "'")).as("the reporting team stays").isInstanceOf(SQLException.class);
             try (var rows = sql.executeQuery("select decision, involved_drivers from recorded_incidents where case_number = 1")) {
                 assertThat(rows.next()).isTrue();
-                assertThat(rows.getString(1)).isEqualTo("\u20AC".repeat(4000));
+                assertThat(rows.getString(1)).isEqualTo(TEXT);
                 assertThat(rows.getString(2)).isEqualTo("\u20AC".repeat(2000));
             }
         }
     }
 
     private static void insert(Connection connection, UUID race, UUID team, int number, String reference) throws SQLException {
-        String text = "\u20AC".repeat(4000);
+        String text = TEXT;
         try (var insert = connection.prepareStatement("insert into recorded_incidents(id,race_id,case_number,reporting_team_id,location,involved_drivers,"
                 + "description,analysis,decision,decision_date,evidence_links,source_url,external_reference,created_at,updated_at) "
                 + "values(?,?,?,?,?,?,?,?,?,current_date,?,?,?,current_timestamp,current_timestamp)")) {

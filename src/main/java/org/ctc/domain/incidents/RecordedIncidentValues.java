@@ -21,6 +21,7 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 	public static final int MAX_TEXT = 4000;
 	public static final int MAX_LINK = 500;
 	public static final int MAX_LINKS = 4000;
+	public static final int MAX_NUMBER = 9999;
 
 	private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 	private static final Pattern UNSTORABLE = Pattern.compile("[\\p{Cc}\\p{Cs}&&[^\\n\\t]]");
@@ -33,17 +34,20 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 	                                        String decision, LocalDate decisionDate, String evidenceLinks, String sourceUrl) {
 		var errors = new LinkedHashMap<String, String>();
 		String place = text(errors, "location", "The location", location, MAX_LOCATION);
-		if (place != null) place = place.replace('\n', ' ');
+		if (place != null) place = place.replaceAll("\\s+", " ");
 		String drivers = lines(text(errors, "involvedDrivers", "The involved drivers", involvedDrivers, MAX_DRIVERS));
 		String report = text(errors, "description", "The description", description, MAX_TEXT);
 		if (report == null) errors.putIfAbsent("description", "Describe what was reported.");
 		String findings = text(errors, "analysis", "The analysis", analysis, MAX_TEXT);
 		String ruling = text(errors, "decision", "The decision", decision, MAX_TEXT);
 		if (decisionDate != null && ruling == null) errors.putIfAbsent("decisionDate", "A decision date needs a decision.");
+		if (decisionDate != null && (decisionDate.getYear() < 2000 || decisionDate.getYear() > 2099)) {
+			errors.put("decisionDate", "The decision date must be between 2000 and 2099.");
+		}
 		String links = links(errors, evidenceLinks);
 		String source = sourceUrl == null || sourceUrl.isBlank() ? null : link(sourceUrl.strip(), SOURCE);
 		if (source == null && sourceUrl != null && !sourceUrl.isBlank()) {
-			errors.put("sourceUrl", "Enter the source as one https link with at most " + MAX_LINK + " characters.");
+			errors.put("sourceUrl", "This is not a valid web address. Enter one https link with at most " + MAX_LINK + " characters.");
 		}
 		if (!errors.isEmpty()) throw new RecordedIncidentException(errors);
 		return new RecordedIncidentValues(place, drivers, report, findings, ruling, decisionDate, links, source);
@@ -67,7 +71,7 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 		for (String line : value.lines().map(String::strip).filter(line -> !line.isEmpty()).toList()) {
 			String link = link(line, EVIDENCE);
 			if (link == null) {
-				errors.put("evidenceLinks", "Enter one http or https link per line, each with at most " + MAX_LINK + " characters.");
+				errors.put("evidenceLinks", "A line is not a valid web address. Enter one http or https link per line, each with at most " + MAX_LINK + " characters.");
 				return null;
 			}
 			links.add(link);
@@ -96,7 +100,18 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 		return value != null && REFERENCE.matcher(value).matches();
 	}
 
-	/** The stored evidence links as a list. */
+	/** Whether both texts name the same drivers in any order. */
+	public static boolean sameDrivers(String first, String second) {
+		return Set.copyOf(split(first)).equals(Set.copyOf(split(second)));
+	}
+
+	/** Names no text, because reports and rulings do not belong in a log. */
+	@Override
+	public String toString() {
+		return "RecordedIncidentValues[redacted]";
+	}
+
+	/** The stored lines as a list. */
 	public static List<String> split(String lines) {
 		return lines == null ? List.of() : lines.lines().toList();
 	}
