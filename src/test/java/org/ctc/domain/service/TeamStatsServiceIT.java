@@ -145,7 +145,7 @@ class TeamStatsServiceIT {
                 .isEqualTo(List.of(2, 1, 0, 1, 90, 90, 3));
         assertThat(stats.races()).isEqualTo(2);
         assertThat(stats.playoffResult()).as("the winner of the highest round is champion").isEqualTo("Champion");
-        assertThat(stats.topDrivers()).containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+        assertThat(stats.topDrivers()).containsExactly(top(0, "TSTA" + suffix, 43), top(1, "TSTB" + suffix, 10));
     }
 
     @Test
@@ -164,10 +164,11 @@ class TeamStatsServiceIT {
         for (var stats : List.of(inSeason, alltime)) {
             assertThat(stats.races()).as("races of the inherited matches").isEqualTo(2);
             assertThat(stats.topDrivers()).as("drivers of the inherited races")
-                    .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+                    .containsExactly(top(0, "TSTA" + suffix, 43), top(1, "TSTB" + suffix, 10));
         }
         assertThat(inSeason.playoffResult()).as("inherited playoff result").isEqualTo("Champion");
         assertThat(alltime.titles()).as("inherited title").isEqualTo(1);
+        assertThat(service.champion(fixture.season().getId()).orElseThrow().getId()).as("the champion is the successor").isEqualTo(successor.getId());
         assertThat(service.find(fixture.homeTeam().getId(), StatsPeriod.of(null, List.of(season()), false)))
                 .as("the replaced team keeps no alltime row").isEmpty();
     }
@@ -195,9 +196,9 @@ class TeamStatsServiceIT {
         var away = service.stats(fixture.awayTeam().getId().toString(), period());
         // then
         assertThat(home.topDrivers()).as("the leader's points with and without a lineup")
-                .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 55), new TeamStats.TopDriver("TSTB" + suffix, 10));
+                .containsExactly(top(0, "TSTA" + suffix, 55), top(1, "TSTB" + suffix, 10));
         assertThat(away.topDrivers()).as("the rival's points with and without a lineup")
-                .containsExactly(new TeamStats.TopDriver("TSTC" + suffix, 17));
+                .containsExactly(top(2, "TSTC" + suffix, 17));
     }
 
     @Test
@@ -214,7 +215,7 @@ class TeamStatsServiceIT {
         assertThat(List.of(stats.played(), stats.races())).as("matches and races of the first team").isEqualTo(List.of(2, 2));
         assertThat(stats.playoffResult()).as("playoff result of the first team").isEqualTo("Champion");
         assertThat(stats.topDrivers()).as("drivers of the first team")
-                .containsExactly(new TeamStats.TopDriver("TSTA" + suffix, 43), new TeamStats.TopDriver("TSTB" + suffix, 10));
+                .containsExactly(top(0, "TSTA" + suffix, 43), top(1, "TSTB" + suffix, 10));
         assertThat(service.find(middle.getId(), period())).as("the team in the middle keeps no row").isEmpty();
     }
 
@@ -225,7 +226,7 @@ class TeamStatsServiceIT {
         // then
         assertThat(stats.rank()).isEqualTo(1);
         assertThat(stats.playoffResult()).as("a beaten finalist shows the round label").isEqualTo("Final");
-        assertThat(stats.topDrivers()).containsExactly(new TeamStats.TopDriver("TSTC" + suffix, 25));
+        assertThat(stats.topDrivers()).containsExactly(top(2, "TSTC" + suffix, 25));
     }
 
     @Test
@@ -243,7 +244,7 @@ class TeamStatsServiceIT {
         assertThat(stats.bestResult()).as("first in the table, beaten in the final").isEqualTo("2nd in " + StatsPeriod.StatsSeason.title(season()));
         assertThat(stats.playoffAppearances()).isEqualTo(1);
         assertThat(stats.titles()).isZero();
-        assertThat(stats.topDrivers()).containsExactly(new TeamStats.TopDriver("TSTC" + suffix, 33));
+        assertThat(stats.topDrivers()).containsExactly(top(2, "TSTC" + suffix, 33));
         assertThat(stats.profileSeasonId()).isEqualTo(season().getId());
     }
 
@@ -253,6 +254,7 @@ class TeamStatsServiceIT {
         var stats = service.stats(fixture.homeTeam().getName(), StatsPeriod.of(null, List.of(season()), false));
         // then
         assertThat(stats.titles()).isEqualTo(1);
+        assertThat(service.champion(fixture.season().getId()).orElseThrow().getId()).as("the archive names the same team").isEqualTo(fixture.homeTeam().getId());
         assertThat(stats.playoffAppearances()).isEqualTo(1);
         assertThat(stats.bestResult()).as("third in the table, winner of the final").isEqualTo("1st in " + StatsPeriod.StatsSeason.title(season()));
     }
@@ -334,5 +336,9 @@ class TeamStatsServiceIT {
         var result = new RaceResult(race, driver, position, position, false);
         result.setPointsTotal(points);
         results.save(result);
+    }
+
+    private TeamStats.TopDriver top(int driver, String psnId, int points) {
+        return new TeamStats.TopDriver(driverIds.get(driver), psnId, points);
     }
 }

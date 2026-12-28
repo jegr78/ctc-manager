@@ -46,8 +46,8 @@ class CareerProfilePageGeneratorIT {
         var period = StatsPeriod.of(null, counted, false);
         var expected = driverStats.ranked(period).values().iterator().next();
         // when
-        var drivers = careers.generateDrivers(out, counted, "", "", new SiteGeneratorService.GenerationResult());
-        var teams = careers.generateTeams(out, counted, TeamLooks.withoutLogos(), "", "", new SiteGeneratorService.GenerationResult());
+        var drivers = careers.generateDrivers(out, counted, driverStats.ranked(period), java.util.Map.of(), "", "", new SiteGeneratorService.GenerationResult());
+        var teams = careers.generateTeams(out, counted, TeamLooks.withoutLogos(), drivers, java.util.Map.of(), "", "", new SiteGeneratorService.GenerationResult()).keySet();
         // then
         assertThat(drivers).as("every ranked driver gets a career page").contains(expected.driverId());
         var page = Jsoup.parse(Files.readString(out.resolve("driver").resolve(SiteAddresses.file(expected.driverId()))));
@@ -76,13 +76,19 @@ class CareerProfilePageGeneratorIT {
             assertThat(links).as(page + " links career pages").isNotEmpty();
             links.forEach(link -> assertThat(siteDir.resolve(link.attr("href"))).as(page + " -> " + link.attr("href")).exists());
         }
+        int topDriverLinks = 0;
         try (var pages = Files.list(siteDir.resolve("team"))) {
             for (var page : pages.toList()) {
                 for (var link : Jsoup.parse(Files.readString(page)).select(".career-seasons a")) {
                     assertThat(page.resolveSibling(link.attr("href")).normalize()).as(page + " -> " + link.attr("href")).exists();
                 }
+                for (var link : Jsoup.parse(Files.readString(page)).select(".profile-roster a")) {
+                    topDriverLinks++;
+                    assertThat(page.resolveSibling(link.attr("href")).normalize()).as(page + " -> " + link.attr("href")).exists();
+                }
             }
         }
+        assertThat(topDriverLinks).as("top drivers with a link").isPositive();
     }
 
     @Test
@@ -93,10 +99,12 @@ class CareerProfilePageGeneratorIT {
         var out = SitegenTestDir.create("career-sub-teams");
 
         // when
-        careers.generateTeams(out, List.of(season), TeamLooks.withoutLogos(), "", "", new SiteGeneratorService.GenerationResult());
+        careers.generateTeams(out, List.of(season), TeamLooks.withoutLogos(), java.util.Set.of(), java.util.Map.of(), "", "", new SiteGeneratorService.GenerationResult());
 
         // then
         var page = Jsoup.parse(Files.readString(out.resolve("team").resolve(SiteAddresses.file(parent.getId()))));
+        assertThat(page.select(".profile-roster tbody tr")).as("top drivers without a page").isNotEmpty();
+        assertThat(page.select(".profile-roster a")).as("a driver without a page stays plain text").isEmpty();
         var rows = page.select(".career-seasons tbody tr");
         assertThat(rows).as("VRX A and VRX B each have a row").hasSize(2);
         assertThat(rows.select("a").eachAttr("href")).allMatch(href -> href.startsWith("../season/" + season.getId() + "/team/"))

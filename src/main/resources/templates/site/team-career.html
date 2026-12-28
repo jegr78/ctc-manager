@@ -32,7 +32,7 @@
         </dl>
     </div>
 
-    <div class="section section-gap profile-roster" th:if="${!stats.topDrivers.isEmpty()}">
+    <div class="section section-gap profile-roster" th:if="${!topDrivers.isEmpty()}">
         <h2 class="section-title">Top drivers</h2>
         <div class="table-wrap">
             <table>
@@ -40,8 +40,8 @@
                     <tr><th scope="col">Driver</th><th scope="col" class="text-right">Points</th></tr>
                 </thead>
                 <tbody>
-                    <tr th:each="driver : ${stats.topDrivers}">
-                        <td class="font-bold" th:text="${driver.psnId}"></td>
+                    <tr th:each="driver : ${topDrivers}">
+                        <td class="font-bold"><a class="entity-link" th:if="${driver.url != null}" th:href="${driver.url}" th:text="${driver.psnId}"></a><th:block th:unless="${driver.url != null}" th:text="${driver.psnId}"></th:block></td>
                         <td class="text-right font-bold text-white" th:text="${driver.points}"></td>
                     </tr>
                 </tbody>
@@ -61,7 +61,7 @@
                     <tr th:each="row : ${seasonRows}">
                         <td><a class="entity-link font-bold" th:href="${row.url}" th:text="${row.season}"></a><span class="text-dim" th:if="${row.subTeam != null}" th:text="' · ' + ${row.subTeam}"></span></td>
                         <td class="text-right font-bold text-white" th:text="${row.matchPoints}"></td>
-                        <td class="text-right" th:text="${row.rank} + ' / ' + ${row.ranked} + ${row.group != null ? ' · ' + row.group : ''}"></td>
+                        <td class="text-right" th:text="${row.rankLabel()}"></td>
                         <td class="text-right" th:text="${row.played}"></td>
                         <td class="text-right" th:text="${row.wins} + '-' + ${row.draws} + '-' + ${row.losses}"></td>
                         <td th:text="${row.playoffResult ?: '-'}"></td>

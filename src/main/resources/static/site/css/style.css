@@ -676,24 +676,38 @@ tr:hover { background: var(--bg-hover); }
 .directory-hint, #directory-empty { margin-bottom: 20px; font-size: 14px; line-height: 1.6; }
 .overview-table { width: 100%; border-collapse: separate; border-spacing: 0 8px; table-layout: fixed; }
 .teams-directory th:first-child { width: 24%; }
-.drivers-directory th:first-child { width: 22%; }
-.drivers-directory th:nth-child(2) { width: 12%; }
+.drivers-directory th:first-child { width: 26%; }
+.drivers-directory th:nth-child(2) { width: 14%; }
 .overview-table thead th { text-align: left; padding: 10px 16px; font-size: 13px; font-weight: 600; color: var(--text-dim); border-bottom: 1px solid var(--border); }
+.figures-directory abbr { text-decoration: none; }
+.overview-table thead th.text-right { text-align: right; }
 .overview-row { background: var(--bg-card); }
 .overview-row:hover { background: var(--bg-hover); }
 .overview-row td { padding: 16px; vertical-align: middle; overflow-wrap: anywhere; }
 .overview-row td:first-child { border-radius: 4px 0 0 4px; }
 .overview-row td:last-child { border-radius: 0 4px 4px 0; }
 .overview-row-name { font-weight: 700; color: var(--white); text-decoration: none; font-size: 16px; overflow-wrap: anywhere; }
-.overview-row-name[href] { display: inline-flex; align-items: center; min-height: 44px; }
+.overview-row-name[href] { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
 .overview-row-name[href]:hover { text-decoration: underline; }
-.directory-team-label { display: none; }
+.figures-directory .overview-row td { padding-block: 8px; }
+.directory-figure { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.directory-points { font-weight: 700; color: var(--white); }
+.directory-figure-label { display: none; }
+.directory-team-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--white); text-decoration: none; }
+.directory-team-link:hover { text-decoration: underline; }
+.overview-table:focus { outline: none; }
+.directory-tools { scroll-margin-top: 16px; }
+.directory-pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; }
+.directory-pager[hidden] { display: none; }
+.directory-pager button { min-width: 44px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); color: var(--white); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.directory-pager button:hover:enabled { background: var(--bg-hover); border-color: var(--white); }
+.directory-pager button:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
+.directory-pager button:disabled { color: var(--text-dim); cursor: default; }
+.directory-pager button[aria-current] { background: var(--white); border-color: var(--white); color: var(--bg); font-weight: 700; }
+.directory-pager span { color: var(--text-dim); }
 .overview-row-team { color: var(--text-dim); font-size: 14px; }
 .overview-row-team-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .team-row td:first-child { border-left: 4px solid var(--team); background: linear-gradient(90deg, color-mix(in srgb, var(--team) var(--team-tint), transparent), transparent); }
-.overview-row-seasons { white-space: normal; }
-.season-tag { display: inline-flex; align-items: center; min-height: 44px; background: #252525; color: var(--white); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.4; margin: 4px 4px 0 0; text-decoration: none; overflow-wrap: anywhere; }
-a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 @media (max-width: 768px) {
     .directory-tools { grid-template-columns: minmax(0, 1fr); }
     .directory-tools button { width: auto; justify-self: start; }
@@ -703,7 +717,15 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
     .overview-row td { padding: 2px 0; }
     .overview-row td:first-child, .overview-row td:last-child { border-radius: 0; }
     .overview-row td:last-child { margin-top: 10px; }
-    .directory-team-label { display: inline; }
+    .figures-directory .overview-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: center; }
+    .figures-directory .overview-row[hidden] { display: none; }
+    .figures-directory .overview-row td { padding: 0; margin: 0; border: 0; }
+    .drivers-directory .overview-row td:first-child { grid-column: span 2; }
+    .teams-directory .overview-row td:first-child { grid-column: 1 / -1; }
+    .drivers-directory .overview-row-team { text-align: right; }
+    .directory-team-link { justify-content: flex-end; }
+    .directory-figure { text-align: left; }
+    .directory-figure-label { display: block; margin-bottom: 2px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
     .team-row { border-left: 4px solid var(--team); background: linear-gradient(90deg, color-mix(in srgb, var(--team) var(--team-tint), transparent), transparent 60%), var(--bg-card); }
     .team-row:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--team) var(--team-tint), transparent), transparent 60%), var(--bg-hover); }
     .team-row td:first-child { border-left: 0; background: none; }
@@ -1080,6 +1102,12 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 .race-start time, .leg-start { font-variant-numeric: tabular-nums; }
 .race-siblings { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .race-siblings a { padding: 8px 0; text-decoration: underline; }
+.broadcast-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--white); font-size: 13px; line-height: 1.4; text-decoration: none; }
+.broadcast-link .icon { flex: none; }
+.broadcast-label { min-width: 0; overflow-wrap: anywhere; text-decoration: underline; }
+.broadcast-link:hover .broadcast-label { text-decoration-thickness: 2px; }
+.race-card .match-meta > .broadcast-link { margin: -8px 0; }
+.matchup-broadcast { padding: 4px 14px; border-top: 1px solid var(--border); }
 .race-times-note { margin-bottom: 16px; font-size: 13px; }
 .race-empty { padding: 0 20px 20px; font-size: 13px; }
 .race-driver-results { border-top: 1px solid var(--border); }
@@ -1194,6 +1222,8 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 #archive-no-matches { padding: 18px 0; }
 .mobile-archive { display: none; }
 .archive-full-table table { min-width: 680px; }
+.archive-status { display: inline-block; padding: 3px 8px; border: 1px solid var(--border); border-radius: 3px; font-size: 11px; font-weight: 400; overflow-wrap: anywhere; }
+#archiveTable .archive-status { margin-left: 8px; }
 #archive-sort { border: 0; background: transparent; color: inherit; font: inherit; padding: 8px 0; min-height: 44px; cursor: pointer; }
 .playoff-round-nav { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
 .playoff-round-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 13px; text-decoration: none; }
@@ -1230,9 +1260,10 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
     .archive-tools { grid-template-columns: minmax(0, 1fr); }
     .mobile-archive { display: grid; gap: 12px; }
     .archive-season a { display: block; padding: 20px 16px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); text-decoration: none; background: var(--bg-card); }
-    .archive-season h2 { font: 600 20px/1.5 system-ui, sans-serif; margin-top: 14px; overflow-wrap: anywhere; }
+    .archive-season h2 { font: 600 20px/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
     .archive-season .season-meta { margin: 8px 0; }
-    .archive-status { display: inline-block; padding: 3px 8px; border: 1px solid var(--border); border-radius: 3px; font-size: 11px; }
+    .archive-notes:not(:empty) { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .archive-notes .archive-status { max-width: 100%; }
     .archive-period { font-size: 13px; margin-top: 12px; }
     .archive-period:empty { display: none; }
     .archive-open { display: block; font-size: 13px; margin-top: 18px; }
