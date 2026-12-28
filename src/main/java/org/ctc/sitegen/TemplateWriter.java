@@ -19,17 +19,19 @@ public class TemplateWriter {
     private final TemplateEngine templateEngine;
     private final InfoGraphicRepository infoGraphics;
     private final SiteProperties properties;
+    private final SignupPageProperties signup;
 
     public TemplateWriter(TemplateEngine templateEngine) {
-        this(templateEngine, null, null);
+        this(templateEngine, null, null, null);
     }
 
     @Autowired
     @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The collaborators are shared Spring singletons by design.")
-    public TemplateWriter(TemplateEngine templateEngine, InfoGraphicRepository infoGraphics, SiteProperties properties) {
+    public TemplateWriter(TemplateEngine templateEngine, InfoGraphicRepository infoGraphics, SiteProperties properties, SignupPageProperties signup) {
         this.templateEngine = templateEngine;
         this.infoGraphics = infoGraphics;
         this.properties = properties;
+        this.signup = signup;
     }
 
     /** Writes the page to {@code outputFile}, with asset and root links relative to {@code outRoot}. */
@@ -67,6 +69,7 @@ public class TemplateWriter {
         context.setVariable("activeSeasonPages", activeSeasonId == null || activeSeasonId.isEmpty() ? null : SiteAddresses.season(activeSeasonId));
         context.setVariable("activeSeasonName", activeSeasonName);
         context.setVariable("calendarEnabled", properties != null && properties.getCalendar().isActive());
+        context.setVariable("signupEnabled", signup != null && signup.endpoint() != null);
 
         var documents = new java.util.ArrayList<DocumentLink>();
         boolean hasInfo = false;

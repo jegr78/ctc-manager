@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{site/layout :: layout('Team signup', ~{::section})}">
+<body>
+<section id="signup" class="signup" th:attr="data-signup-url=${signup.endpoint()}">
+    <header class="standings-heading brand-stage">
+        <p class="season-brand">COMMUNITY TEAM CUP</p>
+        <h1 id="signup-title" tabindex="-1">Team signup</h1>
+        <p id="signup-closes" class="text-dim" hidden></p>
+    </header>
+    <noscript><p class="signup-notice">This form needs JavaScript.</p></noscript>
+    <div id="signup-state" role="status"></div>
+    <button type="button" id="signup-reload" class="button-link" hidden><svg th:replace="~{site/fragments/icons :: reset}"></svg>Try again</button>
+    <form id="signup-form" class="signup-form" method="post" autocomplete="off" novalidate hidden>
+        <div id="signup-errors" class="signup-errors" role="alert" tabindex="-1" hidden></div>
+        <div id="signup-fields" class="signup-fields">
+            <div class="signup-column">
+                <fieldset class="signup-card">
+                    <legend>Team</legend>
+                    <p class="signup-hint">Fields marked with * are required. Every team signs up on its own, also when a community enters several.</p>
+                    <div class="signup-row">
+                        <div class="signup-field">
+                            <label for="team-name">Team name *</label>
+                            <input type="text" id="team-name" required th:maxlength="${signup.maxName()}">
+                        </div>
+                        <div class="signup-field">
+                            <label for="team-short-name">Short name *</label>
+                            <input type="text" id="team-short-name" required th:maxlength="${signup.maxShortName()}" aria-describedby="team-short-name-hint">
+                            <p id="team-short-name-hint" class="signup-hint" th:text="|Up to ${signup.maxShortName()} characters, shown in tables.|">Up to 10 characters</p>
+                        </div>
+                    </div>
+                    <div class="sr-only" aria-hidden="true">
+                        <label for="ctcNote">Leave this field empty</label>
+                        <input type="text" id="ctcNote" tabindex="-1" autocomplete="off">
+                    </div>
+                </fieldset>
+                <fieldset class="signup-card">
+                    <legend>Colors and logo</legend>
+                    <p class="signup-hint">All optional. Leave a color empty if your team has none.</p>
+                    <div class="signup-row signup-colors">
+                        <div class="signup-field" th:each="color : ${ {'primary', 'secondary', 'accent'} }" th:attr="data-color=${color}">
+                            <label th:for="|${color}-color|" th:text="|${#strings.capitalize(color)} color|">Primary color</label>
+                            <div class="signup-color">
+                                <input type="color" th:id="|${color}-color-picker|" value="#808080" th:attr="aria-label=|Choose ${color} color|">
+                                <input type="text" th:id="|${color}-color|" placeholder="#rrggbb" maxlength="7" spellcheck="false" autocapitalize="off">
+                                <button type="button" class="signup-clear" hidden th:attr="aria-label=|Clear ${color} color|">Clear</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="signup-field">
+                        <label for="team-logo">Logo</label>
+                        <input type="file" id="team-logo" accept="image/png,image/jpeg,image/webp,image/avif,.avif" aria-describedby="team-logo-hint">
+                        <p id="team-logo-hint" class="signup-hint">PNG, JPEG, WebP or AVIF with up to 2 MB and 4096 pixels per side.</p>
+                        <p id="team-logo-status" class="signup-hint" role="status"></p>
+                        <button type="button" id="team-logo-clear" class="button-link" hidden>Remove logo</button>
+                    </div>
+                    <div id="signup-preview" class="signup-preview" role="group" aria-label="Preview" hidden>
+                        <span id="signup-preview-logo" class="signup-preview-logo"></span>
+                        <div>
+                            <p class="signup-preview-name"></p>
+                            <ul></ul>
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+            <div class="signup-column signup-card">
+                <h2>People</h2>
+                <p class="signup-hint">One person can take several roles; enter the name in each of them. Only the league's administration sees the names. They are never published.</p>
+                <p class="signup-hint" id="signup-discord-hint">At least one person needs a Discord name and must be on the CTC Discord server, because the league contacts your team there.
+                    <a th:if="${signup.invitation() != null}" class="detail-link" th:href="${signup.invitation()}" target="_blank" rel="noopener noreferrer">Join the CTC Discord server<span class="sr-only"> (opens in a new tab)</span></a></p>
+                <fieldset class="signup-role" th:each="role : ${signup.roles()}" th:attr="data-role=${role.value()},data-person=${role.person()}">
+                    <legend th:text="${role.title() + (role.required() ? ' *' : '')}">Team managers *</legend>
+                    <div class="signup-people"></div>
+                    <button type="button" class="button-link signup-add" th:text="|Add ${#strings.unCapitalize(role.person())}|">Add team manager</button>
+                </fieldset>
+            </div>
+        </div>
+        <div class="signup-actions">
+            <button type="submit" id="signup-submit" class="signup-submit">Sign up</button>
+            <p id="signup-progress" class="text-dim" role="status"></p>
+        </div>
+    </form>
+    <template id="signup-person-template">
+        <div class="signup-person" role="group">
+            <div class="signup-field">
+                <label>Name</label>
+                <input type="text" data-part="name" th:maxlength="${signup.maxPersonName()}">
+            </div>
+            <div class="signup-field">
+                <label>Discord name</label>
+                <input type="text" data-part="discordName" spellcheck="false" autocapitalize="off" th:maxlength="${signup.maxPersonName()}">
+            </div>
+            <button type="button" class="button-link signup-remove">Remove</button>
+        </div>
+    </template>
+    <div id="signup-done" class="signup-card signup-done" hidden>
+        <h2 tabindex="-1">Thank you</h2>
+        <p id="signup-done-text"></p>
+        <p>The league's administration reviews every signup and contacts your team on Discord.
+            <a th:if="${signup.invitation() != null}" class="detail-link" th:href="${signup.invitation()}" target="_blank" rel="noopener noreferrer">Join the CTC Discord server<span class="sr-only"> (opens in a new tab)</span></a></p>
+        <button type="button" id="signup-again" class="button-link">Sign up another team</button>
+    </div>
+    <script defer th:src="${assetsPath + '/js/local-times.js'}"></script>
+    <script defer th:src="${assetsPath + '/js/signup.js'}"></script>
+</section>
+</body>
+</html>

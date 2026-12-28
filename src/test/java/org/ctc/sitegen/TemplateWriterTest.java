@@ -113,6 +113,28 @@ class TemplateWriterTest {
 		assertThat(plain.select(".landing-actions a[href*=youtube], #trailer-hint")).as("without a video").isEmpty();
 	}
 
+	@Test
+	void givenPublicAddressOfTheApplicationOrNone_whenWritingAPage_thenTheMenuLinksTheSignupFormOnlyWithIt() throws Exception {
+		// when
+		var with = signupMenu("https://app.example.test");
+		var without = signupMenu("");
+		var unusable = signupMenu("app.example.test");
+
+		// then
+		assertThat(with.select(".nav-links a[href='./signup.html']").text()).isEqualTo("Team signup");
+		assertThat(without.select("a[href*=signup]")).isEmpty();
+		assertThat(unusable.select("a[href*=signup]")).isEmpty();
+	}
+
+	private Document signupMenu(String address) throws IOException {
+		var context = new Context(Locale.ENGLISH);
+		context.setVariable("currentPage", "links");
+		context.setVariable("links", List.of());
+		new TemplateWriter(engine(), null, new SiteProperties(), new SignupPageProperties(address, null))
+				.write("site/links", context, root.resolve("menu.html"), root, "", "");
+		return Jsoup.parse(Files.readString(root.resolve("menu.html")));
+	}
+
 	private static SiteProperties calendarProperties(boolean enabled) {
 		var properties = new SiteProperties();
 		properties.getCalendar().setIcsUrl("https://calendar.example.test/basic.ics");
@@ -131,15 +153,19 @@ class TemplateWriterTest {
 		return write("site/links", properties, context, file);
 	}
 
-	private Document write(String template, SiteProperties properties, Context context, String file) throws IOException {
+	private static SpringTemplateEngine engine() {
 		var resolver = new ClassLoaderTemplateResolver();
 		resolver.setPrefix("templates/");
 		resolver.setSuffix(".html");
 		var engine = new SpringTemplateEngine();
 		engine.setTemplateResolver(resolver);
+		return engine;
+	}
+
+	private Document write(String template, SiteProperties properties, Context context, String file) throws IOException {
 		Path out = root.resolve(file);
 		Files.createDirectories(out.getParent());
-		new TemplateWriter(engine, null, properties).write(template, context, out, root, "", "");
+		new TemplateWriter(engine(), null, properties, null).write(template, context, out, root, "", "");
 		return Jsoup.parse(Files.readString(out));
 	}
 }

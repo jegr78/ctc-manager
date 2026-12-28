@@ -304,7 +304,7 @@ class PublicCalendarE2ETest extends PlaywrightConfig {
                             Instant.parse("2027-02-01T01:00:00Z")))));
             var raceLinks = mock(CalendarRaceLinks.class);
             when(raceLinks.resolve(any())).thenReturn(List.of(new RaceLink("race-1@google.com", MATCHDAY_HREF, RACE_START)));
-            var generator = new CalendarPageGenerator(feeds, raceLinks, properties, new TemplateWriter(engine, null, properties),
+            var generator = new CalendarPageGenerator(feeds, raceLinks, properties, new TemplateWriter(engine, null, properties, null),
                     Clock.fixed(Instant.parse("2027-01-01T00:00:00Z"), ZoneOffset.UTC));
             Path root = Files.createTempDirectory("public-calendar");
             try {

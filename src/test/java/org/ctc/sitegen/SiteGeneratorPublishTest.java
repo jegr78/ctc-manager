@@ -52,6 +52,7 @@ class SiteGeneratorPublishTest {
 	private final SeasonPhaseService phases = mock(SeasonPhaseService.class);
 	private final IncidentPageGenerator incidents = mock(IncidentPageGenerator.class);
 	private final CalendarPageGenerator calendar = mock(CalendarPageGenerator.class);
+	private final SignupPageGenerator signup = mock(SignupPageGenerator.class);
 	private Path site;
 	private final org.ctc.sitegen.publication.SitePublicationService publication = mock(org.ctc.sitegen.publication.SitePublicationService.class);
 
@@ -76,7 +77,7 @@ class SiteGeneratorPublishTest {
 				mock(StandingsPageGenerator.class), mock(DriverRankingPageGenerator.class),
 				mock(MatchdaysPageGenerator.class), mock(TeamProfilePageGenerator.class),
 				mock(DriverProfilePageGenerator.class), mock(CareerProfilePageGenerator.class), publication, incidents,
-				mock(InfoPageGenerator.class), calendarGenerator);
+				mock(InfoPageGenerator.class), calendarGenerator, signup);
 	}
 
 	@Test
@@ -98,6 +99,19 @@ class SiteGeneratorPublishTest {
 		verify(calendar).generate(any(), seasons.capture(), eq(""), eq(""), any());
 		assertThat((java.util.Collection<Season>) seasons.getValue()).as("seasons passed to the calendar")
 				.containsExactly(published);
+	}
+
+	@Test
+	void givenNoSeason_whenGenerating_thenTheSignupPageIsGeneratedAsWell() throws Exception {
+		// given
+		writePagesForReal();
+
+		// when
+		var result = service.generate();
+
+		// then
+		assertThat(result.getErrors()).as("generation errors").isEmpty();
+		verify(signup).generate(any(), eq(""), eq(""), any());
 	}
 
 	@Test

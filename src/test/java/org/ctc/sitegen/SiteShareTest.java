@@ -145,7 +145,7 @@ class SiteShareTest {
 	private Document render(String baseUrl, String file, SiteProperties.LinkEntry... links) throws Exception {
 		var properties = new SiteProperties();
 		properties.setPublicBaseUrl(baseUrl);
-		var writer = new TemplateWriter(engine, null, properties);
+		var writer = new TemplateWriter(engine, null, properties, null);
 		var context = new Context(Locale.ENGLISH);
 		context.setVariable("currentPage", "links");
 		context.setVariable("breadcrumbCurrent", "Links");
