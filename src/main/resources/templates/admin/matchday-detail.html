@@ -6,14 +6,13 @@
     <nav class="workspace-breadcrumb" aria-label="Breadcrumb">
         <a th:href="@{/admin/seasons/{id}(id=${matchday.season.id})}" th:text="${matchday.season.displayLabel}"></a>
         <span aria-hidden="true"> / </span>
-        <a th:href="@{/admin/matchdays(seasonId=${matchday.season.id})}">Matchdays</a>
+        <a th:href="@{${overviewUrl}}" th:text="${bracketDay} ? 'Playoffs' : 'Matchdays'"></a>
     </nav>
     <div class="toolbar brand-stage">
         <div>
-            <a th:if="${knockout.isEmpty()}" th:href="@{/admin/matchdays(seasonId=${matchday.season.id})}" class="back-link">&larr; Back to Matchdays</a>
-            <a th:unless="${knockout.isEmpty()}" th:href="@{/admin/playoffs/{id}(id=${knockout[0].matchup.round.playoff.id})}" class="back-link">&larr; Back to Bracket</a>
+            <a th:href="@{${overviewUrl}}" class="back-link" th:text="${bracketDay} ? '← Back to Playoffs' : '← Back to Matchdays'"></a>
             <h1 th:text="${matchday.label}"></h1>
-            <span class="text-dim" th:text="${matchday.season.displayLabel + ' · ' + matchday.phase.title() + ' · ' + matchday.phase.legs + ' Race(s)'}"></span>
+            <span class="text-dim" th:text="${matchday.season.displayLabel + ' · ' + matchday.phase.title() + ' · ' + (bracketDay ? knockout.size() : matchday.phase.legs) + ' Race(s)'}"></span>
         </div>
         <div class="actions">
             <a th:href="@{/admin/matchdays/{id}/edit(id=${matchday.id})}" class="btn btn-primary">Edit</a>
@@ -26,7 +25,7 @@
         </div>
     </div>
 
-    <div th:if="${knockout.isEmpty()}" class="workspace-summary" aria-label="Matchday summary">
+    <div th:unless="${bracketDay}" class="workspace-summary" aria-label="Matchday summary">
         <div><span>Matches</span><strong th:text="${matchday.matches.size()}"></strong></div>
         <div><span>Races per match</span><strong th:text="${matchday.phase.legs}"></strong></div>
         <div><span>Schedule</span><strong th:text="${hasSchedule ? 'Available' : 'Not scheduled'}"></strong></div>
@@ -51,22 +50,24 @@
     <nav class="workspace-sections" aria-label="Matchday sections">
         <a href="#matchday-matches">Matches</a>
         <a href="#matchday-picks">Picks</a>
-        <a th:if="${knockout.isEmpty()}" href="#matchday-graphics">Graphics</a>
+        <a th:unless="${bracketDay}" href="#matchday-graphics">Graphics</a>
         <a th:if="${matchdayDiscordActive}" href="#matchday-discord">Discord</a>
     </nav>
     <div class="card">
-        <div th:unless="${knockout.isEmpty()}" class="detail-section" id="matchday-matches">
+        <div th:if="${bracketDay}" class="detail-section" id="matchday-matches">
             <h2>Matches</h2>
+            <div th:if="${knockout.isEmpty()}" class="empty-state empty-state--compact"><p>The race of this matchday was deleted.</p></div>
             <div class="match-list">
                 <div th:each="entry : ${knockout}" class="match-row" data-testid="knockout-race">
                     <div class="match-header">
-                        <div class="match-team-name match-team-name--right" th:text="${entry.race.homeTeam?.shortName ?: 'TBD'}"></div>
+                        <div class="match-team-name match-team-name--right"><span th:text="${entry.race.homeTeam?.shortName ?: 'TBD'}"></span> <span th:if="${entry.homeForfeit}" class="match-wo">w/o</span></div>
                         <div class="match-score-area">
                             <span class="match-score-value" th:classappend="${entry.homeOutcome()}" th:text="${entry.homeScore ?: '–'}"></span>
                             <span class="match-score-separator">:</span>
                             <span class="match-score-value" th:classappend="${entry.awayOutcome()}" th:text="${entry.awayScore ?: '–'}"></span>
+                            <span th:if="${entry.matchup.decidedByTieBreak}" class="match-wo">tie-break</span>
                         </div>
-                        <div class="match-team-name" th:text="${entry.race.awayTeam?.shortName ?: 'TBD'}"></div>
+                        <div class="match-team-name"><span th:text="${entry.race.awayTeam?.shortName ?: 'TBD'}"></span> <span th:if="${entry.awayForfeit}" class="match-wo">w/o</span></div>
                         <div class="ml-md">
                             <a th:href="@{/admin/races/{id}(id=${entry.race.id})}" class="btn btn-xs btn-secondary">Race</a>
                             <a th:href="@{/admin/playoffs/matchup/{id}(id=${entry.matchup.id})}" class="btn btn-xs btn-secondary">&rarr; Matchup</a>
@@ -79,7 +80,7 @@
                 </div>
             </div>
         </div>
-        <div th:if="${knockout.isEmpty()}" class="detail-section" id="matchday-matches">
+        <div th:unless="${bracketDay}" class="detail-section" id="matchday-matches">
             <div class="section-header">
                 <h2 th:text="'Matches (' + ${matchday.matches.size()} + ')'"></h2>
                 <a th:href="@{/admin/matches/new(matchdayId=${matchday.id})}" class="btn btn-primary btn-sm">+ Match</a>
@@ -179,7 +180,7 @@
             <p th:if="${!matchday.matches.isEmpty()}" id="matchday-filter-status" class="text-dim matchday-filter-status" role="status"></p>
             <div th:if="${matchday.matches.isEmpty()}" class="empty-state empty-state--compact"><p>No matches yet.</p></div>
         </div>
-        <div th:if="${knockout.isEmpty()}" class="detail-section mt-lg" id="matchday-graphics">
+        <div th:unless="${bracketDay}" class="detail-section mt-lg" id="matchday-graphics">
             <h2>Graphics</h2>
             <div class="graphics-actions">
                 <form th:if="${hasMatches}" th:action="@{/admin/matchdays/{id}/download-overview(id=${matchday.id})}" method="post" class="form-inline">
@@ -239,7 +240,7 @@
             </th:block>
         </div>
 
-        <div th:if="${trailer != null and knockout.isEmpty()}" class="detail-section mt-lg" id="matchday-trailer">
+        <div th:if="${trailer != null and !bracketDay}" class="detail-section mt-lg" id="matchday-trailer">
             <h2>Trailer</h2>
             <th:block th:with="view=${trailer}, key='matchday-trailer'">
                 <div th:replace="~{admin/fragments/trailer-section :: controls}"></div>

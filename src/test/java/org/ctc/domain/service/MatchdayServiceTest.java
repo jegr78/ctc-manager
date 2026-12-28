@@ -61,15 +61,16 @@ class MatchdayServiceTest {
         var matchday = PhaseTestFixtures.matchdayInRegularPhase(season, "MD1", 1);
         var semifinal = new Matchday(new SeasonPhase(season, PhaseType.PLAYOFF, PhaseLayout.BRACKET, 1), "Semifinal 1", 101);
         var placement = new Matchday(new SeasonPhase(season, PhaseType.PLACEMENT, PhaseLayout.BRACKET, 2), "9th Place Match", 101);
+        var roundRobin = new Matchday(new SeasonPhase(season, PhaseType.PLACEMENT, PhaseLayout.LEAGUE, 3), "Placement MD 1", 201);
 
-        when(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(seasonId)).thenReturn(List.of(matchday, semifinal, placement));
+        when(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(seasonId)).thenReturn(List.of(matchday, semifinal, placement, roundRobin));
         when(seasonRepository.findAll()).thenReturn(List.of(season));
 
         // when
         var result = service.getMatchdayList(seasonId);
 
         // then
-        assertThat(result.matchdays()).as("knockout races are listed under Playoffs").containsExactly(matchday);
+        assertThat(result.matchdays()).as("only races of a bracket are listed under Playoffs").containsExactly(matchday, roundRobin);
         assertThat(result.knockoutRaces()).isTrue();
         assertThat(result.selectedSeasonId()).isEqualTo(seasonId);
         assertThat(result.seasons()).containsExactly(season);
@@ -132,6 +133,24 @@ class MatchdayServiceTest {
         assertThat(races.getFirst()).extracting("homeScore", "awayScore").containsExactly(64, 52);
         assertThat(races.getFirst().homeOutcome()).isEqualTo("score-win");
         assertThat(races.getLast().homeScore()).isNull();
+    }
+
+    @Test
+    void givenWalkoverWithoutResults_whenRead_thenTheForfeitingTeamIsMarkedAndTheScoreShown() {
+        // given
+        var matchdayId = UUID.randomUUID();
+        var race = knockoutRace(null);
+        race.getPlayoffMatchup().setWalkoverTeam(race.getHomeTeam());
+        when(raceRepository.findByMatchdayId(matchdayId)).thenReturn(List.of(race));
+        when(scoringService.calculateRaceTotals(race, race.getHomeTeam().getId())).thenReturn(RacePenaltyHistory.totals(new Race(), null, 0, 81));
+
+        // when
+        var entry = service.knockoutRaces(matchdayId).getFirst();
+
+        // then
+        assertThat(entry.isHomeForfeit()).isTrue();
+        assertThat(entry.isAwayForfeit()).isFalse();
+        assertThat(entry.awayScore()).isEqualTo(81);
     }
 
     private static Race knockoutRace(java.time.Instant start) {

@@ -146,7 +146,7 @@ class MatchdayControllerTest {
     }
 
     @Test
-    void givenKnockoutRace_whenListAndItsMatchdayShown_thenOnlyTheMatchupLeadsToTheResults() throws Exception {
+    void givenKnockoutRace_whenListAndItsMatchdayShown_thenItShowsThePairingAndLeadsToThePlayoffs() throws Exception {
         // given
         var season = testHelper.createSeason("MD Knockout Season");
         var playoff = playoffService.createPlayoff(season.getId(), "MD Knockout", 2);
@@ -160,13 +160,17 @@ class MatchdayControllerTest {
                 .andExpect(model().attribute("matchdays", org.hamcrest.Matchers.empty()))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Open them under")));
         var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/matchdays/" + matchday.getId())).andReturn().getResponse().getContentAsString());
-        assertThat(page.select(".back-link").attr("href")).isEqualTo("/admin/playoffs/" + playoff.getId());
+        assertThat(page.select(".back-link").attr("href")).isEqualTo("/admin/playoffs?seasonId=" + season.getId());
         assertThat(page.select(".workspace-summary")).as("the race would read as unscheduled").isEmpty();
         var row = page.select("[data-testid=knockout-race]");
         assertThat(row.select(".match-team-name").eachText()).containsExactly("T-KO1", "T-KO2");
         assertThat(row.select("a").eachAttr("href")).contains("/admin/playoffs/matchup/" + matchup.getId());
+        mockMvc.perform(get("/admin/matchdays/" + matchday.getId() + "/edit"))
+                .andExpect(model().attribute("returnUrl", "/admin/matchdays/" + matchday.getId()));
         assertThat(page.select("#matchday-picks")).hasSize(1);
         assertThat(page.select("#matchday-graphics, #matchday-trailer")).as("the bracket has the graphics of a round").isEmpty();
+        mockMvc.perform(post("/admin/matchdays/" + matchday.getId() + "/delete"))
+                .andExpect(redirectedUrl("/admin/playoffs?seasonId=" + season.getId()));
     }
 
     @Test

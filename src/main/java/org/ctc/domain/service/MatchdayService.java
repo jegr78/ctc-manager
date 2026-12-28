@@ -32,6 +32,7 @@ import org.ctc.domain.model.RaceNumbering;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.model.WalkoverScoring;
 import org.ctc.domain.repository.MatchRepository;
@@ -63,7 +64,7 @@ public class MatchdayService {
 
     public record MatchdayData(UUID id, String label, int sortIndex, String groupName) {}
 
-    /** {@code matchdays} are those of the regular season; {@code knockoutRaces} says that the season has playoff or placement races besides them. */
+    /** {@code matchdays} are those of phases with a table; {@code knockoutRaces} says that there are races of a bracket besides them. */
     public record MatchdayListData(List<Matchday> matchdays, UUID selectedSeasonId, List<Season> seasons, boolean knockoutRaces) {}
 
     public record MatchdayDetailData(Matchday matchday, Map<UUID, LineupStatus> lineupStatus,
@@ -97,18 +98,28 @@ public class MatchdayService {
             }
         }
 
-        var regular = matchdays.stream().filter(day -> day.getPhase().getPhaseType() == PhaseType.REGULAR).toList();
-        return new MatchdayListData(regular, selectedSeasonId, seasonRepository.findAll(), regular.size() < matchdays.size());
+        var withTable = matchdays.stream().filter(day -> !day.getPhase().isBracket()).toList();
+        return new MatchdayListData(withTable, selectedSeasonId, seasonRepository.findAll(), withTable.size() < matchdays.size());
     }
 
     /** A playoff or placement race of a matchday; the scores are null until there is a result. */
     public record KnockoutRace(Race race, PlayoffMatchup matchup, Integer homeScore, Integer awayScore) {
+        public boolean isHomeForfeit() { return forfeits(race.getHomeTeam()); }
+        public boolean isAwayForfeit() { return forfeits(race.getAwayTeam()); }
+        private boolean forfeits(Team team) {
+            return team != null && matchup.getWalkoverTeam() != null && matchup.getWalkoverTeam().getId().equals(team.getId());
+        }
         public String homeOutcome() { return outcome(homeScore, awayScore); }
         public String awayOutcome() { return outcome(awayScore, homeScore); }
         private static String outcome(Integer own, Integer other) {
             if (own == null) return "match-score-value--dim";
             return own > other ? "score-win" : own < other ? "score-loss" : "score-draw";
         }
+    }
+
+    /** True when the matchday only holds races of a bracket, whose pairings are matchups instead of matches. */
+    public boolean isKnockout(UUID matchdayId) {
+        return matchdayRepository.findById(matchdayId).map(day -> day.getPhase().isBracket()).orElse(false);
     }
 
     /** Knockout races have a matchup instead of a match. */
