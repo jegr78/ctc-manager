@@ -9,6 +9,7 @@ import org.ctc.domain.model.PickState;
 public final class MatchdayPickView {
     private MatchdayPickView() { }
     public record Choice(UUID id, String label) { }
+    public record DayGroup(String label, List<Choice> matchdays) { }
     public record Row(UUID raceId, UUID seasonId, UUID matchdayId, String label, String season, String matchday,
                       PickState state, long version, Integer revisionNumber, Integer approvedRevisionNumber, String deadline, String deadlineState,
                       boolean matchdayOpen, boolean manualClosed, String teamEditing, boolean targetValid,
@@ -16,7 +17,7 @@ public final class MatchdayPickView {
         public Row { actions = List.copyOf(actions); }
         public String stateLabel() { return submittedAfterApproval ? state + " after approval" : state.name(); }
     }
-    public record Overview(UUID seasonId, UUID matchdayId, PickState state, List<Choice> seasons, List<Choice> matchdays, List<Row> rows) {
+    public record Overview(UUID seasonId, UUID matchdayId, PickState state, List<Choice> seasons, List<DayGroup> matchdays, List<Row> rows) {
         public Overview { seasons = List.copyOf(seasons); matchdays = List.copyOf(matchdays); rows = List.copyOf(rows); }
     }
     public record Value(String label, String value) { }

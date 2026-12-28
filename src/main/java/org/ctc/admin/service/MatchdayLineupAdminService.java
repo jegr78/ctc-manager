@@ -24,6 +24,7 @@ import org.ctc.domain.repository.*;
 import org.ctc.domain.service.LineupApplyService;
 import org.ctc.domain.service.LineupOverlapService;
 import org.ctc.domain.service.LineupSubmissionService;
+import org.ctc.domain.service.MatchdayGroup;
 import org.ctc.domain.service.LineupTargetService;
 import org.ctc.domain.service.PickSessionEpoch;
 import org.springframework.core.env.Environment;
@@ -62,7 +63,8 @@ public class MatchdayLineupAdminService {
         var seasonChoices = seasons.findAll().stream().sorted(Comparator.comparing(Season::getDisplayLabel))
                 .map(season -> new Choice(season.getId(), season.getDisplayLabel())).toList();
         if (seasonId == null) return new Overview(null, null, seasonChoices, List.of(), List.of());
-        var dayChoices = matchdays.findBySeasonIdOrderBySortIndexAsc(seasonId).stream().map(day -> new Choice(day.getId(), day.getGroup() == null ? day.getLabel() : day.getLabel() + " (" + day.getGroup().getName() + ")")).toList();
+        var dayChoices = MatchdayGroup.of(matchdays.findBySeasonIdOrderBySortIndexAsc(seasonId)).stream().map(group -> new DayGroup(group.label(),
+                group.matchdays().stream().map(day -> new Choice(day.getId(), day.getGroup() == null ? day.getLabel() : day.getLabel() + " (" + day.getGroup().getName() + ")")).toList())).toList();
         var rows = new ArrayList<Row>();
         for (var race : races.findByMatchdaySeasonId(seasonId)) {
             if (matchdayId != null && !matchdayId.equals(race.getMatchday().getId())) continue;
@@ -238,7 +240,8 @@ public class MatchdayLineupAdminService {
     private static BusinessRuleException unavailable() { return new BusinessRuleException("Lineup target is unavailable"); }
 
     public record Choice(UUID id, String label) { }
-    public record Overview(UUID seasonId, UUID matchdayId, List<Choice> seasons, List<Choice> matchdays, List<Row> rows) { }
+    public record DayGroup(String label, List<Choice> matchdays) { }
+    public record Overview(UUID seasonId, UUID matchdayId, List<Choice> seasons, List<DayGroup> matchdays, List<Row> rows) { }
     public record Row(UUID raceId, UUID teamId, UUID matchdayId, int matchdaySort, String label, String team, String status,
                       List<String> flags, Integer revisionNumber, String deadline, String window, boolean open) { }
     public record RevisionView(int number, String submittedAt, String actor, String reason, List<String> lines, boolean applied) { }
