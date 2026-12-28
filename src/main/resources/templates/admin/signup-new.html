@@ -30,7 +30,7 @@
                                th:value="${entryForm.submittedInput()}">
                         <input th:if="${unreadable}" type="text" id="submittedAt" th:field="*{submittedAt}" class="utc-time-input input-error"
                                aria-invalid="true" aria-describedby="submittedAt-hint submittedAt-error">
-                        <small id="submittedAt-hint" class="form-hint">When the team sent it, in your browser's time zone. Empty means now.</small>
+                        <small id="submittedAt-hint" class="form-hint">When the team sent it, in your browser's time zone, or in UTC without JavaScript. Empty means now.</small>
                         <p id="submittedAt-error" class="field-error" th:errors="*{submittedAt}"></p>
                     </div>
                 </div>

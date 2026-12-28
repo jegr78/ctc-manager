@@ -231,6 +231,10 @@ class TeamSignupDecisionIT {
 
         // when / then
         refused(id, "people", form -> form.getPeople().getFirst().setDiscordUserId(" "));
+        refused(id, "people", form -> form.getPeople().forEach(person -> {
+            person.setDiscordName(null);
+            person.setDiscordUserId(null);
+        }));
         refused(id, "teamChoice", form -> form.setTeamChoice(null));
         refused(id, "teamChoice", form -> form.setTeamChoice("other"));
         refused(id, "teamChoice", form -> form.setTeamChoice(UUID.randomUUID().toString()));

@@ -200,6 +200,7 @@ class DataAuditServiceIT {
                 brokenSignup(SignupStatus.OPEN, true, "invalid name", signup -> signup.setName("---")),
                 brokenSignup(SignupStatus.OPEN, true, "invalid color", signup -> signup.setAccentColor("yellow")),
                 brokenSignup(SignupStatus.OPEN, true, "submission time", signup -> signup.setSubmittedAt(Instant.parse("2019-12-31T10:00:00Z"))),
+                brokenSignup(SignupStatus.OPEN, false, "submitted in the future", signup -> signup.setSubmittedAt(Instant.now().plusSeconds(86_400))),
                 brokenSignup(SignupStatus.REJECTED, true, "decision time", signup -> signup.setDecidedAt(Instant.parse("2019-12-31T10:00:00Z"))),
                 brokenSignup(SignupStatus.OPEN, false, "outside its folder", signup -> signup.setLogoUrl("/uploads/teams/logo.png")),
                 brokenSignup(SignupStatus.OPEN, true, "share a position", signup -> signup.getPeople().forEach(person -> person.setSortIndex(0))),
@@ -299,7 +300,7 @@ class DataAuditServiceIT {
         signup.setStatus(status);
         signup.setName("Test " + name);
         signup.setShortName("T" + name);
-        signup.setSubmittedAt(Instant.parse("2027-01-05T10:00:00Z"));
+        signup.setSubmittedAt(Instant.parse("2026-01-05T10:00:00Z"));
         if (status != SignupStatus.OPEN) signup.setDecidedAt(Instant.parse("2027-01-06T10:00:00Z"));
         signup.addPerson(TeamRole.MANAGER, "Test Person One", "test.person");
         signup.addPerson(TeamRole.STEWARD, "Test Person Two", null);
