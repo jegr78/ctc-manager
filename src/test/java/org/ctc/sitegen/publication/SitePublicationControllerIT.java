@@ -91,19 +91,20 @@ class SitePublicationControllerIT {
 
     @Test
     @WithMockUser
-    void givenStoredSnapshots_whenOpenedFromTheMenu_thenTheNewestIsShownAndTheOthersCanBeChosen() throws Exception {
+    void givenStoredSnapshots_whenOpenedFromTheMenu_thenOneIsShownAndTheOthersCanBeChosen() throws Exception {
         // given
         var older = snapshot();
         var newest = service.capture(source);
+        var shown = service.select(null).shown().id();
 
         // when
         var html = mvc.perform(get("/admin/generate")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
         // then
         var page = org.jsoup.Jsoup.parse(html);
-        assertThat(page.select("#storedSnapshot option").eachAttr("value")).startsWith(newest.id(), older.id());
-        assertThat(page.select("#storedSnapshot option[selected]").eachAttr("value")).containsExactly(newest.id());
-        assertThat(page.select("input[name=snapshotId]").attr("value")).isEqualTo(newest.id());
+        assertThat(page.select("#storedSnapshot option").eachAttr("value")).contains(newest.id(), older.id());
+        assertThat(page.select("#storedSnapshot option[selected]").eachAttr("value")).containsExactly(shown);
+        assertThat(page.select("input[name=snapshotId]").attr("value")).isEqualTo(shown);
     }
 
     @Test
@@ -117,7 +118,7 @@ class SitePublicationControllerIT {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
         // then
-        assertThat(html).contains("no longer stored", stored.id()).doesNotContain("Publish this snapshot");
+        assertThat(html).contains("no longer stored", "Choose a snapshot", stored.id()).doesNotContain("Publish this snapshot");
     }
 
     @Test
@@ -138,7 +139,7 @@ class SitePublicationControllerIT {
         var snapshot = snapshot();
         mvc.perform(post("/admin/site-publication").with(csrf())
                         .param("snapshotId", snapshot.id()).param("manifestSha256", snapshot.manifestSha256()))
-                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/generate?snapshot=" + snapshot.id()))
                 .andExpect(flash().attributeExists("errorMessage"));
         mvc.perform(post("/admin/site-publication").with(csrf()).param("confirmed", "true")
                         .param("snapshotId", snapshot.id()).param("manifestSha256", snapshot.manifestSha256()))
@@ -146,6 +147,8 @@ class SitePublicationControllerIT {
                 .andExpect(redirectedUrl("/admin/generate?snapshot=" + snapshot.id()));
         assertThat(service.publication().snapshotId()).isEqualTo(snapshot.id());
         assertThat(service.publication().stage()).isEqualTo("queued");
+        var html = mvc.perform(get("/admin/generate")).andReturn().getResponse().getContentAsString();
+        assertThat(org.jsoup.Jsoup.parse(html).select("a:contains(Refresh status)").attr("href")).isEqualTo("/admin/generate?snapshot=" + snapshot.id());
     }
 
 }

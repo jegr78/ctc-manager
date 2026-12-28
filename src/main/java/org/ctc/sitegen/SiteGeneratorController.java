@@ -33,14 +33,10 @@ public class SiteGeneratorController {
         } catch (IOException | IllegalArgumentException error) {
             model.addAttribute("errorMessage", "Publication information is unavailable. Review the stored request before publishing.");
         }
-        var choices = publicationService.choices();
-        model.addAttribute("snapshotChoices", choices);
-        String selected = snapshot != null || choices.isEmpty() ? snapshot : choices.getFirst().id();
-        try {
-            if (selected != null) model.addAttribute("snapshot", publicationService.snapshot(selected));
-        } catch (IOException | IllegalArgumentException error) {
-            model.addAttribute("errorMessage", "This snapshot is no longer stored or cannot be read. Choose another one.");
-        }
+        var selection = publicationService.select(snapshot);
+        model.addAttribute("snapshot", selection.shown());
+        model.addAttribute("snapshotChoices", selection.choices());
+        model.addAttribute("snapshotProblem", selection.problem());
         return "admin/generate";
     }
 
