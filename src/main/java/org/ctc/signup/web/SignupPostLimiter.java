@@ -22,7 +22,7 @@ class SignupPostLimiter extends ClientRequestLimiter {
     private static final Duration HOUR = Duration.ofHours(1);
     private static final String ACCEPTED = SignupPostLimiter.class.getName() + ".accepted";
 
-    /** A post is decided within the wait for the converter and its deadline, together 25 seconds. */
+    /** A post is decided within 10 seconds of waiting for the converter, 16 of converting and at most 3 of closing a dead browser. */
     private static final Duration DECISION = Duration.ofSeconds(30);
 
     private final ClientWindows accepted;

@@ -209,7 +209,7 @@ class ChromiumPngConverterE2ETest {
 		assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class).hasMessageContaining("damaged");
 	}
 
-	/** The browser often dies while Playwright opens the page, a call without a timeout. */
+	/** The browser can die while Playwright opens the page, a call without a timeout. */
 	@RepeatedTest(3)
 	@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 	void givenBrowserThatDiesDuringTheConversion_whenReencode_thenTheImageIsNotBlamed() throws Exception {
