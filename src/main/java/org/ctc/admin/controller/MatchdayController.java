@@ -61,6 +61,7 @@ public class MatchdayController {
             model.addAttribute("selectedSeasonId", data.selectedSeasonId());
         }
         model.addAttribute("seasons", data.seasons());
+        model.addAttribute("knockoutRaces", data.knockoutRaces());
         return "admin/matchdays";
     }
 
@@ -69,6 +70,7 @@ public class MatchdayController {
         var data = matchdayService.getMatchdayDetail(id);
         var matchday = data.matchday();
         model.addAttribute("matchday", matchday);
+        model.addAttribute("knockout", matchdayService.knockoutRaces(id));
         model.addAttribute("deletionWarning", matchdayService.deletionWarnings(java.util.List.of(matchday)).get(id));
         model.addAttribute("lineupStatus", data.lineupStatus());
         model.addAttribute("raceCarPresentations", data.carPresentations());

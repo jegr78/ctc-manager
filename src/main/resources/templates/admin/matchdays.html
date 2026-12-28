@@ -9,6 +9,7 @@
             <a th:href="@{/admin/matchdays/new(seasonId=${selectedSeasonId})}" class="btn btn-primary">+ New Matchday</a>
         </div>
     </div>
+    <p th:if="${knockoutRaces}" class="text-dim mb-md">Playoff and placement races are not matchdays. Open them under <a th:href="@{/admin/playoffs(seasonId=${selectedSeasonId})}" class="detail-link">Playoffs</a>.</p>
     <div class="card">
         <div class="table-scroll">
             <table th:if="${!matchdays.isEmpty()}">

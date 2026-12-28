@@ -8,10 +8,10 @@
         <h1>
             <span th:text="${matchup.round.label}"></span> —
             <a th:if="${matchup.team1 != null}" th:href="@{/admin/teams/{id}(id=${matchup.team1.id})}" class="detail-link" th:text="${matchup.team1.shortName}"></a>
-            <span th:if="${matchup.team1 == null}">TBD</span>
+            <span th:if="${matchup.team1 == null}" th:text="${matchup.bye} ? 'Bye' : 'TBD'"></span>
             vs
             <a th:if="${matchup.team2 != null}" th:href="@{/admin/teams/{id}(id=${matchup.team2.id})}" class="detail-link" th:text="${matchup.team2.shortName}"></a>
-            <span th:if="${matchup.team2 == null}">TBD</span>
+            <span th:if="${matchup.team2 == null}" th:text="${matchup.bye} ? 'Bye' : 'TBD'"></span>
         </h1>
         <div class="actions">
             <a th:if="${!legs.isEmpty()}" th:href="@{/admin/pick-windows/playoffs/{id}(id=${matchup.id})}" class="btn btn-secondary">Match picks deadline</a>

@@ -4,6 +4,7 @@ import static org.ctc.util.LogSanitizer.sanitize;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceNumbering;
@@ -31,6 +33,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.TieBreakRule;
+import org.ctc.domain.model.WalkoverScoring;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -60,7 +63,8 @@ public class MatchdayService {
 
     public record MatchdayData(UUID id, String label, int sortIndex, String groupName) {}
 
-    public record MatchdayListData(List<Matchday> matchdays, UUID selectedSeasonId, List<Season> seasons) {}
+    /** {@code matchdays} are those of the regular season; {@code knockoutRaces} says that the season has playoff or placement races besides them. */
+    public record MatchdayListData(List<Matchday> matchdays, UUID selectedSeasonId, List<Season> seasons, boolean knockoutRaces) {}
 
     public record MatchdayDetailData(Matchday matchday, Map<UUID, LineupStatus> lineupStatus,
                                       boolean hasMatches, boolean hasSchedule, long scheduleMissingCount,
@@ -93,7 +97,33 @@ public class MatchdayService {
             }
         }
 
-        return new MatchdayListData(matchdays, selectedSeasonId, seasonRepository.findAll());
+        var regular = matchdays.stream().filter(day -> day.getPhase().getPhaseType() == PhaseType.REGULAR).toList();
+        return new MatchdayListData(regular, selectedSeasonId, seasonRepository.findAll(), regular.size() < matchdays.size());
+    }
+
+    /** A playoff or placement race of a matchday; the scores are null until there is a result. */
+    public record KnockoutRace(Race race, PlayoffMatchup matchup, Integer homeScore, Integer awayScore) {
+        public String homeOutcome() { return outcome(homeScore, awayScore); }
+        public String awayOutcome() { return outcome(awayScore, homeScore); }
+        private static String outcome(Integer own, Integer other) {
+            if (own == null) return "match-score-value--dim";
+            return own > other ? "score-win" : own < other ? "score-loss" : "score-draw";
+        }
+    }
+
+    /** Knockout races have a matchup instead of a match. */
+    public List<KnockoutRace> knockoutRaces(UUID matchdayId) {
+        return raceRepository.findByMatchdayId(matchdayId).stream().filter(race -> race.getPlayoffMatchup() != null)
+                .sorted(Comparator.comparing(Race::getDateTime, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(this::knockoutRace).toList();
+    }
+
+    private KnockoutRace knockoutRace(Race race) {
+        if (race.getHomeTeam() == null || race.getResults().isEmpty() && !WalkoverScoring.isWalkover(race)) {
+            return new KnockoutRace(race, race.getPlayoffMatchup(), null, null);
+        }
+        var totals = scoringService.calculateRaceTotals(race, race.getHomeTeam().getId());
+        return new KnockoutRace(race, race.getPlayoffMatchup(), totals.home().official(), totals.away().official());
     }
 
     public MatchdayDetailData getMatchdayDetail(UUID id) {

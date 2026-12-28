@@ -42,6 +42,8 @@ class MatchdayControllerTest {
     @Autowired private MatchdayRepository matchdayRepository;
     @Autowired private MatchRepository matchRepository;
     @Autowired private TestHelper testHelper;
+    @Autowired private org.ctc.domain.service.PlayoffService playoffService;
+    @Autowired private org.ctc.domain.service.PlayoffSeedingService playoffSeedingService;
 
     @MockitoBean private MatchdayOverviewGraphicService overviewGraphicService;
     @MockitoBean private MatchdayScheduleGraphicService scheduleGraphicService;
@@ -141,6 +143,30 @@ class MatchdayControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/matchdays"))
                 .andExpect(model().attributeExists("matchdays", "selectedSeasonId"));
+    }
+
+    @Test
+    void givenKnockoutRace_whenListAndItsMatchdayShown_thenOnlyTheMatchupLeadsToTheResults() throws Exception {
+        // given
+        var season = testHelper.createSeason("MD Knockout Season");
+        var playoff = playoffService.createPlayoff(season.getId(), "MD Knockout", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        playoffSeedingService.seedTeam(matchup.getId(), testHelper.createTeam("MD Knockout One", "T-KO1").getId(), 1);
+        playoffSeedingService.seedTeam(matchup.getId(), testHelper.createTeam("MD Knockout Two", "T-KO2").getId(), 2);
+        var matchday = playoffService.addRaceToMatchup(matchup.getId(), null, null, null).getMatchday();
+
+        // when / then
+        mockMvc.perform(get("/admin/matchdays").param("seasonId", season.getId().toString()))
+                .andExpect(model().attribute("matchdays", org.hamcrest.Matchers.empty()))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Open them under")));
+        var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/matchdays/" + matchday.getId())).andReturn().getResponse().getContentAsString());
+        assertThat(page.select(".back-link").attr("href")).isEqualTo("/admin/playoffs/" + playoff.getId());
+        assertThat(page.select(".workspace-summary")).as("the race would read as unscheduled").isEmpty();
+        var row = page.select("[data-testid=knockout-race]");
+        assertThat(row.select(".match-team-name").eachText()).containsExactly("T-KO1", "T-KO2");
+        assertThat(row.select("a").eachAttr("href")).contains("/admin/playoffs/matchup/" + matchup.getId());
+        assertThat(page.select("#matchday-picks")).hasSize(1);
+        assertThat(page.select("#matchday-graphics, #matchday-trailer")).as("the bracket has the graphics of a round").isEmpty();
     }
 
     @Test
