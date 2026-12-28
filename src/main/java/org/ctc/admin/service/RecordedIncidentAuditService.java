@@ -35,7 +35,7 @@ public class RecordedIncidentAuditService {
             var race = incident.getRace();
             if (!numbers.add(PairingKey.of(race).id() + ":" + incident.getCaseNumber())) {
                 findings.add(finding(incident.getId(), "Another recorded incident of the match has the same number.",
-                        "Record it again and delete this one; the new one takes the next number."));
+                        "Open the incident and give it a free number."));
             }
             var team = incident.getReportingTeam();
             if (team != null && Stream.of(race.getHomeTeam(), race.getAwayTeam()).filter(Objects::nonNull).noneMatch(own -> own.getId().equals(team.getId()))) {

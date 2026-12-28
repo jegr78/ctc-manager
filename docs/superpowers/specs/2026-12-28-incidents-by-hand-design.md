@@ -11,8 +11,8 @@ V72 adds `recorded_incidents`: race, number, reporting team, location, involved 
 | Question | Decision and reason |
 | --- | --- |
 | What is a match? | The playoff matchup of the race, else its match, else the race itself (`PairingKey`). Playoff races often have no match row. |
-| Who keeps numbers unique per match? | `RecordedIncidentService` under the season lock. An admin or the import file can give a number from 1 to 9999; otherwise an incident takes the highest number of the match plus one. A number that another incident has is refused. The table stores only the race, so the database can only enforce one number per race. The data audit reports a repeated number. |
-| What happens to numbers after a deletion? | They stay, because people may have quoted them. Only the highest number can be given again. |
+| Who keeps numbers unique per match? | `RecordedIncidentService` under the season lock. An admin or the import file can give a number from 1 to 9999; otherwise an incident takes the highest number of the match plus one, or the lowest free one once 9999 is taken. A number that another incident has is refused. The table stores only the race, so the database can only enforce one number per race. The data audit reports a repeated number. |
+| What happens to numbers after a deletion? | They stay, because people may have quoted them. A free number is given again when an admin or a file names it, or when the deleted incident had the highest one. |
 | Home and away | Not stored. Swapped sides change nothing in an incident. |
 | Moving a match | Allowed, the incident follows its race. Its home and away sides may turn, by hand or with the seeds. Giving the race other teams is refused, because the reporting team and the drivers would no longer fit. |
 | Deleting a race, match or matchday | Refused while it has recorded incidents, like penalties and reports. The foreign key has no cascade, so an unknown path fails instead of losing rows. |
