@@ -80,6 +80,7 @@ public class TemplateEditorController {
             try {
                 model.addAttribute(attrPrefix + "Template", svc.loadTemplate());
                 model.addAttribute(attrPrefix + "IsCustom", svc.hasCustomTemplate());
+                if (typeKey.equals(tab)) model.addAttribute("missingSeedVariables", svc.missingSeedVariables());
             } catch (IOException e) {
                 model.addAttribute(attrPrefix + "Template", "");
                 if (!model.containsAttribute("errorMessage")) {
@@ -136,9 +137,10 @@ public class TemplateEditorController {
     @PostMapping("/{templateType}/preview")
     @ResponseBody
     public ResponseEntity<String> preview(@PathVariable String templateType,
-                                          @RequestParam String template) {
+                                          @RequestParam String template,
+                                          @RequestParam(defaultValue = "false") boolean bracket) {
         try {
-            String html = templatePreviewService.renderPreview(templateType, template);
+            String html = templatePreviewService.renderPreview(templateType, template, bracket);
             return ResponseEntity.ok()
                     .contentType(MediaType.TEXT_HTML)
                     .body(html);

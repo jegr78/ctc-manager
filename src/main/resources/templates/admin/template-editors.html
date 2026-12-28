@@ -58,6 +58,11 @@
            th:attr="aria-current=${activeTab == 'info-graphic' ? 'page' : null}"
            class="tab-btn">Info Graphics</a>
     </nav>
+    <div th:if="${missingSeedVariables != null and !missingSeedVariables.isEmpty()}" class="alert alert-warning" data-testid="missing-seed-variables">
+        Your custom template was saved without the variables for playoffs and placement rounds:
+        <th:block th:each="variable, stat : ${missingSeedVariables}"><code th:text="${variable}"></code>[[${stat.last ? '.' : ', '}]]</th:block>
+        Graphics of these matches do not show the seed as intended until you add them or reset the template.
+    </div>
     <div th:if="${activeTab == 'team-cards'}" class="editor-tab-content" data-template-type="team-cards" data-preview-mode="portrait">
         <div class="editor-status-row">
             <span th:if="${teamCardIsCustom}" class="badge badge-active badge-sm">Custom template</span>
@@ -83,6 +88,7 @@
             <div class="card editor-card-flush">
                 <div class="editor-card-header">
                     <h2>Preview</h2>
+                    <label><input type="checkbox" id="preview-bracket"> Playoffs</label>
                     <button type="button" class="btn btn-secondary btn-sm refresh-preview-btn">Refresh</button>
                 </div>
                 <p id="template-preview-status" class="template-preview-status" role="status" aria-live="polite" aria-atomic="true">Loading preview...</p>

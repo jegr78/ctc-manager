@@ -448,6 +448,11 @@ public class TeamCardService implements TemplateManageable {
 		log.info("Reset team card template to default");
 	}
 
+	@Override
+	public List<String> seedVariables() {
+		return List.of("bracket", "seed");
+	}
+
 	public boolean hasCustomTemplate() {
 		return Files.exists(uploadDir.resolve(CUSTOM_TEMPLATE_FILE));
 	}

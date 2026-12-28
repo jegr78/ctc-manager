@@ -4,6 +4,7 @@
     const textarea = root.querySelector('.template-textarea');
     const iframe = root.querySelector('.preview-frame');
     const button = root.querySelector('.refresh-preview-btn');
+    const bracket = root.querySelector('#preview-bracket');
     const status = root.querySelector('#template-preview-status');
     const area = root.querySelector('.editor-preview-area');
     const frameContainer = iframe.parentElement;
@@ -27,6 +28,7 @@
         pending = true;
         const source = textarea.value;
         button.disabled = true;
+        if (bracket) bracket.disabled = true;
         button.textContent = 'Loading...';
         area.setAttribute('aria-busy', 'true');
         status.classList.remove('field-error');
@@ -35,7 +37,7 @@
             const response = await csrfFetch('/admin/tools/template-editors/' + root.dataset.templateType + '/preview', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: 'template=' + encodeURIComponent(source)
+                body: 'template=' + encodeURIComponent(source) + (bracket?.checked ? '&bracket=true' : '')
             });
             const html = await response.text();
             if (!response.ok) throw new Error(html || 'Request failed (' + response.status + ').');
@@ -48,6 +50,7 @@
         } finally {
             pending = false;
             button.disabled = false;
+            if (bracket) bracket.disabled = false;
             button.textContent = 'Refresh';
             area.removeAttribute('aria-busy');
         }
@@ -60,6 +63,7 @@
         }
     });
     button.addEventListener('click', refresh);
+    bracket?.addEventListener('change', refresh);
     new ResizeObserver(fitPreview).observe(area);
     fitPreview();
     refresh();

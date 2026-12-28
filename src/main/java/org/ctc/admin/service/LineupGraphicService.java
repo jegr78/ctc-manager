@@ -163,6 +163,11 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 		log.info("Reset lineup template to default");
 	}
 
+	@Override
+	public List<String> seedVariables() {
+		return List.of("homePositionLabel", "awayPositionLabel");
+	}
+
 	public boolean hasCustomTemplate() {
 		return Files.exists(uploadDir.resolve(CUSTOM_TEMPLATE_FILE));
 	}

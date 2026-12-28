@@ -45,9 +45,10 @@ public class TemplatePreviewService {
     private volatile String cachedCommentatorBase64;
     private volatile String cachedVsBadgeBase64;
 
-    public String renderPreview(String templateType, String templateContent) {
+    /** Renders sample data; {@code bracket} shows a team card in the playoffs or a placement round. */
+    public String renderPreview(String templateType, String templateContent, boolean bracket) {
         var ctx = switch (templateType) {
-            case "team-cards" -> buildTeamCardContext();
+            case "team-cards" -> buildTeamCardContext(bracket);
             case "lineup" -> buildLineupContext();
             case "settings" -> buildSettingsContext();
             case "race-results" -> buildRaceResultsContext();
@@ -64,14 +65,15 @@ public class TemplatePreviewService {
         return processTemplate(templateContent, ctx);
     }
 
-    private Context buildTeamCardContext() {
+    private Context buildTeamCardContext(boolean bracket) {
         var ctx = new Context();
         ctx.setVariable("teamName", "Team Alpha");
         ctx.setVariable("shortName", "ALF");
         ctx.setVariable("rating", 85);
         ctx.setVariable("points", 42);
         ctx.setVariable("record", "3 - 1 - 0");
-        ctx.setVariable("bracket", false);
+        ctx.setVariable("bracket", bracket);
+        ctx.setVariable("seed", bracket ? 9 : null);
         ctx.setVariable("primaryColor", "#E63946");
         ctx.setVariable("secondaryColor", "#1D3557");
         ctx.setVariable("accentColor", "#457B9D");

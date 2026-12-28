@@ -34,7 +34,7 @@ class TemplatePreviewServiceTest {
     void givenBundledTemplate_whenPreviewRendered_thenSampleDataMatchesTheGraphicContract(String type, String resource) throws Exception {
         var template = new ClassPathResource("templates/admin/" + resource + ".html")
                 .getContentAsString(StandardCharsets.UTF_8);
-        var html = service.renderPreview(type, template);
+        var html = service.renderPreview(type, template, false);
         assertThat(html).contains("<html");
         if (type.equals("lineup") || type.equals("race-results")) {
             assertThat(html).contains("Guest driver");
@@ -53,6 +53,16 @@ class TemplatePreviewServiceTest {
     }
 
     @Test
+    void givenBundledTeamCard_whenPreviewedForABracket_thenTheSeedReplacesThePoints() throws Exception {
+        // given
+        var template = new ClassPathResource("templates/admin/team-card-render.html").getContentAsString(StandardCharsets.UTF_8);
+
+        // when / then
+        assertThat(org.jsoup.Jsoup.parse(service.renderPreview("team-cards", template, false)).select(".stat").eachText()).containsExactly("POINTS 42", "RECORD 3 - 1 - 0");
+        assertThat(org.jsoup.Jsoup.parse(service.renderPreview("team-cards", template, true)).select(".stat").eachText()).containsExactly("SEED 9", "RECORD 3 - 1 - 0");
+    }
+
+    @Test
     void givenTeamCardTemplate_whenRenderPreview_thenHtmlContainsSampleData() {
         // given
         String template = """
@@ -66,7 +76,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("team-cards", template);
+        String html = service.renderPreview("team-cards", template, false);
 
         // then
         assertThat(html).contains("Team Alpha");
@@ -87,7 +97,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("team-cards", template);
+        String html = service.renderPreview("team-cards", template, false);
 
         // then — preview must apply the same color-robustness math as TeamCardService.generateCard()
         assertThat(html).contains("#457B9D");
@@ -100,7 +110,7 @@ class TemplatePreviewServiceTest {
         String template = "<html><body><img th:src=\"${logoBase64}\"/></body></html>";
 
         // when
-        String html = service.renderPreview("team-cards", template);
+        String html = service.renderPreview("team-cards", template, false);
 
         // then
         assertThat(html).contains("data:image/png;base64,");
@@ -112,7 +122,7 @@ class TemplatePreviewServiceTest {
         String template = "<html><style th:inline=\"text\">font: [[${fontBase64}]]</style></html>";
 
         // when
-        String html = service.renderPreview("team-cards", template);
+        String html = service.renderPreview("team-cards", template, false);
 
         // then
         assertThat(html).contains("data:font/woff2;base64,");
@@ -132,7 +142,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("lineup", template);
+        String html = service.renderPreview("lineup", template, false);
 
         // then
         assertThat(html).contains("2026");
@@ -156,7 +166,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("settings", template);
+        String html = service.renderPreview("settings", template, false);
 
         // then
         assertThat(html).contains("Mazda RX-Vision GT3");
@@ -170,7 +180,7 @@ class TemplatePreviewServiceTest {
         // given
         String template = "<html><body><p th:text=\"${carName}\"></p><p th:text=\"${poolEntryLabel}\"></p></body></html>";
         // when
-        var html = service.renderPreview("settings", template);
+        var html = service.renderPreview("settings", template, false);
         // then
         assertThat(org.jsoup.Jsoup.parse(html).text()).contains("Mazda RX-Vision GT3", "Gr.3 MR + Gr.3 RR");
     }
@@ -190,7 +200,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("race-results", template);
+        String html = service.renderPreview("race-results", template, false);
 
         // then
         assertThat(html).contains("Player_One");
@@ -211,7 +221,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("matchday-overview", template);
+        String html = service.renderPreview("matchday-overview", template, false);
 
         // then
         assertThat(html).contains("Match Day 3");
@@ -231,7 +241,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("matchday-schedule", template);
+        String html = service.renderPreview("matchday-schedule", template, false);
 
         // then
         assertThat(html).contains("Fri, 20 Mar. 19:30 GMT");
@@ -249,7 +259,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("matchday-results", template);
+        String html = service.renderPreview("matchday-results", template, false);
 
         // then
         assertThat(html).contains("54");
@@ -270,7 +280,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("overlay", template);
+        String html = service.renderPreview("overlay", template, false);
 
         // then
         assertThat(html).contains("Team Alpha");
@@ -283,7 +293,7 @@ class TemplatePreviewServiceTest {
     @Test
     void givenInvalidTemplateType_whenRenderPreview_thenThrowsException() {
         // when / then
-        assertThatThrownBy(() -> service.renderPreview("invalid-type", "<html></html>"))
+        assertThatThrownBy(() -> service.renderPreview("invalid-type", "<html></html>", false))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("invalid-type");
     }
@@ -296,7 +306,7 @@ class TemplatePreviewServiceTest {
         String template = "<html><body>Test</body></html>";
 
         // when
-        String html = service.renderPreview(templateType, template);
+        String html = service.renderPreview(templateType, template, false);
 
         // then
         assertThat(html).isNotEmpty();
@@ -315,7 +325,7 @@ class TemplatePreviewServiceTest {
                 """;
 
         // when
-        String html = service.renderPreview("lobby-settings", template);
+        String html = service.renderPreview("lobby-settings", template, false);
 
         // then
         assertThat(html).contains("Preset Weather");
@@ -394,7 +404,7 @@ class TemplatePreviewServiceTest {
             String template = "<span th:text=\"${T(java.lang.Runtime).getRuntime()}\"></span>";
 
             // when / then
-            assertThatThrownBy(() -> service.renderPreview("team-cards", template))
+            assertThatThrownBy(() -> service.renderPreview("team-cards", template, false))
                     .isInstanceOf(TemplateSecurityException.class);
         }
 

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.service.BracketSeeds;
@@ -165,6 +166,11 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
 	public void resetTemplate() throws IOException {
 		Files.deleteIfExists(uploadDir.resolve(CUSTOM_TEMPLATE_FILE));
 		log.info("Reset settings template to default");
+	}
+
+	@Override
+	public List<String> seedVariables() {
+		return List.of("homePositionLabel", "awayPositionLabel");
 	}
 
 	public boolean hasCustomTemplate() {

@@ -69,6 +69,22 @@ class TemplateEditorE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenTemplateWithASeed_whenTheBracketIsPreviewed_thenTheSeedAppears() {
+        // given
+        page.navigate(url("/admin/tools/template-editors"));
+        assertThat(page.getByRole(AriaRole.STATUS)).containsText("Preview updated from the current text.");
+        page.getByLabel("Template HTML + Thymeleaf", new Page.GetByLabelOptions().setExact(true)).fill("<html><body><h1 th:text=\"${seed ?: 'No seed'}\"></h1></body></html>");
+
+        // when
+        page.getByLabel("Playoffs").check();
+
+        // then
+        assertThat(page.frameLocator("iframe").getByRole(AriaRole.HEADING)).containsText("9");
+        page.getByLabel("Playoffs").uncheck();
+        assertThat(page.frameLocator("iframe").getByRole(AriaRole.HEADING)).containsText("No seed");
+    }
+
+    @Test
     void givenNoJavaScript_whenTemplateSavedAndReset_thenNativeFormsPreserveTheSelectedTemplate() throws IOException {
         try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false))) {
             var nativePage = context.newPage();
