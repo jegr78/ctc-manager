@@ -397,6 +397,39 @@ class SitePublicationServiceTest {
     }
 
     @Test
+    void givenUnreadablePublishedSnapshot_whenListedAndCaptured_thenThePageWorksAndNothingIsDeleted() throws Exception {
+        // given
+        var published = service.capture(source);
+        finish(service.submit(published.id(), published.manifestSha256()));
+        var next = service.capture(source);
+        service.submit(next.id(), next.manifestSha256());
+        Files.writeString(directory.resolve("published.json"), "{broken");
+
+        // when
+        for (int i = 0; i < 4; i++) service.capture(source);
+
+        // then
+        assertThat(snapshotNames()).hasSize(6).contains(published.id());
+        assertThat(service.select(null).shown()).isEqualTo(next);
+    }
+
+    @Test
+    void givenUnfinishedPublicationWithoutItsSnapshot_whenNoneIsNamed_thenTheMessageSaysWhichOneIsMissing() throws Exception {
+        // given
+        var requested = service.capture(source);
+        service.submit(requested.id(), requested.manifestSha256());
+        service.capture(source);
+        Files.move(directory.resolve("snapshots").resolve(requested.id()), directory.resolve("moved"));
+
+        // when
+        var selection = service.select(null);
+
+        // then
+        assertThat(selection.shown()).isNull();
+        assertThat(selection.problem()).startsWith("The snapshot of the unfinished publication");
+    }
+
+    @Test
     void givenWinterAndSummer_whenShowingTheTime_thenItIsTheLocalOneWithItsOffset() {
         // given
         var winter = new SitePublicationService.Snapshot("a", "b", "2026-12-28T16:58:10Z", "1", 1, 1);

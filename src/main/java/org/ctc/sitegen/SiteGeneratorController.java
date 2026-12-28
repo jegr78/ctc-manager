@@ -31,7 +31,7 @@ public class SiteGeneratorController {
         try {
             model.addAttribute("publication", publicationService.publication());
         } catch (IOException | IllegalArgumentException error) {
-            model.addAttribute("errorMessage", "Publication information is unavailable. Review the stored request before publishing.");
+            if (!model.containsAttribute("errorMessage")) model.addAttribute("errorMessage", "Publication information is unavailable. Review the stored request before publishing.");
         }
         var selection = publicationService.select(snapshot);
         model.addAttribute("snapshot", selection.shown());

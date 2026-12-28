@@ -140,12 +140,14 @@ public class SitePublicationService {
     /** Keeps the three newest snapshots, the requested one and the published one; a failure never affects the finished capture. */
     private void pruneSnapshots(Path snapshots) {
         Request current;
+        String published;
         try {
             current = request();
+            published = publishedId();
         } catch (IOException | RuntimeException error) {
+            log.warn("Keeping all site snapshots, because the publication state is unreadable", error);
             return;
         }
-        String published = publishedId();
         for (Snapshot candidate : stored(snapshots, Level.WARN).stream().skip(3).toList()) {
             if (current != null && candidate.id().equals(current.snapshotId()) || candidate.id().equals(published)) continue;
             // The dot name marks a deletion as started, so an interrupted one is never read as a snapshot.
@@ -187,13 +189,14 @@ public class SitePublicationService {
         Path snapshots = root.resolve("snapshots");
         var stored = Files.isDirectory(snapshots, LinkOption.NOFOLLOW_LINKS) ? stored(snapshots, Level.DEBUG) : List.<Snapshot>of();
         String unfinished = unfinishedId();
-        String published = publishedId();
+        String published = publishedIdOrNull();
         var choices = stored.stream().map(snapshot -> new SnapshotChoice(snapshot.id(),
                 (snapshot.id().equals(published) ? "Published: " : snapshot.id().equals(unfinished) ? "Requested: " : "")
                         + snapshot.createdLabel() + ", version " + snapshot.appVersion())).toList();
         String wanted = requestedId != null && !requestedId.isBlank() ? requestedId : unfinished;
         var shown = wanted == null ? stored.stream().findFirst() : stored.stream().filter(snapshot -> snapshot.id().equals(wanted)).findFirst();
-        String problem = wanted != null && shown.isEmpty() ? "This snapshot is no longer stored or cannot be read." : null;
+        String problem = wanted == null || shown.isPresent() ? null
+                : (wanted.equals(requestedId) ? "This snapshot" : "The snapshot of the unfinished publication") + " is no longer stored or cannot be read.";
         return new SnapshotSelection(shown.orElse(null), choices, problem);
     }
 
@@ -207,18 +210,22 @@ public class SitePublicationService {
     }
 
     /** The snapshot of the last completed publication; it stays public while a newer request runs or after it failed. */
-    private String publishedId() {
+    private String publishedId() throws IOException {
+        Publication current = publication();
+        if (LIVE.contains(current.stage())) return current.snapshotId();
+        Path file = root.resolve("published.json");
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return null;
+        Published published = read(file, Published.class);
+        if (published.format() != 1) throw new IOException("Invalid published snapshot");
+        canonicalId(published.snapshotId());
+        return published.snapshotId();
+    }
+
+    private String publishedIdOrNull() {
         try {
-            Publication current = publication();
-            if (LIVE.contains(current.stage())) return current.snapshotId();
+            return publishedId();
         } catch (IOException | RuntimeException error) {
-            log.debug("Publication state is unreadable", error);
-        }
-        try {
-            Path file = root.resolve("published.json");
-            return Files.exists(file, LinkOption.NOFOLLOW_LINKS) ? read(file, Published.class).snapshotId() : null;
-        } catch (IOException | RuntimeException error) {
-            log.warn("Could not read the last published snapshot", error);
+            log.debug("The published snapshot is unknown", error);
             return null;
         }
     }
@@ -346,7 +353,7 @@ public class SitePublicationService {
 
     private static Publication suspended(Request request, Long pr, Long runId) {
         return new Publication("suspended", request.id(), request.snapshotId(), request.attempt(),
-                "Review this snapshot and approve again before continuing.", pr, runId);
+                "Review the requested snapshot and approve it again before continuing.", pr, runId);
     }
 
     private Publication acknowledged(Request request) throws IOException {
