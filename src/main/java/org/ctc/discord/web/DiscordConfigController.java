@@ -3,9 +3,12 @@ package org.ctc.discord.web;
 import static org.springframework.util.StringUtils.hasText;
 
 import jakarta.validation.Valid;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.discord.DiscordBotIdentityCache;
 import org.ctc.discord.DiscordEmojiCache;
@@ -52,7 +55,10 @@ public class DiscordConfigController {
 		DiscordGlobalConfig current = configService.getOrInitialize();
 		model.addAttribute("config", current);
 		if (!model.containsAttribute("form")) {
-			model.addAttribute("form", toForm(current));
+			var form = toForm(current);
+			form.setAnnouncementChannelId(flashed(model, "announcementChannelId"));
+			form.setInfoGraphicsChannelId(flashed(model, "infoGraphicsChannelId"));
+			model.addAttribute("form", form);
 		}
 		return VIEW;
 	}
@@ -64,18 +70,42 @@ public class DiscordConfigController {
 			Model model,
 			RedirectAttributes redirectAttributes) {
 		if (bindingResult.hasErrors()) {
-			model.addAttribute("config", configService.getOrInitialize());
-			return VIEW;
+			return renderAgain(model);
 		}
+		Set<DiscordWebhookTarget> kept;
 		try {
-			configService.save(form);
+			kept = configService.save(form);
 		} catch (BusinessRuleException e) {
 			DiscordErrorFlash.show(model, e, "Save Configuration");
-			model.addAttribute("config", configService.getOrInitialize());
-			return VIEW;
+			return renderAgain(model);
 		}
-		redirectAttributes.addFlashAttribute("successMessage", "Configuration saved.");
+		redirectAttributes.addFlashAttribute("successMessage", "Configuration saved."
+				+ (kept.isEmpty() ? "" : " This newer webhook was kept: " + labels(kept) + "."));
+		keepUnusedChannelIds(form, redirectAttributes);
 		return REDIRECT;
+	}
+
+	private static void keepUnusedChannelIds(DiscordConfigForm form, RedirectAttributes redirectAttributes) {
+		var unused = Stream.of(DiscordWebhookTarget.ANNOUNCEMENT, DiscordWebhookTarget.INFO_GRAPHICS)
+				.filter(target -> hasText(form.channelId(target))).toList();
+		if (unused.isEmpty()) {
+			return;
+		}
+		redirectAttributes.addFlashAttribute("announcementChannelId", form.getAnnouncementChannelId());
+		redirectAttributes.addFlashAttribute("infoGraphicsChannelId", form.getInfoGraphicsChannelId());
+		redirectAttributes.addFlashAttribute("warningMessage", "No " + labels(unused)
+				+ " webhook was created. The channel ID is still on this page. Choose \"Create webhook\" to use it.");
+	}
+
+	private static String labels(Collection<DiscordWebhookTarget> targets) {
+		return targets.stream().map(DiscordWebhookTarget::getLabel).collect(Collectors.joining(", "));
+	}
+
+	/** Answers a POST with the page itself, which a browser reload would submit again. */
+	private String renderAgain(Model model) {
+		model.addAttribute("config", configService.getOrInitialize());
+		model.addAttribute("answersPost", true);
+		return VIEW;
 	}
 
 	/** Renders the page itself instead of redirecting, so that unsaved input in the other fields stays. */
@@ -97,8 +127,7 @@ public class DiscordConfigController {
 		} catch (BusinessRuleException e) {
 			DiscordErrorFlash.show(model, e, "Create Webhook");
 		}
-		model.addAttribute("config", configService.getOrInitialize());
-		return VIEW;
+		return renderAgain(model);
 	}
 
 	@PostMapping("/test-connection")
@@ -188,6 +217,10 @@ public class DiscordConfigController {
 		form.setStewardsForumTagIds(nullSafe(config.getStewardsForumTagIds()));
 		form.setSignupChannelId(nullSafe(config.getSignupChannelId()));
 		return form;
+	}
+
+	private static String flashed(Model model, String name) {
+		return model.getAttribute(name) instanceof String value ? value : "";
 	}
 
 	private static String nullSafe(String value) {

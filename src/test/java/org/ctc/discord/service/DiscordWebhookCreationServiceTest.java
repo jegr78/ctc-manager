@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import org.ctc.discord.DiscordBotIdentityCache;
@@ -188,6 +189,21 @@ class DiscordWebhookCreationServiceTest {
 	}
 
 	@Test
+	void givenSeveralOwnWebhooks_whenOneIsStored_thenThatOneStays() throws Exception {
+		// given
+		channelIs(GUILD, 0);
+		config.setAnnouncementWebhookUrl(OLD_URL);
+		when(discord.listWebhooks(CHANNEL)).thenReturn(List.of(webhook("CTC Manager", BOT, NEW_URL), webhook("CTC Manager", BOT, OLD_URL)));
+
+		// when
+		var outcome = service.create(DiscordWebhookTarget.ANNOUNCEMENT, form(), true);
+
+		// then
+		assertThat(outcome).isEqualTo(Outcome.UNCHANGED);
+		assertThat(config.getAnnouncementWebhookUrl()).isEqualTo(OLD_URL);
+	}
+
+	@Test
 	void givenOnlyForeignWebhooks_whenCreate_thenTheyAreIgnoredAndAnOwnOneIsCreated() throws Exception {
 		// given
 		channelIs(GUILD, 0);
@@ -282,7 +298,7 @@ class DiscordWebhookCreationServiceTest {
 		var waiting = Thread.ofPlatform().unstarted(second);
 		doAnswer(call -> {
 			waiting.start();
-			await().until(() -> waiting.getState() == Thread.State.WAITING);
+			await().until(() -> waiting.getState() == Thread.State.TIMED_WAITING);
 			when(discord.listWebhooks(CHANNEL)).thenReturn(List.of(webhook("CTC Manager", BOT, NEW_URL)));
 			return webhook("CTC Manager", BOT, NEW_URL);
 		}).when(discord).createWebhook(eq(CHANNEL), any(), any());
@@ -293,6 +309,25 @@ class DiscordWebhookCreationServiceTest {
 		// then
 		assertThat(first).isEqualTo(Outcome.CREATED);
 		assertThat(second.get()).isEqualTo(Outcome.UNCHANGED);
+		verify(discord, times(1)).createWebhook(any(), any(), any());
+	}
+
+	@Test
+	void givenAnotherCreationThatDoesNotEnd_whenCreate_thenThePageSaysItIsStillRunning() throws Exception {
+		// given
+		channelIs(GUILD, 0);
+		service.setWaitLimit(Duration.ofMillis(1));
+		var second = new FutureTask<>(() -> service.create(DiscordWebhookTarget.ANNOUNCEMENT, formShowing(""), false));
+		doAnswer(call -> {
+			Thread.ofPlatform().start(second).join();
+			return webhook("CTC Manager", BOT, NEW_URL);
+		}).when(discord).createWebhook(eq(CHANNEL), any(), any());
+
+		// when
+		service.create(DiscordWebhookTarget.ANNOUNCEMENT, form(), false);
+
+		// then
+		assertThatThrownBy(second::get).hasCauseInstanceOf(BusinessRuleException.class).hasMessageContaining("still running");
 		verify(discord, times(1)).createWebhook(any(), any(), any());
 	}
 

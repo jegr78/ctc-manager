@@ -36,6 +36,13 @@ public final class DiscordApiExceptionMapper {
 	public static final String WEBHOOK_LIMIT_MESSAGE =
 			"The channel has reached Discord's limit of 15 webhooks. Delete one you no longer need in the channel settings.";
 
+	public static final String SERVER_WEBHOOK_LIMIT_MESSAGE =
+			"The Discord server has reached its limit of 1000 webhooks. Delete webhooks you no longer need in the server settings.";
+	public static final String TWO_FACTOR_MESSAGE =
+			"The Discord server requires two-factor authentication for this. Switch it on for the Discord account that owns the bot.";
+
+	private static final int SERVER_WEBHOOK_LIMIT_CODE = 30058;
+	private static final int TWO_FACTOR_CODE = 60003;
 	private static final int WEBHOOK_LIMIT_CODE = 30007;
 	private static final int MISSING_ACCESS_CODE = 50001;
 	private static final int SERVER_FULL_CODE = 30013;
@@ -88,6 +95,9 @@ public final class DiscordApiExceptionMapper {
 		if (code != null && code == MISSING_PERMISSIONS_CODE) {
 			return new DiscordMissingPermissionsException(MISSING_PERMISSIONS_MESSAGE, e);
 		}
+		if (code != null && code == TWO_FACTOR_CODE) {
+			return new DiscordAuthException(TWO_FACTOR_MESSAGE, e);
+		}
 		return new DiscordAuthException(AUTH_MESSAGE, e, code != null && code == MISSING_ACCESS_CODE);
 	}
 
@@ -101,6 +111,9 @@ public final class DiscordApiExceptionMapper {
 		}
 		if (body.path("code").asInt() == WEBHOOK_LIMIT_CODE) {
 			return new DiscordTransientException(WEBHOOK_LIMIT_MESSAGE, e, true);
+		}
+		if (body.path("code").asInt() == SERVER_WEBHOOK_LIMIT_CODE) {
+			return new DiscordTransientException(SERVER_WEBHOOK_LIMIT_MESSAGE, e, true);
 		}
 		return new DiscordTransientException(REJECTED_MESSAGE, e, true);
 	}

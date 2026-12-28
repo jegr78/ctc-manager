@@ -356,14 +356,23 @@ class Handler(BaseHTTPRequestHandler):
                              key=lambda c: instant(c["thread_metadata"]["archive_timestamp"]), reverse=True)
             return 200, {"threads": copy.deepcopy(threads[:limit]), "members": [], "has_more": len(threads) > limit}
 
-    def create_webhook(self, channel_id):
+    def list_webhooks(self, channel_id):
+        self.require_channel(channel_id)
+        with STATE.lock:
+            return 200, [copy.deepcopy(w) for w in STATE.webhooks.values() if w["channel_id"] == channel_id]
+
+    def create_webhook(self, channel_id, creator=None):
         self.require_channel(channel_id)
         webhook_id, token = STATE.snowflake(), secrets.token_urlsafe(24)
         webhook = {"id": webhook_id, "token": token, "channel_id": channel_id, "guild_id": STATE.guild["id"],
-                   "name": self.body_value("name", "Webhook"), "type": 1,
+                   "name": self.body_value("name", "Webhook"), "type": 1, "user": self.webhook_user(creator or STATE.bot()),
                    "url": "%s/api/webhooks/%s/%s" % (self.host_url(), webhook_id, token)}
         STATE.webhooks[webhook_id] = webhook
         return 200, webhook
+
+    @staticmethod
+    def webhook_user(member):
+        return {"id": member["id"], "username": member["username"], "bot": member.get("bot", False)}
 
     def require_webhook(self, webhook_id, token):
         webhook = STATE.webhooks.get(webhook_id)
@@ -460,7 +469,7 @@ class Handler(BaseHTTPRequestHandler):
         if existing:
             return 200, existing
         self.body = {"name": "CTC Manager"}
-        return self.create_webhook(channel_id)
+        return self.create_webhook(channel_id, member)
 
     def view_interact(self):
         member = self.view_member()
@@ -561,6 +570,7 @@ ROUTES = [(verb, re.compile(pattern), route) for verb, pattern, route in [
     ("POST", API + r"/channels/(\d+)/messages/(\d+)/threads", Handler.thread_from_message),
     ("POST", API + r"/channels/(\d+)/threads", Handler.create_thread),
     ("GET", API + r"/channels/(\d+)/threads/archived/public", Handler.archived_threads),
+    ("GET", API + r"/channels/(\d+)/webhooks", Handler.list_webhooks),
     ("POST", API + r"/channels/(\d+)/webhooks", Handler.create_webhook),
     ("POST", r"/api(/v\d+)?/webhooks/(\d+)/([A-Za-z0-9_-]+)", Handler.execute_webhook),
     ("GET", r"/api(/v\d+)?/webhooks/(\d+)/([A-Za-z0-9_-]+)/messages/(\d+)", Handler.get_webhook_message),

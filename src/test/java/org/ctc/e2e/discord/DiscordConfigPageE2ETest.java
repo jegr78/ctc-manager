@@ -139,10 +139,22 @@ class DiscordConfigPageE2ETest extends PlaywrightConfig {
 		org.assertj.core.api.Assertions.assertThat(repo.findFirstByOrderByIdAsc().getVsEmojiName()).isEqualTo("CTC");
 
 		// when
+		page.fill("#announcementChannelId", channel);
 		page.click("[data-webhook=ANNOUNCEMENT] button");
 
 		// then
 		assertThat(page.locator(".alert-error")).containsText("Replace the stored webhook");
+
+		// when
+		String newUrl = "https://discord.com/api/webhooks/400000000000000005/Synthetic-token-2";
+		wm.stubFor(post(urlPathEqualTo("/api/v10/channels/" + channel + "/webhooks")).willReturn(okJson("{\"id\":\"400000000000000005\","
+				+ "\"name\":\"CTC Manager\",\"token\":\"Synthetic-token-2\",\"url\":\"" + newUrl + "\"}")));
+		page.check("[data-webhook=ANNOUNCEMENT] input[name=replace]");
+		page.click("[data-webhook=ANNOUNCEMENT] button");
+
+		// then
+		assertThat(page.locator(".alert-success")).containsText("The Announcement webhook was created and stored.");
+		assertThat(page.locator("#announcementWebhookUrl")).hasValue(newUrl);
 
 		// when
 		page.press("#vsEmojiName", "Enter");
@@ -150,6 +162,6 @@ class DiscordConfigPageE2ETest extends PlaywrightConfig {
 		// then
 		assertThat(page.locator(".alert-success")).containsText("Configuration saved.");
 		assertThat(page.locator("#vsEmojiName")).hasValue("Unsaved");
-		assertThat(page.locator("#announcementWebhookUrl")).hasValue(url);
+		assertThat(page.locator("#announcementWebhookUrl")).hasValue(newUrl);
 	}
 }

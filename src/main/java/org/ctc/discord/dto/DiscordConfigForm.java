@@ -94,6 +94,15 @@ public class DiscordConfigForm {
 		};
 	}
 
+	/** Empties the channel ID that was typed for one creation; a saved forum channel ID stays. */
+	public void clearTypedChannelId(DiscordWebhookTarget target) {
+		if (target == DiscordWebhookTarget.ANNOUNCEMENT) {
+			announcementChannelId = "";
+		} else if (target == DiscordWebhookTarget.INFO_GRAPHICS) {
+			infoGraphicsChannelId = "";
+		}
+	}
+
 	/** Puts the stored webhook into its field and remembers it as the one the page shows. */
 	public void showWebhook(DiscordWebhookTarget target, String storedUrl) {
 		switch (target) {
@@ -108,6 +117,11 @@ public class DiscordConfigForm {
 	/** Remembers the stored webhook but keeps what was typed into its field. */
 	public void rememberStoredWebhook(DiscordWebhookTarget target, String storedUrl) {
 		loadedWebhooks.put(target.name(), DiscordWebhookUrls.fingerprint(storedUrl));
+	}
+
+	/** Whether the page said which webhook it was loaded with. */
+	public boolean knowsWebhook(DiscordWebhookTarget target) {
+		return loadedWebhooks.get(target.name()) != null && !loadedWebhooks.get(target.name()).isEmpty();
 	}
 
 	/** Whether the page was loaded with this webhook as the stored one. */

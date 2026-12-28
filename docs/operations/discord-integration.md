@@ -57,6 +57,7 @@ The two Compose files in the repository root pass on `DISCORD_BOT_TOKEN`, but no
 1. In Discord, open **User Settings → Advanced** and switch **Developer Mode** on. If the menu entries below are missing, restart Discord.
 2. Server: right-click its icon and choose **Copy Server ID**.
 3. Channel, category or role: right-click it and choose **Copy Channel ID** or **Copy Role ID**.
+
 IDs have 17 to 20 digits. You need no webhook addresses, because the bot [creates the webhooks](#create-the-webhooks).
 
 ## Discord Config
@@ -98,7 +99,8 @@ The app checks that the channel belongs to the server. Results and standings nee
 - If the bot already has a webhook named "CTC Manager" in the channel, the app uses it. It never touches webhooks of other people or apps and deletes none.
 - Only this one webhook is stored. Other input stays on the page until you choose **Save**.
 - To replace a stored webhook, tick **Replace the stored webhook** first. The old webhook stays in Discord. The app can no longer update messages sent through it.
-- If somebody else changed a webhook after you loaded the page, **Save** keeps their value unless you edited the same field. In that case it asks you to save again.
+- If somebody else changed a webhook after you loaded the page, **Save** keeps it and names it. If you edited the same field, or the channel ID or Guild ID on your page is another one, nothing is saved at first. Check the page and save again, or open **Discord Config** again.
+- **Save** does not create a webhook. It keeps a typed channel ID on the page and tells you so.
 
 You can still enter an address by hand: **Edit Channel → Integrations → Webhooks → New Webhook**, then **Copy Webhook URL**. The app accepts only webhook addresses of Discord.
 
@@ -146,6 +148,9 @@ The bot posts the team, the season and the number of open signups to the **Signu
 | "The bot cannot see this channel." | Check the channel ID and give the bot role **View Channel** in the channel |
 | "Discord does not know this channel ID." | Copy the channel ID again. The channel may have been deleted |
 | "The channel has reached Discord's limit of 15 webhooks." | Delete one under **Edit Channel → Integrations → Webhooks** |
+| "The Discord server has reached its limit of 1000 webhooks." | Delete unused ones under **Server Settings → Integrations** |
+| "The Discord server requires two-factor authentication for this." | The account that owns the bot application needs two-factor authentication |
+| "Another "Create webhook" request is still running." | Wait a moment, then try again |
 | "Discord did not confirm the new webhook." or "could not be stored" | Choose **Create webhook** again. The app uses the webhook if it exists |
 | "The Discord category is full (50 channels)." | Archive match channels or choose another category |
 | "The Discord server has reached its limit of 500 channels." | Delete channels. Another category does not help |

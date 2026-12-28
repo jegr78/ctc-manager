@@ -4,6 +4,7 @@
 <body>
 <section class="entity-editor discord-config-workspace">
     <h1>Discord Config</h1>
+    <p th:if="${answersPost}" class="text-dim mb-md"><a th:href="@{/admin/discord-config}">Open Discord Config again</a> to see the stored settings. This drops unsaved input.</p>
     <p class="text-dim mb-md">Configure your server, match channels and publishing destinations. Save changes before testing the connection or refreshing caches.</p>
     <p class="text-dim mb-md"><strong>Create webhook</strong> lets the bot create the webhook in Discord, or use its own existing one. It uses the saved server and forum IDs and stores only that one webhook. Whatever else you typed stays on this page, unsaved, until you choose Save.</p>
     <nav class="entity-section-nav" aria-label="Discord configuration sections">

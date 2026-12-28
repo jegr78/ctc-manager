@@ -11,10 +11,12 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.github.tomakehurst.wiremock.http.RequestMethod;
@@ -181,7 +183,7 @@ class DiscordWebhookCreationIT {
 		var page = create(load(), DiscordWebhookTarget.ANNOUNCEMENT, false, "announcementChannelId", TEXT);
 
 		// then
-		assertThat(page.select(".alert-error").text()).contains("was changed in the meantime");
+		assertThat(page.select(".alert-error").text()).contains("was changed in the meantime", "webhook exists in Discord");
 		assertThat(stored(DiscordWebhookTarget.ANNOUNCEMENT)).isEqualTo(OTHER_URL);
 		assertThat(configs.findFirstByOrderByIdAsc().getVsEmojiName()).isEqualTo("Other");
 		assertThat(page.select("#announcementWebhookUrl").val()).isEqualTo(OTHER_URL);
@@ -245,7 +247,8 @@ class DiscordWebhookCreationIT {
 		jdbc.update("UPDATE discord_global_config SET announcement_webhook_url = ?", URL);
 
 		// when
-		submit("/admin/discord-config/save", older, "vsEmojiName", "Saved").andExpect(status().is3xxRedirection());
+		submit("/admin/discord-config/save", older, "vsEmojiName", "Saved").andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("successMessage", containsString("newer webhook was kept: Announcement.")));
 
 		// then
 		assertThat(stored(DiscordWebhookTarget.ANNOUNCEMENT)).as("the untouched field keeps the newer webhook").isEqualTo(URL);
@@ -266,11 +269,102 @@ class DiscordWebhookCreationIT {
 	}
 
 	@Test
+	void givenOlderPageWithAnotherForum_whenSaving_thenItIsNotCombinedWithTheNewerWebhookSilently() throws Exception {
+		// given
+		var older = load();
+		jdbc.update("UPDATE discord_global_config SET standings_forum_channel_id = '200000000000000009', standings_forum_webhook_url = ?", URL);
+
+		// when
+		var refused = parse(submit("/admin/discord-config/save", older));
+
+		// then
+		assertThat(refused.select(".alert-error").text()).contains("Nothing was saved", "Standings Forum");
+		assertThat(refused.select("main a:contains(Open Discord Config again)").attr("href")).isEqualTo("/admin/discord-config");
+		assertThat(configs.findFirstByOrderByIdAsc().getStandingsForumChannelId()).isEqualTo("200000000000000009");
+
+		// when
+		submit("/admin/discord-config/save", refused).andExpect(status().is3xxRedirection());
+
+		// then
+		assertThat(configs.findFirstByOrderByIdAsc().getStandingsForumChannelId()).as("the second save decides").isEqualTo(FORUM);
+	}
+
+	@Test
+	void givenOlderPageWithAnotherServer_whenSaving_thenAllNewerWebhooksAreNamedInOneRefusal() throws Exception {
+		// given
+		var older = load();
+		jdbc.update("UPDATE discord_global_config SET guild_id = '100000000000000009', announcement_webhook_url = ?, info_graphics_webhook_url = ?",
+				URL, OTHER_URL);
+
+		// when
+		var refused = parse(submit("/admin/discord-config/save", older));
+
+		// then
+		assertThat(refused.select(".alert-error").text()).contains("Announcement, Info Graphics", "Guild ID");
+		assertThat(configs.findFirstByOrderByIdAsc().getGuildId()).isEqualTo("100000000000000009");
+		submit("/admin/discord-config/save", refused).andExpect(status().is3xxRedirection());
+	}
+
+	@Test
+	void givenFormWithoutLoadedWebhooks_whenSaving_thenADifferentStoredWebhookRefusesOnce() throws Exception {
+		// given
+		var page = load();
+		page.select("input[name^=loadedWebhooks]").remove();
+
+		// when / then
+		submit("/admin/discord-config/save", page).andExpect(status().is3xxRedirection());
+
+		// when
+		jdbc.update("UPDATE discord_global_config SET info_graphics_webhook_url = ?", URL);
+		var refused = parse(submit("/admin/discord-config/save", page));
+
+		// then
+		assertThat(refused.select(".alert-error").text()).contains("Nothing was saved", "Info Graphics");
+		assertThat(stored(DiscordWebhookTarget.INFO_GRAPHICS)).isEqualTo(URL);
+		submit("/admin/discord-config/save", refused).andExpect(status().is3xxRedirection());
+		assertThat(stored(DiscordWebhookTarget.INFO_GRAPHICS)).isEmpty();
+	}
+
+	@Test
+	void givenFormWithoutLoadedWebhooks_whenConfirmingAReplacement_thenTheStoredWebhookStays() throws Exception {
+		// given
+		jdbc.update("UPDATE discord_global_config SET standings_forum_webhook_url = ?", OTHER_URL);
+		var page = load();
+		page.select("input[name^=loadedWebhooks]").remove();
+
+		// when
+		var refused = create(page, DiscordWebhookTarget.STANDINGS_FORUM, true);
+
+		// then
+		assertThat(refused.select(".alert-error").text()).contains("changed in the meantime");
+		assertThat(stored(DiscordWebhookTarget.STANDINGS_FORUM)).isEqualTo(OTHER_URL);
+	}
+
+	@Test
+	void givenTypedChannelIdWithoutAWebhook_whenSaving_thenTheIdStaysAndThePageSaysSo() throws Exception {
+		// when
+		var saved = submit("/admin/discord-config/save", load(), "announcementChannelId", TEXT).andExpect(status().is3xxRedirection()).andReturn();
+		var page = parse(mockMvc.perform(MockMvcRequestBuilders.get("/admin/discord-config").flashAttrs(saved.getFlashMap())));
+
+		// then
+		assertThat(page.select("#announcementChannelId").val()).isEqualTo(TEXT);
+		assertThat(page.select(".alert-warning").text()).contains("No Announcement webhook was created").doesNotContain("Info Graphics");
+
+		// when
+		var created = create(page, DiscordWebhookTarget.ANNOUNCEMENT, false);
+
+		// then
+		assertThat(created.select("#announcementChannelId").val()).as("a used channel ID is done").isEmpty();
+	}
+
+	@Test
 	void givenDiscordAnswersWithAnError_whenCreating_thenThePageNamesTheReasonAndNothingIsStored() throws Exception {
 		assertRefused(403, "{\"message\": \"Missing Permissions\", \"code\": 50013}", "\"Manage Webhooks\"");
 		assertRefused(403, "{\"message\": \"Missing Access\", \"code\": 50001}", "cannot see this channel");
 		assertRefused(404, "{\"message\": \"Unknown Channel\", \"code\": 10003}", "does not know this channel ID");
 		assertRefused(400, "{\"message\": \"Maximum number of webhooks reached (15)\", \"code\": 30007}", "limit of 15 webhooks");
+		assertRefused(400, "{\"message\": \"Maximum number of webhooks per guild reached (1000)\", \"code\": 30058}", "limit of 1000 webhooks");
+		assertRefused(403, "{\"message\": \"Two factor is required for this operation\", \"code\": 60003}", "two-factor");
 		assertRefused(502, "", "did not confirm the new webhook");
 		assertRefused(200, "", "did not confirm the new webhook");
 	}

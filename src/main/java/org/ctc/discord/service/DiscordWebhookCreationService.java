@@ -3,8 +3,13 @@ package org.ctc.discord.service;
 import static org.springframework.util.StringUtils.hasText;
 
 import jakarta.persistence.PersistenceException;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.DiscordBotIdentityCache;
 import org.ctc.discord.DiscordHostValidator;
@@ -53,6 +58,8 @@ public class DiscordWebhookCreationService {
 	private final DiscordHostValidator hosts;
 	/** Makes a double click wait, so that it finds the webhook of the first one. */
 	private final ReentrantLock oneAtATime = new ReentrantLock();
+	@Setter(AccessLevel.PACKAGE)
+	private Duration waitLimit = Duration.ofSeconds(20);
 
 	/**
 	 * Uses the bot's own webhook of the channel, or creates it, and stores its address in this one field.
@@ -60,12 +67,25 @@ public class DiscordWebhookCreationService {
 	 */
 	@Transactional(propagation = Propagation.NEVER)
 	public Outcome create(DiscordWebhookTarget target, DiscordConfigForm form, boolean replace) throws DiscordApiException {
-		oneAtATime.lock();
+		waitForOtherCreation();
 		try {
-			return createAlone(target, form, replace);
+			var outcome = createAlone(target, form, replace);
+			form.clearTypedChannelId(target);
+			return outcome;
 		} finally {
 			oneAtATime.unlock();
 		}
+	}
+
+	private void waitForOtherCreation() {
+		try {
+			if (oneAtATime.tryLock(waitLimit.toMillis(), TimeUnit.MILLISECONDS)) {
+				return;
+			}
+		} catch (InterruptedException _) {
+			Thread.currentThread().interrupt();
+		}
+		throw new BusinessRuleException("Another \"Create webhook\" request is still running. Wait a moment, then try again.");
 	}
 
 	private Outcome createAlone(DiscordWebhookTarget target, DiscordConfigForm form, boolean replace) throws DiscordApiException {
@@ -79,13 +99,13 @@ public class DiscordWebhookCreationService {
 		}
 
 		requireFittingChannel(target, stored.guildId(), channelId);
-		String url = findOwnWebhook(channelId);
+		String url = findOwnWebhook(channelId, stored.webhookUrl());
 		if (DiscordWebhookUrls.sameWebhook(url, stored.webhookUrl())) {
 			form.showWebhook(target, stored.webhookUrl());
 			return Outcome.UNCHANGED;
 		}
 		if (hasText(stored.webhookUrl()) && !storedIsShown) {
-			throw changedMeanwhile(target, form, stored.webhookUrl());
+			throw changedMeanwhile(target, form, stored.webhookUrl(), "");
 		}
 		var outcome = url == null ? Outcome.CREATED : Outcome.REUSED;
 		if (url == null) {
@@ -113,7 +133,7 @@ public class DiscordWebhookCreationService {
 			throw new BusinessRuleException("The " + setting + " is not configured. Enter and save it first.");
 		}
 		if (!stored.equals(shown)) {
-			throw new BusinessRuleException("The " + setting + " on this page differs from the saved one. Save it or reload the page first.");
+			throw new BusinessRuleException("The " + setting + " on this page differs from the saved one. Save it, or open Discord Config again.");
 		}
 	}
 
@@ -144,14 +164,17 @@ public class DiscordWebhookCreationService {
 		}
 	}
 
-	private String findOwnWebhook(String channelId) throws DiscordApiException {
+	/** The stored webhook when it is one of the bot's own in the channel, else the first own one, or null. */
+	private String findOwnWebhook(String channelId, String storedUrl) throws DiscordApiException {
 		String botUserId = botIdentity.getBotUserId();
 		try {
-			return discord.listWebhooks(channelId).stream()
+			List<String> own = discord.listWebhooks(channelId).stream()
 					.filter(webhook -> DiscordChannelService.WEBHOOK_NAME.equals(webhook.name()) && webhook.belongsTo(botUserId))
 					.map(Webhook::executableUrl)
 					.filter(this::isStorable)
-					.findFirst().orElse(null);
+					.toList();
+			return own.stream().filter(url -> DiscordWebhookUrls.sameWebhook(url, storedUrl)).findFirst()
+					.orElse(own.isEmpty() ? null : own.getFirst());
 		} catch (DiscordApiException e) {
 			throw explain(e);
 		}
@@ -181,15 +204,16 @@ public class DiscordWebhookCreationService {
 			throw new BusinessRuleException(CREATED_BUT_NOT_STORED);
 		}
 		if (!written) {
-			throw changedMeanwhile(target, form, target.webhookUrl(configs.current()));
+			throw changedMeanwhile(target, form, target.webhookUrl(configs.current()),
+					" The bot's webhook exists in Discord and is used when you try again.");
 		}
 		form.showWebhook(target, url);
 	}
 
-	private static BusinessRuleException changedMeanwhile(DiscordWebhookTarget target, DiscordConfigForm form, String storedUrl) {
+	private static BusinessRuleException changedMeanwhile(DiscordWebhookTarget target, DiscordConfigForm form, String storedUrl, String remoteState) {
 		form.showWebhook(target, storedUrl);
 		return new BusinessRuleException("The Discord configuration was changed in the meantime, so nothing was stored. The page shows the current "
-				+ target.getLabel() + " webhook. Check it before you try again.");
+				+ target.getLabel() + " webhook. Check it before you try again." + remoteState);
 	}
 
 	private boolean isStorable(String url) {

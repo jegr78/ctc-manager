@@ -6,6 +6,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.PessimisticLockException;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.dto.DiscordConfigForm;
@@ -63,13 +66,13 @@ public class DiscordGlobalConfigService {
 	}
 
 	/**
-	 * Saves the whole page. A webhook field the admin left alone keeps what is stored by now, and one that
-	 * both the admin and somebody else changed refuses the save once.
+	 * Saves the whole page and returns the webhooks that were stored since it was loaded and therefore kept.
+	 * The save is refused once when the admin changed such a webhook too, or when it belongs to another channel or server.
 	 */
 	@Transactional(isolation = Isolation.READ_COMMITTED)
-	public DiscordGlobalConfig save(DiscordConfigForm form) {
+	public Set<DiscordWebhookTarget> save(DiscordConfigForm form) {
 		DiscordGlobalConfig current = lockCurrent();
-		keepNewerWebhooks(form, current);
+		var kept = keepNewerWebhooks(form, current);
 		current.setGuildId(nullSafe(form.getGuildId()));
 		current.setAnnouncementWebhookUrl(nullSafe(form.getAnnouncementWebhookUrl()));
 		current.setRaceResultsForumChannelId(nullSafe(form.getRaceResultsForumChannelId()));
@@ -88,7 +91,7 @@ public class DiscordGlobalConfigService {
 		DiscordGlobalConfig saved = repo.save(current);
 		log.info("Updated discord_global_config (id={}, guildId={})", saved.getId(), saved.getGuildId());
 		events.publishEvent(new DiscordGlobalConfigSavedEvent());
-		return saved;
+		return kept;
 	}
 
 	private DiscordGlobalConfig lockCurrent() {
@@ -102,20 +105,39 @@ public class DiscordGlobalConfigService {
 		return config;
 	}
 
-	private static void keepNewerWebhooks(DiscordConfigForm form, DiscordGlobalConfig current) {
+	private static Set<DiscordWebhookTarget> keepNewerWebhooks(DiscordConfigForm form, DiscordGlobalConfig current) {
+		var kept = EnumSet.noneOf(DiscordWebhookTarget.class);
+		var conflicts = new ArrayList<String>();
 		for (DiscordWebhookTarget target : DiscordWebhookTarget.values()) {
 			String stored = target.webhookUrl(current);
 			String submitted = nullSafe(form.webhookUrl(target));
-			if (!form.getLoadedWebhooks().containsKey(target.name()) || submitted.equals(stored) || form.showsWebhook(target, stored)) {
+			if (submitted.equals(stored) || form.showsWebhook(target, stored) || stored.isEmpty() && !form.knowsWebhook(target)) {
 				continue;
 			}
-			if (!form.showsWebhook(target, submitted)) {
-				form.rememberStoredWebhook(target, stored);
-				throw new BusinessRuleException("The " + target.getLabel() + " webhook was changed after this page was loaded. Nothing was saved."
-						+ " Save again to replace it with your entry, or reload the page to keep it.");
+			boolean untouched = form.showsWebhook(target, submitted);
+			if (untouched && sameDestination(target, form, current)) {
+				kept.add(target);
+				continue;
 			}
-			form.showWebhook(target, stored);
+			conflicts.add(target.getLabel());
+			if (untouched) {
+				form.showWebhook(target, stored);
+			} else {
+				form.rememberStoredWebhook(target, stored);
+			}
 		}
+		if (!conflicts.isEmpty()) {
+			throw new BusinessRuleException("Nothing was saved, because these webhooks were changed after this page was loaded: "
+					+ String.join(", ", conflicts) + ". Check the webhook URLs, the channel IDs and the Guild ID on this page and save again,"
+					+ " or open Discord Config again to see what is stored.");
+		}
+		kept.forEach(target -> form.showWebhook(target, target.webhookUrl(current)));
+		return kept;
+	}
+
+	private static boolean sameDestination(DiscordWebhookTarget target, DiscordConfigForm form, DiscordGlobalConfig current) {
+		return nullSafe(form.getGuildId()).equals(nullSafe(current.getGuildId()))
+				&& (!target.isForum() || nullSafe(form.channelId(target)).equals(target.savedChannelId(current)));
 	}
 
 	private static String nullSafe(String value) {
