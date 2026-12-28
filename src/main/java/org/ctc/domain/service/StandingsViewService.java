@@ -106,7 +106,7 @@ public class StandingsViewService {
 		boolean groupSelected = group != null;
 		boolean combinedView = isGroupsLayout && !groupSelected;
 		boolean showGroupColumn = combinedView;
-		boolean showBuchholz = StandingsService.ranksByBuchholz(resolvedPhase, group);
+		boolean showBuchholz = StandingsService.ranksBySwissTieBreaks(resolvedPhase, group);
 
 		var pages = standingsService.matchdayPages(resolvedPhase.getId(), group);
 		int selected = IntStream.range(0, pages.size())

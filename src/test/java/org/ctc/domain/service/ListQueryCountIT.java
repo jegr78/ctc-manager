@@ -11,13 +11,16 @@ import org.ctc.admin.service.MatchdayPickAdminService;
 import org.ctc.domain.model.Car;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.MatchdayPick;
+import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.Track;
 import org.ctc.domain.repository.CarRepository;
 import org.ctc.domain.repository.MatchdayPickRepository;
+import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonPhaseRepository;
@@ -37,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ListQueryCountIT {
 
     @Autowired DriverRankingService rankings;
+    @Autowired StandingsService standings;
     @Autowired RaceService raceService;
     @Autowired TeamManagementService teamService;
     @Autowired MatchdayPickAdminService pickReview;
@@ -44,6 +48,7 @@ class ListQueryCountIT {
     @Autowired RaceRepository races;
     @Autowired RaceLineupRepository lineups;
     @Autowired SeasonPhaseRepository phases;
+    @Autowired PhaseTeamRepository places;
     @Autowired MatchdayPickRepository picks;
     @Autowired CarRepository cars;
     @Autowired TrackRepository tracks;
@@ -84,6 +89,23 @@ class ListQueryCountIT {
     }
 
     @Test
+    void givenMoreTeamsAndMatches_whenReadingASwissTable_thenTheStatementCountStays() {
+        // given
+        phases.findById(phaseId).orElseThrow().setFormat(SeasonFormat.SWISS);
+        playBetweenNewTeams(1);
+        Runnable read = () -> assertThat(standings.officialStandings(phaseId, null)).as("teams with a result")
+                .hasSizeGreaterThanOrEqualTo(2).allMatch(row -> row.getTeam().getShortName() != null);
+        long before = statementsOf(read);
+
+        // when
+        for (int number = 2; number <= 4; number++) playBetweenNewTeams(number);
+
+        // then
+        assertThat(standings.officialStandings(phaseId, null)).as("teams of the larger table").hasSize(8);
+        assertThat(statementsOf(read)).as("SQL statements of the Swiss table after six more teams").isEqualTo(before);
+    }
+
+    @Test
     void givenMoreMatchdays_whenListingRaces_thenTheStatementCountStays() {
         assertConstantStatements("race list of all seasons", () -> read(raceService.getRaceListData(null, null)));
         assertConstantStatements("race list of a season",
@@ -110,6 +132,16 @@ class ListQueryCountIT {
         long before = statementsOf(read);
         for (int i = 0; i < 3; i++) addMatchday();
         assertThat(statementsOf(read)).as("SQL statements of the %s after three more matchdays", page).isEqualTo(before);
+    }
+
+    private void playBetweenNewTeams(int number) {
+        var phase = phases.findById(phaseId).orElseThrow();
+        var home = helper.createTeam("T-QC home " + number, "T-QC-H" + number);
+        var away = helper.createTeam("T-QC away " + number, "T-QC-A" + number);
+        places.saveAll(List.of(new PhaseTeam(phase, home), new PhaseTeam(phase, away)));
+        var match = helper.createMatch(helper.createMatchday(fixture.season(), "T-QC Swiss " + number, 50 + number), home, away);
+        match.setHomeScore(60);
+        match.setAwayScore(50);
     }
 
     private long statementsOf(Runnable read) {

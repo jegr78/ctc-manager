@@ -17,7 +17,6 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -33,9 +32,6 @@ class StandingsServiceTest {
 
     @Mock
     private MatchRepository matchRepository;
-
-    @Mock
-    private RaceRepository raceRepository;
 
     @Mock
     private TeamRepository teamRepository;
@@ -629,28 +625,13 @@ class StandingsServiceTest {
             when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
             when(matchRepository.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(match1, match2));
 
-            // Races for Buchholz opponent tracking
-            var race1 = new Race();
-            race1.setId(UUID.randomUUID());
-            race1.setMatch(match1);
-            race1.setMatchday(md1);
-            var race2 = new Race();
-            race2.setId(UUID.randomUUID());
-            race2.setMatch(match2);
-            race2.setMatchday(md2);
-            when(raceRepository.findByMatchdayPhaseIdAndPlayoffMatchupIsNull(regularPhase.getId()))
-                    .thenReturn(List.of(race1, race2));
-
             // when
-            var standings = standingsService.calculateStandingsWithBuchholz(regularPhase.getId(), null);
+            var standings = standingsService.calculateSwissStandings(regularPhase.getId(), null);
 
             // then
             assertFalse(standings.isEmpty());
-            // TNR: 6pts, played P1R(0pts) + CLR(0pts), Buchholz=0
-            // P1R: 0pts, played TNR(6pts), Buchholz=6
-            // CLR: 0pts, played TNR(6pts), Buchholz=6
             assertEquals(tnr.getId(), standings.get(0).getTeam().getId());
-            // P1R and CLR both have 0 points and Buchholz 6, sorted by pointDiff then pointsFor
+            // P1R and CLR have 0 points and equal tie-breaks, sorted by pointDiff then pointsFor
             // P1R: pointsFor=46, pointsAgainst=70, diff=-24
             // CLR: pointsFor=50, pointsAgainst=60, diff=-10
             // CLR should be ahead of P1R (better point difference)
@@ -659,7 +640,7 @@ class StandingsServiceTest {
         }
 
         @Test
-        void givenNonSwissSeason_whenCalculateStandingsWithBuchholz_thenBuchholzIsZeroAndStandingsSortedNormally() {
+        void givenOneMatch_whenCalculateStandingsWithBuchholz_thenBuchholzIsZeroAndStandingsSortedByPoints() {
             // given
             season.addTeam(tnr);
             season.addTeam(p1r);
@@ -669,11 +650,9 @@ class StandingsServiceTest {
 
             when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
             when(matchRepository.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(match1));
-            when(raceRepository.findByMatchdayPhaseIdAndPlayoffMatchupIsNull(regularPhase.getId()))
-                    .thenReturn(List.of());
 
             // when
-            var standings = standingsService.calculateStandingsWithBuchholz(regularPhase.getId(), null);
+            var standings = standingsService.calculateSwissStandings(regularPhase.getId(), null);
 
             // then
             assertEquals(2, standings.size());
@@ -689,7 +668,7 @@ class StandingsServiceTest {
             when(matchRepository.findByMatchdaySeasonId(season.getId())).thenReturn(List.of());
 
             // when
-            var standings = standingsService.calculateStandingsWithBuchholz(regularPhase.getId(), null);
+            var standings = standingsService.calculateSwissStandings(regularPhase.getId(), null);
 
             // then
             assertTrue(standings.isEmpty());
@@ -859,7 +838,7 @@ class StandingsServiceTest {
             when(phaseTeamRepository.findByPhaseId(groupsPhase.getId())).thenReturn(List.of(ptA1, ptA2, ptB1, ptB2));
 
             // when — combined view with groupId=null; Buchholz ignored in sorting
-            var result = standingsService.calculateStandingsWithBuchholz(groupsPhase.getId(), null);
+            var result = standingsService.calculateSwissStandings(groupsPhase.getId(), null);
 
             // then — sorted by points -> pointDifference -> pointsFor only (NOT buchholz)
             // teamA1 has 3pts, +40 diff; teamB1 has 3pts, +10 diff; losers have 0pts
@@ -892,37 +871,13 @@ class StandingsServiceTest {
             when(seasonPhaseService.findById(groupsPhase.getId())).thenReturn(groupsPhase);
             when(matchRepository.findByMatchdayPhaseId(groupsPhase.getId())).thenReturn(List.of(match));
             when(phaseTeamRepository.findByPhaseIdAndGroupId(groupsPhase.getId(), groupX.getId())).thenReturn(List.of(ptX1, ptX2));
-            when(raceRepository.findByMatchdayPhaseIdAndPlayoffMatchupIsNull(groupsPhase.getId())).thenReturn(List.of());
 
             // when — per-group Buchholz
-            var result = standingsService.calculateStandingsWithBuchholz(groupsPhase.getId(), groupX.getId());
+            var result = standingsService.calculateSwissStandings(groupsPhase.getId(), groupX.getId());
 
             // then — list returned with Buchholz populated
             assertThat(result).hasSize(2);
             assertThat(result.get(0).getTeam().getId()).isEqualTo(teamX1.getId()); // winner first
-        }
-
-        @Test
-        void givenRaceWithoutMatchAndOnlyAnAwayOverride_whenBuchholzCalculated_thenTheRaceIsSkipped() {
-            // given
-            var team = new Team("Test_Buchholz-Lone", "BLN");
-            team.setId(UUID.randomUUID());
-            var other = new Team("Test_Buchholz-Other", "BOT");
-            other.setId(UUID.randomUUID());
-            var matchday = new Matchday(regularPhase, "Test_Buchholz-MD-Lone", 1);
-            var race = new Race();
-            race.setMatchday(matchday);
-            race.setAwayTeamOverride(team);
-            when(seasonPhaseService.findById(regularPhase.getId())).thenReturn(regularPhase);
-            when(matchRepository.findByMatchdayPhaseId(regularPhase.getId()))
-                    .thenReturn(List.of(createMatchWithScore(matchday, team, other, 30, 10)));
-            when(phaseTeamRepository.findByPhaseId(regularPhase.getId())).thenReturn(List.of(
-                    PhaseTestFixtures.assignTeam(regularPhase, team, null), PhaseTestFixtures.assignTeam(regularPhase, other, null)));
-            when(raceRepository.findByMatchdayPhaseIdAndPlayoffMatchupIsNull(regularPhase.getId())).thenReturn(List.of(race));
-
-            // when / then
-            assertThatCode(() -> standingsService.calculateStandingsWithBuchholz(regularPhase.getId(), null))
-                    .as("a race without a home team has no opponent pair").doesNotThrowAnyException();
         }
 
         @Test
@@ -943,29 +898,23 @@ class StandingsServiceTest {
             mdX.setGroup(groupX);
             var mdY = new Matchday(groupsPhase, "Test_Buchholz-MD-Y", 2);
             mdY.setGroup(groupY);
-            var matchX = createMatchWithScore(mdX, teamX1, teamX2, 70, 46);
+            var matchX = createMatchWithScore(mdX, teamX2, teamX1, 70, 46);
+            var rematchX = createMatchWithScore(mdX, teamX1, teamX2, 46, 70);
             var matchY = createMatchWithScore(mdY, teamY1, teamX1, 70, 46);
-            var raceX = new Race();
-            raceX.setMatchday(mdX);
-            raceX.setMatch(matchX);
-            var raceY = new Race();
-            raceY.setMatchday(mdY);
-            raceY.setMatch(matchY);
             when(seasonPhaseService.findById(groupsPhase.getId())).thenReturn(groupsPhase);
-            when(matchRepository.findByMatchdayPhaseId(groupsPhase.getId())).thenReturn(List.of(matchX, matchY));
+            when(matchRepository.findByMatchdayPhaseId(groupsPhase.getId())).thenReturn(List.of(matchX, rematchX, matchY));
             when(phaseTeamRepository.findByPhaseIdAndGroupId(groupsPhase.getId(), groupX.getId())).thenReturn(List.of(
                     PhaseTestFixtures.assignTeam(groupsPhase, teamX1, groupX), PhaseTestFixtures.assignTeam(groupsPhase, teamX2, groupX)));
             when(phaseTeamRepository.findByPhaseId(groupsPhase.getId())).thenReturn(List.of(
                     PhaseTestFixtures.assignTeam(groupsPhase, teamX1, groupX), PhaseTestFixtures.assignTeam(groupsPhase, teamX2, groupX),
                     PhaseTestFixtures.assignTeam(groupsPhase, teamY1, groupY)));
-            when(raceRepository.findByMatchdayPhaseIdAndPlayoffMatchupIsNull(groupsPhase.getId())).thenReturn(List.of(raceX, raceY));
 
             // when
-            var result = standingsService.calculateStandingsWithBuchholz(groupsPhase.getId(), groupX.getId());
+            var result = standingsService.calculateSwissStandings(groupsPhase.getId(), groupX.getId());
 
             // then
             var x1 = result.stream().filter(st -> st.getTeam().getId().equals(teamX1.getId())).findFirst().orElseThrow();
-            assertThat(x1.getBuchholz()).as("only the group X opponent BX2 (0 points) counts, not BY1 (3 points)").isZero();
+            assertThat(x1.getBuchholz()).as("only the two matches against BX2 count; with BY1 the median would be 6").isZero();
         }
 
         @Test
@@ -1006,7 +955,7 @@ class StandingsServiceTest {
             when(phaseTeamRepository.findByPhaseId(groupsPhase.getId())).thenReturn(List.of(ptY1, ptZ1));
 
             // when — combined-view Buchholz (D-06 fallback: standard tiebreaker)
-            var result = standingsService.calculateStandingsWithBuchholz(groupsPhase.getId(), null);
+            var result = standingsService.calculateSwissStandings(groupsPhase.getId(), null);
 
             // then — both teams returned; Buchholz field may be populated but sort is standard chain
             assertThat(result).hasSize(2);

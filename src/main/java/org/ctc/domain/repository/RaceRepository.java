@@ -47,10 +47,6 @@ public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelection
 	@Query("SELECT r FROM Race r WHERE r.matchday.phase.season.id = :seasonId")
 	List<Race> findByMatchdaySeasonId(UUID seasonId);
 
-	@EntityGraph(attributePaths = {"matchday", "match", "track", "car"})
-	@Query("SELECT r FROM Race r WHERE r.matchday.phase.id = :phaseId AND r.playoffMatchup IS NULL")
-	List<Race> findByMatchdayPhaseIdAndPlayoffMatchupIsNull(UUID phaseId);
-
 	@EntityGraph(attributePaths = {"playoffMatchup", "track", "car"})
 	List<Race> findByPlayoffMatchupId(UUID matchupId);
 
