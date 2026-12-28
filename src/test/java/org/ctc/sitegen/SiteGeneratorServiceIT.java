@@ -88,7 +88,8 @@ class SiteGeneratorServiceIT {
                 org.mockito.Mockito.mock(CalendarPageGenerator.class),
                 org.mockito.Mockito.mock(SignupPageGenerator.class),
                 org.mockito.Mockito.mock(StatisticsPageGenerator.class),
-                org.mockito.Mockito.mock(org.ctc.domain.service.PngConverter.class));
+                org.mockito.Mockito.mock(org.ctc.domain.service.PngConverter.class),
+                org.mockito.Mockito.mock(org.ctc.domain.service.CommunityLinkService.class));
     }
 
     @Test
@@ -123,7 +124,6 @@ class SiteGeneratorServiceIT {
         // siteProperties returns a fresh tempDir-style path so generate() doesn't fail on cleanOutputDirectory
         var tempDir = java.nio.file.Files.createTempDirectory("sitegen-it-").toString();
         when(siteProperties.getOutputDir()).thenReturn(tempDir);
-        when(siteProperties.getLinks()).thenReturn(List.of());
         when(siteProperties.getYoutubeChannelUrl()).thenReturn("https://example.com");
         when(siteProperties.getYoutubeVideoId()).thenReturn("abcDEF12345");
 

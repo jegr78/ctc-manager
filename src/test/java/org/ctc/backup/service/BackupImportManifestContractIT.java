@@ -173,6 +173,7 @@ class BackupImportManifestContractIT {
         // given
         byte[] zip = rewrite(legacySource(export()), name -> !name.startsWith("data/season-car-pool-") && !isPickData(name), manifest -> {
             manifest.put("schema_version", 3);
+            LegacyCommunityLinks.removeCount(manifest);
             counts(manifest).remove("season_car_pool_entries");
             counts(manifest).remove("season_car_pool_clauses");
             counts(manifest).remove("season_car_pool_members");
@@ -190,6 +191,7 @@ class BackupImportManifestContractIT {
 		byte[] zip = rewrite(legacySource(export()), name -> !name.equals("data/discord-global-config.json")
 				&& !name.equals("data/discord-post.json") && !isPickData(name), manifest -> {
 			manifest.put("schema_version", 1);
+			LegacyCommunityLinks.removeCount(manifest);
 			counts(manifest).remove("discord_global_config");
 			counts(manifest).remove("discord_post");
 			PICK_TABLES.forEach(counts(manifest)::remove);
@@ -287,6 +289,7 @@ class BackupImportManifestContractIT {
             while ((entry = in.getNextEntry()) != null) files.put(entry.getName(), in.readAllBytes());
         }
         LegacyRaceStarts.asLondonWallTime(files);
+        files.remove(LegacyCommunityLinks.FILE);
         var out = new ByteArrayOutputStream();
         try (var rewritten = new ZipOutputStream(out)) {
             for (Map.Entry<String, byte[]> file : files.entrySet()) {

@@ -234,6 +234,7 @@ class TeamSignupBackupRoundTripIT {
             case "tables" -> {
                 for (String file : List.of("data/team-signups.json", "data/team-signup-people.json", "data/season-team-people.json")) older.put(file, original.get(file));
                 var manifest = (ObjectNode) JSON.readTree(original.get("manifest.json"));
+                LegacyCommunityLinks.removeCount(manifest);
                 older.put("manifest.json", JSON.writeValueAsBytes(manifest.put("schema_version", 37)));
             }
             case "season" -> older.put("data/seasons.json", original.get("data/seasons.json"));
@@ -328,6 +329,7 @@ class TeamSignupBackupRoundTripIT {
         assertThat(entries.keySet().removeIf(name -> name.contains("signup") || name.contains("season-team-people"))).as("the new tables and files are left out").isTrue();
         var manifest = (ObjectNode) JSON.readTree(entries.get("manifest.json"));
         manifest.put("schema_version", 37);
+        LegacyCommunityLinks.remove(entries, manifest);
         ((ObjectNode) manifest.get("table_counts")).remove(List.of("team_signups", "team_signup_people", "season_team_people"));
         entries.put("manifest.json", JSON.writeValueAsBytes(manifest));
         var seasonRows = JSON.readTree(entries.get("data/seasons.json"));

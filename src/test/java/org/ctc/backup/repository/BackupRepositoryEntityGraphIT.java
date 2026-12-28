@@ -57,7 +57,7 @@ class BackupRepositoryEntityGraphIT {
 	 */
 	private static final Set<String> ZERO_ASSOCIATION_ENTITIES = Set.of(
 			"Car", "Track", "RaceScoring", "MatchScoring", "Driver",
-			"DiscordGlobalConfig", "DiscordPost", "SiteSlug", "MusicTrack"
+			"DiscordGlobalConfig", "DiscordPost", "SiteSlug", "MusicTrack", "CommunityLink"
 	);
 
 	@Autowired
@@ -77,7 +77,7 @@ class BackupRepositoryEntityGraphIT {
 	void givenAllExportOrderEntities_whenInvokeFindAllForBackup_thenNoLazyInitExceptionOnDeclaredAttributePaths() {
 		// given
 		List<EntityRef> order = backupSchema.getExportOrder();
-		assertThat(order).as("export order must contain 60 entities").hasSize(60);
+		assertThat(order).as("export order must contain 61 entities").hasSize(61);
 
 		Set<String> missingRepositories = new HashSet<>();
 		Set<String> missingFinder = new HashSet<>();

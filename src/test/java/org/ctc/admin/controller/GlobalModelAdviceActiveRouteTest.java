@@ -50,6 +50,8 @@ class GlobalModelAdviceActiveRouteTest {
 			"/admin/tools/power-rankings,power-rankings",
 			"/admin/tools/team-cards,team-cards",
 			"/admin/tools/template-editors,template-editors",
+			"/admin/community-links,community-links",
+			"/admin/community-links/abc/edit,community-links",
 			"/admin/import,import",
 			"/admin/gt7-sync,gt7-sync",
 			"/admin/backup,backup",

@@ -48,7 +48,7 @@ The active season is unique. Deactivate the current season before activating ano
 - **Image formats.** Logos and all other image uploads accept PNG, JPEG, WebP and AVIF.
 - **Docker** — Local development and production deployment with MariaDB
 - **Season car pools** — Keep fixed car choices or build named category entries from local metadata. Combine alternative category/drivetrain/year clauses, preview eligible cars and overlaps, then freeze exact membership. Catalog changes preserve frozen choices; used pools cannot be reopened. Race setup selects an entry and one concrete frozen member. Saving consumes the whole entry for the effective home team that season. Native forms retain invalid inputs, concurrent selections serialize through the season, and unambiguous CSV/Sheets overwrites preserve configured race identities. Admin race summaries, public matchdays and settings graphics show the concrete car with its saved pool-entry label. Custom settings templates keep `carName` and can use optional `poolEntryLabel`.
-- **Backup & Restore** — Export a full ZIP backup of all 60 entity tables, including exact seasonal pool snapshots, Discord state and the public URL slugs of older versions; restore via a preview-and-confirm import flow that accepts every schema version since 1, so older backups remain restorable
+- **Backup & Restore** — Export a full ZIP backup of all 61 entity tables, including exact seasonal pool snapshots, Discord state and the public URL slugs of older versions; restore via a preview-and-confirm import flow that accepts every schema version since 1, so older backups remain restorable
 - **Channel Archive Dialog** — Labeled destination categories with channel counts, disabled full categories, keyboard focus and Escape/cancel support. A native inline form remains available without JavaScript.
 - **Backup Workspace** — Separate export and restore panels, labeled current and backup row counts, a neutral archive preview and a clear replacement confirmation.
 - **Data Audit** — Read-only check at `/admin/data-audit` for historical aggregates, pairings, phases, succession, playoffs, race settings, seasonal pool references and team signups. It lists only records that need a correction or a decision: unknown car years and teams that share a short name with their parent are valid. Opening the audit changes no record. See the [Data Audit wiki page](../../wiki/Data-Audit).
@@ -73,6 +73,7 @@ The active season is unique. Deactivate the current season before activating ano
 - **Share buttons.** With a public site URL configured, every public page ends with links to share it on X, Facebook, WhatsApp, Reddit and Bluesky, plus the phone's share menu and a copy button. Shared links show the CTC preview card. The buttons load no third-party scripts.
 - **Public calendar.** The public website has a Calendar page with the events of the CTC Google Calendar in the visitor's timezone: the next event with a countdown, the upcoming events, a month view and subscribe links. The home page shows the next event below its header and moves on to the following one when it has ended. Match events link to their matchday or playoff page. Configure it with `ctc.site.calendar.*`.
 - **Broadcast links.** Every match, in the regular season, the playoffs and the placement matches, can carry a stream link and a streamer. The public website shows "Watch the broadcast by …" on the race cards, in the bracket and in the race history of the drivers, before the match for the stream and afterwards for the recording. Only http and https addresses are accepted; the data audit lists older entries that are none. Backup schema 41 (V73) carries both fields of playoff and placement matches; older backups restore without them.
+- **Community links.** The Community links page under Tools maintains the Links page of the public website: add, edit, delete and order links with a name and an http or https address. Changes appear after the website is generated and published. Migration V74 took over the former configuration `ctc.site.links`, which no longer has an effect; backup schema 42 carries the links.
 - **Driver and team directories.** The Drivers and Teams pages of the public website show alltime figures in columns, such as points, races, wins, fastest laps and poles, or matches, win rate and titles. Search, season filter and paging with 25 rows keep long lists readable, and the address keeps the current page. Links to single seasons are on the career pages.
 - **Statistics page.** The public website has a Statistics page over all seasons and one per season, chosen from a list and addressed as `statistics.html` and `season/<id>/statistics.html`. It counts every race driven, playoffs included and walkovers left out: car categories, time of day and weather, mandatory tyres, countries, manufacturers, the leading drivers, the best drivers and teams per category, and searchable lists of cars and tracks whose rows unfold to their races.
 - **Career profiles.** The public website has an alltime page for every driver and team with their career figures and one row per season, linked from the directories, the alltime tables and alltime `/stats` answers. Seasons, matchdays, groups, teams and drivers are addressed by ID (`season/<id>/matchday/<id>.html`, `driver/<id>.html`), so no rename breaks a link.
@@ -100,7 +101,7 @@ v1.10 introduces a full database backup/restore feature accessible via `/admin/b
 
 1. Navigate to `/admin/backup` in the admin sidebar.
 2. Click **Export Backup** — a ZIP file (`ctc-backup-<ISO-instant>.zip`) downloads immediately.
-3. Store the ZIP in a safe location. Each export captures all 60 entity tables (including Discord global config, idempotency tracking and the public URL slugs of older versions).
+3. Store the ZIP in a safe location. Each export captures all 61 entity tables (including Discord global config, idempotency tracking and the public URL slugs of older versions).
 
 ### Import
 
@@ -449,7 +450,7 @@ Browser caches use the resolved Playwright/driver versions and platform identity
 Open **All seasons → Edit → Rule documents** to enter optional Rulebook and Racing Etiquette URLs.
 Both links belong to that season, including its archived public pages. Use absolute HTTPS URLs,
 for example a published Google document or PDF. Leave a field blank to remove that link.
-Community links remain configured separately through `ctc.site.links`.
+Community links are separate, see **Community links** in the admin.
 
 Saving updates season configuration only. Use **Generate Site**, inspect the generated snapshot,
 then explicitly publish through the existing publication workflow. Saving sends no Discord messages.

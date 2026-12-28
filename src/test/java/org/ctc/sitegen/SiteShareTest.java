@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import org.ctc.sitegen.model.SiteLink;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.BeforeEach;
@@ -102,8 +103,8 @@ class SiteShareTest {
 	@Test
 	void givenLinks_whenWritten_thenTheHostChoosesTheIconAndTheNameStaysText() throws Exception {
 		// when
-		var doc = render(null, "links.html", link("Channel", "https://youtube.com/@test"), link("Chat", "https://discord.gg/test"),
-				link("Lookalike", "https://notyoutube.com/x"), link("Broken", "not a url"));
+		var doc = render(null, "links.html", new SiteLink("Channel", "https://youtube.com/@test"), new SiteLink("Chat", "https://discord.gg/test"),
+				new SiteLink("Lookalike", "https://notyoutube.com/x"), new SiteLink("Broken", "not a url"));
 
 		// then
 		var cards = doc.select(".link-card-target");
@@ -135,14 +136,7 @@ class SiteShareTest {
 		assertThat(control.text()).as("visible text").isNotBlank();
 	}
 
-	private static SiteProperties.LinkEntry link(String name, String url) {
-		var link = new SiteProperties.LinkEntry();
-		link.setName(name);
-		link.setUrl(url);
-		return link;
-	}
-
-	private Document render(String baseUrl, String file, SiteProperties.LinkEntry... links) throws Exception {
+	private Document render(String baseUrl, String file, SiteLink... links) throws Exception {
 		var properties = new SiteProperties();
 		properties.setPublicBaseUrl(baseUrl);
 		var writer = new TemplateWriter(engine, null, properties, null);

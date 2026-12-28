@@ -41,13 +41,22 @@ class SiteGeneratorFixtureIsolationIT {
     @org.junit.jupiter.api.extension.RegisterExtension
     final org.junit.jupiter.api.extension.AfterEachCallback fixtureIsolation = context ->
             assertEquals(initialState, fixtureState(), "JUnit must restore the original fixture after every scenario");
-    private record LinkState(String name, String url) { }
+    private record LinkState(UUID id, String name, String url, int position, java.sql.Timestamp createdAt, java.sql.Timestamp updatedAt) { }
     private record FixtureState(Map<String, Set<String>> rows, Set<UUID> activeSeasons, String output,
                                 String uploads, List<LinkState> links, Map<UUID, java.time.LocalDateTime> seasonTimestamps) {
         @Override public String toString() {
             return "FixtureState[rows=" + rows.entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue().size()).toList()
                     + ", activeSeasons=" + activeSeasons + ", output=" + output + ", uploads=" + uploads + ", links=" + links + "]";
         }
+    }
+    private List<LinkState> links() {
+        return jdbc.query("select * from community_links order by sort_index", (row, index) -> new LinkState(row.getObject("id", UUID.class),
+                row.getString("name"), row.getString("url"), row.getInt("sort_index"), row.getTimestamp("created_at"), row.getTimestamp("updated_at")));
+    }
+    private void restoreLinks() {
+        jdbc.update("delete from community_links");
+        for (var link : initialState.links()) jdbc.update("insert into community_links (id, name, url, sort_index, created_at, updated_at) values (?, ?, ?, ?, ?, ?)",
+                link.id(), link.name(), link.url(), link.position(), link.createdAt(), link.updatedAt());
     }
     private FixtureState fixtureState() {
         var rows = new LinkedHashMap<String, Set<String>>();
@@ -63,7 +72,7 @@ class SiteGeneratorFixtureIsolationIT {
         observedSeasons.forEach(row -> timestamps.put(row.getId(), row.getUpdatedAt()));
         return new FixtureState(rows, active, siteProperties.getOutputDir(),
                 (String) ReflectionTestUtils.getField(siteGeneratorService, "uploadDir"),
-                siteProperties.getLinks().stream().map(link -> new LinkState(link.getName(), link.getUrl())).toList(), timestamps);
+                links(), timestamps);
     }
 
     @Autowired org.ctc.TestHelper helper;
@@ -72,7 +81,6 @@ class SiteGeneratorFixtureIsolationIT {
     private final Set<UUID> ownedSeasons = new HashSet<>(), ownedTeams = new HashSet<>(), ownedDrivers = new HashSet<>();
     private final Set<UUID> ownedCars = new HashSet<>(), ownedTracks = new HashSet<>(), ownedRaceScorings = new HashSet<>(), ownedMatchScorings = new HashSet<>();
     private String originalOutputDir, originalUploadDir;
-    private List<SiteProperties.LinkEntry> originalLinks;
 
     private static <T> T remember(T row, Set<UUID> owned, java.util.function.Function<T, UUID> identifier) {
         owned.add(identifier.apply(row));
@@ -116,7 +124,7 @@ class SiteGeneratorFixtureIsolationIT {
             });
         } finally {
             siteProperties.setOutputDir(originalOutputDir);
-            siteProperties.setLinks(originalLinks);
+            restoreLinks();
             siteGeneratorService.setUploadDir(originalUploadDir);
         }
         ownedSeasons.clear(); ownedTeams.clear(); ownedDrivers.clear(); ownedCars.clear(); ownedTracks.clear();
@@ -251,7 +259,6 @@ class SiteGeneratorFixtureIsolationIT {
     void setUp() {
         initialState = fixtureState();
         originalOutputDir = siteProperties.getOutputDir();
-        originalLinks = siteProperties.getLinks();
         originalUploadDir = (String) ReflectionTestUtils.getField(siteGeneratorService, "uploadDir");
         given(youTubeScraperService.scrapeVideoId(anyString(), anyString()))
                 .willReturn("dQw4w9WgXcQ");
@@ -332,12 +339,6 @@ class SiteGeneratorFixtureIsolationIT {
 
         // Override output dir for test
         siteGeneratorService.setOutputDir(tempDir.toString());
-
-        // Reset links to default (empty-state test mutates this singleton bean)
-        var defaultLink = new SiteProperties.LinkEntry();
-        defaultLink.setName("YouTube");
-        defaultLink.setUrl("https://www.youtube.com/@CommunityTeamCup");
-        siteProperties.setLinks(new java.util.ArrayList<>(List.of(defaultLink)));
     }
 
     private Path seasonDir() {
@@ -1511,15 +1512,14 @@ class SiteGeneratorFixtureIsolationIT {
         assertTrue(Files.exists(linksFile), "links.html must exist");
         var doc = Jsoup.parse(Files.readString(linksFile));
         var linkCards = doc.select(".link-card");
-        assertFalse(linkCards.isEmpty(), "Links page should contain at least one .link-card");
+        assertEquals(initialState.links().stream().map(LinkState::name).toList(), linkCards.select(".link-card-name").eachText(), "stored names in display order");
+        assertEquals(initialState.links().stream().map(LinkState::url).toList(), linkCards.select("a").eachAttr("href"), "stored addresses in display order");
         var firstLink = linkCards.first().selectFirst("a");
         assertNotNull(firstLink, "Link card should contain an <a> element");
         assertEquals("_blank", firstLink.attr("target"), "External link must open in new tab");
         assertEquals("noopener", firstLink.attr("rel"), "External link must have rel=noopener");
         assertNotNull(doc.selectFirst(".brand-stage h1"));
         assertTrue(firstLink.hasClass("link-card-target"));
-        assertEquals("YouTube", firstLink.selectFirst(".link-card-name").text());
-        assertEquals("https://www.youtube.com/@CommunityTeamCup", firstLink.attr("href"));
         assertTrue(firstLink.text().contains("new tab"));
     }
 
@@ -1528,7 +1528,7 @@ class SiteGeneratorFixtureIsolationIT {
     @Test
     void givenNoLinksConfigured_whenGenerate_thenLinksPageShowsEmptyState() throws IOException {
         // given
-        siteProperties.setLinks(List.of());
+        jdbc.update("delete from community_links");
 
         // when
         siteGeneratorService.generate();
@@ -1537,9 +1537,10 @@ class SiteGeneratorFixtureIsolationIT {
         var linksFile = tempDir.resolve("links.html");
         assertTrue(Files.exists(linksFile), "links.html must exist even with no configured links");
         var html = Files.readString(linksFile);
-        assertTrue(html.contains("No links configured."), "Empty state message should appear");
+        assertTrue(html.contains("There are no community links yet."), "Empty state message should appear");
         var doc = Jsoup.parse(html);
         assertTrue(doc.select(".link-card").isEmpty(), "No link cards should render when links list is empty");
+        assertEquals("Links", doc.select(".nav-links a[aria-current=page]").text(), "the menu entry leads to this page");
     }
 
     // LINK-10: Shared layout (nav, footer) on links page

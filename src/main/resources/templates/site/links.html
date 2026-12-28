@@ -9,7 +9,7 @@
             <h1>Community links</h1>
             <p class="text-dim">Follow the cup and connect with the community.</p>
         </header>
-        <p th:if="${#lists.isEmpty(links)}" class="text-dim">No links configured.</p>
+        <p th:if="${#lists.isEmpty(links)}" class="text-dim">There are no community links yet.</p>
         <div th:unless="${#lists.isEmpty(links)}" class="link-grid">
             <article th:each="link : ${links}" class="link-card">
                 <a th:href="${link.url}" target="_blank" rel="noopener" class="link-card-target">

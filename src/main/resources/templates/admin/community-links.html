@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Community links', ~{::section})}">
+<body>
+<section class="admin-list community-links">
+    <div class="toolbar">
+        <h1>Community links</h1>
+        <a th:href="@{/admin/community-links/new}" class="btn btn-primary">New link</a>
+    </div>
+    <p class="admin-list-intro text-dim">The Links page of the public website shows these links in this order. Changes appear there after you
+        <a th:href="@{/admin/generate}">generate and publish the website</a>.</p>
+    <div class="card admin-list-card">
+        <p th:if="${links.isEmpty()}" class="empty-state">No community links yet. The Links page of the website then says that there are none.</p>
+        <ol th:unless="${links.isEmpty()}" class="ranking-list" role="list" aria-label="Community links in display order">
+            <li th:each="link : ${links}" class="ranking-item" data-testid="community-link">
+                <span class="ranking-rank" th:text="${link.position}"></span>
+                <span class="ranking-team-name"><strong th:text="${link.name}"></strong><a th:href="${link.url}" target="_blank" rel="noopener noreferrer" th:text="${link.url}"></a></span>
+                <div class="ranking-move-actions">
+                    <form th:action="@{/admin/community-links/{id}/move(id=${link.id})}" method="post">
+                        <input type="hidden" name="direction" value="up">
+                        <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${link.first}" th:autofocus="${link.focusUp}"
+                                th:attr="aria-label=|Move ${link.name} up|">&#8593;</button>
+                    </form>
+                    <form th:action="@{/admin/community-links/{id}/move(id=${link.id})}" method="post">
+                        <input type="hidden" name="direction" value="down">
+                        <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${link.last}" th:autofocus="${link.focusDown}"
+                                th:attr="aria-label=|Move ${link.name} down|">&#8595;</button>
+                    </form>
+                </div>
+                <div class="actions">
+                    <a th:href="@{/admin/community-links/{id}/edit(id=${link.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Edit ${link.name}|">Edit</a>
+                    <form th:action="@{/admin/community-links/{id}/delete(id=${link.id})}" method="post"
+                          th:attr="data-confirm=|Delete the link &quot;${link.name}&quot;?|" onsubmit="return confirm(this.dataset.confirm)">
+                        <button type="submit" class="btn btn-danger btn-sm" th:attr="aria-label=|Delete ${link.name}|">Delete</button>
+                    </form>
+                </div>
+            </li>
+        </ol>
+    </div>
+</section>
+</body>
+</html>

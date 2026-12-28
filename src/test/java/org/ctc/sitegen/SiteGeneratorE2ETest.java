@@ -43,9 +43,6 @@ class SiteGeneratorE2ETest {
     private SiteGeneratorService siteGeneratorService;
 
     @Autowired
-    private SiteProperties siteProperties;
-
-    @Autowired
     private SeasonRepository seasonRepository;
 
     @Autowired
@@ -86,6 +83,12 @@ class SiteGeneratorE2ETest {
 
     @Autowired
     private PhaseTeamRepository phaseTeamRepository;
+
+    @Autowired
+    private org.ctc.domain.repository.CommunityLinkRepository communityLinks;
+
+    @Autowired
+    private org.ctc.domain.service.CommunityLinkService communityLinkService;
 
     @MockitoBean
     private YouTubeScraperService youTubeScraperService;
@@ -177,14 +180,9 @@ class SiteGeneratorE2ETest {
         // Configure output directory
         siteGeneratorService.setOutputDir(tempDir.toString());
 
-        // Configure links (D-15 / Pitfall 4)
-        var youtubeLink = new SiteProperties.LinkEntry();
-        youtubeLink.setName("YouTube");
-        youtubeLink.setUrl("https://www.youtube.com/@CommunityTeamCup");
-        var discordLink = new SiteProperties.LinkEntry();
-        discordLink.setName("Discord");
-        discordLink.setUrl("https://discord.gg/example");
-        siteProperties.setLinks(new ArrayList<>(List.of(youtubeLink, discordLink)));
+        communityLinks.deleteAllInBatch();
+        communityLinkService.save(null, "YouTube", "https://www.youtube.com/@CommunityTeamCup");
+        communityLinkService.save(null, "Discord", "https://discord.gg/example");
 
         // Generate site ONCE — all tests share the output
         var result = siteGeneratorService.generate();
