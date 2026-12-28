@@ -247,6 +247,38 @@ class LobbySettingsImportIT {
         assertThat(only("one").raceId()).isEqualTo(second.getId());
     }
 
+    @ParameterizedTest
+    @CsvSource({"SF - T-LSA vs. T-LSB - Race 2, Race 1", "Semifinal 1 - Race 1 - T-LSA vs. T-LSB, Race 2"})
+    void givenTabAndRoomWithDifferentRaceNumbers_whenPreviewing_thenNothingIsSelectedAndTheReasonNamesBoth(String name, String tab) throws Exception {
+        // given
+        var bracket = bracket(2);
+        bracketRace(bracket, 1, 2, START.plusSeconds(86400));
+        bracketRace(bracket, 1, 2, START.plusSeconds(90000));
+        room = "CTC - " + season.getYear() + " - " + name;
+        workbook("one", tab);
+
+        // when
+        var entry = only("one");
+
+        // then
+        assertThat(entry.raceId()).isNull();
+        assertThat(entry.reason()).contains("race 1").contains("race 2");
+    }
+
+    @Test
+    void givenMatchdaysThatDifferOnlyInTheRaceNumber_whenPreviewing_thenTheExactNameLeadsToItsRace() throws Exception {
+        // given
+        first.getMatchday().setLabel("Sprint - Race 1");
+        var other = helper.createMatchdayInRegularPhase(season, "Sprint - Race 2", 2);
+        second = race(helper.createMatch(other, first.getHomeTeam(), first.getAwayTeam()), START.plusSeconds(3600));
+        workbook("one", "Sheet1", "Room Name|CTC - " + season.getYear() + " - Sprint - Race 2 - T-LSA vs. T-LSB");
+        workbook("two", "Race 1", "Room Name|CTC - " + season.getYear() + " - Sprint - Race 1 - T-LSA vs. T-LSB");
+
+        // when / then
+        assertThat(only("one").raceId()).isEqualTo(second.getId());
+        assertThat(only("two").raceId()).isEqualTo(first.getId());
+    }
+
     @Test
     void givenRoomWithoutSpaceBeforeTheDash_whenPreviewing_thenItLeadsToTheRace() throws Exception {
         // given

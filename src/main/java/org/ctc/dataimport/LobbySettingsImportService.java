@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -338,19 +339,23 @@ public class LobbySettingsImportService {
         var none = new Target(null, "The room name does not lead to exactly one race of this season. Choose the race yourself.");
         var room = sheet.room();
         if (room == null || room.year() != season.getYear()) return none;
-        var teams = new HashSet<>(List.of(LobbySheet.key(room.home()), LobbySheet.key(room.away())));
-        var pairings = seasonRaces.stream()
-                .filter(race -> stage(race.getMatchday().getLabel()).equals(stage(room.matchday())))
-                .filter(race -> new HashSet<>(List.of(LobbySheet.key(race.getHomeTeam().getShortName()),
-                        LobbySheet.key(race.getAwayTeam().getShortName()))).equals(teams))
-                .collect(Collectors.groupingBy(LobbySettingsImportService::pairing));
-        if (pairings.isEmpty()) pairings = inBracket(seasonRaces, stage(room.matchday()), teams);
+        int tab = number(RACE_TAB, sheet.tab());
+        int named = number(RACE_SUFFIX, room.matchday());
+        if (tab > 0 && named > 0 && tab != named) {
+            return new Target(null, "The tab names race " + tab + " and the room name race " + named + ". Choose the race yourself.");
+        }
+        var teams = Set.copyOf(List.of(LobbySheet.key(room.home()), LobbySheet.key(room.away())));
+        var ofTeams = seasonRaces.stream().filter(race -> Stream.of(race.getHomeTeam(), race.getAwayTeam())
+                .map(team -> LobbySheet.key(team.getShortName())).collect(Collectors.toSet()).equals(teams)).toList();
+        var pairings = pairings(ofTeams, race -> LobbySheet.key(race.getMatchday().getLabel()).equals(LobbySheet.key(room.matchday())));
+        boolean numberedMatchday = named > 0 && !pairings.isEmpty();
+        if (pairings.isEmpty()) pairings = pairings(ofTeams, race -> stage(race.getMatchday().getLabel()).equals(stage(room.matchday())));
+        if (pairings.isEmpty()) pairings = pairings(ofTeams, race -> LobbyRoomStage.names(stage(room.matchday()), race));
         if (pairings.size() != 1) return none;
         var legs = TieBreakRule.ordered(pairings.values().iterator().next());
-        var number = RACE_TAB.matcher(sheet.tab());
-        var named = RACE_SUFFIX.matcher(room.matchday());
-        int leg = number.find() ? Integer.parseInt(number.group(1)) : named.find() ? Integer.parseInt(named.group(1))
-                : raceTabs == 1 && legs.size() == 1 ? 1 : 0;
+        // The number in the name of a matchday tells which matchday it is, not which of several races on it.
+        int stated = numberedMatchday ? tab : Math.max(tab, named);
+        int leg = legs.size() == 1 && (numberedMatchday || stated == 0 && raceTabs == 1) ? 1 : stated;
         if (leg < 1 || leg > legs.size()) return none;
         var starts = legs.stream().map(Race::getDateTime).filter(Objects::nonNull).distinct().count();
         if (legs.size() > 1 && starts < legs.size()) {
@@ -367,12 +372,14 @@ public class LobbySettingsImportService {
         return LobbySheet.key(RACE_SUFFIX.matcher(matchday).replaceFirst("").replaceFirst("(?i)^\\s*Places (\\d+)-\\d+\\b.*", "Places $1-"));
     }
 
-    /** The races of the two teams in the round a room names in its own words, such as "SF" or "3rd Place Final". */
-    private static Map<UUID, List<Race>> inBracket(List<Race> seasonRaces, String stage, Set<String> teams) {
-        return seasonRaces.stream().filter(race -> LobbyRoomStage.names(stage, race))
-                .filter(race -> Stream.of(race.getHomeTeam(), race.getAwayTeam()).map(team -> LobbySheet.key(team.getShortName()))
-                        .collect(Collectors.toSet()).equals(teams))
-                .collect(Collectors.groupingBy(LobbySettingsImportService::pairing));
+    private static Map<UUID, List<Race>> pairings(List<Race> races, Predicate<Race> fits) {
+        return races.stream().filter(fits).collect(Collectors.groupingBy(LobbySettingsImportService::pairing));
+    }
+
+    /** The race number a text states, or 0. */
+    private static int number(Pattern pattern, String text) {
+        var number = pattern.matcher(text);
+        return number.find() ? Integer.parseInt(number.group(1)) : 0;
     }
 
     private static UUID pairing(Race race) {

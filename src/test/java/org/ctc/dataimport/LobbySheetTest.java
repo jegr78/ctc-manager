@@ -95,6 +95,18 @@ class LobbySheetTest {
         assertThat(sheet.mandatoryTyres()).isEqualTo("Soft, Medium, Hard");
     }
 
+    @Test
+    void givenEndlessRoomName_whenParsing_thenItIsRefusedUnread() {
+        // given
+        String name = "CTC - 2026 - " + "a - ".repeat(5000) + " ".repeat(5000) + "A vs. B";
+
+        // when
+        var sheet = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> LobbySheet.parse("Race 1", rows(name)));
+
+        // then
+        assertThat(sheet.room()).isNull();
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
             "CTC - 2026 - QF - P1R vs. AHR 2; QF; P1R; AHR 2",

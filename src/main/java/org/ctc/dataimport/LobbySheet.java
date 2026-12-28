@@ -34,6 +34,8 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
             Pattern.CASE_INSENSITIVE);
     private static final Pattern NUMBER = Pattern.compile("(\\d{1,4})\\s*(x|laps?|litres?/sec|minute\\(s\\)|minutes?)?", Pattern.CASE_INSENSITIVE);
 
+    /** The patterns below take far too long for a prepared cell of thousands of characters. */
+    private static final int MAX_ROOM_NAME = 200;
     private static final Pattern RACE_AFTER_TEAMS = Pattern.compile("(.+) - ((?:Race|Leg) \\d)", Pattern.CASE_INSENSITIVE);
     private static final String PRESET_WEATHER = "presetweather";
     private static final String CUSTOM_WEATHER = "customweather";
@@ -80,6 +82,7 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
 
     /** Also reads "MD5- A vs. B", which lacks a space, and "Final - A vs. B - Race 1", whose race belongs to the matchday. */
     private static Room room(String name) {
+        if (name.length() > MAX_ROOM_NAME) return null;
         var match = ROOM.matcher(name.strip().replaceAll("\\s++[-–]\\s*+|[-–]\\s++", " - "));
         if (!match.matches()) return null;
         var numbered = RACE_AFTER_TEAMS.matcher(match.group(4));
