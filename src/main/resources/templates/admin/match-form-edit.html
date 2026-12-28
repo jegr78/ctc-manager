@@ -28,10 +28,11 @@
                         <p id="discordTeaser-hint" class="text-dim form-hint--sm">Optional preview text. Markdown is supported. The whole preview with season, teams, date and stream link may have 2,000 characters.</p>
                         <p id="discordTeaser-error" class="field-error" th:if="${#fields.hasErrors('discordTeaser')}" th:errors="*{discordTeaser}"></p>
                     </div>
-                    <div class="form-group">
+                    <p th:if="${playoffMatchup != null}" class="text-dim" data-testid="match-edit-matchup-broadcast">Stream link and streamer of this match are entered on the page of its <a th:href="@{/admin/playoffs/matchup/{id}(id=${playoffMatchup.id})}" class="detail-link">playoff matchup</a>.</p>
+                    <div class="form-group" th:if="${playoffMatchup == null}">
                         <label for="streamLink">Stream link</label>
                         <input id="streamLink" type="text" th:field="*{streamLink}" maxlength="500" th:attr="aria-invalid=${#fields.hasErrors('streamLink')},aria-describedby=${#fields.hasErrors('streamLink') ? 'streamLink-error' : 'streamLink-hint'}">
-                        <p id="streamLink-hint" class="text-dim form-hint--sm">Optional link to the match broadcast.</p>
+                        <p id="streamLink-hint" class="text-dim form-hint--sm">Optional http or https link to the stream or its recording. The website shows it for every race of the match.</p>
                         <p id="streamLink-error" class="field-error" th:if="${#fields.hasErrors('streamLink')}" th:errors="*{streamLink}"></p>
                     </div>
             </fieldset>
@@ -50,10 +51,10 @@
                         <p id="raceDirector-hint" class="text-dim form-hint--sm">Optional. Up to 100 characters.</p>
                         <p id="raceDirector-error" class="field-error" th:if="${#fields.hasErrors('raceDirector')}" th:errors="*{raceDirector}"></p>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" th:if="${playoffMatchup == null}">
                         <label for="streamer">Streamer</label>
                         <input id="streamer" type="text" th:field="*{streamer}" maxlength="100" th:attr="aria-invalid=${#fields.hasErrors('streamer')},aria-describedby=${#fields.hasErrors('streamer') ? 'streamer-error' : 'streamer-hint'}">
-                        <p id="streamer-hint" class="text-dim form-hint--sm">Optional. Up to 100 characters.</p>
+                        <p id="streamer-hint" class="text-dim form-hint--sm">Optional. The website names the streamer beside the link. Up to 100 characters.</p>
                         <p id="streamer-error" class="field-error" th:if="${#fields.hasErrors('streamer')}" th:errors="*{streamer}"></p>
                     </div>
                 </div>

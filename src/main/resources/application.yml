@@ -117,6 +117,8 @@ ctc:
         url: "https://youtube.com/@theneutralsracing"
       - name: "JeGr YT"
         url: "https://youtube.com/@jegr"
+      - name: "SchubertRacing YT"
+        url: "https://www.youtube.com/@SchubertRacing21"
 
 # Actuator health endpoint (for Docker healthchecks)
 management:

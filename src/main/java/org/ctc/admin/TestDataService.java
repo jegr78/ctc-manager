@@ -1005,6 +1005,9 @@ public class TestDataService {
 	}
 
 	private void createPlayoffRaces(Matchday matchday, PlayoffMatchup matchup, Season season, RaceScoring raceScoring, int numRaces) {
+		matchup.setStreamLink("https://www.youtube.com/@CommunityTeamCup");
+		matchup.setStreamer("Test streamer");
+		playoffMatchupRepository.save(matchup);
 		var allSeasonDrivers = seasonDriverRepository.findBySeasonId(season.getId());
 
 		// Group drivers by team

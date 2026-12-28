@@ -132,6 +132,43 @@ class BackupPlayoffOutcomeRoundTripIT {
     }
 
     @Test
+    void givenKnockoutMatchesWithABroadcast_whenRestored_thenOnlyAnArchiveBeforeSchema41LosesIt() throws Exception {
+        // given
+        UUID matchupId = mutateFirstMatchupWithTeams(matchup -> {
+            matchup.setStreamLink("text from before the check");
+            matchup.setStreamer("Test streamer");
+        });
+        var season = testHelper.createSeason("Test Broadcast " + UUID.randomUUID());
+        try {
+            UUID placementId = transactionTemplate.execute(status -> {
+                var match = playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLACEMENT, "Test Placement", 2, 9,
+                        PlacementMatches.NONE, 1, null, null, null, null, null, null, false)).getRounds().getFirst().getMatchups().getFirst();
+                match.setStreamLink("https://example.test/placement");
+                return match.getId();
+            });
+            var archive = export();
+
+            // when
+            restore(archive);
+
+            // then
+            assertThat(playoffMatchupRepository.findById(matchupId).orElseThrow()).satisfies(matchup -> {
+                assertThat(matchup.getStreamLink()).isEqualTo("text from before the check");
+                assertThat(matchup.getStreamer()).isEqualTo("Test streamer");
+            });
+            assertThat(playoffMatchupRepository.findById(placementId).orElseThrow().getStreamLink()).isEqualTo("https://example.test/placement");
+
+            // when
+            restore(HomeSideBackupIT.olderArchive(archive, 40));
+
+            // then
+            assertThat(playoffMatchupRepository.findById(matchupId).orElseThrow().getStreamLink()).as("schema 40 knows no playoff broadcast").isNull();
+        } finally {
+            transactionTemplate.executeWithoutResult(status -> testHelper.deleteSeasonCascade(season));
+        }
+    }
+
+    @Test
     void givenArchiveWithTwoLegsSharingALabel_whenImported_thenTheirLabelsAreDistinct() throws Exception {
         // given
         var matchups = new ArrayList<UUID>();

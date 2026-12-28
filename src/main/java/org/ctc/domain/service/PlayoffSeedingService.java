@@ -36,8 +36,9 @@ public class PlayoffSeedingService {
 	private final RaceRepository raceRepository;
     private final PlayoffCarSelectionService carSelections;
 
+	/** Fills or empties one slot; the result names the former pair when its stream link and streamer went. */
 	@Transactional
-	public void seedTeam(UUID matchupId, UUID teamId, int slot) {
+	public Optional<String> seedTeam(UUID matchupId, UUID teamId, int slot) {
 		PlayoffMatchup matchup = playoffMatchupRepository.findById(matchupId)
 				.orElseThrow(() -> new EntityNotFoundException("PlayoffMatchup", matchupId));
         var playoff = matchup.getRound().getPlayoff();
@@ -48,8 +49,9 @@ public class PlayoffSeedingService {
         var change = new PlayoffCarSelectionService.Participants(matchup,
                 slot == 1 ? team : matchup.getTeam1(), slot == 2 ? team : matchup.getTeam2());
         carSelections.requireValid(playoff, List.of(change));
-        carSelections.seat(change);
+        var withoutBroadcast = carSelections.seat(change);
 		playoffMatchupRepository.save(matchup);
+		return withoutBroadcast;
 	}
 
 	@Transactional(readOnly = true)
@@ -152,11 +154,12 @@ public class PlayoffSeedingService {
 		}
         var seedChange = new PlayoffCarSelectionService.Seeds(BracketSeeds.numbers(playoff.getSeason(), playoffSeedRepository.findByPlayoffId(playoffId)), BracketSeeds.numbers(playoff.getSeason(), teamSeeds));
         carSelections.requireValid(playoff, List.copyOf(planned.values()), seedChange);
+        var withoutBroadcast = new ArrayList<String>();
         for (var change : planned.values()) {
-            carSelections.seat(change, seedChange);
+            carSelections.seat(change, seedChange).ifPresent(withoutBroadcast::add);
             playoffMatchupRepository.save(change.matchup());
         }
-        var sides = carSelections.turnForSeeds(playoff, seedChange);
+        var sides = carSelections.turnForSeeds(playoff, seedChange, withoutBroadcast);
 		replaceSeedNumbers(playoff, teamSeeds);
 
 		log.info("Seeding saved for playoff {}", playoffId);
@@ -302,11 +305,12 @@ public class PlayoffSeedingService {
         var seedChange = new PlayoffCarSelectionService.Seeds(stored, seeds.isEmpty() ? numbered(sortedTeams) : stored);
         carSelections.requireValid(playoff, planned, seedChange);
         if (seeds.isEmpty()) persistDerivedSeeds(playoff, sortedTeams);
+        var withoutBroadcast = new ArrayList<String>();
         for (var change : planned) {
-            carSelections.seat(change, seedChange);
+            carSelections.seat(change, seedChange).ifPresent(withoutBroadcast::add);
             playoffMatchupRepository.save(change.matchup());
         }
-        var sides = carSelections.turnForSeeds(playoff, seedChange);
+        var sides = carSelections.turnForSeeds(playoff, seedChange, withoutBroadcast);
 		log.info("Auto-seeded bracket for playoff {} ({} teams)", playoffId, seededTeamCount);
 		return sides;
 	}

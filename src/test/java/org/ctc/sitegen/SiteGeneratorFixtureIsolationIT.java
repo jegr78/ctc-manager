@@ -707,7 +707,7 @@ class SiteGeneratorFixtureIsolationIT {
         var html = Files.readString(tempDir.resolve("archive.html"));
         var doc = Jsoup.parse(html);
         assertTrue(doc.select(".archive-season h2").eachText().contains(season.title()), "archive card should show " + season.title());
-        assertTrue(doc.select("#archiveTable tbody td:first-child").eachText().contains(season.title()),
+        assertTrue(doc.select("#archiveTable .archive-title").eachText().contains(season.title()),
                 "archive table should show " + season.title());
     }
 
@@ -1629,10 +1629,8 @@ class SiteGeneratorFixtureIsolationIT {
         assertFalse(doc.select(".overview-row[data-seasons]").isEmpty(), "Rows must have data-seasons attribute");
     }
 
-    // OVER-04: team names and season tags
-
     @Test
-    void givenTeams_whenGenerate_thenTeamsOverviewShowsNamesAndSeasons() throws IOException {
+    void givenTeams_whenGenerate_thenTeamsOverviewShowsNamesWithoutSeasonLinks() throws IOException {
         // when
         siteGeneratorService.generate();
 
@@ -1643,7 +1641,7 @@ class SiteGeneratorFixtureIsolationIT {
         var html = doc.html();
         assertTrue(html.contains("GTNR" + uniqueSuffix) || html.contains("GP1R" + uniqueSuffix),
                 "Teams overview must show team short names");
-        assertFalse(doc.select(".season-tag").isEmpty(), "Teams overview must show season tags");
+        assertTrue(doc.select("main a[href$=standings.html]").isEmpty(), "Season links belong to the detail pages");
     }
 
     // OVER-05: driver PSN IDs and team names

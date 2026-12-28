@@ -9,7 +9,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Serializes indirect selection ownership changes through the owning season and seats the teams of a matchup. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -38,6 +41,7 @@ public class PlayoffCarSelectionService {
     private final RacePenaltyLifecycleGuard penaltyGuard;
     private final RaceDisqualificationLifecycleGuard disqualificationGuard;
     private final HomeSideChecks homeSides;
+    private final MatchupBroadcasts broadcasts;
 
     public void lock(Playoff playoff) {
         try {
@@ -112,26 +116,35 @@ public class PlayoffCarSelectionService {
         }
     }
 
-    public void seat(Participants change) {
-        seat(change, storedSeeds(change.matchup().getRound().getPlayoff()));
+    public Optional<String> seat(Participants change) {
+        return seat(change, storedSeeds(change.matchup().getRound().getPlayoff()));
     }
 
-    /** Changes the teams of the matchup and the sides of its races; without both teams none of them is reversed. */
-    public void seat(Participants change, Seeds seeds) {
-        if (change.teamsStay()) return;
+    /**
+     * Changes the teams of the matchup and the sides of its races; without both teams none of them is reversed. A team
+     * that leaves a full matchup takes stream link and streamer with it; the result then names the former pair.
+     */
+    public Optional<String> seat(Participants change, Seeds seeds) {
+        if (change.teamsStay()) return Optional.empty();
         var matchup = change.matchup();
+        var formerPair = change.breaksPair() && matchup.hasBroadcast() ? Optional.of(name(matchup)) : Optional.<String>empty();
         var legs = races.findByPlayoffMatchupId(matchup.getId());
         var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs, seeds.after());
         matchup.setTeam1(change.team1());
         matchup.setTeam2(change.team2());
         legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
+        if (formerPair.isPresent()) {
+            broadcasts.change(matchup, null, null);
+            log.info("Cleared the broadcast of matchup {}, because a team left it", matchup.getId());
+        }
+        return formerPair;
     }
 
     /**
      * Turns the races of every matchup whose better seed changed. A matchup that cannot turn now keeps its sides, so that
      * new numbers can always be saved.
      */
-    public SideChanges turnForSeeds(Playoff playoff, Seeds seeds) {
+    public SideChanges turnForSeeds(Playoff playoff, Seeds seeds, List<String> withoutBroadcast) {
         try {
             var seasonId = playoff.getSeason().getId();
             seasons.findByIdForUpdate(seasonId).orElseThrow();
@@ -143,7 +156,7 @@ public class PlayoffCarSelectionService {
                 boolean team2 = PlayoffHomeSides.team2IsBetterSeeded(matchup.getTeam1(), matchup.getTeam2(), seeds.after());
                 if (team2 == PlayoffHomeSides.team2IsBetterSeeded(matchup.getTeam1(), matchup.getTeam2(), seeds.before())
                         || team2 == PlayoffHomeSides.startsWithTeam2(matchup, legs, seeds.after())) continue;
-                var name = "%s %s vs %s".formatted(matchup.getRound().getLabel(), matchup.getTeam1().getShortName(), matchup.getTeam2().getShortName());
+                var name = name(matchup);
                 var reason = reasonToStay(playoff, matchup, legs);
                 if (reason == null) {
                     legs.forEach(race -> race.seatPlayoffTeams(!race.hasTeamOverrides()));
@@ -153,10 +166,14 @@ public class PlayoffCarSelectionService {
                     kept.add(name + " (" + reason + ")");
                 }
             }
-            return new SideChanges(turned, kept);
+            return new SideChanges(turned, kept, withoutBroadcast);
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }
+    }
+
+    private static String name(PlayoffMatchup matchup) {
+        return "%s %s vs %s".formatted(matchup.getRound().getLabel(), matchup.getTeam1().getShortName(), matchup.getTeam2().getShortName());
     }
 
     private static List<PlayoffMatchup> matchupsInOrder(Playoff playoff) {
@@ -187,6 +204,11 @@ public class PlayoffCarSelectionService {
     }
 
     public record Participants(PlayoffMatchup matchup, Team team1, Team team2) {
+        /** Whether one of two known teams leaves; a swap of the slots is none. */
+        boolean breaksPair() {
+            return matchup.isReady() && Stream.of(matchup.getTeam1(), matchup.getTeam2()).anyMatch(team -> !same(team, team1) && !same(team, team2));
+        }
+
         boolean teamsStay() {
             return same(matchup.getTeam1(), team1) && same(matchup.getTeam2(), team2);
         }

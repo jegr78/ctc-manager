@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.dto.BroadcastForm;
 import org.ctc.admin.dto.PlayoffForm;
 import org.ctc.admin.dto.SeedForm;
 import org.ctc.admin.service.BroadcastGraphicService;
@@ -16,10 +17,12 @@ import org.ctc.admin.service.SeedGraphicsService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.exception.GraphicRenderException;
+import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
+import org.ctc.domain.service.SideChanges;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -248,6 +251,14 @@ public class PlayoffController {
     @GetMapping("/matchup/{matchupId}")
     public String matchupDetail(@PathVariable UUID matchupId, Model model) {
         var data = playoffService.getMatchupDetail(matchupId);
+        var form = new BroadcastForm();
+        form.setStreamLink(data.matchup().getStreamLink());
+        form.setStreamer(data.matchup().getStreamer());
+        model.addAttribute("broadcastForm", form);
+        return matchupPage(matchupId, data, model);
+    }
+
+    private String matchupPage(UUID matchupId, PlayoffService.MatchupDetailData data, Model model) {
         model.addAttribute("incidentSection", recordedIncidents.forMatchup(matchupId));
         model.addAttribute("matchup", data.matchup());
         model.addAttribute("legs", data.legs());
@@ -269,6 +280,20 @@ public class PlayoffController {
                     ServletUriComponentsBuilder.fromCurrentContextPath().toUriString()));
         });
         return "admin/playoff-matchup";
+    }
+
+    @PostMapping("/matchup/{matchupId}/broadcast")
+    public String saveBroadcast(@PathVariable UUID matchupId, @Valid @ModelAttribute("broadcastForm") BroadcastForm form,
+                                BindingResult result, Model model, RedirectAttributes redirectAttributes) {
+        if (!result.hasFieldErrors("streamLink") && !playoffService.acceptsStreamLink(matchupId, form.getStreamLink())) {
+            result.rejectValue("streamLink", "invalid", Broadcast.rejection(form.getStreamLink()));
+        }
+        if (result.hasErrors()) {
+            return matchupPage(matchupId, playoffService.getMatchupDetail(matchupId), model);
+        }
+        playoffService.updateBroadcast(matchupId, form.getStreamLink(), form.getStreamer());
+        redirectAttributes.addFlashAttribute("successMessage", "Broadcast saved");
+        return "redirect:/admin/playoffs/matchup/" + matchupId;
     }
 
     @PostMapping("/matchup/{matchupId}/swap-home")
@@ -374,8 +399,8 @@ public class PlayoffController {
     public String reopen(@PathVariable UUID matchupId, @RequestParam(required = false) String reason,
                          RedirectAttributes redirectAttributes) {
         try {
-            playoffService.reopen(matchupId, reason);
-            redirectAttributes.addFlashAttribute("successMessage", "Matchup reopened for a new decision");
+            var withoutBroadcast = playoffService.reopen(matchupId, reason);
+            redirectAttributes.addFlashAttribute("successMessage", "Matchup reopened for a new decision" + SideChanges.withoutBroadcast(withoutBroadcast));
         } catch (EntityNotFoundException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
         }

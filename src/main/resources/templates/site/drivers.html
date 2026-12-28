@@ -5,7 +5,7 @@
 <section>
     <div class="section directory-page">
         <header class="standings-heading brand-stage"><p class="season-brand">COMMUNITY TEAM CUP</p>
-            <h1>Drivers</h1><p class="text-dim">Find drivers by PSN ID or team.</p>
+            <h1>Drivers</h1><p class="text-dim">Alltime figures of every driver. Find drivers by PSN ID, team or season.</p>
         </header>
         <div class="filter-bar directory-tools" hidden>
             <label for="search-input"><span>Find a driver</span>
@@ -20,15 +20,21 @@
             <button type="button" id="directory-reset" disabled><svg th:replace="~{site/fragments/icons :: reset}"></svg>Reset filters</button>
             <p id="directory-count" role="status" th:attr="data-unit='driver',data-plural='drivers'"></p>
         </div>
-        <p class="directory-hint text-dim">Profiles open the latest available season. Season links open that season's standings.</p>
+        <p class="directory-hint text-dim">The figures count all seasons, also when you filter by one. Drivers are sorted by points.</p>
         <p id="directory-empty" hidden>No drivers match these filters. Try another search or reset the filters.</p>
         <p th:if="${driverEntries.isEmpty()}" class="text-dim">No drivers recorded.</p>
-        <table class="overview-table drivers-directory" role="table" aria-label="Drivers and seasons">
+        <nav class="directory-pager" aria-label="Driver pages" hidden></nav>
+        <table class="overview-table drivers-directory figures-directory" role="table" aria-label="Drivers">
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col" role="columnheader">Driver</th>
-                    <th scope="col" role="columnheader">Latest team</th>
-                    <th scope="col" role="columnheader">Seasons</th>
+                    <th scope="col" role="columnheader">Team</th>
+                    <th scope="col" role="columnheader" class="text-right">Points</th>
+                    <th scope="col" role="columnheader" class="text-right" aria-label="Average points"><abbr title="Average points">Avg. Points</abbr></th>
+                    <th scope="col" role="columnheader" class="text-right">Races</th>
+                    <th scope="col" role="columnheader" class="text-right">Wins</th>
+                    <th scope="col" role="columnheader" class="text-right" aria-label="Fastest laps"><abbr title="Fastest laps">FLs</abbr></th>
+                    <th scope="col" role="columnheader" class="text-right">Poles</th>
                 </tr>
             </thead>
             <tbody role="rowgroup">
@@ -41,16 +47,17 @@
                            th:text="${entry.psnId()}"
                            class="overview-row-name"></a>
                     </td>
-                    <td role="cell" class="overview-row-team"><span th:unless="${entry.teamName().isEmpty()}" class="directory-team-label">Latest team: </span><span th:text="${entry.teamName()}"></span></td>
-                    <td role="cell" class="overview-row-seasons">
-                        <a th:each="season : ${entry.seasons()}"
-                           th:href="${rootPath + '/' + season.url()}"
-                           th:text="${season.title()}"
-                           class="season-tag"></a>
-                    </td>
+                    <td role="cell" class="overview-row-team"><a th:if="${entry.teamUrl() != null}" class="directory-team-link" th:href="${entry.teamUrl()}" th:text="${entry.teamName()}"></a><span th:if="${entry.teamUrl() == null}" th:text="${entry.teamName()}"></span></td>
+                    <td role="cell" class="directory-figure directory-points"><span class="directory-figure-label" aria-hidden="true">Points</span><span th:text="${entry.points()}"></span></td>
+                    <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Average points</span><span th:text="${#numbers.formatDecimal(entry.averagePoints(), 1, 1)}"></span></td>
+                    <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Races</span><span th:text="${entry.races()}"></span></td>
+                    <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Wins</span><span th:text="${entry.wins()}"></span></td>
+                    <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Fastest laps</span><span th:text="${entry.fastestLaps()}"></span></td>
+                    <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Poles</span><span th:text="${entry.poles()}"></span></td>
                 </tr>
             </tbody>
         </table>
+        <nav class="directory-pager" aria-label="Driver pages, below the list" hidden></nav>
     </div>
     <script defer th:src="${assetsPath + '/js/directory.js'}"></script>
 </section>

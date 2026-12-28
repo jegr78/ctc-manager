@@ -53,9 +53,9 @@
             <span class="label">Race Director</span>
             <span th:text="${match.raceDirector ?: '-'}"></span>
             <span class="label">Streamer</span>
-            <span th:text="${match.streamer ?: '-'}"></span>
+            <span th:text="${streamer ?: '-'}"></span>
             <span class="label">Stream Link</span>
-            <span th:text="${match.streamLink ?: '-'}"></span>
+            <span th:text="${streamLink ?: '-'}"></span>
             <th:block th:if="${racecastReference != null}">
                 <span class="label" id="racecast-reference-label">racecast reference</span>
                 <code data-testid="racecast-reference" aria-labelledby="racecast-reference-label" th:text="${racecastReference}"></code>

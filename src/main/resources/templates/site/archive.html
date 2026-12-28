@@ -5,7 +5,7 @@
         <h1>Season archive</h1><p class="text-dim">Explore seasons, standings and race results.</p>
     </header>
     <div class="archive-tools" hidden>
-        <div><label for="archive-search">Find a season</label><input type="search" id="archive-search" placeholder="Season name or year" autocomplete="off"></div>
+        <div><label for="archive-search">Find a season</label><input type="search" id="archive-search" placeholder="Season, year or champion" autocomplete="off"></div>
         <div><label for="archive-order">Season order</label><select id="archive-order"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></div>
         <p id="archive-count" class="text-dim" role="status"></p>
     </div>
@@ -15,7 +15,7 @@
         <article th:each="entry : ${seasonEntries}" class="archive-season"
                  th:attr="data-year=${entry.season.year}, data-number=${entry.season.number}, data-search=${entry.search}">
             <a th:href="${entry.url}">
-                <span class="archive-status" th:text="${entry.season.active ? 'Active' : 'Inactive'}"></span>
+                <p class="archive-notes"><span class="archive-status" th:if="${entry.season.active}">Current season</span><span class="archive-status archive-champion" th:if="${entry.champion != null}" th:text="${entry.championNote()}"></span></p>
                 <h2 th:text="${entry.title}"></h2>
                 <p class="archive-period text-dim"><span th:if="${entry.startDate}" th:text="${entry.startDate}"></span><span th:if="${entry.startDate != null and entry.endDate != null}"> — </span><span th:if="${entry.endDate}" th:text="${entry.endDate}"></span></p>
                 <span class="archive-open">View standings →</span>
@@ -26,12 +26,12 @@
         <summary>Full season table</summary>
         <div class="table-wrap"><table id="archiveTable">
             <thead><tr><th scope="col" class="sortable" data-sort-key="year" data-sort="desc" aria-sort="descending" aria-label="Sort by season year"><button type="button" id="archive-sort">Season</button></th>
-                <th scope="col">Period</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Season links</span></th></tr></thead>
+                <th scope="col">Period</th><th scope="col">Champion</th><th scope="col"><span class="sr-only">Season links</span></th></tr></thead>
             <tbody><tr th:each="entry : ${seasonEntries}"
                        th:attr="data-year=${entry.season.year}, data-number=${entry.season.number}, data-search=${entry.search}">
-                <td class="font-bold"><span th:text="${entry.title}"></span></td>
+                <td class="font-bold"><span class="archive-title" th:text="${entry.title}"></span> <span class="archive-status" th:if="${entry.season.active}">Current season</span></td>
                 <td class="text-dim"><span th:if="${entry.startDate}" th:text="${entry.startDate}"></span><span th:if="${entry.startDate != null and entry.endDate != null}"> — </span><span th:if="${entry.endDate}" th:text="${entry.endDate}"></span></td>
-                <td th:text="${entry.season.active ? 'Active' : 'Inactive'}"></td>
+                <td class="archive-champion" th:text="${entry.champion ?: '-'}"></td>
                 <td class="text-right"><a class="entity-link" th:href="${entry.url}">Standings</a></td>
             </tr></tbody>
         </table></div>

@@ -1,7 +1,9 @@
 package org.ctc.domain.service;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.exactly;
+import static com.github.tomakehurst.wiremock.client.WireMock.notContaining;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -12,6 +14,7 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.admin.dto.MatchForm;
 import org.ctc.discord.model.DiscordPost;
@@ -54,6 +57,12 @@ class MatchServiceScheduleEditHookIT {
 	}
 
 	@Autowired
+	PlayoffService playoffService;
+
+	@Autowired
+	PlayoffSeedingService seeding;
+
+	@Autowired
 	MatchService matchService;
 
 	@Autowired
@@ -80,8 +89,10 @@ class MatchServiceScheduleEditHookIT {
 		helper.deleteCreated();
 	}
 
+	private Season season;
+
 	private Match seedMatch(String suffix, String webhookUrl) {
-		Season season = helper.createSeason("Hook Season " + suffix);
+		season = helper.createSeason("Hook Season " + suffix);
 		Matchday md = helper.createMatchdayInRegularPhase(season, "MD-Hook-" + suffix, 0);
 		Team home = helper.createTeam("Hook Home " + suffix, "hk-h" + suffix);
 		Team away = helper.createTeam("Hook Away " + suffix, "hk-a" + suffix);
@@ -177,5 +188,55 @@ class MatchServiceScheduleEditHookIT {
 
 		Match reloaded = matchRepository.findById(match.getId()).orElseThrow();
 		assertThat(reloaded.getLobbyHost()).isEqualTo("ChangedHost");
+	}
+
+	@Test
+	void givenAnImportedPlayoffMatch_whenTheBroadcastOfItsMatchupChanges_thenItsSchedulePostFollowsOnce() throws Exception {
+		// given
+		String webhookPath = "/webhooks/924/tok-hk5";
+		Match match = seedMatch("H5", wm.baseUrl() + webhookPath);
+		seedSchedulePost(match);
+		String messageId = "msg-sched-" + match.getId().toString().substring(0, 8);
+		var matchup = helper.createPlayoffInPhase(season, "Test Hook Final", 2).getRounds().getFirst().getMatchups().getFirst();
+		Race race = match.getRaces().getFirst();
+		race.setPlayoffMatchup(matchup);
+		raceRepository.save(race);
+		wm.stubFor(WireMock.patch(urlPathEqualTo(webhookPath + "/messages/" + messageId))
+				.willReturn(okJson("{\"id\":\"" + messageId + "\",\"channel_id\":\"" + match.getDiscordChannelId() + "\"}")));
+
+		// when
+		playoffService.updateBroadcast(matchup.getId(), "https://example.test/final", "JeGr");
+		playoffService.updateBroadcast(matchup.getId(), " https://example.test/final ", "JeGr");
+
+		// then
+		wm.verify(exactly(1), patchRequestedFor(urlPathEqualTo(webhookPath + "/messages/" + messageId))
+				.withRequestBody(containing("[JeGr](https://example.test/final)")));
+	}
+
+	@Test
+	void givenAnImportedPlayoffMatch_whenAnotherPairIsSeeded_thenItsSchedulePostLosesTheBroadcast() throws Exception {
+		// given
+		String webhookPath = "/webhooks/925/tok-hk6";
+		Match match = seedMatch("H6", wm.baseUrl() + webhookPath);
+		String messageId = "msg-sched-" + match.getId().toString().substring(0, 8);
+		var bracket = helper.createPlayoffInPhase(season, "Test Hook Final", 2);
+		var matchup = bracket.getRounds().getFirst().getMatchups().getFirst();
+		seeding.saveSeed(bracket.getId(), List.of(new PlayoffSeedingService.SeedEntry(matchup.getId(), 1, match.getHomeTeam().getId(), null),
+				new PlayoffSeedingService.SeedEntry(matchup.getId(), 2, match.getAwayTeam().getId(), null)));
+		Race race = match.getRaces().getFirst();
+		race.setPlayoffMatchup(matchup);
+		raceRepository.save(race);
+		playoffService.updateBroadcast(matchup.getId(), "https://example.test/final", "JeGr");
+		seedSchedulePost(match);
+		wm.stubFor(WireMock.patch(urlPathEqualTo(webhookPath + "/messages/" + messageId))
+				.willReturn(okJson("{\"id\":\"" + messageId + "\",\"channel_id\":\"" + match.getDiscordChannelId() + "\"}")));
+		var other = helper.createTeam("Hook Other H6", "hk-oH6");
+
+		// when
+		seeding.saveSeed(bracket.getId(), List.of(new PlayoffSeedingService.SeedEntry(matchup.getId(), 2, other.getId(), null)));
+
+		// then
+		wm.verify(exactly(1), patchRequestedFor(urlPathEqualTo(webhookPath + "/messages/" + messageId))
+				.withRequestBody(containing("_TBD_")).withRequestBody(notContaining("example.test")));
 	}
 }

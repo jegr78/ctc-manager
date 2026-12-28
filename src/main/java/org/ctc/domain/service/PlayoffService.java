@@ -35,6 +35,7 @@ public class PlayoffService {
 	private static final Pattern LEG_NUMBER = Pattern.compile("- (?:Race|Leg) (\\d{1,3})$");
 
 	private final PlayoffRepository playoffRepository;
+	private final MatchupBroadcasts broadcasts;
     private final PickWindowService pickWindows;
 	private final PlayoffRoundRepository playoffRoundRepository;
 	private final PlayoffMatchupRepository playoffMatchupRepository;
@@ -362,9 +363,11 @@ public class PlayoffService {
 	 * Reopens a decided matchup for a new decision. Rejected while a later matchup has results or a
 	 * winner; otherwise both teams lose their slots in the following matchups and their lineups there are
 	 * removed, while results, schedules and the decision history stay.
+	 *
+	 * @return the matches that lost a team and with it their stream link and streamer
 	 */
 	@Transactional
-	public void reopen(UUID matchupId, String reason) {
+	public List<String> reopen(UUID matchupId, String reason) {
 		PlayoffMatchup matchup = findMatchup(matchupId);
 		String reopenReason = normalizedReason(reason);
 		if (reopenReason == null) {
@@ -377,12 +380,12 @@ public class PlayoffService {
 			matchup.setDecisionReason(null);
 			playoffMatchupRepository.save(matchup);
 			log.info("Matchup {} reopened, it was marked as not played", matchupId);
-			return;
+			return List.of();
 		}
 		if (previousWinner == null) {
 			throw new IllegalStateException("The matchup is not decided");
 		}
-		reopenUnusedByes(matchup, reopenReason);
+		var withoutBroadcast = new ArrayList<>(reopenUnusedByes(matchup, reopenReason));
 		if (laterMatchups(matchup).stream().anyMatch(PlayoffMatchup::isNotPlayed)) {
 			throw new IllegalStateException("A later match is marked as not played. Reopen it first");
 		}
@@ -400,16 +403,17 @@ public class PlayoffService {
 		matchup.setBye(false);
 		matchup.setWalkoverTeam(null);
 		playoffMatchupRepository.save(matchup);
-		revoked.forEach(this::revoke);
+		revoked.forEach(advancement -> revoke(advancement).ifPresent(withoutBroadcast::add));
 		followNames(matchup.getRound().getPlayoff());
 		log.info("Matchup {} reopened, previous winner {}", matchupId, previousWinner.getShortName());
+		return withoutBroadcast;
 	}
 
 	/** The bracket hides rounds without a match, so their byes open together with the matchup that sent the team, the last one first. */
-	private void reopenUnusedByes(PlayoffMatchup matchup, String reason) {
+	private List<String> reopenUnusedByes(PlayoffMatchup matchup, String reason) {
 		var field = PlayoffField.of(matchup.getRound().getPlayoff());
 		var byes = laterMatchups(matchup).stream().filter(later -> later.isBye() && later.isComplete() && !field.isUsed(later.getRound())).toList();
-		byes.reversed().forEach(bye -> reopen(bye.getId(), reason));
+		return byes.reversed().stream().flatMap(bye -> reopen(bye.getId(), reason).stream()).toList();
 	}
 
 	/**
@@ -633,9 +637,9 @@ public class PlayoffService {
 		PlayoffRaceNames.follow(playoff, raceRepository, matchdayRepository);
 	}
 
-	private void revoke(Advancement advancement) {
+	private Optional<String> revoke(Advancement advancement) {
 		var target = advancement.target();
-		carSelections.seat(advancement.vacated().participants());
+		var withoutBroadcast = carSelections.seat(advancement.vacated().participants());
 		playoffMatchupRepository.save(target);
 		UUID revokedClub = advancement.team().getParentOrSelf().getId();
 		for (Race race : raceRepository.findByPlayoffMatchupId(target.getId())) {
@@ -643,6 +647,7 @@ public class PlayoffService {
 					.filter(lineup -> lineup.getTeam().getParentOrSelf().getId().equals(revokedClub))
 					.forEach(raceLineupRepository::delete);
 		}
+		return withoutBroadcast;
 	}
 
 	private static void appendHistory(PlayoffMatchup matchup, String action, Team winner, String reason) {
@@ -731,6 +736,23 @@ public class PlayoffService {
 		round.getMatchups().forEach(matchup -> PlayoffRaceNames.renameOnlyRace(matchup,
 				raceRepository.findByPlayoffMatchupId(matchup.getId()), raceRepository, matchdayRepository));
 		return playoffRoundRepository.save(round);
+	}
+
+	/** Whether the link may be saved for the matchup, see {@link Broadcast#accepts}. */
+	@Transactional(readOnly = true)
+	public boolean acceptsStreamLink(UUID matchupId, String streamLink) {
+		// No findMatchup here: MariaDB refuses its locks in a read-only transaction.
+		return Broadcast.accepts(streamLink, playoffMatchupRepository.findById(matchupId)
+				.orElseThrow(() -> new EntityNotFoundException("PlayoffMatchup", matchupId)).getStreamLink());
+	}
+
+	/** Saves stream link and streamer, also of a settled matchup; blank values clear them. */
+	@Transactional
+	public void updateBroadcast(UUID matchupId, String streamLink, String streamer) {
+		var matchup = findMatchup(matchupId);
+		if (!Broadcast.accepts(streamLink, matchup.getStreamLink())) throw new BusinessRuleException(Broadcast.rejection(streamLink));
+		broadcasts.change(matchup, streamLink, streamer);
+		log.info("Saved the broadcast of playoff matchup {}", matchupId);
 	}
 
 	@Transactional(readOnly = true)

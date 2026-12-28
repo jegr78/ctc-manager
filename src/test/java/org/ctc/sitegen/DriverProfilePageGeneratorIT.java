@@ -445,7 +445,7 @@ class DriverProfilePageGeneratorIT {
         // then
         assertThat(tempDir.resolve(row.select(".overview-row-name").attr("href"))).exists();
         assertThat(row.select(".overview-row-team").text()).as("no team is known").isEmpty();
-        assertThat(row.select(".season-tag")).hasSize(1);
+        assertThat(row.attr("data-seasons")).isNotEmpty();
     }
 
     private void fieldForUpcomingRace(org.ctc.domain.model.Matchday matchday, org.ctc.domain.model.Driver driver) {

@@ -22,8 +22,13 @@ import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.DriverRankingService;
+import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
+import org.ctc.domain.service.TeamStatsService;
+import org.ctc.domain.stats.DriverStats;
+import org.ctc.domain.stats.StatsPeriod;
+import org.ctc.domain.stats.TeamStats;
 import org.ctc.sitegen.model.TeamLook;
 import org.ctc.sitegen.model.TeamLooks;
 import org.ctc.sitegen.publication.SitePublicationService;
@@ -44,7 +49,9 @@ public class SiteGeneratorService {
     private final SeasonRepository seasonRepository;
     private final SeasonDriverRepository seasonDriverRepository;
     private final StandingsService standingsService;
+    private final TeamStatsService teamStatsService;
     private final DriverRankingService driverRankingService;
+    private final DriverStatsService driverStatsService;
     private final PlayoffPageGenerator playoffPageGenerator;
     private final PlayoffRepository playoffRepository;
     private final SeasonTeamRepository seasonTeamRepository;
@@ -181,6 +188,7 @@ public class SiteGeneratorService {
 
         // Generate pages for each season
         var generatedSeasons = new ArrayList<Season>();
+        var teamPages = new java.util.HashMap<UUID, java.util.Set<UUID>>();
         var seasonProfiles = new java.util.HashMap<Season, java.util.Map<org.ctc.domain.model.Driver, Team>>();
         for (var season : productionSeasons) {
             if (seasonPhaseService.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR).isEmpty()) {
@@ -195,6 +203,7 @@ public class SiteGeneratorService {
                     new TeamLooks(seasonTeamRepository.findBySeasonId(season.getId()), url -> copyLogoToAssets(url, outPath, "assets")),
                     java.util.Set.of());
             var ctx = profiles.withTeamPages(teamProfilePageGenerator.generate(profiles, result));
+            teamPages.put(season.getId(), ctx.teamsWithPage());
             standingsPageGenerator.generate(ctx, result);
             driverRankingPageGenerator.generate(ctx, result);
             matchdaysPageGenerator.generateDetails(ctx, result);
@@ -218,17 +227,19 @@ public class SiteGeneratorService {
         var currentLooks = new TeamLooks(chronological.stream()
                 .flatMap(season -> seasonTeamRepository.findBySeasonId(season.getId()).stream()).toList(),
                 url -> copyLogoToAssets(url, outPath, "assets"));
-        var careerTeams = careerProfilePageGenerator.generateTeams(outPath, chronological, currentLooks, activeSeasonId,
+        var driverRanking = driverRankingService.calculateAlltimeRanking(chronological.stream().map(Season::getId).toList());
+        var driverFigures = driverStatsService.ranked(StatsPeriod.of(null, chronological, false), driverRanking);
+        var careerDrivers = careerProfilePageGenerator.generateDrivers(outPath, chronological, driverFigures, seasonProfiles, activeSeasonId, activeSeasonName, result);
+        var careerTeams = careerProfilePageGenerator.generateTeams(outPath, chronological, currentLooks, careerDrivers, teamPages, activeSeasonId,
                 activeSeasonName, result);
-        var careerDrivers = careerProfilePageGenerator.generateDrivers(outPath, chronological, activeSeasonId, activeSeasonName, result);
 
         // Generate overview pages
-        generateTeamsOverview(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams, currentLooks, result);
-        generateDriversOverview(outPath, generatedSeasons, seasonProfiles, activeSeasonId, activeSeasonName, careerDrivers, result);
+        generateTeamsOverview(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams, teamPages, currentLooks, result);
+        generateDriversOverview(outPath, generatedSeasons, seasonProfiles, driverFigures, activeSeasonId, activeSeasonName, careerDrivers, careerTeams.keySet(), result);
 
         // Generate alltime pages (filtered to seasons with pages only)
-        generateAlltimeStandings(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams, currentLooks, result);
-        generateAlltimeDriverRanking(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerDrivers, result);
+        generateAlltimeStandings(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams.keySet(), currentLooks, result);
+        generateAlltimeDriverRanking(outPath, generatedSeasons, driverRanking, activeSeasonId, activeSeasonName, careerDrivers, result);
 
         // Copy static assets
         copyAssets(outPath, result);
@@ -403,62 +414,42 @@ public class SiteGeneratorService {
 
     private void generateTeamsOverview(Path outPath, List<Season> generatedSeasons,
                                        String activeSeasonId, String activeSeasonName,
-                                       java.util.Set<java.util.UUID> careers,
+                                       java.util.Map<UUID, TeamStats> careers, java.util.Map<UUID, java.util.Set<UUID>> teamPages,
                                        TeamLooks currentLooks, GenerationResult result) throws IOException {
         var sortedSeasons = generatedSeasons.stream()
                 .sorted(java.util.Comparator.comparing(Season::getYear).thenComparing(Season::getNumber))
                 .toList();
 
-        // Collect teams that have at least one season with standings (profile page exists)
-        var teamsWithProfiles = new java.util.HashSet<java.util.UUID>();
-        var standingsBySeasonId = new java.util.HashMap<java.util.UUID, java.util.Set<java.util.UUID>>();
-        for (var season : sortedSeasons) {
-            var teamIds = regularStandings(season).stream()
-                    .map(s -> s.getTeam().getId())
-                    .collect(java.util.stream.Collectors.toSet());
-            standingsBySeasonId.put(season.getId(), teamIds);
-            teamsWithProfiles.addAll(teamIds);
-        }
-
-        var teamToSeasons = new java.util.LinkedHashMap<Team, java.util.LinkedHashSet<Season>>();
+        // Like the alltime standings, a sub-team counts for its parent and a replaced team for its successor.
+        var seasonsByTeam = new java.util.LinkedHashMap<Team, java.util.LinkedHashSet<Season>>();
+        var namesByTeam = new java.util.HashMap<Team, List<String>>();
         for (var season : sortedSeasons) {
             for (var st : seasonTeamRepository.findBySeasonId(season.getId())) {
-                var team = st.getTeam();
-                if (!team.isSubTeam()) {
-                    teamToSeasons.computeIfAbsent(team, k -> new java.util.LinkedHashSet<>()).add(season);
-                }
+                var team = season.activeTeam(st.getTeam()).getParentOrSelf();
+                seasonsByTeam.computeIfAbsent(team, k -> new java.util.LinkedHashSet<>()).add(season);
+                namesByTeam.computeIfAbsent(team, k -> new ArrayList<>(List.of(team.getShortName(), team.getName())))
+                        .addAll(List.of(st.getTeam().getShortName(), st.getTeam().getName()));
             }
         }
 
-        var teamEntries = teamToSeasons.entrySet().stream()
-                .sorted(java.util.Comparator.comparing(e -> e.getKey().getShortName()))
+        var order = List.copyOf(careers.keySet());
+        var teamEntries = seasonsByTeam.entrySet().stream()
+                .sorted(java.util.Comparator.comparingInt((java.util.Map.Entry<Team, java.util.LinkedHashSet<Season>> e) ->
+                                careers.containsKey(e.getKey().getId()) ? order.indexOf(e.getKey().getId()) : order.size())
+                        .thenComparing(e -> e.getKey().getShortName(), String.CASE_INSENSITIVE_ORDER))
                 .map(e -> {
                     var team = e.getKey();
-                    var seasons = new java.util.ArrayList<>(e.getValue());
-                    boolean hasProfile = teamsWithProfiles.contains(team.getId());
-                    // Find the latest season where the team HAS a profile (standings exist)
-                    String profileUrl = careers.contains(team.getId()) ? SiteAddresses.teamCareer(team.getId()) : null;
-                    if (profileUrl == null && hasProfile) {
-                        for (int i = seasons.size() - 1; i >= 0; i--) {
-                            var s = seasons.get(i);
-                            if (standingsBySeasonId.getOrDefault(s.getId(), java.util.Set.of()).contains(team.getId())) {
-                                profileUrl = SiteAddresses.inSeason(s.getId(), SiteAddresses.team(team.getId()));
-                                break;
-                            }
-                        }
-                    }
-                    return new TeamOverviewEntry(
-                            team.getShortName(),
-                            currentLooks.of(team),
-                            profileUrl,
-                            seasons.stream().map(SiteGeneratorService::seasonTag).toList(),
-                            search(java.util.List.of(team.getShortName()), seasons)
-                    );
+                    var id = team.getId();
+                    String profileUrl = careers.containsKey(id) ? SiteAddresses.teamCareer(id) : sortedSeasons.reversed().stream()
+                            .filter(season -> teamPages.get(season.getId()).contains(id)).findFirst()
+                            .map(season -> SiteAddresses.inSeason(season.getId(), SiteAddresses.team(id))).orElse(null);
+                    return new TeamOverviewEntry(team.getShortName(), currentLooks.of(team), profileUrl, careers.get(id),
+                            idsOf(e.getValue()), search(namesByTeam.get(team), e.getValue()));
                 })
                 .toList();
 
         var seasonEntries = sortedSeasons.stream()
-                .map(this::buildSeasonEntry)
+                .map(SiteGeneratorService::seasonTag)
                 .toList();
 
         var ctx = new Context(Locale.ENGLISH);
@@ -473,8 +464,10 @@ public class SiteGeneratorService {
 
     private void generateDriversOverview(Path outPath, List<Season> generatedSeasons,
                                          java.util.Map<Season, java.util.Map<org.ctc.domain.model.Driver, Team>> seasonProfiles,
+                                         java.util.Map<UUID, DriverStats> figures,
                                          String activeSeasonId, String activeSeasonName,
-                                         java.util.Set<java.util.UUID> careers, GenerationResult result) throws IOException {
+                                         java.util.Set<java.util.UUID> careers, java.util.Set<java.util.UUID> careerTeams,
+                                         GenerationResult result) throws IOException {
         var sortedSeasons = generatedSeasons.stream()
                 .sorted(java.util.Comparator.comparing(Season::getYear).thenComparing(Season::getNumber))
                 .toList();
@@ -486,26 +479,37 @@ public class SiteGeneratorService {
         }
 
         var driverEntries = driverToSeasonTeams.entrySet().stream()
-                .sorted(java.util.Comparator.comparing(e -> e.getKey().getPsnId()))
                 .map(e -> {
                     var driver = e.getKey();
                     var infos = e.getValue();
                     var latestInfo = infos.getLast();
                     String profileUrl = careers.contains(driver.getId()) ? SiteAddresses.driverCareer(driver.getId())
                             : SiteAddresses.inSeason(latestInfo.season().getId(), SiteAddresses.driver(driver.getId()));
-                    String teamName = latestInfo.team() == null ? "" : latestInfo.team().getShortName();
+                    var current = latestInfo.team() == null ? null : latestInfo.season().activeTeam(latestInfo.team());
+                    String teamName = current == null ? "" : current.getShortName();
+                    // Alltime pages exist for organisations, so a sub-team links its parent.
+                    var team = current == null ? null : current.getParentOrSelf();
+                    var names = new ArrayList<>(List.of(driver.getPsnId()));
+                    infos.stream().map(SeasonDriverInfo::team).filter(Objects::nonNull)
+                            .forEach(raced -> names.addAll(List.of(raced.getShortName(), raced.getName(),
+                                    raced.getParentOrSelf().getShortName(), raced.getParentOrSelf().getName())));
+                    if (current != null) names.addAll(List.of(teamName, current.getName(), team.getName()));
                     return new DriverOverviewEntry(
                             driver.getPsnId(),
                             teamName,
+                            team != null && careerTeams.contains(team.getId()) ? SiteAddresses.teamCareer(team.getId()) : null,
                             profileUrl,
-                            infos.stream().map(info -> seasonTag(info.season())).toList(),
-                            search(java.util.List.of(driver.getPsnId(), teamName), infos.stream().map(SeasonDriverInfo::season).toList())
+                            figures.get(driver.getId()),
+                            idsOf(infos.stream().map(SeasonDriverInfo::season).toList()),
+                            search(names, infos.stream().map(SeasonDriverInfo::season).toList())
                     );
                 })
+                .sorted(java.util.Comparator.comparingInt(DriverOverviewEntry::points).reversed()
+                        .thenComparing(DriverOverviewEntry::psnId, String.CASE_INSENSITIVE_ORDER))
                 .toList();
 
         var seasonEntries = sortedSeasons.stream()
-                .map(this::buildSeasonEntry)
+                .map(SiteGeneratorService::seasonTag)
                 .toList();
 
         var ctx = new Context(Locale.ENGLISH);
@@ -556,11 +560,10 @@ public class SiteGeneratorService {
     }
 
     private void generateAlltimeDriverRanking(Path outPath, List<Season> generatedSeasons,
+                                               List<DriverRankingService.DriverRanking> driverRanking,
                                                String activeSeasonId, String activeSeasonName,
                                                java.util.Set<java.util.UUID> careers, GenerationResult result) throws IOException {
         var ctx = new Context(Locale.ENGLISH);
-        var seasonIds = generatedSeasons.stream().map(Season::getId).toList();
-        var driverRanking = driverRankingService.calculateAlltimeRanking(seasonIds);
 
         // Build driverUrls (latest season profile) and driverTeamsMap (all teams per driver)
         var chronologicalSeasons = generatedSeasons.stream()
@@ -647,9 +650,12 @@ public class SiteGeneratorService {
 
     /**
      * startDate/endDate live on the REGULAR SeasonPhase, not on Season; pre-computed here
-     * so {@code archive.html} does not need SpEL traversal logic.
+     * so {@code archive.html} does not need SpEL traversal logic. {@code champion} is null while the title is open.
      */
-    record SeasonEntry(Season season, String id, String url, String title, String search, java.time.LocalDate startDate, java.time.LocalDate endDate) {}
+    record SeasonEntry(Season season, String id, String url, String title, String search, java.time.LocalDate startDate, java.time.LocalDate endDate,
+                       String champion) {
+        public String championNote() { return "Champion: " + champion; }
+    }
 
     /**
      * Builds a SeasonEntry, pulling startDate/endDate from the REGULAR SeasonPhase. If no
@@ -660,7 +666,10 @@ public class SiteGeneratorService {
         var regular = seasonPhaseService.findByType(s.getId(), org.ctc.domain.model.PhaseType.REGULAR);
         var startDate = regular.map(org.ctc.domain.model.SeasonPhase::getStartDate).orElse(null);
         var endDate = regular.map(org.ctc.domain.model.SeasonPhase::getEndDate).orElse(null);
-        return new SeasonEntry(s, s.getId().toString(), SiteAddresses.season(s.getId()).standings(), s.title(), search(List.of(), List.of(s)), startDate, endDate);
+        var champion = teamStatsService.champion(s.getId());
+        return new SeasonEntry(s, s.getId().toString(), SiteAddresses.season(s.getId()).standings(), s.title(),
+                search(champion.map(team -> List.of(team.getName(), team.getShortName())).orElse(List.of()), List.of(s)), startDate, endDate,
+                champion.map(Team::getName).orElse(null));
     }
 
     /** What the search field of a list matches: the names of the row and the title, short name, year and number of its seasons. */
@@ -672,24 +681,36 @@ public class SiteGeneratorService {
 
     public record DriverEntry(String psnId, String driverProfileUrl, int totalPoints) {}
 
-    record TeamOverviewEntry(String shortName, TeamLook look,
-                             String profileUrl, List<SeasonTag> seasons, String search) {
-        public String seasonIds() { return idsOf(seasons); }
+    /** {@code profileUrl} is null for a team without any page, {@code figures} for one outside the alltime standings. */
+    record TeamOverviewEntry(String shortName, TeamLook look, String profileUrl, TeamStats figures, String seasonIds, String search) {
+        public int points() { return figures == null ? 0 : figures.matchPoints(); }
+        public int played() { return figures == null ? 0 : figures.played(); }
+        public int wins() { return figures == null ? 0 : figures.wins(); }
+        public int draws() { return figures == null ? 0 : figures.draws(); }
+        public int losses() { return figures == null ? 0 : figures.losses(); }
+        public String winRate() { return (figures == null ? 0 : figures.winRate()) + "%"; }
+        public int titles() { return figures == null ? 0 : figures.titles(); }
     }
 
-    record DriverOverviewEntry(String psnId, String teamName,
-                               String profileUrl, List<SeasonTag> seasons, String search) {
-        public String seasonIds() { return idsOf(seasons); }
+    /** {@code teamUrl} is null for a team without a page, {@code figures} for a driver outside the alltime ranking. */
+    record DriverOverviewEntry(String psnId, String teamName, String teamUrl,
+                               String profileUrl, DriverStats figures, String seasonIds, String search) {
+        public int points() { return figures == null ? 0 : figures.points(); }
+        public double averagePoints() { return figures == null ? 0 : figures.averagePoints(); }
+        public int races() { return figures == null ? 0 : figures.races(); }
+        public int wins() { return figures == null ? 0 : figures.wins(); }
+        public int fastestLaps() { return figures == null ? 0 : figures.fastestLaps(); }
+        public int poles() { return figures == null ? 0 : figures.poles(); }
     }
 
-    record SeasonTag(String id, String title, String url) {}
+    record SeasonTag(String id, String title) {}
 
     private static SeasonTag seasonTag(Season season) {
-        return new SeasonTag(season.getId().toString(), season.title(), SiteAddresses.season(season.getId()).standings());
+        return new SeasonTag(season.getId().toString(), season.title());
     }
 
-    private static String idsOf(List<SeasonTag> seasons) {
-        return String.join(" ", seasons.stream().map(SeasonTag::id).toList());
+    private static String idsOf(java.util.Collection<Season> seasons) {
+        return String.join(" ", seasons.stream().map(season -> season.getId().toString()).toList());
     }
 
     record SeasonDriverInfo(Season season, Team team) {}

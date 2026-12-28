@@ -1498,6 +1498,52 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenStreamLinksThatAreNoWebAddress_whenAudited_thenMatchAndMatchupAreReportedUnchanged() {
+		// given
+		var matchups = bracket();
+		matchups.get(0).setStreamLink("see Discord");
+		matchups.get(1).setStreamLink("https://example.test/recording");
+		Match match = testHelper.createMatch(matchday, alpha, bravo);
+		match.setStreamLink("twitch.tv/ctc");
+		flushAndClear();
+
+		// when
+		var findings = dataAuditService.audit().findings(Category.BROADCASTS);
+
+		// then
+		assertThat(findings).filteredOn(finding -> finding.correction().contains("match edit page")).hasSize(1);
+		assertThat(findings).filteredOn(finding -> finding.correction().contains("matchup page")).hasSize(1);
+		assertThat(findings).allSatisfy(finding -> assertThat(finding.evidence()).contains("website", "Discord"));
+		assertThat(playoffMatchupRepository.findById(matchups.get(0).getId()).orElseThrow().getStreamLink()).isEqualTo("see Discord");
+	}
+
+	@Test
+	void givenALinkOnAMatchWhoseMatchupHasNone_whenAudited_thenItIsReportedUntilTheMatchupHasOne() {
+		// given
+		var matchup = bracket().getFirst();
+		Match match = testHelper.createMatch(matchday, alpha, bravo);
+		match.setStreamLink("https://example.test/forgotten");
+		testHelper.createRace(matchday, match).setPlayoffMatchup(matchup);
+		flushAndClear();
+
+		// when
+		var findings = dataAuditService.audit().findings(Category.BROADCASTS);
+
+		// then
+		assertThat(findings).singleElement().satisfies(finding -> {
+			assertThat(finding.correction()).contains("matchup page");
+			assertThat(finding.evidence()).doesNotContain("example.test");
+		});
+
+		// when
+		playoffMatchupRepository.findById(matchup.getId()).orElseThrow().setStreamLink("https://example.test/final");
+		flushAndClear();
+
+		// then
+		assertThat(dataAuditService.audit().findings(Category.BROADCASTS)).isEmpty();
+	}
+
+	@Test
 	void givenConsistentDecidedMatchup_whenAudited_thenNoPlayoffFinding() {
 		// given
 		List<PlayoffMatchup> bracket = bracket();

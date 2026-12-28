@@ -15,5 +15,5 @@ public record TeamStats(UUID teamId, String name, StatsPeriod period, int rank, 
     public int winRate() { return played == 0 ? 0 : Math.round(100f * wins / played); }
     public int difference() { return pointsFor - pointsAgainst; }
 
-    public record TopDriver(String psnId, int points) { }
+    public record TopDriver(UUID driverId, String psnId, int points) { }
 }

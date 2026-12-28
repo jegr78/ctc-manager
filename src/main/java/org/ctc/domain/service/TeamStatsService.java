@@ -220,6 +220,11 @@ public class TeamStatsService {
         return phases.findByType(seasonId, PhaseType.REGULAR).map(regular -> standings.officialStandings(regular.getId(), null)).orElse(List.of());
     }
 
+    /** The winner of the decided final, or the team that replaced it; empty while the title is open and without a playoff. */
+    public Optional<Team> champion(UUID seasonId) {
+        return playoffs.findBySeasonId(seasonId).flatMap(playoff -> PlayoffPlaces.champion(playoff.getRounds()).map(playoff.getSeason()::activeTeam));
+    }
+
     /** What a team, its sub-teams or the teams it replaced reached in the bracket of a phase; empty without a matchup. */
     public Optional<String> bracketResult(UUID phaseId, UUID teamId) {
         return playoffs.findByPhaseId(phaseId).map(playoff -> playoffResult(playoff.getRounds(), candidate -> {
@@ -230,10 +235,11 @@ public class TeamStatsService {
     }
 
     /**
-     * "Champion" for the winner of the final, the place of a decided or not played placement match, otherwise the label of the last
+     * "Champion" for the organisation of the winner of the final, whatever its other teams played for, the place of a decided or not played placement match, otherwise the label of the last
      * round the team reached on the way to the best place; null without a matchup.
      */
     static String playoffResult(List<PlayoffRound> rounds, Predicate<Team> own) {
+        if (PlayoffPlaces.champion(rounds).filter(own).isPresent()) return "Champion";
         int bestPlace = rounds.stream().min(Comparator.comparingInt(PlayoffRound::getRoundIndex)).map(PlayoffRound::getBestPlace).orElse(1);
         PlayoffMatchup last = null, lastOnMainPath = null;
         for (var round : rounds.stream().sorted(Comparator.comparingInt(PlayoffRound::getRoundIndex)).toList()) {
@@ -253,11 +259,7 @@ public class TeamStatsService {
         }
         if (last.isNotPlayed()) return ordinal(best) + " place";
         if (lastOnMainPath == null) return round.getLabel();
-        var reached = lastOnMainPath.getRound();
-        int finalIndex = rounds.stream().filter(candidate -> candidate.getBestPlace() == bestPlace)
-                .mapToInt(PlayoffRound::getRoundIndex).max().orElse(reached.getRoundIndex());
-        return bestPlace == 1 && reached.getRoundIndex() == finalIndex && own.test(lastOnMainPath.getWinner())
-                ? "Champion" : reached.getLabel();
+        return lastOnMainPath.getRound().getLabel();
     }
 
     private int races(Map<UUID, Predicate<Team>> ownBySeason) {
@@ -273,7 +275,7 @@ public class TeamStatsService {
 
     /** The three drivers with the most counted points for the team that fielded them, or without a lineup row registered them. */
     private List<TeamStats.TopDriver> topDrivers(Map<UUID, Predicate<Team>> ownBySeason) {
-        var points = new HashMap<String, Integer>();
+        var points = new HashMap<UUID, TeamStats.TopDriver>();
         for (var season : ownBySeason.entrySet()) {
             Map<UUID, Map<UUID, Team>> fielded = new HashMap<>();
             for (var row : lineups.findByRaceMatchdaySeasonId(season.getKey())) {
@@ -285,12 +287,15 @@ public class TeamStatsService {
                 if (!WalkoverScoring.countsForDriverStatistics(result)) continue;
                 UUID driverId = result.getDriver().getId();
                 var team = fielded.getOrDefault(result.getRace().getId(), Map.of()).getOrDefault(driverId, registered.get(driverId));
-                if (season.getValue().test(team)) points.merge(result.getDriver().getPsnId(), result.getPointsTotal(), Integer::sum);
+                if (season.getValue().test(team)) points.merge(driverId,
+                        new TeamStats.TopDriver(driverId, result.getDriver().getPsnId(), result.getPointsTotal()),
+                        (sum, next) -> new TeamStats.TopDriver(driverId, sum.psnId(), sum.points() + next.points()));
             }
         }
-        return points.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey(String.CASE_INSENSITIVE_ORDER)))
-                .limit(3).map(entry -> new TeamStats.TopDriver(entry.getKey(), entry.getValue())).toList();
+        return points.values().stream()
+                .sorted(Comparator.comparingInt(TeamStats.TopDriver::points).reversed()
+                        .thenComparing(TeamStats.TopDriver::psnId, String.CASE_INSENSITIVE_ORDER))
+                .limit(3).toList();
     }
 
     private static <T> int indexOf(List<T> rows, Predicate<T> match) {

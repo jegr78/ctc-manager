@@ -22,7 +22,7 @@
                  th:id="${round.anchor}" th:attr="data-round-index=${round.roundIndex}">
             <summary><h2 class="bracket-round-label" th:text="${round.label}"></h2><span class="round-match-count" th:text="${round.matchups.size() + (round.matchups.size() == 1 ? ' match' : ' matches')}"></span></summary>
             <div class="playoff-round-matches">
-                <article th:each="matchup : ${round.matchups}" class="bracket-matchup" th:with="hasRecordedResults=${matchup.scored}">
+                <article th:each="matchup : ${round.matchups}" class="bracket-matchup" th:with="hasRecordedResults=${matchup.scored}, broadcast=${broadcasts?.get(matchup.matchupId)}">
                     <p class="matchup-status" th:text="${matchup.status}"></p>
                     <div class="bracket-team" th:classappend="${matchup.team1Outcome()}" th:with="look=${teamLooks?.get(matchup.team1Id)}" th:style="${look?.style}">
                         <span class="bracket-team-name"><img th:replace="~{site/fragments/team-mark :: logo}"><span th:if="${matchup.team1Seed != null}" class="bracket-seed" th:text="${'(' + matchup.team1Seed + ')'}"></span><span th:text="${matchup.team1Name()}"></span><span class="bracket-winner" th:if="${matchup.team1IsWinner and !matchup.bye}">Winner</span></span>
@@ -32,6 +32,7 @@
                         <span class="bracket-team-name"><img th:replace="~{site/fragments/team-mark :: logo}"><span th:if="${matchup.team2Seed != null}" class="bracket-seed" th:text="${'(' + matchup.team2Seed + ')'}"></span><span th:text="${matchup.team2Name()}"></span><span class="bracket-winner" th:if="${matchup.team2IsWinner and !matchup.bye}">Winner</span></span>
                         <span th:if="${matchup.team2Forfeit}" class="text-dim">w/o</span><span class="bracket-team-score" th:if="${matchup.team2ShortName != null and !matchup.bye}" th:text="${hasRecordedResults ? matchup.team2AggregatePoints : '-'}"></span>
                     </div>
+                    <p class="matchup-broadcast" th:if="${broadcast != null}" th:with="broadcastMatch=${matchup.pairing()}"><a th:replace="~{site/fragments/broadcast :: link}"></a></p>
                     <details class="playoff-legs" th:unless="${matchup.legs.isEmpty() or matchup.walkover}"><summary>Race results</summary>
                         <table><thead><tr><th scope="col">Race</th><th scope="col" th:text="${matchup.team1ShortName ?: 'TBD'}"></th><th scope="col" th:text="${matchup.team2ShortName ?: 'TBD'}"></th></tr></thead>
                             <tbody><tr th:each="leg : ${matchup.legs}" th:with="race=${raceLinks?.get(leg.raceId)}"><th scope="row"><a class="entity-link" th:if="${race != null}" th:href="${race.url}" th:aria-label="${race.accessibleName}" th:text="${leg.label}"></a><th:block th:unless="${race != null}" th:text="${leg.label}"></th:block><time class="leg-start" data-local="dateTime" th:if="${race?.start != null}" th:datetime="${race.start.iso}" th:text="${race.start.text}"></time></th><td th:text="${leg.hasResults ? leg.team1Total : '-'}"></td><td th:text="${leg.hasResults ? leg.team2Total : '-'}"></td></tr></tbody>
