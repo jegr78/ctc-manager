@@ -36,8 +36,7 @@ class SeasonRuleDocumentsTest {
         context.setVariable("hasPlayoff", false);
         context.setVariable("currentPage", "links");
         context.setVariable("breadcrumbCurrent", "Test Documents");
-        var community = new SiteProperties.LinkEntry();
-        community.setName("Test Community"); community.setUrl("https://example.org/community");
+        var community = new org.ctc.sitegen.model.SiteLink("Test Community", "https://example.org/community");
         context.setVariable("links", List.of(community));
         var out = root.resolve(file); Files.createDirectories(out.getParent());
         writer.write("site/links", context, out, root, "current", "Test Current");

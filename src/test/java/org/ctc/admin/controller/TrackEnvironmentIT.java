@@ -255,9 +255,11 @@ class TrackEnvironmentIT {
             java.util.zip.ZipEntry entry;
             while ((entry = input.getNextEntry()) != null) {
                 byte[] bytes = input.readAllBytes();
+                if (entry.getName().equals(org.ctc.backup.service.LegacyCommunityLinks.FILE)) continue;
                 if (entry.getName().equals("manifest.json")) {
                     var manifest = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(bytes);
-                    manifest.put("schema_version", version); bytes = json.writeValueAsBytes(manifest);
+                    manifest.put("schema_version", version);
+                    org.ctc.backup.service.LegacyCommunityLinks.removeCount(manifest); bytes = json.writeValueAsBytes(manifest);
                 } else if (entry.getName().equals("data/tracks.json")) {
                     var rows = json.readTree(bytes);
                     for (var row : rows) {

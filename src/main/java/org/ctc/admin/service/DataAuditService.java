@@ -96,6 +96,7 @@ public class DataAuditService {
     private final MusicAuditService musicLibrary;
     private final PlayoffHomeAuditService playoffHomes;
     private final SignupAuditService teamSignups;
+    private final CommunityLinkAuditService communityLinks;
 	private final PsnAliasRepository psnAliasRepository;
 
 	@Transactional(readOnly = true)
@@ -169,6 +170,7 @@ public class DataAuditService {
         findings.get(Category.CATALOG_IMAGES).addAll(catalogImages.inspect());
         findings.get(Category.MUSIC_LIBRARY).addAll(musicLibrary.inspect());
         findings.get(Category.TEAM_SIGNUPS).addAll(teamSignups.inspect());
+        findings.get(Category.COMMUNITY_LINKS).addAll(communityLinks.inspect());
 		auditDriverNames(findings.get(Category.DRIVER_NAMES));
 		auditLineupPsnIds(findings.get(Category.DRIVER_NAMES));
 

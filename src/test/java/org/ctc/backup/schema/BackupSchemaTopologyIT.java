@@ -29,7 +29,7 @@ class BackupSchemaTopologyIT {
         // when
         List<EntityRef> exportOrder = backupSchema.getExportOrder();
         // then
-        assertThat(exportOrder).as("58 league entities plus DiscordGlobalConfig and DiscordPost").hasSize(60);
+        assertThat(exportOrder).as("59 league entities plus DiscordGlobalConfig and DiscordPost").hasSize(61);
     }
 
     @Test

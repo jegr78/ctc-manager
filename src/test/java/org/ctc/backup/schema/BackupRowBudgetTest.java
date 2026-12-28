@@ -100,6 +100,20 @@ class BackupRowBudgetTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
     }
 
+    @Test
+    void givenMoreThan100000CommunityLinks_whenReading_thenRejectBeforeUnboundedRetention() {
+        // given
+        var validator = new CommunityLinkBackupValidator(BackupSchema.SCHEMA_VERSION);
+        for (int i = 0; i < 100_000; i++) validator.accept("community_links", link(i));
+        // when / then
+        assertThatThrownBy(() -> validator.accept("community_links", link(100_000)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
+    }
+
+    private ObjectNode link(int number) {
+        return timed(row(number)).put("name", "Test").put("url", "https://example.test/" + number).put("sortIndex", number);
+    }
+
     private ObjectNode person(int number) {
         String owner = new UUID(1, number / 200).toString();
         return timed(row(number)).put("seasonTeam", owner).put("signup", owner).put("sortIndex", number % 200).put("role", "MANAGER")

@@ -136,6 +136,7 @@ class RaceStartBackupIT extends RacePenaltyFixture {
     private void downgrade(LinkedHashMap<String, byte[]> files, int version) throws IOException {
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
         manifest.put("schema_version", version);
+        LegacyCommunityLinks.remove(files, manifest);
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         LegacyRaceStarts.asLondonWallTime(files);
     }

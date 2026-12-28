@@ -6,6 +6,7 @@ import db.migration.V62__RacesInsteadOfLegs;
 import db.migration.V63__SingleRacesWithoutNumber;
 import db.migration.V68__PlayoffHomeRaces;
 import db.migration.V71__PlacementRoundNames;
+import db.migration.V74__CommunityLinks;
 import static org.ctc.util.LogSanitizer.sanitize;
 
 import com.fasterxml.jackson.core.JsonParser;
@@ -145,7 +146,7 @@ public class BackupImportService {
      * {@code SUPPORTED_SCHEMA_VERSIONS.toString()}, where {@code Set.of(1, 2)} produces
      * a hash-randomised order that breaks message-matching assertions.
      */
-    static final Set<Integer> SUPPORTED_SCHEMA_VERSIONS = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41));
+    static final Set<Integer> SUPPORTED_SCHEMA_VERSIONS = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42));
 
     /** Tables an older schema version never exported; they may be absent when the manifest announces no rows. */
     static final Set<String> INCIDENT_TABLES = Set.of("incident_match_contexts", "incident_report_windows", "incident_reports", "incident_report_revisions", "incident_report_events", "incident_deliveries", "incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications");
@@ -156,7 +157,8 @@ public class BackupImportService {
     static final Set<String> POWER_RANKING_TABLES = Set.of("power_rankings");
     static final Set<String> TEAM_SIGNUP_TABLES = Set.of("team_signups", "team_signup_people", "season_team_people");
     static final Set<String> RECORDED_INCIDENT_TABLES = Set.of("recorded_incidents");
-    static final Map<Integer, Set<String>> TABLES_ABSENT_IN_SCHEMA = beforeRecordedIncidents(beforeTeamSignups(beforePowerRankings(beforeInfoGraphics(beforeMusic(beforeImages(beforeLineups(beforeDisqualifications(beforePenalties(Map.of(
+    static final Set<String> COMMUNITY_LINK_TABLES = Set.of("community_links");
+    static final Map<Integer, Set<String>> TABLES_ABSENT_IN_SCHEMA = beforeCommunityLinks(beforeRecordedIncidents(beforeTeamSignups(beforePowerRankings(beforeInfoGraphics(beforeMusic(beforeImages(beforeLineups(beforeDisqualifications(beforePenalties(Map.of(
             1, beforeIncidents("pick_publication_attempts", "pick_publication_snapshots", "team_pick_channel_bindings", "discord_global_config", "discord_post", "site_slugs", "season_car_pool_entries", "season_car_pool_clauses", "season_car_pool_members", "matchday_picks", "matchday_pick_revisions", "matchday_pick_decisions"),
             2, beforeIncidents("pick_publication_attempts", "pick_publication_snapshots", "team_pick_channel_bindings", "site_slugs", "season_car_pool_entries", "season_car_pool_clauses", "season_car_pool_members", "matchday_picks", "matchday_pick_revisions", "matchday_pick_decisions"),
             3, beforeIncidents("pick_publication_attempts", "pick_publication_snapshots", "team_pick_channel_bindings", "season_car_pool_entries", "season_car_pool_clauses", "season_car_pool_members", "matchday_picks", "matchday_pick_revisions", "matchday_pick_decisions"),
@@ -166,7 +168,16 @@ public class BackupImportService {
             7, beforeIncidents(),
             8, Set.of("incident_deliveries", "incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications"),
             9, Set.of("incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications"),
-            10, Set.of("incident_rulings", "incident_ruling_revisions", "incident_ruling_publications")))))))))));
+            10, Set.of("incident_rulings", "incident_ruling_revisions", "incident_ruling_publications"))))))))))));
+
+    private static Map<Integer, Set<String>> beforeCommunityLinks(Map<Integer, Set<String>> previous) {
+        var versions = new LinkedHashMap<Integer, Set<String>>();
+        for (int version = 1; version < BackupSchema.COMMUNITY_LINKS_VERSION; version++) {
+            var absent = new HashSet<>(previous.getOrDefault(version, Set.of()));
+            absent.addAll(COMMUNITY_LINK_TABLES); versions.put(version, Set.copyOf(absent));
+        }
+        return Map.copyOf(versions);
+    }
 
     private static Map<Integer, Set<String>> beforeRecordedIncidents(Map<Integer, Set<String>> previous) {
         var versions = new LinkedHashMap<Integer, Set<String>>();
@@ -878,6 +889,7 @@ public class BackupImportService {
             V63__SingleRacesWithoutNumber.shorten(connection);
             if (schemaVersion < org.ctc.backup.schema.HomeSideArchive.ALIGNED_RACES_VERSION) V68__PlayoffHomeRaces.align(connection);
             V71__PlacementRoundNames.rename(connection);
+            if (schemaVersion < BackupSchema.COMMUNITY_LINKS_VERSION) V74__CommunityLinks.insertLinks(connection);
             return null;
         });
         log.info("Restore completed: {} tables, total rows restored={}", restoredCounts.size(),
@@ -976,6 +988,7 @@ public class BackupImportService {
         var infoGraphicValidator = new org.ctc.backup.schema.InfoGraphicBackupValidator(manifest.schemaVersion());
         var powerRankingValidator = new org.ctc.backup.schema.PowerRankingBackupValidator(manifest.schemaVersion());
         var recordedIncidentValidator = new org.ctc.backup.schema.RecordedIncidentBackupValidator(manifest.schemaVersion());
+        var communityLinkValidator = new org.ctc.backup.schema.CommunityLinkBackupValidator(manifest.schemaVersion());
         Map<String, Long> counts = new LinkedHashMap<>();
         long[] inflatedBytes = {0L};
         try (ZipFile zf = new ZipFile(staged.toFile())) {
@@ -1005,6 +1018,7 @@ public class BackupImportService {
                         powerRankingValidator.accept(ref.tableName(), row);
                         signupValidator.accept(ref.tableName(), row);
                         recordedIncidentValidator.accept(ref.tableName(), row);
+                        communityLinkValidator.accept(ref.tableName(), row);
                     }));
                 }
             }

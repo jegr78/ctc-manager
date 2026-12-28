@@ -3201,3 +3201,15 @@ table.race-summary-table { min-width: 1040px; }
 .incident-import-rows > .incident-import-problem { padding-left: 12px; border-left: 3px solid #ffb74d; }
 .incident-import-rows ul { margin: 0; padding-left: 20px; }
 .incident-import-example { overflow-x: auto; padding: 16px; background: var(--bg-input); border-radius: var(--radius-sm); font-size: 13px; }
+
+.community-links .ranking-list { margin-top: 0; }
+.community-links .ranking-team-name > a { display: block; margin-top: 4px; font-size: 13px; }
+.community-link-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.community-links .actions .btn { min-height: 44px; display: inline-flex; align-items: center; }
+.community-links .btn-danger { background: transparent; border-color: #686868; color: #f2aaaa; }
+.community-links .btn-danger:hover { background: var(--danger-bg); border-color: var(--danger); color: var(--white); }
+@media (max-width: 640px) {
+    .community-links .ranking-item { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
+    .community-links .ranking-team-name { grid-column: 2; }
+    .community-link-actions { grid-column: 2; gap: 8px; }
+}

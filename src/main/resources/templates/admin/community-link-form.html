@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
+<body>
+<section class="entity-editor">
+    <div class="toolbar"><div><a th:href="@{/admin/community-links}" class="back-link">← Back to Community links</a><h1 th:text="${pageTitle}">New community link</h1></div></div>
+    <div class="card">
+        <form class="entity-editor-form" th:action="@{/admin/community-links/save}" th:object="${communityLinkForm}" method="post">
+            <input type="hidden" th:field="*{id}">
+            <fieldset>
+                <legend>Link</legend>
+                <div class="form-group">
+                    <label for="link-name">Name</label>
+                    <input type="text" id="link-name" th:field="*{name}" maxlength="80" required
+                           th:attr="aria-invalid=${#fields.hasErrors('name')},aria-describedby=${#fields.hasErrors('name') ? 'link-name-error' : null}">
+                    <p id="link-name-error" class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></p>
+                </div>
+                <div class="form-group">
+                    <label for="link-url">Web address</label>
+                    <input type="text" id="link-url" th:field="*{url}" maxlength="500" required inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://"
+                           th:attr="aria-invalid=${#fields.hasErrors('url')},aria-describedby=${#fields.hasErrors('url') ? 'link-url-hint link-url-error' : 'link-url-hint'}">
+                    <small class="form-hint" id="link-url-hint">The full address with http or https. The website shows it below the name.</small>
+                    <p id="link-url-error" class="field-error" th:if="${#fields.hasErrors('url')}" th:errors="*{url}"></p>
+                </div>
+            </fieldset>
+            <div class="entity-editor-actions"><span class="text-dim">The website shows changes after you generate and publish it.</span><div class="actions"><button type="submit" class="btn btn-primary">Save</button><a th:href="@{/admin/community-links}" class="btn btn-secondary">Cancel</a></div></div>
+        </form>
+    </div>
+</section>
+</body>
+</html>
