@@ -10,6 +10,7 @@ import org.ctc.admin.dto.PhaseTeamForm;
 import org.ctc.admin.dto.SeasonPhaseGroupForm;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.springframework.stereotype.Controller;
@@ -59,10 +60,7 @@ public class SeasonPhaseGroupController {
                        Model model) {
         var phase = seasonPhaseService.findById(phaseId);
         validateOwnership(phase.getSeason().getId(), seasonId);
-        var group = seasonPhaseService.findGroup(groupId);
-        if (!group.getPhase().getId().equals(phaseId)) {
-            throw new EntityNotFoundException("SeasonPhaseGroup", groupId);
-        }
+        var group = findGroup(phaseId, groupId);
 
         var form = new SeasonPhaseGroupForm();
         form.setId(group.getId());
@@ -88,6 +86,9 @@ public class SeasonPhaseGroupController {
                        Model model) {
         var phase = seasonPhaseService.findById(phaseId);
         validateOwnership(phase.getSeason().getId(), seasonId);
+        if (form.getId() != null) {
+            findGroup(phaseId, form.getId());
+        }
 
         if (result.hasErrors()) {
             model.addAttribute("season", seasonManagementService.findById(seasonId));
@@ -126,6 +127,7 @@ public class SeasonPhaseGroupController {
                          RedirectAttributes redirectAttributes) {
         var phase = seasonPhaseService.findById(phaseId);
         validateOwnership(phase.getSeason().getId(), seasonId);
+        findGroup(phaseId, groupId);
         try {
             seasonPhaseService.deleteGroup(groupId);
             redirectAttributes.addFlashAttribute("successMessage", "Group deleted");
@@ -171,6 +173,14 @@ public class SeasonPhaseGroupController {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
         return "redirect:/admin/seasons/" + seasonId + "/phases/" + phaseId;
+    }
+
+    private SeasonPhaseGroup findGroup(UUID phaseId, UUID groupId) {
+        var group = seasonPhaseService.findGroup(groupId);
+        if (!group.getPhase().getId().equals(phaseId)) {
+            throw new EntityNotFoundException("SeasonPhaseGroup", groupId);
+        }
+        return group;
     }
 
     /** The tab the form was opened from: that of an edited group, else the phase. */

@@ -108,6 +108,23 @@ class SeasonPhaseGroupControllerIT {
         assertThat(seasonPhaseService.findGroup(group.getId()).getSortIndex()).isEqualTo(3);
     }
 
+    @Test
+    void givenGroupOfAnotherPhase_whenSavedOrDeleted_thenNotFoundAndUnchanged() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Group Own Phase");
+        var other = testHelper.createSeason("Test Group Other Phase");
+        var phase = seasonPhaseRepository.findBySeasonIdAndPhaseType(season.getId(), PhaseType.REGULAR).orElseThrow();
+        var foreign = seasonPhaseRepository.findBySeasonIdAndPhaseType(other.getId(), PhaseType.REGULAR).orElseThrow();
+        var group = seasonPhaseService.createGroup(foreign.getId(), "Test Foreign Group", 0);
+        var groups = "/admin/seasons/" + season.getId() + "/phases/" + phase.getId() + "/groups/";
+
+        // when / then
+        mockMvc.perform(post(groups + "save").param("id", group.getId().toString()).param("phaseId", phase.getId().toString())
+                .param("name", "Test Renamed")).andExpect(status().isNotFound());
+        mockMvc.perform(post(groups + group.getId() + "/delete")).andExpect(status().isNotFound());
+        assertThat(seasonPhaseService.findGroup(group.getId()).getName()).isEqualTo("Test Foreign Group");
+    }
+
     private org.jsoup.nodes.Document page(String path) throws Exception {
         return org.jsoup.Jsoup.parse(mockMvc.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
