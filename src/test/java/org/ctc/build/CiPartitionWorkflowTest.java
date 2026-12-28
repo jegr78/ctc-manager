@@ -159,6 +159,12 @@ class CiPartitionWorkflowTest {
 
         // when / then
         assertThat(tags.matcher(action).results().map(java.util.regex.MatchResult::group)).containsExactlyInAnyOrderElementsOf(used);
+        var ryuk = java.util.regex.Pattern.compile("testcontainers/ryuk:[0-9.]+");
+        try (var type = org.testcontainers.DockerClientFactory.class.getResourceAsStream("/org/testcontainers/utility/RyukContainer.class")) {
+            var matcher = ryuk.matcher(new String(type.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1));
+            assertThat(matcher.find()).isTrue();
+            assertThat(action).as("image of the current Testcontainers version").contains("docker pull --quiet " + matcher.group() + "\n");
+        }
     }
 
     private static List<String> systemPackages(Path directory, Path report) throws Exception {
