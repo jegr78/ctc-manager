@@ -295,7 +295,7 @@ Run all deployment fixtures with `bash deploy/tests/acceptance.sh`.
 Use [the host setup guide](deploy/guides/host.md) to provision the dedicated CachyOS account,
 rootless startup and private Tailnet HTTPS on 9443. Setup checks existing ownership, subordinate
 IDs, memory support, backup-device identity and port conflicts before changing CTC resources.
-It preserves every unrelated Serve/Funnel route. Port 443 carries only CTC's public `/live` Funnel route; `deploy/guides/host.md` lists the ports this project uses or depends on.
+It preserves every unrelated Serve/Funnel route. Port 443 carries only CTC's public Funnel routes `/live` and `/signup`, which the operator opens; `deploy/guides/host.md` lists the ports this project uses or depends on.
 
 The versioned production recipe in [deploy/README.md](deploy/README.md) runs an authenticated
 CTC app and MariaDB under a dedicated rootless Docker user. It pins images by digest, binds
@@ -464,7 +464,7 @@ Isolated test installations can explicitly include Test-prefixed seasons with `C
 
 ### Team signups
 
-`CTC_SIGNUP_PUBLIC_BASE_URL` (`ctc.signup.public-base-url`) names the public address of this application below which the website reaches `/signup`; empty by default. `CTC_SIGNUP_DISCORD_INVITE_URL` (`ctc.signup.discord-invite-url`) is the invitation to the CTC Discord server, by default `https://discord.gg/Wh56Z8eg93`. The signup page of the website uses both; without the first one the page and its navigation link do not exist. Browsers may call `/signup` only from the origin of `CTC_SITE_PUBLIC_BASE_URL`. A client may send `ctc.signup.max-per-hour` signups per hour, 5 by default. The limits per client trust the proxies in `CTC_LIVE_TRUSTED_PROXIES`, as for the live page. When a flood fills the 200 places, choose the season on the Signups page and reject its open signups together.
+`CTC_SIGNUP_PUBLIC_BASE_URL` (`ctc.signup.public-base-url`) names the public address of this application below which the website reaches `/signup`; empty by default. `CTC_SIGNUP_DISCORD_INVITE_URL` (`ctc.signup.discord-invite-url`) is the invitation to the CTC Discord server, by default `https://discord.gg/Wh56Z8eg93`. The signup page of the website uses both; without the first one the page and its navigation link do not exist. Browsers may call `/signup` only from the origin of `CTC_SITE_PUBLIC_BASE_URL`. A client may send `ctc.signup.max-per-hour` signups per hour, 5 by default. The limits per client trust the proxies in `CTC_LIVE_TRUSTED_PROXIES`, as for the live page. When a flood fills the 200 places, choose the season on the Signups page and reject its open signups together. The [operator runbook](deploy/guides/operations.md#team-signups) lists the steps to open and close the signups; a deployment switches nothing on.
 
 ## Third-party sources
 
