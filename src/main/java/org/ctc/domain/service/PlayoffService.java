@@ -33,8 +33,6 @@ public class PlayoffService {
 
 	private static final Set<Integer> TEAM_COUNTS = Set.of(2, 4, 8);
 	private static final int MAX_BEST_PLACE = 99;
-	private static final Pattern LEG_NUMBER = Pattern.compile("- (?:Race|Leg) (\\d{1,3})$");
-
 	private final PlayoffRepository playoffRepository;
 	private final MatchupBroadcasts broadcasts;
     private final PickWindowService pickWindows;
@@ -743,7 +741,7 @@ public class PlayoffService {
 		return playoff.getRounds().stream().filter(field::holdsMatch).toList();
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public PlayoffRound setRoundLegs(UUID roundId, int bestOfLegs) {
 		var round = playoffRoundRepository.findById(roundId)
 				.orElseThrow(() -> new EntityNotFoundException("PlayoffRound", roundId));
@@ -807,7 +805,7 @@ public class PlayoffService {
 
 		PlayoffRaceNames.renameOnlyRace(matchup, legs, raceRepository, matchdayRepository);
 		int legNumber = nextLegNumber(legs);
-		var matchday = legMatchday(matchup, legNumber);
+		var matchday = legMatchday(matchup, legNumber, legs);
 
 		var race = new Race();
 		race.setMatchday(matchday);
@@ -829,12 +827,16 @@ public class PlayoffService {
 		var legs = new ArrayList<>(raceRepository.findByPlayoffMatchupId(matchupId));
 		var planned = new ArrayList<Race>();
 		var seeds = seedNumbers(matchup);
+		var ofPhase = new ArrayList<>(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(matchup.getRound().getPlayoff().getPhase().getId()));
 		while (matchup.isReady() && legs.size() < matchup.getRound().getBestOfLegs()) {
 			int number = nextLegNumber(legs);
 			var race = new Race();
 			race.setId(UUID.randomUUID());
-			race.setMatchday(new Matchday(matchup.getRound().getPlayoff().getPhase(), PlayoffRaceNames.matchdayLabel(matchup, number),
-					PlayoffRaceNames.sortIndex(matchup, number)));
+			String label = PlayoffRaceNames.matchdayLabel(matchup, number);
+			ofPhase.remove(emptyMatchday(ofPhase, label));
+			race.setMatchday(new Matchday(matchup.getRound().getPlayoff().getPhase(), label,
+					PlayoffRaceNames.freeSortIndex(matchup, number, null, ofPhase, legs)));
+			ofPhase.add(race.getMatchday());
 			race.setPlayoffMatchup(matchup);
 			PlayoffHomeSides.seatNew(race, legs, seeds);
 			legs.add(race);
@@ -854,7 +856,7 @@ public class PlayoffService {
 		var named = new HashSet<Integer>();
 		int unnamed = 0;
 		for (var leg : legs) {
-			var number = LEG_NUMBER.matcher(leg.getMatchday().getLabel());
+			var number = PlayoffRaceNames.NUMBERED.matcher(leg.getMatchday().getLabel());
 			if (number.find()) {
 				named.add(Integer.parseInt(number.group(1)));
 			} else {
@@ -869,15 +871,18 @@ public class PlayoffService {
 	}
 
 	/** Reuses the matchday that a deleted leg left empty, otherwise creates one in the PLAYOFF phase. */
-	private Matchday legMatchday(PlayoffMatchup matchup, int legNumber) {
+	private Matchday legMatchday(PlayoffMatchup matchup, int legNumber, List<Race> legs) {
 		var phase = matchup.getRound().getPlayoff().getPhase();
 		String label = PlayoffRaceNames.matchdayLabel(matchup, legNumber);
-		return matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
-				.filter(day -> day.getLabel().equals(label) && !raceRepository.existsByMatchdayId(day.getId()))
-				.findFirst()
-				.map(day -> withoutPickWindow(day, PlayoffRaceNames.sortIndex(matchup, legNumber)))
-				.orElseGet(() -> matchdayRepository.save(
-						new Matchday(phase, label, PlayoffRaceNames.sortIndex(matchup, legNumber))));
+		var ofPhase = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId());
+		var empty = emptyMatchday(ofPhase, label);
+		int sortIndex = PlayoffRaceNames.freeSortIndex(matchup, legNumber, empty, ofPhase, legs);
+		return empty != null ? withoutPickWindow(empty, sortIndex) : matchdayRepository.save(new Matchday(phase, label, sortIndex));
+	}
+
+	private Matchday emptyMatchday(List<Matchday> ofPhase, String label) {
+		return ofPhase.stream().filter(day -> day.getId() != null && day.getLabel().equals(label) && !raceRepository.existsByMatchdayId(day.getId()))
+				.findFirst().orElse(null);
 	}
 
 	private static Matchday withoutPickWindow(Matchday matchday, int sortIndex) {

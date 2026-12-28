@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +49,7 @@ class PlacementBracketIT {
 	@Autowired private PowerRankingService powerRankings;
 	@Autowired private org.ctc.domain.repository.PhaseTeamRepository phaseTeams;
 	@Autowired private org.ctc.domain.repository.RaceRepository raceRepository;
+	@Autowired private org.ctc.domain.repository.MatchdayRepository matchdayRepository;
 	@org.springframework.test.context.bean.override.mockito.MockitoSpyBean private org.ctc.domain.repository.IncidentMatchContextRepository incidentContexts;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
@@ -737,6 +739,97 @@ class PlacementBracketIT {
 		// when / then
 		assertThatThrownBy(() -> playoffService.resize(playoff.getId(), 8, PlacementMatches.ALL))
 				.isInstanceOf(BusinessRuleException.class).hasMessageContaining("incident report");
+	}
+
+	@Test
+	void givenRoundsWithSeveralMatches_whenAddingTheirRaces_thenEveryMatchdayHasItsOwnNumberInTheOrderOfTheBracket() {
+		// given
+		var playoff = playoff(8, PlacementMatches.ALL);
+		seat(playoff, 0, 7, 3, 4, 1, 6, 2, 5);
+		for (int i = 0; i < 4; i++) win(matchup(playoff, "Quarterfinal", i), teams.get(new int[]{0, 3, 1, 2}[i]));
+		playoff.getRounds().forEach(round -> playoffService.setRoundLegs(round.getId(), 3));
+		var added = new ArrayList<Integer>();
+
+		// when
+		for (String round : List.of("Semifinal", "Places 5-8")) {
+			for (int race = 0; race < 3; race++) {
+				for (int position = 0; position < 2; position++) {
+					added.add(playoffService.addRaceToMatchup(matchup(playoff, round, position).getId(), null, null, null).getMatchday().getSortIndex());
+				}
+			}
+		}
+
+		// then
+		assertThat(added).doesNotHaveDuplicates();
+		assertThat(List.of(added.get(0), added.get(2), added.get(4), added.get(1), added.get(3), added.get(5)))
+				.as("all races of the first semifinal before those of the second").isSorted();
+		assertThat(added.subList(0, 6)).allMatch(number -> number < added.subList(6, 12).stream().mapToInt(Integer::intValue).min().orElseThrow());
+	}
+
+	@Test
+	void givenAnotherMatchdayWithTheNumber_whenAddingARace_thenItTakesTheNextFreeOne() {
+		// given
+		var playoff = playoff(4, PlacementMatches.NONE);
+		seat(playoff, 0, 3, 1, 2);
+		playoff.getRounds().forEach(round -> playoffService.setRoundLegs(round.getId(), 2));
+		var second = playoffService.addRaceToMatchup(matchup(playoff, "Semifinal", 1).getId(), null, null, null).getMatchday();
+		var first = playoffService.addRaceToMatchup(matchup(playoff, "Semifinal", 0).getId(), null, null, null).getMatchday();
+		second.setSortIndex(first.getSortIndex() + 1);
+		entityManager.flush();
+
+		// when
+		var added = playoffService.addRaceToMatchup(matchup(playoff, "Semifinal", 0).getId(), null, null, null).getMatchday();
+
+		// then
+		assertThat(added.getSortIndex()).isEqualTo(first.getSortIndex() + 2);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenRacesWithEarlierNumbers_whenTheFirstIsDeletedAndAddedAgain_thenItStaysBeforeTheSecond(boolean matchdayKept) {
+		// given
+		var playoff = playoff(8, PlacementMatches.NONE);
+		seat(playoff, 0, 7, 3, 4, 1, 6, 2, 5);
+		for (int i = 0; i < 4; i++) win(matchup(playoff, "Quarterfinal", i), teams.get(new int[]{0, 3, 1, 2}[i]));
+		var semifinal = matchup(playoff, "Semifinal", 0);
+		playoffService.setRoundLegs(semifinal.getRound().getId(), 2);
+		var first = playoffService.addRaceToMatchup(semifinal.getId(), null, null, null);
+		var second = playoffService.addRaceToMatchup(semifinal.getId(), null, null, null).getMatchday();
+		first.getMatchday().setSortIndex(111);
+		second.setSortIndex(112);
+		raceRepository.delete(first);
+		if (!matchdayKept) matchdayRepository.delete(first.getMatchday());
+		entityManager.flush();
+
+		// when
+		var added = playoffService.addRaceToMatchup(semifinal.getId(), null, null, null).getMatchday();
+
+		// then
+		assertThat(added.getLabel()).isEqualTo("Semifinal 1 - Race 1");
+		assertThat(added.getSortIndex()).isEqualTo(111);
+	}
+
+	@Test
+	void givenNumbersTakenByEmptyMatchdays_whenPlanningTheRaces_thenTheyGetTheNumbersTheyHaveOnceAdded() {
+		// given
+		var playoff = playoff(4, PlacementMatches.NONE);
+		seat(playoff, 0, 3, 1, 2);
+		playoff.getRounds().forEach(round -> playoffService.setRoundLegs(round.getId(), 2));
+		for (int i = 0; i < 2; i++) {
+			matchdayRepository.save(new org.ctc.domain.model.Matchday(playoff.getPhase(), "Test empty " + i, 101 + i));
+		}
+		entityManager.flush();
+		var semifinal = matchup(playoff, "Semifinal", 0);
+
+		// when
+		var planned = playoffService.plannedRaces(semifinal.getId()).stream().map(race -> race.getMatchday().getSortIndex()).toList();
+		var first = playoffService.addRaceToMatchup(semifinal.getId(), null, null, null).getMatchday().getSortIndex();
+		var remaining = playoffService.plannedRaces(semifinal.getId()).stream().map(race -> race.getMatchday().getSortIndex()).toList();
+		var second = playoffService.addRaceToMatchup(semifinal.getId(), null, null, null).getMatchday().getSortIndex();
+
+		// then
+		assertThat(planned).containsExactly(first, second).isSorted();
+		assertThat(remaining).containsExactly(second);
 	}
 
 	@Test

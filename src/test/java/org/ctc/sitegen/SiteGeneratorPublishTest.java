@@ -116,6 +116,27 @@ class SiteGeneratorPublishTest {
 	}
 
 	@Test
+	void givenOneSeasonPastItsClosingTimeAndOneOpen_whenGenerating_thenTheHomePageGetsTheOpenOne() throws Exception {
+		// given
+		var expired = season("Expired Season", true);
+		expired.setSignupOpen(true);
+		expired.setSignupClosesAt(java.time.Instant.now().minusSeconds(60));
+		var open = season("Open Season", true);
+		open.setSignupOpen(true);
+		when(seasonRepository.findBySignupOpenTrue()).thenReturn(List.of(expired), List.of(expired, open));
+		writePagesForReal();
+		var home = org.mockito.ArgumentCaptor.forClass(org.thymeleaf.context.Context.class);
+
+		// when
+		service.generate();
+		service.generate();
+
+		// then
+		verify(templateWriter, org.mockito.Mockito.times(2)).write(eq("site/index"), home.capture(), any(), any(), any(), any());
+		assertThat(home.getAllValues()).extracting(context -> context.getVariable("openSignup")).containsExactly(null, open);
+	}
+
+	@Test
 	void givenADecidedAndAnOpenSeason_whenGenerating_thenTheArchiveNamesTheChampionOfTheDecidedOne() throws Exception {
 		// given
 		var decided = season("Decided Season", true);
