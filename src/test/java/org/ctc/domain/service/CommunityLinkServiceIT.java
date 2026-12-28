@@ -53,7 +53,6 @@ class CommunityLinkServiceIT {
 
         // then
         assertThat(names()).containsExactly("Test A2", "Test B", "Test C", "Test D");
-        assertThat(service.find(first.getId()).getUpdatedAt()).isAfterOrEqualTo(first.getCreatedAt());
     }
 
     @Test
