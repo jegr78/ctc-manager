@@ -8,19 +8,25 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import org.ctc.publicweb.ClientRequestLimiter;
 import org.ctc.publicweb.ClientWindows;
 
 /**
  * Allows each client 30 posts per hour, of which 5 may be accepted. A post takes one of the 5 places before it goes on,
- * so parallel ones cannot pass the limit, and gives it back when it is refused.
+ * so parallel ones cannot pass the limit, and gives it back when it is refused. While a post is under way, further ones
+ * are asked to come back soon instead of in the next hour.
  */
 class SignupPostLimiter extends ClientRequestLimiter {
 
     private static final Duration HOUR = Duration.ofHours(1);
     private static final String ACCEPTED = SignupPostLimiter.class.getName() + ".accepted";
 
+    /** A post is decided within the wait for the converter and its deadline, together 25 seconds. */
+    private static final Duration DECISION = Duration.ofSeconds(30);
+
     private final ClientWindows accepted;
+    private final ConcurrentHashMap<String, Integer> underWay = new ConcurrentHashMap<>();
 
     SignupPostLimiter(Clock clock, List<String> trustedProxies) {
         super(clock, trustedProxies, 30, HOUR);
@@ -42,12 +48,15 @@ class SignupPostLimiter extends ClientRequestLimiter {
         String client = client(request);
         var place = accepted.enter(client);
         if (!place.admitted()) {
-            SignupAnswer.tooMany(response, "Too many signups were sent from your connection.", place.remaining());
+            boolean decidedSoon = underWay.containsKey(client) && DECISION.compareTo(place.remaining()) < 0;
+            SignupAnswer.tooMany(response, "Too many signups were sent from your connection.", decidedSoon ? DECISION : place.remaining());
             return;
         }
+        underWay.merge(client, 1, Integer::sum);
         try {
             chain.doFilter(request, response);
         } finally {
+            underWay.computeIfPresent(client, (key, posts) -> posts == 1 ? null : posts - 1);
             if (request.getAttribute(ACCEPTED) == null) accepted.giveBack(client, place);
         }
     }

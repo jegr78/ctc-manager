@@ -107,11 +107,14 @@ class SignupPostLimiterTest {
             assertThat(inside.await(10, TimeUnit.SECONDS)).isTrue();
 
             // when / then
-            assertThat(refusedFor(ACCEPT)).as("the place is taken while the fifth is under way").isTrue();
+            var meanwhile = post(ACCEPT);
+            assertThat(meanwhile.getStatus()).as("the place is taken while the fifth is under way").isEqualTo(429);
+            assertThat(meanwhile.getHeader("Retry-After")).as("it can be free soon").isEqualTo("30");
+            assertThat(meanwhile.getContentAsString()).contains("Please try again in 1 minute.");
             release.countDown();
             fifth.get(10, TimeUnit.SECONDS);
             assertThat(refusedFor(ACCEPT)).as("the refused one gave its place back").isFalse();
-            assertThat(refusedFor(ACCEPT)).as("five are stored").isTrue();
+            assertThat(post(ACCEPT).getHeader("Retry-After")).as("five are stored and none is under way").isEqualTo("3600");
         } finally {
             release.countDown();
         }
