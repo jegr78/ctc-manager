@@ -125,6 +125,34 @@ public final class TestImages {
                 int32(28), ascii("free"), ispe(64, 48));
     }
 
+    /**
+     * The JPEG with a second frame header of 64x48 pixels that {@code ImageContent} finds first: it reads a length
+     * behind the restart marker at the start, while a decoder goes on with the real header.
+     */
+    public static byte[] jpegWithHiddenSize(byte[] jpeg) {
+        byte[] start = concat(Arrays.copyOf(jpeg, 2), new byte[] {(byte) 0xFF, (byte) 0xD0}, Arrays.copyOfRange(jpeg, 2, jpeg.length));
+        int decoy = 4 + (((start[4] & 0xFF) << 8) | (start[5] & 0xFF));
+        if (start.length > decoy) throw new IllegalArgumentException("The JPEG is too long");
+        byte[] small = jpeg(64, 48);
+        return concat(Arrays.copyOf(start, decoy), Arrays.copyOfRange(small, 8, small.length));
+    }
+
+    /** The WebP picture in a container that states another canvas. */
+    public static byte[] webpWithCanvas(byte[] webp, int width, int height) {
+        byte[] canvas = Arrays.copyOfRange(webpExtended(width, height), 12, 30);
+        canvas[4] = 10;
+        byte[] file = concat(Arrays.copyOf(webp, 12), canvas, Arrays.copyOfRange(webp, 12, webp.length));
+        int size = file.length - 8;
+        for (int i = 0; i < 4; i++) file[4 + i] = (byte) (size >> 8 * i);
+        return file;
+    }
+
+    /** The PNG with a second header behind its own that states another size. */
+    public static byte[] pngWithSecondSize(byte[] png, int width, int height) {
+        byte[] second = chunk("IHDR", concat(int32(width), int32(height), new byte[] {8, 6, 0, 0, 0}));
+        return concat(Arrays.copyOf(png, 33), second, Arrays.copyOfRange(png, 33, png.length));
+    }
+
     private static int indexOf(byte[] data, String type) {
         return new String(data, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf(type);
     }

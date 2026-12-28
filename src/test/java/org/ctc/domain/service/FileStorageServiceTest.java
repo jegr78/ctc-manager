@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.testsupport.TestAvif;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -485,6 +486,17 @@ class FileStorageServiceTest {
 		assertRejectedEverywhere(avif, "logo.png is an AVIF image; its file extension must be .avif");
 		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), asPdf))
 				.isInstanceOf(BusinessRuleException.class).hasMessage("logo.pdf is a PNG image; its file extension must be .png");
+		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
+	}
+
+	@Test
+	void givenAvifWithALargerPictureThanItStates_whenStoring_thenRejected() {
+		// given
+		byte[] data = TestAvif.with(TestAvif.picture(64, 48, 16_000, 16_000)).build();
+		var file = new MockMultipartFile("file", "logo.avif", "image/avif", data);
+
+		// when / then
+		assertRejectedEverywhere(file, "The AVIF image holds a picture of another size than it states");
 		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
 	}
 

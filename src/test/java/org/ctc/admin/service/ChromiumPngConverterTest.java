@@ -8,9 +8,11 @@ import static org.mockito.Mockito.mockStatic;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionUnavailableException;
+import org.ctc.testsupport.TestAvif;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -112,7 +114,7 @@ class ChromiumPngConverterTest {
 
 	static Stream<byte[]> aboveTheGivenSide() {
 		return Stream.of(TestImages.png(4097, 10), TestImages.png(10, 4097), TestImages.jpeg(4097, 10), TestImages.webpExtended(4097, 10),
-				TestImages.webpLossy(10, 4097), TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(4097, 10)));
+				TestImages.webpLossy(10, 4097), TestAvif.with(TestAvif.picture(4097, 10, 4097, 10)).build());
 	}
 
 	@ParameterizedTest
@@ -188,6 +190,65 @@ class ChromiumPngConverterTest {
 			// when / then
 			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(ConversionUnavailableException.class);
 			assertThatThrownBy(() -> converter.toPng(image)).isInstanceOf(ConversionUnavailableException.class);
+		}
+	}
+
+	static Stream<byte[]> avifThatDecodesToMore() {
+		return Stream.of(TestAvif.with(TestAvif.picture(64, 48, 16_000, 16_000)).build(),
+				TestAvif.with(TestAvif.picture(64, 48, 64, 48), TestAvif.picture(64, 48, 16_000, 16_000)).build(),
+				TestImages.avifWithHiddenSize(8000, 5001));
+	}
+
+	@ParameterizedTest
+	@MethodSource("avifThatDecodesToMore")
+	void givenAvifWithALargerFrameThanStated_whenConverting_thenRejectedWithoutBrowser(byte[] image) {
+		// given
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
+					.isNotInstanceOf(ConversionUnavailableException.class).hasMessageContaining("another size than it states");
+			assertThatThrownBy(() -> converter.toPng(image)).isInstanceOf(BusinessRuleException.class).hasMessageContaining("another size than it states");
+			playwright.verifyNoInteractions();
+		}
+	}
+
+	@Test
+	void givenAvifWhosePartsAreTooLarge_whenReencode_thenRejectedWithoutBrowser() {
+		// given
+		var full = TestAvif.picture(4096, 4096, 4096, 4096);
+		byte[] tooManyTiles = TestAvif.with(TestAvif.grid(4096, 4096, 1, 2, 4096, 4096), full, full).tiles(2).build();
+		byte[] threePictures = TestAvif.with(full, full, full).build();
+		byte[] largeTransparency = TestAvif.with(TestAvif.picture(64, 48, 64, 48), TestAvif.picture(4097, 16, 4097, 16)).build();
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			for (byte[] image : new byte[][] {tooManyTiles, threePictures}) {
+				assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
+						.hasMessage("The image is too large; its parts have too many pixels together");
+			}
+			assertThatThrownBy(() -> converter.reencode(largeTransparency, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
+					.hasMessage("The image is too large; the limit is 4096 pixels per side");
+			playwright.verifyNoInteractions();
+		}
+	}
+
+	static Stream<byte[]> avifThatCannotBeChecked() {
+		return Stream.of(TestAvif.with(TestAvif.picture(64, 48, 64, 48)).brands("avifavis").build(), TestImages.fixture("avif/unsupported-mini.avif"),
+				TestAvif.with(TestAvif.picture(64, 48, TestAvif.fullPicture("00001 000000000000 00000 000000000000 00000", "0 00 1 0 0 0 0"))).build(),
+				TestAvif.with(TestAvif.picture(64, 48, 64, 48), new TestAvif.Item("tmap", new byte[8], List.of(TestImages.ispe(64, 48)))).build());
+	}
+
+	@ParameterizedTest
+	@MethodSource("avifThatCannotBeChecked")
+	void givenAvifThatCannotBeChecked_whenReencode_thenRejectedWithAdviceAndWithoutBrowser(byte[] image) {
+		// given
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
+					.hasMessageContaining("plain AVIF").hasMessageContaining("Save it");
+			playwright.verifyNoInteractions();
 		}
 	}
 }

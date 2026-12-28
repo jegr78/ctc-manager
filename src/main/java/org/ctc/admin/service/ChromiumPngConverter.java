@@ -11,8 +11,10 @@ import java.util.function.DoubleSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionUnavailableException;
+import org.ctc.domain.service.AvifGuard;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.PngConverter;
+import org.ctc.domain.service.UncheckableAvifException;
 import org.springframework.stereotype.Component;
 
 /** Converts images through the bundled Chromium, which decodes WebP and AVIF with transparency. */
@@ -29,14 +31,29 @@ public class ChromiumPngConverter implements PngConverter {
 
 	private static final String NATURAL_SIZE = "() => [document.images[0].naturalWidth, document.images[0].naturalHeight]";
 
-	/** Decodes every pixel; {@code img.decode()} also accepts damaged images that paint nothing. */
+	/**
+	 * Decodes every pixel; {@code img.decode()} also accepts damaged images that paint nothing. Chromium makes no bitmap
+	 * of an AVIF with halved horizontal colors (4:2:2) although it paints it, so such a file only has to paint something.
+	 */
 	private static final String DECODE = """
-			() => createImageBitmap(document.images[0]).then(bitmap => {
-				const size = [bitmap.width, bitmap.height];
-				bitmap.close();
-				document.images[0].hidden = false;
-				return size;
-			}, () => [0, 0])""";
+			() => {
+				const image = document.images[0];
+				const show = size => {
+					image.hidden = false;
+					return size;
+				};
+				const painted = () => {
+					if (!image.src.startsWith('data:image/avif')) return false;
+					const canvas = new OffscreenCanvas(256, 256).getContext('2d');
+					canvas.drawImage(image, 0, 0, 256, 256);
+					return canvas.getImageData(0, 0, 256, 256).data.some(value => value > 0);
+				};
+				return createImageBitmap(image).then(bitmap => {
+					const size = [bitmap.width, bitmap.height];
+					bitmap.close();
+					return show(size);
+				}, () => painted() ? show([image.naturalWidth, image.naturalHeight]) : [0, 0]).catch(() => [0, 0]);
+			}""";
 
 	private final String decodeScript;
 	private final Duration deadline;
@@ -61,6 +78,7 @@ public class ChromiumPngConverter implements PngConverter {
 		if (format == ImageContent.Format.PNG || format == ImageContent.Format.JPEG) return image;
 		if (ImageContent.isAnimated(image)) throw new BusinessRuleException("Animated WebP and AVIF images cannot be converted");
 		requireAllowedSize(declaredSize(image), MAX_SIDE);
+		if (format == ImageContent.Format.AVIF) AvifGuard.requireStatedSize(image);
 		var browserStarted = new AtomicBoolean();
 		try {
 			return render(image, format, MAX_SIDE, MAX_SIDE, deadline, browserStarted);
@@ -75,13 +93,14 @@ public class ChromiumPngConverter implements PngConverter {
 	@Override
 	public byte[] reencode(byte[] image, int maxSide, int maxResultSide) {
 		var format = ImageContent.detect(image);
-		if (format == null) throw new BusinessRuleException("The image is not a PNG, JPEG, WebP or AVIF image");
+		if (format == null) throw new BusinessRuleException("The image is not a PNG, JPEG, WebP or plain AVIF image. Save it in one of these formats.");
 		if (ImageContent.isAnimated(image) || ImageContent.isAnimatedPng(image)) throw new BusinessRuleException("Animated images are not supported");
 		int inputSide = Math.min(maxSide, MAX_SIDE);
 		var browserStarted = new AtomicBoolean();
 		try {
 			requireAllowedScans(image);
-			requireAllowedSize(declaredSize(image), inputSide);
+			if (format == ImageContent.Format.AVIF) requireAllowedPictures(image, inputSide);
+			else requireAllowedSize(declaredSize(image), inputSide);
 			return render(image, format, inputSide, maxResultSide, reencodeDeadline, browserStarted);
 		} catch (BusinessRuleException rejected) {
 			log.info("Refused a {} image: {}", format, rejected.getMessage());
@@ -92,7 +111,8 @@ public class ChromiumPngConverter implements PngConverter {
 			} else {
 				log.warn("Chromium did not start to convert a {} image", format, failure);
 			}
-			throw explained(failure, format, browserStarted.get());
+			boolean tookTooLong = browserStarted.get() && failure instanceof TimeoutError;
+			throw tookTooLong ? explained(failure, format, true) : new ConversionUnavailableException("The " + format + " image could not be converted");
 		}
 	}
 
@@ -149,6 +169,22 @@ public class ChromiumPngConverter implements PngConverter {
 	private static void requireAllowedScans(byte[] image) {
 		if (ImageContent.jpegScans(image) > MAX_JPEG_SCANS) {
 			throw new BusinessRuleException("The JPEG image has more than " + MAX_JPEG_SCANS + " scans");
+		}
+	}
+
+	/** The browser reports the size of the container, so only the image data shows what it will decode. */
+	private static void requireAllowedPictures(byte[] image, int maxSide) {
+		AvifGuard.Pictures pictures;
+		try {
+			pictures = AvifGuard.inspect(image);
+		} catch (UncheckableAvifException unknown) {
+			log.info("An AVIF image cannot be checked: {}", unknown.getMessage());
+			throw new BusinessRuleException("This AVIF image is damaged or of a kind that cannot be checked. Save it as a plain AVIF, PNG, JPEG or WebP image.");
+		}
+		requireAllowedSize(new ImageContent.Dimensions(pictures.widest(), pictures.highest()), maxSide);
+		long allowedArea = Math.min(MAX_PIXELS, (long) maxSide * maxSide);
+		if (pictures.largestArea() > allowedArea || pictures.totalArea() > 2 * allowedArea) {
+			throw new BusinessRuleException("The image is too large; its parts have too many pixels together");
 		}
 	}
 
