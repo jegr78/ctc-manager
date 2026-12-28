@@ -189,7 +189,8 @@ public class LobbySettingsImportService {
                 or(sheet.requiredPitStops(), kept.requiredPitStops()), mode, multiplier, or(sheet.weather(), kept.weather()),
                 or(sheet.timeOfDay(), kept.timeOfDay()), or(sheet.availableTyres(), kept.availableTyres()),
                 or(sheet.mandatoryTyres(), kept.mandatoryTyres()), race.getCarPoolEntry() == null ? null : race.getCarPoolEntry().getId(),
-                season.getLobbyRulesProfile(), or(sheet.startType(), kept.startType()), or(sheet.slipstream(), kept.slipstream()));
+                season.getLobbyRulesProfile(), or(sheet.startType(), kept.startType()), or(sheet.slipstream(), kept.slipstream()),
+                race.getHomeTeam().getId());
     }
 
     private static <T> T or(T stated, T kept) { return stated == null ? kept : stated; }

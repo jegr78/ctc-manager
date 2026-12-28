@@ -1,9 +1,15 @@
 package org.ctc.dataimport;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.ctc.TestHelper;
+import org.ctc.admin.service.HomeSideSwapService;
 import org.ctc.dataimport.LobbySettingsImportService.Selection;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Track;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
@@ -17,12 +23,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -37,7 +45,9 @@ class LobbySettingsImportTransactionIT {
     @Autowired private LobbySettingsImportService imports;
     @Autowired private TestHelper helper;
     @Autowired private RaceRepository races;
-    @Autowired private SeasonRepository seasons;
+    @MockitoSpyBean private SeasonRepository seasons;
+    @Autowired private HomeSideSwapService swaps;
+    @Autowired private EntityManager entityManager;
     @Autowired private TrackRepository tracks;
     @Autowired private TransactionTemplate tx;
     @Autowired private MockMvc mvc;
@@ -98,5 +108,35 @@ class LobbySettingsImportTransactionIT {
             assertThat(second.getTrack()).isNull();
             assertThat(second.getSettings()).isNull();
         });
+    }
+
+    @Test
+    void givenASwapWhileTheSheetIsSaved_whenTheRaceIsLocked_thenTheOldSidesDoNotReturn() throws Exception {
+        // given
+        var entry = tx.execute(status -> imports.preview(fixture.season().getId(), "two")).entries().getFirst();
+        var swapped = new AtomicBoolean();
+        doAnswer(call -> {
+            if (swapped.compareAndSet(false, true)) {
+                var swap = Thread.ofVirtual().start(() -> swaps.swapMatch(fixture.match().getId(), fixture.homeTeam().getId()));
+                swap.join();
+            }
+            return Optional.ofNullable(entityManager.find(Season.class, call.getArgument(0), LockModeType.PESSIMISTIC_WRITE));
+        }).when(seasons).findByIdForUpdate(any());
+
+        // when
+        @SuppressWarnings("unchecked")
+        var outcomes = (List<LobbySettingsImportService.Outcome>) mvc.perform(post("/admin/import/lobby-settings/save")
+                .param("seasonId", fixture.season().getId().toString()).param("rows[0].spreadsheetId", "two").param("rows[0].tab", "Race 1")
+                .param("rows[0].fingerprint", entry.fingerprint()).param("rows[0].raceId", fixture.race().getId().toString()))
+                .andReturn().getFlashMap().get("outcomes");
+
+        // then
+        assertThat(swapped).isTrue();
+        assertThat(outcomes).singleElement().satisfies(outcome -> {
+            assertThat(outcome.saved()).isFalse();
+            assertThat(outcome.message()).contains(fixture.awayTeam().getShortName() + " is at home now");
+        });
+        tx.executeWithoutResult(status -> assertThat(races.findById(fixture.race().getId()).orElseThrow().getHomeTeam().getId())
+                .isEqualTo(fixture.awayTeam().getId()));
     }
 }
