@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -88,13 +89,13 @@ public class MatchdayGeneratorService {
 
 		int sortIndex = 1;
 		for (var round : rounds) {
-			createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams, false);
+			createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams);
 			sortIndex++;
 		}
 
 		if (homeAndAway) {
-			for (var round : rounds) {
-				createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams, true);
+			for (var round : returnRounds(rounds)) {
+				createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams);
 				sortIndex++;
 			}
 		}
@@ -127,90 +128,59 @@ public class MatchdayGeneratorService {
 	}
 
 	/**
-	 * Circle method (polygon scheduling) for round-robin tournament scheduling.
-	 * Fixes team[0], rotates team[1..N-1]. For odd team counts, a phantom team
-	 * is added to create byes.
-	 * <p>
-	 * Returns list of rounds, each round is a list of [homeIdx, awayIdx] pairs.
-	 * awayIdx == -1 means bye.
+	 * Circle method for a round robin: the first seat stays, the others move on by one seat each round. The seats of a
+	 * pair alternate between home and away, so a team changes sides almost every round and its home and away matches
+	 * never differ by more than one. With an odd number of teams the first seat stays empty and its opponent has a bye.
+	 *
+	 * @return the rounds as lists of [home, away] indexes, away is -1 for a bye
 	 */
-	List<List<int[]>> circleMethod(int teamCount, int maxRounds) {
+	static List<List<int[]>> circleMethod(int teamCount, int maxRounds) {
 		boolean odd = teamCount % 2 != 0;
-		int n = odd ? teamCount + 1 : teamCount;
-		int[] circle = new int[n];
-		for (int i = 0; i < n; i++) {
-			circle[i] = i;
+		int seats = odd ? teamCount + 1 : teamCount;
+		int[] circle = new int[seats];
+		for (int seat = 0; seat < seats; seat++) {
+			circle[seat] = odd ? seat - 1 : seat;
 		}
 
 		List<List<int[]>> rounds = new ArrayList<>();
-		int totalRounds = Math.min(n - 1, maxRounds);
-
-		for (int round = 0; round < totalRounds; round++) {
+		for (int round = 0; round < Math.min(seats - 1, maxRounds); round++) {
 			List<int[]> pairs = new ArrayList<>();
-			for (int i = 0; i < n / 2; i++) {
-				int a = circle[i];
-				int b = circle[n - 1 - i];
-
-				if (odd && (a == teamCount || b == teamCount)) {
-					int realTeam = a == teamCount ? b : a;
-					pairs.add(new int[]{realTeam, -1});
+			for (int seat = 0; seat < seats / 2; seat++) {
+				int team = circle[seat];
+				int opponent = circle[seats - 1 - seat];
+				boolean home = seat == 0 ? round % 2 == 0 : seat % 2 != 0;
+				if (team == -1) {
+					pairs.add(new int[]{opponent, -1});
 				} else {
-					pairs.add(new int[]{a, b});
+					pairs.add(home ? new int[]{team, opponent} : new int[]{opponent, team});
 				}
 			}
 			rounds.add(pairs);
 
-			// Rotate: fix circle[0], rotate circle[1..n-1]
-			int last = circle[n - 1];
-			System.arraycopy(circle, 1, circle, 2, n - 2);
+			int last = circle[seats - 1];
+			System.arraycopy(circle, 1, circle, 2, seats - 2);
 			circle[1] = last;
 		}
-
-		balanceHomeAway(rounds, teamCount);
 		return rounds;
 	}
 
 	/**
-	 * Post-process pairings to balance home/away distribution.
-	 * For each match, decide which team is home by tracking counts and
-	 * swapping to keep the difference ≤ 1.
+	 * The same matches with turned sides. After an odd number of rounds the return of round 1 comes last, otherwise a
+	 * team could have three matches in a row on one side.
 	 */
-	private void balanceHomeAway(List<List<int[]>> rounds, int teamCount) {
-		int[] homeCounts = new int[teamCount];
-		int[] awayCounts = new int[teamCount];
-
-		for (var pairs : rounds) {
-			for (int[] pair : pairs) {
-				if (pair[1] == -1) {
-					continue;
-				}
-				int a = pair[0];
-				int b = pair[1];
-
-				int aDiff = homeCounts[a] - awayCounts[a];
-				int bDiff = homeCounts[b] - awayCounts[b];
-
-				// Assign home to the team with fewer home games
-				if (aDiff > bDiff) {
-					pair[0] = b;
-					pair[1] = a;
-					homeCounts[b]++;
-					awayCounts[a]++;
-				} else {
-					// b has more home games than a, or tied: keep a as home
-					homeCounts[a]++;
-					awayCounts[b]++;
-				}
-			}
+	static List<List<int[]>> returnRounds(List<List<int[]>> rounds) {
+		var turned = new ArrayList<>(rounds.stream()
+				.map(round -> round.stream().map(pair -> pair[1] == -1 ? pair : new int[]{pair[1], pair[0]}).toList()).toList());
+		if (rounds.size() % 2 != 0) {
+			Collections.rotate(turned, -1);
 		}
+		return turned;
 	}
 
-	private void createMatchesForRound(Matchday matchday, List<int[]> pairs, List<Team> teams, boolean reversed) {
+	private void createMatchesForRound(Matchday matchday, List<int[]> pairs, List<Team> teams) {
 		for (int[] pair : pairs) {
 			if (pair[1] == -1) {
 				matchService.createMatchWithLegs(matchday, teams.get(pair[0]), null, true);
-			} else if (reversed) {
-				matchService.createMatchWithLegs(matchday, teams.get(pair[1]), teams.get(pair[0]), false);
 			} else {
 				matchService.createMatchWithLegs(matchday, teams.get(pair[0]), teams.get(pair[1]), false);
 			}

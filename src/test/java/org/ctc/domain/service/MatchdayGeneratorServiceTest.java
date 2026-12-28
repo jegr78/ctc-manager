@@ -186,6 +186,29 @@ class MatchdayGeneratorServiceTest {
 	}
 
 	@Test
+	void givenThreeRoundsHomeAndAway_whenGenerate_thenTheReturnOfRoundOneComesLast() {
+		// given
+		addTeams(4);
+
+		// when
+		matchdayGeneratorService.generate(regularPhase.getId(), null, 3, true);
+
+		// then
+		var matchdays = matchdayRepository.findBySeasonIdOrderBySortIndexAsc(season.getId());
+		int[][] returns = {{0, 5}, {1, 3}, {2, 4}};
+		for (int[] pair : returns) {
+			assertThat(pairings(matchdays.get(pair[1]), true)).as("MD %d is the return of MD %d", pair[1] + 1, pair[0] + 1)
+					.containsExactlyInAnyOrderElementsOf(pairings(matchdays.get(pair[0]), false));
+		}
+	}
+
+	private List<List<UUID>> pairings(Matchday matchday, boolean turned) {
+		return matchRepository.findByMatchdayId(matchday.getId()).stream()
+				.map(match -> turned ? List.of(match.getAwayTeam().getId(), match.getHomeTeam().getId())
+						: List.of(match.getHomeTeam().getId(), match.getAwayTeam().getId())).toList();
+	}
+
+	@Test
 	void givenOddTeamCount_whenGenerate_thenByesCreated() {
 		// given
 		addTeams(5);
@@ -298,6 +321,7 @@ class MatchdayGeneratorServiceTest {
 
 		// With 6 teams and 5 rounds, each team plays 5 matches
 		// Balanced means max difference of 1 between home and away
+		assertThat(homeCounts).as("every team has a home match").hasSize(6);
 		for (var teamId : homeCounts.keySet()) {
 			int home = homeCounts.getOrDefault(teamId, 0);
 			int away = awayCounts.getOrDefault(teamId, 0);
