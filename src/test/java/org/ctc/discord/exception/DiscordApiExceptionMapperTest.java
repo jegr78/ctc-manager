@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import org.ctc.discord.exception.DiscordApiException.Category;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -172,6 +173,19 @@ class DiscordApiExceptionMapperTest {
 		assertThat(actual).isInstanceOf(DiscordTransientException.class);
 		assertThat(actual.category()).isEqualTo(Category.TRANSIENT);
 		assertThat(actual.getMessage()).isEqualTo(DiscordApiExceptionMapper.TRANSIENT_MESSAGE);
+	}
+
+	@Test
+	void givenGraphicThatWasNotDrawn_whenFrom_thenDiscordIsNotBlamed() {
+		// given
+		var notDrawn = new GraphicRenderException("The browser could not draw the graphic. Try again.", null);
+
+		// when
+		DiscordApiException actual = DiscordApiExceptionMapper.from(notDrawn);
+
+		// then
+		assertThat(actual.category()).isEqualTo(Category.TRANSIENT);
+		assertThat(actual).hasMessage("The browser could not draw the graphic. Try again.").hasCause(notDrawn);
 	}
 
 	@Test

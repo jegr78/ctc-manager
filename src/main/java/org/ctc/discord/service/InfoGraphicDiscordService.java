@@ -16,7 +16,6 @@ import org.ctc.discord.dto.WebhookPayload;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordNotFoundException;
-import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.discord.model.DiscordPost;
 import org.ctc.discord.model.DiscordPostType;
 import org.ctc.discord.repository.DiscordPostRepository;
@@ -85,7 +84,7 @@ public class InfoGraphicDiscordService {
         try {
             png = images.bytes(graphic);
         } catch (IOException e) {
-            throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+            throw DiscordApiExceptionMapper.from(e);
         }
         var attachments = List.of(new NamedAttachment(graphic.getSlug() + ".png", png));
         var ref = DiscordPostRef.infoGraphic(graphic);

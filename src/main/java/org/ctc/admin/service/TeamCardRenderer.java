@@ -1,10 +1,10 @@
 package org.ctc.admin.service;
 
-import com.microsoft.playwright.PlaywrightException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.springframework.stereotype.Component;
 
 /** Renders the HTML of a team card as a 1080×1920 PNG. */
@@ -22,19 +22,16 @@ public class TeamCardRenderer {
 		}
 	}
 
-	// Resource-race defense: under heavy parallel-fork load, Chromium occasionally aborts the
-	// screenshot capture with "Protocol error (Page.captureScreenshot): Unable to capture screenshot".
-	// The root mitigation lives in surefire/failsafe (DevDataSeeder skipped via
-	// app.seed-on-startup=false); this retry is the safety-net for the remaining tail.
-	private void screenshotWithRetry(String html, Path outputFile) {
+	/** Chromium sometimes refuses the capture while many browsers start at once. */
+	private void screenshotWithRetry(String html, Path outputFile) throws IOException {
 		try {
 			SandboxedHtmlRenderer.screenshot(html, 1080, 1920, false, outputFile);
-		} catch (PlaywrightException e) {
+		} catch (GraphicRenderException e) {
 			if (!isChromiumCaptureRace(e)) {
 				throw e;
 			}
 			log.warn("Chromium capture-screenshot race on first attempt ({}) — retrying after 500ms",
-					e.getMessage().lines().findFirst().orElse(""));
+					e.getCause().getMessage().lines().findFirst().orElse(""));
 			try {
 				Thread.sleep(500);
 			} catch (InterruptedException ie) {
@@ -45,8 +42,8 @@ public class TeamCardRenderer {
 		}
 	}
 
-	private static boolean isChromiumCaptureRace(PlaywrightException e) {
-		String msg = e.getMessage();
+	private static boolean isChromiumCaptureRace(GraphicRenderException e) {
+		String msg = e.getCause().getMessage();
 		return msg != null && msg.contains("Protocol error (Page.captureScreenshot)");
 	}
 }

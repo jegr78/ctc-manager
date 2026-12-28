@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.ctc.discord.model.DiscordPostType;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
@@ -207,6 +209,18 @@ class ProvisionalScoresGraphicServiceTest {
 		assertThatThrownBy(() -> service.generateProvisional(race, 1))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessageContaining("Race has no away team");
+	}
+
+	@Test
+	void givenBrowserThatDrawsNothing_whenGenerated_thenTheMessageForTheAdminStays() throws IOException {
+		// given
+		var service = createService();
+		var notDrawn = new GraphicRenderException("The browser could not draw the graphic. Try again.", null);
+		when(screenshotter.apply(anyString())).thenThrow(new UncheckedIOException(notDrawn));
+		Race race = createValidRace(UUID.randomUUID(), team("Home", "HOM"), team("Away", "AWY"), 2, 2);
+
+		// when / then
+		assertThatThrownBy(() -> service.generateProvisional(race, 1)).isSameAs(notDrawn);
 	}
 
 	@Test

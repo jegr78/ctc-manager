@@ -1,6 +1,8 @@
 package org.ctc.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserType;
@@ -17,15 +19,24 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Base64;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import org.ctc.admin.service.SandboxedHtmlRenderer;
+import org.ctc.admin.service.SandboxedRenders;
+import org.ctc.domain.exception.GraphicRenderException;
+import org.ctc.testsupport.SandboxBrowser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("e2e")
 class SandboxedHtmlRendererE2ETest {
@@ -108,6 +119,42 @@ class SandboxedHtmlRendererE2ETest {
 
 		// then
 		assertThat(connections.get()).as("connections caused by the meta refresh").isZero();
+	}
+
+	/** Playwright waits forever for a page whose browser died, so the moment of the death decides who notices it. */
+	@ParameterizedTest
+	@ValueSource(ints = {0, 10, 20, 30, 40, 200})
+	@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void givenBrowserThatDies_whenRendered_thenItFailsInTimeAndTheNextRenderWorks(int millisAfterThePageStarts) throws Exception {
+		// given
+		Path output = Files.writeString(tempDir.resolve("graphic.png"), "previous");
+		String slow = "<svg width=\"1920\" height=\"1080\"><filter id=\"noise\"><feTurbulence baseFrequency=\"0.9\" numOctaves=\"9\"/></filter>"
+				+ "<rect width=\"1920\" height=\"1080\" filter=\"url(#noise)\"/>".repeat(200) + "</svg>";
+		try (var worker = Executors.newSingleThreadExecutor()) {
+			var render = worker.submit(() -> {
+				SandboxedRenders.screenshot(slow, 1920, 1080, output, Duration.ofSeconds(5));
+				return null;
+			});
+
+			// when
+			await().pollInterval(Duration.ofMillis(5)).atMost(Duration.ofSeconds(20))
+					.until(SandboxBrowser::opensPage);
+			Thread.sleep(millisAfterThePageStarts);
+			var processes = SandboxBrowser.processes();
+			SandboxBrowser.kill();
+
+			// then
+			assertThatThrownBy(() -> render.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(GraphicRenderException.class);
+			assertThat(output).hasContent("previous");
+			assertThat(worker.submit(() -> Thread.currentThread().isInterrupted()).get()).as("the thread is free for other work").isFalse();
+			await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(processes).as("processes left behind").noneMatch(ProcessHandle::isAlive));
+
+			worker.submit(() -> {
+				SandboxedHtmlRenderer.screenshot(html, WIDTH, HEIGHT, false, output);
+				return null;
+			}).get();
+			assertThat(ImageIO.read(output.toFile()).getWidth()).isEqualTo(WIDTH);
+		}
 	}
 
 	private void acceptConnections() {

@@ -110,7 +110,12 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 
 		Context ctx = buildContext(race, raceIndex, homeTeam, awayTeam);
 		String html = renderTemplate(ctx);
-		byte[] png = screenshotter.apply(html);
+		byte[] png;
+		try {
+			png = screenshotter.apply(html);
+		} catch (UncheckedIOException e) {
+			throw e.getCause();
+		}
 		log.info("Generated provisional scores graphic for race {} (raceIndex={})", race.getId(), raceIndex);
 		return png;
 	}
