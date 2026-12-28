@@ -411,13 +411,13 @@ class BackupDestinationTest(unittest.TestCase):
             root = Path(directory).resolve()
             (root / 'state').mkdir(mode=0o700)
             receipt = root / 'state/host.json'
-            receipt.write_text(json.dumps({'backupUuid': '31d7af2e-b6de-4680-9dfb-692ffb692fc4'}))
+            receipt.write_text(json.dumps({'backupUuid': '11111111-2222-4333-8444-555555555555'}))
             receipt.chmod(0o600)
             runtime = recovery.NativeRuntime.__new__(recovery.NativeRuntime)
             runtime.root = root
             with patch('subprocess.run') as command, patch('shutil.disk_usage') as usage:
                 usage.return_value.free = 4 * 1024 ** 3
-                command.return_value.stdout = json.dumps({'filesystems': [{'target': '/mnt/backup', 'uuid': '31d7af2e-b6de-4680-9dfb-692ffb692fc4'}]}).encode()
+                command.return_value.stdout = json.dumps({'filesystems': [{'target': '/mnt/backup', 'uuid': '11111111-2222-4333-8444-555555555555'}]}).encode()
                 command.return_value.returncode = 1
                 with self.assertRaisesRegex(ValueError, 'mount'):
                     runtime.check_destination(Path('/mnt/backup/ctc-manager'))
@@ -429,7 +429,7 @@ class BackupDestinationTest(unittest.TestCase):
             root = Path(directory).resolve()
             (root / 'state').mkdir(mode=0o700)
             receipt = root / 'state/host.json'
-            expected = '31d7af2e-b6de-4680-9dfb-692ffb692fc4'
+            expected = '11111111-2222-4333-8444-555555555555'
             receipt.write_text(json.dumps({'backupUuid': expected}))
             receipt.chmod(0o600)
             runtime = recovery.NativeRuntime.__new__(recovery.NativeRuntime)
@@ -447,7 +447,7 @@ class BackupDestinationTest(unittest.TestCase):
             root = Path(directory).resolve()
             (root / 'state').mkdir(mode=0o700)
             receipt = root / 'state/host.json'
-            expected = '31d7af2e-b6de-4680-9dfb-692ffb692fc4'
+            expected = '11111111-2222-4333-8444-555555555555'
             receipt.write_text(json.dumps({'backupUuid': expected}))
             receipt.chmod(0o600)
             runtime = recovery.NativeRuntime.__new__(recovery.NativeRuntime)
@@ -467,7 +467,7 @@ class BackupDestinationTest(unittest.TestCase):
             root = Path(directory).resolve()
             (root / 'state').mkdir(mode=0o700)
             receipt = root / 'state/host.json'
-            expected = '31d7af2e-b6de-4680-9dfb-692ffb692fc4'
+            expected = '11111111-2222-4333-8444-555555555555'
             receipt.write_text(json.dumps({'backupUuid': expected}))
             receipt.chmod(0o600)
             runtime = recovery.NativeRuntime.__new__(recovery.NativeRuntime)
@@ -486,18 +486,18 @@ class BackupDestinationTest(unittest.TestCase):
             root = Path(directory).resolve()
             (root / 'state').mkdir(mode=0o700)
             receipt = root / 'state/host.json'
-            receipt.write_text(json.dumps({'backupUuid': '31d7af2e-b6de-4680-9dfb-692ffb692fc4'}))
+            receipt.write_text(json.dumps({'backupUuid': '11111111-2222-4333-8444-555555555555'}))
             receipt.chmod(0o600)
             runtime = recovery.NativeRuntime.__new__(recovery.NativeRuntime)
             runtime.root = root
-            for device in ['wrong-device', '31d7af2e-b6de-4680-9dfb-692ffb692fc4']:
+            for device in ['wrong-device', '11111111-2222-4333-8444-555555555555']:
                 with self.subTest(device=device), patch('subprocess.run') as command, patch('shutil.disk_usage') as usage:
                     command.return_value.returncode = 0
                     from types import SimpleNamespace
                     parent = json.dumps({'filesystems': [{'target': '/mnt/backup', 'uuid': device}]}).encode()
-                    actual = json.dumps({'filesystems': [{'target': '/mnt/backup', 'uuid': '31d7af2e-b6de-4680-9dfb-692ffb692fc4'}]}).encode()
+                    actual = json.dumps({'filesystems': [{'target': '/mnt/backup', 'uuid': '11111111-2222-4333-8444-555555555555'}]}).encode()
                     command.side_effect = [SimpleNamespace(returncode=0, stdout=parent), SimpleNamespace(returncode=0, stdout=actual)]
-                    usage.return_value = namedtuple('Usage', 'total used free')(10 * 1024 ** 3, 1, 1 if device.startswith('31d7') else 4 * 1024 ** 3)
+                    usage.return_value = namedtuple('Usage', 'total used free')(10 * 1024 ** 3, 1, 1 if device != 'wrong-device' else 4 * 1024 ** 3)
                     with self.assertRaisesRegex(ValueError, 'device|space'):
                         runtime.check_destination(Path('/mnt/backup/ctc-manager'))
 

@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-UUID = '31d7af2e-b6de-4680-9dfb-692ffb692fc4'
-DNS = 'jegr-linux-box.example.ts.net'
+UUID = '11111111-2222-4333-8444-555555555555'
+DNS = 'box.example.ts.net'
 
 
 def facts():
@@ -28,9 +28,9 @@ def facts():
             '/mnt/backup/ctc-manager': None,
         },
         'backupMount': {'target': '/mnt/backup', 'uuid': UUID, 'fstype': 'btrfs'},
-        'listeners': ['127.0.0.1:8080', '100.125.21.47:443', '100.125.21.47:8443'],
+        'listeners': ['127.0.0.1:8080', '100.100.100.100:443', '100.100.100.100:8443'],
         'ownAppListening': False, 'dnsName': DNS, 'tailscaleRunning': True,
-        'tailscaleIPs': ['100.125.21.47','fd7a:115c:a1e0::1'],
+        'tailscaleIPs': ['100.100.100.100','fd7a:115c:a1e0::1'],
         'serve': {
             'TCP': {'443': {'HTTPS': True}, '8443': {'HTTPS': True}},
             'Web': {DNS+':443': {'Handlers': {'/': {'Proxy': 'http://127.0.0.1:8080'}}},
@@ -109,7 +109,7 @@ class HostSetupTest(unittest.TestCase):
     def test_tailscale_interface_scoped_listener_is_accepted(self):
         self.data['serve']['TCP']['9443'] = {'HTTPS': True}
         self.data['serve']['Web'][DNS+':9443'] = {'Handlers': {'/': {'Proxy': 'http://127.0.0.1:9092'}}}
-        self.data['listeners'] += ['100.125.21.47%tailscale0:9443', '[fd7a:115c:a1e0::1]%tailscale0:9443']
+        self.data['listeners'] += ['100.100.100.100%tailscale0:9443', '[fd7a:115c:a1e0::1]%tailscale0:9443']
         self.assertTrue(self.validate()['serveReady'])
 
     def test_insufficient_host_memory_is_rejected(self):
@@ -214,21 +214,21 @@ class HostSetupTest(unittest.TestCase):
         self.validate()
 
     def test_foreign_https_port_is_rejected(self):
-        self.data['listeners'].append('100.125.21.47:9443')
+        self.data['listeners'].append('100.100.100.100:9443')
         with self.assertRaisesRegex(ValueError, '9443'):
             self.validate()
 
     def test_existing_exact_private_serve_route_is_idempotent(self):
         self.data['serve']['TCP']['9443'] = {'HTTPS': True}
         self.data['serve']['Web'][DNS+':9443'] = {'Handlers': {'/': {'Proxy': 'http://127.0.0.1:9092'}}}
-        self.data['listeners'].append('100.125.21.47:9443')
+        self.data['listeners'].append('100.100.100.100:9443')
         self.assertTrue(self.validate()['serveReady'])
         self.assertTrue(self.data['serve']['AllowFunnel'][DNS+':443'])
 
     def test_public_listener_cannot_hide_behind_existing_private_mapping(self):
         self.data['serve']['TCP']['9443'] = {'HTTPS':True}
         self.data['serve']['Web'][DNS+':9443'] = {'Handlers':{'/':{'Proxy':'http://127.0.0.1:9092'}}}
-        self.data['listeners'].append('192.168.178.38:9443')
+        self.data['listeners'].append('192.168.1.38:9443')
         with self.assertRaisesRegex(ValueError,'9443'):
             self.validate()
 
@@ -358,7 +358,7 @@ class FakeHost:
             self.assert_scope(args == ['tailscale','serve','--bg','--https=9443','http://127.0.0.1:9092'])
             self.data['serve']['TCP']['9443'] = {'HTTPS':True}
             self.data['serve']['Web'][DNS+':9443'] = {'Handlers':{'/':{'Proxy':'http://127.0.0.1:9092'}}}
-            self.data['listeners'].append('100.125.21.47:9443')
+            self.data['listeners'].append('100.100.100.100:9443')
         else:
             raise AssertionError('unexpected native mutation: '+str(argv))
         if code and required:
