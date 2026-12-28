@@ -283,6 +283,19 @@ class RaceControllerTest {
 
 		// then
 		org.assertj.core.api.Assertions.assertThat(flash.get("errorMessage")).isNull();
+		var select = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/races/" + race.getId() + "/edit")).andReturn().getResponse().getContentAsString())
+				.selectFirst("#awayTeamId");
+		org.assertj.core.api.Assertions.assertThat(select.hasAttr("required")).as("the browser lets the form go").isFalse();
+	}
+
+	@Test
+	void givenPairing_whenEditing_thenTheAwayTeamIsRequired() throws Exception {
+		// when
+		var select = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/races/" + race.getId() + "/edit")).andReturn().getResponse().getContentAsString())
+				.selectFirst("#awayTeamId");
+
+		// then
+		org.assertj.core.api.Assertions.assertThat(select.hasAttr("required")).isTrue();
 	}
 
 	@org.junit.jupiter.params.ParameterizedTest
