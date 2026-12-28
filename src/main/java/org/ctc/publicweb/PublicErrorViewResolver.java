@@ -14,7 +14,7 @@ public class PublicErrorViewResolver implements ErrorViewResolver, Ordered {
     @Override
     public ModelAndView resolveErrorView(HttpServletRequest request, HttpStatus status, Map<String, Object> model) {
         var uri = request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
-        if (!(uri instanceof String original) || !PublicArea.any(original, request.getContextPath())) return null;
+        if (!(uri instanceof String original) || !PublicArea.any(request, original)) return null;
         return new ModelAndView("live/error", Map.of("statusText", status.value() + " " + status.getReasonPhrase()),
                 status);
     }

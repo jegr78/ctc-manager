@@ -4,7 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /** The parts of the application that strangers reach without a login; their failures never show an admin page. */
 public enum PublicArea {
-    LIVE("/live"), SIGNUP("/signup");
+    LIVE("/live");
 
     private final String root;
 
@@ -12,22 +12,19 @@ public enum PublicArea {
         this.root = root;
     }
 
+    /** Whether the client's address leads here however it is written, also when the server refuses to resolve it. */
     public boolean covers(HttpServletRequest request) {
-        return covers(request.getRequestURI(), request.getContextPath());
+        return RequestPath.leadsTo(root, request);
     }
 
     static boolean any(HttpServletRequest request) {
-        return any(request.getRequestURI(), request.getContextPath());
-    }
-
-    static boolean any(String uri, String contextPath) {
-        for (var area : values()) if (area.covers(uri, contextPath)) return true;
+        for (var area : values()) if (area.covers(request)) return true;
         return false;
     }
 
-    private boolean covers(String uri, String contextPath) {
-        if (uri == null) return false;
-        var path = contextPath != null && uri.startsWith(contextPath) ? uri.substring(contextPath.length()) : uri;
-        return path.equals(root) || path.startsWith(root + "/") || path.startsWith(root + ";");
+    /** The same for another address, such as the one an error dispatch comes from. */
+    static boolean any(HttpServletRequest request, String uri) {
+        for (var area : values()) if (RequestPath.leadsTo(area.root, request, uri)) return true;
+        return false;
     }
 }
