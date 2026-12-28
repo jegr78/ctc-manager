@@ -152,7 +152,7 @@ class BackupPlayoffOutcomeRoundTripIT {
     }
 
     @Test
-    void givenArchiveWithOneTeamAtHomeInBothRaces_whenImported_thenTheSecondTeamHasRaceTwo() throws Exception {
+    void givenArchiveBeforeSchema38WithOneTeamAtHomeInBothRaces_whenImported_thenTheSecondTeamHasRaceTwo() throws Exception {
         // given
         var races = new ArrayList<Race>();
         var added = new UUID[1];
@@ -172,7 +172,7 @@ class BackupPlayoffOutcomeRoundTripIT {
 
         // when / then
         try {
-            runFullBackupRoundTrip();
+            restore(HomeSideBackupIT.olderArchive(export(), 37));
             transactionTemplate.executeWithoutResult(status -> {
                 var matchup = playoffMatchupRepository.findById(added[0]).orElseThrow();
                 var homes = races.stream().map(race -> raceRepository.findById(race.getId()).orElseThrow().getHomeTeam().getId()).toList();
@@ -210,11 +210,17 @@ class BackupPlayoffOutcomeRoundTripIT {
     }
 
     private void runFullBackupRoundTrip() throws Exception {
+        restore(export());
+    }
+
+    private byte[] export() throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         backupArchiveService.writeZip(baos, Instant.now());
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "playoff-outcome-roundtrip-export.zip", "application/zip", baos.toByteArray());
-        var preview = backupImportService.stage(file);
-        backupImportService.execute(preview.stagingId());
+        return baos.toByteArray();
+    }
+
+    private void restore(byte[] archive) throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "playoff-outcome-roundtrip-export.zip", "application/zip", archive);
+        backupImportService.execute(backupImportService.stage(file).stagingId());
     }
 }

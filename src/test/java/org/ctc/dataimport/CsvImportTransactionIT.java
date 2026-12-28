@@ -291,7 +291,7 @@ class CsvImportTransactionIT {
     }
 
     @Test
-    void givenConfiguredHomeAndReturnLeg_whenImportingReturnFirst_thenPreserveEachStableRaceAndSelection() throws Exception {
+    void givenConfiguredHomeAndReturnLeg_whenImportingInRaceOrder_thenPreserveEachStableRaceAndSelection() throws Exception {
         // given
         prepareCategoryPool(false);
         configureCategory(fixture.race().getId(), categoryEntry, categoryCars.get(0));
@@ -300,7 +300,7 @@ class CsvImportTransactionIT {
         var returning = preview(scorecard(away(), fuzzyDriver.getPsnId(), home(), existingDriver.getPsnId()));
         var outbound = preview(scorecard(home(), existingDriver.getPsnId(), away(), fuzzyDriver.getPsnId()));
         // when
-        var result = imports.executeMultiRaceImport(List.of(returning, outbound), Map.of(), Set.of(), true);
+        var result = imports.executeMultiRaceImport(List.of(outbound, returning), Map.of(), Set.of(), true);
         // then
         assertThat(result.getImportedRaces()).hasSize(2);
         assertThat(raceRepository.findByMatchId(fixture.match().getId())).extracting(Race::getId)

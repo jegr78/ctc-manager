@@ -45,7 +45,7 @@ Work item: #482. Contract and racecast design: `league-service.openapi.yaml` and
 
 ### Live score
 
-- Widget `live-score`, form `score`, title "Live score": the two teams' short names and their points, without racecast's provisional marker. Both teams keep the pairing's order (match home and away, playoff team 1 and team 2) in every leg.
+- Widget `live-score`, form `score`, title "Live score": the two teams' short names and their points, without racecast's provisional marker. Both teams keep the pairing's order (match home and away, in playoffs the home team of race 1 first) in every leg.
 - One leg: the labels are the short names. Several legs: the value switches every eight seconds between the current leg ("T-ALF · Leg 2") and the match total ("T-ALF · Total"). racecast has no rotation of its own, so the service switches by the clock of each live call. The total adds the stored results of the other legs, with their penalties, to the current leg's live points.
 - Each live row's driver name is matched with the exact stages of `DriverMatchingService` (PSN ID, case-insensitive PSN ID, alias). A fuzzy or missing match never counts; the admin adds an alias.
 - Team attribution and points come from `ScoringService`: transient results of the leg's matched drivers are scored with the phase's race scoring, attributed through the leg's lineups with the season-driver fallback. Drivers of neither team are left out. The fastest lap goes to the live `fastest` entry.

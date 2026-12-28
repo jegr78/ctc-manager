@@ -31,6 +31,18 @@ public class RacePenaltyService {
             return List.of(new TeamScoreView(race.getHomeTeam().getShortName(), totals.home()),
                     new TeamScoreView(race.getAwayTeam().getShortName(), totals.away()));
         }
+        /** The corrections with both totals in the current order of the race's teams. */
+        public List<HistoryRow> historyRows() {
+            return history.stream().map(row -> HistoryRow.of(row, !row.getHomeTeam().getId().equals(race.getHomeTeam().getId()))).toList();
+        }
+    }
+    public record HistoryRow(int revision, java.time.LocalDateTime recordedAt, String manager, int homePenalty, int awayPenalty,
+                             int homeGross, int awayGross, String reason) {
+        private static HistoryRow of(RacePenaltyRevision row, boolean turned) {
+            return new HistoryRow(row.getRevisionNumber(), row.getCreatedAt(), row.getActorId(),
+                    turned ? row.getAwayPenalty() : row.getHomePenalty(), turned ? row.getHomePenalty() : row.getAwayPenalty(),
+                    turned ? row.getAwayGross() : row.getHomeGross(), turned ? row.getHomeGross() : row.getAwayGross(), row.getReason());
+        }
     }
     public record TeamScoreView(String team, RacePenaltyTotals.TeamScore score) {}
 

@@ -206,7 +206,7 @@ public class PickWindowService {
     private void clearLegacyClosures(DayScope current, ManagementPickActor actor) {
         for (var race : current.races()) {
             var pick = picks.findByRaceId(race.getId()).orElse(null);
-            if (pick == null) continue;
+            if (pick == null || pick.isOfAwayTeam(race)) continue;
             refresh(pick);
             if (!pick.matchesTarget(race)) throw unavailable();
             if (pick.getState() != PickState.APPROVED && pick.isManualClosed()) {

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.TeamCardService;
@@ -1023,7 +1024,7 @@ public class TestDataService {
 			var race = new Race();
 			race.setMatchday(matchday);
 			race.setPlayoffMatchup(matchup);
-			PlayoffHomeSides.seatNew(race, races);
+			PlayoffHomeSides.seatNew(race, races, Map.of());
 			races.add(race);
 			race.setSettings(createTestSettings(race));
 			raceRepository.save(race);

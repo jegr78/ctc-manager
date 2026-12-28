@@ -71,6 +71,22 @@ class PickPublicationAttemptTest {
         assertThatThrownBy(() -> new PickPublicationSnapshot(attempt)).isInstanceOf(BusinessRuleException.class);
     }
 
+    @Test
+    void givenSwappedSides_whenComparing_thenTheAttemptStillBelongsToTheRaceButNotToTheTarget() {
+        // given
+        var attempt = new PickPublicationAttempt(capture("valid")); var race = attempt.getRace();
+        assertThat(attempt.matchesTarget(race)).isTrue();
+        var home = race.getHomeTeam(); var away = race.getAwayTeam();
+        // when
+        race.setHomeTeamOverride(away); race.setAwayTeamOverride(home);
+        // then
+        assertThat(attempt.matchesRace(race)).isTrue(); assertThat(attempt.matchesTarget(race)).isFalse();
+        // when
+        var stranger = new Team("Test stranger", "TST"); stranger.setId(UUID.randomUUID()); race.setAwayTeamOverride(stranger);
+        // then
+        assertThat(attempt.matchesRace(race)).isFalse();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"version", "sourceVersion", "actor", "channel", "template", "manifest", "lobby"})
     void givenInvalidCapture_whenPreparing_thenRejectBeforeDelivery(String invalid) {

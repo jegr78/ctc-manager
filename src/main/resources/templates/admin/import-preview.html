@@ -48,7 +48,7 @@
             <!-- Duplicate Warning -->
             <div th:if="${preview.duplicateDetected}" class="alert alert-error alert--warning-amber">
                 <strong>Duplicate detected <span th:if="${isMultiRace}" th:text="${raceSheetNames[__${iterStat.index}__] + ':'}"></span></strong> A match with the same teams already exists on this matchday.
-                You can overwrite the existing data or cancel.
+                You can overwrite the existing results or cancel. Overwriting keeps the races with their setup and their home and away sides.
             </div>
 
             <div class="card" th:classappend="${iterStat.last ? '' : 'mb-md'}">
@@ -114,7 +114,7 @@
         <!-- Duplicate Warning -->
         <div th:if="${preview.duplicateDetected}" class="alert alert-error alert--warning-amber">
             <strong>Duplicate detected:</strong> A match with the same teams already exists on this matchday.
-            You can overwrite the existing data or cancel.
+            You can overwrite the existing results or cancel. Overwriting keeps the races with their setup and their home and away sides.
         </div>
 
         <div class="card">

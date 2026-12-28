@@ -1,5 +1,6 @@
 package org.ctc.racecast;
 
+import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
@@ -118,5 +119,35 @@ class RacecastEventServiceIT {
         assertThat(event.title()).as("a playoff event names its round").startsWith(matchup.getRound().getLabel() + " · ");
         assertThat(events.referenceForPlayoffMatchup(matchup.getId()))
                 .contains(RacecastReference.playoff(matchup.getId()).value());
+    }
+
+    @Test
+    void givenTheSecondTeamAtHomeInRace1_whenLoadingThePlayoff_thenItComesFirstInTheWholePairing() {
+        // given
+        var fixture = helper.createFullSeasonFixture("Test_RcHome");
+        var playoff = helper.createPlayoffInPhase(fixture.season(), "Test_RcHome Cup", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        matchup.setTeam1(fixture.homeTeam());
+        matchup.setTeam2(fixture.awayTeam());
+        for (int number = 0; number < 2; number++) {
+            var race = new Race();
+            race.setMatchday(fixture.matchday());
+            race.setPlayoffMatchup(matchup);
+            race.setDateTime(Instant.parse("2031-02-03T20:00:00Z").plusSeconds(3600L * number));
+            race.seatPlayoffTeams(number == 0);
+            matchup.getRaces().add(races.save(race));
+        }
+        matchups.save(matchup);
+        var reference = RacecastReference.playoff(matchup.getId()).value();
+
+        // when
+        var pairing = events.pairing(reference).orElseThrow();
+        var event = events.event(reference).orElseThrow();
+
+        // then
+        assertThat(List.of(pairing.first().id(), pairing.second().id())).containsExactly(fixture.awayTeam().getId(), fixture.homeTeam().getId());
+        assertThat(event.title()).endsWith(fixture.awayTeam().getShortName() + " vs " + fixture.homeTeam().getShortName());
+        assertThat(event.races()).extracting(EventInfo.EventRace::race).as("the race references stay in start order")
+                .containsExactlyElementsOf(pairing.legs().stream().map(race -> race.getId().toString()).toList());
     }
 }

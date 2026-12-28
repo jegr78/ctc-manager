@@ -968,7 +968,7 @@ class DataAuditServiceIT {
 		assertThat(findings(PAIRING, race.getId())).singleElement().satisfies(finding -> {
 			assertThat(finding.resolution()).as("resolution").isEqualTo(UNDETERMINABLE);
 			assertThat(finding.evidence()).as("evidence").endsWith(cause);
-			assertThat(finding.correction()).as("advice").isEqualTo("Keep the race as it is; its home team can no longer change");
+			assertThat(finding.correction()).as("advice").isEqualTo("Keep the race as it is; swapping home and away turns every race of the matchup");
 		});
 	}
 

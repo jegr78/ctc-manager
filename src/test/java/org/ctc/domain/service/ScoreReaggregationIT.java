@@ -195,16 +195,19 @@ class ScoreReaggregationIT {
 	}
 
 	@Test
-	void givenReversedLeg_whenQuickScored_thenTheScoreIsStoredInTheMatchOrientation() {
+	void givenOnlyTheReversedLegIsLeft_whenQuickScored_thenTheScoreFollowsTheSidesOfTheMatch() {
 		// given
-		var reversedLeg = createMatchWithLegs(2).get(1);
+		var legs = createMatchWithLegs(2);
+		var reversedLeg = legs.get(1);
+		var shownHome = reversedLeg.getMatch().getHomeTeam().getId();
+		raceService.deleteRace(legs.get(0).getId());
 
 		// when
-		raceService.quickScore(reversedLeg.getId(), 3, 1);
+		raceService.quickScore(reversedLeg.getId(), 3, 1, shownHome);
 
 		// then
 		assertThat(stored()).extracting(Match::getHomeScore, Match::getAwayScore)
-				.as("the reversed leg's home team is the match's away team").containsExactly(1, 3);
+				.as("the form labels the scores by the teams of the match").containsExactly(3, 1);
 	}
 
 	@Test

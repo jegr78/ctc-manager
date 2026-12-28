@@ -19,8 +19,13 @@ public class RaceTrackSelectionService {
     private final RaceRepository races;
     private final PickReservationService reservations;
 
-    /** One race after the planned change; a race without a track or home team uses none. */
-    public record Assignment(UUID raceId, Team home, Track track) {
+    /**
+     * One race after the planned change; a race without a track or home team uses none. A race with results is
+     * {@code raced}: its track counts even if it left the pool since.
+     */
+    public record Assignment(UUID raceId, Team home, Track track, boolean raced) {
+        public Assignment(UUID raceId, Team home, Track track) { this(raceId, home, track, false); }
+
         public static Assignment cleared(UUID raceId) { return new Assignment(raceId, null, null); }
     }
 
@@ -36,7 +41,7 @@ public class RaceTrackSelectionService {
         var selections = new HashSet<List<UUID>>();
         for (var plan : planned) {
             if (plan.track() == null || plan.home() == null) continue;
-            if (season.getTracks().stream().noneMatch(t -> t.getId().equals(plan.track().getId()))) {
+            if (!plan.raced() && season.getTracks().stream().noneMatch(t -> t.getId().equals(plan.track().getId()))) {
                 return "Track is not in this season's pool";
             }
             if (!season.limitsHomeSelections()) continue;

@@ -63,6 +63,7 @@ class RaceEditPairingIT {
 	@Autowired MockMvc mockMvc;
 	@Autowired TestHelper testHelper;
 	@Autowired MatchService matchService;
+	@Autowired org.ctc.admin.service.HomeSideSwapService swaps;
 	@Autowired PlayoffService playoffService;
 	@Autowired RaceService raceService;
 	@Autowired RaceRepository raceRepository;
@@ -396,6 +397,32 @@ class RaceEditPairingIT {
 		save(playoffRace.getId(), playoffRace.getMatchday(), alpha, bravo)
 				.andExpect(flash().attribute("errorMessage",
 						"The teams and phase of a playoff race come from its playoff matchup"));
+	}
+
+	@Test
+	void givenAFormOpenedBeforeASwap_whenRefreshedAndSaved_thenRejectedUntilThePageIsReloaded() throws Exception {
+		// given
+		var form = "/admin/races/" + leg1.getId() + "/edit";
+		mockMvc.perform(get(form)).andExpect(content().string(containsString("name=\"loadedHomeTeamId\" value=\"" + alpha.getId())));
+		UUID shown = transactionTemplate.execute(status -> matchRepository.findById(match.getId()).orElseThrow().homeTeamOfFirstRace().getId());
+		swaps.swapMatch(match.getId(), shown);
+
+		// when
+		var refreshed = mockMvc.perform(post("/admin/races/refresh-choices").param("id", leg1.getId().toString())
+				.param("loadedHomeTeamId", alpha.getId().toString()).param("matchdayId", matchday.getId().toString())
+				.param("homeTeamId", alpha.getId().toString()).param("awayTeamId", bravo.getId().toString())).andReturn();
+
+		// then
+		mockMvc.perform(get(form).flashAttrs(refreshed.getFlashMap()))
+				.andExpect(content().string(containsString("name=\"loadedHomeTeamId\" value=\"" + alpha.getId())));
+
+		// when / then
+		mockMvc.perform(post("/admin/races/save").param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START")
+						.param("slipstream", "REAL").param("id", leg1.getId().toString()).param("loadedHomeTeamId", alpha.getId().toString())
+						.param("matchdayId", matchday.getId().toString()).param("homeTeamId", alpha.getId().toString())
+						.param("awayTeamId", bravo.getId().toString()))
+				.andExpect(flash().attribute("errorMessage", containsString(bravo.getShortName() + " is at home now. Reload the page")));
+		assertLegs(bravo, alpha, alpha, bravo);
 	}
 
 	private ResultActions save(UUID raceId, Matchday targetMatchday, Team home, Team away) throws Exception {

@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.PlayoffForm;
 import org.ctc.admin.dto.SeedForm;
 import org.ctc.admin.service.BroadcastGraphicService;
+import org.ctc.admin.service.HomeSideSwapService;
 import org.ctc.admin.service.LiveLinkAdminService;
 import org.ctc.admin.service.PlayoffRoundResultsGraphicService;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -41,6 +42,7 @@ public class PlayoffController {
     private final BroadcastGraphicService broadcastGraphics;
     private final PlayoffRoundResultsGraphicService roundResultsGraphicService;
     private final LiveLinkAdminService liveLinks;
+    private final HomeSideSwapService homeSides;
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
@@ -196,8 +198,8 @@ public class PlayoffController {
     @PostMapping("/{id}/auto-seed")
     public String autoSeed(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
         try {
-            playoffSeedingService.autoSeedBracket(id);
-            redirectAttributes.addFlashAttribute("successMessage", "Bracket auto-seeded");
+            var sides = playoffSeedingService.autoSeedBracket(id);
+            redirectAttributes.addFlashAttribute("successMessage", "Bracket auto-seeded" + sides.sentences());
         } catch (IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
@@ -211,13 +213,13 @@ public class PlayoffController {
                 .map(e -> new PlayoffSeedingService.SeedEntry(e.getMatchupId(), e.getSlot(), e.getTeamId(), e.getSeedNumber()))
                 .toList();
         try {
-            playoffSeedingService.saveSeed(id, seeds);
+            var sides = playoffSeedingService.saveSeed(id, seeds);
+            redirectAttributes.addFlashAttribute("successMessage", "Seeding saved" + sides.sentences());
         } catch (IllegalArgumentException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
             redirectAttributes.addFlashAttribute("seedForm", form);
             return "redirect:/admin/playoffs/" + id + "/seed";
         }
-        redirectAttributes.addFlashAttribute("successMessage", "Seeding saved");
         return "redirect:" + playoffService.bracketPath(id);
     }
 
@@ -233,6 +235,9 @@ public class PlayoffController {
         model.addAttribute("walkoverAllowed", data.walkoverAllowed());
         model.addAttribute("notPlayedAllowed", data.notPlayedAllowed());
         model.addAttribute("matchupStatus", data.status());
+        model.addAttribute("homeSide", data.homeSide());
+        model.addAttribute("swapHomeUrl", "/admin/playoffs/matchup/" + matchupId + "/swap-home");
+        model.addAttribute("keepHomeUrl", "/admin/playoffs/matchup/" + matchupId + "/keep-home");
         var racecastReference = racecastEvents.referenceForPlayoffMatchup(matchupId);
         model.addAttribute("liveAvailable", racecastReference.isPresent());
         racecastReference.ifPresent(reference -> {
@@ -241,6 +246,26 @@ public class PlayoffController {
                     ServletUriComponentsBuilder.fromCurrentContextPath().toUriString()));
         });
         return "admin/playoff-matchup";
+    }
+
+    @PostMapping("/matchup/{matchupId}/swap-home")
+    public String swapHome(@PathVariable UUID matchupId, @RequestParam UUID expectedHome, RedirectAttributes redirectAttributes) {
+        try {
+            redirectAttributes.addFlashAttribute("successMessage", homeSides.swapMatchup(matchupId, expectedHome).message());
+        } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/admin/playoffs/matchup/" + matchupId;
+    }
+
+    @PostMapping("/matchup/{matchupId}/keep-home")
+    public String keepHome(@PathVariable UUID matchupId, @RequestParam UUID expectedHome, RedirectAttributes redirectAttributes) {
+        try {
+            redirectAttributes.addFlashAttribute("successMessage", homeSides.confirmMatchup(matchupId, expectedHome));
+        } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/admin/playoffs/matchup/" + matchupId;
     }
 
     @PostMapping("/matchup/{matchupId}/add-race")

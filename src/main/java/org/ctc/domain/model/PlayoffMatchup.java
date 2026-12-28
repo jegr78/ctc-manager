@@ -76,6 +76,10 @@ public class PlayoffMatchup extends BaseEntity {
 	@Column(name = "not_played", nullable = false)
 	private boolean notPlayed;
 
+	/** Whether team 2 is at home in race 1, as an admin decided it by hand; null leaves the side to the seeds. */
+	@Column(name = "manual_team2_home")
+	private Boolean manualTeam2Home;
+
 	@Column(name = "decision_reason", length = 500)
 	private String decisionReason;
 
@@ -127,6 +131,12 @@ public class PlayoffMatchup extends BaseEntity {
 
 	public boolean isReady() {
 		return team1 != null && team2 != null;
+	}
+
+	/** Whether the team plays for the second slot; an imported race can name a sub-team of its slot. */
+	public boolean isFromSecondSlot(Team team) {
+		if (team == null || team2 == null || team1 != null && team1.getId().equals(team.getId())) return false;
+		return team2.getId().equals(team.getId()) || team2.getParentOrSelf().getId().equals(team.getParentOrSelf().getId());
 	}
 
     public Integer getOfficialHomeScore() {

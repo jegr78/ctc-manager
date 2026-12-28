@@ -748,7 +748,13 @@ public class PlayoffService {
 		return new MatchupDetailData(matchup, legs, RaceNumbering.labels(legs), playoff,
 				undecided && byeRejection(matchup, legs) == null,
 				undecided && walkoverRejection(matchup, legs) == null,
-				undecided && notPlayedRejection(matchup, legs) == null);
+				undecided && notPlayedRejection(matchup, legs) == null, homeSide(matchup, legs));
+	}
+
+	private HomeSide homeSide(PlayoffMatchup matchup, List<Race> legs) {
+		if (!matchup.isReady() || matchup.isBye()) return null;
+		return new HomeSide(PlayoffHomeSides.homeOfRace1(matchup, legs, seedNumbers(matchup)), RaceNumbering.isNumbered(matchup),
+				matchup.getManualTeam2Home() != null);
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -774,12 +780,16 @@ public class PlayoffService {
 		race.setMatchday(matchday);
 		race.setDateTime(dateTime);
 		race.setPlayoffMatchup(matchup);
-		PlayoffHomeSides.seatNew(race, legs);
+		PlayoffHomeSides.seatNew(race, legs, seedNumbers(matchup));
 		race = raceRepository.save(race);
 
 		log.info("Added leg {} to matchup {} (round: {})", legNumber, matchupId,
 				sanitize(matchup.getRound().getLabel()));
 		return race;
+	}
+
+	private Map<UUID, Integer> seedNumbers(PlayoffMatchup matchup) {
+		return PlayoffHomeSides.seedNumbers(playoffSeeds.findByPlayoffId(matchup.getRound().getPlayoff().getId()));
 	}
 
 	/** The first number no leg names; a leg whose label names none takes the first free one. */
@@ -863,8 +873,9 @@ public class PlayoffService {
 		}
 	}
 
+	/** {@code homeSide} is null while a team is missing and for a bye. */
 	public record MatchupDetailData(PlayoffMatchup matchup, List<Race> legs, Map<UUID, String> raceLabels, Playoff playoff,
-	                                boolean byeAllowed, boolean walkoverAllowed, boolean notPlayedAllowed) {
+	                                boolean byeAllowed, boolean walkoverAllowed, boolean notPlayedAllowed, HomeSide homeSide) {
 		public String status() {
 			if (matchup.isNotPlayed()) return "Not played";
 			return matchup.isComplete() ? "Decided" : matchup.isReady() ? "Ready to play" : "Awaiting teams";

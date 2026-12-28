@@ -235,7 +235,7 @@ public class RaceController {
                     form.getFuelConsumptionMultiplier(), form.getRefuelingSpeed(), form.getInitialFuel(), form.getNumberOfRequiredPitStops(),
                     form.getTimeProgressionMode(), form.getTimeProgressionMultiplier(), form.getWeather(),
                     form.getTimeOfDay(), form.getAvailableTyres(), form.getMandatoryTyres(), form.getCarPoolEntryId(),
-                    form.getLobbyRulesProfile(), form.getStartType(), form.getSlipstream());
+                    form.getLobbyRulesProfile(), form.getStartType(), form.getSlipstream(), form.getLoadedHomeTeamId());
             if (!result.success()) return rejectedForm(form, binding, result.message(), redirectAttributes);
             redirectAttributes.addFlashAttribute("successMessage", result.message());
             return "redirect:/admin/races?matchdayId=" + result.matchdayId();
@@ -302,10 +302,11 @@ public class RaceController {
 	public String quickScore(@PathVariable UUID id,
 	                         @RequestParam int homeScore,
 	                         @RequestParam int awayScore,
+	                         @RequestParam UUID expectedHome,
 	                         @RequestParam(required = false) String returnUrl,
 	                         RedirectAttributes redirectAttributes) {
 		try {
-			redirectAttributes.addFlashAttribute("successMessage", raceService.quickScore(id, homeScore, awayScore));
+			redirectAttributes.addFlashAttribute("successMessage", raceService.quickScore(id, homeScore, awayScore, expectedHome));
 		} catch (BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}
@@ -453,6 +454,7 @@ public class RaceController {
 		form.setId(data.id());
 		form.setMatchdayId(data.matchdayId());
 		form.setHomeTeamId(data.homeTeamId());
+		form.setLoadedHomeTeamId(data.homeTeamId());
 		form.setAwayTeamId(data.awayTeamId());
 		form.setTrackId(data.trackId());
 		form.setCarId(data.carId());

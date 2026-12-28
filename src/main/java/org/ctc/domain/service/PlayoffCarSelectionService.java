@@ -3,13 +3,20 @@ package org.ctc.domain.service;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.PlayoffRound;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.springframework.stereotype.Service;
@@ -24,11 +31,13 @@ public class PlayoffCarSelectionService {
     private final RaceRepository races;
     private final RaceCarSelectionService selections;
     private final RaceTrackSelectionService trackSelections;
+    private final PlayoffSeedRepository seedRepository;
     private final EntityManager entityManager;
     private final PickLifecycleGuard pickGuard;
     private final IncidentLifecycleGuard incidentGuard;
     private final RacePenaltyLifecycleGuard penaltyGuard;
     private final RaceDisqualificationLifecycleGuard disqualificationGuard;
+    private final HomeSideChecks homeSides;
 
     public void lock(Playoff playoff) {
         try {
@@ -44,8 +53,25 @@ public class PlayoffCarSelectionService {
         }
     }
 
-    /** Checks matchups whose teams are about to change; {@link #seat} changes them afterwards. */
+    /** The seed number per team ID before and after a change. */
+    public record Seeds(Map<UUID, Integer> before, Map<UUID, Integer> after) {
+        public Seeds {
+            before = Map.copyOf(before);
+            after = Map.copyOf(after);
+        }
+    }
+
+    public Seeds storedSeeds(Playoff playoff) {
+        var stored = PlayoffHomeSides.seedNumbers(seedRepository.findByPlayoffId(playoff.getId()));
+        return new Seeds(stored, stored);
+    }
+
     public void requireValid(Playoff playoff, List<Participants> changes) {
+        requireValid(playoff, changes, storedSeeds(playoff));
+    }
+
+    /** Checks matchups whose teams are about to change; {@link #seat} changes them afterwards. */
+    public void requireValid(Playoff playoff, List<Participants> changes, Seeds seeds) {
         try {
             var seasonId = playoff.getSeason().getId();
             seasons.findByIdForUpdate(seasonId).orElseThrow();
@@ -53,13 +79,13 @@ public class PlayoffCarSelectionService {
             var assignments = new ArrayList<RaceCarSelectionService.Assignment>();
             var tracks = new ArrayList<RaceTrackSelectionService.Assignment>();
             for (var change : changes) {
-                incidentGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
                 if (change.teamsStay()) continue;
-                penaltyGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
-                disqualificationGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                incidentGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
                 var legs = rows.stream().filter(race -> race.getPlayoffMatchup() != null
                         && race.getPlayoffMatchup().getId().equals(change.matchup().getId())).toList();
-                var reversed = PlayoffHomeSides.reversed(change.matchup(), change.team1(), change.team2(), legs);
+                penaltyGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                disqualificationGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
+                var reversed = PlayoffHomeSides.reversed(change.matchup(), change.team1(), change.team2(), legs, seeds.after());
                 for (var race : legs) {
                     boolean imported = race.getMatch() != null;
                     boolean swap = reversed.contains(race.getId());
@@ -86,15 +112,67 @@ public class PlayoffCarSelectionService {
         }
     }
 
-    /** Changes the teams of the matchup; its races keep their sides, and without both teams none of them is reversed. */
     public void seat(Participants change) {
-        var matchup = change.matchup();
+        seat(change, storedSeeds(change.matchup().getRound().getPlayoff()));
+    }
+
+    /** Changes the teams of the matchup and the sides of its races; without both teams none of them is reversed. */
+    public void seat(Participants change, Seeds seeds) {
         if (change.teamsStay()) return;
+        var matchup = change.matchup();
         var legs = races.findByPlayoffMatchupId(matchup.getId());
-        var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs);
+        var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs, seeds.after());
         matchup.setTeam1(change.team1());
         matchup.setTeam2(change.team2());
         legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
+    }
+
+    /**
+     * Turns the races of every matchup whose better seed changed. A matchup that cannot turn now keeps its sides, so that
+     * new numbers can always be saved.
+     */
+    public SideChanges turnForSeeds(Playoff playoff, Seeds seeds) {
+        try {
+            var seasonId = playoff.getSeason().getId();
+            seasons.findByIdForUpdate(seasonId).orElseThrow();
+            var turned = new ArrayList<String>();
+            var kept = new ArrayList<String>();
+            for (var matchup : matchupsInOrder(playoff)) {
+                var legs = races.findByPlayoffMatchupId(matchup.getId());
+                if (!matchup.isReady() || matchup.isBye() || legs.isEmpty()) continue;
+                boolean team2 = PlayoffHomeSides.team2IsBetterSeeded(matchup.getTeam1(), matchup.getTeam2(), seeds.after());
+                if (team2 == PlayoffHomeSides.team2IsBetterSeeded(matchup.getTeam1(), matchup.getTeam2(), seeds.before())
+                        || team2 == PlayoffHomeSides.startsWithTeam2(matchup, legs, seeds.after())) continue;
+                var name = "%s %s vs %s".formatted(matchup.getRound().getLabel(), matchup.getTeam1().getShortName(), matchup.getTeam2().getShortName());
+                var reason = reasonToStay(playoff, matchup, legs);
+                if (reason == null) {
+                    legs.forEach(race -> race.seatPlayoffTeams(!race.hasTeamOverrides()));
+                    races.saveAllAndFlush(legs);
+                    turned.add(name);
+                } else {
+                    kept.add(name + " (" + reason + ")");
+                }
+            }
+            return new SideChanges(turned, kept);
+        } catch (RuntimeException ex) {
+            throw RaceSelectionConcurrency.translate(ex);
+        }
+    }
+
+    private static List<PlayoffMatchup> matchupsInOrder(Playoff playoff) {
+        return playoff.getRounds().stream().sorted(Comparator.comparingInt(PlayoffRound::getRoundIndex))
+                .flatMap(round -> round.getMatchups().stream().sorted(Comparator.comparingInt(PlayoffMatchup::getBracketPosition))).toList();
+    }
+
+    private String reasonToStay(Playoff playoff, PlayoffMatchup matchup, List<Race> legs) {
+        if (matchup.getManualTeam2Home() != null) return "set by hand";
+        if (matchup.isNotPlayed()) return "not played";
+        if (matchup.isSettled()) return "decided";
+        if (legs.stream().anyMatch(race -> !race.getResults().isEmpty())) return "has results";
+        if (legs.stream().anyMatch(race -> race.getMatch() != null)) return "imported races";
+        if (legs.stream().anyMatch(race -> pickGuard.protects(race) || incidentGuard.protects(race))) return "has picks, lineup submissions or incidents";
+        return legs.stream().map(homeSides::running).flatMap(Optional::stream).findFirst()
+                .or(() -> homeSides.conflict(playoff.getSeason(), legs)).orElse(null);
     }
 
     private static String withLeavingHint(String rejection, List<Participants> changes) {

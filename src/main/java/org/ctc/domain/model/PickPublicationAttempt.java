@@ -92,10 +92,15 @@ public class PickPublicationAttempt extends BaseEntity {
     public Set<PickDisclosureField> fields() { return PickDisclosureField.fields(fieldMask); }
 
     public boolean matchesTarget(Race target) {
+        return matchesRace(target) && originalHomeTeamId.equals(target.getHomeTeam().getId());
+    }
+
+    /** Like {@link #matchesTarget}, also after home and away of the race were swapped. */
+    public boolean matchesRace(Race target) {
         return target != null && race.getId().equals(target.getId()) && target.getMatchday() != null
                 && originalMatchdayId.equals(target.getMatchday().getId()) && target.getMatchday().getSeason() != null
                 && seasonId.equals(target.getMatchday().getSeason().getId()) && target.getHomeTeam() != null && target.getAwayTeam() != null
-                && originalHomeTeamId.equals(target.getHomeTeam().getId()) && originalAwayTeamId.equals(target.getAwayTeam().getId());
+                && Set.of(originalHomeTeamId, originalAwayTeamId).equals(new java.util.HashSet<>(java.util.List.of(target.getHomeTeam().getId(), target.getAwayTeam().getId())));
     }
 
     public void confirm(String message, Instant at) {

@@ -68,6 +68,7 @@ public class PickTargetService {
                 if (!includeClosed && !race.getMatchday().isPicksOpen()) continue;
                 if (!PickAccessService.servesHome(binding.teamId(), race)) continue;
                 var pick = picks.findSnapshotByRaceId(race.getId()).orElse(null);
+                if (pick != null && pick.isOfAwayTeam(race)) continue;
                 if (pick != null && !pick.matchesTarget(race)) throw unavailable();
                 boolean eligible = isEligible(race);
                 if (!eligible && (pick == null || pick.getLatestRevisionNumber() == null)) continue;

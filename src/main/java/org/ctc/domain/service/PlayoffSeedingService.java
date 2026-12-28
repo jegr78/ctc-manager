@@ -10,6 +10,7 @@ import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -87,10 +88,11 @@ public class PlayoffSeedingService {
 	/**
 	 * Saves the seeding form: every submitted slot takes its team, and an empty slot is cleared.
 	 * The seed numbers are replaced by the submitted ones, so an all-empty form removes them.
+	 * Matchups whose teams stay turn if their better seed changed and nothing speaks against it.
 	 * Throws IllegalArgumentException when a team would hold two slots of the first round or two teams one seed number.
 	 */
-	@Transactional
-	public void saveSeed(UUID playoffId, List<SeedEntry> seeds) {
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public SideChanges saveSeed(UUID playoffId, List<SeedEntry> seeds) {
         var playoff = playoffRepository.findById(playoffId)
                 .orElseThrow(() -> new EntityNotFoundException("Playoff", playoffId));
         carSelections.lock(playoff);
@@ -111,21 +113,23 @@ public class PlayoffSeedingService {
         }
         requireDistinctTeams(playoff, planned);
         requireDistinctSeedNumbers(seeds);
-        carSelections.requireValid(playoff, List.copyOf(planned.values()));
-        for (var change : planned.values()) {
-            carSelections.seat(change);
-            playoffMatchupRepository.save(change.matchup());
-        }
-
 		Map<UUID, Integer> teamSeeds = new LinkedHashMap<>();
 		for (var entry : seeds) {
 			if (entry.teamId() != null && entry.seedNumber() != null) {
 				teamSeeds.put(entry.teamId(), entry.seedNumber());
 			}
 		}
+        var seedChange = new PlayoffCarSelectionService.Seeds(PlayoffHomeSides.seedNumbers(playoffSeedRepository.findByPlayoffId(playoffId)), teamSeeds);
+        carSelections.requireValid(playoff, List.copyOf(planned.values()), seedChange);
+        for (var change : planned.values()) {
+            carSelections.seat(change, seedChange);
+            playoffMatchupRepository.save(change.matchup());
+        }
+        var sides = carSelections.turnForSeeds(playoff, seedChange);
 		saveSeedNumbers(playoffId, teamSeeds);
 
 		log.info("Seeding saved for playoff {}", playoffId);
+		return sides;
 	}
 
     private static void requireDistinctTeams(Playoff playoff, Map<UUID, PlayoffCarSelectionService.Participants> planned) {
@@ -177,8 +181,8 @@ public class PlayoffSeedingService {
 	 *
 	 * <p>If neither source yields seeds, throws {@link IllegalStateException}.
 	 */
-	@Transactional
-	public void autoSeedBracket(UUID playoffId) {
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public SideChanges autoSeedBracket(UUID playoffId) {
         playoffRepository.findById(playoffId).ifPresent(carSelections::lock);
 		requireSeedingOpen(playoffId);
 		var seeds = playoffSeedRepository.findByPlayoffId(playoffId);
@@ -239,13 +243,17 @@ public class PlayoffSeedingService {
             planned.add(new PlayoffCarSelectionService.Participants(matchups.get(i), sortedTeams.get(seedIdx),
                     sortedTeams.get(seededTeamCount - 1 - seedIdx)));
         }
-        carSelections.requireValid(playoff, planned);
+        var stored = PlayoffHomeSides.seedNumbers(seeds);
+        var seedChange = new PlayoffCarSelectionService.Seeds(stored, seeds.isEmpty() ? numbered(sortedTeams) : stored);
+        carSelections.requireValid(playoff, planned, seedChange);
         if (seeds.isEmpty()) persistDerivedSeeds(playoff, sortedTeams);
         for (var change : planned) {
-            carSelections.seat(change);
+            carSelections.seat(change, seedChange);
             playoffMatchupRepository.save(change.matchup());
         }
+        var sides = carSelections.turnForSeeds(playoff, seedChange);
 		log.info("Auto-seeded bracket for playoff {} ({} teams)", playoffId, seededTeamCount);
+		return sides;
 	}
 
     /** Reads Top-N regular standings without changing seeds, rosters or participants. */
@@ -275,10 +283,8 @@ public class PlayoffSeedingService {
 		// the PlayoffController seed UI stay coherent.
 		playoffSeedRepository.deleteByPlayoffId(playoff.getId());
 		entityManager.flush();
-		int seedNumber = 1;
-		for (Team t : topTeams) {
-			playoffSeedRepository.save(new PlayoffSeed(playoff, t, seedNumber++));
-		}
+		var numbers = numbered(topTeams);
+		topTeams.forEach(team -> playoffSeedRepository.save(new PlayoffSeed(playoff, team, numbers.get(team.getId()))));
 
 		// Side-effect: each seeded team becomes a PhaseTeam row on the PLAYOFF phase.
 		if (playoff.getPhase() != null) {
@@ -291,6 +297,12 @@ public class PlayoffSeedingService {
 			}
 		}
     }
+
+	private static Map<UUID, Integer> numbered(List<Team> teams) {
+		var numbers = new HashMap<UUID, Integer>();
+		teams.forEach(team -> numbers.put(team.getId(), numbers.size() + 1));
+		return numbers;
+	}
 
 	private int[] buildBracketOrder(int matchCount) {
 		return switch (matchCount) {

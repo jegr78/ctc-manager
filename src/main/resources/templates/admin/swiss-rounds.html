@@ -53,6 +53,7 @@
                         <th:block th:if="${pairing.quickScoreRaceId != null}">
                             <form th:action="@{/admin/races/{id}/quick-score(id=${pairing.quickScoreRaceId})}" method="post" class="quick-score-form">
                                 <input type="hidden" name="returnUrl" th:value="@{/admin/seasons/{id}/swiss(id=${season.id})}">
+                                <input type="hidden" name="expectedHome" th:value="${match.homeTeam.id}">
                                 <div class="swiss-team">
                                     <label th:for="|swiss-home-${match.id}|" th:text="|${match.homeTeam.shortName} score|"></label>
                                     <input th:id="|swiss-home-${match.id}|" type="number" name="homeScore" min="0" required class="quick-score-input" placeholder="0">

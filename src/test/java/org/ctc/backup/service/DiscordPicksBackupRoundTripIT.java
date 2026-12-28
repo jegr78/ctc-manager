@@ -71,6 +71,7 @@ class DiscordPicksBackupRoundTripIT {
     @Autowired BackupArchiveService archives;
     @MockitoSpyBean BackupImportService imports;
     @Autowired PickWindowService windows;
+    @Autowired org.ctc.admin.service.HomeSideSwapService swaps;
     final ManagementPickActor manager = new ManagementPickActor("test-admin");
     TestHelper.SeasonFixture fixture;
     List<UUID> carIds;
@@ -324,6 +325,46 @@ class DiscordPicksBackupRoundTripIT {
             assertThat(season.getCars()).extracting(Car::getId).containsExactlyInAnyOrderElementsOf(carIds);
             assertThat(season.getTracks()).extracting(Track::getId).containsExactlyInAnyOrderElementsOf(trackIds);
         });
+        assertThat(integrity.inspect()).isEmpty();
+    }
+
+    @Test
+    void givenSwappedSides_whenRestoring_thenPicksAndPublicationStayWithTheirTeamAndTheSidesCanSwapBack() throws Exception {
+        // given
+        publications.publish(List.of(fixture.race().getId()), PickPublicationOutput.LOBBY_SETTINGS, manager, rows ->
+                new org.ctc.domain.picks.PreparedPickPublication<>("123456789012345678", "234567890123456789", null,
+                        "a".repeat(64), "{}", Map.of(fixture.race().getId(), PickDisclosureField.lobby()),
+                        () -> "test-swapped-message", message -> message));
+        UUID pendingMatch = tx.execute(status -> {
+            races.findById(fixture.race().getId()).orElseThrow().getMatchday().setPicksOpen(false);
+            var match = races.findById(pendingRace).orElseThrow().getMatch();
+            match.setHomeScore(10);
+            match.setAwayScore(20);
+            return match.getId();
+        });
+        swaps.swapMatch(fixture.match().getId(), fixture.homeTeam().getId());
+        swaps.swapMatch(pendingMatch, fixture.homeTeam().getId());
+        var published = disclosure.forPublic(fixture.race().getId());
+
+        // when
+        imports.execute(imports.stage(upload(export())).stagingId());
+
+        // then
+        assertThat(disclosure.forPublic(fixture.race().getId())).isEqualTo(published);
+        assertThat(reservations.pending(fixture.season().getId(), false)).as("the pick of an away team reserves nothing").isEmpty();
+        tx.executeWithoutResult(status -> List.of(fixture.race().getId(), pendingRace).forEach(id -> {
+            assertThat(races.findById(id).orElseThrow().getHomeTeam().getId()).isEqualTo(fixture.awayTeam().getId());
+            assertThat(picks.findByRaceId(id).orElseThrow().getTeam().getId()).isEqualTo(fixture.homeTeam().getId());
+        }));
+        assertThat(integrity.inspect()).isEmpty();
+
+        // when
+        swaps.swapMatch(pendingMatch, fixture.awayTeam().getId());
+        imports.execute(imports.stage(upload(export())).stagingId());
+
+        // then
+        assertThat(reservations.pending(fixture.season().getId(), false)).extracting(PickReservationService.Reservation::raceId)
+                .containsExactly(pendingRace);
         assertThat(integrity.inspect()).isEmpty();
     }
 

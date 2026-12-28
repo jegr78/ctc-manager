@@ -165,7 +165,10 @@ public class RacecastEventService {
 
     private static Optional<Pairing> pairing(RacecastReference reference, PlayoffMatchup matchup) {
         if (!matchup.isReady() || matchup.getWalkoverTeam() != null) return Optional.empty();
-        return pairing(reference, matchup.getRound().getLabel(), matchup.getTeam1(), matchup.getTeam2(), matchup.getRaces());
+        if (matchup.getRaces().isEmpty()) return Optional.empty();
+        boolean team2First = matchup.isFromSecondSlot(TieBreakRule.ordered(matchup.getRaces()).getFirst().getHomeTeam());
+        return pairing(reference, matchup.getRound().getLabel(), team2First ? matchup.getTeam2() : matchup.getTeam1(),
+                team2First ? matchup.getTeam1() : matchup.getTeam2(), matchup.getRaces());
     }
 
     private static Optional<Pairing> pairing(RacecastReference reference, String stage, Team first, Team second, List<Race> legs) {

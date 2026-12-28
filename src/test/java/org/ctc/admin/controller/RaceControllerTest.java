@@ -319,6 +319,7 @@ class RaceControllerTest {
 	void givenValidReturnUrl_whenQuickScore_thenRedirectsToReturnUrlAndPersistsScore() throws Exception {
 		// when
 		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score")
+						.param("expectedHome", home.getId().toString())
 						.param("homeScore", "10")
 						.param("awayScore", "8")
 						.param("returnUrl", "/admin/matchdays/" + matchday.getId()))
@@ -336,6 +337,7 @@ class RaceControllerTest {
 	void givenBlankScore_whenQuickScore_thenBadRequestPage() throws Exception {
 		// when / then
 		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score")
+						.param("expectedHome", home.getId().toString())
 						.param("homeScore", "")
 						.param("awayScore", "3"))
 				.andExpect(status().isBadRequest())
@@ -346,6 +348,7 @@ class RaceControllerTest {
 	void givenAbsoluteReturnUrl_whenQuickScore_thenFallsBackToRacesList() throws Exception {
 		// when
 		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score")
+						.param("expectedHome", home.getId().toString())
 						.param("homeScore", "5")
 						.param("awayScore", "3")
 						.param("returnUrl", "https://evil.com"))
@@ -358,6 +361,7 @@ class RaceControllerTest {
 	void givenProtocolRelativeReturnUrl_whenQuickScore_thenFallsBackToRacesList() throws Exception {
 		// when
 		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score")
+						.param("expectedHome", home.getId().toString())
 						.param("homeScore", "5")
 						.param("awayScore", "3")
 						.param("returnUrl", "//evil.com"))
@@ -370,6 +374,7 @@ class RaceControllerTest {
 	void givenMissingReturnUrl_whenQuickScore_thenFallsBackToRacesList() throws Exception {
 		// when
 		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score")
+						.param("expectedHome", home.getId().toString())
 						.param("homeScore", "7")
 						.param("awayScore", "4"))
 				// then

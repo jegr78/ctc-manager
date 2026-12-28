@@ -21,7 +21,7 @@
         </div>
     </div>
 
-    <nav class="entity-section-nav" aria-label="Match detail sections"><a href="#match-races">Races</a><a href="#match-schedule">Schedule &amp; roles</a><a th:if="${liveLink != null}" href="#live-link">Public live page</a><a th:if="${socialMatchResult.available}" href="#match-social">Social media</a><a href="#match-discord">Discord</a></nav>
+    <nav class="entity-section-nav" aria-label="Match detail sections"><a href="#match-races">Races</a><a th:if="${homeSide != null}" href="#home-side">Home and away</a><a href="#match-schedule">Schedule &amp; roles</a><a th:if="${liveLink != null}" href="#live-link">Public live page</a><a th:if="${socialMatchResult.available}" href="#match-social">Social media</a><a href="#match-discord">Discord</a></nav>
     <!-- Races -->
     <div class="card" id="match-races">
         <h2 th:text="'Races (' + ${match.races.size()} + ')'"></h2>
@@ -40,6 +40,8 @@
             </li>
         </ul>
     </div>
+
+    <th:block th:if="${homeSide != null}"><div th:replace="~{admin/fragments/home-side :: card}"></div></th:block>
 
     <!-- Schedule -->
     <div class="card" id="match-schedule">

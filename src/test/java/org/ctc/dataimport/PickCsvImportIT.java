@@ -1,6 +1,5 @@
 package org.ctc.dataimport;
 
-import java.time.temporal.ChronoUnit;
 import java.time.Instant;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -27,6 +26,7 @@ import static org.mockito.Mockito.*;
 @CtcDevSpringBootContext
 @Tag("integration")
 class PickCsvImportIT {
+    @Autowired private org.ctc.admin.service.HomeSideSwapService swaps;
     @Autowired TestHelper helper;
     @Autowired TransactionTemplate tx;
     @Autowired SeasonRepository seasons;
@@ -114,12 +114,34 @@ class PickCsvImportIT {
     }
 
     @Test
+    void givenAnApprovedPick_whenSwappedAndOverwritten_thenTheRaceItsSetupAndThePickStay() {
+        // given
+        reviews.approve(fixture.race().getId(), 1, 1, new ManagementPickActor("test-admin"), "Complete setup checked");
+        tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().getMatchday().setPicksOpen(false));
+        swaps.swapMatch(fixture.match().getId(), fixture.homeTeam().getId());
+        var preview = preview(scorecard(fixture.homeTeam().getShortName(), firstDriver.getPsnId(), fixture.awayTeam().getShortName(), secondDriver.getPsnId()));
+
+        // when
+        imports.executeMultiRaceImport(List.of(preview), Map.of(), Set.of(), true);
+
+        // then
+        tx.executeWithoutResult(status -> {
+            var race = races.findById(fixture.race().getId()).orElseThrow();
+            assertThat(race.getResults()).hasSize(2);
+            assertThat(race.getHomeTeam().getId()).as("the side set by hand").isEqualTo(fixture.awayTeam().getId());
+            assertThat(race.getCar().getId()).isEqualTo(payload.carId());
+            assertThat(race.getTrack().getId()).isEqualTo(payload.trackId());
+            assertThat(picks.findByRaceId(race.getId()).orElseThrow().getTeam().getId()).isEqualTo(fixture.homeTeam().getId());
+        });
+    }
+
+    @Test
     void givenAmbiguousPrivateLegsAfterEarlierBlankPairing_whenImportingAll_thenRejectBeforeAnyRaceOrDriverWrite() {
         // given
         UUID secondRace = tx.execute(status -> {
             var original = races.findById(fixture.race().getId()).orElseThrow();
             var race = helper.createRace(original.getMatchday(), original.getMatch());
-            race.setDateTime(original.getDateTime().plus(1, ChronoUnit.HOURS));
+            race.setDateTime(original.getDateTime());
             return race.getId();
         });
         submissions.submit(secondRace, 0, UUID.randomUUID(), actor(secondRace), payload(1));

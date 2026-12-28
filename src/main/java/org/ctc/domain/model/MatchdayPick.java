@@ -70,6 +70,16 @@ public class MatchdayPick extends BaseEntity {
                 && Objects.equals(originalAwayTeam.getId(), target.getAwayTeam().getId());
     }
 
+    /** Whether home and away were swapped after the pick, so that its team is the away team now. */
+    public boolean isOfAwayTeam(Race target) {
+        return !matchesTarget(target) && target.getHomeTeam() != null && target.getAwayTeam() != null && originalAwayTeam != null
+                && originalMatchday != null && target.getMatchday() != null
+                && Objects.equals(race.getId(), target.getId()) && Objects.equals(season.getId(), target.getMatchday().getSeason().getId())
+                && Objects.equals(originalMatchday.getId(), target.getMatchday().getId())
+                && Objects.equals(team.getId(), target.getAwayTeam().getId())
+                && Objects.equals(originalAwayTeam.getId(), target.getHomeTeam().getId());
+    }
+
     public int submit() {
         if (manualClosed) throw new BusinessRuleException("Pick collection is manually closed");
         latestRevisionNumber = latestRevisionNumber == null ? 1 : latestRevisionNumber + 1;

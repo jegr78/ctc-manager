@@ -442,7 +442,7 @@ public final class IncidentBackupValidator {
                 String match = reference(context, "match", "matches"); pairing = index("matches").get(match);
                 if (!canonicalMatch(match).equals(target) || !Objects.equals(optionalText(pairing, "discordChannelId", 32), snowflake(context, "channelId"))) fail("Incident regular binding contradicts its canonical channel");
                 if (!season.equals(seasonForDay(reference(pairing, "matchday", "matchdays")))
-                        || !home.equals(reference(pairing, "homeTeam", "teams")) || !away.equals(reference(pairing, "awayTeam", "teams"))) fail("Incident context contradicts its match season or participants");
+                        || !Set.of(home, away).equals(Set.copyOf(List.of(reference(pairing, "homeTeam", "teams"), reference(pairing, "awayTeam", "teams"))))) fail("Incident context contradicts its match season or participants");
             } else {
                 pairing = index("playoff_matchups").get(reference(context, "playoffMatchup", "playoff_matchups"));
                 var round = index("playoff_rounds").get(reference(pairing, "round", "playoff_rounds"));
@@ -530,7 +530,7 @@ public final class IncidentBackupValidator {
         if (!reference(report, "originalMatchday", "matchdays").equals(day) || !seasonForDay(day).equals(uuid(context, "season"))
                 || !raceReference(race).equals(contextReference(context))) fail("Incident report belongs to a different pairing, day or season");
         var participants = raceParticipants(race); String home = participants.get(0), away = participants.get(1);
-        if (home.equals(away) || !reference(report, "originalHomeTeam", "teams").equals(home) || !reference(report, "originalAwayTeam", "teams").equals(away)
+        if (home.equals(away) || !Set.of(home, away).equals(Set.copyOf(List.of(reference(report, "originalHomeTeam", "teams"), reference(report, "originalAwayTeam", "teams"))))
                 || !Set.of(uuid(context, "homeTeam"), uuid(context, "awayTeam")).equals(Set.of(home, away))) fail("Incident report no longer identifies its original race participants");
         var party = report.get("party"); String type = text(party, "type", 16), id = reference(party, "id", "teams");
         if (!Set.of("TEAM", "ORGANIZATION").contains(type) || type.equals("TEAM") && !Set.of(home, away).contains(id)) fail("Incident reporting party does not match its frozen participants");

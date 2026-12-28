@@ -24,7 +24,7 @@ public class PickReservationService {
         var result = new ArrayList<Reservation>();
         for (var pick : rows) {
             if (currentRead) entityManager.refresh(pick, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-            if (pick.getState() == PickState.APPROVED || pick.getLatestRevisionNumber() == null) continue;
+            if (pick.getState() == PickState.APPROVED || pick.getLatestRevisionNumber() == null || pick.isOfAwayTeam(pick.getRace())) continue;
             var latest = currentRead
                     ? revisions.findByPickIdAndRevisionNumber(pick.getId(), pick.getLatestRevisionNumber())
                     : revisions.findSnapshotByPickIdAndRevisionNumber(pick.getId(), pick.getLatestRevisionNumber());

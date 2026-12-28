@@ -175,7 +175,7 @@ class PickDisclosureServiceTest {
         // given
         var race = race(false); var attempt = mock(PickPublicationAttempt.class); var row = mock(PickPublicationSnapshot.class);
         when(row.getAttempt()).thenReturn(attempt); when(attempt.getState()).thenReturn(PickPublicationState.UNCERTAIN);
-        when(attempt.matchesTarget(race)).thenReturn(true); when(attempt.getContentVersion()).thenReturn(1L);
+        when(attempt.matchesRace(race)).thenReturn(true); when(attempt.getContentVersion()).thenReturn(1L);
         when(attempt.getContent()).thenReturn(PickPublicationContent.from(race));
         when(attempt.getContentHash()).thenReturn(PickPublicationContent.from(race).fingerprint());
         when(attempt.getOrigin()).thenReturn(PickPublicationOrigin.LEGACY); when(attempt.fields()).thenReturn(PickDisclosureField.all());
@@ -191,7 +191,7 @@ class PickDisclosureServiceTest {
         // given
         var race = race(false); var attempt = mock(PickPublicationAttempt.class); var row = mock(PickPublicationSnapshot.class);
         when(row.getAttempt()).thenReturn(attempt); when(attempt.getState()).thenReturn(PickPublicationState.SUCCEEDED);
-        when(attempt.matchesTarget(race)).thenReturn(true); when(attempt.getContentVersion()).thenReturn(1L);
+        when(attempt.matchesRace(race)).thenReturn(true); when(attempt.getContentVersion()).thenReturn(1L);
         when(attempt.getContent()).thenReturn(PickPublicationContent.from(race)); when(attempt.getContentHash()).thenReturn("0".repeat(64));
         when(attempt.getOrigin()).thenReturn(PickPublicationOrigin.LEGACY); when(attempt.fields()).thenReturn(PickDisclosureField.all());
         when(races.findById(race.getId())).thenReturn(Optional.of(race));

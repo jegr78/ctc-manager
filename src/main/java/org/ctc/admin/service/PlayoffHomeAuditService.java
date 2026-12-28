@@ -59,7 +59,7 @@ public class PlayoffHomeAuditService {
 		boolean tooManyForTeam1 = regular > reversed;
 		var favoured = tooManyForTeam1 ? matchup.getTeam1() : matchup.getTeam2();
 		var other = tooManyForTeam1 ? matchup.getTeam2() : matchup.getTeam1();
-		var planned = PlayoffHomeSides.planned(legs);
+		var planned = PlayoffHomeSides.reversedInTurn(legs);
 		var candidates = legs.stream().filter(race -> race.hasTeamOverrides() != tooManyForTeam1).toList();
 		var race = candidates.stream().filter(leg -> planned.contains(leg.getId()) == tooManyForTeam1).findFirst().orElse(candidates.getLast());
 		boolean recorded = !races.findIdsWithRecordedTeams(Set.of(race.getId())).isEmpty();
@@ -69,7 +69,7 @@ public class PlayoffHomeAuditService {
 				"%s is at home in %d races and %s in %d. %s".formatted(name(favoured), Math.max(regular, reversed), name(other),
 						Math.min(regular, reversed), cause(race, recorded, favoured, other)),
 				replaceable ? "Delete %s and add it again, then %s is at home in it".formatted(label(race), name(other))
-						: "Keep the race as it is; its home team can no longer change"));
+						: "Keep the race as it is; swapping home and away turns every race of the matchup"));
 	}
 
 	private String cause(Race race, boolean recorded, Team favoured, Team other) {

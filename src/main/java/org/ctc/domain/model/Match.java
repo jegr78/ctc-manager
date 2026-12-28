@@ -103,6 +103,11 @@ public class Match extends BaseEntity {
 		return !bye && homeTeam != null && awayTeam != null;
 	}
 
+	/** The team at home in the race that pages call race 1. */
+	public Team homeTeamOfFirstRace() {
+		return races.isEmpty() ? homeTeam : TieBreakRule.ordered(races).getFirst().getHomeTeam();
+	}
+
 	/** Short name of the away team, "Bye" without an opponent, or "TBD" while it is not yet known. */
 	public String awayLabel() {
 		return awayTeam != null ? awayTeam.getShortName() : bye ? "Bye" : "TBD";

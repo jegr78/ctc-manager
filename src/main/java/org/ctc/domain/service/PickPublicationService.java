@@ -241,7 +241,7 @@ public class PickPublicationService {
     private List<PickPublicationAttempt> confirmed(Race race) {
         return snapshots.findByAttemptRaceIdOrderByAttemptContentVersionDescConfirmedAtDesc(race.getId()).stream()
                 .map(PickPublicationSnapshot::getAttempt)
-                .filter(attempt -> attempt.getState() == PickPublicationState.SUCCEEDED && attempt.matchesTarget(race)).toList();
+                .filter(attempt -> attempt.getState() == PickPublicationState.SUCCEEDED && attempt.matchesRace(race)).toList();
     }
 
     private static Set<PickDisclosureField> released(PickPublicationOutput output) {

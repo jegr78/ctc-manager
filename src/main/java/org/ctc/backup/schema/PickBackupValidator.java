@@ -132,8 +132,10 @@ public final class PickBackupValidator {
                 String originalDay = reference(row, "originalMatchday", "matchdays");
                 String originalAway = reference(row, "originalAwayTeam", "teams");
                 var race = index("races").get(raceId);
-                if (!raceIds.add(raceId) || race == null || !seasonId.equals(seasonOf(race)) || !teamId.equals(home(race))
-                        || teamId.equals(originalAway) || !originalDay.equals(uuid(race, "matchday")) || !originalAway.equals(away(race))) {
+                boolean ofHomeTeam = race != null && teamId.equals(home(race)) && originalAway.equals(away(race));
+                boolean ofAwayTeam = race != null && teamId.equals(away(race)) && originalAway.equals(home(race));
+                if (!raceIds.add(raceId) || race == null || !seasonId.equals(seasonOf(race)) || !ofHomeTeam && !ofAwayTeam
+                        || teamId.equals(originalAway) || !originalDay.equals(uuid(race, "matchday"))) {
                     fail("Aggregate identity disagrees with its home race " + raceId);
                 }
                 var replay = new MatchdayPick(new Race(), new Season(), new Team());
@@ -165,7 +167,7 @@ public final class PickBackupValidator {
                         || replay.isManualOpen() != bool(row, "manualOpen") || replay.isManualClosed() != bool(row, "manualClosed")) {
                     fail("Aggregate state does not match immutable history for race " + raceId);
                 }
-                if (latestPayload != null && replay.getState() != PickState.APPROVED) {
+                if (latestPayload != null && replay.getState() != PickState.APPROVED && ofHomeTeam) {
                     pending.add(new Pending(raceId, seasonId, teamId, latestPayload));
                 }
             }

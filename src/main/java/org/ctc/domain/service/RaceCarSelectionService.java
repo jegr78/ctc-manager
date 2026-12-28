@@ -59,20 +59,20 @@ public class RaceCarSelectionService {
                     race.getId().equals(excludeRaceId) && isBye(race))) {
                 return rejected("A bye cannot select a car or pool entry.");
             }
-            return validateSelection(season, homeTeamId, entryId, carId, selectionUsage(seasonId, rows, homeTeamId, excludeRaceId, true));
+            return validateSelection(season, homeTeamId, entryId, carId, null, selectionUsage(seasonId, rows, homeTeamId, excludeRaceId, true));
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }
     }
 
-    private Validation validateSelection(Season season, UUID homeTeamId, UUID entryId, UUID carId, List<SelectionUsage> used) {
+    private Validation validateSelection(Season season, UUID homeTeamId, UUID entryId, UUID carId, Car raced, List<SelectionUsage> used) {
         if (entryId == null && carId == null) return new Validation(null, null, null);
         if (homeTeamId == null || teams.findById(homeTeamId).isEmpty()) {
             return rejected("Choose an existing home team for this selection.");
         }
         if (season.getCarPoolMode() == CarPoolMode.FIXED_CARS) {
             if (entryId != null) return rejected("Fixed-car seasons cannot select a category pool entry.");
-            var car = season.getCars().stream().filter(c -> c.getId().equals(carId)).findFirst().orElse(null);
+            var car = season.getCars().stream().filter(c -> c.getId().equals(carId)).findFirst().orElse(raced);
             if (car == null) return rejected("Car is not in this season's pool");
             if (season.limitsHomeSelections() && used.stream().anyMatch(r -> carId.equals(r.carId()))) {
                 var home = teams.findById(homeTeamId).orElseThrow();
@@ -80,13 +80,14 @@ public class RaceCarSelectionService {
             }
             return new Validation(null, null, car);
         }
+        if (entryId == null && raced != null) return new Validation(null, null, raced);
         if (entryId == null || carId == null) return rejected("Choose both a pool entry and its concrete car, or clear both.");
         if (season.getCarPoolState() != CarPoolState.FROZEN) return rejected("Freeze the category pool before choosing a car.");
         var entry = season.getCarPoolEntries().stream()
                 .filter(e -> entryId.equals(e.getId()) && ownedBy(e, season.getId())).findFirst().orElse(null);
         if (entry == null) return rejected("Choose a pool entry from this season.");
         var car = entry.getMembers().stream().map(SeasonCarPoolMember::getCar)
-                .filter(c -> carId.equals(c.getId())).findFirst().orElse(null);
+                .filter(c -> carId.equals(c.getId())).findFirst().orElse(raced);
         if (car == null) return rejected("Choose a frozen member car of this pool entry.");
         if (used.stream().anyMatch(r -> entryId.equals(r.entryId()))) {
             return rejected("This home team has already used " + entry.getLabel() + " this season.");
@@ -112,14 +113,15 @@ public class RaceCarSelectionService {
                 if (assignment.bye() && (assignment.entryId() != null || assignment.carId() != null)) {
                     return rejected("A bye cannot select a car or pool entry.");
                 }
-                var result = validateSelection(season, assignment.homeTeamId(), assignment.entryId(), assignment.carId(),
+                var result = validateSelection(season, assignment.homeTeamId(), assignment.entryId(), assignment.carId(), assignment.raced(),
                         selectionUsage(seasonId, retained, assignment.homeTeamId(), assignment.raceId(), true));
                 if (!result.valid()) return result;
                 if (season.limitsHomeSelections() && assignment.carId() != null && proposed.stream().anyMatch(other ->
                         assignment.homeTeamId().equals(other.homeTeamId())
                         && (season.getCarPoolMode() == CarPoolMode.CATEGORY_POOL
-                            ? assignment.entryId().equals(other.entryId()) : assignment.carId().equals(other.carId())))) {
-                    return rejected("This home team has already used this selection in another changed race.");
+                            ? assignment.entryId() != null && assignment.entryId().equals(other.entryId()) : assignment.carId().equals(other.carId())))) {
+                    return rejected(teams.findById(assignment.homeTeamId()).orElseThrow().getShortName() + " has already used "
+                            + (result.entry() == null ? result.car().getDisplayName() : result.entry().getLabel()) + " in another race of this change");
                 }
                 if (assignment.carId() != null) proposed.add(assignment);
             }
@@ -129,7 +131,12 @@ public class RaceCarSelectionService {
         }
     }
 
-    public record Assignment(UUID raceId, UUID homeTeamId, boolean bye, UUID entryId, UUID carId) {}
+    /** {@code raced} is the car of a race with results, which counts even if it left the pool since; null for any other race. */
+    public record Assignment(UUID raceId, UUID homeTeamId, boolean bye, UUID entryId, UUID carId, Car raced) {
+        public Assignment(UUID raceId, UUID homeTeamId, boolean bye, UUID entryId, UUID carId) {
+            this(raceId, homeTeamId, bye, entryId, carId, null);
+        }
+    }
 
     private static List<SelectionUsage> raceUsage(List<Race> candidates, UUID homeTeamId, UUID excludeRaceId) {
         if (homeTeamId == null) return List.of();

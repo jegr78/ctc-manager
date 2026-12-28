@@ -212,17 +212,22 @@ public class SwissPairingService {
 
 		Map<UUID, UUID> successionMap = season.buildSuccessionMap();
 
+		var played = getMatchdaysForPhaseGroup(phaseId, groupId).stream()
+				.flatMap(md -> raceRepository.findByMatchdayId(md.getId()).stream()).toList();
+
 		// Get played opponents for each team (resolved through succession) — per phase/group scope
-		Map<UUID, Set<UUID>> playedOpponents = getPlayedOpponentsForPhaseGroup(phaseId, groupId, successionMap);
+		Map<UUID, Set<UUID>> playedOpponents = getPlayedOpponents(played, successionMap);
 
 		Set<UUID> byeTeamIds = getByeTeams(phaseId, groupId);
 
-		return createSwissPairings(matchday, teams, playedOpponents, byeTeamIds);
+		var homeSides = SwissHomeSides.of(played, successionMap);
+
+		return createSwissPairings(matchday, teams, playedOpponents, byeTeamIds, homeSides);
 	}
 
 	private List<Race> createSwissPairings(Matchday matchday, List<Team> teams,
 	                                       Map<UUID, Set<UUID>> playedOpponents,
-	                                       Set<UUID> byeTeams) {
+	                                       Set<UUID> byeTeams, SwissHomeSides homeSides) {
 		List<Race> pairings = new ArrayList<>();
 		List<Team> unpaired = new ArrayList<>(teams);
 
@@ -254,7 +259,8 @@ public class SwissPairingService {
 				log.warn("Swiss pairing: forced rematch {} vs {}", team1.getShortName(), opponent.getShortName());
 			}
 
-			pairings.addAll(createLegs(matchday, team1, opponent, false));
+			boolean team1IsHome = homeSides.betterPlacedIsHome(team1, opponent);
+			pairings.addAll(createLegs(matchday, team1IsHome ? team1 : opponent, team1IsHome ? opponent : team1, false));
 		}
 
 		return pairings;
@@ -311,23 +317,18 @@ public class SwissPairingService {
 	}
 
 	/**
-	 * Returns played opponents scoped to the given phase/group's matchdays.
+	 * Returns the opponents of each team in the given races, resolved through succession.
 	 */
-	private Map<UUID, Set<UUID>> getPlayedOpponentsForPhaseGroup(UUID phaseId, UUID groupId,
-	                                                              Map<UUID, UUID> successionMap) {
-		var matchdays = getMatchdaysForPhaseGroup(phaseId, groupId);
+	private static Map<UUID, Set<UUID>> getPlayedOpponents(List<Race> races, Map<UUID, UUID> successionMap) {
 		Map<UUID, Set<UUID>> opponents = new HashMap<>();
-		for (var md : matchdays) {
-			List<Race> races = raceRepository.findByMatchdayId(md.getId());
-			for (Race race : races) {
-				if (race.isBye() || race.getAwayTeam() == null) {
-					continue;
-				}
-				UUID home = successionMap.getOrDefault(race.getHomeTeam().getId(), race.getHomeTeam().getId());
-				UUID away = successionMap.getOrDefault(race.getAwayTeam().getId(), race.getAwayTeam().getId());
-				opponents.computeIfAbsent(home, k -> new HashSet<>()).add(away);
-				opponents.computeIfAbsent(away, k -> new HashSet<>()).add(home);
+		for (Race race : races) {
+			if (race.isBye() || race.getAwayTeam() == null) {
+				continue;
 			}
+			UUID home = successionMap.getOrDefault(race.getHomeTeam().getId(), race.getHomeTeam().getId());
+			UUID away = successionMap.getOrDefault(race.getAwayTeam().getId(), race.getAwayTeam().getId());
+			opponents.computeIfAbsent(home, k -> new HashSet<>()).add(away);
+			opponents.computeIfAbsent(away, k -> new HashSet<>()).add(home);
 		}
 		return opponents;
 	}

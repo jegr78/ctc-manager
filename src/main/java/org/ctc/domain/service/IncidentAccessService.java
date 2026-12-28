@@ -31,8 +31,7 @@ public class IncidentAccessService {
             var context = bindings.findByGuildIdAndChannelId(guild, channel).orElseThrow(IncidentAccessService::unavailable);
             var reference = IncidentContextService.reference(context); var target = contexts.resolve(reference);
             if (!guild.equals(context.getGuildId()) || !channel.equals(context.getChannelId()) || !reference.equals(target.reference())
-                    || !context.getSeason().getId().equals(target.season().getId()) || !context.getHomeTeam().getId().equals(target.home().getId())
-                    || !context.getAwayTeam().getId().equals(target.away().getId())) throw unavailable();
+                    || !context.getSeason().getId().equals(target.season().getId()) || !context.isBetween(target.home(), target.away())) throw unavailable();
             for (var legacy : matches.findAllByDiscordChannelIdOrderByIdAsc(channel)) {
                 if (!contexts.resolve(IncidentMatchRef.match(legacy.getId())).reference().equals(reference)) throw unavailable();
             }

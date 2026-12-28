@@ -21,6 +21,7 @@ class RacePenaltyCorrectionIT extends RacePenaltyFixture {
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean ScoringService scoring;
     @org.springframework.beans.factory.annotation.Autowired StandingsService standings;
     @org.springframework.beans.factory.annotation.Autowired org.ctc.dataimport.CsvImportService csv;
+    @org.springframework.beans.factory.annotation.Autowired org.ctc.admin.service.HomeSideSwapService swaps;
     @org.springframework.beans.factory.annotation.Autowired PlayoffService playoffs;
     @org.springframework.beans.factory.annotation.Autowired org.ctc.domain.repository.PlayoffMatchupRepository matchupRows;
 
@@ -272,6 +273,46 @@ class RacePenaltyCorrectionIT extends RacePenaltyFixture {
         // then
         assertThat(penalties.view(raceId).history()).hasSize(1); assertScores(60, 80);
         tx.executeWithoutResult(status -> assertThat(raceRows.findByMatchId(matchId)).extracting(org.ctc.domain.model.Race::getId).containsExactly(raceId));
+    }
+
+    @Test
+    void givenTwoRacesWithAPenalty_whenSwappedAndOverwritten_thenRejectedWithTheReasonAndTheResultsStay() {
+        // given
+        penalties.save(raceId, command(penalties.view(raceId), 20, 10), "test-manager");
+        tx.executeWithoutResult(status -> {
+            var first = raceRows.findById(raceId).orElseThrow();
+            first.setDateTime(java.time.Instant.parse("2031-02-03T20:00:00Z"));
+            var second = helper.createRace(first.getMatchday(), first.getMatch());
+            second.setHomeTeamOverride(first.getAwayTeam());
+            second.setAwayTeamOverride(first.getHomeTeam());
+            second.setDateTime(first.getDateTime().plusSeconds(3600));
+        });
+        var files = List.of(scorecard(homeId, homeDriver, awayId, awayDriver), scorecard(awayId, awayDriver, homeId, homeDriver));
+        swaps.swapMatch(matchId, homeId);
+
+        // when / then
+        assertThatThrownBy(() -> csv.executeMultiRaceImport(files, java.util.Map.of(), java.util.Set.of(), true))
+                .isInstanceOf(org.ctc.dataimport.exception.ImportRejectedException.class).hasMessageContaining("swap them back");
+        assertThat(penalties.view(raceId).history()).hasSize(1);
+        assertScores(70, 70);
+
+        // when
+        swaps.swapMatch(matchId, awayId);
+        csv.executeMultiRaceImport(files, java.util.Map.of(), java.util.Set.of(), true);
+
+        // then
+        assertScores(140, 150);
+    }
+
+    private org.ctc.dataimport.CsvImportService.ImportPreview scorecard(UUID home, UUID homeRow, UUID away, UUID awayRow) {
+        return tx.execute(status -> {
+            var content = "Team,PSN ID,Position,Quali,FL\n%s,%s,1,1,false\n%s,%s,2,2,false\n".formatted(
+                    teams.findById(home).orElseThrow().getShortName(), drivers.findById(homeRow).orElseThrow().getPsnId(),
+                    teams.findById(away).orElseThrow().getShortName(), drivers.findById(awayRow).orElseThrow().getPsnId());
+            try { return csv.parseAndPreview(new java.io.ByteArrayInputStream(content.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    new org.ctc.dataimport.CsvImportService.ImportMetadata(seasonId, null, null, null, null, raceRows.findById(raceId).orElseThrow().getMatchday().getId())); }
+            catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+        });
     }
 
     @Test
