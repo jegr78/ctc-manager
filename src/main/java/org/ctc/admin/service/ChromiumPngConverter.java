@@ -133,16 +133,19 @@ public class ChromiumPngConverter implements PngConverter {
 				+ Base64.getEncoder().encodeToString(image) + "\"></body></html>";
 		long end = System.nanoTime() + limit.toNanos();
 		DoubleSupplier remaining = () -> remainingMillis(end);
-		return SandboxedHtmlRenderer.inSandbox(1, 1, new BrowserType.LaunchOptions().setTimeout(remaining.getAsDouble()), page -> {
-			browserStarted.set(true);
-			page.setContent(html, new Page.SetContentOptions().setTimeout(remaining.getAsDouble()));
-			requireAllowedSize(size(page, NATURAL_SIZE, remaining), maxSide);
-			var decoded = size(page, decodeScript, remaining);
-			requireAllowedSize(decoded, maxSide);
-			var result = shrunk(decoded, maxResultSide);
-			page.setViewportSize(result.width(), result.height());
-			return page.screenshot(new Page.ScreenshotOptions().setOmitBackground(true).setTimeout(remaining.getAsDouble()));
-		});
+		// Later than Playwright's own timeouts, so that a slow image is still told from a dead browser.
+		try (var guard = ConversionDeadline.after(limit.plusSeconds(1))) {
+			return SandboxedHtmlRenderer.inSandbox(1, 1, new BrowserType.LaunchOptions().setTimeout(remaining.getAsDouble()), page -> {
+				browserStarted.set(true);
+				page.setContent(html, new Page.SetContentOptions().setTimeout(remaining.getAsDouble()));
+				requireAllowedSize(size(page, NATURAL_SIZE, remaining), maxSide);
+				var decoded = size(page, decodeScript, remaining);
+				requireAllowedSize(decoded, maxSide);
+				var result = shrunk(decoded, maxResultSide);
+				page.setViewportSize(result.width(), result.height());
+				return page.screenshot(new Page.ScreenshotOptions().setOmitBackground(true).setTimeout(remaining.getAsDouble()));
+			});
+		}
 	}
 
 	private static ImageContent.Dimensions shrunk(ImageContent.Dimensions size, int maxSide) {

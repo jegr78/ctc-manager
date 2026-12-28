@@ -28,6 +28,7 @@ import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Named;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -208,11 +209,12 @@ class ChromiumPngConverterE2ETest {
 		assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class).hasMessageContaining("damaged");
 	}
 
-	@Test
+	/** The browser often dies while Playwright opens the page, a call without a timeout. */
+	@RepeatedTest(3)
 	@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 	void givenBrowserThatDiesDuringTheConversion_whenReencode_thenTheImageIsNotBlamed() throws Exception {
 		// given
-		var hanging = PngConverterFixtures.decodingWith("() => new Promise(() => {})", Duration.ofSeconds(30));
+		var hanging = PngConverterFixtures.decodingWith("() => new Promise(() => {})", Duration.ofSeconds(10));
 		try (var worker = Executors.newSingleThreadExecutor()) {
 			var conversion = worker.submit(() -> hanging.reencode(TestImages.fixture("opaque.webp"), 4096, 1024));
 
