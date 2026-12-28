@@ -94,7 +94,7 @@ public class MatchdayGeneratorService {
 		}
 
 		if (homeAndAway) {
-			for (var round : returnRounds(rounds, teams.size())) {
+			for (var round : returnRounds(rounds)) {
 				createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams);
 				sortIndex++;
 			}
@@ -165,14 +165,13 @@ public class MatchdayGeneratorService {
 	}
 
 	/**
-	 * The same matches with turned sides. The return of round 1 comes last where it would otherwise give many teams
-	 * the same side in the last round before and the first round after the turn.
+	 * The same matches with turned sides. After an odd number of rounds the return of round 1 comes last, otherwise a
+	 * team could have three matches in a row on one side.
 	 */
-	static List<List<int[]>> returnRounds(List<List<int[]>> rounds, int teamCount) {
+	static List<List<int[]>> returnRounds(List<List<int[]>> rounds) {
 		var turned = new ArrayList<>(rounds.stream()
 				.map(round -> round.stream().map(pair -> pair[1] == -1 ? pair : new int[]{pair[1], pair[0]}).toList()).toList());
-		boolean complete = teamCount % 2 == 0 && rounds.size() == teamCount - 1;
-		if (complete || rounds.size() % 2 == 0) {
+		if (rounds.size() % 2 == 1) {
 			Collections.rotate(turned, -1);
 		}
 		return turned;

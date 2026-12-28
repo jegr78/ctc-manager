@@ -60,17 +60,18 @@ class RoundRobinSidesTest {
 		for (int count = 1; count <= fullRounds(teams); count++) {
 			// when
 			var first = MatchdayGeneratorService.circleMethod(teams, count);
-			var second = MatchdayGeneratorService.returnRounds(first, teams);
+			var second = MatchdayGeneratorService.returnRounds(first);
 
 			// then
 			var all = new ArrayList<>(first);
 			all.addAll(second);
 			for (var side : sides(teams, all)) {
 				assertThat(balance(side)).as("%d teams, %d rounds, sides %s", teams, count, side).isZero();
-				assertThat(side).as("%d teams, %d rounds", teams, count).doesNotContain("HHHH", "AAAA");
-				if (count == fullRounds(teams) && teams > 2) {
-					assertThat(side).as("%d teams, all rounds", teams).doesNotContain("HHH", "AAA");
-				}
+				assertThat(side).as("%d teams, %d rounds", teams, count).doesNotContain("HHH", "AAA");
+			}
+			if (count > 1) {
+				assertThat(meetings(List.of(second.getFirst()))).as("%d teams, %d rounds: nobody meets the last opponent again at once", teams, count)
+						.doesNotContainAnyElementsOf(meetings(List.of(first.getLast())).stream().map(List::reversed).toList());
 			}
 			assertThat(meetings(second)).as("the same matches with turned sides").containsExactlyInAnyOrderElementsOf(
 					meetings(first).stream().map(List::reversed).toList());
@@ -81,7 +82,7 @@ class RoundRobinSidesTest {
 	void givenFourteenTeams_whenSchedulingTheReturn_thenNoPairMeetsAgainWithinTwelveMatchdays() {
 		// when
 		var first = MatchdayGeneratorService.circleMethod(14, 13);
-		var second = MatchdayGeneratorService.returnRounds(first, 14);
+		var second = MatchdayGeneratorService.returnRounds(first);
 
 		// then
 		for (int round = 0; round < 13; round++) {

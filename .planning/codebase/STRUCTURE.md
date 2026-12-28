@@ -149,7 +149,7 @@ ctc-manager/
 │       │   ├── domain/                          # Unit + integration tests for services
 │       │   │   └── service/
 │       │   │       ├── ScoringServiceTest.java
-│       │   │       ├── MatchdayGeneratorServiceIT.java
+│       │   │       ├── MatchdayGeneratorServiceTest.java
 │       │   │       └── ... (*IT.java = integration tests, @Tag("integration"))
 │       │   ├── admin/
 │       │   │   ├── SecurityIntegrationTest.java
@@ -358,7 +358,7 @@ ctc-manager/
 - `src/main/java/org/ctc/domain/service/ScoringService.java` — Point calculation and match score aggregation (critical!)
 - `src/main/java/org/ctc/dataimport/CsvImportService.java` — Multi-race CSV import with RaceLineup creation
 - `src/main/java/org/ctc/domain/service/SeasonManagementService.java` — Season CRUD and queries
-- `src/main/java/org/ctc/domain/service/MatchdayGeneratorService.java` — Swiss pairing and matchday generation
+- `src/main/java/org/ctc/domain/service/MatchdayGeneratorService.java` — Round-robin schedules
 
 **Testing:**
 - `src/test/java/org/ctc/TestHelper.java` — Shared test utilities
