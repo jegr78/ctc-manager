@@ -805,6 +805,28 @@ public class PlayoffService {
 		return race;
 	}
 
+	/** The races the round plans and {@link #addRaceToMatchup} would add next, unsaved and without IDs. */
+	@Transactional(readOnly = true)
+	public List<Race> plannedRaces(UUID matchupId) {
+		var matchup = findMatchup(matchupId);
+		var legs = new ArrayList<>(raceRepository.findByPlayoffMatchupId(matchupId));
+		var planned = new ArrayList<Race>();
+		var seeds = seedNumbers(matchup);
+		while (matchup.isReady() && legs.size() < matchup.getRound().getBestOfLegs()) {
+			int number = nextLegNumber(legs);
+			var race = new Race();
+			race.setId(UUID.randomUUID());
+			race.setMatchday(new Matchday(matchup.getRound().getPlayoff().getPhase(), PlayoffRaceNames.matchdayLabel(matchup, number),
+					PlayoffRaceNames.sortIndex(matchup, number)));
+			race.setPlayoffMatchup(matchup);
+			PlayoffHomeSides.seatNew(race, legs, seeds);
+			legs.add(race);
+			planned.add(race);
+		}
+		planned.forEach(race -> race.setId(null));
+		return planned;
+	}
+
 	private Map<UUID, Integer> seedNumbers(PlayoffMatchup matchup) {
 		var playoff = matchup.getRound().getPlayoff();
 		return BracketSeeds.numbers(playoff.getSeason(), playoffSeeds.findByPlayoffId(playoff.getId()));

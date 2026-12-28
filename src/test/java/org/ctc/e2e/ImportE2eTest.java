@@ -442,6 +442,52 @@ class ImportE2eTest extends PlaywrightConfig {
 		assertEquals(25, matchups.findById(matchup.getId()).orElseThrow().getHomeScore());
 	}
 
+	@Test
+	void givenTwoPlannedRaces_whenTheChoiceChanges_thenTheConfirmationFollowsTheRaceWithResults() {
+		// given
+		var suffix = UUID.randomUUID().toString().substring(0, 8);
+		var fixture = helper.createFullSeasonFixture("Test Race Choice " + suffix);
+		var phase = phases.findById(fixture.matchday().getPhase().getId()).orElseThrow();
+		phase.setLegs(2);
+		phases.save(phase);
+		var home = helper.createDriver("Test_Choice_" + suffix + "_H", "Test Choice Home");
+		var away = helper.createDriver("Swap_" + suffix + "_Away", "Test Choice Away");
+		var file = scorecard(fixture, home, away);
+		var execute = page.locator("#import-execute-form button[type=submit]");
+		var overwrite = page.locator("#overwrite");
+		previewRegular(fixture, file);
+		page.getByLabel("Race 1 of 2").check();
+		page.locator("#file").setInputFiles(file);
+		execute.click();
+		assertThat(page.locator(".alert-success")).containsText("Import successful");
+
+		// when
+		previewRegular(fixture, file);
+
+		// then
+		assertThat(page.locator("#race-choice input:checked + label")).containsText("is added");
+		assertThat(page.locator("#replace-results")).isHidden();
+		assertThat(execute).hasText("Execute Import");
+
+		// when
+		page.locator("#race-choice label", new Page.LocatorOptions().setHasText("2 results")).click();
+
+		// then
+		assertThat(page.locator("#replace-results li")).containsText("2 results, 25 : 19");
+		assertThat(overwrite).hasAttribute("required", "");
+		assertThat(execute).hasText("Replace Results");
+
+		// when
+		page.locator("#race-choice label", new Page.LocatorOptions().setHasText("is added")).click();
+		assertThat(page.locator("#replace-results")).isHidden();
+		page.locator("#file").setInputFiles(file);
+		page.evaluate("document.getElementById('import-execute-form').addEventListener('submit', event => event.preventDefault())");
+		execute.click();
+
+		// then
+		assertThat(execute).isDisabled();
+	}
+
 	private static FilePayload scorecard(TestHelper.SeasonFixture fixture, Driver home, Driver away) {
 		var csv = "Team,PSN ID,Position,Quali,FL\n%s,%s,1,1,true\n%s,%s,2,2,false\n".formatted(
 				fixture.homeTeam().getShortName(), home.getPsnId(), fixture.awayTeam().getShortName(), away.getPsnId());

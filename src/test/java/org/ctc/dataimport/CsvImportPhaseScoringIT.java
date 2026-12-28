@@ -3,6 +3,7 @@ package org.ctc.dataimport;
 import jakarta.persistence.EntityManager;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -172,7 +173,7 @@ class CsvImportPhaseScoringIT {
 				%s,%s,2,2,false
 				""".formatted(home.getShortName(), homeDriver.getPsnId(), away.getShortName(), awayDriver.getPsnId());
 		var preview = csvImportService.parseAndPreview(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)), metadata);
-		csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false);
 		entityManager.flush();
 		entityManager.clear();
 	}

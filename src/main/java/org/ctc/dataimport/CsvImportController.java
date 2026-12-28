@@ -215,7 +215,8 @@ public class CsvImportController {
 			}
 
 			// Execute import for all races (handles multi-race reuse of matches correctly)
-			var cumulativeResult = csvImportService.executeMultiRaceImport(previews, confirmedMatches, createNewDrivers, overwrite, shownState);
+			var cumulativeResult = csvImportService.executeImport(previews, new CsvImportService.ImportDecisions(
+					confirmedMatches, createNewDrivers, chosenRaces(allParams), overwrite, shownState));
 
 			var msg = "Import successful: " + cumulativeResult.getImportedRaces().size() + " races, " +
 					cumulativeResult.getNewDriversCreated() + " new drivers";
@@ -247,13 +248,27 @@ public class CsvImportController {
 		return "redirect:/admin/import";
 	}
 
+	/** The race per scorecard, sent as {@code race_<index>}. */
+	private static Map<Integer, String> chosenRaces(org.springframework.util.MultiValueMap<String, String> params) {
+		var races = new HashMap<Integer, String>();
+		if (params != null) {
+			params.toSingleValueMap().forEach((name, value) -> {
+				if (name.matches("race_\\d{1,3}")) races.put(Integer.valueOf(name.substring("race_".length())), value);
+			});
+		}
+		return races;
+	}
+
 	private void addTarget(Model model, List<CsvImportService.ImportPreview> previews) {
+		model.addAttribute("replacesResults", false);
 		if (previews.stream().anyMatch(CsvImportService.ImportPreview::hasErrors)) {
 			model.addAttribute("importBlocked", true);
 			return;
 		}
 		try {
-			model.addAttribute("importTarget", csvImportService.inspectTarget(previews));
+			var target = csvImportService.inspectTarget(previews);
+			model.addAttribute("importTarget", target);
+			model.addAttribute("replacesResults", target.replacesResults());
 			model.addAttribute("importBlocked", false);
 		} catch (ImportRejectedException e) {
 			model.addAttribute("rejections", e.getErrors());
@@ -266,8 +281,7 @@ public class CsvImportController {
 
 	private void addMatchdayName(Model model, CsvImportService.ImportMetadata metadata) {
 		if (metadata.namesOnlyMatchup()) {
-			csvImportService.getPlayoffMatchups().stream().filter(matchup -> matchup.id().equals(metadata.playoffMatchupId())).findFirst()
-					.ifPresent(matchup -> model.addAttribute("matchupName", matchup.displayLabel()));
+			csvImportService.getMatchupLabel(metadata.playoffMatchupId()).ifPresent(label -> model.addAttribute("matchupName", label));
 		}
 		if (metadata.hasMatchdayId()) {
 			csvImportService.getMatchdayLabel(metadata.matchdayId())

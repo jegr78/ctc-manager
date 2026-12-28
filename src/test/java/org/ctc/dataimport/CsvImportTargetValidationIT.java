@@ -104,7 +104,7 @@ class CsvImportTargetValidationIT {
 		// then
 		assertThat(rejection.getErrors()).as("errors").containsExactly(
 				"The scorecard teams " + home.getShortName() + " and " + away.getShortName()
-						+ " are not the teams of the playoff matchup");
+						+ " are not the teams of the playoff matchup. Expected " + home.getShortName() + " and " + third.getShortName() + " or a sub-team of them");
 		assertNothingImportedFor(wrongMatchup);
 		assertNoMatchdayIn(wrongMatchup);
 	}
@@ -218,7 +218,7 @@ class CsvImportTargetValidationIT {
 		// then
 		assertThat(rejection.getErrors()).as("errors").containsExactly(
 				"The scorecard teams " + home.getShortName() + " and " + away.getShortName() + " and Test_Unknown_" + id
-						+ " are not the teams of the playoff matchup");
+						+ " are not the teams of the playoff matchup. Expected " + home.getShortName() + " and " + away.getShortName() + " or a sub-team of them");
 		assertNothingImportedFor(matchup);
 	}
 
@@ -366,7 +366,7 @@ class CsvImportTargetValidationIT {
 				""".formatted(away.getShortName(), awayDriver.getPsnId(), home.getShortName(), homeDriver.getPsnId()), target));
 
 		// when
-		csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, files, Map.of(), Set.of(), false);
 		entityManager.flush();
 		entityManager.clear();
 
@@ -448,7 +448,7 @@ class CsvImportTargetValidationIT {
 
 	private void importCsv(String csv, CsvImportService.ImportMetadata metadata, boolean overwrite) throws Exception {
 		var preview = csvImportService.parseAndPreview(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)), metadata);
-		csvImportService.executeImport(preview, Map.of(), Set.of(), overwrite);
+		ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), overwrite);
 		entityManager.flush();
 	}
 

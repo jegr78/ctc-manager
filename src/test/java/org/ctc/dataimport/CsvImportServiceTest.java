@@ -53,6 +53,8 @@ class CsvImportServiceTest {
 	@Mock
 	private org.ctc.domain.service.PlayoffService playoffService;
 	@Mock
+	private org.ctc.domain.service.MatchService matchService;
+	@Mock
 	private ScoringService scoringService;
 	@Mock
 	private RaceLineupRepository raceLineupRepository;
@@ -80,6 +82,7 @@ class CsvImportServiceTest {
 
 	@BeforeEach
 	void setUp() {
+		lenient().when(scoringService.calculateRaceTotals(any(Race.class), any())).thenReturn(org.ctc.domain.model.RacePenaltyTotals.calculate(0, 0, 0, 0));
         lenient().when(seasonRepository.findByIdForUpdate(any())).thenAnswer(inv -> seasonRepository.findById(inv.getArgument(0)));
 		season = new Season();
 		season.setId(UUID.randomUUID());
@@ -170,7 +173,7 @@ class CsvImportServiceTest {
         var existing = categoryRace(false); existing.getMatch().setWalkoverTeam(standaloneTeam2);
         setupCategoryOverwrite(existing);
         if (noLegs) lenient().when(raceRepository.findByMatchId(existing.getMatch().getId())).thenReturn(List.of());
-        assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(categoryPreview(false)), Map.of(), Set.of(), true))
+        assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(categoryPreview(false)), Map.of(), Set.of(), true))
                 .isInstanceOf(ImportRejectedException.class).hasMessageContaining("team-only result");
         verify(raceRepository, never()).delete(any()); verify(raceRepository, never()).save(any());
         verify(driverRepository, never()).save(any()); verify(raceLineupRepository, never()).deleteAll(any());
@@ -181,7 +184,7 @@ class CsvImportServiceTest {
         var existing = categoryRace(false); var matchup = new PlayoffMatchup();
         matchup.setWalkoverTeam(standaloneTeam2); existing.setPlayoffMatchup(matchup);
         setupCategoryOverwrite(existing);
-        assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(categoryPreview(false)), Map.of(), Set.of(), true))
+        assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(categoryPreview(false)), Map.of(), Set.of(), true))
                 .isInstanceOf(ImportRejectedException.class).hasMessageContaining("team-only result");
         verify(raceRepository, never()).deleteAll(any()); verify(raceRepository, never()).save(any());
     }
@@ -212,7 +215,7 @@ class CsvImportServiceTest {
 		preview.addRow(row2);
 
 		// when
-		var result = csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+		var result = ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false);
 
 		// then
 		assertThat(result.hasErrors()).isFalse();
@@ -241,7 +244,7 @@ class CsvImportServiceTest {
 		preview.addRow(row2);
 
 		// when
-		var result = csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+		var result = ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false);
 
 		// then
 		assertThat(result.hasErrors()).isFalse();
@@ -270,7 +273,7 @@ class CsvImportServiceTest {
 		preview.addRow(row2);
 
 		// when
-		var result = csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+		var result = ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false);
 
 		// then
 		assertThat(result.hasErrors()).isFalse();
@@ -300,7 +303,7 @@ class CsvImportServiceTest {
 		preview.addRow(row2);
 
 		// when
-		var result = csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+		var result = ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false);
 
 		// then
 		assertThat(result.getLineupCount()).isEqualTo(1);
@@ -331,7 +334,7 @@ class CsvImportServiceTest {
 		Map<String, UUID> confirmedMatches = Map.of("fuzz_psn", fuzzyDriver.getId());
 
 		// when
-		var result = csvImportService.executeImport(preview, confirmedMatches, Set.of(), false);
+		var result = ImportCalls.execute(csvImportService, List.of(preview), confirmedMatches, Set.of(), false);
 
 		// then
 		assertThat(result.hasErrors()).isFalse();
@@ -364,7 +367,7 @@ class CsvImportServiceTest {
 		Set<String> createNew = Set.of("brand_new_psn");
 
 		// when
-		var result = csvImportService.executeImport(preview, Map.of(), createNew, false);
+		var result = ImportCalls.execute(csvImportService, List.of(preview), Map.of(), createNew, false);
 
 		// then
 		assertThat(result.hasErrors()).isFalse();
@@ -383,7 +386,7 @@ class CsvImportServiceTest {
         old.setDateTime(Instant.parse("2031-02-03T20:00:00Z"));
         // when
         var result = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
-                csvImportService.executeImport(categoryPreview(true), Map.of(), Set.of(), true));
+                ImportCalls.execute(csvImportService, List.of(categoryPreview(true)), Map.of(), Set.of(), true));
         // then
         assertThat(result.getImportedRaces()).hasSize(1);
         verify(raceRepository, never()).delete(any());
@@ -406,7 +409,7 @@ class CsvImportServiceTest {
         setupCategoryOverwrite(reverse, first);
         // when
         var result = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
-                csvImportService.executeMultiRaceImport(List.of(categoryPreview(false), categoryPreview(true)),
+                ImportCalls.execute(csvImportService, List.of(categoryPreview(false), categoryPreview(true)),
                         Map.of(), Set.of(), true));
         // then
         assertThat(result.getImportedRaces()).hasSize(2);
@@ -434,7 +437,7 @@ class CsvImportServiceTest {
         }
         setupCategoryOverwrite(reverse, first);
         // when / then
-        assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(categoryPreview(true), categoryPreview(false)),
+        assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(categoryPreview(true), categoryPreview(false)),
                 Map.of(), Set.of(), true)).isInstanceOf(ImportRejectedException.class)
                 .hasMessageContaining("BRV is at home in the first race").hasMessageContaining("race order");
         verify(raceRepository, never()).delete(any());
@@ -451,7 +454,7 @@ class CsvImportServiceTest {
         second.getResults().add(new RaceResult(second, driver2, 1, 1, false));
         setupCategoryOverwrite(first, second);
         // when / then
-        assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(categoryPreview(false), categoryPreview(false)),
+        assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(categoryPreview(false), categoryPreview(false)),
                 Map.of(), Set.of(), true)).isInstanceOf(ImportRejectedException.class).hasMessageContaining("ambiguous");
         assertThat(first.getResults()).hasSize(1);
         assertThat(second.getResults()).hasSize(1);
@@ -484,9 +487,10 @@ class CsvImportServiceTest {
         }
         final var previews = incoming;
         // when / then
-        assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), true))
+        assertThatThrownBy(() -> ImportCalls.execute(csvImportService, previews, Map.of(), Set.of(), true))
                 .isInstanceOf(ImportRejectedException.class)
-                .hasMessageContaining(kind.equals("fixed-entry") || kind.equals("car-only") ? "category pool selection" : "ambiguous");
+                .hasMessageContaining(kind.equals("fixed-entry") || kind.equals("car-only") ? "category pool selection"
+                        : kind.equals("count-mismatch") ? "Choose the race" : "ambiguous");
         verify(raceRepository, never()).delete(any());
         verify(raceRepository, never()).save(any());
         verify(raceRepository, never()).saveAndFlush(any());
@@ -561,7 +565,7 @@ class CsvImportServiceTest {
         preview.addRow(new CsvImportService.ImportRow("CRL", "driver2_psn", 2, 2, false,
                 DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
         // when / then
-        assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), true))
+        assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), true))
                 .isInstanceOf(ImportRejectedException.class).hasMessageContaining("category pool selection");
         verify(raceRepository, never()).delete(any());
         verify(raceLineupRepository, never()).deleteAll(any());
@@ -592,10 +596,10 @@ class CsvImportServiceTest {
 		preview.addRow(row2);
 
 		// when
-		var result = csvImportService.executeImport(preview, Map.of(), Set.of(), true);
+		var result = ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), true);
 
 		// then
-		verify(raceRepository).findByMatchId(existingMatch.getId());
+		verify(matchRepository, never()).save(any());
 		assertThat(result.getImportedRaces()).hasSize(1);
 	}
 
@@ -621,7 +625,7 @@ class CsvImportServiceTest {
 		preview.addRow(row2);
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.singleElement().asString().contains("already has results"));
 	}
@@ -791,7 +795,7 @@ class CsvImportServiceTest {
 		// No confirmation for fuzzy match, not in createNewDrivers
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.anySatisfy(err -> assertThat(err).contains("could not be assigned")));
 	}
@@ -827,7 +831,7 @@ class CsvImportServiceTest {
 		var previews = List.of(race1Preview, race2Preview);
 
 		// when
-		var result = csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), false);
+		var result = ImportCalls.execute(csvImportService, previews, Map.of(), Set.of(), false);
 
 		// then
 		// Should create 1 Match with 2 Races
@@ -875,7 +879,7 @@ class CsvImportServiceTest {
 		var previews = List.of(race1Preview, race2Preview);
 
 		// when
-		var result = csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), false);
+		var result = ImportCalls.execute(csvImportService, previews, Map.of(), Set.of(), false);
 
 		// then
 		// Should create 2 Matches (one per team pair) - but each will only have 1 race
@@ -922,7 +926,7 @@ class CsvImportServiceTest {
 		var previews = List.of(race1Preview, race2Preview);
 
 		// when
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), true))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, previews, Map.of(), Set.of(), true))
 				.isInstanceOf(ImportRejectedException.class).hasMessageContaining("race editor");
 
 		// then
@@ -966,7 +970,7 @@ class CsvImportServiceTest {
 		var previews = List.of(race1Preview, race2Preview);
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, previews, Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.anySatisfy(err -> assertThat(err).contains("already has results")));
 		// No new races should be created
@@ -1019,7 +1023,7 @@ class CsvImportServiceTest {
 		var previews = List.of(race1Preview, race2Preview);
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, previews, Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.containsExactly("Race 2: A scorecard needs exactly two teams, found 4: BRV, CRL, MRL, PRR"));
 		verify(matchRepository, never()).save(any());
@@ -1035,7 +1039,7 @@ class CsvImportServiceTest {
 		var emptyPreview = new CsvImportService.ImportPreview(metadata);
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(emptyPreview), Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(emptyPreview), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.containsExactly("A scorecard needs exactly two teams, found 0: "));
 	}
@@ -1151,7 +1155,7 @@ class CsvImportServiceTest {
 				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
 
 		// when
-		csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false);
 
 		// then
 		assertThat(roster.getTeam()).as("an import never moves an existing roster entry").isEqualTo(standaloneTeam1);
@@ -1179,7 +1183,7 @@ class CsvImportServiceTest {
 				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
 
 		// when
-		csvImportService.executeImport(preview, Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false);
 
 		// then
 		var lineups = ArgumentCaptor.forClass(RaceLineup.class);
@@ -1211,7 +1215,7 @@ class CsvImportServiceTest {
 		};
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), true))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), true))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors()).contains(expected));
 		verifyNoInteractions(matchRepository, raceLineupRepository, driverRepository);
 		verify(raceRepository, never()).save(any());
@@ -1244,7 +1248,7 @@ class CsvImportServiceTest {
 		leg2.addRow(row("BRV", "d", 2, 2, false));
 
 		// when
-		csvImportService.executeMultiRaceImport(List.of(leg1, leg2), Map.of(), Set.of(), true);
+		ImportCalls.execute(csvImportService, List.of(leg1, leg2), Map.of(), Set.of(), true);
 
 		// then
 		verify(raceRepository, never()).delete(any());
@@ -1286,7 +1290,7 @@ class CsvImportServiceTest {
 				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
 
 		// Import with createNewDrivers containing "existing_driver"
-		var result = csvImportService.executeImport(preview, Map.of(), Set.of("existing_driver"), false);
+		var result = ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of("existing_driver"), false);
 
 		// Should succeed without trying to create duplicate
 		// when / then
@@ -1309,7 +1313,7 @@ class CsvImportServiceTest {
 		preview.addRow(row);
 
 		// when/then
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.containsExactly("The playoff matchup does not exist"));
 	}
@@ -1327,7 +1331,7 @@ class CsvImportServiceTest {
 		preview.addRow(row);
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.anySatisfy(err -> assertThat(err).contains("Team not found")));
 	}
@@ -1347,7 +1351,7 @@ class CsvImportServiceTest {
 		preview.addRow(row("CRL", "driver2_psn", 2, 2, false));
 
 		// when/then
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false))
 				.isInstanceOf(ValidationException.class)
 				.hasMessageContaining("Matchday not found");
 	}
@@ -1355,7 +1359,7 @@ class CsvImportServiceTest {
 	@Test
 	void givenEmptyPreviewsList_whenExecuteMultiRaceImport_thenRejected() {
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(), Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.containsExactly("No previews provided for import"));
 	}
@@ -1370,7 +1374,7 @@ class CsvImportServiceTest {
 		race2.addError("Row 5: Invalid value for Quali: x");
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(race1, race2), Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(race1, race2), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.containsExactly("Race 1: Row 3: Too few columns", "Race 2: Row 5: Invalid value for Quali: x"));
 		verifyNoInteractions(seasonRepository, matchRepository, raceRepository, driverRepository);
@@ -1385,7 +1389,7 @@ class CsvImportServiceTest {
 				new CsvImportService.ImportMetadata(season.getId(), "Other MD", null, null, null, null));
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(race1, race2), Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(race1, race2), Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.containsExactly("Race 2: import metadata differs from race 1"));
 	}
@@ -1404,7 +1408,7 @@ class CsvImportServiceTest {
 				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of("driver1_psm", deletedDriverId), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of("driver1_psm", deletedDriverId), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.contains("Confirmed driver no longer exists for: driver1_psm"));
 	}

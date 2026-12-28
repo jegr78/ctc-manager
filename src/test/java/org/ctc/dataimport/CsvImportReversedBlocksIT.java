@@ -96,7 +96,7 @@ class CsvImportReversedBlocksIT {
 	@Test
 	void givenTwoLegsWithReversedBlockOrder_whenImportedTogether_thenOnePairingWithCorrectlyOrientedLegs() throws Exception {
 		// when
-		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(bravo, alpha)),
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo), preview(bravo, alpha)),
 				Map.of(), Set.of(), false);
 
 		// then
@@ -114,12 +114,12 @@ class CsvImportReversedBlocksIT {
 	@Test
 	void givenImportedPairing_whenReimportedWithReversedBlocks_thenTheReplacementIsNamedAndRejected() throws Exception {
 		// given
-		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo)), Map.of(), Set.of(), false);
 		var reversed = preview(bravo, alpha);
 
 		// when / then
 		assertThat(csvImportService.inspectTarget(List.of(reversed)).replacements()).as("reversed reimport replaces the results").hasSize(1);
-		assertThatThrownBy(() -> csvImportService.executeImport(reversed, Map.of(), Set.of(), false))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(reversed), Map.of(), Set.of(), false))
 				.isInstanceOf(ImportRejectedException.class);
 		assertThat(matchRepository.findByMatchdayId(matchday.getId())).as("no second pairing").hasSize(1);
 	}
@@ -127,11 +127,11 @@ class CsvImportReversedBlocksIT {
 	@Test
 	void givenImportedPairing_whenOverwrittenWithReversedBlocks_thenTheRaceAndItsSidesStay() throws Exception {
 		// given
-		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo)), Map.of(), Set.of(), false);
 		var race = legsOf(singleMatch()).getFirst().getId();
 
 		// when
-		csvImportService.executeImport(preview(bravo, alpha), Map.of(), Set.of(), true);
+		ImportCalls.execute(csvImportService, List.of(preview(bravo, alpha)), Map.of(), Set.of(), true);
 
 		// then
 		var match = singleMatch();
@@ -146,13 +146,13 @@ class CsvImportReversedBlocksIT {
 	@Test
 	void givenARaceWithItsSetup_whenSwappedAndOverwritten_thenTheSetupAndTheSwappedSidesStay() throws Exception {
 		// given
-		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo)), Map.of(), Set.of(), false);
 		var race = legsOf(singleMatch()).getFirst();
 		setUp(race, RACED);
 		swap(race.getMatch().getId());
 
 		// when
-		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), true);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo)), Map.of(), Set.of(), true);
 
 		// then
 		var match = singleMatch();
@@ -170,7 +170,7 @@ class CsvImportReversedBlocksIT {
 	void givenTwoRaces_whenSwappedAndOverwritten_thenRejectedUntilTheSidesAreSwappedBack(boolean started) throws Exception {
 		// given
 		var files = List.of(preview(alpha, bravo, 1, 2), preview(bravo, alpha, 3, 4));
-		csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, files, Map.of(), Set.of(), false);
 		var races = legsOf(singleMatch()).stream().map(Race::getId).toList();
 		legsOf(singleMatch()).forEach(race -> setUp(race, !started ? null
 				: race.getId().equals(races.getFirst()) ? RACED : RACED.plusSeconds(3600)));
@@ -180,7 +180,7 @@ class CsvImportReversedBlocksIT {
 		entityManager.clear();
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, files, Map.of(), Set.of(), true))
 				.isInstanceOf(ImportRejectedException.class)
 				.hasMessageContaining(bravo.getShortName() + " is at home in the first race")
 				.hasMessageContaining("swap them back");
@@ -188,7 +188,7 @@ class CsvImportReversedBlocksIT {
 
 		// when
 		swap(matchId);
-		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo, 5, 6), preview(bravo, alpha, 7, 8)), Map.of(), Set.of(), true);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo, 5, 6), preview(bravo, alpha, 7, 8)), Map.of(), Set.of(), true);
 
 		// then
 		assertThat(positionsOf(races.getFirst())).containsExactly(5, 6);
@@ -200,31 +200,32 @@ class CsvImportReversedBlocksIT {
 	@Test
 	void givenRacesWithTheirSetup_whenTheScorecardsDoNotTellThemApart_thenRejectedInsteadOfReplaced() throws Exception {
 		// given
-		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(bravo, alpha)), Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo), preview(bravo, alpha)), Map.of(), Set.of(), false);
 		var races = legsOf(singleMatch());
 		setUp(races.getFirst(), null);
 		entityManager.flush();
 
-		for (var files : List.of(List.of(preview(alpha, bravo)), List.of(preview(alpha, bravo), preview(alpha, bravo)))) {
-			// when / then
-			assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
-					.isInstanceOf(ImportRejectedException.class)
-					.hasMessageContaining(alpha.getShortName() + " vs " + bravo.getShortName())
-					.hasMessageContaining("race editor").hasMessageNotContaining("different home team");
-		}
+		// when / then
+		var alike = List.of(preview(alpha, bravo), preview(alpha, bravo));
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, alike, Map.of(), Set.of(), true))
+				.isInstanceOf(ImportRejectedException.class)
+				.hasMessageContaining(alpha.getShortName() + " vs " + bravo.getShortName())
+				.hasMessageContaining("race editor").hasMessageNotContaining("different home team");
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo)), Map.of(), Set.of(), true))
+				.isInstanceOf(ImportRejectedException.class).hasMessageContaining("Choose the race");
 		assertThat(legsOf(singleMatch())).extracting(Race::getId).containsExactlyElementsOf(races.stream().map(Race::getId).toList());
 	}
 
 	@Test
 	void givenRacesWithoutSetup_whenTheScorecardsWouldChangeTheirNumberOrHomeTeams_thenRejectedAndTheRacesStay() throws Exception {
 		// given
-		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(bravo, alpha)), Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo), preview(bravo, alpha)), Map.of(), Set.of(), false);
 		var races = legsOf(singleMatch()).stream().map(Race::getId).toList();
 
-		for (var files : List.of(List.of(preview(alpha, bravo)), List.of(preview(alpha, bravo), preview(alpha, bravo)),
+		for (var files : List.of(List.of(preview(alpha, bravo), preview(alpha, bravo)),
 				List.of(preview(alpha, bravo), preview(bravo, alpha), preview(alpha, bravo)))) {
 			// when / then
-			assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
+			assertThatThrownBy(() -> ImportCalls.execute(csvImportService, files, Map.of(), Set.of(), true))
 					.isInstanceOf(ImportRejectedException.class).hasMessageContaining("race editor");
 			assertThat(legsOf(singleMatch())).extracting(Race::getId).containsExactlyElementsOf(races);
 		}
@@ -233,11 +234,11 @@ class CsvImportReversedBlocksIT {
 	@Test
 	void givenASwappedRaceWithoutSetup_whenOverwrittenWithTwoScorecards_thenRejectedAndTheSwapStays() throws Exception {
 		// given
-		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo)), Map.of(), Set.of(), false);
 		swap(singleMatch().getId());
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(bravo, alpha)),
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo), preview(bravo, alpha)),
 				Map.of(), Set.of(), true)).isInstanceOf(ImportRejectedException.class).hasMessageContaining("race editor");
 		assertThat(legsOf(singleMatch())).singleElement().satisfies(race -> assertThat(race.getHomeTeam().getId()).isEqualTo(bravo.getId()));
 	}
@@ -248,7 +249,7 @@ class CsvImportReversedBlocksIT {
 		season.setHomeSelectionsOnce(false);
 		seasonRepository.save(season);
 		var files = List.of(preview(alpha, bravo, 1, 2), preview(bravo, alpha, 3, 4), preview(alpha, bravo, 5, 6));
-		csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, files, Map.of(), Set.of(), false);
 		var stored = legsOf(singleMatch());
 		setUp(stored.get(0), RACED);
 		setUp(stored.get(2), RACED.plusSeconds(3600));
@@ -256,7 +257,7 @@ class CsvImportReversedBlocksIT {
 		var races = List.of(stored.get(0).getId(), stored.get(2).getId(), stored.get(1).getId());
 
 		// when
-		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo, 7, 8), preview(bravo, alpha, 9, 10), preview(alpha, bravo, 11, 12)),
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo, 7, 8), preview(bravo, alpha, 9, 10), preview(alpha, bravo, 11, 12)),
 				Map.of(), Set.of(), true);
 
 		// then
@@ -264,7 +265,7 @@ class CsvImportReversedBlocksIT {
 		for (int i = 0; i < 3; i++) assertSetup(raceRepository.findById(races.get(i)).orElseThrow(), RACED.plusSeconds(3600L * i));
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(alpha, bravo), preview(bravo, alpha)),
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo), preview(alpha, bravo), preview(bravo, alpha)),
 				Map.of(), Set.of(), true)).isInstanceOf(ImportRejectedException.class)
 				.hasMessageContaining("race editor").hasMessageNotContaining("different home team");
 
@@ -272,7 +273,7 @@ class CsvImportReversedBlocksIT {
 		swap(singleMatch().getId());
 
 		// then
-		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, files, Map.of(), Set.of(), true))
 				.isInstanceOf(ImportRejectedException.class).hasMessageContaining("swap them back");
 		assertThat(races).extracting(this::positionsOf).containsExactly(List.of(7, 8), List.of(9, 10), List.of(11, 12));
 	}
@@ -280,12 +281,12 @@ class CsvImportReversedBlocksIT {
 	@Test
 	void givenRecordedIncident_whenOverwritingTheResults_thenTheRaceAndItsIncidentStay() throws Exception {
 		// given
-		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		ImportCalls.execute(csvImportService, List.of(preview(alpha, bravo)), Map.of(), Set.of(), false);
 		var raceId = legsOf(singleMatch()).getFirst().getId();
 		var incident = recordedIncidents.create(raceId, alpha.getId(), org.ctc.domain.incidents.RecordedIncidentValues.of(null, null, "Test report", null, null, null, null, null));
 
 		// when
-		csvImportService.executeImport(preview(bravo, alpha), Map.of(), Set.of(), true);
+		ImportCalls.execute(csvImportService, List.of(preview(bravo, alpha)), Map.of(), Set.of(), true);
 
 		// then
 		assertThat(legsOf(singleMatch())).extracting(org.ctc.domain.model.Race::getId).containsExactly(raceId);
@@ -306,7 +307,7 @@ class CsvImportReversedBlocksIT {
 		testHelper.createSeasonDriver(season, spacedDriver, spaced);
 
 		// when
-		csvImportService.executeImport(preview(underscored, spaced, underscoredDriver, spacedDriver),
+		ImportCalls.execute(csvImportService, List.of(preview(underscored, spaced, underscoredDriver, spacedDriver)),
 				Map.of(), Set.of(), false);
 
 		// then
