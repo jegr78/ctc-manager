@@ -128,7 +128,7 @@ class CsvImportTransactionIT {
 
 		// when
 		mockMvc.perform(multipart("/admin/import/execute")
-						.file(csvFile(csv))
+						.file(csvFile(csv)).param("shownState", state(csv))
 						.param("seasonId", fixture.season().getId().toString())
 						.param("matchdayId", fixture.matchday().getId().toString())
 						.param("overwrite", "true"))
@@ -157,7 +157,7 @@ class CsvImportTransactionIT {
 
 		// when
 		mockMvc.perform(multipart("/admin/import/execute")
-						.file(csvFile(csv))
+						.file(csvFile(csv)).param("shownState", state(csv))
 						.param("seasonId", fixture.season().getId().toString())
 						.param("matchdayId", fixture.matchday().getId().toString())
 						.param("overwrite", "true"))
@@ -181,7 +181,7 @@ class CsvImportTransactionIT {
 		for (var name : List.of(former, existingDriver.getPsnId())) {
 			// when
 			mockMvc.perform(multipart("/admin/import/execute")
-							.file(csvFile(scorecard(home(), name, away(), fuzzyDriver.getPsnId())))
+							.file(csvFile(scorecard(home(), name, away(), fuzzyDriver.getPsnId()))).param("shownState", state(scorecard(home(), name, away(), fuzzyDriver.getPsnId())))
 							.param("seasonId", fixture.season().getId().toString())
 							.param("matchdayId", fixture.matchday().getId().toString())
 							.param("overwrite", "true"))
@@ -205,7 +205,7 @@ class CsvImportTransactionIT {
 		// when
 		for (var name : List.of(former, typo)) {
 			mockMvc.perform(multipart("/admin/import/execute")
-							.file(csvFile(scorecard(home(), name, away(), fuzzyDriver.getPsnId())))
+							.file(csvFile(scorecard(home(), name, away(), fuzzyDriver.getPsnId()))).param("shownState", state(scorecard(home(), name, away(), fuzzyDriver.getPsnId())))
 							.param("seasonId", fixture.season().getId().toString())
 							.param("matchdayId", fixture.matchday().getId().toString())
 							.param("confirm_" + typo, existingDriver.getId().toString())
@@ -238,7 +238,7 @@ class CsvImportTransactionIT {
 		var second = preview(legsKept ? scorecard(away(), fuzzyDriver.getPsnId(), home(), typo) : scorecard(home(), typo, away(), fuzzyDriver.getPsnId()));
 
 		// when
-		imports.executeMultiRaceImport(List.of(first, second), Map.of(typo, existingDriver.getId()), Set.of(), true);
+		ImportCalls.execute(imports, List.of(first, second), Map.of(typo, existingDriver.getId()), Set.of(), true);
 
 		// then
 		var legs = raceRepository.findByMatchId(fixture.match().getId()).stream().map(Race::getId).toList();
@@ -262,7 +262,7 @@ class CsvImportTransactionIT {
 
 		// when
 		mockMvc.perform(multipart("/admin/import/execute")
-						.file(csvFile(csv))
+						.file(csvFile(csv)).param("shownState", state(csv))
 						.param("seasonId", fixture.season().getId().toString())
 						.param("matchdayId", fixture.matchday().getId().toString())
 						.param("overwrite", "true"))
@@ -280,7 +280,7 @@ class CsvImportTransactionIT {
         configureCategory(fixture.race().getId(), categoryEntry, categoryCars.get(0));
         String csv = scorecard(away(), fuzzyDriver.getPsnId(), home(), existingDriver.getPsnId());
         // when
-        mockMvc.perform(multipart("/admin/import/execute").file(csvFile(csv))
+        mockMvc.perform(multipart("/admin/import/execute").file(csvFile(csv)).param("shownState", state(csv))
                         .param("seasonId", fixture.season().getId().toString())
                         .param("matchdayId", fixture.matchday().getId().toString()).param("overwrite", "true"))
                 .andExpect(status().is3xxRedirection())
@@ -300,7 +300,7 @@ class CsvImportTransactionIT {
         var returning = preview(scorecard(away(), fuzzyDriver.getPsnId(), home(), existingDriver.getPsnId()));
         var outbound = preview(scorecard(home(), existingDriver.getPsnId(), away(), fuzzyDriver.getPsnId()));
         // when
-        var result = imports.executeMultiRaceImport(List.of(outbound, returning), Map.of(), Set.of(), true);
+        var result = ImportCalls.execute(imports, List.of(outbound, returning), Map.of(), Set.of(), true);
         // then
         assertThat(result.getImportedRaces()).hasSize(2);
         assertThat(raceRepository.findByMatchId(fixture.match().getId())).extracting(Race::getId)
@@ -334,7 +334,7 @@ class CsvImportTransactionIT {
                 additionalTeams.get(1).getShortName(), fuzzyDriver.getPsnId()));
         var repeated = preview(scorecard(home(), existingDriver.getPsnId(), away(), fuzzyDriver.getPsnId()));
         // when / then
-        assertThatThrownBy(() -> imports.executeMultiRaceImport(List.of(earlier, repeated, repeated), Map.of(), Set.of(), true))
+        assertThatThrownBy(() -> ImportCalls.execute(imports, List.of(earlier, repeated, repeated), Map.of(), Set.of(), true))
                 .isInstanceOf(ImportRejectedException.class).hasMessageContaining("ambiguous");
         verify(raceRepository, never()).delete(argThat(race -> blank.equals(race.getId())));
         verify(driverRepository, never()).save(argThat(driver -> newPsn.equals(driver.getPsnId())));
@@ -433,7 +433,7 @@ class CsvImportTransactionIT {
 
 		// when
 		mockMvc.perform(multipart("/admin/import/execute")
-						.file(csvFile(csv))
+						.file(csvFile(csv)).param("shownState", state(csv))
 						.param("seasonId", fixture.season().getId().toString())
 						.param("matchdayLabel", newMatchdayLabel))
 				.andExpect(status().is3xxRedirection())
@@ -461,7 +461,7 @@ class CsvImportTransactionIT {
 
 		// when
 		mockMvc.perform(multipart("/admin/import/execute")
-						.file(csvFile(csv))
+						.file(csvFile(csv)).param("shownState", state(csv))
 						.param("seasonId", fixture.season().getId().toString())
 						.param("matchdayId", foreignMatchday.getId().toString()))
 				.andExpect(status().is3xxRedirection())
@@ -484,7 +484,7 @@ class CsvImportTransactionIT {
 				.formatted(home(), existingDriver.getPsnId(), away(), second);
 
 		// when / then
-		mockMvc.perform(multipart("/admin/import/execute").file(csvFile(csv))
+		mockMvc.perform(multipart("/admin/import/execute").file(csvFile(csv)).param("shownState", state(csv))
 						.param("seasonId", fixture.season().getId().toString())
 						.param("matchdayId", fixture.matchday().getId().toString())
 						.param("confirm_Qx" + id + "Fuzzi", existingDriver.getId().toString())
@@ -509,6 +509,10 @@ class CsvImportTransactionIT {
 		Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM race_results WHERE race_id = ?", Long.class,
 				raceId);
 		return count == null ? 0 : count;
+	}
+
+	private String state(String csv) throws Exception {
+		return ImportCalls.state(imports, List.of(preview(csv)));
 	}
 
 	private static MockMultipartFile csvFile(String csv) {

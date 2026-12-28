@@ -10,7 +10,7 @@
         </div>
         <div class="actions">
             <a class="btn btn-secondary" th:href="@{/admin/swiss-rounds(phaseId=${swissPhaseId})}">Maintain round pairings</a>
-            <span class="text-dim" th:text="${totalRounds != null ? 'Round ' + currentRound + ' of ' + totalRounds : 'Round ' + currentRound}"></span>
+            <span th:unless="${roundsPerGroup}" class="text-dim" th:text="${totalRounds != null ? 'Round ' + currentRound + ' of ' + totalRounds : 'Round ' + currentRound}"></span>
             <form th:if="${canGenerateNext}" th:action="@{/admin/seasons/{id}/swiss/generate(id=${season.id})}" method="post">
                 <button type="submit" class="btn btn-primary">Generate Next Round</button>
             </form>
@@ -19,12 +19,13 @@
 
     <p class="text-dim mb-md">Review pairings by round. Enter quick scores where available or open the match for its races and results.</p>
     <nav th:if="${!rounds.isEmpty()}" class="entity-section-nav" aria-label="Swiss rounds">
-        <a th:each="md : ${rounds}" th:href="|#swiss-round-${md.id}|" th:text="${md.label}"></a>
+        <a th:each="md : ${rounds}" th:href="|#swiss-round-${md.id}|" th:text="${md.labelWithGroup}"></a>
     </nav>
-    <p th:if="${!canGenerateNext and (totalRounds == null or rounds.size() < totalRounds)}" class="text-dim mb-md">Complete the current round before generating the next pairings.</p>
+    <p th:if="${roundsPerGroup}" class="text-dim mb-md">Every group has its own rounds. Open Maintain round pairings to generate the next one.</p>
+    <p th:if="${!roundsPerGroup and !canGenerateNext and (totalRounds == null or rounds.size() < totalRounds)}" class="text-dim mb-md">Complete the current round before generating the next pairings.</p>
     <th:block th:each="md, iter : ${rounds}">
         <div class="card" th:id="|swiss-round-${md.id}|">
-            <div class="toolbar"><h2 th:text="${md.label}"></h2><a class="btn btn-secondary btn-sm" th:href="@{/admin/swiss-rounds/edit(phaseId=${swissPhaseId},matchdayId=${md.id})}">Edit pairings</a><a th:href="@{/admin/matchdays/{id}(id=${md.id})}" class="btn btn-secondary btn-sm">Open Matchday</a></div>
+            <div class="toolbar"><h2 th:text="${md.labelWithGroup}"></h2><a class="btn btn-secondary btn-sm" th:href="@{/admin/swiss-rounds/edit(phaseId=${swissPhaseId},groupId=${md.group?.id},matchdayId=${md.id})}">Edit pairings</a><a th:href="@{/admin/matchdays/{id}(id=${md.id})}" class="btn btn-secondary btn-sm">Open Matchday</a></div>
             <div th:if="${!md.matches.isEmpty()}" class="swiss-grid">
                 <th:block th:each="pairing : ${pairings[md.id]}" th:with="match=${pairing.match},awayName=${pairing.match.awayTeam?.shortName ?: 'TBD'}">
                     <div th:if="${!match.bye}" class="swiss-matchup">

@@ -2,8 +2,13 @@ package org.ctc.domain.service;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -22,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MatchdayGeneratorService {
+
+	private static final Pattern GENERATED = Pattern.compile("(?i)MD (\\d{1,3})");
 
 	private final SeasonRepository seasonRepository;
 	private final MatchdayRepository matchdayRepository;
@@ -70,9 +77,7 @@ public class MatchdayGeneratorService {
 
 		var matchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId);
 		var groups = PhaseGroups.of(phase, phaseTeamRepository.findByPhaseId(phaseId));
-		boolean scheduled = groupId == null ? !matchdays.isEmpty()
-				: matchdays.stream().flatMap(matchday -> matchday.getMatches().stream()).anyMatch(match -> groups.contains(match, groupId));
-		if (scheduled) {
+		if (isScheduled(matchdays, groups, groupId)) {
 			throw new IllegalStateException(groupId == null ? "Phase already has matchdays — delete them first"
 					: "Group already has matches — delete them first");
 		}
@@ -87,26 +92,70 @@ public class MatchdayGeneratorService {
 
 		List<List<int[]>> rounds = circleMethod(teams.size(), numberOfRounds);
 
-		int sortIndex = 1;
-		for (var round : rounds) {
-			createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams);
-			sortIndex++;
-		}
-
+		var schedule = new ArrayList<>(rounds);
 		if (homeAndAway) {
-			for (var round : returnRounds(rounds)) {
-				createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams);
-				sortIndex++;
-			}
+			schedule.addAll(returnRounds(rounds));
+		}
+		var known = new ArrayList<>(matchdays);
+		int previousOrder = 0;
+		for (int number = 1; number <= schedule.size(); number++) {
+			var matchday = matchday(phase, known, number, previousOrder);
+			createMatchesForRound(matchday, schedule.get(number - 1), teams);
+			previousOrder = matchday.getSortIndex();
 		}
 
-		log.info("Generated {} matchdays for phase {} group {}", sortIndex - 1, phaseId, groupId);
+		log.info("Generated {} matchdays for phase {} group {}", schedule.size(), phaseId, groupId);
 	}
 
-	private Matchday matchday(SeasonPhase phase, List<Matchday> existing, int number) {
+	private static boolean isScheduled(List<Matchday> matchdays, PhaseGroups groups, UUID groupId) {
+		return groupId == null ? !matchdays.isEmpty()
+				: matchdays.stream().flatMap(matchday -> matchday.getMatches().stream()).anyMatch(match -> groups.contains(match, groupId));
+	}
+
+	/**
+	 * Whether the generator page can create a schedule for this phase, or for the group if one is given. The page serves the
+	 * regular phase only.
+	 */
+	@Transactional(readOnly = true)
+	public boolean canGenerate(UUID phaseId, UUID groupId) {
+		var phase = seasonPhaseService.findById(phaseId);
+		if (phase.getPhaseType() != PhaseType.REGULAR || phase.getFormat() == SeasonFormat.SWISS) {
+			return false;
+		}
+		if (phase.getLayout() == PhaseLayout.GROUPS) {
+			return generatorGroups(phase).stream().anyMatch(group -> group.open() && (groupId == null || groupId.equals(group.id())));
+		}
+		return groupId == null && phaseTeamRepository.findByPhaseId(phaseId).size() >= 2
+				&& matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId).isEmpty();
+	}
+
+	/** A new matchday takes a free sort order between those of the rounds before and after it; stored ones never change. */
+	private Matchday matchday(SeasonPhase phase, List<Matchday> known, int number, int previousOrder) {
 		var label = "MD " + number;
-		return existing.stream().filter(matchday -> matchday.getLabel().strip().equalsIgnoreCase(label)).findFirst()
-				.orElseGet(() -> matchdayRepository.save(new Matchday(phase, label, number)));
+		return known.stream().filter(matchday -> matchday.getLabel().strip().equalsIgnoreCase(label)).findFirst()
+				.orElseGet(() -> {
+					var created = matchdayRepository.save(new Matchday(phase, label, freeOrder(known, number, previousOrder)));
+					known.add(created);
+					return created;
+				});
+	}
+
+	private static int freeOrder(List<Matchday> known, int number, int previousOrder) {
+		var taken = known.stream().map(Matchday::getSortIndex).collect(Collectors.toSet());
+		var later = known.stream().filter(matchday -> roundNumber(matchday) > number && matchday.getSortIndex() > previousOrder)
+				.min(Comparator.comparingInt(Matchday::getSortIndex));
+		int end = later.map(Matchday::getSortIndex).orElse(Integer.MAX_VALUE);
+		int start = Math.max(number, previousOrder + 1);
+		return IntStream.range(start, end).filter(order -> !taken.contains(order)).boxed().findFirst()
+				.or(() -> IntStream.range(previousOrder + 1, Math.min(start, end)).filter(order -> !taken.contains(order)).boxed().findFirst())
+				.orElseThrow(() -> new IllegalStateException("MD %d needs a free sort order between %s and %s (%d). Change the sort order of a matchday first"
+						.formatted(number, number == 1 ? "the start (0)" : "MD %d (%d)".formatted(number - 1, previousOrder), later.orElseThrow().getLabel(), end)));
+	}
+
+	/** The number of a matchday named by the generator, else 0. */
+	private static int roundNumber(Matchday matchday) {
+		var name = GENERATED.matcher(matchday.getLabel().strip());
+		return name.matches() ? Integer.parseInt(name.group(1)) : 0;
 	}
 
 	@Transactional(readOnly = true)
@@ -115,12 +164,18 @@ public class MatchdayGeneratorService {
 				.orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
 		var phase = seasonPhaseService.findRegularPhase(seasonId);
 		int n = phaseTeamRepository.findByPhaseId(phase.getId()).size();
-		var groups = seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId()).stream()
+		return new GeneratorFormData(season, phase, n, optimalRounds(n), generatorGroups(phase));
+	}
+
+	private List<GeneratorGroup> generatorGroups(SeasonPhase phase) {
+		var matchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId());
+		var groups = PhaseGroups.of(phase, phaseTeamRepository.findByPhaseId(phase.getId()));
+		return seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId()).stream()
 				.map(group -> {
 					int count = phaseTeamRepository.findByPhaseIdAndGroupId(phase.getId(), group.getId()).size();
-					return new GeneratorGroup(group.getId(), group.getName(), count, optimalRounds(count));
+					return new GeneratorGroup(group.getId(), group.getName(), count, optimalRounds(count),
+							count >= 2 && !isScheduled(matchdays, groups, group.getId()));
 				}).toList();
-		return new GeneratorFormData(season, phase, n, optimalRounds(n), groups);
 	}
 
 	private int optimalRounds(int teamCount) {
@@ -193,8 +248,16 @@ public class MatchdayGeneratorService {
 	 */
 	public record GeneratorFormData(Season season, SeasonPhase phase, int teamCount, int optimalRounds,
 	                                List<GeneratorGroup> groups) {
+
+		/** The requested group, else the first that has no schedule yet. */
+		public Optional<GeneratorGroup> suggestedGroup(UUID requested) {
+			return groups.stream().filter(group -> group.id().equals(requested)).findFirst()
+					.or(() -> groups.stream().filter(GeneratorGroup::open).findFirst())
+					.or(() -> groups.stream().findFirst());
+		}
 	}
 
-	public record GeneratorGroup(UUID id, String name, int teamCount, int optimalRounds) {
+	/** {@code open} means that a schedule can be generated. */
+	public record GeneratorGroup(UUID id, String name, int teamCount, int optimalRounds, boolean open) {
 	}
 }

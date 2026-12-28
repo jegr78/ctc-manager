@@ -3,7 +3,7 @@
 th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
 <body>
     <section class="entity-editor season-configuration">
-        <a th:href="@{/admin/seasons/{sid}/phases/{pid}(sid=${season.id}, pid=${phase.id})}" class="back-link">&larr; Back to Phase</a>
+        <a th:href="@{${returnPath}}" class="back-link" th:text="${form.id != null ? '← Back to Group' : '← Back to Phase'}"></a>
         <h1 th:text="${(form.id != null ? 'Edit Group' : 'New Group') + ' — ' + (phase.label != null and !phase.label.isBlank() ? phase.label : phase.phaseType)}">
         </h1>
 
@@ -28,7 +28,7 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
                     <div class="form-group">
                         <label for="sortIndex">Sort order</label>
                         <input type="number" id="sortIndex" th:field="*{sortIndex}" min="0" th:attr="aria-invalid=${#fields.hasErrors('sortIndex')},aria-describedby=${#fields.hasErrors('sortIndex') ? 'sortIndex-error' : 'sortIndex-hint'}">
-                        <p id="sortIndex-hint" class="text-dim form-hint--sm">Leave blank to append this group to the phase.</p>
+                        <p id="sortIndex-hint" class="text-dim form-hint--sm" th:text="${form.id != null ? 'Leave blank to keep the current position.' : 'Leave blank to append this group to the phase.'}"></p>
                         <p id="sortIndex-error" class="field-error" th:if="${#fields.hasErrors('sortIndex')}" th:errors="*{sortIndex}">
                         </p>
                     </div>
@@ -39,13 +39,13 @@ th:replace="~{admin/layout :: layout(${pageTitle}, ~{::section})}">
                 </span>
                 <div class="actions">
                     <button type="submit" class="btn btn-primary">Save Group</button>
-                    <a th:href="@{/admin/seasons/{sid}/phases/{pid}(sid=${season.id}, pid=${phase.id})}" class="btn btn-secondary">Cancel</a>
+                    <a th:href="@{${returnPath}}" class="btn btn-secondary">Cancel</a>
                 </div>
             </div>
         </form>
     </div>
 
-    <p class="text-dim mt-md">After saving, you can assign teams to this group from the phase detail page.</p>
+    <p th:if="${form.id == null}" class="text-dim mt-md">After saving, you can assign teams to this group from the phase detail page.</p>
 </section>
 </body>
 </html>

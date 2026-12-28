@@ -251,6 +251,7 @@ class CsvImportControllerExceptionTest {
 		var preview = new CsvImportService.ImportPreview(new CsvImportService.ImportMetadata(
 				UUID.randomUUID(), "MD1", null, null, null, null));
 		when(scorecardParser.parseMultipleRaces(any(), any(), any())).thenReturn(List.of(preview));
+		when(csvImportService.inspectTarget(any())).thenReturn(new ImportTarget(List.of(), List.of(), false, false, "state"));
 		when(csvImportService.getAllSeasons()).thenReturn(List.of());
 		when(csvImportService.getPlayoffMatchups()).thenReturn(List.of());
 

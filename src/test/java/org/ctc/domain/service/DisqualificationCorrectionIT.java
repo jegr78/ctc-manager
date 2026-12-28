@@ -162,7 +162,7 @@ class DisqualificationCorrectionIT extends RacePenaltyFixture {
             catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
         });
         // when / then
-        assertThatThrownBy(() -> csv.executeMultiRaceImport(List.of(preview), java.util.Map.of(), java.util.Set.of(), true))
+        assertThatThrownBy(() -> org.ctc.dataimport.ImportCalls.execute(csv, List.of(preview, preview), java.util.Map.of(), java.util.Set.of(), true))
                 .isInstanceOf(org.ctc.dataimport.exception.ImportRejectedException.class).hasMessageContaining("permanent DSQ history");
         tx.executeWithoutResult(status -> assertThat(raceRows.findById(other).orElseThrow().getResults().stream().map(r -> r.getId()).sorted().toList()).isEqualTo(originalIds));
         assertThat(disqualifications.view(raceId, id).history()).hasSize(cleared ? 2 : 1); assertScores(cleared ? 160 : 80, cleared ? 140 : 150);

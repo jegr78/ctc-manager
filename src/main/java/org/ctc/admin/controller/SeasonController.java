@@ -479,16 +479,15 @@ public class SeasonController {
 	public String swissRounds(@PathVariable UUID id, Model model) {
 		var data = seasonManagementService.getSwissRoundData(id);
 		var regular = seasonPhaseService.findRegularPhase(id);
-		Integer totalRounds = regular.getTotalRounds();
 		model.addAttribute("swissPhaseId", regular.getId());
 		model.addAttribute("season", data.season());
 		model.addAttribute("rounds", data.rounds());
 		model.addAttribute("pairings", data.pairings());
-		model.addAttribute("totalRounds", totalRounds);
-		model.addAttribute("currentRound", swissPairingService.getCurrentRound(regular.getId(), null));
-		model.addAttribute("canGenerateNext",
-				swissPairingService.isCurrentRoundComplete(regular.getId(), null)
-						&& (totalRounds == null || data.season().getMatchdays().size() < totalRounds));
+		var progress = swissPairingService.progress(regular.getId());
+		model.addAttribute("roundsPerGroup", progress.isEmpty());
+		model.addAttribute("totalRounds", progress.map(SwissPairingService.Progress::totalRounds).orElse(null));
+		model.addAttribute("currentRound", progress.map(SwissPairingService.Progress::currentRound).orElse(null));
+		model.addAttribute("canGenerateNext", progress.map(SwissPairingService.Progress::canGenerateNext).orElse(false));
 		return "admin/swiss-rounds";
 	}
 
@@ -505,19 +504,20 @@ public class SeasonController {
 	}
 
 	@GetMapping("/{id}/generate")
-	public String generateForm(@PathVariable UUID id, Model model) {
+	public String generateForm(@PathVariable UUID id, @RequestParam(required = false) UUID groupId, Model model) {
 		var formData = matchdayGeneratorService.getFormData(id);
 		var season = formData.season();
 		var regular = formData.phase();
 		var form = new MatchdayGeneratorForm();
 		Integer rounds = regular.getTotalRounds();
 		form.setNumberOfRounds(rounds != null ? rounds : formData.optimalRounds());
-		if (regular.getLayout() == PhaseLayout.GROUPS && !formData.groups().isEmpty()) {
-			var group = formData.groups().getFirst();
-			form.setGroupId(group.id());
-			if (rounds == null) {
-				form.setNumberOfRounds(group.optimalRounds());
-			}
+		if (regular.getLayout() == PhaseLayout.GROUPS) {
+			formData.suggestedGroup(groupId).ifPresent(group -> {
+				form.setGroupId(group.id());
+				if (rounds == null) {
+					form.setNumberOfRounds(group.optimalRounds());
+				}
+			});
 		}
 		model.addAttribute("season", season);
 		model.addAttribute("phase", regular);
