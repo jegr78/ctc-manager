@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.Closeable;
 import java.io.IOException;
 import java.net.Socket;
+import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,9 +93,60 @@ class PublicRequestIT {
         }
     }
 
+    @Test
+    void givenTraceWithASlowBody_whenItReachesTheLivePage_thenItIsRefusedAndTheConnectionEnds() throws IOException {
+        // when
+        try (var connection = send("TRACE /live/live.css", "Content-Length: 9\r\n")) {
+            String answer = connection.answer();
+
+            // then
+            assertThat(answer).matches("(?s)HTTP/1\\.1 4\\d\\d .*").doesNotContain("CTC Admin", "/admin", "Exception");
+            assertThat(connection.isClosed()).isTrue();
+        }
+    }
+
+    @Test
+    void givenHttp10RequestWithABody_whenItReachesTheLivePage_thenItIsRefusedAndTheConnectionEnds() throws IOException {
+        // when
+        try (var connection = open("GET /live/live.css HTTP/1.0\r\nContent-Length: 9\r\n\r\n")) {
+            String answer = connection.answer();
+
+            // then
+            assertThat(answer).startsWith("HTTP/1.1 413 ");
+            assertThat(connection.isClosed()).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"POST /live/x", "GET /live/live.css", "GET /%6Cive/live.css"})
+    void givenSecondRequestInsideARefusedBody_whenItIsSent_thenOnlyOneAnswerComes(String request) throws IOException {
+        // given
+        String second = "GET /live/live.css HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+        String chunk = Integer.toHexString(second.length()) + "\r\n" + second + "\r\n0\r\n\r\n" + second;
+        for (String rest : List.of("Content-Length: " + second.length() + "\r\n\r\n" + second, "Content-Length: 1\r\n\r\nx" + second, CHUNKED + "\r\n" + chunk)) {
+            // when
+            try (var connection = open(request + " HTTP/1.1\r\nHost: 127.0.0.1\r\n" + rest)) {
+                String answers = connection.everything();
+
+                // then
+                assertThat(answers).as(rest).startsWith("HTTP/1.1 413 ").containsOnlyOnce("HTTP/1.1 ");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"POST /admin/teams/save", "POST /racecast/v1/live", "POST /%72acecast/v1/live", "POST /livery"})
+    void givenBodyForAnotherPartOfTheApplication_whenItIsSent_thenTheValveLeavesItAlone(String request) throws IOException {
+        // when
+        try (var connection = open(request + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")) {
+            // then
+            assertThat(connection.answer()).matches("(?s)HTTP/1\\.1 40[13] .*");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/a%20b", "/a;b", "/a//b", "/admin%20x", "/live", "/%2e%2e"})
-    void givenForwardedPrefix_whenALiveRequestFails_thenTheAnswerStaysBare(String prefix) throws IOException {
+    void givenForwardedPrefixFromTheClient_whenALiveRequestIsRefused_thenTheServerIgnoresThePrefix(String prefix) throws IOException {
         for (String request : List.of("GET /live/unknown/path", "GET /%6Cive/unknown/path", "GET /live/" + TOKEN + "/state.json", "GET /live/a;b",
                 "POST /live/x", "GET /live")) {
             // when
@@ -125,8 +177,12 @@ class PublicRequestIT {
     }
 
     private Connection send(String request, String headers) throws IOException {
+        return open(request + " HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/html,*/*;q=0.8\r\n" + headers + "\r\n");
+    }
+
+    private Connection open(String text) throws IOException {
         var connection = new Connection(new Socket("127.0.0.1", port));
-        connection.send(request + " HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/html,*/*;q=0.8\r\n" + headers + "\r\n");
+        connection.send(text);
         return connection;
     }
 
@@ -147,6 +203,19 @@ class PublicRequestIT {
                 answer.append(new String(buffer, 0, read, UTF_8));
             }
             return answer.toString();
+        }
+
+        /** Reads until the server ends the connection. */
+        String everything() throws IOException {
+            var answers = new StringBuilder();
+            byte[] buffer = new byte[65_536];
+            try {
+                int read;
+                while ((read = socket.getInputStream().read(buffer)) > 0) answers.append(new String(buffer, 0, read, UTF_8));
+            } catch (SocketException reset) {
+                // The server ends the connection without reading the rest.
+            }
+            return answers.toString();
         }
 
         boolean isClosed() {
