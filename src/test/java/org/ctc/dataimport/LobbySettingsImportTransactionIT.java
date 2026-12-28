@@ -146,7 +146,7 @@ class LobbySettingsImportTransactionIT {
         var transactions = new java.util.ArrayList<Boolean>();
         when(sheets.getSheetNames("two")).thenAnswer(call -> {
             transactions.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
-            if (transactions.size() == 1) throw new org.ctc.dataimport.exception.TransientGoogleApiException("down", null);
+            if (transactions.size() == 1) throw new org.ctc.dataimport.exception.TransientGoogleApiException("down", new java.net.ConnectException("refused"));
             return List.of("Race 1", "Race 2");
         });
 
