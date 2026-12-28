@@ -99,6 +99,12 @@ public class RaceFormDataService {
         return choices;
     }
 
+    /** Only the race of a bye has no away team; {@code raceId} is null for a new race. */
+    public boolean needsAwayTeam(UUID raceId) {
+        return raceId == null || raceRepository.findById(raceId)
+                .map(race -> !race.isBye() && (race.getPlayoffMatchup() == null || !race.getPlayoffMatchup().isBye())).orElse(true);
+    }
+
     /** Rejects a distance entered in the other unit, because the stored number would change its meaning. */
     @Transactional(readOnly = true)
     public void requireDistanceUnit(UUID matchdayId, Integer distance, org.ctc.domain.model.RaceDistanceUnit entered) {

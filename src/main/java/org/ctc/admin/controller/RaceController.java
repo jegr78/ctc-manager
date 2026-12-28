@@ -227,6 +227,9 @@ public class RaceController {
 
     @PostMapping("/save")
     public String save(@Valid @ModelAttribute RaceForm form, BindingResult binding, RedirectAttributes redirectAttributes) {
+        if (form.getAwayTeamId() == null && !binding.hasFieldErrors("awayTeamId") && raceFormDataService.needsAwayTeam(form.getId())) {
+            binding.rejectValue("awayTeamId", "NotNull", "Choose an away team.");
+        }
         if (binding.hasErrors()) return rejectedForm(form, binding, "Check the highlighted fields.", redirectAttributes);
         try {
             raceFormDataService.requireDistanceUnit(form.getMatchdayId(), form.getNumberOfLaps(), form.getDistanceUnit());

@@ -20,28 +20,31 @@
             <fieldset id="race-pairing"><legend>Pairing</legend>
             <div class="form-group">
                 <label for="matchdayId">Matchday</label>
-                <select id="matchdayId" th:field="*{matchdayId}" required>
+                <select id="matchdayId" th:field="*{matchdayId}" required th:attr="aria-invalid=${#fields.hasErrors('matchdayId')},aria-describedby=${#fields.hasErrors('matchdayId') ? 'matchdayId-error' : null}">
                     <option value="">-- Select matchday --</option>
                     <option th:each="md : ${matchdays}" th:value="${md.id}"
                             th:attr="data-season-id=${md.season.id},data-distance-unit=${md.season.raceDistanceUnit},data-distance-label=${md.season.raceDistanceUnit.fieldLabel}"
                             th:text="${md.season.displayLabel + ' — ' + md.phase.title() + ' — ' + md.label + (md.group != null ? ' (' + md.group.name + ')' : '')}"></option>
                 </select>
+                <p id="matchdayId-error" class="field-error" th:if="${#fields.hasErrors('matchdayId')}" th:errors="*{matchdayId}"></p>
             </div>
             <p th:if="${teams.isEmpty()}" class="text-dim form-hint--sm">Choose a matchday to load its teams.</p>
             <div class="form-row">
                 <div class="form-group">
                     <label for="homeTeamId">Home Team</label>
-                    <select id="homeTeamId" th:field="*{homeTeamId}" required>
+                    <select id="homeTeamId" th:field="*{homeTeamId}" required th:attr="aria-invalid=${#fields.hasErrors('homeTeamId')},aria-describedby=${#fields.hasErrors('homeTeamId') ? 'homeTeamId-error' : null}">
                         <option value="">-- Select team --</option>
                         <option th:each="t : ${teams}" th:value="${t.id}" th:attr="data-group=${t.groupId}" th:text="${t.label}"></option>
                     </select>
+                    <p id="homeTeamId-error" class="field-error" th:if="${#fields.hasErrors('homeTeamId')}" th:errors="*{homeTeamId}"></p>
                 </div>
                 <div class="form-group">
                     <label for="awayTeamId">Away Team</label>
-                    <select id="awayTeamId" th:field="*{awayTeamId}" required>
+                    <select id="awayTeamId" th:field="*{awayTeamId}" required th:attr="aria-invalid=${#fields.hasErrors('awayTeamId')},aria-describedby=${#fields.hasErrors('awayTeamId') ? 'awayTeamId-error' : null}">
                         <option value="">-- Select team --</option>
                         <option th:each="t : ${teams}" th:value="${t.id}" th:attr="data-group=${t.groupId}" th:text="${t.label}"></option>
                     </select>
+                    <p id="awayTeamId-error" class="field-error" th:if="${#fields.hasErrors('awayTeamId')}" th:errors="*{awayTeamId}"></p>
                 </div>
             </div>
             </fieldset>
