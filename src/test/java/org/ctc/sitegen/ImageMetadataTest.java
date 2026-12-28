@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -57,6 +58,7 @@ class ImageMetadataTest {
                 named("JPEG that keeps only its orientation", TestImages.turned(jpeg), exifSegment(jpeg, 6, PRIVATE)),
                 named("JPEG with a normal orientation", jpeg, exifSegment(jpeg, 1, PRIVATE)),
                 named("JPEG with damaged EXIF data", jpeg, segment(jpeg, 0xE1, "Exif\0\0MM")),
+                named("JPEG with an orientation of another type", jpeg, segment(jpeg, 0xE1, "Exif\0\0" + exif(6, PRIVATE).replace('\u0003', '\u0004'))),
                 named("JPEG with a thumbnail", jpeg, withThumbnail(jpeg)),
                 named("JPEG with a second thumbnail", jpeg, segment(jpeg, 0xE0, "JFXX\0" + PRIVATE)),
                 named("JPEG with camera data", jpeg, segment(jpeg, 0xE0, "II*\0HEAPCCDR" + PRIVATE)),
@@ -105,6 +107,10 @@ class ImageMetadataTest {
                 Named.of("AVIF with an unknown box behind its pictures", TestImages.concat(TestImages.fixture("opaque.avif"), TestAvif.box("test", latin(PRIVATE)))),
                 Named.of("AVIF with bytes behind its end", TestImages.concat(TestImages.fixture("opaque.avif"), latin(PRIVATE))),
                 Named.of("AVIF with an unknown box before its pictures", TestAvif.with(picture).beforeMeta(TestAvif.box("test")).build()),
+                Named.of("AVIF with free space in its description", avifWithFreeSpace(picture)),
+                Named.of("JPEG with a fill byte inside a scan", scans(new byte[] {-1, -1, 0, 0, 4, 'T', 'e'})),
+                Named.of("JPEG with a second start", scans(new byte[] {-1, (byte) 0xD8, 0, 4, 'T', 'e'})),
+                Named.of("JPEG with a marker that has no length", scans(new byte[] {-1, 1, 0, 4, 'T', 'e'})),
                 Named.of("animated AVIF, which states its time", TestImages.fixture("animated.avif")),
                 Named.of("JPEG with a comment inside a scan", TestImages.concat(Arrays.copyOf(jpeg, scan + 30), new byte[] {-1, (byte) 0xFE, 0, 3, 'T'},
                         Arrays.copyOfRange(jpeg, scan + 30, jpeg.length))));
@@ -208,6 +214,12 @@ class ImageMetadataTest {
         byte[] jpeg = TestImages.jpegWithScans(2);
         int second = latin1(jpeg).lastIndexOf("\u00FF\u00DA");
         return TestImages.concat(Arrays.copyOf(jpeg, second), between, Arrays.copyOfRange(jpeg, second, jpeg.length));
+    }
+
+    private static byte[] avifWithFreeSpace(TestAvif.Item picture) {
+        var properties = new ArrayList<>(picture.properties());
+        properties.add(TestAvif.box("free", latin(PRIVATE)));
+        return TestAvif.with(new TestAvif.Item(picture.type(), picture.data(), properties)).build();
     }
 
     /** The WebP with a part that its header counts. */

@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.service.AvifGuard;
@@ -91,6 +92,8 @@ final class ImageMetadata {
                 out.write(image, position, 2);
                 return out.toByteArray();
             }
+            // These markers have no length, so the bytes behind them would pass for one.
+            if (marker <= 0x01 || marker >= 0xD0 && marker <= 0xD8) return null;
             int length = ByteBuffer.wrap(image).getShort(position + 2) & 0xFFFF;
             String content = latin(image, position + 4, length - 2);
             if (marker == 0xE0 && content.startsWith("JFIF\0")) {
@@ -138,7 +141,8 @@ final class ImageMetadata {
             int entries = exif.getShort(directory) & 0xFFFF;
             for (int entry = directory + 2; entry < directory + 2 + 12 * entries; entry += 12) {
                 int value = exif.getShort(entry + 8);
-                if (exif.getShort(entry) == 0x112) return value >= 1 && value <= 8 ? value : 1;
+                boolean number = exif.getShort(entry + 2) == 3;
+                if (exif.getShort(entry) == 0x112) return number && value >= 1 && value <= 8 ? value : 1;
             }
         } catch (IndexOutOfBoundsException damaged) {
             // Browsers ignore damaged EXIF data as well.
@@ -176,7 +180,7 @@ final class ImageMetadata {
             box += size;
         }
         AvifGuard.inspect(image);
-        return !holds(image, "Exif") && !holds(image, "mime") && !holds(image, "udes");
+        return Stream.of("Exif", "mime", "udes", "free", "skip").noneMatch(name -> holds(image, name));
     }
 
     private static byte[] gif(byte[] image) {
