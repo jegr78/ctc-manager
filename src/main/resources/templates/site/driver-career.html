@@ -42,7 +42,7 @@
                         <td><a class="entity-link font-bold" th:href="${row.url}" th:text="${row.season}"></a></td>
                         <td th:text="${row.team ?: '-'}"></td>
                         <td class="text-right font-bold text-white" th:text="${row.points}"></td>
-                        <td class="text-right" th:text="${row.rank} + ' / ' + ${row.ranked}"></td>
+                        <td class="text-right" th:text="${row.rankLabel()}"></td>
                         <td class="text-right" th:text="${row.races}"></td>
                         <td class="text-right" th:text="${row.wins}"></td>
                         <td class="text-right" th:text="${row.podiums}"></td>

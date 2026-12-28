@@ -45,6 +45,7 @@ class SiteGeneratorPublishTest {
 
 	private final SeasonRepository seasonRepository = mock(SeasonRepository.class);
 	private final StandingsService standingsService = mock(StandingsService.class);
+	private final org.ctc.domain.service.TeamStatsService teamStats = mock(org.ctc.domain.service.TeamStatsService.class);
 	private final DriverRankingService driverRankingService = mock(DriverRankingService.class);
 	private final SiteProperties siteProperties = mock(SiteProperties.class);
 	private final TemplateWriter templateWriter = mock(TemplateWriter.class);
@@ -70,14 +71,15 @@ class SiteGeneratorPublishTest {
 	}
 
 	private SiteGeneratorService newService(CalendarPageGenerator calendarGenerator) {
-		return new SiteGeneratorService(seasonRepository, mock(SeasonDriverRepository.class), standingsService,
-				driverRankingService, mock(PlayoffPageGenerator.class), mock(PlayoffRepository.class),
+		return new SiteGeneratorService(seasonRepository, mock(SeasonDriverRepository.class), standingsService, teamStats,
+				driverRankingService, mock(org.ctc.domain.service.DriverStatsService.class), mock(PlayoffPageGenerator.class), mock(PlayoffRepository.class),
 				mock(SeasonTeamRepository.class), siteProperties, mock(YouTubeScraperService.class),
 				phases, templateWriter,
 				mock(StandingsPageGenerator.class), mock(DriverRankingPageGenerator.class),
 				mock(MatchdaysPageGenerator.class), mock(TeamProfilePageGenerator.class),
 				mock(DriverProfilePageGenerator.class), mock(CareerProfilePageGenerator.class), publication, incidents,
-				mock(InfoPageGenerator.class), calendarGenerator, signup);
+				mock(InfoPageGenerator.class), calendarGenerator, signup, mock(StatisticsPageGenerator.class),
+				mock(org.ctc.domain.service.PngConverter.class));
 	}
 
 	@Test
@@ -112,6 +114,28 @@ class SiteGeneratorPublishTest {
 		// then
 		assertThat(result.getErrors()).as("generation errors").isEmpty();
 		verify(signup).generate(any(), eq(""), eq(""), any());
+	}
+
+	@Test
+	void givenADecidedAndAnOpenSeason_whenGenerating_thenTheArchiveNamesTheChampionOfTheDecidedOne() throws Exception {
+		// given
+		var decided = season("Decided Season", true);
+		var open = season("Open Season", true);
+		when(seasonRepository.findAll()).thenReturn(List.of(decided, open));
+		when(teamStats.champion(decided.getId())).thenReturn(Optional.of(new org.ctc.domain.model.Team("Test Winners", "T-WIN")));
+		writePagesForReal();
+		var archive = org.mockito.ArgumentCaptor.forClass(org.thymeleaf.context.Context.class);
+
+		// when
+		service.generate();
+
+		// then
+		verify(templateWriter).write(eq("site/archive"), archive.capture(), any(), any(), any(), any());
+		assertThat(archive.getValue().getVariable("seasonEntries")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.list(SiteGeneratorService.SeasonEntry.class))
+				.extracting(entry -> entry.season().getName(), SiteGeneratorService.SeasonEntry::champion)
+				.containsExactlyInAnyOrder(org.assertj.core.api.Assertions.tuple("Decided Season", "Test Winners"), org.assertj.core.api.Assertions.tuple("Open Season", null));
+		assertThat(archive.getValue().getVariable("seasonEntries")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.list(SiteGeneratorService.SeasonEntry.class))
+				.as("found by the champion").filteredOn(entry -> entry.search().contains("test winners")).hasSize(1);
 	}
 
 	@Test

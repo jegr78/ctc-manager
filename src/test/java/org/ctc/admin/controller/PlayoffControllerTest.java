@@ -9,6 +9,7 @@ import org.ctc.domain.service.PlayoffService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -64,6 +67,95 @@ class PlayoffControllerTest {
             seasonDriverRepository.save(new SeasonDriver(season, driver, team));
         }
         season = seasonRepository.save(season);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PhaseType.class, names = {"PLAYOFF", "PLACEMENT"})
+    void givenADecidedKnockoutMatch_whenItsBroadcastIsSaved_thenLinkAndStreamerAreStoredAndShownInTheForm(PhaseType type) throws Exception {
+        // given
+        var matchup = knockoutMatch(type);
+        playoffService.declareWalkover(matchup.getId(), matchup.getTeam2().getId(), "Test no show");
+
+        // when
+        mockMvc.perform(post(broadcastUrl(matchup)).param("streamLink", " https://youtu.be/test-1 ").param("streamer", " Test streamer "))
+                .andExpect(redirectedUrl("/admin/playoffs/matchup/" + matchup.getId())).andExpect(flash().attribute("successMessage", "Broadcast saved"));
+
+        // then
+        entityManager.flush();
+        entityManager.clear();
+        var stored = matchupRepository.findById(matchup.getId()).orElseThrow();
+        assertEquals("https://youtu.be/test-1", stored.getStreamLink());
+        assertEquals("Test streamer", stored.getStreamer());
+        assertNotNull(stored.getWinner(), "the decision stays");
+        mockMvc.perform(get("/admin/playoffs/matchup/" + matchup.getId())).andExpect(content().string(containsString("value=\"https://youtu.be/test-1\"")))
+                .andExpect(content().string(containsString("value=\"Test streamer\"")));
+
+        // when
+        mockMvc.perform(post(broadcastUrl(matchup)).param("streamLink", "").param("streamer", ""));
+
+        // then
+        assertNull(stored(matchup).getStreamLink());
+        assertNull(stored(matchup).getStreamer());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"javascript:alert(1)", "ftp://example.test/a", "https://user:secret@example.test/a", "twitch.tv/ctc"})
+    void givenTextThatIsNoWebAddress_whenABroadcastIsSaved_thenTheFieldExplainsItAndNothingIsStored(String link) throws Exception {
+        // given
+        var matchup = knockoutMatch(PhaseType.PLAYOFF);
+
+        // when / then
+        mockMvc.perform(post(broadcastUrl(matchup)).param("streamLink", link).param("streamer", "Test streamer"))
+                .andExpect(status().isOk()).andExpect(view().name("admin/playoff-matchup"))
+                .andExpect(model().attributeHasFieldErrors("broadcastForm", "streamLink"))
+                .andExpect(content().string(containsString("id=\"streamLink-error\""))).andExpect(content().string(containsString("value=\"Test streamer\"")));
+        assertNull(stored(matchup).getStreamer());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://stra\u00DFe.example/a", "https://\u03C3\u03BF\u03C6\u03CC\u03C2.example/a"})
+    void givenAHostThatBrowsersReadDifferently_whenABroadcastIsSaved_thenTheMessageNamesTheAsciiForm(String link) throws Exception {
+        // given
+        var matchup = knockoutMatch(PhaseType.PLAYOFF);
+
+        // when / then
+        mockMvc.perform(post(broadcastUrl(matchup)).param("streamLink", link)).andExpect(content().string(containsString("form that starts with xn--")));
+        assertNull(stored(matchup).getStreamLink());
+    }
+
+    @Test
+    void givenAnUnusableStoredLink_whenOnlyTheStreamerChanges_thenBothAreKept() throws Exception {
+        // given
+        var matchup = knockoutMatch(PhaseType.PLAYOFF);
+        matchup.setStreamLink("see Discord");
+        matchupRepository.saveAndFlush(matchup);
+
+        // when
+        mockMvc.perform(post(broadcastUrl(matchup)).param("streamLink", "see Discord").param("streamer", "Test streamer"))
+                .andExpect(status().is3xxRedirection());
+
+        // then
+        assertEquals("see Discord", stored(matchup).getStreamLink());
+        assertEquals("Test streamer", stored(matchup).getStreamer());
+    }
+
+    private PlayoffMatchup knockoutMatch(PhaseType type) {
+        var bracket = playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(type, "Test Broadcast", 2,
+                type == PhaseType.PLAYOFF ? 1 : 9, PlacementMatches.NONE, 1, null, null, null, null, null, null, false));
+        var matchup = bracket.getRounds().getFirst().getMatchups().getFirst();
+        matchup.setTeam1(season.getSeasonTeams().get(0).getTeam());
+        matchup.setTeam2(season.getSeasonTeams().get(1).getTeam());
+        return matchupRepository.saveAndFlush(matchup);
+    }
+
+    private static String broadcastUrl(PlayoffMatchup matchup) {
+        return "/admin/playoffs/matchup/" + matchup.getId() + "/broadcast";
+    }
+
+    private PlayoffMatchup stored(PlayoffMatchup matchup) {
+        entityManager.flush();
+        entityManager.clear();
+        return matchupRepository.findById(matchup.getId()).orElseThrow();
     }
 
     @Test
@@ -563,7 +655,7 @@ class PlayoffControllerTest {
         mockMvc.perform(get(page)).andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Edit bracket"))));
     }
 
-    private org.ctc.domain.model.PlayoffMatchup decidedMatchup(String name) {
+    private PlayoffMatchup decidedMatchup(String name) {
         var playoff = playoffService.createPlayoff(season.getId(), name, 4);
         var matchup = playoff.getRounds().get(0).getMatchups().get(0);
         var teams = season.getTeams();
@@ -721,10 +813,15 @@ class PlayoffControllerTest {
         var placeMatch = playoff.getRounds().get(2).getMatchups().getFirst().getId();
         playoffService.addRaceToMatchup(placeMatch, null, null, null);
 
+        playoffService.updateBroadcast(placeMatch, "https://example.test/place", null);
+
         // when
-        playoffService.reopen(semifinals.get(0).getId(), "Wrong winner");
+        mockMvc.perform(post("/admin/playoffs/matchup/" + semifinals.get(0).getId() + "/reopen").param("reason", "Wrong winner"))
+                .andExpect(flash().attribute("successMessage", "Matchup reopened for a new decision. Stream link and streamer of the former teams removed: "
+                        + playoff.getRounds().get(2).getLabel() + " " + fixture.awayTeam().getShortName() + " vs T-ROF"));
 
         // then
+        assertNull(stored(playoff.getRounds().get(2).getMatchups().getFirst()).getStreamLink());
         var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/playoffs/matchup/" + placeMatch))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         org.assertj.core.api.Assertions.assertThat(page.select("button[name=winnerTeamId]")).isEmpty();

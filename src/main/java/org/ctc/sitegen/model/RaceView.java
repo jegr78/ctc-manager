@@ -1,6 +1,7 @@
 package org.ctc.sitegen.model;
 
 import java.util.List;
+import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.RaceOutcome;
 
 public record RaceView(String homeTeamShortName, String awayTeamShortName, String track, String car, int homeTotal,
@@ -60,10 +61,10 @@ public record RaceView(String homeTeamShortName, String awayTeamShortName, Strin
 		return homeTotal + " : " + awayTotal;
 	}
 
-    /** What the card shows around the result: its anchor, the start, pages and looks of both teams and the other races of the match. */
+    /** What the card shows around the result: anchor, start, pages and looks of both teams, other races of the match and its broadcast or null. */
     public record Details(String anchor, SiteTime start, String homeTeamUrl, String awayTeamUrl, TeamLook home, TeamLook away,
-                          List<RaceLink> otherRaces) {
-        static final Details NONE = new Details(null, null, null, null, TeamLook.UNKNOWN, TeamLook.UNKNOWN, List.of());
+                          List<RaceLink> otherRaces, Broadcast broadcast) {
+        static final Details NONE = new Details(null, null, null, null, TeamLook.UNKNOWN, TeamLook.UNKNOWN, List.of(), null);
 
         public Details {
             otherRaces = List.copyOf(otherRaces);

@@ -47,10 +47,10 @@ class CareerProfilePageGeneratorTest {
 		when(teams.findById(alpha.getId())).thenReturn(Optional.of(alpha));
 		when(teams.findById(bravo.getId())).thenReturn(Optional.of(bravo));
 		var generator = new CareerProfilePageGenerator(mock(TemplateWriter.class), mock(DriverStatsService.class), stats, standings,
-				mock(PsnAliasRepository.class), teams);
+				mock(PsnAliasRepository.class), teams, mock(org.ctc.domain.repository.SeasonTeamRepository.class));
 
 		// when
-		var written = generator.generateTeams(out, List.of(season), TeamLooks.withoutLogos(), "", "", new SiteGeneratorService.GenerationResult());
+		var written = generator.generateTeams(out, List.of(season), TeamLooks.withoutLogos(), java.util.Set.of(), Map.of(), "", "", new SiteGeneratorService.GenerationResult()).keySet();
 
 		// then
 		assertThat(written).containsExactly(alpha.getId(), bravo.getId());

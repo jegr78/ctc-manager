@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Add signup', ~{::section})}">
+<body>
+<section class="entity-editor signup-review">
+    <div class="toolbar"><div><a th:href="@{/admin/signups(seasonId=${entryForm.seasonId})}" class="back-link">← Back to Signups</a>
+        <h1>Add signup</h1>
+        <p class="text-dim">For a team that signed up in another way, such as an earlier form or Discord. It joins the open signups of its season, and nothing is posted to Discord.</p></div></div>
+
+    <div class="card">
+        <form class="entity-editor-form" th:action="@{/admin/signups}" th:object="${entryForm}" method="post">
+            <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-error" role="alert"><p th:each="message : ${#fields.globalErrors()}" th:text="${message}"></p></div>
+            <div th:if="${#fields.hasErrors('*') and !#fields.hasGlobalErrors()}" class="alert alert-error" role="alert">Nothing was saved. Check the marked fields.</div>
+            <fieldset id="signup-origin"><legend>Signup</legend>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="seasonId">Season</label>
+                        <select th:field="*{seasonId}" required th:attr="aria-invalid=${#fields.hasErrors('seasonId')}" aria-describedby="seasonId-hint seasonId-error">
+                            <option value="">Choose a season</option>
+                            <option th:each="season : ${seasons}" th:value="${season.id}" th:text="${season.displayLabel}"></option>
+                        </select>
+                        <small id="seasonId-hint" class="form-hint">The season need not be open for signups.</small>
+                        <p id="seasonId-error" class="field-error" th:errors="*{seasonId}"></p>
+                    </div>
+                    <div class="form-group" th:with="unreadable=${entryForm.submittedAt == null and #fields.hasErrors('submittedAt')}">
+                        <label for="submittedAt">Signed up on</label>
+                        <input th:unless="${unreadable}" type="datetime-local" id="submittedAt" name="submittedAt" class="utc-time-input"
+                               th:data-utc-time="${entryForm.submittedInstant()}" aria-describedby="submittedAt-hint submittedAt-error"
+                               th:attr="aria-invalid=${#fields.hasErrors('submittedAt')}"
+                               th:value="${entryForm.submittedInput()}">
+                        <input th:if="${unreadable}" type="text" id="submittedAt" th:field="*{submittedAt}" class="utc-time-input input-error"
+                               aria-invalid="true" aria-describedby="submittedAt-hint submittedAt-error">
+                        <small id="submittedAt-hint" class="form-hint">When the team sent it, in your browser's time zone, or in UTC without JavaScript. Empty means now.</small>
+                        <p id="submittedAt-error" class="field-error" th:errors="*{submittedAt}"></p>
+                    </div>
+                </div>
+            </fieldset>
+            <fieldset id="signup-details"><legend>Team</legend>
+                <th:block th:replace="~{admin/fragments/signup-fields :: names}"></th:block>
+                <th:block th:replace="~{admin/fragments/signup-fields :: colors}"></th:block>
+                <div class="form-group" id="signup-logo">
+                    <label for="logoFile">Logo</label>
+                    <input type="file" id="logoFile" disabled accept="image/png,image/jpeg,image/webp,image/avif" th:attr="aria-invalid=${#fields.hasErrors('logo')}" aria-describedby="logo-hint logo-error">
+                    <input type="hidden" th:field="*{logo}">
+                    <small id="logo-hint" class="form-hint">Optional. PNG, JPEG, WebP or AVIF with at most 2 MB.</small>
+                    <noscript><p class="form-hint">Choosing a logo needs JavaScript.</p></noscript>
+                    <p id="logo-error" class="field-error" role="status"><span th:errors="*{logo}"></span></p>
+                    <div class="signup-logo-choice" data-logo-choice hidden><img alt="Chosen logo" class="logo-preview"><button type="button" class="btn btn-secondary btn-sm">Remove logo</button></div>
+                </div>
+            </fieldset>
+            <fieldset id="signup-people" th:data-member-search-url="@{/admin/signups/members}" th:data-limit="${entryForm.maxPeople()}" aria-describedby="signup-people-hint people-error"><legend>People</legend>
+                <p id="signup-people-hint" class="form-hint mb-sm">Shown in the admin only. All of them are optional, and empty rows are left out. The Discord search shows up to 20 members whose username or nickname starts with the text.</p>
+                <p id="people-error" class="field-error" th:errors="*{people}"></p>
+                <th:block th:each="person, row : *{people}" th:with="editable=true"><th:block th:replace="~{admin/fragments/signup-fields :: person}"></th:block></th:block>
+                <button type="button" class="btn btn-secondary" data-add-person hidden>Add person</button>
+                <p id="people-limit" class="form-hint" role="status"></p>
+            </fieldset>
+            <div class="entity-editor-actions"><span class="text-dim">The next page shows the signup for review.</span><div class="actions">
+                <a th:href="@{/admin/signups(seasonId=${entryForm.seasonId})}" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Add signup</button>
+                <span id="entry-status" class="text-dim" role="status"></span>
+            </div></div>
+        </form>
+        <script th:src="@{/admin/js/signup-review.js}" defer></script>
+        <script th:src="@{/admin/js/signup-new.js}" defer></script>
+    </div>
+</section>
+</body>
+</html>

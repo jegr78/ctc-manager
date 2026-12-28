@@ -3,7 +3,7 @@
       th:replace="~{admin/layout :: layout('Signups', ~{::section})}">
 <body>
 <section class="admin-list signup-list">
-    <div class="toolbar"><h1>Signups</h1></div>
+    <div class="toolbar"><h1>Signups</h1><a th:href="@{/admin/signups/new(seasonId=${seasonId})}" class="btn btn-primary">Add signup</a></div>
     <p class="admin-list-intro text-dim">Teams that want to take part in a season. An approved team joins its season.</p>
     <form th:action="@{/admin/signups}" method="get" class="inline-form signup-season-filter">
         <div class="form-group form-group--inline">

@@ -252,8 +252,7 @@ class PublicSiteNavigationIT {
 		for (var name : List.of("teams.html", "drivers.html")) {
 			var doc = page(site(name));
 			assertThat(doc.select("#season-filter option[value=" + slug + "]").text()).as(name).isEqualTo("Season 1 - 2098");
-			var row = doc.select(".overview-row:has(a[href*=" + slug + "])").first();
-			assertThat(row.select(".season-tag").eachText()).as(name).contains("Season 1 - 2098");
+			var row = doc.select(".overview-row[data-seasons*=" + slug + "]").first();
 			assertThat(row.attr("data-search")).as(name).contains("2098", "test_s1-2098");
 			assertThat(doc.text()).as(name).doesNotContain("| #");
 		}

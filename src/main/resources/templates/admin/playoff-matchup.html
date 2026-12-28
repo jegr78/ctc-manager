@@ -85,6 +85,25 @@
         <div th:if="${legs.isEmpty()}" class="empty-state"><p>No races created yet.</p></div>
     </div>
 
+    <div th:unless="${matchup.bye}" class="card" id="matchup-broadcast">
+        <h2>Broadcast</h2>
+        <form th:action="@{/admin/playoffs/matchup/{id}/broadcast(id=${matchup.id})}" method="post" th:object="${broadcastForm}">
+            <div class="form-group">
+                <label for="streamLink">Stream link</label>
+                <input id="streamLink" type="text" th:field="*{streamLink}" maxlength="500" th:attr="aria-invalid=${#fields.hasErrors('streamLink')},aria-describedby=${#fields.hasErrors('streamLink') ? 'streamLink-error' : 'streamLink-hint'}">
+                <p id="streamLink-hint" class="text-dim form-hint--sm">Optional http or https link to the stream or its recording. The website shows it for every race of the match.</p>
+                <p id="streamLink-error" class="field-error" th:if="${#fields.hasErrors('streamLink')}" th:errors="*{streamLink}"></p>
+            </div>
+            <div class="form-group">
+                <label for="streamer">Streamer</label>
+                <input id="streamer" type="text" th:field="*{streamer}" maxlength="100" th:attr="aria-invalid=${#fields.hasErrors('streamer')},aria-describedby=${#fields.hasErrors('streamer') ? 'streamer-error' : 'streamer-hint'}">
+                <p id="streamer-hint" class="text-dim form-hint--sm">Optional. The website names the streamer beside the link. Up to 100 characters.</p>
+                <p id="streamer-error" class="field-error" th:if="${#fields.hasErrors('streamer')}" th:errors="*{streamer}"></p>
+            </div>
+            <button type="submit" class="btn btn-secondary" data-testid="matchup-broadcast-save">Save broadcast</button>
+        </form>
+    </div>
+
     <th:block th:if="${homeSide != null}"><div th:replace="~{admin/fragments/home-side :: card}"></div></th:block>
     <div th:replace="~{admin/fragments/recorded-incidents :: list}"></div>
 

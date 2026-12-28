@@ -65,11 +65,11 @@ class PlayoffSeedingServiceTest {
 		playoff = PhaseTestFixtures.playoffForSeason(season, "Test Playoff");
 		playoff.setId(playoffId);
 
-		org.mockito.stubbing.Answer<Void> seat = call -> {
+		org.mockito.stubbing.Answer<Optional<String>> seat = call -> {
 			PlayoffCarSelectionService.Participants change = call.getArgument(0);
 			change.matchup().setTeam1(change.team1());
 			change.matchup().setTeam2(change.team2());
-			return null;
+			return Optional.empty();
 		};
 		org.mockito.Mockito.lenient().doAnswer(seat).when(carSelections).seat(any());
 		org.mockito.Mockito.lenient().doAnswer(seat).when(carSelections).seat(any(), any());
@@ -300,6 +300,23 @@ class PlayoffSeedingServiceTest {
 			assertThat(matchup.getTeam1()).as("cleared slot").isNull();
 			verify(playoffSeedRepository).deleteByPlayoffId(playoffId);
 		}
+		@Test
+		void givenAMatchupThatLosesItsBroadcast_whenSaving_thenItsNameReachesTheResult() {
+			// given
+			var matchupId = UUID.randomUUID();
+			var matchup = new PlayoffMatchup(new PlayoffRound(playoff, "Final", 0), 0);
+			matchup.setId(matchupId);
+			when(playoffRepository.findById(playoffId)).thenReturn(Optional.of(playoff));
+			when(playoffMatchupRepository.findById(matchupId)).thenReturn(Optional.of(matchup));
+			doReturn(Optional.of("Final T1 vs T2")).when(carSelections).seat(any(), any());
+
+			// when
+			playoffSeedingService.saveSeed(playoffId, List.of(new PlayoffSeedingService.SeedEntry(matchupId, 1, null, null)));
+
+			// then
+			verify(carSelections).turnForSeeds(eq(playoff), any(), eq(List.of("Final T1 vs T2")));
+		}
+
 	}
 
 	// Top-N from REGULAR phase standings + PhaseTeam side-effect

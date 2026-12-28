@@ -5,6 +5,8 @@ import org.ctc.domain.exception.BusinessRuleException;
 
 /** Recognises PNG, JPEG, WebP and AVIF files by their leading bytes and reads their pixel size without decoding them. */
 public final class ImageContent {
+    /** Every scan repaints the whole picture; ordinary progressive files have about ten. */
+    public static final int MAX_JPEG_SCANS = 100;
     private static final int ISPE_BOX_BYTES = 20;
 
     private ImageContent() { }

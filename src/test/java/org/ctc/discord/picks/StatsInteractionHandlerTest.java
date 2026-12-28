@@ -94,7 +94,7 @@ class StatsInteractionHandlerTest {
         var season = new Season("CTC", 2026, 1);
         season.setId(UUID.randomUUID());
         var team = new TeamStats(UUID.randomUUID(), "Test_Alpha", StatsPeriod.of(season, List.of(season), false), 3, 10, "Group A", 8, 5, 1, 2,
-                400, 350, 16, 16, "Semifinal", 0, null, 0, 0, List.of(new TeamStats.TopDriver("Test_one", 120)), PROFILE_SEASON);
+                400, 350, 16, 16, "Semifinal", 0, null, 0, 0, List.of(new TeamStats.TopDriver(java.util.UUID.randomUUID(), "Test_one", 120)), PROFILE_SEASON);
         when(teams.stats("Test_Alpha", StatsScope.SEASON, season.getId().toString())).thenReturn(team);
         when(links.team(team.teamId(), PROFILE_SEASON)).thenReturn("https://example.test/season/2026-1-ctc/team/t-alf.html");
         // when

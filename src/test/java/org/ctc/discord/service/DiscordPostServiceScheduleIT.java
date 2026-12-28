@@ -235,4 +235,25 @@ class DiscordPostServiceScheduleIT {
 				.isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("Schedule requires at least one race with a scheduled time.");
 	}
+
+	@Test
+	void givenAnImportedPlayoffMatch_whenPostSchedule_thenItNamesTheBroadcastOfTheMatchup() throws Exception {
+		// given
+		String webhookPath = "/webhooks/918/tok-sc-po";
+		Match match = seedMatchWithRace("SLP", wm.baseUrl() + webhookPath, Instant.parse("2026-06-01T20:30:00Z"), "Alice", "Bob", "Own streamer");
+		match.setStreamLink("https://example.test/own");
+		var matchup = helper.createPlayoffInPhase(match.getMatchday().getSeason(), "Test Schedule Final", 2).getRounds().getFirst().getMatchups().getFirst();
+		matchup.setStreamLink("https://example.test/matchup");
+		matchup.setStreamer("JeGr");
+		match.getRaces().getFirst().setPlayoffMatchup(matchup);
+		wm.stubFor(post(urlPathEqualTo(webhookPath))
+				.withRequestBody(matchingJsonPath("$.embeds[0].fields[3].value", equalTo("[JeGr](https://example.test/matchup)")))
+				.willReturn(okJson("{\"id\":\"msg-sc-po\",\"channel_id\":\"chan-sc-SLP\"}")));
+
+		// when
+		DiscordPost saved = service.postSchedule(match);
+
+		// then
+		assertThat(saved.getMessageId()).isEqualTo("msg-sc-po");
+	}
 }

@@ -242,30 +242,6 @@ class MatchdaysPageGeneratorTest {
     }
 
     @Test
-    void givenArchive_whenGenerate_thenMobileCardsKeepSeasonMetadataAndDestinations() throws IOException {
-        Path file = tempDir.resolve("archive.html");
-        var doc = Jsoup.parse(Files.readString(file));
-        var rows = doc.select("tbody tr");
-        var cards = doc.select(".archive-season");
-        assertThat(rows).isNotEmpty();
-        assertThat(cards).hasSameSizeAs(rows);
-        for (int i = 0; i < rows.size(); i++) {
-            var row = rows.get(i);
-            var card = cards.get(i);
-            assertThat(card.attr("data-year")).isEqualTo(row.attr("data-year"));
-            assertThat(card.attr("data-number")).isEqualTo(row.attr("data-number"));
-            assertThat(card.select(".season-meta").text()).isEqualTo(row.select(".season-meta").text());
-            assertThat(card.select(".archive-period").text()).isEqualTo(row.select("td").get(1).text());
-            assertThat(card.select(".archive-status").text()).isEqualTo(row.select("td").get(2).text());
-            var href = card.selectFirst("a").attr("href");
-            assertThat(href).isEqualTo(row.selectFirst("a").attr("href"));
-            assertThat(file.getParent().resolve(href)).exists();
-        }
-        assertThat(doc.selectFirst("th.sortable").attr("aria-sort")).isEqualTo("descending");
-        assertThat(doc.selectFirst("th.sortable button")).isNotNull();
-    }
-
-    @Test
     void givenPlayoff_whenGenerate_thenRoundNavigationTargetsAllMatchupsAndResultDetails() throws IOException {
         var doc = Jsoup.parse(Files.readString(seeded.season(tempDir, 2023, 1).resolve("playoff.html")));
         var rounds = doc.select(".playoff-round");

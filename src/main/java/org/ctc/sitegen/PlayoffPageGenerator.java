@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceNumbering;
@@ -53,6 +54,7 @@ public class PlayoffPageGenerator {
         var raceLinks = raceLinks(playoffs);
         context.setVariable("raceLinks", raceLinks);
         context.setVariable("dated", raceLinks.values().stream().anyMatch(race -> race.start() != null));
+        context.setVariable("broadcasts", broadcasts(playoffs));
         context.setVariable("currentPage", "playoff");
         context.setVariable("seasonName", season.title());
         context.setVariable("hasPlayoff", true);
@@ -82,6 +84,15 @@ public class PlayoffPageGenerator {
             }
         }
         return links;
+    }
+
+    private static Map<UUID, Broadcast> broadcasts(List<Playoff> playoffs) {
+        var byMatchup = new HashMap<UUID, Broadcast>();
+        playoffs.stream().flatMap(playoff -> playoff.getRounds().stream()).flatMap(round -> round.getMatchups().stream()).forEach(matchup -> {
+            var broadcast = Broadcast.of(matchup);
+            if (broadcast != null) byMatchup.put(matchup.getId(), broadcast);
+        });
+        return byMatchup;
     }
 
     private static String accessibleName(Race race) {

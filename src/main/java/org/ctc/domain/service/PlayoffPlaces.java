@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffRound;
@@ -58,7 +59,7 @@ public final class PlayoffPlaces {
 		var counted = new HashMap<UUID, Integer>();
 		playoffs.forEach(playoff -> decided(playoff)
 				.forEach(place -> counted.merge(season.activeTeam(place.team()).getId(), place.place(), Math::min)));
-		if (playoffs.stream().noneMatch(PlayoffPlaces::titleDecided)) return counted;
+		if (playoffs.stream().allMatch(playoff -> champion(playoff.getRounds()).isEmpty())) return counted;
 		var contenders = new HashSet<UUID>();
 		var beaten = new HashMap<UUID, Integer>();
 		for (var playoff : playoffs) {
@@ -78,10 +79,10 @@ public final class PlayoffPlaces {
 		return counted;
 	}
 
-	private static boolean titleDecided(Playoff playoff) {
-		if (playoff.getBestPlace() != 1 || playoff.getRounds().isEmpty()) return false;
-		var last = playoff.getMainRounds().getLast();
-		return last.getMatchups().size() == 1 && last.getMatchups().getFirst().isComplete();
+	/** The winner of the final; empty while it is open and in a bracket that does not play for the title. */
+	static Optional<Team> champion(List<PlayoffRound> rounds) {
+		return rounds.stream().filter(round -> round.getBestPlace() == 1).max(Comparator.comparingInt(PlayoffRound::getRoundIndex))
+				.filter(last -> last.getMatchups().size() == 1).map(last -> last.getMatchups().getFirst().getWinner());
 	}
 
 	private static void add(List<Place> places, int place, Team team) {

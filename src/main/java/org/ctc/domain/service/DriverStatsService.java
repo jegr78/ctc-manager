@@ -78,7 +78,11 @@ public class DriverStatsService {
 
     /** Figures of every ranked driver of the period, keyed by driver ID in ranking order; one ranking for all. */
     public java.util.Map<UUID, DriverStats> ranked(StatsPeriod period) {
-        var ranking = ranking(period);
+        return ranked(period, ranking(period));
+    }
+
+    /** Figures like {@link #ranked(StatsPeriod)} from the ranking of the same period, so a caller that shows both computes it once. */
+    public java.util.Map<UUID, DriverStats> ranked(StatsPeriod period, List<DriverRankingService.DriverRanking> ranking) {
         var figures = new java.util.LinkedHashMap<UUID, DriverStats>();
         for (int index = 0; index < ranking.size(); index++) {
             var entry = ranking.get(index);

@@ -231,6 +231,10 @@ class TeamSignupDecisionIT {
 
         // when / then
         refused(id, "people", form -> form.getPeople().getFirst().setDiscordUserId(" "));
+        refused(id, "people", form -> form.getPeople().forEach(person -> {
+            person.setDiscordName(null);
+            person.setDiscordUserId(null);
+        }));
         refused(id, "teamChoice", form -> form.setTeamChoice(null));
         refused(id, "teamChoice", form -> form.setTeamChoice("other"));
         refused(id, "teamChoice", form -> form.setTeamChoice(UUID.randomUUID().toString()));
@@ -246,6 +250,57 @@ class TeamSignupDecisionIT {
         assertThat(teamsOfSeason()).isEmpty();
         assertThat(teams.findAll()).noneMatch(team -> team.getName().equals(name));
         assertThat(signups.findById(id).orElseThrow().getStatus()).isEqualTo(SignupStatus.OPEN);
+    }
+
+    @Test
+    void givenEnteredSignupWithoutDiscordName_whenRejectingReopeningAndApproving_thenNoUserIdIsNeededUnlessANameIsAdded() {
+        // given
+        var id = signup(true);
+        tx.executeWithoutResult(status -> signups.findById(id).orElseThrow().getPeople().forEach(person -> person.setDiscordName(null)));
+        service.reject(id, null);
+        service.reopen(id);
+        refused(id, "people", form -> {
+            form.getPeople().getFirst().setDiscordUserId(null);
+            form.getPeople().getFirst().setDiscordName("added.later");
+        });
+        var form = form(id, SignupReviewForm.NEW_TEAM);
+        form.getPeople().getFirst().setDiscordUserId(null);
+
+        // when
+        var place = service.approve(id, form);
+
+        // then
+        assertThat(people(place.getId())).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", null), tuple(TeamRole.STEWARD, "Test Steward", null));
+    }
+
+    @Test
+    void givenDiscordNameThatIsClearedOnTheReviewPage_whenApprovingWithoutUserId_thenTheRefusalNamesTheWayOut() {
+        // given
+        var id = signup(false);
+        var form = form(id, SignupReviewForm.NEW_TEAM);
+        form.getPeople().forEach(person -> {
+            person.setDiscordName(null);
+            person.setDiscordUserId(null);
+        });
+
+        // when / then
+        assertThatThrownBy(() -> service.approve(id, form)).hasMessage("Enter the Discord user ID of at least one person. "
+                + "If a Discord name was entered by mistake, reject and delete this signup and add it again without the name.");
+    }
+
+    @Test
+    void givenEnteredSignupWithoutPeople_whenApproving_thenTheTeamJoinsWithoutAny() {
+        // given
+        var id = signup(false);
+        tx.executeWithoutResult(status -> signups.findById(id).orElseThrow().getPeople().clear());
+        var form = tx.execute(status -> SignupReviewForm.of(signups.findById(id).orElseThrow(), List.of()));
+
+        // when
+        var place = service.approve(id, form);
+
+        // then
+        assertThat(people(place.getId())).isEmpty();
+        assertThat(teamsOfSeason()).hasSize(1);
     }
 
     @Test

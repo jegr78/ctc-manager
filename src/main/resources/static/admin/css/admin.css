@@ -3163,6 +3163,9 @@ table.race-summary-table { min-width: 1040px; }
 .signup-hits { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .signup-hits li { min-width: 0; }
 .signup-hits .btn { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.signup-person-remove { grid-column: 1 / -1; }
+.signup-logo-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+.signup-logo-choice[hidden] { display: none; }
 .signup-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px 24px; margin: 0 0 24px; }
 .signup-facts dt { font-size: 13px; color: var(--text-dim); }
 .signup-facts dd { margin: 0; overflow-wrap: anywhere; }

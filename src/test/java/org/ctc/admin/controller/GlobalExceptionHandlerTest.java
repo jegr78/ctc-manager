@@ -1,5 +1,6 @@
 package org.ctc.admin.controller;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -10,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.InvalidPropertyException;
+import org.springframework.beans.NotReadablePropertyException;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.env.Environment;
@@ -123,6 +126,25 @@ class GlobalExceptionHandlerTest {
 		assertThat(mav.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 		assertThat(mav.getViewName()).isEqualTo("admin/error");
 		assertThat(mav.getModel()).containsEntry("error", "Graphic not drawn").containsEntry("message", "Try again.");
+	}
+
+	@Test
+	void givenUnknownFieldNamedByTheApplication_whenHandled_thenItStaysAFaultWithItsTrace(CapturedOutput output) {
+		// when
+		var mav = handler.handleGeneral(new NotReadablePropertyException(String.class, "nmae"));
+
+		// then
+		assertThat(mav.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+		assertThat(output.getAll()).contains("Unhandled exception", "NotReadablePropertyException");
+	}
+
+	@Test
+	void givenListPositionBeyondEveryList_whenHandled_thenReturns400() {
+		// when
+		var mav = handler.handleGeneral(new InvalidPropertyException(List.class, "[256]", "Index out of bounds", new IndexOutOfBoundsException(256)));
+
+		// then
+		assertThat(mav.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 	}
 
 	@Test

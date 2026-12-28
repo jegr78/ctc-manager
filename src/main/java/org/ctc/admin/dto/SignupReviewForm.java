@@ -3,6 +3,7 @@ package org.ctc.admin.dto;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -73,6 +74,10 @@ public class SignupReviewForm {
             name = person.getName();
             discordName = person.getDiscordName();
             discordUserId = person.getDiscordUserId();
+        }
+
+        boolean isEmpty() {
+            return Stream.of(name, discordName, discordUserId).allMatch(text -> text == null || text.isBlank());
         }
     }
 }

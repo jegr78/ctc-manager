@@ -445,7 +445,6 @@ public class StandingsService {
 			loser.addLoss();
 			if (matchup.getWalkoverTeam() != null) {
 				int walkoverScore = fullTeamRaceScore(phase.getRaceScoring());
-				loser.setHasWalkover(true);
 				loser.addPointsAgainst(walkoverScore);
 				winner.addPointsFor(walkoverScore);
 				continue;
@@ -526,7 +525,6 @@ public class StandingsService {
 			var forfeiterStanding = standingsMap.get(forfeiterId);
 			if (forfeiterStanding != null) {
 				forfeiterStanding.addLoss();
-				forfeiterStanding.setHasWalkover(true);
 				forfeiterStanding.addPointsAgainst(walkoverScore);
 			}
 			var opponentStanding = opponentId != null ? standingsMap.get(opponentId) : null;
@@ -618,7 +616,6 @@ public class StandingsService {
 		private int pointsAgainst;
 		private int winsAgainstTied;
 		private int buchholz;
-		private boolean hasWalkover;
 		private SeasonPhaseGroup group;
 
 		public TeamStanding(Team team) {
@@ -656,7 +653,6 @@ public class StandingsService {
 			this.points += other.points;
 			this.pointsFor += other.pointsFor;
 			this.pointsAgainst += other.pointsAgainst;
-			this.hasWalkover = this.hasWalkover || other.hasWalkover;
 		}
 
 		public Team getTeam() {
@@ -720,14 +716,6 @@ public class StandingsService {
 
 		public void setBuchholz(int buchholz) {
 			this.buchholz = buchholz;
-		}
-
-		public boolean isHasWalkover() {
-			return hasWalkover;
-		}
-
-		public void setHasWalkover(boolean hasWalkover) {
-			this.hasWalkover = hasWalkover;
 		}
 
 		/** Nullable — null for LEAGUE-layout phases, set to team's sub-group for GROUPS-layout. */

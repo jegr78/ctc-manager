@@ -49,7 +49,7 @@
                     <span class="standing-points"><span th:text="${s.points}"></span><span class="sr-only"> points</span></span>
                     <span class="standing-chevron" aria-hidden="true">⌄</span>
                 </summary>
-                <div class="standing-details"><p th:if="${s.hasWalkover}" class="text-dim">Includes a walkover</p>
+                <div class="standing-details">
                     <dl><div th:if="${showGroupColumn}"><dt>Group</dt><dd th:text="${s.group != null ? s.group.name : '-'}"></dd></div>
                         <div><dt>Matches played</dt><dd th:text="${s.played}"></dd></div>
                         <div><dt>Wins</dt><dd th:text="${s.wins}"></dd></div>
@@ -79,7 +79,7 @@
                         <td class="font-bold text-white" th:text="${i.count}"></td>
                         <td>
                             <img th:replace="~{site/fragments/team-mark :: logo}"><a class="entity-link font-bold" th:href="${teamUrls.get(s.team.id)}" th:text="${s.team.shortName}"></a>
-                            <span class="text-dim" th:text="' ' + ${s.team.name}"></span><span th:if="${s.hasWalkover}" class="text-dim" th:text="' (w/o)'"></span>
+                            <span class="text-dim" th:text="' ' + ${s.team.name}"></span>
                         </td><td th:if="${showGroupColumn}" class="text-center" th:text="${s.group != null ? s.group.name : '-'}"></td>
                         <td class="text-center" th:text="${s.played}"></td>
                         <td class="text-center" th:text="${s.wins}"></td>
