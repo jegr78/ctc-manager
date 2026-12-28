@@ -62,6 +62,7 @@ runs:
       run: |
         scripts/ci/fetch.sh 120 docker pull --quiet mariadb:11
         scripts/ci/fetch.sh 120 docker pull --quiet mariadb:13
+        scripts/ci/fetch.sh 60 docker pull --quiet testcontainers/ryuk:0.14.0
 
     - name: Run the assigned tests
       shell: bash

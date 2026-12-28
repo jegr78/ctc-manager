@@ -114,7 +114,7 @@ class CiPartitionWorkflowTest {
         assertThat(process.waitFor(20, TimeUnit.SECONDS)).as("the stalled call is stopped").isTrue();
         assertThat(process.exitValue()).isZero();
         assertThat(Files.readAllLines(calls)).hasSize(2);
-        assertThat(action.lines().filter(line -> line.contains("docker pull") || line.contains("CLI install"))).hasSize(3)
+        assertThat(action.lines().filter(line -> line.contains("docker pull") || line.contains("CLI install"))).hasSize(4)
                 .allMatch(line -> line.contains("scripts/ci/fetch.sh"));
         assertThat(action).as("root processes outlive the limit of a normal user").doesNotContain("--with-deps", "apt-get");
         assertThat(action.lines().filter(line -> line.contains("run-partition.py"))).isNotEmpty().noneMatch(line -> line.contains("fetch.sh"));
@@ -132,6 +132,33 @@ class CiPartitionWorkflowTest {
         assertThat(systemPackages(directory, missing)).containsExactly("0", "ffmpeg", "fonts-noto-color-emoji", "libnss3");
         assertThat(systemPackages(directory, complete)).containsExactly("0", "ffmpeg");
         assertThat(systemPackages(directory, unknown)).as("an unknown report must not pass silently").containsExactly("1");
+    }
+
+    @Test
+    void givenCachedPackages_whenInstallingThem_thenAptHasNoSourceToLoadFrom() throws Exception {
+        // given
+        String script = Files.readString(Path.of("scripts/ci/system-packages.sh"));
+
+        // when
+        String install = script.substring(script.indexOf("  install)"));
+
+        // then
+        assertThat(install).contains("Dir::Etc::sourcelist=/dev/null", "Dir::Etc::sourceparts=/dev/null").doesNotContain("update", "Acquire");
+    }
+
+    @Test
+    void givenDatabaseImagesOfTheTests_whenLoadingThemBeforehand_thenTheTagsAreTheSame() throws Exception {
+        // given
+        String action = Files.readString(Path.of(".github/actions/test-partition/action.yml"));
+        var tags = java.util.regex.Pattern.compile("mariadb:[0-9.]+");
+        var used = new java.util.TreeSet<String>();
+        try (var sources = Files.walk(Path.of("src/test/java"))) {
+            for (Path source : sources.filter(path -> path.toString().endsWith("IT.java")).toList())
+                tags.matcher(Files.readString(source)).results().forEach(match -> used.add(match.group()));
+        }
+
+        // when / then
+        assertThat(tags.matcher(action).results().map(java.util.regex.MatchResult::group)).containsExactlyInAnyOrderElementsOf(used);
     }
 
     private static List<String> systemPackages(Path directory, Path report) throws Exception {
