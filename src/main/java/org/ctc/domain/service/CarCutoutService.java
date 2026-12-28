@@ -95,7 +95,6 @@ public class CarCutoutService {
 
     private BufferedImage decodedStudio(byte[] image) throws IOException {
         try {
-            ImagePixels.requireAllowed(image);
             return ImagePixels.decode(converter.toPng(image));
         } catch (BusinessRuleException unreadable) {
             throw new BusinessRuleException("The studio image cannot be read for a cutout: " + unreadable.getMessage());

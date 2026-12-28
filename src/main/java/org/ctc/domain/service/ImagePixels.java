@@ -13,27 +13,35 @@ import org.ctc.domain.exception.BusinessRuleException;
  */
 public final class ImagePixels {
 
-    /** Above an 8K picture with 33 million; at 4 bytes a pixel one decoded image needs at most 160 MB. */
+    /** Above an 8K picture with 33 million; with 16 bits a channel such an image needs about 320 MB once decoded. */
     public static final long MAX_PIXELS = 40_000_000;
-    private static final String TOO_LARGE = "The image is larger than " + MAX_PIXELS / 1_000_000 + " megapixels";
+    public static final String TOO_LARGE = "The image is larger than " + MAX_PIXELS / 1_000_000 + " megapixels; make it smaller";
     private static final String DAMAGED = "The image is damaged or of a kind that cannot be checked; save it again as PNG, JPEG or WebP";
 
     private long largest;
-    private boolean unreadable;
+    /** Why the image cannot be trusted, null when it can. */
+    private String damage;
+    private boolean image;
 
     private ImagePixels() { }
 
     /** Why the image must not be decoded, null when it may. Files of other kinds pass. */
     public static String problem(byte[] data) {
+        var pixels = inspect(data);
+        return pixels.largest > MAX_PIXELS ? TOO_LARGE : pixels.damage;
+    }
+
+    public static boolean isTooLarge(byte[] data) { return inspect(data).largest > MAX_PIXELS; }
+
+    private static ImagePixels inspect(byte[] data) {
         var pixels = new ImagePixels();
         try {
             pixels.read(data);
         } catch (IndexOutOfBoundsException | IllegalArgumentException end) {
-            // The file ends inside a header, so no decoder finds more in it.
-            pixels.unreadable |= pixels.largest == 0;
+            // The file ends here, or only the simple JPEG reading gave up after the walk had counted every frame.
         }
-        if (pixels.largest > MAX_PIXELS) return TOO_LARGE;
-        return pixels.unreadable ? DAMAGED : null;
+        if (pixels.image && pixels.largest == 0) pixels.damage = DAMAGED;
+        return pixels;
     }
 
     /** @throws BusinessRuleException with the {@link #problem} of the file */
@@ -50,6 +58,10 @@ public final class ImagePixels {
      */
     public static BufferedImage decode(byte[] data) throws IOException {
         requireAllowed(data);
+        return readWithinLimit(data);
+    }
+
+    static BufferedImage readWithinLimit(byte[] data) throws IOException {
         try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             var readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) return null;
@@ -66,18 +78,19 @@ public final class ImagePixels {
 
     private void read(byte[] data) {
         if (ImageContent.isGif(data)) {
+            image = true;
             readGif(data);
             return;
         }
         var format = ImageContent.detect(data);
         if (format == null) return;
+        image = true;
         switch (format) {
             case PNG -> readPng(data);
             case JPEG -> readJpeg(data);
             case WEBP -> readWebp(data);
             case AVIF -> readAvif(data);
         }
-        unreadable |= largest == 0;
     }
 
     /** Clamped, so that two sides of 32 bits never overflow a long. */
@@ -143,7 +156,7 @@ public final class ImagePixels {
                 add(1 + (bits & 0x3FFF), 1 + (bits >> 14 & 0x3FFF));
             } else if (ImageContent.startsWith(data, start, 'A', 'N', 'M', 'F')) {
                 if (frameEnd > 0) {
-                    unreadable = true;
+                    damage = DAMAGED;
                     return;
                 }
                 add(1L + ImageContent.uint24le(data, content + 6), 1L + ImageContent.uint24le(data, content + 9));
@@ -158,39 +171,43 @@ public final class ImagePixels {
         for (int box = 4; box + 16 <= data.length; box++) {
             if (ImageContent.startsWith(data, box, 'i', 's', 'p', 'e')) {
                 long length = uint32(data, box - 4);
-                if (length == 20 || length == 0) add(uint32(data, box + 8), uint32(data, box + 12));
+                boolean plain = length == 0 || length >= 20 && box - 4 + length <= data.length && data[box + 4] == 0;
+                if (plain) add(uint32(data, box + 8), uint32(data, box + 12));
                 if (length == 1 && box + 24 <= data.length) add(uint32(data, box + 16), uint32(data, box + 20));
-            } else if (ImageContent.startsWith(data, box, 's', 't', 's', 'd') && box + 48 <= data.length) {
+            } else if (ImageContent.startsWith(data, box, 's', 't', 's', 'd') && box + 48 <= data.length
+                    && ImageContent.startsWith(data, box + 16, 'a', 'v', '0', '1')) {
                 add(ImageContent.uint16(data, box + 44), ImageContent.uint16(data, box + 46));
             }
         }
         try {
             add(AvifGuard.inspect(data).largestArea(), 1);
         } catch (UncheckableAvifException unknown) {
-            unreadable = !unknown.isAnimatedOrLayered();
+            if (!unknown.isAnimatedOrLayered()) damage = DAMAGED;
         } catch (BusinessRuleException otherSize) {
-            unreadable = true;
+            damage = otherSize.getMessage();
         }
     }
 
     /**
-     * A GIF states a size for its screen and one for every frame. Only the end of the file may cut the blocks short,
+     * A GIF states a size for its screen and one for every frame; browsers enlarge the screen to hold the first frame
+     * where it lies. Only the end of the file may cut the blocks short,
      * because browsers show such files as well.
      */
     private void readGif(byte[] data) {
-        unreadable = true;
+        damage = DAMAGED;
         add(ImageContent.uint16le(data, 6), ImageContent.uint16le(data, 8));
         int position = 13 + colorTable(data[10]);
         while (position < data.length) {
             int block = data[position] & 0xFF;
             if (block == 0x3B) return;
             if (block == 0x2C) {
-                add(ImageContent.uint16le(data, position + 5), ImageContent.uint16le(data, position + 7));
-                unreadable = false;
+                add(ImageContent.uint16le(data, position + 1) + ImageContent.uint16le(data, position + 5),
+                        ImageContent.uint16le(data, position + 3) + ImageContent.uint16le(data, position + 7));
+                damage = null;
                 position = afterSubBlocks(data, position + 11 + colorTable(data[position + 9]));
             } else if (block == 0x21) {
                 if (!hasExpectedLength(data, position)) {
-                    unreadable = true;
+                    damage = DAMAGED;
                     return;
                 }
                 position = afterSubBlocks(data, position + 2);
@@ -198,7 +215,7 @@ public final class ImagePixels {
                 // Padding that some decoders skip.
                 position++;
             } else {
-                unreadable = true;
+                damage = DAMAGED;
                 return;
             }
         }

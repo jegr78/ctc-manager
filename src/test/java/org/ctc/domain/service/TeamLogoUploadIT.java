@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ import org.springframework.test.context.ActiveProfiles;
 @Tag("integration")
 class TeamLogoUploadIT {
 
-	private static final byte[] PNG = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+	private static final byte[] PNG = TestImages.png(64, 48);
 
 	@Autowired
 	TeamManagementService service;

@@ -63,9 +63,9 @@ class FileStorageServiceTest {
 
 		// when / then
 		assertThatThrownBy(() -> fileStorageService.storeImage("cars", UUID.randomUUID(), file))
-				.isInstanceOf(BusinessRuleException.class).hasMessage("The image is larger than 40 megapixels");
+				.isInstanceOf(BusinessRuleException.class).hasMessage(name + ": The image is larger than 40 megapixels; make it smaller");
 		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), file))
-				.isInstanceOf(BusinessRuleException.class).hasMessage("The image is larger than 40 megapixels");
+				.isInstanceOf(BusinessRuleException.class).hasMessage(name + ": The image is larger than 40 megapixels; make it smaller");
 		assertThat(tempDir).isEmptyDirectory();
 	}
 
@@ -518,7 +518,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", "logo.avif", "image/avif", data);
 
 		// when / then
-		assertRejectedEverywhere(file, "The AVIF image holds a picture of another size than it states");
+		assertRejectedEverywhere(file, "logo.avif: The AVIF image holds a picture of another size than it states");
 		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
 	}
 

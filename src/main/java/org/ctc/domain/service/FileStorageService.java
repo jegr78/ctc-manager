@@ -120,7 +120,6 @@ public class FileStorageService {
 		var format = ImageContent.detect(data);
 		if (format != null) {
 			ImageContent.requireMatchingExtension(name, format);
-			if (format == ImageContent.Format.AVIF) AvifGuard.requireStatedSize(data);
 		} else if (ImageContent.isGif(data)) {
 			if (!GIF.equals(ext)) {
 				throw new BusinessRuleException(name + " is a GIF image; its file extension must be " + GIF);
@@ -130,7 +129,8 @@ public class FileStorageService {
 		} else {
 			throw new BusinessRuleException(name + " is not a PNG, JPEG, WebP, AVIF or GIF image");
 		}
-		ImagePixels.requireAllowed(data);
+		String problem = ImagePixels.problem(data);
+		if (problem != null) throw new BusinessRuleException(name + ": " + problem);
 	}
 
 	private static boolean isPdf(byte[] data) {

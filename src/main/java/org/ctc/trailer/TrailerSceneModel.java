@@ -169,12 +169,15 @@ public class TrailerSceneModel {
         return out;
     }
 
-    /** The track logo as data URI; a dark logo is brightened so it reads on the dark scene. */
+    /** The track logo as data URI; a dark logo is brightened so it reads on the dark scene, one with too many pixels is left out. */
     private String logo(String url) {
         if (url == null) return null;
         try {
             byte[] stored = Files.readAllBytes(files.resolve(url));
-            ImagePixels.requireAllowed(stored);
+            if (ImagePixels.isTooLarge(stored)) {
+                log.warn("The track logo {} is left out: {}", LogSanitizer.sanitize(url), ImagePixels.TOO_LARGE);
+                return null;
+            }
             var image = ImagePixels.decode(converter.toPng(stored));
             if (image == null || !isDark(image)) return upload(url);
             var png = new java.io.ByteArrayOutputStream();

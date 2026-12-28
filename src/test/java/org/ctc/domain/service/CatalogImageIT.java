@@ -155,7 +155,7 @@ class CatalogImageIT {
     void givenOneImageWithTooManyPixels_whenUploading_thenNameItAndStoreNothing() {
         // when / then
         assertThatThrownBy(() -> gallery.uploadCarImages(car, List.of(png("fine.png", 7680, 4320), jpeg("huge.jpg", 60_000, 60_000)), CarImageKind.STUDIO, null))
-                .isInstanceOf(BusinessRuleException.class).hasMessage("huge.jpg: The image is larger than 40 megapixels");
+                .isInstanceOf(BusinessRuleException.class).hasMessage("huge.jpg: The image is larger than 40 megapixels; make it smaller");
         assertThat(gallery.carImages(car)).isEmpty();
     }
 

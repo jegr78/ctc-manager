@@ -79,6 +79,7 @@ public class ChromiumPngConverter implements PngConverter {
 		if (ImageContent.isAnimated(image)) throw new BusinessRuleException("Animated WebP and AVIF images cannot be converted");
 		requireAllowedSize(declaredSize(image), MAX_SIDE);
 		if (format == ImageContent.Format.AVIF) requireAllowedPictures(image, MAX_SIDE);
+		else ImagePixels.requireAllowed(image);
 		var browserStarted = new AtomicBoolean();
 		try {
 			return render(image, format, MAX_SIDE, MAX_SIDE, deadline, browserStarted);
@@ -203,7 +204,7 @@ public class ChromiumPngConverter implements PngConverter {
 			throw new BusinessRuleException("The image is too large; the limit is " + maxSide + " pixels per side");
 		}
 		if ((long) size.width() * size.height() > ImagePixels.MAX_PIXELS) {
-			throw new BusinessRuleException("The image is too large; the limit is 40 million pixels");
+			throw new BusinessRuleException(ImagePixels.TOO_LARGE);
 		}
 	}
 }

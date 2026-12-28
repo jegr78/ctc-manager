@@ -185,7 +185,8 @@ class TrailerSceneModelTest {
     }
 
     @Test
-    void givenStoredLogoWithTooManyPixels_whenScenes_thenItIsUsedUnchangedWithoutDecoding() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void givenStoredLogoWithTooManyPixels_whenScenes_thenItIsLeftOutWithAWarning(CapturedOutput output) throws Exception {
         // given
         byte[] huge = org.ctc.testsupport.TestImages.pngWithoutPixels(8000, 5001);
         when(files.resolve("/uploads/tracks/logo.png")).thenReturn(Files.write(dir.resolve("huge.png"), huge));
@@ -197,7 +198,8 @@ class TrailerSceneModelTest {
         var logo = guarded.scenes(plan(scene("SPA", List.of(1)))).get(2).variables().get("trackLogo");
 
         // then
-        assertThat(logo).isEqualTo("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(huge));
+        assertThat(logo).isNull();
+        assertThat(output).contains("The track logo /uploads/tracks/logo.png is left out: The image is larger than 40 megapixels; make it smaller");
     }
 
     @Test

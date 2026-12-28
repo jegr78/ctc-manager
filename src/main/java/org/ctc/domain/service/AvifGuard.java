@@ -59,18 +59,6 @@ public final class AvifGuard {
         return new AvifGuard(data).pictures();
     }
 
-    /**
-     * Refuses a file that states another size than it has and passes files that cannot be checked, for uploads by the
-     * league's own administration.
-     */
-    public static void requireStatedSize(byte[] data) {
-        try {
-            inspect(data);
-        } catch (UncheckableAvifException unknown) {
-            // Animated and layered images are valid files.
-        }
-    }
-
     private Pictures pictures() {
         var meta = boxes(meta(), META_BOXES);
         itemData = meta.get("idat");

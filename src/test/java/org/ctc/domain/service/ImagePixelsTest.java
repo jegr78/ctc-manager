@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -25,6 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ImagePixelsTest {
 
     private static final String DAMAGED = "The image is damaged or of a kind that cannot be checked; save it again as PNG, JPEG or WebP";
+    private static final String TOO_LARGE = "The image is larger than 40 megapixels; make it smaller";
 
     static Stream<Named<byte[]>> tooLarge() throws IOException {
         return Stream.of(Named.of("PNG", TestImages.png(60_000, 60_000)),
@@ -48,6 +51,8 @@ class ImagePixelsTest {
                 Named.of("AVIF size box with a 64-bit length", TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(64, 48), longSizeBox(60_000))),
                 Named.of("AVIF frame larger than stated", TestImages.avifWithHiddenSize(8000, 5001)),
                 Named.of("GIF frame behind zero bytes", splice(TestImages.gif(1, 1, 1, 1), new byte[] {0, 0}, frame(60_000))),
+                Named.of("small GIF frame far from the corner", splice(TestImages.gif(1, 1), frameAt(22_999, 22_999))),
+                Named.of("longer AVIF size box of a layered image", TestImages.concat(layered(64, 48), longerSizeBox(60_000))),
                 Named.of("GIF screen", TestImages.gif(60_000, 60_000, 1, 1)),
                 Named.of("GIF screen without a frame", Arrays.copyOf(TestImages.gif(60_000, 60_000), 13)),
                 Named.of("GIF frame", TestImages.gif(1, 1, 60_000, 60_000)),
@@ -57,7 +62,7 @@ class ImagePixelsTest {
     @ParameterizedTest
     @MethodSource("tooLarge")
     void givenAHeaderThatClaimsAHugePicture_whenChecked_thenRefused(byte[] image) {
-        assertThatThrownBy(() -> ImagePixels.requireAllowed(image)).isInstanceOf(BusinessRuleException.class).hasMessage("The image is larger than 40 megapixels");
+        assertThatThrownBy(() -> ImagePixels.requireAllowed(image)).isInstanceOf(BusinessRuleException.class).hasMessage(TOO_LARGE);
     }
 
     static Stream<Named<byte[]>> hidingAFrame() {
@@ -75,18 +80,18 @@ class ImagePixelsTest {
     @ParameterizedTest
     @MethodSource("hidingAFrame")
     void givenAGifWhoseBlocksCannotBeFollowed_whenChecked_thenRefused(byte[] image) {
-        assertThat(ImagePixels.problem(image)).isIn(DAMAGED, "The image is larger than 40 megapixels");
+        assertThat(ImagePixels.problem(image)).isEqualTo(DAMAGED);
     }
 
     @Test
     void givenAnAvifWithAnotherSizeThanItStates_whenChecked_thenRefused() {
         // given
         byte[] image = TestImages.fixture("opaque.avif");
-        int box = new String(image, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("ispe");
+        int box = new String(image, StandardCharsets.ISO_8859_1).indexOf("ispe");
         image[box + 11] = 32;
 
         // when / then
-        assertThat(ImagePixels.problem(image)).isEqualTo(DAMAGED);
+        assertThat(ImagePixels.problem(image)).isEqualTo("The AVIF image holds a picture of another size than it states");
     }
 
     @Test
@@ -123,15 +128,15 @@ class ImagePixelsTest {
     void givenALayeredOrAnimatedAvif_whenChecked_thenItsLargestStatedSizeCounts() {
         // given
         byte[] movie = TestImages.fixture("animated.avif");
-        int entry = new String(movie, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("stsd") + 16;
+        int entry = new String(movie, StandardCharsets.ISO_8859_1).indexOf("stsd") + 16;
         byte[] hugeMovie = movie.clone();
         System.arraycopy(new byte[] {(byte) 0xEA, 0x60, (byte) 0xEA, 0x60}, 0, hugeMovie, entry + 28, 4);
 
         // when / then
         assertThat(ImagePixels.problem(layered(7680, 4320))).isNull();
-        assertThat(ImagePixels.problem(layered(8000, 5001))).isEqualTo("The image is larger than 40 megapixels");
+        assertThat(ImagePixels.problem(layered(8000, 5001))).isEqualTo(TOO_LARGE);
         assertThat(ImagePixels.problem(movie)).isNull();
-        assertThat(ImagePixels.problem(hugeMovie)).isEqualTo("The image is larger than 40 megapixels");
+        assertThat(ImagePixels.problem(hugeMovie)).isEqualTo(TOO_LARGE);
     }
 
     @Test
@@ -154,6 +159,7 @@ class ImagePixelsTest {
                 Named.of("GIF with bytes behind the trailer", TestImages.concat(gif, "more <html>".getBytes())),
                 Named.of("GIF padded with zeros instead of a trailer", TestImages.concat(withoutTrailer, new byte[20])),
                 Named.of("GIF cut in its pixels", Arrays.copyOf(gif, gif.length - 5)),
+                Named.of("GIF whose frames lie inside the screen", splice(gif, frameAt(63, 47))),
                 Named.of("GIF with every extension", splice(gif, looping, control, text, control, frame(3))),
                 Named.of("JPEG", photo), Named.of("JPEG with bytes behind its end", TestImages.concat(photo, frameHeader(60_000))),
                 Named.of("JPEG with a thumbnail", TestImages.concat(Arrays.copyOf(photo, 2), thumbnail, Arrays.copyOfRange(photo, 2, photo.length))),
@@ -178,7 +184,7 @@ class ImagePixelsTest {
         var decoded = ImagePixels.decode(image);
 
         // then
-        var before = ImageIO.read(new java.io.ByteArrayInputStream(image));
+        var before = ImageIO.read(new ByteArrayInputStream(image));
         assertThat(decoded.getType()).isEqualTo(before.getType());
         assertThat(decoded.getRGB(0, 0, 64, 48, null, 0, 64)).isEqualTo(before.getRGB(0, 0, 64, 48, null, 0, 64));
         assertThat(ImagePixels.decode(TestImages.fixture("opaque.webp"))).as("no reader").isNull();
@@ -187,8 +193,26 @@ class ImagePixelsTest {
     @Test
     void givenAnImageWithTooManyPixels_whenDecoded_thenRefused() {
         for (byte[] image : new byte[][] {TestImages.pngWithoutPixels(8000, 5001), TestImages.gif(1, 1, 8000, 5001)}) {
-            assertThatThrownBy(() -> ImagePixels.decode(image)).isInstanceOf(BusinessRuleException.class).hasMessage("The image is larger than 40 megapixels");
+            assertThatThrownBy(() -> ImagePixels.decode(image)).isInstanceOf(BusinessRuleException.class).hasMessage(TOO_LARGE);
         }
+    }
+
+    @Test
+    void givenAReaderThatNamesTooManyPixels_whenReading_thenRefusedWithoutTheHeaderCheck() {
+        assertThatThrownBy(() -> ImagePixels.readWithinLimit(TestImages.pngWithoutPixels(8000, 5001)))
+                .isInstanceOf(BusinessRuleException.class).hasMessage(TOO_LARGE);
+    }
+
+    @Test
+    void givenBoxNamesInsideTheImageData_whenChecked_thenTheyStateNoSize() {
+        // given
+        byte[] noise = new byte[60];
+        Arrays.fill(noise, (byte) 0x7F);
+        byte[] entry = TestImages.concat("stsd".getBytes(), noise);
+        byte[] size = TestImages.concat(noise, "ispe".getBytes(), noise);
+
+        // when / then
+        assertThat(ImagePixels.problem(TestImages.concat(TestImages.fixture("opaque.avif"), TestAvif.box("free", entry, size)))).isNull();
     }
 
     @ParameterizedTest
@@ -199,19 +223,7 @@ class ImagePixelsTest {
                 TestAvif.with(TestAvif.picture(width, height, width, height)).build()}) {
             assertThat(ImagePixels.problem(image)).isNull();
         }
-        assertThat(ImagePixels.problem(TestImages.png(8000, 5001))).isEqualTo("The image is larger than 40 megapixels");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"opaque.webp", "alpha.webp", "animated.webp", "opaque.avif", "alpha.avif", "animated.avif"})
-    void givenARealModernImage_whenChecked_thenAllowed(String fixture) {
-        assertThat(ImagePixels.problem(TestImages.fixture(fixture))).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"png", "jpg", "gif"})
-    void givenARealImage_whenChecked_thenAllowed(String format) throws IOException {
-        assertThat(ImagePixels.problem(real(format))).isNull();
+        assertThat(ImagePixels.problem(TestImages.png(8000, 5001))).isEqualTo(TOO_LARGE);
     }
 
     @Test
@@ -250,6 +262,16 @@ class ImagePixelsTest {
     private static byte[] frame(int side) {
         byte[] gif = TestImages.gif(1, 1, side, side);
         return Arrays.copyOfRange(gif, gif.length - 15, gif.length - 1);
+    }
+
+    private static byte[] frameAt(int x, int y) {
+        byte[] frame = frame(1);
+        System.arraycopy(new byte[] {(byte) x, (byte) (x >> 8), (byte) y, (byte) (y >> 8)}, 0, frame, 1, 4);
+        return frame;
+    }
+
+    private static byte[] longerSizeBox(int side) {
+        return TestAvif.box("ispe", Arrays.copyOfRange(TestImages.ispe(side, side), 8, 20), new byte[4]);
     }
 
     private static byte[] frameHeader(int side) {

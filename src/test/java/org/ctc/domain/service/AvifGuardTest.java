@@ -1,7 +1,6 @@
 package org.ctc.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.ctc.testsupport.TestAvif.FRAME;
 import static org.ctc.testsupport.TestAvif.FRAME_HEADER;
@@ -112,7 +111,6 @@ class AvifGuardTest {
         // when / then
         assertThatThrownBy(() -> AvifGuard.inspect(file)).isInstanceOf(BusinessRuleException.class)
                 .hasMessage("The AVIF image holds a picture of another size than it states");
-        assertThatThrownBy(() -> AvifGuard.requireStatedSize(file)).isInstanceOf(BusinessRuleException.class);
     }
 
     static Stream<Named<byte[]>> craftedButHonestFiles() {
@@ -232,7 +230,6 @@ class AvifGuardTest {
 
     private static void assertUncheckable(byte[] file) {
         assertThatThrownBy(() -> AvifGuard.inspect(file)).isInstanceOf(UncheckableAvifException.class);
-        assertThatCode(() -> AvifGuard.requireStatedSize(file)).as("the administration may upload what cannot be checked").doesNotThrowAnyException();
     }
 
     private static byte[] real(String name) {
