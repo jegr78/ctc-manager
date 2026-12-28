@@ -300,7 +300,8 @@ public class ScoringService {
 
     /**
      * Scores results of {@code leg} that are never saved, such as a live classification, and returns the
-     * [first, second] totals in the pairing's team order. Results of drivers of neither team are left out.
+     * [first, second] totals in the pairing's team order. Without a lineup row a successor's driver counts for the team it replaced.
+     * Results of drivers of neither team are left out.
      */
     @Transactional(readOnly = true)
     public int[] provisionalLegTotals(Race leg, UUID first, UUID second, List<RaceResult> provisional) {
@@ -310,7 +311,7 @@ public class ScoringService {
         var firstResults = new ArrayList<RaceResult>();
         var secondResults = new ArrayList<RaceResult>();
         for (var result : provisional) {
-            var lineup = lineups.get(result.getDriver().getId());
+            var lineup = lineups.containsKey(result.getDriver().getId()) ? lineups.get(result.getDriver().getId()) : registeredStart(leg, result.getDriver());
             if (isDriverInTeam(result, leg, first, lineup)) firstResults.add(result);
             else if (isDriverInTeam(result, leg, second, lineup)) secondResults.add(result);
         }
@@ -327,6 +328,14 @@ public class ScoringService {
             throw new org.ctc.domain.exception.BusinessRuleException("Team race points exceed the supported integer range");
         }
     }
+
+	/** The row a driver without one would get in this race by his registration, or null. */
+	private static RaceLineup registeredStart(Race leg, Driver driver) {
+		return driver.getSeasonDrivers().stream()
+				.filter(registration -> registration.getSeason().getId().equals(leg.getMatchday().getSeason().getId())).findFirst()
+				.flatMap(registration -> LineupTargetRules.fieldedAs(leg, registration.getTeam()))
+				.map(team -> new RaceLineup(leg, driver, team)).orElse(null);
+	}
 
 	/**
 	 * Checks if a driver belongs to the given team for a specific race.

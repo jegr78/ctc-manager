@@ -8,13 +8,17 @@ import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.springframework.stereotype.Component;
 
-/** The drivers who may race a leg: its lineup drivers, plus the season drivers of a pairing team without lineup rows. */
+/**
+ * The drivers who may race a leg: its lineup drivers, plus the season drivers of a pairing team without lineup rows. The drivers of a
+ * successor race for the team it replaced.
+ */
 @Component
 @RequiredArgsConstructor
 public class LiveCandidates {
@@ -38,8 +42,9 @@ public class LiveCandidates {
         }
         if (!teamsWithoutLineup.isEmpty() && race.getMatchday() != null) {
             seasonDrivers.findBySeasonId(race.getMatchday().getSeason().getId()).stream()
-                    .filter(sd -> teamsWithoutLineup.stream().anyMatch(teamId -> belongsTo(sd.getTeam(), teamId)))
-                    .forEach(sd -> byDriver.putIfAbsent(sd.getDriver().getId(), new Candidate(sd.getDriver(), sd.getTeam(), sd.getDriver().getPsnId())));
+                    .forEach(sd -> LineupTargetRules.fieldedAs(race, sd.getTeam())
+                            .filter(team -> teamsWithoutLineup.stream().anyMatch(teamId -> belongsTo(team, teamId)))
+                            .ifPresent(team -> byDriver.putIfAbsent(sd.getDriver().getId(), new Candidate(sd.getDriver(), team, sd.getDriver().getPsnId()))));
         }
         return byDriver.values().stream()
                 .sorted(Comparator.comparing(candidate -> candidate.psnId().toLowerCase(Locale.ROOT)))
