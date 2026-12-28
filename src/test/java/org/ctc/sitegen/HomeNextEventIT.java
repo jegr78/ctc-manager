@@ -63,8 +63,8 @@ class HomeNextEventIT {
     void tearDown() {
         properties.setOutputDir(outputDir);
         properties.setYoutubeChannelUrl(channel);
-        properties.getCalendar().setIcsUrl(icsUrl);
         properties.getCalendar().setEnabled(enabled);
+        properties.getCalendar().setIcsUrl(icsUrl);
     }
 
     @Test

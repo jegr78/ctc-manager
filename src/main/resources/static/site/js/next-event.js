@@ -25,8 +25,9 @@
 
     function countdown(event, now) {
         if (event.live) return 'Live now';
+        if (event.allDay) return 'in ' + amount(calendarDays(new Date(now), event.firstDay), 'day');
         var minutes = Math.ceil((event.start - now) / 60000);
-        if (event.allDay || minutes >= 1440) return 'in ' + amount(Math.max(1, calendarDays(new Date(now), event.firstDay)), 'day');
+        if (minutes >= 1440) return 'in ' + amount(Math.floor(minutes / 1440), 'day');
         var hours = Math.floor(minutes / 60);
         var rest = minutes % 60;
         return 'in ' + [hours ? amount(hours, 'hour') : '', rest ? amount(rest, 'minute') : ''].filter(Boolean).join(' ');

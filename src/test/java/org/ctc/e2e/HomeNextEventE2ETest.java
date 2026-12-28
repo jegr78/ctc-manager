@@ -98,7 +98,7 @@ class HomeNextEventE2ETest extends PlaywrightConfig {
     @Test
     void givenVisitorInTokyo_whenOpeningHome_thenTileAndTimeAreOnTheLocalDay() {
         visit("Asia/Tokyo", GENERATED, 1440, page -> {
-            assertShown(page, "1", "Feb", "Teams Signup Deadline", "in 35 days");
+            assertShown(page, "1", "Feb", "Teams Signup Deadline", "in 34 days");
             assertThat(time(page)).hasText(Pattern.compile("^Monday,? 1 February 2027, 07:00$"));
         });
     }
@@ -153,7 +153,8 @@ class HomeNextEventE2ETest extends PlaywrightConfig {
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             2027-01-29T23:30:00Z | in 1 day
-            2027-01-29T22:30:00Z | in 2 days
+            2027-01-29T22:01:00Z | in 1 day
+            2027-01-29T22:00:00Z | in 2 days
             2027-01-30T22:00:00Z | in 1 day
             2027-01-30T22:00:01Z | in 1 day
             2027-01-30T22:01:00Z | in 23 hours 59 minutes
