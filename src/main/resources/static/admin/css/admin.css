@@ -329,7 +329,8 @@ select:focus-visible {
     outline-offset: 2px;
 }
 
-select option {
+select option,
+select optgroup {
     background: var(--bg-input);
     color: var(--white);
 }
@@ -358,7 +359,8 @@ select option {
 
 .form-group input::placeholder { color: var(--text-dim); }
 
-.form-group select option {
+.form-group select option,
+.form-group select optgroup {
     background: var(--bg-input);
     color: var(--white);
 }

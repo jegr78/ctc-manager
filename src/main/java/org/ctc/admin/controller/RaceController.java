@@ -31,6 +31,7 @@ import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.service.MatchGroupService;
+import org.ctc.domain.service.MatchdayGroup;
 import org.ctc.domain.service.RaceAttachmentService;
 import org.ctc.domain.service.RaceCalendarService;
 import org.ctc.domain.service.RaceFormDataService;
@@ -170,7 +171,7 @@ public class RaceController {
 
     private void populateForm(Model model, RaceService.RaceFormData data) {
         if (!model.containsAttribute("raceForm")) model.addAttribute("raceForm", toRaceForm(data.data()));
-        model.addAttribute("matchdays", data.matchdays());
+        model.addAttribute("matchdayGroups", MatchdayGroup.of(data.matchdays()));
         model.addAttribute("teams", data.teams());
         model.addAttribute("seasonCars", data.seasonCars());
         model.addAttribute("seasonTracks", data.seasonTracks());

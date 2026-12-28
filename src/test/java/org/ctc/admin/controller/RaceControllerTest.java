@@ -205,7 +205,7 @@ class RaceControllerTest {
 				// then
 				.andExpect(status().isOk())
 				.andExpect(view().name("admin/race-form"))
-				.andExpect(model().attributeExists("raceForm", "matchdays", "teams"))
+				.andExpect(model().attributeExists("raceForm", "matchdayGroups", "teams"))
 				.andExpect(model().attribute("pageTitle", "New Race"));
 	}
 
@@ -216,7 +216,7 @@ class RaceControllerTest {
 				// then
 				.andExpect(status().isOk())
 				.andExpect(view().name("admin/race-form"))
-				.andExpect(model().attributeExists("raceForm", "matchdays", "teams", "seasonCars", "seasonTracks"))
+				.andExpect(model().attributeExists("raceForm", "matchdayGroups", "teams", "seasonCars", "seasonTracks"))
 				.andExpect(model().attribute("pageTitle", "Edit Race"));
 	}
 
@@ -267,6 +267,8 @@ class RaceControllerTest {
 		org.assertj.core.api.Assertions.assertThat(page.select("#race-pairing .field-error").eachAttr("id"))
 				.containsExactlyElementsOf(java.util.stream.Stream.of("matchdayId", "homeTeamId", "awayTeamId").filter(fields::contains).map(field -> field + "-error").toList());
 		org.assertj.core.api.Assertions.assertThat(page.select("#numberOfLaps").val()).as("submitted value").isEqualTo("17");
+		org.assertj.core.api.Assertions.assertThat(page.select("#matchdayId optgroup option[selected]").eachAttr("value")).as("submitted matchday")
+				.isEqualTo(fields.contains("matchdayId") ? List.of() : List.of(matchday.getId().toString()));
 	}
 
 	@Test
