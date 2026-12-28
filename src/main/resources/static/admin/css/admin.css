@@ -3180,7 +3180,7 @@ table.race-summary-table { min-width: 1040px; }
 .recorded-incident-facts { flex: 1 1 260px; min-width: 0; }
 .recorded-incident-facts p { margin: 0 0 6px; }
 .recorded-incident-facts .badge { margin-left: 8px; }
-.recorded-incident-facts .text-dim > span + span::before { content: '· '; }
+.recorded-incident-facts .text-dim > span + span::before { content: '| '; }
 .recorded-incident-label { display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-label); }
 .recorded-incident-drivers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 4px 16px; }
 .recorded-incident-editor .recorded-incident-drivers label { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
@@ -3189,6 +3189,7 @@ table.race-summary-table { min-width: 1040px; }
 .recorded-incident-editor select { min-height: 44px; }
 .recorded-incident-editor .form-row > .form-group { min-width: 0; }
 .recorded-incident-date { max-width: 260px; }
+.recorded-incident-editor .entity-editor-actions { position: static; }
 .incident-import-rows { margin: 0; padding: 0; list-style: none; }
 .incident-import-rows > li { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .incident-import-rows p { margin: 0 0 6px; }

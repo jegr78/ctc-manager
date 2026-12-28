@@ -1275,6 +1275,7 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 .incident-public-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 .public-incident-ruling { border-top: 1px solid var(--border); border-left: 3px solid var(--accent); }
 .public-incident-links { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.public-incident-links a { text-decoration: underline; text-underline-offset: 3px; }
 .public-incident-links li + li { margin-top: 8px; }
 .incident-ruling-version { margin-top: 20px; font-size: 12px; }
 .incident-empty { padding: 28px 0; color: var(--text-dim); }

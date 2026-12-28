@@ -12,7 +12,7 @@
                     <span th:if="${incident.decided}" class="badge badge-active">Decided</span>
                     <span th:unless="${incident.decided}" class="badge badge-warning">Open</span></p>
                 <p class="text-dim"><span th:if="${incident.reportingTeam != null}" th:text="|Reported by ${incident.reportingTeam}|"></span>
-                    <span th:each="driver : ${incident.drivers}" class="recorded-incident-driver" th:text="${driver}"></span>
+                    <span th:unless="${incident.drivers.isEmpty()}" th:text="${#strings.listJoin(incident.drivers, ', ')}"></span>
                     <span th:if="${incident.location != null}" th:text="${incident.location}"></span></p>
                 <p th:text="${incident.summary}"></p>
             </div>
