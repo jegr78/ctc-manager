@@ -3,6 +3,8 @@ package org.ctc.sitegen;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,8 +17,11 @@ import javax.imageio.ImageIO;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
+import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.PngConverter;
+import org.ctc.testsupport.TestAvif;
 import org.ctc.testsupport.TestImages;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +30,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SitePicturesTest {
+
+    private static final String PRIVATE = "Test_Private place and author";
 
     @TempDir Path uploads;
     @TempDir Path out;
@@ -49,16 +56,96 @@ class SitePicturesTest {
         assertThat(copied.getColorModel().hasAlpha()).as("transparent ground").isEqualTo(format.equals("png"));
     }
 
-    @Test
-    void givenASmallPicture_whenCopying_thenItStaysAsItIs() throws IOException {
+    static List<Named<byte[]>> picturesWithMetadata() throws IOException {
+        byte[] text = PRIVATE.getBytes(StandardCharsets.ISO_8859_1);
+        byte[] png = encoded(transparentPicture(), "png");
+        byte[] jpeg = encoded(picture(200, 100), "jpg");
+        byte[] gif = encoded(picture(200, 100), "gif");
+        return List.of(Named.of("PNG text", withChunk(png, "tEXt", TestImages.concat("Comment\0".getBytes(StandardCharsets.ISO_8859_1), text))),
+                Named.of("PNG XMP", withChunk(png, "iTXt", TestImages.concat("XML:com.adobe.xmp\0\0\0\0\0".getBytes(StandardCharsets.ISO_8859_1), text))),
+                Named.of("PNG EXIF", withChunk(png, "eXIf", text)),
+                Named.of("PNG with bytes behind its end", TestImages.concat(png, text)),
+                Named.of("JPEG XMP", withSegment(jpeg, 0xE1, "http://ns.adobe.com/xap/1.0/\0" + PRIVATE)),
+                Named.of("JPEG IPTC", withSegment(jpeg, 0xED, "Photoshop 3.0\0" + PRIVATE)),
+                Named.of("JPEG comment", withSegment(jpeg, 0xFE, PRIVATE)),
+                Named.of("GIF comment", TestImages.concat(Arrays.copyOf(gif, gif.length - 1), new byte[] {0x21, (byte) 0xFE, (byte) text.length}, text, new byte[] {0, 0x3B})));
+    }
+
+    @ParameterizedTest
+    @MethodSource("picturesWithMetadata")
+    void givenASmallPictureWithMetadata_whenCopyingWithoutABrowser_thenOnlyItsPixelsArePublished(byte[] image) throws IOException {
         // given
-        store("cars/abc/small.png", picture(200, 100), "png");
+        run.setBrowserFailed();
 
         // when
-        var path = copy("/uploads/cars/abc/small.png", NONE);
+        var path = copy(write("cars/abc/small.png", image), NONE);
 
         // then
-        assertThat(out.resolve(path)).hasSameBinaryContentAs(uploads.resolve("cars/abc/small.png"));
+        byte[] published = Files.readAllBytes(out.resolve(path));
+        assertThat(new String(published, StandardCharsets.ISO_8859_1)).doesNotContain(PRIVATE);
+        var before = ImageIO.read(new ByteArrayInputStream(image));
+        var after = ImageIO.read(new ByteArrayInputStream(published));
+        assertThat(after.getWidth()).isEqualTo(before.getWidth());
+        assertThat(after.getHeight()).isEqualTo(before.getHeight());
+        if (path.endsWith(".png")) assertThat(pixels(after)).as("colours and transparency").isEqualTo(pixels(before));
+    }
+
+    @Test
+    void givenPngWithATransparentColour_whenCopying_thenItStaysTransparent() throws IOException {
+        // given
+        var opaque = new BufferedImage(20, 10, BufferedImage.TYPE_INT_RGB);
+        opaque.setRGB(3, 4, 0x123456);
+        byte[] image = withChunk(encoded(opaque, "png"), "tRNS", new byte[6]);
+
+        // when
+        var published = ImageIO.read(out.resolve(copy(write("cars/abc/key.png", image), NONE)).toFile());
+
+        // then
+        assertThat(published.getRGB(0, 0) >>> 24).as("black is the transparent colour").isZero();
+        assertThat(published.getRGB(3, 4)).isEqualTo(0xFF123456);
+    }
+
+    @Test
+    void givenPngWithAColourProfile_whenCopying_thenTheConverterAppliesItAndItsPixelsStandInWithoutABrowser() throws IOException {
+        // given
+        var picture = transparentPicture();
+        var upload = write("cars/abc/profile.png", withChunk(encoded(picture, "png"), "iCCP", "Test\0\0profile".getBytes(StandardCharsets.ISO_8859_1)));
+
+        // when
+        var converted = Files.readAllBytes(out.resolve(copy(upload, converter(new byte[] {1}))));
+        var withoutBrowser = copy(upload, failing(new ConversionUnavailableException("Test without a browser")));
+
+        // then
+        assertThat(converted).containsExactly(1);
+        assertThat(pixels(ImageIO.read(out.resolve(withoutBrowser).toFile()))).isEqualTo(pixels(picture));
+    }
+
+    static List<Named<byte[]>> modernPicturesWithMetadata() {
+        byte[] exif = {'E', 'X', 'I', 'F', 4, 0, 0, 0, 'T', 'e', 's', 't'};
+        byte[] xmp = {'X', 'M', 'P', ' ', 4, 0, 0, 0, 'T', 'e', 's', 't'};
+        var picture = TestAvif.picture(64, 48, 64, 48);
+        return List.of(Named.of("WebP EXIF", TestImages.concat(TestImages.fixture("opaque.webp"), exif)),
+                Named.of("WebP XMP", TestImages.concat(TestImages.fixture("opaque.webp"), xmp)),
+                Named.of("animated WebP", TestImages.concat(TestImages.fixture("animated.webp"), exif)),
+                Named.of("AVIF EXIF", TestAvif.with(picture, new TestAvif.Item("Exif", new byte[8], List.of())).build()),
+                Named.of("AVIF XMP", TestAvif.with(picture, new TestAvif.Item("mime", new byte[8], List.of())).build()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("modernPicturesWithMetadata")
+    void givenAWebpOrAvifWithMetadata_whenCopying_thenTheOriginalIsNeverPublished(byte[] image) throws IOException {
+        // given
+        var upload = write("cars/abc/modern.webp", image);
+        byte[] larger = new byte[image.length + 1];
+
+        // when
+        var converted = copy(upload, converter(larger));
+        var withoutBrowser = copy(upload, failing(new ConversionUnavailableException("Test without a browser")));
+
+        // then
+        assertThat(withoutBrowser).isNull();
+        if (converted != null) assertThat(out.resolve(converted)).hasBinaryContent(larger);
+        assertThat(converted == null).as("only an animation has no converted picture").isEqualTo(ImageContent.isAnimated(image));
     }
 
     @ParameterizedTest
@@ -132,13 +219,16 @@ class SitePicturesTest {
     }
 
     @Test
-    void givenAGif_whenCopying_thenItsHeaderSufficesAndOneMegabyteIsTheLimit() throws IOException {
+    void givenAGif_whenCopying_thenItsFirstPictureIsPublishedAsPng() throws IOException {
         // given
-        byte[] gif = TestImages.gif(64, 48, 64, 48);
+        store("cars/abc/car.gif", picture(900, 500), "gif");
 
-        // when / then
-        assertThat(copy(write("cars/abc/car.gif", gif), NONE)).isEqualTo("assets/img/pictures/cars/abc/car.gif");
-        assertThat(copy(write("cars/abc/large.gif", Arrays.copyOf(gif, SitePictures.MAX_UNSCALED_BYTES + 1)), NONE)).isNull();
+        // when
+        var path = copy("/uploads/cars/abc/car.gif", NONE);
+
+        // then
+        assertThat(path).isEqualTo("assets/img/pictures/cars/abc/car.gif.png");
+        assertThat(ImageIO.read(out.resolve(path).toFile()).getWidth()).isEqualTo(SitePictures.MAX_WIDTH);
     }
 
     @Test
@@ -296,6 +386,35 @@ class SitePicturesTest {
         var file = uploads.resolve(name);
         Files.createDirectories(file.getParent());
         ImageIO.write(picture, format, file.toFile());
+    }
+
+    private static byte[] encoded(BufferedImage picture, String format) throws IOException {
+        var content = new ByteArrayOutputStream();
+        ImageIO.write(picture, format, content);
+        return content.toByteArray();
+    }
+
+    /** The PNG with a chunk behind its header. */
+    private static byte[] withChunk(byte[] png, String type, byte[] content) {
+        return TestImages.concat(Arrays.copyOf(png, 33), TestImages.chunk(type, content), Arrays.copyOfRange(png, 33, png.length));
+    }
+
+    /** The JPEG with a segment behind its start. */
+    private static byte[] withSegment(byte[] jpeg, int marker, String content) {
+        byte[] text = content.getBytes(StandardCharsets.ISO_8859_1);
+        return TestImages.concat(Arrays.copyOf(jpeg, 2), new byte[] {(byte) 0xFF, (byte) marker, 0, (byte) (text.length + 2)}, text,
+                Arrays.copyOfRange(jpeg, 2, jpeg.length));
+    }
+
+    private static int[] pixels(BufferedImage image) {
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    }
+
+    private static BufferedImage transparentPicture() {
+        var picture = new BufferedImage(200, 100, BufferedImage.TYPE_INT_ARGB);
+        var random = new java.util.Random(2);
+        for (int x = 0; x < 200; x++) for (int y = 0; y < 100; y++) picture.setRGB(x, y, random.nextInt());
+        return picture;
     }
 
     /** Noise, because a plain picture would not become smaller. */
