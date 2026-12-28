@@ -48,7 +48,8 @@ class BackupSelfReferenceBatchIT {
             var team = row(teams).put("name", "Test self reference " + i).put("shortName", "TSR" + i);
             row(seasonTeams).put("season", season).put("team", team.path("id").textValue());
             row(matchups).put("round", round).put("bracketPosition", i).put("bye", false).put("decidedByTieBreak", false).put("notPlayed", false).putNull("manualTeam2Home")
-                    .put("pickWindowVersion", 0).putNull("pickDeadlineOverride");
+                    .put("pickWindowVersion", 0).putNull("pickDeadlineOverride")
+                    .putNull("streamLink").putNull("streamer");
         }
         referenceLast(teams, "parentTeam");
         referenceLast(seasonTeams, "successor");
