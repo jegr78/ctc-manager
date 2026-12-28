@@ -3,6 +3,7 @@ package org.ctc.discord.service;
 import static org.springframework.util.StringUtils.hasText;
 
 import java.util.concurrent.locks.ReentrantLock;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.DiscordBotIdentityCache;
 import org.ctc.discord.DiscordHostValidator;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Creates the webhooks of the Discord configuration through the bot and stores their addresses. */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class DiscordWebhookCreationService {
 
 	public enum Outcome { CREATED, REUSED, UNCHANGED }
@@ -47,17 +49,9 @@ public class DiscordWebhookCreationService {
 	private final DiscordGlobalConfigService configs;
 	private final DiscordRestClient discord;
 	private final DiscordBotIdentityCache botIdentity;
-	private final DiscordWebhookUrlValidator webhookUrls;
+	private final DiscordHostValidator hosts;
 	/** Makes a double click wait, so that it finds the webhook of the first one. */
 	private final ReentrantLock oneAtATime = new ReentrantLock();
-
-	public DiscordWebhookCreationService(DiscordGlobalConfigService configs, DiscordRestClient discord,
-			DiscordBotIdentityCache botIdentity, DiscordHostValidator hosts) {
-		this.configs = configs;
-		this.discord = discord;
-		this.botIdentity = botIdentity;
-		this.webhookUrls = new DiscordWebhookUrlValidator(hosts);
-	}
 
 	/**
 	 * Uses the bot's own webhook of the channel, or creates it, and stores its address in this one field.
@@ -198,7 +192,7 @@ public class DiscordWebhookCreationService {
 	}
 
 	private boolean isStorable(String url) {
-		return hasText(url) && url.length() <= MAX_URL_LENGTH && webhookUrls.isValid(url, null);
+		return hasText(url) && url.length() <= MAX_URL_LENGTH && new DiscordWebhookUrlValidator(hosts).isValid(url, null);
 	}
 
 	private static DiscordApiException explain(DiscordApiException e) {
