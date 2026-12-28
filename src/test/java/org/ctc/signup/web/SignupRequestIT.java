@@ -4,6 +4,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import jakarta.servlet.Filter;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.Closeable;
 import java.io.IOException;
 import java.net.Socket;
@@ -17,7 +20,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.ActiveProfiles;
 
 /** Slow and refused signups on a server with few threads; every signup is refused, because no season is open. */
@@ -40,6 +46,29 @@ class SignupRequestIT {
     private static final AtomicInteger CLIENTS = new AtomicInteger();
 
     @LocalServerPort int port;
+
+    @TestConfiguration
+    static class FailingApplication {
+        /** Fails behind the limits without reading the body. */
+        @Bean
+        FilterRegistrationBean<Filter> failingSignupFilter() {
+            var registration = new FilterRegistrationBean<Filter>((request, response, chain) -> {
+                if (((HttpServletRequest) request).getHeader("X-Test-Failure") != null) throw new ServletException("Test failure");
+                chain.doFilter(request, response);
+            });
+            registration.addUrlPatterns("/signup");
+            return registration;
+        }
+    }
+
+    @Test
+    void givenApplicationThatFailsBeforeReadingTheBody_whenASignupArrives_thenItIsAnsweredAsAFailure() throws IOException {
+        // when
+        try (var connection = send("POST /signup", client() + "X-Test-Failure: yes\r\n" + MULTIPART + "Content-Length: 3000000\r\n", "")) {
+            // then
+            assertThat(connection.everything()).startsWith("HTTP/1.1 500 ").containsOnlyOnce("HTTP/1.1 ").doesNotContain("CTC Admin", "Test failure");
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"GET /signup/state", "GET /%73ignup/state", "HEAD /signup/state", "GET /signup", "PUT /signup", "POST /signup/state",
