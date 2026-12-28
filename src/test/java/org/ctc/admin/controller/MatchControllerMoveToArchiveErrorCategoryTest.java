@@ -45,7 +45,8 @@ class MatchControllerMoveToArchiveErrorCategoryTest {
 				mock(org.ctc.domain.service.TeamManagementService.class),
 				mock(org.ctc.racecast.RacecastEventService.class),
 				mock(org.ctc.admin.service.SocialShareService.class),
-				mock(org.ctc.admin.service.LiveLinkAdminService.class), mock(org.ctc.admin.service.HomeSideSwapService.class));
+				mock(org.ctc.admin.service.LiveLinkAdminService.class), mock(org.ctc.admin.service.HomeSideSwapService.class),
+				mock(org.ctc.admin.service.RecordedIncidentAdminService.class));
 
 		// when
 		String view = invokeMoveToArchive(controller, id, "  ", ra);
@@ -83,7 +84,8 @@ class MatchControllerMoveToArchiveErrorCategoryTest {
 				mock(org.ctc.domain.service.TeamManagementService.class),
 				mock(org.ctc.racecast.RacecastEventService.class),
 				mock(org.ctc.admin.service.SocialShareService.class),
-				mock(org.ctc.admin.service.LiveLinkAdminService.class), mock(org.ctc.admin.service.HomeSideSwapService.class));
+				mock(org.ctc.admin.service.LiveLinkAdminService.class), mock(org.ctc.admin.service.HomeSideSwapService.class),
+				mock(org.ctc.admin.service.RecordedIncidentAdminService.class));
 
 		// when
 		String view = invokeMoveToArchive(controller, id, "cat-1", ra);

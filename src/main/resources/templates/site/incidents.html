@@ -14,26 +14,34 @@
         <article th:each="item : ${group.cases}" class="public-incident" th:id="${'incident-' + item.id}">
             <header class="public-incident-heading">
                 <h3 th:text="${item.pairing}"></h3>
-                <p class="text-dim" th:text="${item.raceLabel}"></p>
+                <p class="text-dim" th:if="${item.raceLabel != null}" th:text="${item.raceLabel}"></p>
                 <p class="public-incident-reference" th:text="${item.reference}"></p>
             </header>
             <div class="public-incident-report">
                 <h4>Incident report</h4>
-                <dl class="public-incident-meta">
-                    <div><dt>Reporting team</dt><dd th:text="${item.reportingParty}"></dd></div>
-                    <div><dt>Involved drivers</dt><dd class="incident-public-text" th:text="${item.involvedDrivers}"></dd></div>
-                    <div><dt>Replay timestamp</dt><dd th:text="${item.replayTimestamp}"></dd></div>
+                <dl class="public-incident-meta" th:if="${item.hasFacts()}">
+                    <div th:if="${item.reportingParty != null}"><dt>Reporting team</dt><dd th:text="${item.reportingParty}"></dd></div>
+                    <div th:if="${item.involvedDrivers != null}"><dt>Involved drivers</dt><dd class="incident-public-text" th:text="${item.involvedDrivers}"></dd></div>
+                    <div th:if="${item.place != null}"><dt th:text="${item.placeLabel}"></dt><dd th:text="${item.place}"></dd></div>
                 </dl>
                 <h5>Description</h5><p class="incident-public-text" th:text="${item.description}"></p>
                 <th:block th:if="${!#strings.isEmpty(item.evidenceReferences)}">
                     <h5>Evidence references</h5><p class="incident-public-text" th:text="${item.evidenceReferences}"></p>
                 </th:block>
+                <th:block th:unless="${item.evidenceLinks.isEmpty()}">
+                    <h5>Evidence</h5>
+                    <ul class="public-incident-links"><li th:each="link : ${item.evidenceLinks}"><a class="entity-link" th:href="${link}" th:text="${link}" target="_blank" rel="noopener noreferrer nofollow"></a></li></ul>
+                </th:block>
             </div>
             <div class="public-incident-ruling">
                 <h4>Stewards' ruling</h4>
+                <th:block th:if="${item.analysis != null}">
+                    <h5>Analysis</h5><p class="incident-public-text" th:text="${item.analysis}"></p>
+                    <h5>Decision</h5>
+                </th:block>
                 <p class="incident-public-text" th:text="${item.ruling}"></p>
-                <p class="text-dim incident-ruling-version">Published version <span th:text="${item.rulingVersion}"></span>
-                    · <time th:datetime="${item.publishedAt}" th:text="${item.publishedAtLabel}"></time></p>
+                <p class="text-dim incident-ruling-version" th:if="${item.date != null}"><span th:text="${item.version}"></span>
+                    · <time th:datetime="${item.date}" th:text="${item.dateLabel}"></time></p>
             </div>
         </article>
     </section>

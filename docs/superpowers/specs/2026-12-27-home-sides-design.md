@@ -31,7 +31,7 @@ The better seeded team, the one with the lower seed number, is at home in race 1
 - The first race takes the side that is due. A race added beside others goes to the team with fewer home races, and with equal numbers continues the order of the stored races.
 - When a team changes, all races turn if the side of race 1 is no longer the one that is due. The same happens when a saved seeding changes only the numbers.
 - Races do not turn in a settled matchup (walkover, winner by hand, bye, not played), when a race of the matchup has results, when one of them was imported with its own match, or when an admin set the side by hand.
-- New numbers can always be saved. A matchup that would turn but has picks, lineup submissions, incident records, live scoring, an unconfirmed post or a car or track conflict keeps its sides. The matchups are checked one after the other in bracket order, so two of them cannot give one team the same track twice. The message after the save names the turned matchups and those that keep their sides, with the reason.
+- New numbers can always be saved. A matchup that would turn but has picks, lineup submissions, Discord incident reports, live scoring, an unconfirmed post or a car or track conflict keeps its sides. The matchups are checked one after the other in bracket order, so two of them cannot give one team the same track twice. The message after the save names the turned matchups and those that keep their sides, with the reason.
 
 Races that existed before this rule keep their sides until their teams or seeds change. No migration turns them, and the Data Audit does not report them.
 

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Import Incidents', ~{::section})}">
+<body>
+<section class="entity-editor incident-import">
+    <a th:href="@{/admin/import}" class="back-link">&larr; Back to Import</a>
+    <h1>Import Incidents</h1>
+    <p class="text-dim mb-md">Records past incidents with their rulings from a JSON file. Nothing goes to Discord and no result changes. Decided incidents appear on the website with its next generation.</p>
+
+    <div class="card mb-md" th:if="${preview != null}" data-testid="incident-preview">
+        <h2>Preview</h2>
+        <p th:text="|${preview.rows.size()} incidents: ${preview.added()} new, ${preview.updated()} to update, ${preview.unchanged()} unchanged, ${preview.problems()} with a problem|"></p>
+        <p class="alert alert-warning" role="status" th:if="${preview.problems() > 0}">Correct the marked entries in the file and preview it again. The import stores all entries or none.</p>
+        <form th:if="${preview.problems() == 0}" th:action="@{/admin/import/incidents/save}" method="post" enctype="multipart/form-data" class="mb-md">
+            <input type="hidden" name="json" th:value="${json}">
+            <input type="hidden" name="fingerprint" th:value="${preview.fingerprint}">
+            <button type="submit" class="btn btn-primary">Import all</button>
+            <a th:href="@{/admin/import/incidents}" class="btn btn-secondary">Cancel</a>
+        </form>
+        <ol class="incident-import-rows">
+            <li th:each="row : ${preview.rows}" th:classappend="${row.problems.isEmpty()} ? '' : 'incident-import-problem'" data-testid="incident-row">
+                <p><strong th:text="|${row.position}. ${row.match}|"></strong>
+                    <span class="badge" th:classappend="${row.problems.isEmpty()} ? 'badge-active' : 'badge-warning'" th:text="${row.action}"></span>
+                    <span th:if="${row.number != null}" th:text="|Incident ${row.number}|"></span>
+                    <span class="text-dim" th:text="${row.decided} ? 'Decided' : 'Open'"></span></p>
+                <p class="text-dim"><span th:text="${row.season}"></span> · <span th:text="${row.matchday}"></span><span th:if="${row.race != null}" th:text="| · ${row.race}|"></span></p>
+                <p class="text-dim" th:if="${row.reference != null}" th:text="${row.reference}"></p>
+                <p th:each="line : ${row.summary}" th:text="${line}"></p>
+                <p th:unless="${row.changes.isEmpty()}" th:text="|Changes: ${#strings.listJoin(row.changes, ', ')}|"></p>
+                <ul th:unless="${row.problems.isEmpty()}"><li th:each="problem : ${row.problems}" th:text="${problem}"></li></ul>
+            </li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <form class="entity-editor-form" th:action="@{/admin/import/incidents/preview}" method="post" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="file">JSON file</label>
+                <input type="file" id="file" name="file" accept=".json,application/json" required aria-describedby="file-hint">
+                <small id="file-hint" class="form-hint">At most 1 MB and 500 incidents. An incident with a known reference or source link is updated instead of added.</small>
+            </div>
+            <button type="submit" class="btn btn-primary">Preview</button>
+        </form>
+    </div>
+    <details class="card"><summary>File format</summary>
+        <p>Only <code>season</code>, <code>matchday</code>, <code>match</code>, <code>description</code> and a <code>sourceLink</code> or <code>reference</code> are required. <code>race</code> is needed when the match has several races. <code>number</code> sets the number of the incident in its match; without it, an incident takes the next one or keeps its own.</p>
+<pre class="incident-import-example">{
+  "incidents": [
+    {
+      "season": "2025 | #1 | Season name",
+      "matchday": "MD 1",
+      "match": "AAA vs BBB",
+      "race": 1,
+      "number": 4,
+      "reportingTeam": "AAA",
+      "location": "Lap 3, turn 1",
+      "involvedDrivers": ["Driver_One · AAA", "Driver_Two · BBB"],
+      "description": "What was reported.\nSecond line.",
+      "analysis": "Facts and findings.",
+      "decision": "5 seconds penalty for Driver_Two.",
+      "decisionDate": "2025-03-30",
+      "evidenceLinks": ["https://example.com/clip"],
+      "sourceLink": "https://example.com/thread/1",
+      "reference": "2025-MD1-1"
+    }
+  ]
+}</pre>
+    </details>
+</section>
+</body>
+</html>

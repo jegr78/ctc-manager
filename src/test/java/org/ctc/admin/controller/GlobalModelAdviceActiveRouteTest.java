@@ -33,6 +33,7 @@ class GlobalModelAdviceActiveRouteTest {
 			"/admin/matches,matchdays",
 			"/admin/matches/abc-def,matchdays",
 			"/admin/races,races",
+			"/admin/recorded-incidents/abc/edit,races",
 			"/admin/playoffs,playoffs",
 			"/admin/playoff-matchups/abc,playoffs",
 			"/admin/signups,signups",

@@ -15,6 +15,7 @@ public class SwissRoundProtection {
     private final MatchdayPickRepository picks;
     private final IncidentMatchContextRepository contexts;
     private final IncidentReportRepository reports;
+    private final RecordedIncidentRepository recordedIncidents;
     private final RacePenaltyRevisionRepository penalties;
     private final RaceDisqualificationRevisionRepository disqualifications;
     private final DiscordPostRepository posts;
@@ -35,6 +36,7 @@ public class SwissRoundProtection {
             if (picks.findSnapshotByRaceId(leg.getId()).isPresent()) return "Confidential pick history";
             if (lineupSubmissions.existsByRaceId(leg.getId()) || lineupWindows.existsByRaceId(leg.getId())) return "Lineup submission history";
             if (reports.existsByRaceId(leg.getId())) return "Permanent incident report history";
+            if (recordedIncidents.existsByRaceId(leg.getId())) return "Recorded incident";
             if (penalties.existsByRaceId(leg.getId())) return "Permanent team penalty history";
             if (disqualifications.existsByRaceId(leg.getId())) return "Permanent driver disqualification history";
             if (!leg.getAttachments().isEmpty() || posts.existsByRaceId(leg.getId())) return "Recorded race attachments or published evidence";

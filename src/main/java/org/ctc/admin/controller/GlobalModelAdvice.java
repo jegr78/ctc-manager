@@ -58,6 +58,7 @@ public class GlobalModelAdvice {
 		if (uri.startsWith("/admin/matchdays")) return "matchdays";
 		if (uri.startsWith("/admin/matches")) return "matchdays";
 		if (uri.startsWith("/admin/races")) return "races";
+		if (uri.startsWith("/admin/recorded-incidents")) return "races";
 		if (uri.startsWith("/admin/playoffs")) return "playoffs";
 		if (uri.startsWith("/admin/playoff-matchups")) return "playoffs";
 		if (uri.startsWith("/admin/signups")) return "signups";

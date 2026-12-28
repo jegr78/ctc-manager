@@ -360,7 +360,7 @@ public class CsvImportService {
                 .filter(matchup -> matchup.getManualTeam2Home() != null && matchup.getManualTeam2Home() != matchup.isFromSecondSlot(home)).isPresent();
     }
 
-    private boolean protectsHistory(Race race) { return incidentGuard.protects(race) || penaltyGuard.protects(race) || disqualificationGuard.protects(race); }
+    private boolean protectsHistory(Race race) { return incidentGuard.keepsRow(race) || penaltyGuard.protects(race) || disqualificationGuard.protects(race); }
 
     private void rejectOverwriteTarget(List<Race> previous, ImportMetadata metadata) {
         if (previous.stream().anyMatch(WalkoverScoring::isWalkover))

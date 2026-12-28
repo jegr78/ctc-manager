@@ -19,7 +19,14 @@ public class IncidentLifecycleGuard {
     private final IncidentMatchContextRepository contexts;
     private final IncidentReportRepository reports;
     private final org.ctc.domain.repository.IncidentReportWindowRepository windows;
+    private final org.ctc.domain.repository.RecordedIncidentRepository recorded;
 
+    /** Whether an import must keep the row of the race, because a report or a recorded incident refers to it. */
+    public boolean keepsRow(Race race) { return hasRecorded(race) || protects(race); }
+
+    private boolean hasRecorded(Race race) { return race.getId() != null && recorded.existsByRaceId(race.getId()); }
+
+    /** Whether the race belongs to the Discord report history, which also fixes its sides and matchday. */
     public boolean protects(Race race) {
         if (race.getId() != null && fresh(() -> reports.findFirstByRaceIdOrderByIdAsc(race.getId())).isPresent()) return true;
         if (race.getPlayoffMatchup() != null) return fresh(() -> contexts.findByPlayoffMatchupIdForUpdate(race.getPlayoffMatchup().getId())).isPresent();
@@ -28,13 +35,20 @@ public class IncidentLifecycleGuard {
     public String identityRejection(Race race, UUID matchdayId, Team home, Team away) {
         boolean changed = !Objects.equals(race.getMatchday() == null ? null : race.getMatchday().getId(), matchdayId)
                 || !Objects.equals(id(race.getHomeTeam()), id(home)) || !Objects.equals(id(race.getAwayTeam()), id(away));
-        return changed && protects(race) ? "Cannot reassign a race with an incident context or report history" : null;
+        if (!changed) return null;
+        if (protects(race)) return "Cannot reassign a race with an incident context or report history";
+        boolean sameTeams = new java.util.HashSet<>(java.util.Arrays.asList(id(race.getHomeTeam()), id(race.getAwayTeam())))
+                .equals(new java.util.HashSet<>(java.util.Arrays.asList(id(home), id(away))));
+        return !sameTeams && hasRecorded(race) ? "Cannot give a race with a recorded incident to other teams. Delete its recorded incidents first." : null;
     }
     public void requireIdentity(Race race, UUID matchdayId, Team home, Team away) {
         String reason = identityRejection(race, matchdayId, home, away);
         if (reason != null) throw new BusinessRuleException(reason);
     }
     public void requireNoHistory(Collection<Race> races) {
+        if (races.stream().anyMatch(this::hasRecorded)) {
+            throw new BusinessRuleException("Cannot delete a race with a recorded incident. Delete its recorded incidents first.");
+        }
         if (races.stream().anyMatch(this::protects)) {
             throw new BusinessRuleException("Cannot delete a race with a permanent incident context or report history");
         }

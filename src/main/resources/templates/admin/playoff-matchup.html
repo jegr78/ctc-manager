@@ -86,6 +86,7 @@
     </div>
 
     <th:block th:if="${homeSide != null}"><div th:replace="~{admin/fragments/home-side :: card}"></div></th:block>
+    <div th:replace="~{admin/fragments/recorded-incidents :: list}"></div>
 
     <div th:if="${!matchup.settled && matchup.ready && legs.size() < matchup.round.bestOfLegs}" class="card">
         <h2>Add New Race</h2>

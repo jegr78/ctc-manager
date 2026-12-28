@@ -85,6 +85,7 @@ public class DataAuditService {
     private final SeasonCarPoolService carPoolService;
     private final PickIntegrityAuditService pickIntegrity;
     private final IncidentIntegrityAuditService incidentIntegrity;
+    private final RecordedIncidentAuditService recordedIncidents;
     private final LineupIntegrityAuditService lineupIntegrity;
     private final CatalogImageAuditService catalogImages;
     private final MusicAuditService musicLibrary;
@@ -148,6 +149,7 @@ public class DataAuditService {
         }
         pickIntegrity.inspect().forEach(finding -> findings.get(finding.category()).add(finding));
         findings.get(Category.INCIDENT_REPORTS).addAll(incidentIntegrity.inspect());
+        findings.get(Category.INCIDENT_REPORTS).addAll(recordedIncidents.inspect());
         findings.get(Category.LINEUPS).addAll(lineupIntegrity.inspect());
         findings.get(Category.CATALOG_IMAGES).addAll(catalogImages.inspect());
         findings.get(Category.MUSIC_LIBRARY).addAll(musicLibrary.inspect());
