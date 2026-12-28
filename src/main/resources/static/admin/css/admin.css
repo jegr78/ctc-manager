@@ -3208,6 +3208,7 @@ table.race-summary-table { min-width: 1040px; }
 .community-links .btn-danger { background: transparent; border-color: #686868; color: #f2aaaa; }
 .community-links .btn-danger:hover { background: var(--danger-bg); border-color: var(--danger); color: var(--white); }
 @media (max-width: 640px) {
-    .community-links .ranking-item { grid-template-columns: 28px minmax(0, 1fr); }
-    .community-links .ranking-item > :not(.ranking-rank) { grid-column: 2; }
+    .community-links .ranking-item { grid-template-columns: 28px max-content minmax(0, 1fr); gap: 8px; }
+    .community-links .ranking-team-name { grid-column: 2 / -1; }
+    .community-links .ranking-move-actions { grid-column: 2; }
 }
