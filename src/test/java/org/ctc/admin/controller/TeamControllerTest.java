@@ -64,6 +64,7 @@ class TeamControllerTest {
 
 	@AfterEach
 	void removeCreatedRows() {
+		teamRepository.findByShortName("MVR").ifPresent(testHelper::created);
 		testHelper.deleteCreated();
 	}
 
@@ -94,7 +95,6 @@ class TeamControllerTest {
 		// then
 		var saved = teamRepository.findByShortName("MVR");
 		assertTrue(saved.isPresent());
-		testHelper.created(saved.get());
 		assertEquals("MockMvc Racing", saved.get().getName());
 	}
 

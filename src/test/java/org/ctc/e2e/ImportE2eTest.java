@@ -47,6 +47,7 @@ class ImportE2eTest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		drivers.findAll().stream().filter(driver -> driver.getPsnId().matches("Test_.*_Fuzzi")).forEach(helper::created);
 		helper.deleteCreated();
 	}
 
@@ -167,9 +168,7 @@ class ImportE2eTest extends PlaywrightConfig {
 
 		// then
 		assertThat(page.locator(".alert-success")).containsText("Import successful");
-		var created = drivers.findByPsnId(incoming);
-		assertTrue(created.isPresent());
-		helper.created(created.get());
+		assertTrue(drivers.findByPsnId(incoming).isPresent());
 	}
 
 	@Test
