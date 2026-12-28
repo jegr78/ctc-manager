@@ -10,6 +10,6 @@
     <thead><tr><th scope="col" th:text="${chart.corner}"></th><th th:each="column : ${chart.columns}" scope="col" th:text="${column}"></th></tr></thead>
     <tbody data-tips><tr th:each="row : ${chart.rows}"><th scope="row" th:text="${row.name}"></th><td th:each="cell : ${row.cells}" th:class="${cell.css}" th:style="${cell.style}" th:attr="data-tip=${cell.tip}"><th:block th:if="${cell.value != null}" th:text="${cell.value}"></th:block> <small th:if="${cell.detail != null}" th:text="${cell.detail}"></small><th:block th:if="${cell.blank}"><span aria-hidden="true">·</span><span class="sr-only">0</span></th:block></td></tr></tbody>
 </table>
-<span th:fragment="entry"><span th:text="${entry.names}" th:classappend="${entry.detail == null ? 'text-dim' : ''}"></span> <small th:if="${entry.detail != null}" th:text="${entry.detail}"></small></span>
+<span th:fragment="entry"><th:block th:if="${entry == null}"><span class="text-dim" aria-hidden="true">–</span> <span class="sr-only">Nobody qualifies</span></th:block><th:block th:unless="${entry == null}"><span th:text="${entry.names}"></span> <small th:text="${entry.detail}"></small></th:block></span>
 </body>
 </html>

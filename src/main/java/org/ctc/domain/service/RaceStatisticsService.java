@@ -18,7 +18,6 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PickTyre;
 import org.ctc.domain.model.PickTyreText;
 import org.ctc.domain.model.Race;
-import org.ctc.domain.model.RaceDistanceUnit;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.model.RaceResult;
@@ -71,7 +70,6 @@ public class RaceStatisticsService {
         return new RaceFact(race.getId(), season.getId(), matchday.getId(), matchdayName.apply(matchday),
                 (race.getHomeTeam() == null ? "TBD" : race.getHomeTeam().getShortName()) + " vs " + race.awayLabel(),
                 car(race.getCar()), track(race.getTrack()),
-                season.getRaceDistanceUnit() == RaceDistanceUnit.LAPS ? settings.map(RaceSettings::getNumberOfLaps).orElse(null) : null,
                 settings.map(RaceSettings::getWeather).map(WeatherKind::of).orElse(null),
                 settings.map(RaceSettings::getTimeOfDay).map(time -> timeOfDay(time, timesOfDay)).orElse(null),
                 settings.map(RaceSettings::getMandatoryTyres).map(RaceStatisticsService::tyres).orElse(null),

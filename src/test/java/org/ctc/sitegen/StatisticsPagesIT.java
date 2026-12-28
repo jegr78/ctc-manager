@@ -89,8 +89,8 @@ class StatisticsPagesIT {
 
 		// then
 		assertThat(page.title()).contains("Statistics", "2098");
+		assertThat(page.select(".st-figures dt").eachText()).containsExactly("Races", "Different cars", "Different tracks", "Drivers");
 		assertThat(figure(page, "Races")).isEqualTo("14");
-		assertThat(figure(page, "Race laps")).as("the playoff race states none").isEqualTo("130 in 13 of 14 races");
 		assertThat(figure(page, "Different cars")).isEqualTo("12");
 		assertThat(figure(page, "Drivers")).isEqualTo("4");
 		var leader = page.selectFirst(".st-leader");

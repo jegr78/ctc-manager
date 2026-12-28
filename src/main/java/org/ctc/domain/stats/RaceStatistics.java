@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -20,7 +19,7 @@ import org.ctc.domain.model.CarCategory;
 public final class RaceStatistics {
 
     /** A driver's average and a team's share of won races count from this number of races. */
-    public static final int MIN_RACES = 5;
+    public static final int MIN_RACES = 3;
     private static final int MIN_WINS = 2;
     private static final int TOP_DRIVERS = 5;
     private static final Comparator<Driver> BY_NAME = Comparator.comparing(Driver::psnId, String.CASE_INSENSITIVE_ORDER).thenComparing(Driver::id);
@@ -76,6 +75,8 @@ public final class RaceStatistics {
             bestAverage = List.copyOf(bestAverage);
             strongestTeams = List.copyOf(strongestTeams);
         }
+
+        public boolean isEmpty() { return mostWins.isEmpty() && bestAverage.isEmpty() && strongestTeams.isEmpty(); }
     }
 
     /** A car or track with its races; {@code mostWins} names drivers from two wins with it. */
@@ -89,11 +90,6 @@ public final class RaceStatistics {
     public record Condition(String timeOfDay, WeatherKind weather) { }
 
     public int races() { return races.size(); }
-
-    public int racesWithLaps() { return (int) races.stream().filter(race -> race.laps() != null).count(); }
-
-    /** The laps of all races that state them. */
-    public int laps() { return races.stream().map(RaceFact::laps).filter(Objects::nonNull).mapToInt(Integer::intValue).sum(); }
 
     public int drivers() { return drivers.size(); }
 
@@ -159,7 +155,7 @@ public final class RaceStatistics {
     public List<CategoryBest> bestByCategory() {
         return racedCategories().stream().map(category -> {
             var raced = drivers(races.stream().filter(race -> race.category() == category).toList());
-            return new CategoryBest(category, leaders(raced, driver -> driver.wins() > 0, Driver::wins),
+            return new CategoryBest(category, leaders(raced, driver -> driver.wins() >= MIN_WINS, Driver::wins),
                     leaders(raced, driver -> driver.races() >= MIN_RACES && driver.points() > 0, Driver::average), strongest(category));
         }).toList();
     }

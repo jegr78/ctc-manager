@@ -15,8 +15,7 @@ public record StatisticsView(List<SeasonLink> seasons, List<Figure> figures, Lis
 
     public record SeasonLink(String url, String title, boolean current) { }
 
-    /** {@code note} is null unless the value leaves races out. */
-    public record Figure(String label, String value, String note) { }
+    public record Figure(String label, String value) { }
 
     /** The most used car or track; {@code others} names the ones that share the first place, null for a single one. */
     public record Leader(String label, String name, String races, String others, List<Picture> pictures, boolean track) {
@@ -64,7 +63,7 @@ public record StatisticsView(List<SeasonLink> seasons, List<Figure> figures, Lis
 
     public record Best(String category, Entry wins, Entry average, Entry team) { }
 
-    /** {@code detail} is null when nobody qualifies and {@code names} says so. */
+    /** Null when nobody qualifies. */
     public record Entry(String names, String detail) { }
 
     public record Listing(String id, String title, String placeholder, String unit, String column, String attribute, List<Item> items) { }
