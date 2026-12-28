@@ -34,12 +34,16 @@
                         <option value="">No parent team</option>
                         <option th:each="parent : ${parentField.parents}" th:value="${parent.id}" th:text="${parent.label}"></option>
                     </select>
-                    <p id="parentTeamId-hint" class="form-hint" th:text="${parentField.refusal ?: 'For a community that enters several teams. Colors and logo stay as they are, and a team without its own Discord role uses that of the parent team. In a season with a sub-team, the parent team gets no team card and no place in the power rankings.'}"></p>
+                    <p id="parentTeamId-hint" class="form-hint" th:text="${parentField.refusal ?: 'For a community that enters several teams. Colors and logo stay as they are; saving the parent team later fills in missing colors, and a new parent logo a missing logo. A team without its own Discord role uses that of the parent team, whose private channel then takes its picks and lineups. In a season with a sub-team, the parent team gets no team card and no place in the power rankings.'}"></p>
                     <p id="parentTeamId-error" class="field-error" th:errors="*{parentTeamId}"></p>
                 </div>
-                <div th:if="${parentField.refusal == null and parentField.pastResults != null}" class="form-group parent-results">
-                    <p id="parentChange-hint" class="form-hint" th:text="${parentField.pastResults}"></p>
-                    <div class="form-check"><input type="checkbox" th:field="*{parentChangeConfirmed}" id="parentChangeConfirmed" aria-describedby="parentChange-hint parentChange-error"><label for="parentChangeConfirmed">Move the past results along when the parent team changes</label></div>
+                <div th:if="${parentField.refusal == null and (parentField.pastResults != null or parentField.sharedSeasons != null)}" class="form-group parent-results">
+                    <input type="hidden" name="confirmedParentTeamId" th:if="${parentField.sharedSeasons != null}" th:value="${teamForm.parentTeamId}">
+                    <div id="parentChange-hint">
+                        <p class="form-hint" th:if="${parentField.pastResults != null}" th:text="${parentField.pastResults}"></p>
+                        <p class="form-hint" th:if="${parentField.sharedSeasons != null}" th:text="${parentField.sharedSeasons}"></p>
+                    </div>
+                    <div class="form-check"><input type="checkbox" th:field="*{parentChangeConfirmed}" id="parentChangeConfirmed" th:attr="aria-invalid=${#fields.hasErrors('parentChangeConfirmed')}" aria-describedby="parentChange-hint parentChange-error"><label for="parentChangeConfirmed">Change the parent team with these effects</label></div>
                     <p id="parentChange-error" class="field-error" th:errors="*{parentChangeConfirmed}"></p>
                 </div>
                 <a th:if="${team.parentTeam != null}" class="detail-link" th:href="@{/admin/teams/{id}(id=${team.parentTeam.id})}" th:text="${'Open ' + team.parentTeam.shortName}"></a>

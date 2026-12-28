@@ -160,7 +160,7 @@ public class PowerRankingService {
 		}
 		boolean seasonRatingsChanged = updateSeasonRatings(seasonRatings ? Stream.concat(teams.stream(), plan.joining(index).stream()).toList()
 				: plan.joining(index), ratings);
-		String entries = PowerRanking.joined(entered);
+		String entries = PowerRanking.joined(plan.withHiddenParents(entered, stand.id()));
 		if (entries.length() > PowerRanking.MAX_TEAMS_LENGTH) throw new ValidationException("Too many teams for power rankings");
 
 		var ranking = plan.saved().getOrDefault(stand.id(), new PowerRanking());
@@ -452,6 +452,23 @@ public class PowerRankingService {
 
 		private static Set<UUID> teamIds(List<SeasonTeam> entries) {
 			return entries.stream().map(entry -> entry.getTeam().getId()).collect(Collectors.toSet());
+		}
+
+		/** Entries of parents that a sub-team hides by now keep place and rating, because they show again without it. */
+		List<Entry> withHiddenParents(List<Entry> entered, UUID standId) {
+			var ranking = saved.get(standId);
+			if (ranking == null) return entered;
+			var everyone = teamIds(all);
+			var parents = all.stream().filter(entry -> hasSubTeamIn(entry, everyone)).map(entry -> entry.getTeam().getId()).collect(Collectors.toSet());
+			var stored = PowerRanking.parsed(ranking.getTeams());
+			var kept = new ArrayList<>(entered);
+			for (int i = 0; i < stored.size(); i++) {
+				var entry = stored.get(i);
+				if (parents.contains(entry.teamId()) && entered.stream().noneMatch(shown -> shown.teamId().equals(entry.teamId()))) {
+					kept.add(Math.min(i, kept.size()), entry);
+				}
+			}
+			return kept;
 		}
 
 		private static boolean hasSubTeamIn(SeasonTeam entry, Set<UUID> teams) {

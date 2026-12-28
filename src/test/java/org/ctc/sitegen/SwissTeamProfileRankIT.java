@@ -86,6 +86,41 @@ class SwissTeamProfileRankIT {
 		assertThat(regularSummary(pages.getAllValues(), bravo)).as("Bravo leads only on point difference").isEqualTo("2nd place, 3 pts");
 	}
 
+	@Test
+	void givenParentBehindItsSubTeam_whenGeneratingTeamProfiles_thenItsPhaseBreakdownNamesItsOwnPlace() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test_ProfileParent_" + id);
+		var parent = testHelper.createTeam("Test Profile Parent " + id, "Test_PPP_" + id);
+		var sub = testHelper.createSubTeam("Test Profile Sub " + id, "Test_PPS_" + id, parent);
+		var rival = testHelper.createTeam("Test Profile Rival " + id, "Test_PPR_" + id);
+		var teams = List.of(parent, sub, rival);
+		teams.forEach(season::addTeam);
+		seasonRepository.save(season);
+		var regular = seasonPhaseService.findRegularPhase(season.getId());
+		var placement = seasonPhaseService.create(season.getId(), PhaseType.PLACEMENT, PhaseLayout.LEAGUE, 5,
+				"Placement", regular.getRaceScoring(), regular.getMatchScoring(), SeasonFormat.LEAGUE,
+				null, null, null, 1, null);
+		for (var phase : List.of(regular, placement)) {
+			teams.forEach(team -> phaseTeamRepository.save(new PhaseTeam(phase, team)));
+			var matchday = matchdayRepository.save(new Matchday(phase, "Test_ProfileParent " + phase.getPhaseType() + id, 1));
+			play(matchday, sub, rival, 60, 10);
+			play(matchday, rival, parent, 30, 20);
+		}
+		matchRepository.flush();
+		var writer = mock(TemplateWriter.class);
+		var generator = new TeamProfilePageGenerator(writer, teamRepository, raceLineupRepository,
+				seasonDriverRepository, raceResultRepository, standingsService, seasonPhaseService, phaseTeamRepository,
+				mock(org.ctc.domain.service.TeamStatsService.class));
+
+		// when
+		generator.generate(new GenerationContext(out, season, "", "", false), new SiteGeneratorService.GenerationResult());
+
+		// then
+		var pages = ArgumentCaptor.forClass(Context.class);
+		verify(writer, atLeastOnce()).write(eq("site/team-profile"), pages.capture(), any(), eq(out), eq(""), eq(""));
+		assertThat(regularSummary(pages.getAllValues(), parent)).isEqualTo("3rd place, 0 pts");
+	}
+
 	private static String regularSummary(List<Context> pages, Team team) {
 		var page = pages.stream().filter(context -> ((Team) context.getVariable("team")).getId().equals(team.getId()))
 				.findFirst().orElseThrow();

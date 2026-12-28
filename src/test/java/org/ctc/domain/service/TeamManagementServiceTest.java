@@ -367,7 +367,7 @@ class TeamManagementServiceTest {
 			service.save(form);
 
 			// then
-			verify(teamParents).change(existing.getId(), shown, null, true);
+			verify(teamParents).change(existing.getId(), shown, null, true, null);
 		}
 	}
 

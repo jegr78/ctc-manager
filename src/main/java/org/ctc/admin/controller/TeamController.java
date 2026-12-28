@@ -76,7 +76,7 @@ public class TeamController {
 		model.addAttribute("pageTitle", form.getId() == null ? "New Team" : "Edit Team");
 		if (form.getId() != null) {
 			model.addAttribute("team", teamManagementService.findById(form.getId()));
-			model.addAttribute("parentField", teamParentService.field(form.getId()));
+			model.addAttribute("parentField", teamParentService.field(form.getId(), form.getParentTeamId()));
 		}
 		model.addAttribute("discordRoles", discordRoleCache.snapshot());
 		return "admin/team-form";
@@ -92,6 +92,7 @@ public class TeamController {
 			teamManagementService.save(form);
 			redirectAttributes.addFlashAttribute("successMessage", "Team saved: " + form.getName());
 		} catch (TeamParentException refusal) {
+			form.setParentChangeConfirmed(form.isParentChangeConfirmed() && !TeamParentException.CONFIRMATION.equals(refusal.getField()));
 			result.rejectValue(refusal.getField(), "team.parent.refused", refusal.getMessage());
 			return formPage(form, model);
 		} catch (BusinessRuleException e) {

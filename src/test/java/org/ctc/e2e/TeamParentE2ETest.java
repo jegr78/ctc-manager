@@ -9,6 +9,7 @@ import org.ctc.TestHelper;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.service.SeasonManagementService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +23,7 @@ class TeamParentE2ETest extends PlaywrightConfig {
     @Autowired TestHelper helper;
     @Autowired SeasonRepository seasons;
     @Autowired MatchRepository matches;
+    @Autowired SeasonManagementService seasonManagement;
     private final String id = UUID.randomUUID().toString().substring(0, 5);
     private Team team;
     private Team community;
@@ -94,13 +96,41 @@ class TeamParentE2ETest extends PlaywrightConfig {
         save();
 
         // then
-        assertThat(page.locator("#parentChange-error")).hasText("Confirm that the past results move along.");
+        assertThat(page.locator("#parentChange-error")).hasText("Confirm the effects listed here.");
+        assertThat(page.locator("#parentChangeConfirmed")).hasAttribute("aria-invalid", "true");
         assertThat(page.locator("#name")).hasValue("Test Typed " + id);
         assertThat(page.locator("#parentTeamId")).hasValue(community.getId().toString());
         Assertions.assertEquals(390, page.evaluate("document.documentElement.scrollWidth"));
 
         // when
-        page.getByLabel("Move the past results along when the parent team changes").check();
+        page.getByLabel("Change the parent team with these effects").check();
+        save();
+
+        // then
+        assertThat(page).hasURL(Pattern.compile("/admin/teams$"));
+        edit(team);
+        assertThat(page.locator("#parentTeamId")).hasValue(community.getId().toString());
+    }
+
+    @Test
+    void givenCommunityThatTakesPartItself_whenChoosingItAsParent_thenItsSeasonIsNamedBeforeTheChange() {
+        // given
+        var season = helper.createSeason("Test_Parent_" + id);
+        seasonManagement.addTeamToSeason(season.getId(), team.getId());
+        seasonManagement.addTeamToSeason(season.getId(), community.getId());
+
+        // when
+        edit(team);
+        assertThat(page.locator("#parentChangeConfirmed")).hasCount(0);
+        page.locator("#parentTeamId").selectOption(community.getId().toString());
+        save();
+
+        // then
+        assertThat(page.locator("#parentChange-hint")).containsText("TC" + id + " has a place of its own in Test_Parent_" + id);
+        assertThat(page.locator("#parentChangeConfirmed")).not().isChecked();
+
+        // when
+        page.locator("#parentChangeConfirmed").check();
         save();
 
         // then

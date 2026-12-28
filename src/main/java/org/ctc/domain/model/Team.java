@@ -14,6 +14,7 @@ import lombok.ToString;
 
 @Entity
 @Table(name = "teams")
+@org.hibernate.annotations.DynamicUpdate
 @Getter
 @Setter
 @NoArgsConstructor

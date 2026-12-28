@@ -118,11 +118,42 @@ class DataAuditServiceIT {
         // when
         var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
         // then
-        assertThat(findings).singleElement().satisfies(finding -> {
+        assertThat(findings).filteredOn(finding -> (finding.subject() + finding.evidence()).contains(id)).singleElement().satisfies(finding -> {
             assertThat(finding.subject()).contains(lowest.getId().toString());
             assertThat(finding.evidence()).contains("TAM" + id);
         });
         assertThat(entityManager.find(Team.class, lowest.getId()).getParentTeam().getId()).as("the audit changes nothing").isEqualTo(middle.getId());
+    }
+
+    @Test
+    void givenSubTeamInASeasonWithoutItsParent_whenAuditing_thenReportItUnlessItWasReplaced() {
+        // given
+        var parent = testHelper.createTeam("Test_Audit parent " + id, "TAP" + id);
+        alpha.setParentTeam(parent);
+        bravo.setParentTeam(parent);
+        var stored = entityManager.find(Season.class, season.getId());
+        stored.findSeasonTeam(bravo).orElseThrow().setSuccessor(stored.findSeasonTeam(charlie).orElseThrow());
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_PARENTS, season.getId());
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains(alpha.getShortName(), "TAP" + id));
+    }
+
+    @Test
+    void givenPairingsOfParentAndSubTeam_whenAuditing_thenReportOnlyTheUndecidedOne() {
+        // given
+        bravo.setParentTeam(alpha);
+        var open = testHelper.createMatch(matchday, bravo, alpha);
+        var decided = testHelper.createMatch(testHelper.createMatchdayInRegularPhase(season, "Test_Audit MD2 " + id, 2), alpha, bravo);
+        decided.setHomeScore(1);
+        decided.setAwayScore(0);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
+        // then
+        assertThat(findings).anySatisfy(finding -> assertThat(finding.subject()).contains(open.getId().toString()));
+        assertThat(findings).noneMatch(finding -> finding.subject().contains(decided.getId().toString()));
     }
 
     private UUID recordedIncident(org.ctc.domain.model.Race race, int number, org.ctc.domain.model.Team team) {

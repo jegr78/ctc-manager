@@ -175,7 +175,7 @@ public class TeamManagementService {
 			if (sub.getLogoUrl() == null || sub.getLogoUrl().equals(previousUrl)) {
 				sub.setLogoUrl(logoUrl);
 				teamRepository.save(sub);
-				log.info("Propagated logo from {} to {}", parent.getShortName(), sub.getShortName());
+				log.info("Propagated logo from {} to {}", sanitize(parent.getShortName()), sanitize(sub.getShortName()));
 			}
 		}
 	}
@@ -251,7 +251,8 @@ public class TeamManagementService {
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Team save(TeamForm form) {
 		if (form.getId() != null && !Objects.equals(form.getParentTeamId(), form.getLoadedParentTeamId())) {
-			teamParents.change(form.getId(), form.getLoadedParentTeamId(), form.getParentTeamId(), form.isParentChangeConfirmed());
+			teamParents.change(form.getId(), form.getLoadedParentTeamId(), form.getParentTeamId(), form.isParentChangeConfirmed(),
+					form.getConfirmedParentTeamId());
 		}
 		return save(form.getId(), form.getName(), form.getShortName(), form.getPrimaryColor(), form.getSecondaryColor(),
 				form.getAccentColor(), form.getDiscordRoleId());
@@ -305,7 +306,7 @@ public class TeamManagementService {
 	/**
 	 * Creates a sub-team under a parent team. Throws TeamParentException when that team cannot be a parent.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Team addSubTeam(UUID parentId, String name, String shortName) {
 		var parent = teamParents.requireParent(parentId);
 		var subTeam = new Team(name, shortName);

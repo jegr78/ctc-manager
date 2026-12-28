@@ -108,16 +108,8 @@ public class TeamProfilePageGenerator {
                             ? p.getLabel()
                             : capitalize(p.getPhaseType().name());
                     var phaseStandings = phaseStandingsMap.get(p.getId());
-                    int idx = -1;
-                    for (int i = 0; i < phaseStandings.size(); i++) {
-                        var s = phaseStandings.get(i);
-                        if (s.getTeam().getId().equals(team.getId())
-                                || (s.getTeam().getParentTeam() != null
-                                    && s.getTeam().getParentTeam().getId().equals(team.getId()))) {
-                            idx = i;
-                            break;
-                        }
-                    }
+                    int own = placeOf(phaseStandings, candidate -> candidate.getId().equals(team.getId()));
+                    int idx = own >= 0 ? own : placeOf(phaseStandings, candidate -> belongsTo(candidate, team));
                     if (idx >= 0) {
                         var phaseStanding = phaseStandings.get(idx);
                         int rank = idx + 1;
@@ -191,6 +183,13 @@ public class TeamProfilePageGenerator {
         return phaseTeamRepository.findByPhaseId(phase.getId()).stream()
                 .filter(row -> !playedGroups.contains(groupId(row.getGroup())))
                 .map(row -> new StandingsService.TeamStanding(row.getTeam())).toList();
+    }
+
+    private static int placeOf(List<StandingsService.TeamStanding> standings, java.util.function.Predicate<Team> wanted) {
+        for (int i = 0; i < standings.size(); i++) {
+            if (wanted.test(standings.get(i).getTeam())) return i;
+        }
+        return -1;
     }
 
     private static boolean belongsTo(Team candidate, Team team) {

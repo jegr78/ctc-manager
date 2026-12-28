@@ -378,9 +378,10 @@ public class SeasonManagementService {
      * Atomically inserts a {@link PhaseTeam} into the REGULAR phase (group=NULL).
      * Returns the team's short name for flash messages.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String addTeamToSeason(UUID seasonId, UUID teamId) {
-        var season = seasonRepository.findById(seasonId)
+        // Locked before the team is read, so that a parent set meanwhile is seen.
+        var season = seasonRepository.findByIdForUpdate(seasonId)
                 .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
         var team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new EntityNotFoundException("Team", teamId));
@@ -389,7 +390,7 @@ public class SeasonManagementService {
             addMissingParent(season, team);
             season.addTeam(team);
             seasonRepository.save(season);
-            log.info("Added team {} to season {}", team.getShortName(), season.getName());
+            log.info("Added team {} to season {}", sanitize(team.getShortName()), sanitize(season.getName()));
 
             seasonPhaseService.findByType(seasonId, PhaseType.REGULAR).ifPresent(regular -> {
                 var existing = phaseTeamRepository.findByPhaseIdAndTeamId(regular.getId(), teamId);
@@ -406,18 +407,18 @@ public class SeasonManagementService {
     private static void addMissingParent(Season season, Team team) {
         if (team.isSubTeam() && !season.containsTeam(team.getParentTeam())) {
             season.addTeam(team.getParentTeam());
-            log.info("Auto-added parent team {} to season {}", team.getParentTeam().getShortName(), season.getName());
+            log.info("Auto-added parent team {} to season {}", sanitize(team.getParentTeam().getShortName()), sanitize(season.getName()));
         }
     }
 
     /**
      * Adds the parent of a team to the seasons of that team and removes the previous parent from those it was only in as
-     * a parent. A previous parent with people, a rating, a look of its own or a private channel in the season stays.
+     * a parent. A season in which the team was replaced gets no new parent. A previous parent with people, a rating, a look of its own or a private channel in the season stays.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void followParent(Team team, Team previous) {
         for (var season : seasonRepository.findBySeasonTeamsTeamId(team.getId()).stream().distinct().toList()) {
-            addMissingParent(season, team);
+            if (season.findSeasonTeam(team).filter(SeasonTeam::isReplaced).isEmpty()) addMissingParent(season, team);
             if (previous != null && !hasOwnData(season, previous)) removeUnusedParent(season, previous);
             seasonRepository.save(season);
         }
@@ -436,7 +437,7 @@ public class SeasonManagementService {
                 && !isReferencedInSeason(season, parent)) {
             season.removeTeam(parent);
             log.info("Auto-removed parent team {} from season {} (no sub-teams left)",
-                    parent.getShortName(), season.getName());
+                    sanitize(parent.getShortName()), sanitize(season.getName()));
         }
     }
 
@@ -643,6 +644,7 @@ public class SeasonManagementService {
         }
 
         if (!season.containsTeam(successor)) {
+            addMissingParent(season, successor);
             season.addTeam(successor);
         }
         seasonRepository.save(season);

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.ctc.TestHelper;
 import org.ctc.admin.dto.SignupTeamOptions;
 import org.ctc.admin.dto.TeamForm;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Commits its data, because locks only show across transactions. */
@@ -152,7 +154,10 @@ class TeamParentServiceIT {
         // given
         enter(team);
         enter(community);
-        service.save(form(community));
+        var joined = form(community);
+        joined.setParentChangeConfirmed(true);
+        joined.setConfirmedParentTeamId(community.getId());
+        service.save(joined);
 
         // when
         service.save(form(null));
@@ -345,27 +350,242 @@ class TeamParentServiceIT {
         races.save(race);
 
         // when / then
-        refusedFor(form(null), "has drivers in races of TC" + id);
+        refused(form(null), "Races of TC" + id + " name TR" + id + " in its place: MD 1 (" + StatsPeriod.StatsSeason.title(season)
+                + "). Correct the teams of these races first.");
     }
 
     @Test
-    void givenRaceAgainstTheCommunity_whenMakingItTheParent_thenOnlyAPairingWithoutStartsIsFine() {
+    void givenUndecidedMatchAgainstTheCommunity_whenMakingItTheParent_thenItIsRefusedUntilTheMatchIsDecided() {
         // given
         var match = match(community, team);
+
+        // when / then
+        refused(form(community), "TR" + id + " and TC" + id + " still have to play against each other: MD 1 ("
+                + StatsPeriod.StatsSeason.title(season) + "). Between a parent and its sub-team the home team would get every point. "
+                + "Change or delete this pairing first.");
+
+        // given
+        match.setHomeScore(60);
+        match.setAwayScore(40);
+        matches.save(match);
+        var form = form(community);
+        form.setParentChangeConfirmed(true);
+
+        // when
+        service.save(form);
+
+        // then
+        assertThat(parentId()).as("a quick score").isEqualTo(community.getId());
+    }
+
+    @Test
+    void givenWalkoverAgainstTheCommunity_whenMakingItTheParent_thenItIsAllowed() {
+        // given
+        var match = match(team, community);
+        match.setWalkoverTeam(community);
+        matches.save(match);
+        var form = form(community);
+        form.setParentChangeConfirmed(true);
+
+        // when
+        service.save(form);
+
+        // then
+        assertThat(parentId()).isEqualTo(community.getId());
+    }
+
+    @Test
+    void givenMatchupAgainstTheCommunity_whenMakingItTheParent_thenItIsRefusedUntilItHasAWinner() {
+        // given
+        var playoff = helper.createPlayoffInPhase(season, "Test Playoff " + id, 2);
+        var matchup = matchups.findByRoundPlayoffId(playoff.getId()).getFirst();
+        matchup.setTeam1(team);
+        matchup.setTeam2(community);
+        matchup = matchups.save(matchup);
+
+        // when / then
+        refusedFor(form(community), "still have to play against each other: ");
+
+        // given
+        matchup.setWinner(team);
+        matchups.save(matchup);
+        var form = form(community);
+        form.setParentChangeConfirmed(true);
+
+        // when
+        service.save(form);
+
+        // then
+        assertThat(parentId()).isEqualTo(community.getId());
+    }
+
+    @Test
+    void givenRaceAgainstTheCommunityWithADriver_whenMakingItTheParent_thenItIsRefused() {
+        // given
+        var match = match(community, team);
+        row(race(match), driver("A"), team);
+        match.setHomeScore(60);
+        match.setAwayScore(40);
+        matches.save(match);
+
+        // when / then
+        refused(form(community), "TR" + id + " drove against TC" + id + " in " + StatsPeriod.StatsSeason.title(season)
+                + ". The points of a sub-team count for its parent team, so the scores of these races would change.");
+    }
+
+    @Test
+    void givenSubTeamReplacedInTheSeason_whenItsParentChanges_thenOnlyTheOldParentLeaves() {
+        // given
+        enter(team);
+        service.save(form(community));
+        seasonService.replaceTeam(season.getId(), team.getId(), rival.getId(), null);
+        var other = helper.createTeam("Test Parent Other " + id, "TO" + id);
+
+        // when
+        service.save(form(other));
+
+        // then
+        assertThat(teamsOfSeason()).containsExactlyInAnyOrder(team.getId(), rival.getId());
+    }
+
+    @Test
+    void givenSubTeamAsSuccessor_whenItReplacesATeam_thenItsParentJoinsTheSeason() {
+        // given
+        enter(rival);
+        service.save(form(community));
+
+        // when
+        seasonService.replaceTeam(season.getId(), rival.getId(), team.getId(), null);
+
+        // then
+        assertThat(teamsOfSeason()).containsExactlyInAnyOrder(rival.getId(), team.getId(), community.getId());
+    }
+
+    @Test
+    void givenNewParentWithItsOwnPhasePlace_whenChoosingIt_thenTheEffectsOnThatSeasonNeedTheConfirmationForThisParent() {
+        // given
+        enter(team);
+        enter(community);
+        var form = form(community);
+
+        // when / then
+        assertThat(parents.field(team.getId(), null).sharedSeasons()).isNull();
+        assertThat(parents.field(team.getId(), community.getId()).sharedSeasons())
+                .contains("TC" + id + " has a place of its own in " + StatsPeriod.StatsSeason.title(season));
+        needsConfirmation(form);
+        form.setParentChangeConfirmed(true);
+        form.setConfirmedParentTeamId(rival.getId());
+        needsConfirmation(form);
+
+        // when
+        form.setConfirmedParentTeamId(community.getId());
+        service.save(form);
+
+        // then
+        assertThat(parentId()).isEqualTo(community.getId());
+    }
+
+    @Test
+    void givenOnlyABye_whenReadingTheField_thenItCountsAsAResult() {
+        // given
+        enter(team);
+        var bye = match(team, null);
+        bye.setBye(true);
+        matches.save(bye);
+
+        // when / then
+        assertThat(field(team).pastResults()).contains(StatsPeriod.StatsSeason.title(season));
+    }
+
+    @Test
+    void givenResultsOfATeamReplacedInTheSeason_whenReadingTheField_thenTheyBelongToItsSuccessor() {
+        // given
+        enter(team);
+        enter(rival);
+        decided(team, rival);
+        var successor = helper.createTeam("Test Parent Other " + id, "TO" + id);
+        seasonService.replaceTeam(season.getId(), team.getId(), successor.getId(), null);
+
+        // when / then
+        assertThat(field(team).pastResults()).isNull();
+        assertThat(field(successor).pastResults()).contains(StatsPeriod.StatsSeason.title(season));
+    }
+
+    @Test
+    void givenImportedRaceThatNamesTheTeamForTheCommunity_whenMakingItTheParent_thenItsPointsReachTheMatch() {
+        // given
+        var match = match(community, rival);
+        var race = race(match);
+        race.setHomeTeamOverride(team);
+        race.setAwayTeamOverride(rival);
+        race = races.save(race);
+        var driver = driver("A");
+        result(race, driver);
+        row(race, driver, team);
 
         // when
         service.save(form(community));
 
         // then
-        assertThat(parentId()).as("nobody drove yet").isEqualTo(community.getId());
+        assertThat(parentId()).isEqualTo(community.getId());
+        assertThat(matches.findById(match.getId()).orElseThrow().getHomeScore()).isPositive();
+    }
 
+    @Test
+    void givenRenameThatLoadedTheTeamBeforeTheParentChange_whenItCommitsLater_thenTheNewParentStays() {
         // given
-        service.save(form(null));
-        row(race(match), driver("A"), team);
+        var readCommitted = readCommitted();
 
-        // when / then
-        refused(form(community), "TR" + id + " drove against TC" + id + " in " + StatsPeriod.StatsSeason.title(season)
-                + ". The points of a sub-team count for its parent team, so the scores of these races would change.");
+        // when
+        readCommitted.executeWithoutResult(status -> {
+            var stale = teams.findById(team.getId()).orElseThrow();
+            inOtherThread(() -> service.save(form(community)));
+            stale.setName("Test Renamed " + id);
+        });
+
+        // then
+        assertThat(parentId()).isEqualTo(community.getId());
+        assertThat(teams.findById(team.getId()).orElseThrow().getName()).isEqualTo("Test Renamed " + id);
+    }
+
+    @Test
+    void givenParentPassingOnItsColorsWhileTheSubTeamMoves_whenItCommitsLater_thenTheNewParentStays() {
+        // given
+        service.save(form(community));
+        tx.executeWithoutResult(status -> teams.findById(community.getId()).orElseThrow().setPrimaryColor("#112233"));
+
+        // when
+        readCommitted().executeWithoutResult(status -> {
+            var stale = teams.findById(community.getId()).orElseThrow();
+            assertThat(stale.getSubTeams()).hasSize(1);
+            inOtherThread(() -> service.save(form(rival)));
+            service.propagateColorsToSubTeams(stale);
+        });
+
+        // then
+        assertThat(parentId()).isEqualTo(rival.getId());
+    }
+
+    @Test
+    void givenParentBeingSet_whenTheTeamEntersASeasonMeanwhile_thenTheParentJoinsIt() throws Exception {
+        // when
+        var failure = ConcurrentAttempts.second(tx, () -> service.save(form(community)),
+                () -> seasonService.addTeamToSeason(season.getId(), team.getId()));
+
+        // then
+        assertThat(failure).isNull();
+        assertThat(teamsOfSeason()).containsExactlyInAnyOrder(team.getId(), community.getId());
+    }
+
+    @Test
+    void givenParentBeingSet_whenASubTeamIsAddedMeanwhile_thenItIsRefused() throws Exception {
+        // when
+        var failure = ConcurrentAttempts.second(tx, () -> service.save(form(community)),
+                () -> service.addSubTeam(team.getId(), "Test Below " + id, "TX" + id));
+
+        // then
+        assertThat(failure).isInstanceOf(TeamParentException.class).hasMessage("This team cannot be a parent team. Choose another one.");
+        assertThat(parentId()).isEqualTo(community.getId());
     }
 
     @Test
@@ -474,8 +694,23 @@ class TeamParentServiceIT {
         assertThatThrownBy(() -> service.save(form)).isInstanceOf(TeamParentException.class).hasMessageContaining(part);
     }
 
+    private void needsConfirmation(TeamForm form) {
+        assertThatThrownBy(() -> service.save(form)).isInstanceOfSatisfying(TeamParentException.class,
+                refusal -> assertThat(refusal.getField()).isEqualTo(TeamParentException.CONFIRMATION));
+    }
+
+    private TransactionTemplate readCommitted() {
+        var template = new TransactionTemplate(tx.getTransactionManager());
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return template;
+    }
+
+    private static void inOtherThread(Runnable work) {
+        CompletableFuture.runAsync(work).join();
+    }
+
     private TeamParentField field(Team of) {
-        return parents.field(of.getId());
+        return parents.field(of.getId(), null);
     }
 
     private UUID parentId() {

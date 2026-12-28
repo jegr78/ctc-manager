@@ -36,4 +36,7 @@ public class TeamForm {
 	private UUID loadedParentTeamId;
 
 	private boolean parentChangeConfirmed;
+
+	/** The chosen parent whose effects the page listed beside the tick. */
+	private UUID confirmedParentTeamId;
 }
