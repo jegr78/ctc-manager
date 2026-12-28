@@ -16,7 +16,7 @@ public final class WebAddress {
 	public static final Set<String> HTTPS = Set.of("https");
 
 	private static final Pattern PARTS = Pattern.compile("(?i)(https?)://([^/?#:@]+)(:\\d{1,5})?([/?#].*)?");
-	private static final Pattern HOST = Pattern.compile("[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\.?");
+	private static final Pattern HOST = Pattern.compile("[A-Za-z0-9_.-]+");
 
 	private WebAddress() {
 	}
@@ -46,7 +46,7 @@ public final class WebAddress {
 		if (!parts.matches() || !schemes.contains(parts.group(1).toLowerCase(Locale.ROOT))) return Optional.empty();
 		try {
 			String host = IDN.toASCII(parts.group(2));
-			if (!HOST.matcher(host).matches()) return Optional.empty();
+			if (!HOST.matcher(host).matches() || host.startsWith(".") || host.contains("..")) return Optional.empty();
 			String rest = parts.group(4) == null ? "" : parts.group(4).replace("[", "%5B").replace("]", "%5D").replace("|", "%7C");
 			String origin = parts.group(1) + "://" + host + (parts.group(3) == null ? "" : parts.group(3));
 			String placeholder = parts.group(1) + "://host";
