@@ -241,6 +241,21 @@ class DiscordWebhookCreationIT {
 	}
 
 	@Test
+	void givenOlderPageWithARemovedWebhook_whenSaving_thenItStaysRemovedAndIsNamed() throws Exception {
+		// given
+		jdbc.update("UPDATE discord_global_config SET announcement_webhook_url = ?", URL);
+		var older = load();
+		jdbc.update("UPDATE discord_global_config SET announcement_webhook_url = ''");
+
+		// when
+		submit("/admin/discord-config/save", older, "vsEmojiName", "Saved").andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("successMessage", containsString("left as stored: Announcement.")));
+
+		// then
+		assertThat(stored(DiscordWebhookTarget.ANNOUNCEMENT)).isEmpty();
+	}
+
+	@Test
 	void givenOlderPage_whenSaving_thenAWebhookStoredSinceIsKeptAndATypedOneNeedsASecondSave() throws Exception {
 		// given
 		var older = load();
@@ -248,7 +263,7 @@ class DiscordWebhookCreationIT {
 
 		// when
 		submit("/admin/discord-config/save", older, "vsEmojiName", "Saved").andExpect(status().is3xxRedirection())
-				.andExpect(flash().attribute("successMessage", containsString("newer webhook was kept: Announcement.")));
+				.andExpect(flash().attribute("successMessage", containsString("left as stored: Announcement.")));
 
 		// then
 		assertThat(stored(DiscordWebhookTarget.ANNOUNCEMENT)).as("the untouched field keeps the newer webhook").isEqualTo(URL);
@@ -348,7 +363,7 @@ class DiscordWebhookCreationIT {
 
 		// then
 		assertThat(page.select("#announcementChannelId").val()).isEqualTo(TEXT);
-		assertThat(page.select(".alert-warning").text()).contains("No Announcement webhook was created").doesNotContain("Info Graphics");
+		assertThat(page.select(".alert-warning").text()).contains("No webhook was created for: Announcement.").doesNotContain("Info Graphics");
 
 		// when
 		var created = create(page, DiscordWebhookTarget.ANNOUNCEMENT, false);

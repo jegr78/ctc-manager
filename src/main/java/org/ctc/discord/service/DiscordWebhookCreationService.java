@@ -205,7 +205,7 @@ public class DiscordWebhookCreationService {
 		}
 		if (!written) {
 			throw changedMeanwhile(target, form, target.webhookUrl(configs.current()),
-					" The bot's webhook exists in Discord and is used when you try again.");
+					" The bot's webhook exists in Discord and is used when you try again for the same channel.");
 		}
 		form.showWebhook(target, url);
 	}

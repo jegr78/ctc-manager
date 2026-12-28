@@ -80,7 +80,7 @@ public class DiscordConfigController {
 			return renderAgain(model);
 		}
 		redirectAttributes.addFlashAttribute("successMessage", "Configuration saved."
-				+ (kept.isEmpty() ? "" : " This newer webhook was kept: " + labels(kept) + "."));
+				+ (kept.isEmpty() ? "" : " Changed by somebody else since this page was opened, and left as stored: " + labels(kept) + "."));
 		keepUnusedChannelIds(form, redirectAttributes);
 		return REDIRECT;
 	}
@@ -93,8 +93,8 @@ public class DiscordConfigController {
 		}
 		redirectAttributes.addFlashAttribute("announcementChannelId", form.getAnnouncementChannelId());
 		redirectAttributes.addFlashAttribute("infoGraphicsChannelId", form.getInfoGraphicsChannelId());
-		redirectAttributes.addFlashAttribute("warningMessage", "No " + labels(unused)
-				+ " webhook was created. The channel ID is still on this page. Choose \"Create webhook\" to use it.");
+		redirectAttributes.addFlashAttribute("warningMessage", "No webhook was created for: " + labels(unused)
+				+ ". What you typed is still on this page. Choose \"Create webhook\" to use it.");
 	}
 
 	private static String labels(Collection<DiscordWebhookTarget> targets) {
