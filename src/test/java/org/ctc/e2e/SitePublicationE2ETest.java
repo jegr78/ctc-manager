@@ -40,6 +40,10 @@ class SitePublicationE2ETest extends PlaywrightConfig {
                 assertThat(preview.locator("body")).hasAttribute("data-parent-blocked", "yes");
                 assertThat(preview.locator("body")).hasAttribute("data-connection-blocked", "yes");
                 assertThat(preview.locator("body")).hasCSS("color", "rgb(11, 22, 33)");
+                page.navigate(url("/admin/generate"));
+                assertThat(page.locator("#storedSnapshot")).hasValue(snapshot.id());
+                page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Show snapshot")).click();
+                assertThat(page).hasURL(java.util.regex.Pattern.compile("snapshot=" + snapshot.id()));
                 assertEquals(null, page.locator("body").getAttribute("data-compromised"));
                 assertTrue((Boolean) page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
                 assertThat(page.getByText("Publication is disabled for this installation.", new com.microsoft.playwright.Page.GetByTextOptions().setExact(false))).isVisible();

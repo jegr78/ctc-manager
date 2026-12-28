@@ -26,12 +26,25 @@
             </ol>
         </div>
     </div>
+    <div class="card mt-lg" th:unless="${#lists.isEmpty(snapshotChoices)}">
+        <h2>Stored snapshots</h2>
+        <form th:action="@{/admin/generate}" method="get" class="inline-form">
+            <div class="form-group form-group--inline">
+                <label for="storedSnapshot">Snapshot</label>
+                <select id="storedSnapshot" name="snapshot" aria-describedby="storedSnapshotHint">
+                    <option th:each="choice : ${snapshotChoices}" th:value="${choice.id}" th:text="${choice.label}" th:selected="${snapshot != null and choice.id == snapshot.id}"></option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-secondary">Show snapshot</button>
+        </form>
+        <p id="storedSnapshotHint" class="text-dim">The three newest snapshots and the one last requested for publication are kept. Older ones are deleted with the next generation.</p>
+    </div>
     <div class="card mt-lg" th:if="${snapshot != null}">
         <h2>Review this snapshot</h2>
         <p>Generating another site does not change this snapshot. Preview stays private.</p>
         <dl>
             <dt>Snapshot</dt><dd th:text="${snapshot.id}"></dd>
-            <dt>Generated</dt><dd th:text="${snapshot.createdAt}"></dd>
+            <dt>Generated</dt><dd th:text="${snapshot.createdLabel()}"></dd>
             <dt>App version</dt><dd th:text="${snapshot.appVersion}"></dd>
             <dt>Manifest SHA-256</dt><dd class="publication-hash" th:text="${snapshot.manifestSha256}"></dd>
         </dl>

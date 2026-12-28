@@ -88,6 +88,38 @@ class SitePublicationControllerIT {
                 .andExpect(status().isOk()).andReturn();
         assertThat(result.getResponse().getContentAsString()).contains(snapshot.manifestSha256(), "sandbox=", "Publish this snapshot");
     }
+
+    @Test
+    @WithMockUser
+    void givenStoredSnapshots_whenOpenedFromTheMenu_thenTheNewestIsShownAndTheOthersCanBeChosen() throws Exception {
+        // given
+        var older = snapshot();
+        var newest = service.capture(source);
+
+        // when
+        var html = mvc.perform(get("/admin/generate")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        var page = org.jsoup.Jsoup.parse(html);
+        assertThat(page.select("#storedSnapshot option").eachAttr("value")).startsWith(newest.id(), older.id());
+        assertThat(page.select("#storedSnapshot option[selected]").eachAttr("value")).containsExactly(newest.id());
+        assertThat(page.select("input[name=snapshotId]").attr("value")).isEqualTo(newest.id());
+    }
+
+    @Test
+    @WithMockUser
+    void givenDeletedSnapshot_whenItsAddressIsOpened_thenThePageSaysSoAndOffersTheStoredOnes() throws Exception {
+        // given
+        var stored = snapshot();
+
+        // when
+        var html = mvc.perform(get("/admin/generate").param("snapshot", java.util.UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        assertThat(html).contains("no longer stored", stored.id()).doesNotContain("Publish this snapshot");
+    }
+
     @Test
     @WithMockUser
     void givenSelectedSnapshot_whenNextGenerationFails_thenPreviousSelectionRemainsReviewable() throws Exception {

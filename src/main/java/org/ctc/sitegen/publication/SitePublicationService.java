@@ -24,6 +24,9 @@ import java.util.regex.Pattern;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.nio.charset.StandardCharsets;
@@ -139,21 +142,7 @@ public class SitePublicationService {
         } catch (IOException | RuntimeException error) {
             return;
         }
-        var candidates = new java.util.ArrayList<Snapshot>();
-        try (var paths = Files.list(snapshots)) {
-            for (Path path : paths.filter(path -> !name(path).startsWith(".")).toList()) {
-                try {
-                    candidates.add(snapshot(name(path)));
-                } catch (IOException | RuntimeException unreadable) {
-                    log.warn("Skipping unreadable site snapshot {}", path, unreadable);
-                }
-            }
-        } catch (IOException | UncheckedIOException error) {
-            log.warn("Could not list site snapshots in {}", snapshots, error);
-            return;
-        }
-        candidates.sort(java.util.Comparator.comparing(Snapshot::createdAt).reversed());
-        for (Snapshot candidate : candidates.stream().skip(3).toList()) {
+        for (Snapshot candidate : stored(snapshots).stream().skip(3).toList()) {
             if (current != null && candidate.id().equals(current.snapshotId())) continue;
             // The dot name marks a deletion as started, so an interrupted one is never read as a snapshot.
             Path deleted = snapshots.resolve(".deleted-" + candidate.id());
@@ -164,6 +153,43 @@ public class SitePublicationService {
                 continue;
             }
             deleteOrWarn(deleted);
+        }
+    }
+
+    /** The readable snapshots, newest first. */
+    private List<Snapshot> stored(Path snapshots) {
+        var stored = new java.util.ArrayList<Snapshot>();
+        try (var paths = Files.list(snapshots)) {
+            for (Path path : paths.filter(path -> !name(path).startsWith(".")).toList()) {
+                try {
+                    stored.add(snapshot(name(path)));
+                } catch (IOException | RuntimeException unreadable) {
+                    log.warn("Skipping unreadable site snapshot {}", path, unreadable);
+                }
+            }
+        } catch (IOException | UncheckedIOException error) {
+            log.warn("Could not list site snapshots in {}", snapshots, error);
+            return List.of();
+        }
+        stored.sort(java.util.Comparator.comparing((Snapshot snapshot) -> Instant.parse(snapshot.createdAt())).reversed());
+        return stored;
+    }
+
+    /** The stored snapshots to choose from, newest first. */
+    public synchronized List<SnapshotChoice> choices() {
+        Path snapshots = root.resolve("snapshots");
+        if (!Files.isDirectory(snapshots, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        String published = publishedId();
+        return stored(snapshots).stream().map(snapshot -> new SnapshotChoice(snapshot.id(), snapshot.createdLabel() + ", version "
+                + snapshot.appVersion() + (snapshot.id().equals(published) ? ", published" : ""))).toList();
+    }
+
+    private String publishedId() {
+        try {
+            Publication current = publication();
+            return Set.of("published", "no-change").contains(current.stage()) ? current.snapshotId() : null;
+        } catch (IOException | RuntimeException error) {
+            return null;
         }
     }
 
@@ -443,7 +469,14 @@ public class SitePublicationService {
     public record Manifest(int format, String id, String createdAt, String appVersion, Map<String, Artifact> files) {
         public Manifest { files = Map.copyOf(files); }
     }
-    public record Snapshot(String id, String manifestSha256, String createdAt, String appVersion, int fileCount, long bytes) { }
+    public record Snapshot(String id, String manifestSha256, String createdAt, String appVersion, int fileCount, long bytes) {
+        private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'Europe/Berlin'").withZone(ZoneId.of("Europe/Berlin"));
+
+        public String createdLabel() {
+            return TIME.format(Instant.parse(createdAt));
+        }
+    }
+    public record SnapshotChoice(String id, String label) { }
     public record Request(int format, String id, String snapshotId, String manifestSha256, int attempt, boolean approved, String createdAt, String approvedAt) { }
     public record Status(int format, String requestId, String snapshotId, String manifestSha256, int attempt, String stage, String detail, String branch, String headSha, Long pr, String mergeSha, Long runId, String updatedAt) { }
     public record Publication(String stage, String requestId, String snapshotId, int attempt, String detail, Long pr, Long runId) {

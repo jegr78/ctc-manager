@@ -324,6 +324,44 @@ class SitePublicationServiceTest {
         assertThat(retired).as("the next capture finishes the deletion").doesNotExist();
     }
 
+    @Test
+    void givenStoredSnapshots_whenListed_thenNewestComesFirstAndUnreadableOnesAreLeftOut() throws Exception {
+        // given
+        assertThat(service.choices()).as("nothing captured yet").isEmpty();
+        var first = service.capture(source);
+        var second = service.capture(source);
+        Files.createDirectories(directory.resolve("snapshots").resolve(java.util.UUID.randomUUID().toString()));
+
+        // when
+        var choices = service.choices();
+
+        // then
+        assertThat(choices).extracting(SitePublicationService.SnapshotChoice::id).containsExactly(second.id(), first.id());
+        assertThat(choices.getFirst().label()).isEqualTo(second.createdLabel() + ", version " + second.appVersion());
+    }
+
+    @Test
+    void givenPublishedSnapshot_whenListed_thenOnlyItIsMarked() throws Exception {
+        // given
+        var published = service.capture(source);
+        var request = service.submit(published.id(), published.manifestSha256());
+        service.capture(source);
+        assertThat(service.choices()).as("a request is not a publication").noneMatch(choice -> choice.label().endsWith("published"));
+        Files.writeString(directory.resolve("status.json"), """
+                {"format":1,"requestId":"%s","snapshotId":"%s","manifestSha256":"%s","attempt":1,"stage":"published"}
+                """.formatted(request.id(), published.id(), published.manifestSha256()));
+
+        // when / then
+        assertThat(service.choices()).filteredOn(choice -> choice.label().endsWith(", published"))
+                .extracting(SitePublicationService.SnapshotChoice::id).containsExactly(published.id());
+    }
+
+    @Test
+    void givenWinterAndSummer_whenShowingTheTime_thenItIsTheLocalOne() {
+        assertThat(new SitePublicationService.Snapshot("a", "b", "2026-12-28T16:58:10Z", "1", 1, 1).createdLabel()).isEqualTo("2026-12-28 17:58 Europe/Berlin");
+        assertThat(new SitePublicationService.Snapshot("a", "b", "2026-07-01T22:30:00Z", "1", 1, 1).createdLabel()).isEqualTo("2026-07-02 00:30 Europe/Berlin");
+    }
+
     private java.util.List<String> snapshotNames() throws java.io.IOException {
         try (var paths = Files.list(directory.resolve("snapshots"))) {
             return paths.map(path -> path.getFileName().toString()).toList();

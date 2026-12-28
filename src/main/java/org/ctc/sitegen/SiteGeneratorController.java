@@ -30,9 +30,16 @@ public class SiteGeneratorController {
         model.addAttribute("publicationEnabled", publicationService.isPublicationEnabled());
         try {
             model.addAttribute("publication", publicationService.publication());
-            if (snapshot != null) model.addAttribute("snapshot", publicationService.snapshot(snapshot));
         } catch (IOException | IllegalArgumentException error) {
             model.addAttribute("errorMessage", "Publication information is unavailable. Review the stored request before publishing.");
+        }
+        var choices = publicationService.choices();
+        model.addAttribute("snapshotChoices", choices);
+        String selected = snapshot != null || choices.isEmpty() ? snapshot : choices.getFirst().id();
+        try {
+            if (selected != null) model.addAttribute("snapshot", publicationService.snapshot(selected));
+        } catch (IOException | IllegalArgumentException error) {
+            model.addAttribute("errorMessage", "This snapshot is no longer stored or cannot be read. Choose another one.");
         }
         return "admin/generate";
     }
