@@ -73,5 +73,13 @@ class PrivatePicksSecurityIT {
                 .andExpect(flash().attribute("errorMessage", "Configure a Discord guild first."));
     }
 
+    @Test
+    @WithMockUser
+    void givenWebhookCreationWithoutCsrf_whenPosting_thenForbidden() throws Exception {
+        // when / then
+        mvc.perform(post("/admin/discord-config/create-webhook").param("target", "ANNOUNCEMENT")).andExpect(status().isForbidden());
+        mvc.perform(post("/admin/discord-config/create-webhook").param("target", "ANNOUNCEMENT").with(csrf())).andExpect(status().isOk());
+    }
+
     String path(String route) { return "/admin/discord-config/picks/" + route.replace("/id/", "/" + UUID.randomUUID() + "/"); }
 }
