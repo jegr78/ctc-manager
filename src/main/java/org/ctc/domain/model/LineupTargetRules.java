@@ -1,7 +1,10 @@
 package org.ctc.domain.model;
 
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** Which (leg, team) pairs accept a lineup and which existing lineup rows belong to the fielding side. */
 public final class LineupTargetRules {
@@ -32,6 +35,30 @@ public final class LineupTargetRules {
     public static boolean competes(Race race, Team team) {
         if (race.getHomeTeam() == null && race.getAwayTeam() == null) return true;
         return scoresFor(team, race.getHomeTeam()) || scoresFor(team, race.getAwayTeam());
+    }
+
+    /**
+     * The teams whose registered drivers a replaced side may field besides its own: every successor, with its parent when it is a
+     * sub-team. Their rows name the side, whose results the last successor holds. Teams of the opponent are left out.
+     */
+    public static List<Team> successorTeams(Race race, Team side) {
+        if (race.getMatchday() == null || race.getMatchday().getSeason() == null) return List.of();
+        return race.getMatchday().getSeason().successors(side).stream().flatMap(team -> Stream.of(team, team.getParentOrSelf()))
+                .filter(team -> !team.getId().equals(side.getId()))
+                .filter(team -> Stream.of(race.getHomeTeam(), race.getAwayTeam())
+                        .noneMatch(opponent -> opponent != null && !opponent.getId().equals(side.getId()) && isOf(opponent, team, side)))
+                .distinct().toList();
+    }
+
+    private static boolean isOf(Team opponent, Team team, Team side) {
+        return opponent.getId().equals(team.getId()) || sameOrganisation(opponent, team) && !sameOrganisation(opponent, side);
+    }
+
+    /** The side a driver registered for {@code registered} is fielded for: that team itself, or the side it replaced. */
+    public static Optional<Team> fieldedAs(Race race, Team registered) {
+        if (competes(race, registered)) return Optional.of(registered);
+        return Stream.of(race.getHomeTeam(), race.getAwayTeam())
+                .filter(side -> side != null && successorTeams(race, side).stream().anyMatch(team -> team.getId().equals(registered.getId()))).findFirst();
     }
 
     /** Whether a lineup row belongs to this side; a sub-team racing its own parent counts for itself only. */

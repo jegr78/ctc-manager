@@ -243,6 +243,18 @@ public class Season extends BaseEntity {
 				.findFirst().orElse(team);
 	}
 
+	/** The teams that took over from {@code team} in this season, in order; empty for a team that was not replaced. */
+	public List<Team> successors(Team team) {
+		var chain = new ArrayList<Team>();
+		var next = seasonTeams.stream().filter(st -> st.getTeam().getId().equals(team.getId())).findFirst()
+				.map(SeasonTeam::getSuccessor).orElse(null);
+		while (next != null && !chain.contains(next.getTeam()) && chain.size() < seasonTeams.size()) {
+			chain.add(next.getTeam());
+			next = next.getSuccessor();
+		}
+		return chain;
+	}
+
 	/**
 	 * Builds a map from replaced team IDs to their final active successor team ID.
 	 */

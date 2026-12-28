@@ -71,13 +71,15 @@ public class LineupOverlapService {
         if (!found.isEmpty()) throw new BusinessRuleException(message(found));
     }
 
-    /** Drivers registered this season for a team outside the fielding organisation; this is allowed but worth a look. */
+    /** Drivers registered this season for a team outside the fielding organisation and its successors; this is allowed but worth a look. */
     public List<String> foreignWarnings(Race race, Team fielding, Collection<UUID> driverIds) {
         var season = race.getMatchday().getSeason();
+        var successors = LineupTargetRules.successorTeams(race, fielding).stream().map(Team::getId).toList();
         var warnings = new ArrayList<String>();
         for (var driverId : driverIds) {
             seasonDrivers.findBySeasonIdAndDriverId(season.getId(), driverId)
-                    .filter(registration -> !LineupTargetRules.sameOrganisation(registration.getTeam(), fielding))
+                    .filter(registration -> !LineupTargetRules.sameOrganisation(registration.getTeam(), fielding)
+                            && !successors.contains(registration.getTeam().getId()))
                     .ifPresent(registration -> warnings.add(drivers.findById(driverId).map(d -> d.getPsnId()).orElse(driverId.toString())
                             + " is registered for " + registration.getTeam().getShortName() + " this season"));
         }

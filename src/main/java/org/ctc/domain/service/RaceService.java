@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.TeamCardService;
@@ -399,6 +400,7 @@ public class RaceService {
             }
             apply(rd, result).ifPresent(changes::add);
         }
+        storeSuccessorStarts(race);
         scoringService.calculatePoints(race.getResults(), race.getMatchday().getPhase().getRaceScoring());
         if (!changes.isEmpty()) {
             raceRepository.saveAndFlush(race);
@@ -424,6 +426,22 @@ public class RaceService {
 				race.getHomeTeam().getShortName(), race.getAwayTeam().getShortName(), homeScore, awayScore);
 		return "Results saved: " + race.getHomeTeam().getShortName() + " " + homeScore +
 				" : " + awayScore + " " + race.getAwayTeam().getShortName();
+	}
+
+	/**
+	 * A driver of a team that replaced one side would count for the opponent without a lineup row. With one such driver, every result
+	 * without a row gets one, because readers take the rows of a race as complete.
+	 */
+	private void storeSuccessorStarts(Race race) {
+		if (Stream.of(race.getHomeTeam(), race.getAwayTeam()).allMatch(side -> LineupTargetRules.successorTeams(race, side).isEmpty())) return;
+		var fielded = raceLineupRepository.findByRaceId(race.getId()).stream().map(row -> row.getDriver().getId()).toList();
+		var registered = new HashMap<UUID, Team>();
+		seasonDriverRepository.findBySeasonId(race.getMatchday().getSeason().getId()).forEach(row -> registered.put(row.getDriver().getId(), row.getTeam()));
+		var missing = race.getResults().stream().map(RaceResult::getDriver)
+				.filter(driver -> !fielded.contains(driver.getId()) && registered.containsKey(driver.getId())).toList();
+		if (missing.stream().allMatch(driver -> LineupTargetRules.competes(race, registered.get(driver.getId())))) return;
+		missing.forEach(driver -> LineupTargetRules.fieldedAs(race, registered.get(driver.getId()))
+				.ifPresent(team -> raceLineupRepository.save(new RaceLineup(race, driver, team))));
 	}
 
 	/** Applies everything but a changed DSQ, which needs its history and is returned. */

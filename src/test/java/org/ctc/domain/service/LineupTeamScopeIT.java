@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 @SpringBootTest(classes = CtcManagerApplication.class)
@@ -46,6 +47,9 @@ class LineupTeamScopeIT {
 	@Autowired private RaceLineupService lineupService;
 	@Autowired private RaceService raceService;
 	@Autowired private SeasonManagementService seasonManagement;
+	@Autowired private RaceFormDataService raceForms;
+	@Autowired private LineupTargetService targets;
+	@Autowired private LineupOverlapService overlaps;
 	@Autowired private SeasonRepository seasons;
 	@Autowired private MatchRepository matches;
 	@Autowired private RaceLineupRepository lineups;
@@ -215,6 +219,78 @@ class LineupTeamScopeIT {
 
 		// then
 		assertThat(choices).containsExactly(successor.getId().toString());
+	}
+
+	@Test
+	void givenAChainOfReplacements_whenTheEditorOpens_thenItOffersTheDriversOfEverySuccessor() throws Exception {
+		// given
+		var second = helper.createTeam("Test Scope Second " + id, "Test_SN_" + id);
+		var third = helper.createTeam("Test Scope Third " + id, "Test_ST_" + id);
+		var early = replace(rival, second);
+		var late = helper.createDriver("Test_Scope_" + id + "_L", "Test Scope Late");
+		seasonManagement.replaceTeam(season.getId(), second.getId(), third.getId(), java.time.LocalDate.of(2026, 2, 1));
+		helper.createSeasonDriver(season, late, third);
+		reload();
+
+		// when
+		var editor = editor();
+
+		// then
+		for (var driver : List.of(early, late)) {
+			assertThat(editor.select("input[name=driver_" + driver.getId() + "]").eachAttr("value")).as(driver.getPsnId())
+					.containsExactly(rival.getId().toString());
+		}
+	}
+
+	@Test
+	void givenAParentReplacedByItsOwnSubTeam_whenBothMeet_thenTheDriversOfTheSubTeamAppearOnce() throws Exception {
+		// given
+		entityManager.find(Season.class, season.getId()).addTeam(parent);
+		race = helper.createRace(matchday, helper.createMatch(matchday, racing, parent));
+		var joined = replace(parent, racing);
+
+		// when / then
+		assertThat(editor().select("[name=driver_" + joined.getId() + "]")).hasSize(1);
+	}
+
+	@Test
+	void givenAReplacedHomeTeamWithoutLineup_whenItsSuccessorsDriverScores_thenHisPointsCountForTheHomeTeam() {
+		// given
+		var opponent = helper.createTeam("Test Scope Opponent " + id, "Test_SQ_" + id);
+		var opponentDriver = helper.createDriver("Test_Scope_" + id + "_O", "Test Scope Opponent");
+		entityManager.find(Season.class, season.getId()).addTeam(opponent);
+		helper.createSeasonDriver(season, opponentDriver, opponent);
+		race = helper.createRace(matchday, helper.createMatch(matchday, rival, opponent));
+		var joined = replace(rival, helper.createTeam("Test Scope Successor " + id, "Test_SN_" + id));
+
+		// when
+		var offered = raceForms.getResultsFormData(race.getId()).data().results();
+
+		// then
+		assertThat(offered).extracting(RaceService.RaceResultData::driverId, RaceService.RaceResultData::teamShortName).containsExactlyInAnyOrder(
+				tuple(rivalDriver.getId(), rival.getShortName()), tuple(joined.getId(), rival.getShortName()), tuple(opponentDriver.getId(), opponent.getShortName()));
+
+		// when
+		raceService.saveResults(race.getId(), List.of(new RaceService.RaceResultData(joined.getId(), joined.getPsnId(), null, 1, 1, true),
+				new RaceService.RaceResultData(opponentDriver.getId(), opponentDriver.getPsnId(), null, 2, 2, false)));
+		reload();
+
+		// then
+		var match = matches.findById(race.getMatch().getId()).orElseThrow();
+		assertThat(List.of(match.getHomeScore(), match.getAwayScore())).as("match score").isEqualTo(List.of(25, 19));
+		assertThat(lineups.findByRaceId(race.getId())).extracting(row -> row.getDriver().getId(), row -> row.getTeam().getId())
+				.containsExactlyInAnyOrder(tuple(joined.getId(), rival.getId()), tuple(opponentDriver.getId(), opponent.getId()));
+	}
+
+	@Test
+	void givenAReplacedTeam_whenTheDiscordLineupLoads_thenItOffersTheSuccessorsDriversWithoutAWarning() {
+		// given
+		var joined = replace(rival, helper.createTeam("Test Scope Successor " + id, "Test_SN_" + id));
+
+		// when / then
+		assertThat(targets.choices(reloadedRace(), rival)).extracting(choice -> choice.driverId()).containsExactlyInAnyOrder(rivalDriver.getId(), joined.getId());
+		assertThat(overlaps.foreignWarnings(reloadedRace(), rival, List.of(joined.getId(), sisterDriver.getId()))).as("only the driver of a foreign team")
+				.singleElement().asString().startsWith(sisterDriver.getPsnId());
 	}
 
 	private Driver replace(Team replaced, Team successor) {

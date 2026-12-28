@@ -3,6 +3,7 @@ package org.ctc.domain.service;
 import java.util.*;
 import java.util.Arrays;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -127,13 +128,12 @@ public class RaceFormDataService {
         var withoutResult = List.<RaceService.RaceResultData>of();
 
         if (data.results().isEmpty()) {
-            var seasonId = race.getMatchday().getSeason().getId();
             var results = new ArrayList<RaceService.RaceResultData>();
 			if (race.getHomeTeam() != null) {
-				populateDrivers(results, raceId, seasonId, race.getHomeTeam());
+				populateDrivers(results, race, race.getHomeTeam());
 			}
 			if (race.getAwayTeam() != null) {
-				populateDrivers(results, raceId, seasonId, race.getAwayTeam());
+				populateDrivers(results, race, race.getAwayTeam());
 			}
             data = new RaceService.RaceData(data.id(), data.matchdayId(), data.homeTeamId(), data.awayTeamId(),
                     data.trackId(), data.carId(), data.dateTime(), results,
@@ -199,8 +199,8 @@ public class RaceFormDataService {
         return used;
     }
 
-    private void populateDrivers(List<RaceService.RaceResultData> results, UUID raceId, UUID seasonId, Team team) {
-        var allLineups = raceLineupRepository.findByRaceId(raceId);
+    private void populateDrivers(List<RaceService.RaceResultData> results, Race race, Team team) {
+        var allLineups = raceLineupRepository.findByRaceId(race.getId());
         var lineupDrivers = allLineups.stream()
                 .filter(lu -> lu.getTeam().getId().equals(team.getId())
                         || lu.getTeam().getParentOrSelf().getId().equals(team.getId()))
@@ -215,7 +215,11 @@ public class RaceFormDataService {
                 pos++;
             }
         } else {
-            var seasonDrivers = seasonDriverRepository.findBySeasonIdAndTeamId(seasonId, team.getId());
+            var seasonId = race.getMatchday().getSeason().getId();
+            var listed = results.stream().map(RaceService.RaceResultData::driverId).collect(Collectors.toSet());
+            var seasonDrivers = Stream.concat(Stream.of(team), LineupTargetRules.successorTeams(race, team).stream())
+                    .flatMap(registered -> seasonDriverRepository.findBySeasonIdAndTeamId(seasonId, registered.getId()).stream())
+                    .filter(sd -> !listed.contains(sd.getDriver().getId())).toList();
             int pos = results.size() + 1;
             for (var sd : seasonDrivers) {
                 results.add(new RaceService.RaceResultData(

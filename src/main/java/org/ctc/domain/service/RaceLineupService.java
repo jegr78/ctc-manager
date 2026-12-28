@@ -12,7 +12,6 @@ import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
-import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
@@ -69,11 +68,11 @@ public class RaceLineupService {
 						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream());
 				var racing = raceTeams.stream().filter(side -> side.getParentOrSelf().getId().equals(parent.getId()))
 						.sorted(Comparator.comparing(Team::getShortName)).toList();
-				var registered = Stream.concat(drivers, racing.stream().flatMap(side -> successorDrivers(season, side, raceTeams))).toList();
+				var registered = Stream.concat(drivers, racing.stream().flatMap(side -> successorDrivers(race, side))).toList();
 				teamEntries.add(new LineupTeamEntry(parent, offered(race, parent, registered, rows), racing, true));
 			} else {
 				var drivers = Stream.concat(seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), team.getId()).stream(),
-						successorDrivers(season, team, raceTeams)).toList();
+						successorDrivers(race, team)).toList();
 				teamEntries.add(new LineupTeamEntry(team, offered(race, team, drivers, rows), List.of(), false));
 			}
 		}
@@ -86,19 +85,10 @@ public class RaceLineupService {
 		return new LineupData(race, homeEntry, awayEntry, foreignRows, registeredTeams);
 	}
 
-	/**
-	 * The drivers registered for the team that replaced {@code team}, and for the parent of a successor that is a sub-team.
-	 * They are fielded for the replaced team, whose results the successor holds. None when the successor's organisation is the opponent.
-	 */
-	private Stream<SeasonDriver> successorDrivers(Season season, Team team, List<Team> raceTeams) {
-		var successor = season.activeTeam(team);
-		boolean opponent = raceTeams.stream().anyMatch(side -> LineupTargetRules.sameOrganisation(side, successor)
-				&& !LineupTargetRules.sameOrganisation(side, team));
-		if (successor.getId().equals(team.getId()) || opponent) {
-			return Stream.empty();
-		}
-		return Stream.of(successor, successor.getParentOrSelf()).distinct()
-				.flatMap(side -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), side.getId()).stream());
+	/** Registrations for the teams that replaced this side of the race. */
+	private Stream<SeasonDriver> successorDrivers(Race race, Team side) {
+		return LineupTargetRules.successorTeams(race, side).stream().flatMap(team ->
+				seasonDriverRepository.findBySeasonIdAndTeamId(race.getMatchday().getSeason().getId(), team.getId()).stream());
 	}
 
 	/** A row, guests included, that attributes a result to a team outside the race; without a result it is a leftover. */
