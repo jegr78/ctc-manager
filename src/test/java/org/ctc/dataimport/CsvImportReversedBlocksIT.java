@@ -51,6 +51,7 @@ class CsvImportReversedBlocksIT {
 
 	@Autowired CsvImportService csvImportService;
 	@Autowired TestHelper testHelper;
+	@Autowired org.ctc.domain.service.RecordedIncidentService recordedIncidents;
 	@Autowired SeasonRepository seasonRepository;
 	@Autowired MatchRepository matchRepository;
 	@Autowired RaceRepository raceRepository;
@@ -274,6 +275,21 @@ class CsvImportReversedBlocksIT {
 		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
 				.isInstanceOf(ImportRejectedException.class).hasMessageContaining("swap them back");
 		assertThat(races).extracting(this::positionsOf).containsExactly(List.of(7, 8), List.of(9, 10), List.of(11, 12));
+	}
+
+	@Test
+	void givenRecordedIncident_whenOverwritingTheResults_thenTheRaceAndItsIncidentStay() throws Exception {
+		// given
+		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		var raceId = legsOf(singleMatch()).getFirst().getId();
+		var incident = recordedIncidents.create(raceId, alpha.getId(), org.ctc.domain.incidents.RecordedIncidentValues.of(null, null, "Test report", null, null, null, null, null));
+
+		// when
+		csvImportService.executeImport(preview(bravo, alpha), Map.of(), Set.of(), true);
+
+		// then
+		assertThat(legsOf(singleMatch())).extracting(org.ctc.domain.model.Race::getId).containsExactly(raceId);
+		assertThat(entityManager.find(org.ctc.domain.model.RecordedIncident.class, incident.getId()).getRace().getId()).isEqualTo(raceId);
 	}
 
 	@Test

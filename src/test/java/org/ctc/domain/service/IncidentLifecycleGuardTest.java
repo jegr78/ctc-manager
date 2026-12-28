@@ -76,7 +76,8 @@ class IncidentLifecycleGuardTest {
     @Test
     void givenRecordedIncident_whenDeletingItsRaceOrMatch_thenRefusedWithTheWayOut() {
         when(recorded.existsByRaceId(f.race.getId())).thenReturn(true);
-        assertThat(guard.protects(f.race)).as("an import keeps the race").isTrue();
+        assertThat(guard.keepsRow(f.race)).as("an import keeps the race").isTrue();
+        assertThat(guard.protects(f.race)).as("home sides may still turn").isFalse();
         for (org.assertj.core.api.ThrowableAssert.ThrowingCallable deletion : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
                 () -> guard.requireNoHistory(List.of(f.race)), () -> guard.requireMatchDeletion(f.match))) {
             assertThatThrownBy(deletion).isInstanceOf(BusinessRuleException.class).hasMessageContaining("recorded incident").hasMessageContaining("Delete");
