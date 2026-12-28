@@ -271,6 +271,7 @@ class MatchdaysPageGeneratorTest {
 
     @Test
     void whenGenerate_thenTheDirectoryListsDriversByTheirAlltimePointsAndThenByName() throws IOException {
+        // when
         var directory = Jsoup.parse(Files.readString(tempDir.resolve("drivers.html"))).select(".overview-row");
         var points = new java.util.LinkedHashMap<String, Integer>();
         directory.forEach(row -> points.put(row.select(".overview-row-name").text(), Integer.valueOf(row.selectFirst(".directory-points > span:last-child").text())));
@@ -278,6 +279,7 @@ class MatchdaysPageGeneratorTest {
         Jsoup.parse(Files.readString(tempDir.resolve("alltime-driver-ranking.html"))).select("tbody tr").forEach(row ->
                 ranking.put(row.select("a").first().text(), Integer.valueOf(row.select("td").last().text())));
 
+        // then
         assertThat(ranking).isNotEmpty();
         ranking.forEach((driver, total) -> assertThat(points.get(driver)).as("points of " + driver).isEqualTo(total));
         assertThat(points.entrySet().stream().filter(entry -> !ranking.containsKey(entry.getKey())).map(java.util.Map.Entry::getValue))
@@ -344,6 +346,7 @@ class MatchdaysPageGeneratorTest {
 
     @Test
     void givenDecidedActiveAndOpenSeasons_whenRenderingTheArchive_thenOnlyTheChampionAndTheCurrentSeasonAreNamed() {
+        // given
         var active = new Season("Test active", 2027, 1);
         active.setActive(true);
         var context = new Context();
@@ -354,8 +357,10 @@ class MatchdaysPageGeneratorTest {
         context.setVariable("rootPath", ".");
         context.setVariable("assetsPath", "assets");
 
+        // when
         var doc = Jsoup.parse(templateEngine.process("site/archive", context));
 
+        // then
         assertThat(doc.select(".archive-notes").eachText()).containsExactly("Current season", "Champion: Test <b>Champions</b>");
         assertThat(doc.select("#archiveTable tbody tr").eachText()).containsExactly("Active season Current season Standings",
                 "Decided season Test <b>Champions</b> Standings", "Open season Standings");
