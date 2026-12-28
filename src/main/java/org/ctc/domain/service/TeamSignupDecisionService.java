@@ -60,6 +60,14 @@ public class TeamSignupDecisionService {
             return new SignupGroup(title, signups, signups.isEmpty() ? GroupAction.NONE : action);
         }
 
+        public boolean rejectable() {
+            return action == GroupAction.REJECT;
+        }
+
+        public boolean deletable() {
+            return action == GroupAction.DELETE;
+        }
+
         /** All in one parameter, because the server limits their number. */
         public String ids() {
             return signups.stream().map(signup -> signup.getId().toString()).collect(Collectors.joining(","));
@@ -189,7 +197,7 @@ public class TeamSignupDecisionService {
     public int deleteRejected(UUID seasonId, Collection<UUID> shown) {
         var rejected = shownForUpdate(seasonId, shown, SignupStatus.REJECTED);
         signups.deleteAll(rejected);
-        log.info("Deleted {} rejected team signups of season {}", rejected.size(), seasonId);
+        rejected.forEach(signup -> log.info("Deleted team signup {}", signup.getId()));
         return rejected.size();
     }
 

@@ -32,7 +32,7 @@
                 </tbody>
             </table>
         </div>
-        <form th:if="${group.action.name() == 'REJECT'}" th:action="@{/admin/signups/reject-open}" method="post" class="inline-form signup-group-action signup-reject-open"
+        <form th:if="${group.rejectable()}" th:action="@{/admin/signups/reject-open}" method="post" class="inline-form signup-group-action signup-reject-open"
               onsubmit="return confirm('Reject all open signups of this season that this page shows?')">
             <input type="hidden" name="seasonId" th:value="${seasonId}">
             <input type="hidden" name="signupIds" th:value="${group.ids()}">
@@ -42,7 +42,7 @@
             </div>
             <button type="submit" class="btn btn-danger" th:text="|Reject all open (${group.signups.size()})|">Reject all open (3)</button>
         </form>
-        <form th:if="${group.action.name() == 'DELETE'}" th:action="@{/admin/signups/delete-rejected}" method="post" class="inline-form signup-group-action signup-delete-rejected"
+        <form th:if="${group.deletable()}" th:action="@{/admin/signups/delete-rejected}" method="post" class="inline-form signup-group-action signup-delete-rejected"
               th:attr="data-confirm=${group.deletionWarning()}" onsubmit="return confirm(this.dataset.confirm)">
             <input type="hidden" name="seasonId" th:value="${seasonId}">
             <input type="hidden" name="signupIds" th:value="${group.ids()}">

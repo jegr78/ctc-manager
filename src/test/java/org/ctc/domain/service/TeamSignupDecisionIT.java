@@ -40,8 +40,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -422,7 +425,8 @@ class TeamSignupDecisionIT {
     }
 
     @Test
-    void givenRejectedSignupsTheOwnerSaw_whenDeletingThemTogether_thenOnlyTheyAndTheirLogosAreGone() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void givenRejectedSignupsTheOwnerSaw_whenDeletingThemTogether_thenOnlyTheyAndTheirLogosAreGone(CapturedOutput output) {
         // given
         var first = signup(true);
         var second = signup(true);
@@ -439,6 +443,7 @@ class TeamSignupDecisionIT {
 
         // then
         assertThat(deleted).isEqualTo(2);
+        assertThat(output).contains("Deleted team signup " + first, "Deleted team signup " + second).doesNotContain("Deleted team signup " + late);
         assertThat(signups.findBySeasonId(season.getId())).extracting(TeamSignup::getId).containsExactlyInAnyOrder(late, approved, open);
         assertThat(folders).allSatisfy(folder -> assertThat(folder).doesNotExist());
         assertThat(kept).allSatisfy(logo -> assertThat(logo).isRegularFile());
