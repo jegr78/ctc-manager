@@ -25,6 +25,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
@@ -146,7 +148,21 @@ class SharedDatabaseGuardIT {
 	}
 
 	@Test
+	void givenContextStartThatFailsHalfway_whenBothClassesEnd_thenOnlyTheStartErrorIsReported() {
+		// when
+		var summary = run(FailsWhileStarting.class, Clean.class);
+
+		// then
+		assertThat(summary.getTestsSucceededCount()).isEqualTo(1);
+		assertThat(summary.getFailures()).singleElement().satisfies(failure -> assertThat(failure.getException())
+				.hasStackTraceContaining("Test Guard start failure"));
+	}
+
+	@Test
 	void givenClassWithAPrivateDatabase_whenItLeavesARow_thenItPasses() {
+		// given
+		run(Clean.class);
+
 		// when
 		var summary = run(LeavesTeamInPrivateDatabase.class);
 
@@ -260,6 +276,26 @@ class SharedDatabaseGuardIT {
 		@Test
 		void find(@Autowired TeamRepository teams) {
 			assertThat(teams.findAllByShortName(SHORT_NAME)).hasSize(1);
+		}
+	}
+
+	@SpringBootTest(classes = CtcManagerApplication.class)
+	@ActiveProfiles("dev")
+	@Import(FailsWhileStarting.Failure.class)
+	static class FailsWhileStarting {
+		@TestConfiguration
+		static class Failure {
+			@Bean
+			@Order(Ordered.HIGHEST_PRECEDENCE)
+			CommandLineRunner guardFailure() {
+				return args -> {
+					throw new IllegalStateException("Test Guard start failure");
+				};
+			}
+		}
+
+		@Test
+		void neverRuns() {
 		}
 	}
 

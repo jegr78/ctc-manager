@@ -26,7 +26,7 @@ import org.springframework.test.context.TestExecutionListener;
 
 /**
  * Fails every test class that leaves the shared in-memory database different from how it found it.
- * Only the context start that creates the database writes seed data. A {@code @Nested} class belongs to its outer class.
+ * Only the first completed start of a context on it writes seed data. A {@code @Nested} class belongs to its outer class.
  */
 public class SharedDatabaseGuard
         implements TestExecutionListener, ApplicationContextInitializer<ConfigurableApplicationContext>, Ordered {
@@ -42,6 +42,8 @@ public class SharedDatabaseGuard
     private static final Map<RowId, Optional<Row>> REPORTED = new HashMap<>();
 
     private static OpenClass open;
+
+    private static boolean seeded;
 
     private static String lastClass;
 
@@ -113,9 +115,10 @@ public class SharedDatabaseGuard
         open = null;
         long start = System.nanoTime();
         SharedDatabaseSnapshot now = SharedDatabaseSnapshot.read();
-        List<Difference> findings = findings(finished.expected, now);
         lastClass = finished.type.getName();
-        lastState = now;
+        // Without a completed start the content is a partial seed that the next start may complete.
+        List<Difference> findings = seeded ? findings(finished.expected, now) : List.of();
+        lastState = seeded ? now : SharedDatabaseSnapshot.EMPTY;
         long micros = (finished.nanos + System.nanoTime() - start) / 1000;
         LOG.add(lastClass + "\t" + now.size() + "\t" + micros + "\t" + findings.size());
         String problems = Stream.of(report(lastClass + " changed the shared test database and did not restore it.", findings), finished.lateWrites)
@@ -128,7 +131,7 @@ public class SharedDatabaseGuard
     /** The class may start its context late, so the seed of a new database is taken over at the end of that start. */
     @Override
     public void initialize(ConfigurableApplicationContext context) {
-        if (!SharedDatabaseSnapshot.read().exists()) {
+        if (!seeded) {
             context.addApplicationListener(new SeedListener());
         }
     }
@@ -140,10 +143,15 @@ public class SharedDatabaseGuard
             if (event.getState() != ReadinessState.ACCEPTING_TRAFFIC) {
                 return;
             }
-            if (open != null && !open.expected.exists()) {
-                open.expected = SharedDatabaseSnapshot.read();
+            var context = (ConfigurableApplicationContext) event.getSource();
+            context.removeApplicationListener(this);
+            String url = context.getEnvironment().getProperty("spring.datasource.url", "");
+            if (!seeded && url.startsWith(SharedDatabaseSnapshot.URL + ";")) {
+                seeded = true;
+                if (open != null) {
+                    open.expected = SharedDatabaseSnapshot.read();
+                }
             }
-            ((ConfigurableApplicationContext) event.getSource()).removeApplicationListener(this);
         }
     }
 
