@@ -361,7 +361,9 @@ public class LobbySettingsImportService {
         if (legs.size() > 1 && starts < legs.size()) {
             return new Target(null, "The races of this match have no different start times, so their order is open. Choose the race yourself.");
         }
-        return new Target(legs.get(leg - 1).getId(), null);
+        var race = legs.get(leg - 1);
+        int labelled = number(RACE_SUFFIX, race.getMatchday().getLabel());
+        return labelled > 0 && labelled != Math.max(tab, named) ? none : new Target(race.getId(), null);
     }
 
     /**

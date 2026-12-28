@@ -109,6 +109,28 @@ class GoogleSheetRetryTest {
     }
 
     @Test
+    void givenNetworkFailureAndThirtySecondsOver_whenReadingTheNextSheet_thenItIsReportedUnread() throws Exception {
+        // given
+        assertThatThrownBy(() -> retry.read(() -> failing(OFFLINE, 9))).isSameAs(OFFLINE);
+        now = Duration.ofSeconds(30).toNanos();
+        attempts.set(0);
+
+        // when / then
+        assertThatThrownBy(() -> retry.read(() -> failing(OFFLINE, 9))).isSameAs(OFFLINE);
+        assertThat(attempts).as("reads after the budget").hasValue(0);
+    }
+
+    @Test
+    void givenGoogleAnswersAndThirtySecondsOver_whenReadingTheNextSheet_thenItIsStillRead() throws Exception {
+        // given
+        assertThat(retry.read(() -> "read")).isEqualTo("read");
+        now = Duration.ofSeconds(30).toNanos();
+
+        // when / then
+        assertThat(retry.read(() -> "read")).isEqualTo("read");
+    }
+
+    @Test
     void givenThirtySecondsAreOver_whenAReadFails_thenNoRetryStarts() {
         // given
         now = Duration.ofSeconds(30).toNanos();

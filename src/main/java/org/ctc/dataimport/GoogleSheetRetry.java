@@ -15,8 +15,8 @@ import org.ctc.dataimport.exception.TransientGoogleApiException;
 
 /**
  * Repeats reads of one import after a failure that can pass. It waits between the attempts, so never use it inside a transaction.
- * No second attempt starts later than 30 seconds after the import began, and while Google cannot be reached every further sheet
- * gets one attempt.
+ * No second attempt starts later than 30 seconds after the import began. While Google cannot be reached, every further sheet gets one
+ * attempt, and none after these 30 seconds.
  */
 @Slf4j
 class GoogleSheetRetry {
@@ -26,7 +26,8 @@ class GoogleSheetRetry {
     private final List<Duration> pauses;
     private final LongSupplier nanoTime;
     private final long start;
-    private boolean unreachable;
+    /** The failure of the last sheet when the network failed, else null. */
+    private TransientGoogleApiException unreachable;
 
     @FunctionalInterface
     interface Read<T> {
@@ -44,16 +45,20 @@ class GoogleSheetRetry {
     }
 
     <T> T read(Read<T> read) throws GoogleApiException {
+        if (unreachable != null && !fitsBudget(Duration.ZERO)) throw unreachable;
         for (int attempt = 0; ; attempt++) {
             try {
                 T result = read.run();
-                unreachable = false;
+                unreachable = null;
                 return result;
             } catch (TransientGoogleApiException failure) {
                 boolean network = isNetworkFailure(failure);
-                unreachable = network && (unreachable || attempt == pauses.size());
-                if (unreachable || !network && !isPassingStatus(failure) || attempt == pauses.size() || !fitsBudget(pauses.get(attempt))
-                        || !pause(pauses.get(attempt))) throw failure;
+                boolean repeat = unreachable == null && (network || isPassingStatus(failure)) && attempt < pauses.size()
+                        && fitsBudget(pauses.get(attempt)) && pause(pauses.get(attempt));
+                if (!repeat) {
+                    unreachable = network ? failure : null;
+                    throw failure;
+                }
                 log.info("Google Sheets read failed on attempt {}, trying again", attempt + 1);
             }
         }

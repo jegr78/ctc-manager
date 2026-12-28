@@ -279,6 +279,18 @@ class LobbySettingsImportIT {
         assertThat(only("two").raceId()).isEqualTo(first.getId());
     }
 
+    @ParameterizedTest
+    @CsvSource({"Sprint - Race 1, Sheet1", "Sprint, Race 1", "Sprint, Sheet1"})
+    void givenOnlyTheMatchdayOfAnotherRace_whenPreviewing_thenNothingIsSelected(String name, String tab) throws Exception {
+        // given
+        first.getMatchday().setLabel("Sprint - Race 2");
+        room = "CTC - " + season.getYear() + " - " + name + " - T-LSA vs. T-LSB";
+        workbook("one", tab);
+
+        // when / then
+        assertThat(only("one").raceId()).isNull();
+    }
+
     @Test
     void givenRoomWithoutSpaceBeforeTheDash_whenPreviewing_thenItLeadsToTheRace() throws Exception {
         // given
