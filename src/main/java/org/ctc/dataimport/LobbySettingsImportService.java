@@ -13,10 +13,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.dataimport.exception.GoogleApiException;
@@ -54,6 +56,7 @@ import org.springframework.stereotype.Service;
 public class LobbySettingsImportService {
 
     public static final int MAX_SHEETS = 10;
+    private static final Pattern RACE_SUFFIX = Pattern.compile("\\s+[-–]\\s+(?:Race|Leg) (\\d)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern RACE_TAB = Pattern.compile("race\\s*(\\d)", Pattern.CASE_INSENSITIVE);
 
     private final GoogleSheetsService sheets;
@@ -335,20 +338,39 @@ public class LobbySettingsImportService {
         if (room == null || room.year() != season.getYear()) return none;
         var teams = new HashSet<>(List.of(LobbySheet.key(room.home()), LobbySheet.key(room.away())));
         var pairings = seasonRaces.stream()
-                .filter(race -> LobbySheet.key(race.getMatchday().getLabel()).equals(LobbySheet.key(room.matchday())))
+                .filter(race -> stage(race.getMatchday().getLabel()).equals(stage(room.matchday())))
                 .filter(race -> new HashSet<>(List.of(LobbySheet.key(race.getHomeTeam().getShortName()),
                         LobbySheet.key(race.getAwayTeam().getShortName()))).equals(teams))
                 .collect(Collectors.groupingBy(LobbySettingsImportService::pairing));
+        if (pairings.isEmpty()) pairings = inBracket(seasonRaces, stage(room.matchday()), teams);
         if (pairings.size() != 1) return none;
         var legs = TieBreakRule.ordered(pairings.values().iterator().next());
         var number = RACE_TAB.matcher(sheet.tab());
-        int leg = number.find() ? Integer.parseInt(number.group(1)) : raceTabs == 1 && legs.size() == 1 ? 1 : 0;
+        var named = RACE_SUFFIX.matcher(room.matchday());
+        int leg = number.find() ? Integer.parseInt(number.group(1)) : named.find() ? Integer.parseInt(named.group(1))
+                : raceTabs == 1 && legs.size() == 1 ? 1 : 0;
         if (leg < 1 || leg > legs.size()) return none;
         var starts = legs.stream().map(Race::getDateTime).filter(Objects::nonNull).distinct().count();
         if (legs.size() > 1 && starts < legs.size()) {
             return new Target(null, "The races of this match have no different start times, so their order is open. Choose the race yourself.");
         }
         return new Target(legs.get(leg - 1).getId(), null);
+    }
+
+    /**
+     * The matchday without the number of the race. A range of places counts by its first place alone, because its end and the number of
+     * the match follow the teams of the bracket and an older sheet keeps the former name.
+     */
+    private static String stage(String matchday) {
+        return LobbySheet.key(RACE_SUFFIX.matcher(matchday).replaceFirst("").replaceFirst("(?i)^\\s*Places (\\d+)-\\d+\\b.*", "Places $1-"));
+    }
+
+    /** The races of the two teams in the round a room names in its own words, such as "SF" or "3rd Place Final". */
+    private static Map<UUID, List<Race>> inBracket(List<Race> seasonRaces, String stage, Set<String> teams) {
+        return seasonRaces.stream().filter(race -> LobbyRoomStage.names(stage, race))
+                .filter(race -> Stream.of(race.getHomeTeam(), race.getAwayTeam()).map(team -> LobbySheet.key(team.getShortName()))
+                        .collect(Collectors.toSet()).equals(teams))
+                .collect(Collectors.groupingBy(LobbySettingsImportService::pairing));
     }
 
     private static UUID pairing(Race race) {

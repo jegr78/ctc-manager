@@ -62,6 +62,7 @@ class LobbySettingsImportIT {
     @Autowired private TrackRepository tracks;
     @Autowired private jakarta.persistence.EntityManager entities;
     @Autowired private MockMvc mvc;
+    @Autowired private org.ctc.domain.service.PlayoffService playoffs;
     private Season season;
     private Race first;
     private Race second;
@@ -189,6 +190,84 @@ class LobbySettingsImportIT {
         assertThat(preview.entries().getFirst().fields())
                 .contains(new Field("Race distance", "30 minutes"), new Field("Track", "Test Ring - B Reverse"));
         assertThat(preview.entries().getFirst().open()).contains("Car");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "QF - T-LSA vs. T-LSB; 1; 4", "SF - T-LSB vs. T-LSA; 1; 2", "Final - T-LSA vs. T-LSB; 1; 1", "PM - T-LSA vs. T-LSB; 5; 2",
+            "3rd Place Final - T-LSA vs. T-LSB; 3; 1", "7th Place Match - T-LSA vs. T-LSB; 7; 1"})
+    void givenRoomOfABracketMatch_whenPreviewing_thenItsRoundAndTeamsLeadToTheRace(String name, int bestPlace, int matchups) throws Exception {
+        // given
+        var expected = bracketRace(bracket(1), bestPlace, matchups, START.plusSeconds(86400));
+        room = "CTC - " + season.getYear() + " - " + name;
+        workbook("one", "Sheet1");
+
+        // when / then
+        assertThat(only("one").raceId()).isEqualTo(expected.getId());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"SF - T-LSA vs. T-LSB; 1; 4; the teams met in another round", "PM - T-LSA vs. T-LSB; 1; 4; the match is no placement match",
+            "Showdown - T-LSA vs. T-LSB; 1; 1; the round has no known name", "SF - T-LSA vs. T-XYZ; 1; 2; one team did not play"})
+    void givenRoomThatFitsNoBracketMatch_whenPreviewing_thenNothingIsGuessed(String name, int bestPlace, int matchups, String why) throws Exception {
+        // given
+        bracketRace(bracket(1), bestPlace, matchups, START.plusSeconds(86400));
+        room = "CTC - " + season.getYear() + " - " + name;
+        workbook("one", "Sheet1");
+
+        // when / then
+        assertThat(only("one").raceId()).as(why).isNull();
+    }
+
+    @Test
+    void givenTwoPlacementMatchesOfTheSameTeams_whenPreviewing_thenOnlyTheExactPlaceIsMatched() throws Exception {
+        // given
+        var bracket = bracket(1);
+        bracketRace(bracket, 5, 2, START.plusSeconds(86400));
+        var fifth = bracketRace(bracket, 5, 1, START.plusSeconds(90000));
+        workbook("any", "Sheet1", "Room Name|CTC - " + season.getYear() + " - PM - T-LSA vs. T-LSB");
+        workbook("fifth", "Sheet1", "Room Name|CTC - " + season.getYear() + " - 5th Place Final - T-LSA vs. T-LSB");
+
+        // when / then
+        assertThat(only("any").raceId()).as("two placement matches fit").isNull();
+        assertThat(only("fifth").raceId()).isEqualTo(fifth.getId());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SF - T-LSA vs. T-LSB - Race 2, Sheet1", "SF - T-LSA vs. T-LSB, Race 2", "Semifinal 1 - T-LSA vs. T-LSB - Race 2, Sheet1"})
+    void givenBracketMatchWithTwoRaces_whenPreviewing_thenTheNumberSelectsTheRace(String name, String tab) throws Exception {
+        // given
+        var bracket = bracket(2);
+        bracketRace(bracket, 1, 2, START.plusSeconds(86400));
+        second = bracketRace(bracket, 1, 2, START.plusSeconds(90000));
+        room = "CTC - " + season.getYear() + " - " + name;
+        workbook("one", tab);
+
+        // when / then
+        assertThat(only("one").raceId()).isEqualTo(second.getId());
+    }
+
+    @Test
+    void givenRoomWithoutSpaceBeforeTheDash_whenPreviewing_thenItLeadsToTheRace() throws Exception {
+        // given
+        room = "CTC - " + season.getYear() + " - MD1- T-LSA vs. T-LSB";
+        workbook("one", "Sheet1");
+
+        // when / then
+        assertThat(only("one").raceId()).isEqualTo(first.getId());
+    }
+
+    private org.ctc.domain.model.Playoff bracket(int legs) {
+        return playoffs.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(org.ctc.domain.model.PhaseType.PLAYOFF,
+                "Test Playoff", 8, 1, org.ctc.domain.model.PlacementMatches.ALL, legs, null, null, null, null, null, null, false));
+    }
+
+    private Race bracketRace(org.ctc.domain.model.Playoff bracket, int bestPlace, int matchups, Instant start) {
+        var matchup = bracket.getRounds().stream().filter(round -> round.getBestPlace() == bestPlace && round.getMatchups().size() == matchups)
+                .findFirst().orElseThrow().getMatchups().getFirst();
+        matchup.setTeam1(first.getHomeTeam());
+        matchup.setTeam2(first.getAwayTeam());
+        return playoffs.addRaceToMatchup(matchup.getId(), null, null, start);
     }
 
     @Test

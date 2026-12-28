@@ -28,9 +28,12 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
     private static final String REGULATION = "regulationsettings";
     private static final Set<String> SECTIONS = Set.of(GENERAL, TRACK, TIME_WEATHER, RACE, REGULATION, "qualifiersettings",
             "penaltysettings", "drivingoptionslimitations");
-    private static final Pattern ROOM = Pattern.compile("CTC\\s+[-–]\\s+(\\d{4})\\s+[-–]\\s+(.+?)\\s+[-–]\\s+(.+?)\\s+vs\\.?\\s+(.+)",
+    /** The name of a matchday can hold separators too, as in "Places 5-8 - Match 1 - Race 2"; the last one before the teams counts. */
+    private static final Pattern ROOM = Pattern.compile("CTC\\s+[-–]\\s+(\\d{4})\\s+[-–]\\s+(.+)\\s+[-–]\\s+(.+?)\\s+vs\\.?\\s+(.+)",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern NUMBER = Pattern.compile("(\\d{1,4})\\s*(x|laps?|litres?/sec|minute\\(s\\)|minutes?)?", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern RACE_AFTER_TEAMS = Pattern.compile("(.+) - ((?:Race|Leg) \\d)", Pattern.CASE_INSENSITIVE);
 
     /** Null when the tab holds no lobby settings. */
     public static LobbySheet parse(String tab, List<List<Object>> rows) {
@@ -71,9 +74,14 @@ public record LobbySheet(String tab, Room room, String roomName, String track, I
         return index < row.size() && row.get(index) != null ? row.get(index).toString().strip() : "";
     }
 
+    /** Also reads "MD5- A vs. B", which lacks a space, and "Final - A vs. B - Race 1", whose race belongs to the matchday. */
     private static Room room(String name) {
-        var match = ROOM.matcher(name.strip());
-        return match.matches() ? new Room(Integer.parseInt(match.group(1)), match.group(2), match.group(3), match.group(4)) : null;
+        var match = ROOM.matcher(name.strip().replaceAll("\\s++[-–]\\s*+|[-–]\\s++", " - "));
+        if (!match.matches()) return null;
+        var numbered = RACE_AFTER_TEAMS.matcher(match.group(4));
+        boolean raceLast = numbered.matches();
+        return new Room(Integer.parseInt(match.group(1)), raceLast ? match.group(2) + " - " + numbered.group(2) : match.group(2),
+                match.group(3), raceLast ? numbered.group(1) : match.group(4));
     }
 
     private static Integer number(String text) {

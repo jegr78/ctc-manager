@@ -97,6 +97,21 @@ class LobbySheetTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
+            "CTC - 2026 - QF - P1R vs. AHR 2; QF; P1R; AHR 2",
+            "CTC - 2026 - PM - GXR vs. TNR C; PM; GXR; TNR C",
+            "CTC - 2026 - 3rd Place Final - CLR 2 vs. CLR 1; 3rd Place Final; CLR 2; CLR 1",
+            "CTC - 2026 - Final - P1R vs. AHR 1 - Race 1; Final - Race 1; P1R; AHR 1",
+            "CTC - 2026 - Final - Race 2 - P1R vs. AHR 1; Final - Race 2; P1R; AHR 1",
+            "CTC - 2026 - MD5- ART vs. MRL; MD5; ART; MRL",
+            "CTC – 2026 –MD5 – T-A vs. T-B; MD5; T-A; T-B",
+            "CTC - 2026 - Places 5-8 - Match 1 - T-A vs. T-B; Places 5-8 - Match 1; T-A; T-B"})
+    void givenRoomName_whenParsing_thenReadMatchdayAndTeams(String room, String matchday, String home, String away) {
+        // when / then
+        assertThat(LobbySheet.parse("Race 1", rows(room)).room()).isEqualTo(new LobbySheet.Room(2026, matchday, home, away));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
             "Tyre Wear Rate|Off; tyreWear",
             "Start Type|Flying; startType", "Preset Weather|--; weather", "Weather Selection Method|--; weather"})
     void givenUnknownValue_whenParsing_thenLeaveItOpen(String change, String field) throws Exception {
