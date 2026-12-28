@@ -740,6 +740,49 @@ class PlacementBracketIT {
 	}
 
 	@Test
+	void givenRoundsWithSeveralMatches_whenAddingTheirRaces_thenEveryMatchdayHasItsOwnNumberInTheOrderOfTheBracket() {
+		// given
+		var playoff = playoff(8, PlacementMatches.ALL);
+		seat(playoff, 0, 7, 3, 4, 1, 6, 2, 5);
+		for (int i = 0; i < 4; i++) win(matchup(playoff, "Quarterfinal", i), teams.get(new int[]{0, 3, 1, 2}[i]));
+		playoff.getRounds().forEach(round -> playoffService.setRoundLegs(round.getId(), 3));
+		var added = new ArrayList<Integer>();
+
+		// when
+		for (String round : List.of("Semifinal", "Places 5-8")) {
+			for (int race = 0; race < 3; race++) {
+				for (int position = 0; position < 2; position++) {
+					added.add(playoffService.addRaceToMatchup(matchup(playoff, round, position).getId(), null, null, null).getMatchday().getSortIndex());
+				}
+			}
+		}
+
+		// then
+		assertThat(added).doesNotHaveDuplicates();
+		assertThat(List.of(added.get(0), added.get(2), added.get(4), added.get(1), added.get(3), added.get(5)))
+				.as("all races of the first semifinal before those of the second").isSorted();
+		assertThat(added.subList(0, 6)).allMatch(number -> number < added.subList(6, 12).stream().mapToInt(Integer::intValue).min().orElseThrow());
+	}
+
+	@Test
+	void givenAnotherMatchdayWithTheNumber_whenAddingARace_thenItTakesTheNextFreeOne() {
+		// given
+		var playoff = playoff(4, PlacementMatches.NONE);
+		seat(playoff, 0, 3, 1, 2);
+		playoff.getRounds().forEach(round -> playoffService.setRoundLegs(round.getId(), 2));
+		var second = playoffService.addRaceToMatchup(matchup(playoff, "Semifinal", 1).getId(), null, null, null).getMatchday();
+		var first = playoffService.addRaceToMatchup(matchup(playoff, "Semifinal", 0).getId(), null, null, null).getMatchday();
+		second.setSortIndex(first.getSortIndex() + 1);
+		entityManager.flush();
+
+		// when
+		var added = playoffService.addRaceToMatchup(matchup(playoff, "Semifinal", 0).getId(), null, null, null).getMatchday();
+
+		// then
+		assertThat(added.getSortIndex()).isEqualTo(first.getSortIndex() + 2);
+	}
+
+	@Test
 	void givenMatchdayLeftByADeletedRace_whenReusedInALargerBracket_thenItsOrderFitsTheNewRound() {
 		// given
 		var playoff = playoff(4, PlacementMatches.NONE);

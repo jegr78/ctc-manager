@@ -872,12 +872,13 @@ public class PlayoffService {
 	private Matchday legMatchday(PlayoffMatchup matchup, int legNumber) {
 		var phase = matchup.getRound().getPlayoff().getPhase();
 		String label = PlayoffRaceNames.matchdayLabel(matchup, legNumber);
-		return matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId()).stream()
+		var ofPhase = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId());
+		return ofPhase.stream()
 				.filter(day -> day.getLabel().equals(label) && !raceRepository.existsByMatchdayId(day.getId()))
 				.findFirst()
-				.map(day -> withoutPickWindow(day, PlayoffRaceNames.sortIndex(matchup, legNumber)))
+				.map(day -> withoutPickWindow(day, PlayoffRaceNames.freeSortIndex(matchup, legNumber, day, ofPhase)))
 				.orElseGet(() -> matchdayRepository.save(
-						new Matchday(phase, label, PlayoffRaceNames.sortIndex(matchup, legNumber))));
+						new Matchday(phase, label, PlayoffRaceNames.freeSortIndex(matchup, legNumber, null, ofPhase))));
 	}
 
 	private static Matchday withoutPickWindow(Matchday matchday, int sortIndex) {

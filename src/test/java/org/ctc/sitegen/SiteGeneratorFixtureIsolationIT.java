@@ -1809,7 +1809,7 @@ class SiteGeneratorFixtureIsolationIT {
 
         // then
         var doc = Jsoup.parse(Files.readString(tempDir.resolve("index.html")));
-        assertEquals(java.util.List.of("Seasons", "Current season", "Drivers", "Teams", "Statistics", "Links"),
+        assertEquals(java.util.List.of("Current season", "Teams", "Drivers", "Standings", "Driver Ranking", "Statistics", "Seasons", "Links"),
                 doc.select(".tile-card .tile-card-label").eachText());
     }
 

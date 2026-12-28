@@ -100,9 +100,17 @@ public final class PlayoffRaceNames {
 		return TIE_BREAK + (RaceNumbering.isNumbered(matchup) ? "race " + TieBreakRule.legNumber(races, deciding) : "the race");
 	}
 
-	/** The sort order of a new matchday; it numbers the races of a matchup that have no start time. */
+	/** The sort order of a new matchday, by round, bracket position and race; it numbers the races of a matchup that have no start time. */
 	static int sortIndex(PlayoffMatchup matchup, int number) {
-		return 100 + matchup.getRound().getRoundIndex() * 10 + number;
+		return 100 + matchup.getRound().getRoundIndex() * 100 + matchup.getBracketPosition() * 10 + number;
+	}
+
+	/** The sort order for a matchday of the race, or the next one that no other matchday of the phase has. */
+	static int freeSortIndex(PlayoffMatchup matchup, int number, Matchday own, List<Matchday> ofPhase) {
+		var taken = ofPhase.stream().filter(day -> day != own).map(Matchday::getSortIndex).collect(Collectors.toSet());
+		int index = sortIndex(matchup, number);
+		while (taken.contains(index)) index++;
+		return index;
 	}
 
 	/** The only race of a matchup gains or loses its number with the number of races in the round; texts given by hand stay. */
@@ -116,13 +124,14 @@ public final class PlayoffRaceNames {
 		if (!unnumbered && !previous.matches(Pattern.quote(pairing) + " - Race \\d{1,3}")) return;
 		if (unnumbered != RaceNumbering.isNumbered(matchup)) return;
 		String label = matchdayLabel(matchup, 1);
-		var holders = matchdays.findByPhaseIdOrderBySortIndexAsc(matchday.getPhase().getId()).stream()
+		var ofPhase = matchdays.findByPhaseIdOrderBySortIndexAsc(matchday.getPhase().getId());
+		var holders = ofPhase.stream()
 				.filter(day -> day.getLabel().strip().equalsIgnoreCase(label)).toList();
 		if (!holders.stream().allMatch(day -> day.getMatches().isEmpty() && !races.existsByMatchdayId(day.getId()))) return;
 		holders.forEach(day -> day.setLabel(previous));
 		matchday.setLabel(label);
 		boolean automaticOrder = matchday.getSortIndex() > sortIndex(matchup, 1) && matchday.getSortIndex() < sortIndex(matchup, 10);
-		if (automaticOrder) matchday.setSortIndex(sortIndex(matchup, 1));
+		if (automaticOrder) matchday.setSortIndex(freeSortIndex(matchup, 1, matchday, ofPhase));
 	}
 
 	/** Renames the race that remains in a playoff matchup after others were deleted or replaced. */
