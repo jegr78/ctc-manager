@@ -33,11 +33,13 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_picks_workflow;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @Tag("integration")
 class DiscordPicksWorkflowIT extends PickPersistenceIT {
     static final String GUILD = "100000000000000001", CHANNEL = "200000000000000002", TEAM_ROLE = "400000000000000004", AWAY_ROLE = "400000000000000005";

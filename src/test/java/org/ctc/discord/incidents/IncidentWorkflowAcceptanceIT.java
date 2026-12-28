@@ -34,6 +34,7 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -41,6 +42,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_incident_acceptance;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @Tag("integration")
 @ExtendWith(OutputCaptureExtension.class)
 class IncidentWorkflowAcceptanceIT extends IncidentIntakeIntegrationFixture {

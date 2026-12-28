@@ -28,11 +28,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 
 @CtcDevSpringBootContext
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_pick_publication_assets;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @Tag("integration")
 class PickPublicationAssetsIT {
     static final Path ROOT = SitegenTestDir.create("private-pick-assets");

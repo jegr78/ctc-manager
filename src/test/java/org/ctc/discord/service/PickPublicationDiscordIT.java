@@ -44,12 +44,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @CtcDevSpringBootContext
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_pick_publication_discord;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @Tag("integration")
 class PickPublicationDiscordIT {
     static final String WEBHOOK = "/api/v10/webhooks/123456789012345678/Test_production-token";

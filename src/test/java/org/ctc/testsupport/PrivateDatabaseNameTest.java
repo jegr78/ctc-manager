@@ -15,17 +15,13 @@ import org.junit.jupiter.api.Test;
 class PrivateDatabaseNameTest {
 
 	private static final Pattern DATASOURCE = Pattern.compile("jdbc:h2:mem:(\\w+(?:-\\w+)*)(?=[;\"])");
+	private static final Pattern OWN_UPLOADS = Pattern.compile("add\\(\"app\\.upload-dir\"|\"app\\.upload-dir=");
 	private static final Pattern PARENT = Pattern.compile("class \\w+ extends (\\w+)");
 
 	@Test
 	void whenReadingAllTestClasses_thenEachPrivateDatabaseBelongsToOneOfThem() throws IOException {
 		// when
-		var sources = new TreeMap<String, String>();
-		try (var files = Files.walk(Path.of("src/test/java"))) {
-			for (var file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
-				sources.put(file.getFileName().toString().replace(".java", ""), Files.readString(file));
-			}
-		}
+		var sources = sources();
 		var owners = new TreeMap<String, TreeSet<String>>();
 		sources.forEach((type, source) -> {
 			for (var name : databases(sources, type)) if (!name.equals("ctcdb")) owners.computeIfAbsent(name, key -> new TreeSet<>()).add(type);
@@ -35,6 +31,28 @@ class PrivateDatabaseNameTest {
 		assertThat(owners).as("private databases found").isNotEmpty();
 		assertThat(owners.entrySet().stream().filter(entry -> entry.getValue().size() > 1).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
 				.as("private databases that several test classes share").isEmpty();
+	}
+
+	@Test
+	void whenReadingAllTestClasses_thenThoseWithTheirOwnUploadFolderHaveAPrivateDatabase() throws IOException {
+		// when
+		var sources = sources();
+		var own = sources.entrySet().stream().filter(entry -> OWN_UPLOADS.matcher(entry.getValue()).find()).map(Map.Entry::getKey).toList();
+
+		// then
+		assertThat(own).as("classes with their own upload folder").isNotEmpty();
+		assertThat(own.stream().filter(type -> databases(sources, type).isEmpty()))
+				.as("classes that seed the shared database, whose logo files other classes then miss").isEmpty();
+	}
+
+	private static Map<String, String> sources() throws IOException {
+		var sources = new TreeMap<String, String>();
+		try (var files = Files.walk(Path.of("src/test/java"))) {
+			for (var file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+				sources.put(file.getFileName().toString().replace(".java", ""), Files.readString(file));
+			}
+		}
+		return sources;
 	}
 
 	/** The names in the class or, without one, those it inherits; a MariaDB class replaces the inherited URL by its container. */
