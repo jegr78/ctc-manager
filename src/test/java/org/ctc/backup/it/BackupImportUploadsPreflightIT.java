@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.exception.BackupArchiveException;
 import org.ctc.backup.service.BackupArchiveService;
@@ -17,6 +18,7 @@ import org.ctc.backup.service.BackupImportService;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.repository.DriverRepository;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -72,6 +74,9 @@ class BackupImportUploadsPreflightIT {
 	@Autowired
 	DataImportAuditRepository dataImportAuditRepository;
 
+	@Autowired
+	TestHelper testHelper;
+
 	@Value("${app.upload-dir}")
 	String uploadDirRaw;
 
@@ -85,6 +90,12 @@ class BackupImportUploadsPreflightIT {
 		}
 	}
 
+	@AfterEach
+	void removeCreatedRows() {
+		testHelper.deleteCreated();
+		testHelper.deleteImportAudits();
+	}
+
 	@Test
 	void givenArchivesOnAnotherFilesystem_whenImportExecuted_thenAbortedBeforeAnyChange() throws Exception {
 		// given
@@ -96,7 +107,7 @@ class BackupImportUploadsPreflightIT {
 		Driver addedAfterBackup = new Driver();
 		addedAfterBackup.setPsnId("Test_Preflight_" + UUID.randomUUID());
 		addedAfterBackup.setNickname("Test Preflight");
-		driverRepository.save(addedAfterBackup);
+		testHelper.created(driverRepository.save(addedAfterBackup));
 		long driversBefore = driverRepository.count();
 		long auditsBefore = dataImportAuditRepository.count();
 

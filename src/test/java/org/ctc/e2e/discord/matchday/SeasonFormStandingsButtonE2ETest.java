@@ -55,6 +55,8 @@ class SeasonFormStandingsButtonE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Season seedSeason(String suffix, boolean threadLinked, String webhookUrl, boolean multiPhase) {

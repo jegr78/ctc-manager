@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.backup.audit.DataImportAudit;
 import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.event.BackupImportSucceededEvent;
@@ -84,6 +85,14 @@ class BackupImportPostCommitEdgeCasesIT {
     Path uploadsTarget;
     Path importBackupDir;
     Path uploadsNewDir;
+
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
 
     @BeforeEach
     void setUpLayout() throws IOException {

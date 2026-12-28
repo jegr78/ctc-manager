@@ -92,6 +92,8 @@ class MatchdayControllerPostEndpointsIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Matchday seedMatchday(String suffix, String webhookUrl) {

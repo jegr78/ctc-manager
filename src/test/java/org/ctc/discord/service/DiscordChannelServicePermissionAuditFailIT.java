@@ -7,7 +7,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -24,6 +23,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,9 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 class DiscordChannelServicePermissionAuditFailIT {
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {

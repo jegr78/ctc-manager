@@ -5,17 +5,15 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import javax.sql.DataSource;
-import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.sitegen.model.GenerationContext;
-import org.flywaydb.core.Flyway;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.ctc.testsupport.SitegenTestDir;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,8 +61,6 @@ class DriverProfilePageGeneratorIT {
 
     @Autowired private SiteGeneratorService siteGeneratorService;
     @Autowired private org.ctc.testsupport.SeededSite seeded;
-    @Autowired private TestDataService testDataService;
-    @Autowired private DataSource dataSource;
     @Autowired private DriverProfilePageGenerator driverProfilePageGenerator;
     @Autowired private org.ctc.domain.repository.SeasonPhaseRepository seasonPhases;
     @Autowired private DriverRankingPageGenerator rankings;
@@ -104,24 +100,16 @@ class DriverProfilePageGeneratorIT {
 
     @MockitoBean private YouTubeScraperService youTubeScraperService;
 
+    @AfterAll
+    void removeCreatedRows() {
+        testHelper.deleteCreated();
+    }
+
     @BeforeAll
     void setUp() {
         given(youTubeScraperService.scrapeVideoId(anyString(), anyString()))
                 .willReturn("dQw4w9WgXcQ");
 
-        Flyway.configure()
-                .dataSource(dataSource)
-                .cleanDisabled(false)
-                .locations("classpath:db/migration")
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
-
-        testDataService.seed();
         saveResultInFirstPlayoffLeg();
         try {
             siteGeneratorService.generate();
@@ -139,7 +127,7 @@ class DriverProfilePageGeneratorIT {
                     .map(RaceLineup::getRace)
                     .filter(leg -> leg.getMatchday().getPhase().getPhaseType() == org.ctc.domain.model.PhaseType.PLAYOFF)
                     .findFirst().orElseThrow();
-            raceResults.save(new org.ctc.domain.model.RaceResult(race, driver, 1, 1, false));
+            testHelper.created(raceResults.save(new org.ctc.domain.model.RaceResult(race, driver, 1, 1, false)));
             var played = raceResults.findByRaceMatchdaySeasonId(seasonRepository.findByYearAndNumber(2026, 4).getFirst().getId()).getFirst().getRace();
             raceResults.save(new org.ctc.domain.model.RaceResult(played, testHelper.createDriver("Test_Unregistered", "Test Unregistered"), 11, 11, false));
         });

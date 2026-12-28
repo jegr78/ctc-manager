@@ -33,11 +33,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.mockito.Mockito.when;
 
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_category_pool_release;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @Tag("e2e")
 class CategoryPoolReleaseE2ETest extends PlaywrightConfig {
     static final Path ROOT = SitegenTestDir.create("pool-release-browser");
@@ -124,6 +126,7 @@ class CategoryPoolReleaseE2ETest extends PlaywrightConfig {
             tracks.deleteById(track);
             teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId(), fixed.homeTeam().getId(), fixed.awayTeam().getId()));
         });
+        helper.deleteImportAudits();
     }
 
     @ParameterizedTest

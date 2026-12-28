@@ -8,7 +8,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.patch;
 import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -25,6 +24,8 @@ import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
+import org.ctc.testsupport.LocalWireMock;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,9 +45,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class DiscordChannelArchiveServiceWireMockIT {
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -79,6 +78,11 @@ class DiscordChannelArchiveServiceWireMockIT {
 		Match match = helper.createMatch(md, home, away);
 		match.setDiscordChannelId("c1");
 		return matchRepository.save(match);
+	}
+
+	@AfterEach
+	void removeCreatedRows() {
+		helper.deleteCreated();
 	}
 
 	@Test

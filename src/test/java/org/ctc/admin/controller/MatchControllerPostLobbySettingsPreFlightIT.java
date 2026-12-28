@@ -2,7 +2,6 @@ package org.ctc.admin.controller;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -25,6 +24,7 @@ import org.ctc.domain.picks.RenderedPickGraphic;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.TrackRepository;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -47,9 +47,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 class MatchControllerPostLobbySettingsPreFlightIT {
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -92,6 +90,7 @@ class MatchControllerPostLobbySettingsPreFlightIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
 	}
 
 	private Match seedMatch(String suffix, String webhookUrl, boolean allComplete) {
@@ -102,7 +101,7 @@ class MatchControllerPostLobbySettingsPreFlightIT {
 		season.addTeam(home);
 		season.addTeam(away);
 		Match match = helper.createMatch(md, home, away);
-		Track track = trackRepository.save(new Track("LS Track " + suffix, "JP"));
+		Track track = helper.created(trackRepository.save(new Track("LS Track " + suffix, "JP")));
 		for (int i = 0; i < 2; i++) {
 			Race race = helper.createRace(md, match);
 			if (allComplete || i == 0) {

@@ -6,7 +6,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -32,6 +31,7 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.e2e.PlaywrightConfig;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -51,9 +51,7 @@ class RaceDetailForumPostButtonE2ETest extends PlaywrightConfig {
 	private static final String THREAD_ID = "666666666666666666";
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -97,6 +95,8 @@ class RaceDetailForumPostButtonE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Race seedRace(String suffix, boolean withResults, boolean withThreadId, String webhookPath) {

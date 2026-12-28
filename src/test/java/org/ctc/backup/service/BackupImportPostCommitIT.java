@@ -8,10 +8,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.backup.audit.DataImportAudit;
 import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.audit.DataImportAuditService;
 import org.ctc.backup.event.BackupImportSucceededEvent;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -91,6 +93,14 @@ class BackupImportPostCommitIT {
 
     /** Staged uploads tree {@code importBackupDir/uploads-new/} — promoted to live by Step 2. */
     Path uploadsNewDir;
+
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
 
     @BeforeEach
     void setUpLayout() throws IOException {

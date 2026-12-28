@@ -5,7 +5,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -15,6 +14,7 @@ import org.ctc.discord.dto.ArchiveCategory;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,9 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 class DiscordCategoryResolverWireMockIT {
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {

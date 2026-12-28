@@ -49,6 +49,7 @@ class MatchDetailTeamCardsButtonsE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
 	}
 
 	private Match seedMatchWithoutChannel(String suffix) {

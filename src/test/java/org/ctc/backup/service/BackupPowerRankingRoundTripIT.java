@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.PowerRanking;
 import org.ctc.domain.repository.PowerRankingRepository;
@@ -59,6 +60,14 @@ class BackupPowerRankingRoundTripIT {
 
     private UUID seasonId;
     private UUID playoffPhaseId;
+
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
 
     @BeforeEach
     void seedFixture() {

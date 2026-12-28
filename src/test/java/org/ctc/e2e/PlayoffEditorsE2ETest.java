@@ -13,7 +13,6 @@ import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffRepository;
-import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
 import org.junit.jupiter.api.AfterEach;
@@ -30,26 +29,14 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
     @Autowired PlayoffSeedingService seeding;
     @Autowired MatchRepository matches;
     @Autowired PhaseTeamRepository phaseTeams;
-    @Autowired TeamRepository teams;
 
     @BeforeEach
     void setUp() { setupPage(); }
 
-    private final java.util.List<TestHelper.SeasonFixture> owned = new java.util.ArrayList<>();
-
-    private TestHelper.SeasonFixture own(TestHelper.SeasonFixture fixture) {
-        owned.add(fixture);
-        return fixture;
-    }
-
     @AfterEach
     void tearDown() {
         teardownPage();
-        for (var fixture : owned) {
-            phaseTeams.deleteAll(phaseTeams.findByPhaseId(fixture.matchday().getPhase().getId()));
-            helper.deleteSeasonCascade(fixture.season());
-            teams.deleteAll(java.util.List.of(fixture.homeTeam(), fixture.awayTeam()));
-        }
+        helper.deleteCreated();
     }
 
     @Test
@@ -91,7 +78,7 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
     @Test
     void givenMobileSeeding_whenTeamIsSavedThenMatchupIsDecided_thenAssignmentsPersistAndOnlyNumbersCanChange() {
         // given
-        var fixture = own(helper.createFullSeasonFixture("Test Seeding Editor " + UUID.randomUUID().toString().substring(0, 8)));
+        var fixture = helper.createFullSeasonFixture("Test Seeding Editor " + UUID.randomUUID().toString().substring(0, 8));
         var playoff = helper.createPlayoffInPhase(fixture.season(), "Test Editor Seeding", 4);
         var path = "/admin/playoffs/" + playoff.getId() + "/seed";
         page.setViewportSize(390, 768);
@@ -139,7 +126,7 @@ class PlayoffEditorsE2ETest extends PlaywrightConfig {
     @Test
     void givenNoStoredNumbers_whenTeamsAreChosen_thenTheNumbersFollowTheRegularSeasonTable() {
         // given
-        var fixture = own(helper.createFullSeasonFixture("Test Seed Suggestion " + UUID.randomUUID().toString().substring(0, 8)));
+        var fixture = helper.createFullSeasonFixture("Test Seed Suggestion " + UUID.randomUUID().toString().substring(0, 8));
         for (var team : java.util.List.of(fixture.homeTeam(), fixture.awayTeam())) phaseTeams.save(new PhaseTeam(fixture.matchday().getPhase(), team));
         fixture.match().setHomeScore(10);
         fixture.match().setAwayScore(20);

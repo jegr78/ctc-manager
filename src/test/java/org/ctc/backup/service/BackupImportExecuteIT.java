@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.backup.dto.BackupImportPreview;
 import org.ctc.backup.dto.BackupImportResult;
@@ -106,6 +107,14 @@ class BackupImportExecuteIT {
     String stagingDirRaw;
 
     Path stagingDir;
+
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
 
     @BeforeAll
     void seedFixture() throws IOException {

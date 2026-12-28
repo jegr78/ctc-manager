@@ -18,6 +18,7 @@ import org.ctc.backup.schema.BackupSchema;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.repository.SiteSlugRepository;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,12 +29,14 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_lenient_backup;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @ActiveProfiles("dev")
 @Tag("integration")
 class BackupLenientV1AcceptanceIT {
@@ -56,9 +59,12 @@ class BackupLenientV1AcceptanceIT {
         }
     }
 
+    private static final Path UPLOADS = SitegenTestDir.create("lenient-uploads");
+
     @DynamicPropertySource
     static void overrideImportBackupsDir(DynamicPropertyRegistry registry) {
         registry.add("app.backup.import-backups-dir", IMPORT_BACKUPS_ROOT::toString);
+        registry.add("app.upload-dir", UPLOADS::toString);
     }
 
     @Autowired

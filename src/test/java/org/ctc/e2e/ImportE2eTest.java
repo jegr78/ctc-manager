@@ -47,6 +47,8 @@ class ImportE2eTest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		drivers.findAll().stream().filter(driver -> driver.getPsnId().matches("Test_.*_Fuzzi")).forEach(helper::created);
+		helper.deleteCreated();
 	}
 
 	@Test

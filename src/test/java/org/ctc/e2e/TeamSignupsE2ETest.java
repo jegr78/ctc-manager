@@ -5,7 +5,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,6 +35,7 @@ import org.ctc.domain.repository.TeamSignupRepository;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamSignupDecisionService;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -56,7 +56,7 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
     private static final String GUILD = "223456789012345678";
 
     @RegisterExtension
-    static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    static WireMockExtension wm = LocalWireMock.server();
 
     @DynamicPropertySource
     static void discord(DynamicPropertyRegistry registry) {

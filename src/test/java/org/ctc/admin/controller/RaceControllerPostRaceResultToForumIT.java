@@ -9,7 +9,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -18,8 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.util.ArrayList;
-import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.ResultsGraphicService;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -35,6 +32,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -62,9 +60,7 @@ class RaceControllerPostRaceResultToForumIT {
 	private static final String THREAD_ID = "555555555555555555";
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -99,8 +95,6 @@ class RaceControllerPostRaceResultToForumIT {
 	@MockitoBean
 	ResultsGraphicService resultsGraphicService;
 
-	private final List<Season> seeded = new ArrayList<>();
-
 	@BeforeEach
 	void resetState() throws Exception {
 		wm.resetAll();
@@ -111,8 +105,8 @@ class RaceControllerPostRaceResultToForumIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
-		seeded.forEach(helper::deleteSeasonCascade);
-		seeded.clear();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private record Seeded(Race race, Season season) {
@@ -120,7 +114,6 @@ class RaceControllerPostRaceResultToForumIT {
 
 	private Seeded seedRace(String suffix, boolean withResults, boolean withThreadId, String webhookPath) {
 		Season season = helper.createSeason("RCF " + suffix);
-		seeded.add(season);
 		if (withThreadId) {
 			season.setDiscordRaceResultsThreadId(THREAD_ID);
 			seasonRepository.save(season);

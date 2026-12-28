@@ -8,6 +8,7 @@ import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.backup.dto.BackupImportPreview;
 import org.ctc.backup.dto.BackupImportResult;
@@ -73,6 +74,14 @@ class BackupImportNullScoringFkRoundTripIT {
 
     private UUID phaseId;
     private Map<String, Object> originalScoring;
+
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
 
     @AfterEach
     void restoreScoring() {

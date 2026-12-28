@@ -66,6 +66,8 @@ class MatchDetailPreviewButtonE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Match seedMatch(String suffix, boolean complete, String webhookUrl) {

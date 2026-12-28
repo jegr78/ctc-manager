@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,15 @@ class BackupCarMetadataRoundTripIT {
     @Autowired private BackupImportService backupImportService;
     @Autowired private org.ctc.domain.repository.CarRepository carRepository;
     @Autowired private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeCarsAndImportAudits() {
+        carRepository.deleteAll(carRepository.findAll().stream().filter(car -> car.getManufacturer().equals("Test_Metadata")).toList());
+        testHelper.deleteImportAudits();
+    }
 
     @BeforeEach
     void seedFixture() {

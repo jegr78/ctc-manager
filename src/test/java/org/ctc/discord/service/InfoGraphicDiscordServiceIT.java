@@ -10,7 +10,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.service.InfoGraphicImageService;
 import org.ctc.discord.model.DiscordPostType;
 import org.ctc.discord.repository.DiscordPostRepository;
@@ -27,6 +27,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.InfoGraphicService;
 import org.ctc.domain.service.SeasonManagementService;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -46,7 +47,7 @@ class InfoGraphicDiscordServiceIT {
     private static final String WEBHOOK_PATH = "/api/v10/webhooks/100/abc";
 
     @RegisterExtension
-    static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    static WireMockExtension wm = LocalWireMock.server();
 
     @DynamicPropertySource
     static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -68,14 +69,14 @@ class InfoGraphicDiscordServiceIT {
     @MockitoBean InfoGraphicImageService images;
 
     private Season season;
-    private String previousWebhook;
+
+    @Autowired
+    private TestHelper testHelper;
 
     @BeforeEach
     void setUp() throws Exception {
         wm.resetAll();
         when(images.bytes(any())).thenReturn(new byte[]{(byte) 0x89, 'P', 'N', 'G'});
-        var current = config.getOrInitialize();
-        previousWebhook = current.getInfoGraphicsWebhookUrl();
         setWebhook(wm.baseUrl() + WEBHOOK_PATH);
         var value = new Season();
         value.setName("Test-Info Discord " + UUID.randomUUID());
@@ -90,7 +91,7 @@ class InfoGraphicDiscordServiceIT {
             postRepository.deleteAll(postRepository.findByPostTypeAndInfoGraphicId(DiscordPostType.INFO_GRAPHIC, graphic.getId()));
         }
         seasonManagement.delete(season.getId());
-        setWebhook(previousWebhook);
+        testHelper.resetDiscordConfig();
     }
 
     @Test

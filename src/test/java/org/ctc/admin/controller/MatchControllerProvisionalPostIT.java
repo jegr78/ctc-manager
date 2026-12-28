@@ -1,7 +1,6 @@
 package org.ctc.admin.controller;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.when;
@@ -11,8 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import java.util.ArrayList;
-import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.ProvisionalScoresGraphicService;
 import org.ctc.discord.repository.DiscordPostRepository;
@@ -25,6 +22,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -51,9 +49,7 @@ class MatchControllerProvisionalPostIT {
 	};
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -82,8 +78,6 @@ class MatchControllerProvisionalPostIT {
 	@MockitoBean
 	ProvisionalScoresGraphicService provisionalScoresGraphicService;
 
-	private final List<Season> seeded = new ArrayList<>();
-
 	@BeforeEach
 	void resetState() throws Exception {
 		wm.resetAll();
@@ -94,13 +88,11 @@ class MatchControllerProvisionalPostIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
-		seeded.forEach(helper::deleteSeasonCascade);
-		seeded.clear();
+		helper.deleteCreated();
 	}
 
 	private Match seedMatch(String suffix, String webhookUrl, int racesWithResults) {
 		Season season = helper.createSeason("PP Season " + suffix);
-		seeded.add(season);
 		Matchday md = helper.createMatchdayInRegularPhase(season, "MD-PP-" + suffix, 0);
 		Team home = helper.createTeam("PP Home " + suffix, "pp-h" + suffix);
 		Team away = helper.createTeam("PP Away " + suffix, "pp-a" + suffix);

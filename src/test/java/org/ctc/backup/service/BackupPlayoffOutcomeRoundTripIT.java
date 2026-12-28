@@ -21,6 +21,7 @@ import org.ctc.domain.repository.PlayoffRoundRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PlayoffService;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -32,6 +33,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the backup import.
  */
 @SpringBootTest
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_playoff_outcome_backup;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @ActiveProfiles("dev")
 @Tag("integration")
 class BackupPlayoffOutcomeRoundTripIT {
@@ -55,9 +58,12 @@ class BackupPlayoffOutcomeRoundTripIT {
         }
     }
 
+    private static final Path UPLOADS = SitegenTestDir.create("playoff-outcome-uploads");
+
     @DynamicPropertySource
     static void overrideImportBackupsDir(DynamicPropertyRegistry registry) {
         registry.add("app.backup.import-backups-dir", IMPORT_BACKUPS_ROOT::toString);
+        registry.add("app.upload-dir", UPLOADS::toString);
     }
 
     @Autowired private TestDataService testDataService;

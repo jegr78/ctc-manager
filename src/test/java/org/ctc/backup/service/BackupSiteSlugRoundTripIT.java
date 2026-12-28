@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.SiteSlug;
 import org.ctc.domain.model.SiteSlugKind;
@@ -55,6 +56,16 @@ class BackupSiteSlugRoundTripIT {
     @Autowired private BackupImportService backupImportService;
     @Autowired private SiteSlugRepository siteSlugRepository;
     @Autowired private TeamRepository teamRepository;
+
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeSlugsTeamAndImportAudits() {
+        siteSlugRepository.deleteAll();
+        teamRepository.deleteAll(teamRepository.findAll().stream().filter(team -> team.getShortName().startsWith("Test_SB_")).toList());
+        testHelper.deleteImportAudits();
+    }
 
     @BeforeEach
     void seedFixture() {

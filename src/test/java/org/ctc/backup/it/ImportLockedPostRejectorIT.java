@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.ctc.backup.lock.ImportLockService;
+import org.ctc.domain.repository.TeamRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,9 @@ class ImportLockedPostRejectorIT {
     @Autowired
     ImportLockService importLockService;
 
+    @Autowired
+    TeamRepository teamRepository;
+
     private CompletableFuture<Void> releaseSignal;
     private CompletableFuture<Void> holderThread;
 
@@ -67,6 +71,7 @@ class ImportLockedPostRejectorIT {
             holderThread = null;
         }
         importLockService.unlock();
+        teamRepository.findByShortName("NRM").ifPresent(teamRepository::delete);
     }
 
     /**

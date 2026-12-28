@@ -16,6 +16,7 @@ import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.service.RaceService.RaceResultData;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +39,11 @@ class RaceServiceSaveResultsReEditIT {
 
 	@Autowired
 	TestHelper helper;
+
+	@AfterEach
+	void removeCreatedRows() {
+		helper.deleteCreated();
+	}
 
 	@Test
 	void givenExistingResultForDriver_whenSaveResultsAgainWithSameDriver_thenNoUniqueConstraintViolation() {

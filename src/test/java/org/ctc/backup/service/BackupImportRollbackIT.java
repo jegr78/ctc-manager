@@ -22,8 +22,7 @@ import org.ctc.backup.exception.BackupImportException;
 import org.ctc.backup.exception.RestoreFailureSimulatedException;
 import org.ctc.backup.schema.BackupSchema;
 import org.ctc.backup.schema.EntityRef;
-import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -39,6 +38,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 import static org.assertj.core.api.Assertions.*;
@@ -91,13 +92,21 @@ import static org.assertj.core.api.Assertions.*;
 @ActiveProfiles("dev")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Import(FailAtTableInjector.Config.class)
-@TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
+@TestPropertySource(properties = {"spring.main.allow-bean-definition-overriding=true",
+        "spring.datasource.url=jdbc:h2:mem:ctc_import_rollback;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE"})
 @ExtendWith(OutputCaptureExtension.class)
 @Tag("integration")
 class BackupImportRollbackIT {
 
     /** Defensive allow-list mirroring {@code BackupImportService.SAFE_TABLE_NAME}. */
     private static final Pattern SAFE_TABLE_NAME = Pattern.compile("^[a-z_]+$");
+
+    private static final Path UPLOADS = SitegenTestDir.create("rollback-uploads");
+
+    @DynamicPropertySource
+    static void uploads(DynamicPropertyRegistry registry) {
+        registry.add("app.upload-dir", UPLOADS::toString);
+    }
 
     @Autowired
     BackupImportService backupImportService;
@@ -130,9 +139,6 @@ class BackupImportRollbackIT {
     Path importBackupsDir;
     Path stagingDir;
 
-    @Autowired
-    private DataSource dataSource;
-
     Map<String, Long> preImportCounts;
     Set<Path> preImportUploadsFiles;
     Set<Path> preImportUploadsNewDirs;
@@ -143,22 +149,6 @@ class BackupImportRollbackIT {
         // 2024-Empty + 2026 per TestDataService.java Javadoc). Per memory
         // feedback_test_data_isolation.md, Season 2023 IS the dev fixture per ROADMAP-locked
         // exception; per-entity row-count parity assertions reflect ALL seeded seasons.
-        //
-        // Flyway clean+migrate guarantees a fresh DB regardless of preceding test classes
-        // seeding the shared H2 in-memory DB (DB_CLOSE_DELAY=-1 keeps it alive across
-        // Spring context reloads); without it, testDataService.seed() short-circuits when
-        // a previous IT in the same JVM partially populated the shared H2.
-        Flyway.configure()
-                .dataSource(dataSource)
-                .cleanDisabled(false)
-                .locations("classpath:db/migration")
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
         testDataService.seed();
 
         uploadsDir = Paths.get(uploadDirRaw).toAbsolutePath().normalize();

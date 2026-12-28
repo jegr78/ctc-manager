@@ -37,9 +37,15 @@ class MatchdayTrailerE2ETest extends PlaywrightConfig {
         firstStep.countDown();
         finish.countDown();
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-        while (scopeKey != null && jobs.status(scopeKey).map(s -> s.running()).orElse(false) && System.nanoTime() < deadline) {
+        while (jobRuns() && System.nanoTime() < deadline) {
             Thread.sleep(50);
         }
+        org.assertj.core.api.Assertions.assertThat(jobRuns()).as("the trailer job still runs, its rows cannot be removed").isFalse();
+        helper.deleteCreated();
+    }
+
+    private boolean jobRuns() {
+        return scopeKey != null && jobs.status(scopeKey).map(status -> status.running()).orElse(false);
     }
 
     @Test

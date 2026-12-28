@@ -3,7 +3,6 @@ package org.ctc.e2e.discord.forum;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
@@ -17,6 +16,7 @@ import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.e2e.PlaywrightConfig;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -34,9 +34,7 @@ class SeasonEditDiscordSectionE2ETest extends PlaywrightConfig {
 	private static final String FORUM_ST = "333333333333333333";
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -74,6 +72,8 @@ class SeasonEditDiscordSectionE2ETest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		helper.deleteCreated();
+		helper.resetDiscordConfig();
 	}
 
 	private Season seedSeason(String name) {

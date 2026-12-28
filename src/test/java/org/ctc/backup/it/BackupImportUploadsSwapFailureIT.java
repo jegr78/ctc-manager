@@ -7,12 +7,14 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.backup.exception.BackupArchiveException;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.service.BackupImportService;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.repository.DriverRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -57,6 +59,14 @@ class BackupImportUploadsSwapFailureIT {
 
 	@Value("${app.upload-dir}")
 	String uploadDirRaw;
+
+	@Autowired
+	private TestHelper testHelper;
+
+	@AfterEach
+	void removeImportAudits() {
+		testHelper.deleteImportAudits();
+	}
 
 	@Test
 	void givenUploadsSwapFailsAfterCommit_whenImportExecuted_thenPartialFailureWithRecoveryPathIsReported()

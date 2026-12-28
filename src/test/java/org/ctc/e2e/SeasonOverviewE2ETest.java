@@ -18,7 +18,10 @@ class SeasonOverviewE2ETest extends PlaywrightConfig {
     void setUp() { setupPage(); }
 
     @AfterEach
-    void tearDown() { teardownPage(); }
+    void tearDown() {
+        teardownPage();
+        helper.deleteCreated();
+    }
 
     @Test
     void givenSeasonTeams_whenEditOrReplace_thenDialogsHaveChoicesAndRestoreKeyboardFocus() {

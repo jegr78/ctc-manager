@@ -1,14 +1,42 @@
 package org.ctc.e2e;
 
+import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.domain.repository.CarRepository;
+import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.repository.TrackRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 @Tag("e2e")
 class AdminWorkflowE2ETest extends PlaywrightConfig {
+
+	private final String id = UUID.randomUUID().toString().substring(0, 8);
+
+	@Autowired
+	private TestHelper testHelper;
+
+	@Autowired
+	private SeasonRepository seasonRepository;
+
+	@Autowired
+	private TeamRepository teamRepository;
+
+	@Autowired
+	private DriverRepository driverRepository;
+
+	@Autowired
+	private CarRepository carRepository;
+
+	@Autowired
+	private TrackRepository trackRepository;
 
 	@BeforeEach
 	void setUp() {
@@ -18,6 +46,12 @@ class AdminWorkflowE2ETest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		seasonRepository.findAll().stream().filter(season -> season.getName().equals("Test Season " + id)).forEach(testHelper::created);
+		teamRepository.findAllByShortName("T-" + id).forEach(testHelper::created);
+		driverRepository.findByPsnId("Test_" + id).ifPresent(testHelper::created);
+		carRepository.findAllByManufacturerAndName("Test Maker " + id, "Test Car " + id).forEach(testHelper::created);
+		trackRepository.findByName("Test Track " + id).ifPresent(testHelper::created);
+		testHelper.deleteCreated();
 	}
 
 	@Test
@@ -58,14 +92,14 @@ class AdminWorkflowE2ETest extends PlaywrightConfig {
 
 		// when — slim Season form: no scoring/format/dates fields anymore;
 		// scoring is configured per-phase via the Phase form.
-		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Name").setExact(true)).fill("E2E Season");
+		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Name").setExact(true)).fill("Test Season " + id);
 		page.fill("#year", "2026");
 		page.fill("#number", "99");
 		page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save")).click();
 
 		// then
 		assertThat(page).hasTitle("CTC Admin - Seasons");
-		assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.CELL, new com.microsoft.playwright.Page.GetByRoleOptions().setName("E2E Season"))).isVisible();
+		assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.CELL, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Test Season " + id))).isVisible();
 		assertThat(page.locator(".alert-success")).containsText("Season saved");
 	}
 
@@ -75,13 +109,13 @@ class AdminWorkflowE2ETest extends PlaywrightConfig {
 		page.navigate(url("/admin/teams/new"));
 
 		// when
-		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Name").setExact(true)).fill("Test Racing");
-		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Short Name")).fill("TST");
+		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Name").setExact(true)).fill("Test Racing " + id);
+		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Short Name")).fill("T-" + id);
 		page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save")).click();
 
 		// then
 		assertThat(page).hasTitle("CTC Admin - Teams");
-		assertThat(page.locator("text=TST")).isVisible();
+		assertThat(page.locator("text=T-" + id)).isVisible();
 		assertThat(page.locator(".alert-success")).containsText("Team saved");
 	}
 
@@ -91,15 +125,15 @@ class AdminWorkflowE2ETest extends PlaywrightConfig {
 		page.navigate(url("/admin/drivers/new"));
 
 		// when
-		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("PSN ID")).fill("e2e_driver");
-		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Nickname")).fill("E2E Driver");
+		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("PSN ID")).fill("Test_" + id);
+		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Nickname")).fill("Test Driver " + id);
 		page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save")).click();
 
 		// then
 		assertThat(page).hasTitle("CTC Admin - Drivers");
 		assertThat(page.locator(".alert-success")).containsText("Driver saved");
 		// Driver appears in paginated table — check DOM presence (may be hidden by pagination JS)
-		assertThat(page.locator("table")).containsText("e2e_driver");
+		assertThat(page.locator("table")).containsText("Test_" + id);
 	}
 
 	@Test
@@ -161,14 +195,14 @@ class AdminWorkflowE2ETest extends PlaywrightConfig {
 		page.navigate(url("/admin/cars/new"));
 
 		// when
-		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Manufacturer")).fill("Mazda");
-		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Name").setExact(true)).fill("RX-Vision GT3");
+		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Manufacturer")).fill("Test Maker " + id);
+		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Name").setExact(true)).fill("Test Car " + id);
 		page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save")).click();
 
 		// then
 		assertThat(page).hasTitle("CTC Admin - Cars");
 		assertThat(page.locator(".alert-success")).containsText("Car saved");
-		assertThat(page.locator("table")).containsText("Mazda");
+		assertThat(page.locator("table")).containsText("Test Maker " + id);
 	}
 
 	@Test
@@ -286,13 +320,13 @@ class AdminWorkflowE2ETest extends PlaywrightConfig {
 		page.navigate(url("/admin/tracks/new"));
 
 		// when
-		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Name").setExact(true)).fill("Tsukuba Circuit");
+		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Name").setExact(true)).fill("Test Track " + id);
 		page.getByRole(com.microsoft.playwright.options.AriaRole.TEXTBOX, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Country")).fill("Japan");
 		page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Save")).click();
 
 		// then
 		assertThat(page).hasTitle("CTC Admin - Tracks");
 		assertThat(page.locator(".alert-success")).containsText("Track saved");
-		assertThat(page.locator("table")).containsText("Tsukuba Circuit");
+		assertThat(page.locator("table")).containsText("Test Track " + id);
 	}
 }

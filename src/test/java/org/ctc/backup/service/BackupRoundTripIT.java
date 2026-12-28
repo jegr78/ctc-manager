@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.backup.audit.DataImportAudit;
 import org.ctc.backup.audit.DataImportAuditRepository;
@@ -45,6 +46,7 @@ import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -241,23 +243,8 @@ class BackupRoundTripIT {
 		discordPostRepo.save(post3);
 	}
 
-	static void cleanDiscordFixture(
-			DiscordGlobalConfigRepository discordCfgRepo,
-			DiscordPostRepository discordPostRepo) {
-		DiscordGlobalConfig cfg = discordCfgRepo.findFirstByOrderByIdAsc();
-		if (cfg != null) {
-			cfg.setGuildId("");
-			cfg.setAnnouncementWebhookUrl("");
-			cfg.setRaceResultsForumChannelId("");
-			cfg.setStandingsForumChannelId("");
-			cfg.setRaceResultsForumWebhookUrl("");
-			cfg.setStandingsForumWebhookUrl("");
-			cfg.setVsEmojiName("CTC");
-			cfg.setBotApplicationId(null);
-			cfg.setCurrentMatchCategoryId("");
-			cfg.setMatchdayPairingsTemplate(null);
-			discordCfgRepo.save(cfg);
-		}
+	static void cleanDiscordFixture(TestHelper testHelper, DiscordPostRepository discordPostRepo) {
+		testHelper.resetDiscordConfig();
 		discordPostRepo.deleteAll();
 	}
 
@@ -416,6 +403,9 @@ class BackupRoundTripIT {
 	class H2RoundTripTests {
 
 		@Autowired
+		TestHelper testHelper;
+
+		@Autowired
 		BackupImportService backupImportService;
 
 		@Autowired
@@ -478,7 +468,8 @@ class BackupRoundTripIT {
 		@AfterEach
 		void cleanImportBackupsRoot() throws IOException {
 			cleanDirContents(IMPORT_BACKUPS_ROOT);
-			cleanDiscordFixture(discordGlobalConfigRepository, discordPostRepository);
+			cleanDiscordFixture(testHelper, discordPostRepository);
+			testHelper.deleteImportAudits();
 		}
 
 		@Test
@@ -674,7 +665,12 @@ class BackupRoundTripIT {
 			// Isolate auto-backup-before-import ZIP path from the real data/.import-backups/
 			// to prevent same-second collisions with other import-execute ITs.
 			registry.add("app.backup.import-backups-dir", IMPORT_BACKUPS_ROOT::toString);
+			var uploads = SitegenTestDir.create("round-trip-mariadb-uploads");
+			registry.add("app.upload-dir", uploads::toString);
 		}
+
+		@Autowired
+		TestHelper testHelper;
 
 		@Autowired
 		BackupImportService backupImportService;
@@ -734,7 +730,7 @@ class BackupRoundTripIT {
 		@AfterEach
 		void cleanImportBackupsRoot() throws IOException {
 			cleanDirContents(IMPORT_BACKUPS_ROOT);
-			cleanDiscordFixture(discordGlobalConfigRepository, discordPostRepository);
+			cleanDiscordFixture(testHelper, discordPostRepository);
 		}
 
 		@Test

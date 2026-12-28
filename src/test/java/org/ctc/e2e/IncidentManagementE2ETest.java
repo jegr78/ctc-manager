@@ -38,7 +38,8 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 @Tag("e2e")
 @Import(IncidentClockConfiguration.class)
-@TestPropertySource(properties = "ctc.outbound.enabled=false")
+@TestPropertySource(properties = {"ctc.outbound.enabled=false",
+        "spring.datasource.url=jdbc:h2:mem:ctc_incident_management;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE"})
 class IncidentManagementE2ETest extends PlaywrightConfig {
     static final Path ROOT = SitegenTestDir.create("incident-management-e2e");
     static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");

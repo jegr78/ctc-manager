@@ -7,7 +7,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import com.microsoft.playwright.options.RequestOptions;
@@ -16,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.assertj.core.api.Assertions;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.admin.TestDataService.LifecycleFixture;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -29,12 +29,16 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.repository.CarRepository;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.repository.TrackRepository;
 import org.ctc.e2e.PlaywrightConfig;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -73,9 +77,7 @@ class DiscordFullMatchdayLifecycleE2ETest extends PlaywrightConfig {
 	};
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(WireMockConfiguration.options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -121,7 +123,17 @@ class DiscordFullMatchdayLifecycleE2ETest extends PlaywrightConfig {
 
 	private LifecycleFixture fixture;
 
-	private Runnable restoreGlobalConfig = () -> { };
+	@Autowired
+	private TestHelper testHelper;
+
+	@Autowired
+	private TeamRepository teamRepository;
+
+	@Autowired
+	private CarRepository carRepository;
+
+	@Autowired
+	private TrackRepository trackRepository;
 
 	@BeforeEach
 	void setUp() throws IOException {
@@ -144,7 +156,13 @@ class DiscordFullMatchdayLifecycleE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
-		restoreGlobalConfig.run();
+		seasonRepository.findByYearAndNumber(2098, 99).forEach(testHelper::created);
+		List.of("T-ALC", "T-BRL").forEach(name -> teamRepository.findAllByShortName(name).forEach(testHelper::created));
+		driverRepository.findAll().stream().filter(driver -> driver.getPsnId().startsWith("T-PSN-")).forEach(testHelper::created);
+		carRepository.findAllByManufacturerAndName("Test", "Lifecycle Car").forEach(testHelper::created);
+		trackRepository.findByName("Lifecycle Track").ifPresent(testHelper::created);
+		testHelper.deleteCreated();
+		testHelper.resetDiscordConfig();
 	}
 
 	@Test
@@ -269,17 +287,6 @@ class DiscordFullMatchdayLifecycleE2ETest extends PlaywrightConfig {
 	private void seedGlobalConfig() {
 		DiscordGlobalConfig cfg = globalConfigRepository.findAll().stream().findFirst()
 				.orElseGet(DiscordGlobalConfig::new);
-		DiscordGlobalConfig previous = cfg.getId() == null ? null : copyOf(cfg);
-		restoreGlobalConfig = () -> {
-			if (previous == null) {
-				globalConfigRepository.findById(cfg.getId()).ifPresent(globalConfigRepository::delete);
-			} else {
-				globalConfigRepository.findById(previous.getId()).ifPresent(current -> {
-					applySeededFields(previous, current);
-					globalConfigRepository.save(current);
-				});
-			}
-		};
 		cfg.setGuildId(TEST_GUILD_ID);
 		cfg.setCurrentMatchCategoryId("100000000000088888");
 		cfg.setAnnouncementWebhookUrl(wmWebhookUrl(WEBHOOK_SNOWFLAKE, WEBHOOK_TOKEN));
@@ -290,25 +297,6 @@ class DiscordFullMatchdayLifecycleE2ETest extends PlaywrightConfig {
 		cfg.setBotApplicationId("100000000000077777");
 		cfg.setVsEmojiName("CTC");
 		globalConfigRepository.save(cfg);
-	}
-
-	private static DiscordGlobalConfig copyOf(DiscordGlobalConfig source) {
-		DiscordGlobalConfig copy = new DiscordGlobalConfig();
-		copy.setId(source.getId());
-		applySeededFields(source, copy);
-		return copy;
-	}
-
-	private static void applySeededFields(DiscordGlobalConfig source, DiscordGlobalConfig target) {
-		target.setGuildId(source.getGuildId());
-		target.setCurrentMatchCategoryId(source.getCurrentMatchCategoryId());
-		target.setAnnouncementWebhookUrl(source.getAnnouncementWebhookUrl());
-		target.setRaceResultsForumWebhookUrl(source.getRaceResultsForumWebhookUrl());
-		target.setRaceResultsForumChannelId(source.getRaceResultsForumChannelId());
-		target.setStandingsForumWebhookUrl(source.getStandingsForumWebhookUrl());
-		target.setStandingsForumChannelId(source.getStandingsForumChannelId());
-		target.setBotApplicationId(source.getBotApplicationId());
-		target.setVsEmojiName(source.getVsEmojiName());
 	}
 
 	private void seedRaceResults(boolean allRaces) {

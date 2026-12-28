@@ -52,6 +52,7 @@ class MatchDetailProvisionalButtonsE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
 	}
 
 	private Match seedMatchWith2Races(String suffix, int racesWithResults) {

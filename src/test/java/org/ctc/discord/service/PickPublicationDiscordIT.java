@@ -1,7 +1,6 @@
 package org.ctc.discord.service;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.*;
@@ -37,6 +36,7 @@ import org.ctc.domain.picks.RenderedPickGraphic;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.*;
 import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.ctc.testsupport.LocalWireMock;
 import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -44,19 +44,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @CtcDevSpringBootContext
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_pick_publication_discord;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @Tag("integration")
 class PickPublicationDiscordIT {
     static final String WEBHOOK = "/api/v10/webhooks/123456789012345678/Test_production-token";
     static final String MESSAGE = "234567890123456789";
     static final String CHANNEL = "345678901234567890";
     static final Path ROOT = SitegenTestDir.create("pick-publication-discord");
-    @RegisterExtension static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    @RegisterExtension static WireMockExtension wm = LocalWireMock.server();
     @DynamicPropertySource static void properties(DynamicPropertyRegistry properties) {
         properties.add("app.discord.base-url", () -> wm.baseUrl() + "/api/v10");
         properties.add("app.discord.allowed-hosts", () -> "discord.com,localhost,127.0.0.1");

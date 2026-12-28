@@ -70,6 +70,11 @@ class BackupImportManifestContractIT {
 	private Car car;
 	private TestHelper.SeasonFixture fixture;
 
+	@AfterEach
+	void removeImportAudits() {
+		testHelper.deleteImportAudits();
+	}
+
 	@BeforeEach
 	void createCarAndStartedRace() {
 		car = carRepository.save(new Car("Test_Manifest", "Car " + id));

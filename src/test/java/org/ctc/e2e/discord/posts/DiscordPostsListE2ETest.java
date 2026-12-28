@@ -46,6 +46,7 @@ class DiscordPostsListE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		teardownPage();
 		repo.deleteAll();
+		helper.deleteCreated();
 	}
 
 	private void seedThreePosts() {

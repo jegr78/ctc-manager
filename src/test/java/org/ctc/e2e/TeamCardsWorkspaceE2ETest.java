@@ -75,6 +75,7 @@ class TeamCardsWorkspaceE2ETest extends PlaywrightConfig {
         if (cardFile != null) Files.deleteIfExists(cardFile);
         if (season != null) seasonRepository.deleteById(season.getId());
         teams.forEach(team -> teamRepository.deleteById(team.getId()));
+        helper.deleteCreated();
     }
 
     @Test

@@ -19,14 +19,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.RaceLineup;
-import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
-import org.ctc.domain.repository.SeasonRepository;
-import org.ctc.domain.repository.TeamRepository;
 import org.ctc.live.LiveEntryService;
 import org.ctc.live.LiveShareService;
+import org.ctc.live.repository.LiveShareTokenRepository;
 import org.ctc.racecast.RacecastReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,24 +37,30 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PublicLivePageE2ETest extends PlaywrightConfig {
 
     @Autowired TestHelper helper;
+    @Autowired LiveShareTokenRepository tokens;
     @Autowired TransactionTemplate tx;
-    @Autowired SeasonRepository seasons;
-    @Autowired TeamRepository teams;
-    @Autowired DriverRepository drivers;
     @Autowired RaceRepository races;
     @Autowired RaceLineupRepository lineups;
     @Autowired LiveEntryService entries;
     @Autowired LiveShareService shares;
+    private TestHelper.SeasonFixture fixture;
+
+    @AfterEach
+    void removeCreatedRows() {
+        tokens.deleteAll();
+        if (fixture != null) entries.clear(fixture.race().getId());
+        helper.deleteCreated();
+    }
 
     @ParameterizedTest
     @ValueSource(ints = {1920, 390})
     void givenSharedLink_whenAdminSavesPositions_thenPublicPageUpdatesWithinTenSeconds(int width) {
         // given
         var prefix = "Test_LivePub" + UUID.randomUUID().toString().substring(0, 6);
-        var fixture = tx.execute(status -> helper.createFullSeasonFixture(prefix));
+        fixture = tx.execute(status -> helper.createFullSeasonFixture(prefix));
         var raceId = fixture.race().getId();
         var reference = RacecastReference.match(fixture.match().getId());
-        var driverIds = tx.execute(status -> {
+        tx.executeWithoutResult(status -> {
             var race = races.findById(raceId).orElseThrow();
             var homeTeam = race.getHomeTeam();
             var awayTeam = race.getAwayTeam();
@@ -64,7 +69,6 @@ class PublicLivePageE2ETest extends PlaywrightConfig {
             var home = helper.createDriver(prefix + "_H", "Home");
             var away = helper.createDriver(prefix + "_A", "Away");
             lineups.saveAllAndFlush(List.of(new RaceLineup(race, home, homeTeam), new RaceLineup(race, away, awayTeam)));
-            return List.of(home.getId(), away.getId());
         });
         var token = shares.issue(reference);
         var home = fixture.homeTeam().getShortName();
@@ -100,15 +104,6 @@ class PublicLivePageE2ETest extends PlaywrightConfig {
                     .isNotEmpty().allMatch(path -> path.startsWith("/live/"));
             board.screenshot(new Page.ScreenshotOptions()
                     .setPath(Path.of(".screenshots/live-board-" + width + ".png")).setFullPage(true));
-        } finally {
-            shares.revoke(reference);
-            entries.clear(raceId);
-            tx.executeWithoutResult(status -> {
-                helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
-                seasons.flush();
-                drivers.deleteAllById(driverIds);
-                teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId()));
-            });
         }
     }
 
@@ -116,7 +111,7 @@ class PublicLivePageE2ETest extends PlaywrightConfig {
     void givenServerAnswersErrors_whenPolling_thenNoticeShowsUntilTheNextAnswer() {
         // given
         var prefix = "Test_LiveErr" + UUID.randomUUID().toString().substring(0, 6);
-        var fixture = tx.execute(status -> helper.createFullSeasonFixture(prefix));
+        fixture = tx.execute(status -> helper.createFullSeasonFixture(prefix));
         var reference = RacecastReference.match(fixture.match().getId());
         var token = shares.issue(reference);
         try (var viewer = browser.newContext()) {
@@ -153,13 +148,6 @@ class PublicLivePageE2ETest extends PlaywrightConfig {
             // then
             assertThat(board.locator("#live-notice")).hasText("");
             assertThat(polls).hasValue(3);
-        } finally {
-            shares.revoke(reference);
-            tx.executeWithoutResult(status -> {
-                helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
-                seasons.flush();
-                teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId()));
-            });
         }
     }
 }

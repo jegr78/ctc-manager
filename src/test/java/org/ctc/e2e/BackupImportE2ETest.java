@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.assertj.core.api.Assertions;
+import org.ctc.TestHelper;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.schema.BackupSchema;
 import org.junit.jupiter.api.AfterEach;
@@ -38,6 +39,9 @@ class BackupImportE2ETest extends PlaywrightConfig {
     @Value("${app.backup.staging-dir:data/dev/backup-staging}")
     Path stagingDir;
 
+    @Autowired
+    private TestHelper testHelper;
+
     @BeforeEach
     void setUp() {
         setupPage();
@@ -47,6 +51,7 @@ class BackupImportE2ETest extends PlaywrightConfig {
     @AfterEach
     void tearDown() {
         teardownPage();
+        testHelper.deleteImportAudits();
     }
 
     @Test

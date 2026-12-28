@@ -27,7 +27,10 @@ class SeasonConfigurationEditorsE2ETest extends PlaywrightConfig {
     void setUp() { setupPage(); }
 
     @AfterEach
-    void tearDown() { teardownPage(); }
+    void tearDown() {
+        teardownPage();
+        helper.deleteCreated();
+    }
 
     @Test
     void seasonRuleDocumentFieldsRetainErrorsAndSaveWithoutJavascript() throws Exception {
@@ -182,7 +185,7 @@ class SeasonConfigurationEditorsE2ETest extends PlaywrightConfig {
         var suffix = UUID.randomUUID().toString().substring(0, 8);
         var fixture = helper.createFullSeasonFixture("Test Phase Editor " + suffix);
         var phaseId = fixture.matchday().getPhase().getId();
-        var scoring = scorings.save(new RaceScoring("Test Phase Editor Points " + suffix, "20,17,14", null, 0));
+        var scoring = helper.created(scorings.save(new RaceScoring("Test Phase Editor Points " + suffix, "20,17,14", null, 0)));
         var phaseUrl = "/admin/seasons/" + fixture.season().getId() + "/phases/" + phaseId;
         page.navigate(url(phaseUrl + "/edit"));
         page.locator("#raceScoringId").selectOption(scoring.getId().toString());

@@ -60,7 +60,7 @@ class LobbySettingsImportTransactionIT {
         fixture = helper.createFullSeasonFixture("T-LT" + UUID.randomUUID().toString().substring(0, 4));
         tx.executeWithoutResult(status -> {
             var season = seasons.findById(fixture.season().getId()).orElseThrow();
-            var track = tracks.save(new Track("Test Ring - B Reverse"));
+            var track = helper.created(tracks.save(new Track("Test Ring - B Reverse")));
             trackId = track.getId();
             season.getTracks().add(track);
             var match = races.findById(fixture.race().getId()).orElseThrow().getMatch();
@@ -81,6 +81,7 @@ class LobbySettingsImportTransactionIT {
         });
         helper.deleteSeasonCascade(fixture.season());
         tracks.deleteById(trackId);
+        helper.deleteCreated();
     }
 
     @Test

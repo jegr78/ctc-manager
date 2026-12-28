@@ -3,7 +3,6 @@ package org.ctc.e2e.discord;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
@@ -13,6 +12,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.ViewportSize;
 import java.util.List;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.discord.DiscordRoleCache;
 import org.ctc.discord.dto.Role;
 import org.ctc.discord.model.DiscordGlobalConfig;
@@ -20,6 +20,7 @@ import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.e2e.PlaywrightConfig;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -35,9 +36,7 @@ class TeamFormDiscordRoleDropdownE2ETest extends PlaywrightConfig {
 	private static final String GUILD_ID = "111111111111111111";
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@Autowired
 	private DiscordGlobalConfigRepository configRepo;
@@ -59,6 +58,9 @@ class TeamFormDiscordRoleDropdownE2ETest extends PlaywrightConfig {
 		registry.add("app.discord.rate-limit.fivexx-backoff-ms", () -> "10,10,10");
 	}
 
+	@Autowired
+	private TestHelper testHelper;
+
 	@BeforeEach
 	void setUp() {
 		setupPage();
@@ -72,6 +74,8 @@ class TeamFormDiscordRoleDropdownE2ETest extends PlaywrightConfig {
 	void tearDown() {
 		roleCache.refresh(List.of());
 		teardownPage();
+		testHelper.deleteCreated();
+		testHelper.resetDiscordConfig();
 	}
 
 	private void seedGuildConfig() {
@@ -90,7 +94,7 @@ class TeamFormDiscordRoleDropdownE2ETest extends PlaywrightConfig {
 
 	private void seedTestTeam() {
 		Team team = new Team("Test-Discord-Role", "T-DR");
-		teamId = teamRepository.save(team).getId();
+		teamId = testHelper.created(teamRepository.save(team)).getId();
 	}
 
 	@Test

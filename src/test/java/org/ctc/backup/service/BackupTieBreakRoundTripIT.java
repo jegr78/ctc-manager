@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -20,11 +21,13 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_tie_break_backup;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @ActiveProfiles("dev")
 @Tag("integration")
 class BackupTieBreakRoundTripIT {
@@ -39,9 +42,12 @@ class BackupTieBreakRoundTripIT {
         }
     }
 
+    private static final Path UPLOADS = SitegenTestDir.create("tie-break-uploads");
+
     @DynamicPropertySource
     static void overrideImportBackupsDir(DynamicPropertyRegistry registry) {
         registry.add("app.backup.import-backups-dir", IMPORT_BACKUPS_ROOT::toString);
+        registry.add("app.upload-dir", UPLOADS::toString);
     }
 
     @Autowired private TestDataService testDataService;

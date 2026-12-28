@@ -3,6 +3,7 @@ package org.ctc.discord;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.integration.OutboundPolicy;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 @ActiveProfiles("dev")
 @Tag("integration")
 class DiscordIncidentRulingRestIT {
-    @RegisterExtension static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    @RegisterExtension static WireMockExtension wm = LocalWireMock.server();
     @DynamicPropertySource static void endpoint(DynamicPropertyRegistry properties) { properties.add("app.discord.base-url", () -> wm.baseUrl() + "/api/v10"); }
     @Autowired DiscordRestClient client;
     @BeforeEach void reset() { wm.resetAll(); }

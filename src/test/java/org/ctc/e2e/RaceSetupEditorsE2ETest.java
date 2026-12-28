@@ -36,7 +36,10 @@ class RaceSetupEditorsE2ETest extends PlaywrightConfig {
     void setUp() { setupPage(); }
 
     @AfterEach
-    void tearDown() { teardownPage(); }
+    void tearDown() {
+        teardownPage();
+        helper.deleteCreated();
+    }
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"1440,1000,desktop", "390,844,mobile"})
@@ -111,8 +114,8 @@ class RaceSetupEditorsE2ETest extends PlaywrightConfig {
         // given
         var suffix = UUID.randomUUID().toString().substring(0, 8);
         var fixture = helper.createFullSeasonFixture("Test Native Setup " + suffix);
-        var car = cars.save(new Car("Test Setup", "Car " + suffix));
-        var track = tracks.save(new Track("Test Setup Track " + suffix));
+        var car = helper.created(cars.save(new Car("Test Setup", "Car " + suffix)));
+        var track = helper.created(tracks.save(new Track("Test Setup Track " + suffix)));
         transaction.executeWithoutResult(tx -> {
             var season = seasons.findById(fixture.season().getId()).orElseThrow();
             season.getCars().add(car);
@@ -143,8 +146,8 @@ class RaceSetupEditorsE2ETest extends PlaywrightConfig {
         // given
         var suffix = UUID.randomUUID().toString().substring(0, 8);
         var fixture = helper.createFullSeasonFixture("Test Used Setup " + suffix);
-        var car = cars.save(new Car("Test Used Setup", "Car " + suffix));
-        var track = tracks.save(new Track("Test Used Setup Track " + suffix));
+        var car = helper.created(cars.save(new Car("Test Used Setup", "Car " + suffix)));
+        var track = helper.created(tracks.save(new Track("Test Used Setup Track " + suffix)));
         transaction.executeWithoutResult(tx -> {
             var season = seasons.findById(fixture.season().getId()).orElseThrow();
             season.getCars().add(car);
@@ -183,10 +186,10 @@ class RaceSetupEditorsE2ETest extends PlaywrightConfig {
         // given
         var suffix = UUID.randomUUID().toString().substring(0, 8);
         var fixture = helper.createFullSeasonFixture("Test Removed Pool " + suffix);
-        var savedCar = cars.save(new Car("Test Saved", "Car " + suffix));
-        var savedTrack = tracks.save(new Track("Test Saved Track " + suffix));
-        var replacementCar = cars.save(new Car("Test Replacement", "Car " + suffix));
-        var replacementTrack = tracks.save(new Track("Test Replacement Track " + suffix));
+        var savedCar = helper.created(cars.save(new Car("Test Saved", "Car " + suffix)));
+        var savedTrack = helper.created(tracks.save(new Track("Test Saved Track " + suffix)));
+        var replacementCar = helper.created(cars.save(new Car("Test Replacement", "Car " + suffix)));
+        var replacementTrack = helper.created(tracks.save(new Track("Test Replacement Track " + suffix)));
         transaction.executeWithoutResult(tx -> {
             var season = seasons.findById(fixture.season().getId()).orElseThrow();
             season.getCars().add(replacementCar);

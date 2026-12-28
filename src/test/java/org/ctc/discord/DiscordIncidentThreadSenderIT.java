@@ -12,6 +12,7 @@ import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.incidents.*;
 import org.ctc.domain.model.IncidentThreadStage;
 import org.ctc.integration.OutboundPolicy;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +24,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.when;
@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
 @ActiveProfiles("dev")
 @Tag("integration")
 class DiscordIncidentThreadSenderIT {
-    @RegisterExtension static WireMockExtension wm=WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    @RegisterExtension static WireMockExtension wm=LocalWireMock.server();
     @DynamicPropertySource static void endpoint(DynamicPropertyRegistry properties){properties.add("app.discord.base-url",() -> wm.baseUrl()+"/api/v10");}
     @Autowired DiscordIncidentThreadSender sender;
     @Autowired DiscordRestClient client;

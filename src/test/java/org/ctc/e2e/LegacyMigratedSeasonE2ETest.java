@@ -1,9 +1,16 @@
 package org.ctc.e2e;
 
+import org.ctc.TestHelper;
+import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.MatchScoringRepository;
+import org.ctc.domain.repository.RaceScoringRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TeamRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.jdbc.Sql;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -39,6 +46,24 @@ class LegacyMigratedSeasonE2ETest extends PlaywrightConfig {
 	private static final String PLAYOFF_WITH_PLAYOFF_ID = "00000000-0000-0061-1000-000000000090";
 	private static final String MATCHDAY_1_WITH_PLAYOFF_ID = "00000000-0000-0061-1000-000000000050";
 
+	@Autowired
+	private TestHelper testHelper;
+
+	@Autowired
+	private SeasonRepository seasonRepository;
+
+	@Autowired
+	private TeamRepository teamRepository;
+
+	@Autowired
+	private DriverRepository driverRepository;
+
+	@Autowired
+	private RaceScoringRepository raceScoringRepository;
+
+	@Autowired
+	private MatchScoringRepository matchScoringRepository;
+
 	@BeforeEach
 	void setUp() {
 		setupPage();
@@ -47,6 +72,12 @@ class LegacyMigratedSeasonE2ETest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		seasonRepository.findAll().stream().filter(season -> season.getName().startsWith("Test-Legacy-Season-")).forEach(testHelper::created);
+		teamRepository.findAll().stream().filter(team -> team.getShortName().startsWith("T-LEG")).forEach(testHelper::created);
+		driverRepository.findAll().stream().filter(driver -> driver.getPsnId().startsWith("T_legacy_")).forEach(testHelper::created);
+		raceScoringRepository.findAll().stream().filter(scoring -> scoring.getName().startsWith("Phase61-Legacy-")).forEach(testHelper::created);
+		matchScoringRepository.findAll().stream().filter(scoring -> scoring.getName().startsWith("Phase61-Legacy-")).forEach(testHelper::created);
+		testHelper.deleteCreated();
 	}
 
 	@Test

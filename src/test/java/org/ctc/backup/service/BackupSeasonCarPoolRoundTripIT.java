@@ -46,6 +46,11 @@ class BackupSeasonCarPoolRoundTripIT {
     @Autowired private org.ctc.domain.repository.CarRepository carRepository;
     @Autowired private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
+    @AfterEach
+    void removeImportAudits() {
+        helper.deleteImportAudits();
+    }
+
     @BeforeEach
     void seedFixture() {
         testDataService.seed();

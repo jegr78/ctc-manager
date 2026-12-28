@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.backup.dto.BackupImportResult;
 import org.ctc.backup.schema.BackupManifest;
@@ -69,6 +70,14 @@ class AutoBackupBeforeImportPathIT {
 
     /** Tracks <ts> dirs created during each test for @AfterEach cleanup. */
     List<Path> createdTsDirs;
+
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
 
     @BeforeAll
     void seedFixture() throws IOException {

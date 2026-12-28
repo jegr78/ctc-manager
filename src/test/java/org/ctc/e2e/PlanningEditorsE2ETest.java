@@ -34,7 +34,10 @@ class PlanningEditorsE2ETest extends PlaywrightConfig {
     void setUp() { setupPage(); }
 
     @AfterEach
-    void tearDown() { teardownPage(); }
+    void tearDown() {
+        teardownPage();
+        helper.deleteCreated();
+    }
 
     @Test
     void givenPairingsEditor_whenOverlongWindowIsCorrected_thenDeadlineRemainsAndScheduleSaves() {

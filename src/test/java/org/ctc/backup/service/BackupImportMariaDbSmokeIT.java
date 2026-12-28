@@ -19,6 +19,7 @@ import org.ctc.backup.dto.BackupImportPreview;
 import org.ctc.backup.dto.BackupImportResult;
 import org.ctc.backup.schema.BackupSchema;
 import org.ctc.backup.schema.EntityRef;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -116,6 +117,8 @@ class BackupImportMariaDbSmokeIT {
         }
     }
 
+    private static final Path UPLOADS = SitegenTestDir.create("mariadb-smoke-uploads");
+
     @DynamicPropertySource
     static void overrideJdbcUrl(DynamicPropertyRegistry registry) {
         // Append the batch-rewrite flag so the production
@@ -129,6 +132,7 @@ class BackupImportMariaDbSmokeIT {
         // Isolate auto-backup-before-import ZIP path from the real data/.import-backups/
         // to prevent same-second collisions with other import-execute ITs.
         registry.add("app.backup.import-backups-dir", IMPORT_BACKUPS_ROOT::toString);
+        registry.add("app.upload-dir", UPLOADS::toString);
     }
 
     @Autowired

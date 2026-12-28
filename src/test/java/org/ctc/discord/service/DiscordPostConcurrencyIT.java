@@ -7,7 +7,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -41,6 +40,7 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -64,7 +64,7 @@ class DiscordPostConcurrencyIT {
 	private static final String WEBHOOK_PATH = "/webhooks/99801/tok-concurrent";
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@DynamicPropertySource
 	static void overrideDiscordConfig(DynamicPropertyRegistry registry) {
@@ -145,6 +145,7 @@ class DiscordPostConcurrencyIT {
 	void restoreConfig() {
 		posts.deleteAll(posts.findAll().stream().filter(row -> "99801".equals(row.getWebhookId())).toList());
 		setWebhook(previousWebhook);
+		helper.deleteCreated();
 	}
 
 	@Test

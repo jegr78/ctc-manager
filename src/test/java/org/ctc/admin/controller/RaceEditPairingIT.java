@@ -120,6 +120,7 @@ class RaceEditPairingIT {
 				}));
 		testHelper.deleteSeasonCascade(season);
 		teamRepository.deleteAll(List.of(alpha, bravo, charlie));
+		testHelper.deleteCreated();
 	}
 
 	@Test
@@ -163,7 +164,7 @@ class RaceEditPairingIT {
 		// given
 		addResult(leg1);
 		var playoff = playoffService.createPlayoff(season.getId(), "Test Pairing Playoff " + id, 2);
-		var otherPhaseMatchday = matchdayRepository.save(new Matchday(playoff.getPhase(), "Test_Pairing PO " + id, 150));
+		var otherPhaseMatchday = testHelper.created(matchdayRepository.save(new Matchday(playoff.getPhase(), "Test_Pairing PO " + id, 150)));
 
 		// when
 		save(leg1.getId(), otherPhaseMatchday, alpha, bravo)

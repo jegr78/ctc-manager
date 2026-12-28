@@ -5,6 +5,7 @@ import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.testsupport.TestImages;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -61,6 +62,12 @@ class TeamControllerTest {
 	@Autowired
 	private FileStorageService fileStorageService;
 
+	@AfterEach
+	void removeCreatedRows() {
+		teamRepository.findByShortName("MVR").ifPresent(testHelper::created);
+		testHelper.deleteCreated();
+	}
+
 	@Test
 	void whenGetTeams_thenReturnsTeamsView() throws Exception {
 		// when
@@ -94,7 +101,7 @@ class TeamControllerTest {
 	@Test
 	void givenExistingTeam_whenGetTeamDetail_thenReturnsDetailView() throws Exception {
 		// given
-		var team = teamRepository.save(new Team("Detail Racing", "DTL"));
+		var team = testHelper.created(teamRepository.save(new Team("Detail Racing", "DTL")));
 
 		// when
 		mockMvc.perform(get("/admin/teams/" + team.getId()))
@@ -107,13 +114,13 @@ class TeamControllerTest {
 	@Test
 	void givenTeamWithSubTeamAndRaceLineup_whenGetTeamDetail_thenReturnsGroupedDrivers() throws Exception {
 		// given
-		var parent = teamRepository.save(new Team("Grouped Racing", "GRP"));
-		var sub = teamRepository.save(new Team("Grouped Racing A", "GRP A", parent));
+		var parent = testHelper.created(teamRepository.save(new Team("Grouped Racing", "GRP")));
+		var sub = testHelper.created(teamRepository.save(new Team("Grouped Racing A", "GRP A", parent)));
 
 		var season = seasonRepository.findByActiveTrue().orElseThrow();
 		// bind matchday to the season's persisted REGULAR phase to satisfy FK_MATCHDAY_PHASE.
 		var regularPhase = seasonPhaseRepository.findBySeasonIdAndPhaseType(season.getId(), PhaseType.REGULAR).orElseThrow();
-		var matchday = matchdayRepository.save(new Matchday(regularPhase, "GRP MD", 99));
+		var matchday = testHelper.created(matchdayRepository.save(new Matchday(regularPhase, "GRP MD", 99)));
 		var match = new Match();
 		match.setMatchday(matchday);
 		match.setHomeTeam(parent);
@@ -124,8 +131,8 @@ class TeamControllerTest {
 		race.setMatch(match);
 		raceRepository.save(race);
 
-		var d1 = driverRepository.save(new Driver("grp_driver1", "GRP Driver 1"));
-		var d2 = driverRepository.save(new Driver("grp_driver2", "GRP Driver 2"));
+		var d1 = testHelper.created(driverRepository.save(new Driver("grp_driver1", "GRP Driver 1")));
+		var d2 = testHelper.created(driverRepository.save(new Driver("grp_driver2", "GRP Driver 2")));
 		raceLineupRepository.save(new RaceLineup(race, d1, parent));
 		raceLineupRepository.save(new RaceLineup(race, d2, sub));
 
@@ -141,7 +148,7 @@ class TeamControllerTest {
 	@Test
 	void givenTeamWithNoRaceLineup_whenGetTeamDetail_thenReturnsEmptyDriverGroups() throws Exception {
 		// given
-		var team = teamRepository.save(new Team("Empty Racing", "EMP"));
+		var team = testHelper.created(teamRepository.save(new Team("Empty Racing", "EMP")));
 
 		// when
 		mockMvc.perform(get("/admin/teams/" + team.getId()))
@@ -154,13 +161,13 @@ class TeamControllerTest {
 	@Test
 	void givenParentAndSubTeamWithLineups_whenGetParentDetail_thenIncludesSubTeamDrivers() throws Exception {
 		// given
-		var parent = teamRepository.save(new Team("Parent Inc", "PIN"));
-		var sub = teamRepository.save(new Team("Parent Inc A", "PIN A", parent));
+		var parent = testHelper.created(teamRepository.save(new Team("Parent Inc", "PIN")));
+		var sub = testHelper.created(teamRepository.save(new Team("Parent Inc A", "PIN A", parent)));
 
 		var season = seasonRepository.findByActiveTrue().orElseThrow();
 		// bind matchday to the season's persisted REGULAR phase to satisfy FK_MATCHDAY_PHASE.
 		var regularPhase = seasonPhaseRepository.findBySeasonIdAndPhaseType(season.getId(), PhaseType.REGULAR).orElseThrow();
-		var matchday = matchdayRepository.save(new Matchday(regularPhase, "PIN MD", 98));
+		var matchday = testHelper.created(matchdayRepository.save(new Matchday(regularPhase, "PIN MD", 98)));
 		var match = new Match();
 		match.setMatchday(matchday);
 		match.setHomeTeam(parent);
@@ -171,8 +178,8 @@ class TeamControllerTest {
 		race.setMatch(match);
 		raceRepository.save(race);
 
-		var d1 = driverRepository.save(new Driver("pin_parent1", "Parent Driver"));
-		var d2 = driverRepository.save(new Driver("pin_sub1", "Sub Driver"));
+		var d1 = testHelper.created(driverRepository.save(new Driver("pin_parent1", "Parent Driver")));
+		var d2 = testHelper.created(driverRepository.save(new Driver("pin_sub1", "Sub Driver")));
 		raceLineupRepository.save(new RaceLineup(race, d1, parent));
 		raceLineupRepository.save(new RaceLineup(race, d2, sub));
 
@@ -187,13 +194,13 @@ class TeamControllerTest {
 	@Test
 	void givenSubTeamWithOwnLineup_whenGetSubTeamDetail_thenShowsOnlyOwnDrivers() throws Exception {
 		// given
-		var parent = teamRepository.save(new Team("Own Inc", "OWN"));
-		var sub = teamRepository.save(new Team("Own Inc A", "OWN A", parent));
+		var parent = testHelper.created(teamRepository.save(new Team("Own Inc", "OWN")));
+		var sub = testHelper.created(teamRepository.save(new Team("Own Inc A", "OWN A", parent)));
 
 		var season = seasonRepository.findByActiveTrue().orElseThrow();
 		// bind matchday to the season's persisted REGULAR phase to satisfy FK_MATCHDAY_PHASE.
 		var regularPhase = seasonPhaseRepository.findBySeasonIdAndPhaseType(season.getId(), PhaseType.REGULAR).orElseThrow();
-		var matchday = matchdayRepository.save(new Matchday(regularPhase, "OWN MD", 97));
+		var matchday = testHelper.created(matchdayRepository.save(new Matchday(regularPhase, "OWN MD", 97)));
 		var match = new Match();
 		match.setMatchday(matchday);
 		match.setHomeTeam(parent);
@@ -204,8 +211,8 @@ class TeamControllerTest {
 		race.setMatch(match);
 		raceRepository.save(race);
 
-		var d1 = driverRepository.save(new Driver("own_parent1", "Parent Only"));
-		var d2 = driverRepository.save(new Driver("own_sub1", "Sub Only"));
+		var d1 = testHelper.created(driverRepository.save(new Driver("own_parent1", "Parent Only")));
+		var d2 = testHelper.created(driverRepository.save(new Driver("own_sub1", "Sub Only")));
 		raceLineupRepository.save(new RaceLineup(race, d1, parent));
 		raceLineupRepository.save(new RaceLineup(race, d2, sub));
 
@@ -231,7 +238,7 @@ class TeamControllerTest {
 	@Test
 	void givenExistingTeam_whenGetEditForm_thenReturnsTeamForm() throws Exception {
 		// given
-		var team = teamRepository.save(new Team("Edit Racing", "EDT"));
+		var team = testHelper.created(teamRepository.save(new Team("Edit Racing", "EDT")));
 
 		// when
 		mockMvc.perform(get("/admin/teams/" + team.getId() + "/edit"))
@@ -246,7 +253,7 @@ class TeamControllerTest {
 
     @Test
     void givenEditedTeamWithBlankName_whenSave_thenEditorRetainsTeamAndShowsFieldError() throws Exception {
-        var team = teamRepository.save(new Team("Test Invalid Editor", "T-INV-EDITOR"));
+        var team = testHelper.created(teamRepository.save(new Team("Test Invalid Editor", "T-INV-EDITOR")));
         mockMvc.perform(post("/admin/teams/save").param("id", team.getId().toString())
                         .param("name", "").param("shortName", team.getShortName()))
                 .andExpect(status().isOk())
@@ -258,7 +265,7 @@ class TeamControllerTest {
 	@Test
 	void givenExistingTeam_whenSaveUpdatedTeam_thenRedirectsAndUpdates() throws Exception {
 		// given
-		var team = teamRepository.save(new Team("Original Racing", "ORI"));
+		var team = testHelper.created(teamRepository.save(new Team("Original Racing", "ORI")));
 
 		// when
 		mockMvc.perform(post("/admin/teams/save")
@@ -277,7 +284,7 @@ class TeamControllerTest {
 	@Test
 	void givenParentTeam_whenAddSubTeam_thenRedirectsWithSuccess() throws Exception {
 		// given
-		var parent = teamRepository.save(new Team("Parent Sub Racing", "PSR"));
+		var parent = testHelper.created(teamRepository.save(new Team("Parent Sub Racing", "PSR")));
 
 		// when
 		mockMvc.perform(post("/admin/teams/" + parent.getId() + "/add-sub-team")
@@ -292,7 +299,7 @@ class TeamControllerTest {
 	@Test
 	void givenParentTeam_whenAddSubTeamWithBlankName_thenRedirectsWithError() throws Exception {
 		// given
-		var parent = teamRepository.save(new Team("Blank Sub Parent", "BSP"));
+		var parent = testHelper.created(teamRepository.save(new Team("Blank Sub Parent", "BSP")));
 
 		// when
 		mockMvc.perform(post("/admin/teams/" + parent.getId() + "/add-sub-team")
@@ -306,8 +313,8 @@ class TeamControllerTest {
 	@Test
 	void givenParentWithSubTeam_whenRemoveSubTeam_thenRedirectsAndDeletes() throws Exception {
 		// given
-		var parent = teamRepository.save(new Team("Remove Sub Parent", "RSP"));
-		var sub = teamRepository.save(new Team("Remove Sub A", "RSP A", parent));
+		var parent = testHelper.created(teamRepository.save(new Team("Remove Sub Parent", "RSP")));
+		var sub = testHelper.created(teamRepository.save(new Team("Remove Sub A", "RSP A", parent)));
 
 		// when
 		mockMvc.perform(post("/admin/teams/" + parent.getId() + "/remove-sub-team")
@@ -323,7 +330,7 @@ class TeamControllerTest {
 	@Test
 	void givenExistingTeam_whenDeleteTeam_thenRedirectsAndRemoves() throws Exception {
 		// given
-		var team = teamRepository.save(new Team("Delete Racing", "DLR"));
+		var team = testHelper.created(teamRepository.save(new Team("Delete Racing", "DLR")));
 
 		// when
 		mockMvc.perform(post("/admin/teams/" + team.getId() + "/delete"))
@@ -336,7 +343,7 @@ class TeamControllerTest {
 	@Test
 	void givenRejectedLogo_whenUploading_thenRedirectsWithReason() throws Exception {
 		// given
-		var team = teamRepository.save(new Team("Test Logo Rejected", "T-LGR"));
+		var team = testHelper.created(teamRepository.save(new Team("Test Logo Rejected", "T-LGR")));
 
 		try {
 			// when / then
@@ -355,7 +362,7 @@ class TeamControllerTest {
 	@Test
 	void givenAvifLogo_whenUploading_thenItIsServedAsAvif() throws Exception {
 		// given
-		var team = teamRepository.save(new Team("Test Logo Avif", "T-LGA"));
+		var team = testHelper.created(teamRepository.save(new Team("Test Logo Avif", "T-LGA")));
 		byte[] avif = TestImages.fixture("alpha.avif");
 
 		try {
@@ -379,8 +386,8 @@ class TeamControllerTest {
 	@Test
 	void givenSubTeamInSeason_whenRemoveSubTeam_thenRedirectsWithErrorAndKeepsIt() throws Exception {
 		// given
-		var parent = teamRepository.save(new Team("Test Sub Used Parent", "T-SUP"));
-		var sub = teamRepository.save(new Team("Test Sub Used A", "T-SUP A", parent));
+		var parent = testHelper.created(teamRepository.save(new Team("Test Sub Used Parent", "T-SUP")));
+		var sub = testHelper.created(teamRepository.save(new Team("Test Sub Used A", "T-SUP A", parent)));
 		var season = testHelper.createSeason("Test Season Sub Used");
 		var place = seasonTeamRepository.saveAndFlush(new org.ctc.domain.model.SeasonTeam(season, sub));
 
@@ -402,8 +409,8 @@ class TeamControllerTest {
 	@Test
 	void givenTeamOfAnotherParent_whenRemoveSubTeam_thenRedirectsWithErrorAndKeepsIt() throws Exception {
 		// given
-		var parent = teamRepository.save(new Team("Test Sub Foreign Parent", "T-SFP"));
-		var stranger = teamRepository.save(new Team("Test Sub Stranger", "T-SFS"));
+		var parent = testHelper.created(teamRepository.save(new Team("Test Sub Foreign Parent", "T-SFP")));
+		var stranger = testHelper.created(teamRepository.save(new Team("Test Sub Stranger", "T-SFS")));
 
 		try {
 			// when / then

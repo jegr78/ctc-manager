@@ -3,16 +3,16 @@ package org.ctc.e2e.discord;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.ViewportSize;
-import org.ctc.discord.model.DiscordGlobalConfig;
+import org.ctc.TestHelper;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.e2e.PlaywrightConfig;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -26,9 +26,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class DiscordConfigPageE2ETest extends PlaywrightConfig {
 
 	@RegisterExtension
-	static WireMockExtension wm = WireMockExtension.newInstance()
-			.options(options().dynamicPort())
-			.build();
+	static WireMockExtension wm = LocalWireMock.server();
 
 	@Autowired
 	DiscordGlobalConfigRepository repo;
@@ -42,22 +40,20 @@ class DiscordConfigPageE2ETest extends PlaywrightConfig {
 		registry.add("app.discord.rate-limit.fivexx-backoff-ms", () -> "10,10,10");
 	}
 
+	@Autowired
+	private TestHelper testHelper;
+
 	@BeforeEach
 	void setUp() {
 		setupPage();
 		wm.resetAll();
-		resetConfigToEmptyDefaults();
-	}
-
-	private void resetConfigToEmptyDefaults() {
-		repo.deleteAll();
-		DiscordGlobalConfig fresh = new DiscordGlobalConfig();
-		repo.save(fresh);
+		testHelper.resetDiscordConfig();
 	}
 
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		testHelper.resetDiscordConfig();
 	}
 
 	@Test

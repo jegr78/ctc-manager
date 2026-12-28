@@ -26,25 +26,27 @@ import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.TeamPickChannelBindingRepository;
 import org.ctc.sitegen.SiteGeneratorService;
 import org.ctc.sitegen.YouTubeScraperService;
+import org.ctc.testsupport.LocalWireMock;
 import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:ctc_picks_workflow;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @Tag("integration")
 class DiscordPicksWorkflowIT extends PickPersistenceIT {
     static final String GUILD = "100000000000000001", CHANNEL = "200000000000000002", TEAM_ROLE = "400000000000000004", AWAY_ROLE = "400000000000000005";
     static final Path ROOT = SitegenTestDir.create("discord-picks-acceptance");
     static final String WEBHOOK = "/api/v10/webhooks/300000000000000003/test-picks-rollout";
     static final String PUBLIC_CHANNEL = "400000000000000004";
-    @RegisterExtension static WireMockExtension wm = WireMockExtension.newInstance()
-            .options(com.github.tomakehurst.wiremock.core.WireMockConfiguration.options().dynamicPort()).build();
+    @RegisterExtension static WireMockExtension wm = LocalWireMock.server();
     @DynamicPropertySource static void offlineConfiguration(DynamicPropertyRegistry properties) {
         properties.add("app.discord.base-url", () -> wm.baseUrl() + "/api/v10");
         properties.add("app.discord.bot-token", () -> "test-bot-token");

@@ -1,14 +1,27 @@
 package org.ctc.e2e;
 
+import org.ctc.TestHelper;
+import org.ctc.domain.repository.MatchScoringRepository;
+import org.ctc.domain.repository.RaceScoringRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 @Tag("e2e")
 class ScoringE2ETest extends PlaywrightConfig {
+
+	@Autowired
+	private TestHelper testHelper;
+
+	@Autowired
+	private RaceScoringRepository raceScoringRepository;
+
+	@Autowired
+	private MatchScoringRepository matchScoringRepository;
 
 	@BeforeEach
 	void setUp() {
@@ -18,6 +31,9 @@ class ScoringE2ETest extends PlaywrightConfig {
 	@AfterEach
 	void tearDown() {
 		teardownPage();
+		raceScoringRepository.findAll().stream().filter(scoring -> scoring.getName().equals("E2E Test Scoring")).forEach(testHelper::created);
+		matchScoringRepository.findAll().stream().filter(scoring -> scoring.getName().equals("E2E Match 2-1-0")).forEach(testHelper::created);
+		testHelper.deleteCreated();
 	}
 
 	@Test

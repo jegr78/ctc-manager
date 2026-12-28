@@ -80,6 +80,7 @@ class DiscordPostFilterControllerIT {
 	@AfterEach
 	void cleanup() {
 		discordPostRepository.deleteAll();
+		helper.deleteCreated();
 	}
 
 	private static DiscordPost buildPost(String messageId, DiscordPostType type, DiscordPostRef ref) {

@@ -4,14 +4,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
-import javax.sql.DataSource;
-import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.DriverRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
-import org.flywaydb.core.Flyway;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.ctc.testsupport.SitegenTestDir;
@@ -46,8 +43,6 @@ class DriverRankingPageGeneratorTest {
 
     @Autowired private SiteGeneratorService siteGeneratorService;
     @Autowired private org.ctc.testsupport.SeededSite seeded;
-    @Autowired private TestDataService testDataService;
-    @Autowired private DataSource dataSource;
     @Autowired private DriverRankingService driverRankingService;
     @Autowired private SeasonPhaseService seasonPhaseService;
     @Autowired private SeasonRepository seasonRepository;
@@ -59,22 +54,6 @@ class DriverRankingPageGeneratorTest {
     void setUp() {
         given(youTubeScraperService.scrapeVideoId(anyString(), anyString()))
                 .willReturn("dQw4w9WgXcQ");
-
-
-
-        Flyway.configure()
-                .dataSource(dataSource)
-                .cleanDisabled(false)
-                .locations("classpath:db/migration")
-                .load()
-                .clean();
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
-
-        testDataService.seed();
 
         this.season2023Id = seasonRepository.findByYearAndNumber(2023, 1).stream()
                 .findFirst()
