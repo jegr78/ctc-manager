@@ -16,6 +16,7 @@ class PrivateDatabaseNameTest {
 
 	private static final Pattern DATASOURCE = Pattern.compile("jdbc:h2:mem:(\\w+(?:-\\w+)*)(?=[;\"])");
 	private static final Pattern OWN_UPLOADS = Pattern.compile("add\\(\"app\\.upload-dir\"|\"app\\.upload-dir=");
+	private static final Pattern IMPORT = Pattern.compile("[iI]mport(?:Service|s)\\s*\\.execute\\(");
 	private static final Pattern PARENT = Pattern.compile("class \\w+ extends (\\w+)");
 
 	@Test
@@ -41,8 +42,32 @@ class PrivateDatabaseNameTest {
 
 		// then
 		assertThat(own).as("classes with their own upload folder").isNotEmpty();
-		assertThat(own.stream().filter(type -> databases(sources, type).isEmpty()))
+		assertThat(own.stream().filter(type -> !hasPrivateDatabase(sources, type)))
 				.as("classes that seed the shared database, whose logo files other classes then miss").isEmpty();
+	}
+
+	@Test
+	void whenReadingAllTestClasses_thenThoseThatImportIntoAPrivateDatabaseHaveTheirOwnUploadFolder() throws IOException {
+		// when
+		var sources = sources();
+		var importing = sources.keySet().stream().filter(type -> matches(sources, type, IMPORT))
+				.filter(type -> hasPrivateDatabase(sources, type)).toList();
+
+		// then
+		assertThat(importing).as("classes that import into a private database").isNotEmpty();
+		assertThat(importing.stream().filter(type -> !matches(sources, type, OWN_UPLOADS)))
+				.as("classes whose import replaces the shared upload folder by the files of their private database").isEmpty();
+	}
+
+	/** A MariaDB class has the one of its container. */
+	private static boolean hasPrivateDatabase(Map<String, String> sources, String type) {
+		return type.contains("MariaDb") || !databases(sources, type).isEmpty();
+	}
+
+	/** Whether the class or one it extends contains the pattern. */
+	private static boolean matches(Map<String, String> sources, String type, Pattern pattern) {
+		var source = sources.getOrDefault(type, "");
+		return pattern.matcher(source).find() || PARENT.matcher(source).results().anyMatch(match -> matches(sources, match.group(1), pattern));
 	}
 
 	private static Map<String, String> sources() throws IOException {

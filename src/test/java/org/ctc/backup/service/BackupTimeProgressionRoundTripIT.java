@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
 import org.ctc.admin.TestDataService;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -37,9 +38,12 @@ class BackupTimeProgressionRoundTripIT {
         }
     }
 
+    private static final Path UPLOADS = SitegenTestDir.create("time-progression-uploads");
+
     @DynamicPropertySource
     static void overrideImportBackupsDir(DynamicPropertyRegistry registry) {
         registry.add("app.backup.import-backups-dir", IMPORT_BACKUPS_ROOT::toString);
+        registry.add("app.upload-dir", UPLOADS::toString);
     }
 
     @Autowired private TestDataService testDataService;

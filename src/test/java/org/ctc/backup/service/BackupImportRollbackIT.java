@@ -22,6 +22,7 @@ import org.ctc.backup.exception.BackupImportException;
 import org.ctc.backup.exception.RestoreFailureSimulatedException;
 import org.ctc.backup.schema.BackupSchema;
 import org.ctc.backup.schema.EntityRef;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -37,6 +38,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 import static org.assertj.core.api.Assertions.*;
@@ -97,6 +100,13 @@ class BackupImportRollbackIT {
 
     /** Defensive allow-list mirroring {@code BackupImportService.SAFE_TABLE_NAME}. */
     private static final Pattern SAFE_TABLE_NAME = Pattern.compile("^[a-z_]+$");
+
+    private static final Path UPLOADS = SitegenTestDir.create("rollback-uploads");
+
+    @DynamicPropertySource
+    static void uploads(DynamicPropertyRegistry registry) {
+        registry.add("app.upload-dir", UPLOADS::toString);
+    }
 
     @Autowired
     BackupImportService backupImportService;

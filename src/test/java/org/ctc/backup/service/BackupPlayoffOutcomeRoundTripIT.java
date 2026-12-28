@@ -21,6 +21,7 @@ import org.ctc.domain.repository.PlayoffRoundRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PlayoffService;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -57,9 +58,12 @@ class BackupPlayoffOutcomeRoundTripIT {
         }
     }
 
+    private static final Path UPLOADS = SitegenTestDir.create("playoff-outcome-uploads");
+
     @DynamicPropertySource
     static void overrideImportBackupsDir(DynamicPropertyRegistry registry) {
         registry.add("app.backup.import-backups-dir", IMPORT_BACKUPS_ROOT::toString);
+        registry.add("app.upload-dir", UPLOADS::toString);
     }
 
     @Autowired private TestDataService testDataService;
