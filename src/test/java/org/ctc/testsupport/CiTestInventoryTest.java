@@ -4,7 +4,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.Map;
 import java.util.List;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.yaml.snakeyaml.Yaml;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.platform.engine.TestDescriptor;
@@ -37,8 +41,9 @@ class CiTestInventoryTest {
         assertThat(ids).doesNotHaveDuplicates();
     }
 
-    @Test
-    void givenFinishedAndSkippedTests_whenRecordingEvidence_thenKeepExactIdsAndOutcomes(
+    @ParameterizedTest
+    @MethodSource("groups")
+    void givenFinishedAndSkippedTests_whenRecordingEvidence_thenKeepExactIdsAndOutcomes(String group,
             @TempDir Path directory) throws Exception {
         // given
         var descriptor = new AbstractTestDescriptor(UniqueId.forEngine("junit-jupiter")
@@ -49,12 +54,12 @@ class CiTestInventoryTest {
         String previous = System.getProperty("ctc.ci.partition");
         var listener = new CiExecutionListener(directory);
         try {
-            System.setProperty("ctc.ci.partition", "core");
+            System.setProperty("ctc.ci.partition", group);
             // when
             listener.executionFinished(identifier, TestExecutionResult.successful());
             listener.executionSkipped(identifier, "synthetic skip");
             // then
-            Path output = directory.resolve("ci-events-core-" + ProcessHandle.current().pid() + ".tsv");
+            Path output = directory.resolve("ci-events-" + group + "-" + ProcessHandle.current().pid() + ".tsv");
             List<String> lines = Files.readAllLines(output);
             String encoded = Base64.getEncoder().encodeToString(identifier.getUniqueId().getBytes(StandardCharsets.UTF_8));
             assertThat(lines).containsExactly("SyntheticCase\tSUCCESSFUL\ttrue\t" + encoded,
@@ -63,5 +68,12 @@ class CiTestInventoryTest {
             if (previous == null) System.clearProperty("ctc.ci.partition");
             else System.setProperty("ctc.ci.partition", previous);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<String> groups() throws Exception {
+        Map<String, Object> workflow = new Yaml().load(Files.readString(Path.of(".github/workflows/ci.yml")));
+        var worker = ((Map<String, Map<String, Object>>) workflow.get("jobs")).get("test-partition");
+        return ((Map<String, Map<String, List<String>>>) worker.get("strategy")).get("matrix").get("group");
     }
 }

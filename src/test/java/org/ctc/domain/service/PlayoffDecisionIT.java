@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.dataimport.CsvImportService;
+import org.ctc.dataimport.ImportCalls;
 import org.ctc.dataimport.exception.ImportRejectedException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
@@ -233,7 +234,7 @@ class PlayoffDecisionIT {
 				new java.io.ByteArrayInputStream(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8)), metadata);
 
 		// when / then
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), java.util.Set.of(), true))
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), java.util.Set.of(), true))
 				.isInstanceOf(ImportRejectedException.class)
 				.satisfies(ex -> assertThat(((ImportRejectedException) ex).getErrors()).contains(DECIDED));
 	}
@@ -518,7 +519,7 @@ class PlayoffDecisionIT {
 	}
 
 	@Test
-	void givenTwoRaces_whenACsvImportHasOneScorecard_thenRejectedAndBothRacesStay() throws Exception {
+	void givenTwoRaces_whenACsvImportHasOneScorecardWithoutAChosenRace_thenRejectedAndBothRacesStay() throws Exception {
 		// given
 		var first = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
 		var second = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
@@ -542,8 +543,8 @@ class PlayoffDecisionIT {
 				new java.io.ByteArrayInputStream(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8)), metadata);
 
 		// when
-		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), java.util.Set.of(), true))
-				.isInstanceOf(org.ctc.dataimport.exception.ImportRejectedException.class).hasMessageContaining("race editor");
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), java.util.Set.of(), true))
+				.isInstanceOf(org.ctc.dataimport.exception.ImportRejectedException.class).hasMessageContaining("Choose the race");
 		clear();
 
 		// then

@@ -200,6 +200,39 @@ class DataAuditServiceIT {
     }
 
     @Test
+    void givenStoredCommunityLinksThatTheFormRefuses_whenAuditing_thenReportThemWithoutChangingThem() {
+        // given
+        assertThat(dataAuditService.audit().findings(Category.COMMUNITY_LINKS)).as("the links of the migration are valid").isEmpty();
+        var valid = communityLink("Test_Audit valid", "https://example.test/" + id);
+        var script = communityLink("Test_Audit script", "javascript:alert('" + id + "')");
+        var login = communityLink("Test_Audit login", "https://user:secret@example.test/" + id);
+        var nameless = communityLink(" ", "https://example.test/nameless-" + id);
+        var spaced = communityLink("Test_Audit  spaced", "https://example.test/spaced-" + id);
+        var repeated = communityLink("Test_Audit repeated", "https://EXAMPLE.test/" + id);
+        var misplaced = communityLink("Test_Audit misplaced", "https://example.test/misplaced-" + id);
+        entityManager.find(org.ctc.domain.model.CommunityLink.class, misplaced).setSortIndex(-1);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.COMMUNITY_LINKS);
+        // then
+        assertThat(findings).extracting(DataAuditFinding::subject).containsExactlyInAnyOrder("Community link " + script, "Community link " + login,
+                "Community link " + nameless, "Community link " + spaced, "Community link " + repeated, "Community link " + misplaced).doesNotContain("Community link " + valid);
+        assertThat(findings).noneMatch(finding -> finding.evidence().contains("secret"));
+        assertThat(entityManager.find(org.ctc.domain.model.CommunityLink.class, spaced).getName()).as("the audit changes nothing").isEqualTo("Test_Audit  spaced");
+    }
+
+    private UUID communityLink(String name, String url) {
+        var link = new org.ctc.domain.model.CommunityLink();
+        link.setName(name);
+        link.setUrl(url);
+        link.setSortIndex(100 + ++communityLinks);
+        entityManager.persist(link);
+        return link.getId();
+    }
+
+    private int communityLinks;
+
+    @Test
     void givenTwoSeasonsThatAcceptSignups_whenAuditing_thenReportBothWithoutClosingThem() {
         // given
         var other = testHelper.createSeason("Test_Audit second " + id);

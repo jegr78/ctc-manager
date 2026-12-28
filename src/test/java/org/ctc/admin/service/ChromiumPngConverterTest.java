@@ -55,8 +55,7 @@ class ChromiumPngConverterTest {
 	}
 
 	static Stream<byte[]> tooLarge() {
-		return Stream.of(TestImages.webpExtended(8000, 5001),
-				TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(65536, 65536)),
+		return Stream.of(TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(65536, 65536)),
 				TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(16_385, 10)),
 				TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(10, 16_385)));
 	}
@@ -70,6 +69,37 @@ class ChromiumPngConverterTest {
 			// when / then
 			assertThatThrownBy(() -> converter.toPng(image))
 					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("too large");
+			playwright.verifyNoInteractions();
+		}
+	}
+
+	static Stream<byte[]> tooManyPixels() {
+		return Stream.of(TestImages.webpExtended(8000, 5001), TestImages.webpWithCanvas(TestImages.webpLossy(16_000, 16_000), 64, 48),
+				TestAvif.with(TestAvif.picture(8000, 5001, 8000, 5001)).build());
+	}
+
+	@ParameterizedTest
+	@MethodSource("tooManyPixels")
+	void givenTooManyPixels_whenToPng_thenRejectedWithoutBrowser(byte[] image) {
+		// given
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.toPng(image)).isInstanceOf(BusinessRuleException.class)
+					.hasMessage("The image is larger than 40 megapixels; make it smaller");
+			playwright.verifyNoInteractions();
+		}
+	}
+
+	@Test
+	void givenWebpWithAHugePictureBehindASmallCanvas_whenReencode_thenRejectedWithoutBrowser() {
+		// given
+		byte[] image = TestImages.webpWithCanvas(TestImages.webpLossy(16_000, 16_000), 64, 48);
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
+					.hasMessage("The image is larger than 40 megapixels; make it smaller");
 			playwright.verifyNoInteractions();
 		}
 	}
@@ -152,7 +182,7 @@ class ChromiumPngConverterTest {
 			assertThatThrownBy(() -> converter.reencode(TestImages.png(16_385, 10), Integer.MAX_VALUE, 1024))
 					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("too large");
 			assertThatThrownBy(() -> converter.reencode(TestImages.png(8000, 5001), 16_000, 1024))
-					.isInstanceOf(BusinessRuleException.class).hasMessageContaining("too large");
+					.isInstanceOf(BusinessRuleException.class).hasMessage("The image is larger than 40 megapixels; make it smaller");
 			playwright.verifyNoInteractions();
 		}
 	}
@@ -261,6 +291,18 @@ class ChromiumPngConverterTest {
 			// when / then
 			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
 					.hasMessageContaining("plain AVIF").hasMessageContaining("Save it");
+			playwright.verifyNoInteractions();
+		}
+	}
+
+	@ParameterizedTest
+	@MethodSource("avifThatCannotBeChecked")
+	void givenAvifThatCannotBeChecked_whenToPng_thenRejectedWithoutBrowser(byte[] image) {
+		// given
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.toPng(image)).isInstanceOf(BusinessRuleException.class);
 			playwright.verifyNoInteractions();
 		}
 	}

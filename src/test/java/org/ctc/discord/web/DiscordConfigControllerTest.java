@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.ctc.discord.DiscordEmojiCache;
 import org.ctc.discord.DiscordRestClient;
 import org.ctc.discord.DiscordRestClient.BotUser;
@@ -22,7 +23,10 @@ import org.ctc.discord.exception.DiscordCategoryFullException;
 import org.ctc.discord.exception.DiscordNotFoundException;
 import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.discord.model.DiscordGlobalConfig;
+import org.ctc.discord.model.DiscordWebhookTarget;
 import org.ctc.discord.service.DiscordGlobalConfigService;
+import org.ctc.discord.service.DiscordWebhookCreationService;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ui.ConcurrentModel;
@@ -40,6 +44,7 @@ class DiscordConfigControllerTest {
 	private DiscordEmojiCache emojiCache;
 	private org.ctc.discord.DiscordRoleCache roleCache;
 	private org.ctc.discord.DiscordBotIdentityCache botIdentityCache;
+	private DiscordWebhookCreationService webhookCreation;
 	private DiscordConfigController controller;
 
 	@BeforeEach
@@ -50,8 +55,9 @@ class DiscordConfigControllerTest {
 		emojiCache = mock(DiscordEmojiCache.class);
 		roleCache = mock(org.ctc.discord.DiscordRoleCache.class);
 		botIdentityCache = mock(org.ctc.discord.DiscordBotIdentityCache.class);
+		webhookCreation = mock(DiscordWebhookCreationService.class);
 		controller = new DiscordConfigController(
-				botIdentityCache, emojiCache, configService, discordRestClient, roleCache, webhookClient);
+				botIdentityCache, emojiCache, configService, discordRestClient, roleCache, webhookClient, webhookCreation);
 		given(configService.getOrInitialize()).willReturn(new DiscordGlobalConfig());
 	}
 
@@ -213,6 +219,37 @@ class DiscordConfigControllerTest {
 		controller.refreshRolesCache(ra);
 
 		assertThat(flash(ra, "errorCategory")).isEqualTo("auth");
+	}
+
+	@Test
+	void givenConfirmationForAnotherWebhook_whenCreateWebhook_thenItIsNotPassedOnAndThePageKeepsTheForm() throws Exception {
+		// given
+		var form = new DiscordConfigForm();
+		var model = new ConcurrentModel();
+		given(webhookCreation.create(DiscordWebhookTarget.ANNOUNCEMENT, form, false)).willReturn(DiscordWebhookCreationService.Outcome.CREATED);
+
+		// when
+		String view = controller.createWebhook(DiscordWebhookTarget.ANNOUNCEMENT, Set.of(DiscordWebhookTarget.INFO_GRAPHICS), form, model);
+
+		// then
+		assertThat(view).as("a redirect would drop unsaved input").isEqualTo("admin/discord-config");
+		assertThat(model.getAttribute("successMessage")).asString().startsWith("The Announcement webhook was created and stored.");
+	}
+
+	@Test
+	void givenRefusals_whenCreateWebhook_thenThePageShowsTheReason() throws Exception {
+		// given
+		var form = new DiscordConfigForm();
+		given(webhookCreation.create(DiscordWebhookTarget.ANNOUNCEMENT, form, true))
+				.willThrow(new BusinessRuleException("rule")).willThrow(new DiscordNotFoundException("unknown", null));
+
+		// when / then
+		for (var expected : List.of(List.of("rule", "data-incomplete"), List.of("unknown", "not-found"))) {
+			var model = new ConcurrentModel();
+			controller.createWebhook(DiscordWebhookTarget.ANNOUNCEMENT, Set.of(DiscordWebhookTarget.ANNOUNCEMENT), form, model);
+			assertThat(model.getAttribute("errorMessage")).isEqualTo(expected.getFirst());
+			assertThat(model.getAttribute("errorCategory")).isEqualTo(expected.getLast());
+		}
 	}
 
 	private static String flash(RedirectAttributes ra, String key) {

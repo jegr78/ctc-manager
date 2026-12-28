@@ -1,5 +1,6 @@
 package org.ctc.dataimport;
 
+import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Driver;
@@ -27,6 +28,8 @@ class CsvImportControllerTest {
 	private MockMvc mockMvc;
 	@Autowired
 	private TestHelper testHelper;
+	@Autowired
+	private CsvImportService csvImportService;
 	@Autowired
 	private DriverRepository driverRepository;
 	@Autowired
@@ -154,6 +157,7 @@ class CsvImportControllerTest {
 						.file(file)
 						.param("seasonId", season.getId().toString())
 						.param("matchdayLabel", "CsvExec ImportMD")
+						.param("shownState", state(file, new CsvImportService.ImportMetadata(season.getId(), "CsvExec ImportMD", null, null)))
 						.param("source", "csv"))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/admin/import"))
@@ -205,7 +209,7 @@ class CsvImportControllerTest {
 				.andExpect(content().string(org.hamcrest.Matchers.containsString(
 						"An import with errors is rejected as a whole.")))
 				.andExpect(content().string(org.hamcrest.Matchers.containsString(
-						"<button type=\"submit\" class=\"btn btn-primary\" disabled=\"disabled\">Execute Import</button>")));
+						"<button type=\"submit\" autocomplete=\"off\" class=\"btn btn-primary\" disabled=\"disabled\">Execute Import</button>")));
 	}
 
 
@@ -230,6 +234,7 @@ class CsvImportControllerTest {
 						.file(file)
 						.param("seasonId", season.getId().toString())
 						.param("matchdayId", matchday.getId().toString())
+						.param("shownState", state(file, new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId())))
 						.param("source", "csv"))
 				.andExpect(status().is3xxRedirection());
 
@@ -241,9 +246,14 @@ class CsvImportControllerTest {
 						.file(file2)
 						.param("seasonId", season.getId().toString())
 						.param("matchdayId", matchday.getId().toString())
+						.param("shownState", state(file2, new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId())))
 						.param("source", "csv")
 						.param("overwrite", "true"))
-				.andExpect(status().is3xxRedirection())
-				.andExpect(redirectedUrl("/admin/import"));
+				.andExpect(redirectedUrl("/admin/import"))
+				.andExpect(flash().attributeExists("successMessage"));
+	}
+
+	private String state(MockMultipartFile file, CsvImportService.ImportMetadata metadata) throws Exception {
+		return ImportCalls.state(csvImportService, List.of(csvImportService.parseAndPreview(file.getInputStream(), metadata)));
 	}
 }

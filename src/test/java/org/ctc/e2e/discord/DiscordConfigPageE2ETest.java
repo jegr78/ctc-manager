@@ -2,6 +2,7 @@ package org.ctc.e2e.discord;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
@@ -108,5 +109,59 @@ class DiscordConfigPageE2ETest extends PlaywrightConfig {
 		assertThat(page.locator("button:has-text('Refresh Server Roles')")).isDisabled();
 		assertThat(page.locator("button:has-text('Refresh Emoji Cache')")).isDisabled();
 		assertThat(page.locator("button:has-text('Test Announcement Webhook')")).isDisabled();
+	}
+
+	@Test
+	void givenUnsavedInput_whenWebhookIsCreatedAndReplaced_thenInputStaysAndEnterStillSaves() {
+		// given
+		String channel = "200000000000000002";
+		String url = "https://discord.com/api/webhooks/400000000000000004/Synthetic-token";
+		wm.stubFor(get(urlPathEqualTo("/api/v10/users/@me")).willReturn(okJson("{\"id\":\"300000000000000003\",\"username\":\"CTC-Bot\"}")));
+		wm.stubFor(get(urlPathEqualTo("/api/v10/channels/" + channel))
+				.willReturn(okJson("{\"id\":\"" + channel + "\",\"guild_id\":\"123456789012345678\",\"type\":0}")));
+		wm.stubFor(get(urlPathEqualTo("/api/v10/channels/" + channel + "/webhooks")).willReturn(okJson("[]")));
+		wm.stubFor(post(urlPathEqualTo("/api/v10/channels/" + channel + "/webhooks")).willReturn(okJson("{\"id\":\"400000000000000004\","
+				+ "\"name\":\"CTC Manager\",\"token\":\"Synthetic-token\",\"url\":\"" + url + "\"}")));
+		page.navigate(url("/admin/discord-config"));
+		page.fill("#guildId", "123456789012345678");
+		page.press("#guildId", "Enter");
+		assertThat(page.locator(".alert-success")).containsText("Configuration saved.");
+
+		// when
+		page.fill("#vsEmojiName", "Unsaved");
+		page.fill("#announcementChannelId", channel);
+		page.click("[data-webhook=ANNOUNCEMENT] button");
+
+		// then
+		assertThat(page.locator(".alert-success")).containsText("The Announcement webhook was created and stored.");
+		assertThat(page.locator("#announcementWebhookUrl")).hasValue(url);
+		assertThat(page.locator("#vsEmojiName")).hasValue("Unsaved");
+		org.assertj.core.api.Assertions.assertThat(repo.findFirstByOrderByIdAsc().getVsEmojiName()).isEqualTo("CTC");
+
+		// when
+		page.fill("#announcementChannelId", channel);
+		page.click("[data-webhook=ANNOUNCEMENT] button");
+
+		// then
+		assertThat(page.locator(".alert-error")).containsText("Replace the stored webhook");
+
+		// when
+		String newUrl = "https://discord.com/api/webhooks/400000000000000005/Synthetic-token-2";
+		wm.stubFor(post(urlPathEqualTo("/api/v10/channels/" + channel + "/webhooks")).willReturn(okJson("{\"id\":\"400000000000000005\","
+				+ "\"name\":\"CTC Manager\",\"token\":\"Synthetic-token-2\",\"url\":\"" + newUrl + "\"}")));
+		page.check("[data-webhook=ANNOUNCEMENT] input[name=replace]");
+		page.click("[data-webhook=ANNOUNCEMENT] button");
+
+		// then
+		assertThat(page.locator(".alert-success")).containsText("The Announcement webhook was created and stored.");
+		assertThat(page.locator("#announcementWebhookUrl")).hasValue(newUrl);
+
+		// when
+		page.press("#vsEmojiName", "Enter");
+
+		// then
+		assertThat(page.locator(".alert-success")).containsText("Configuration saved.");
+		assertThat(page.locator("#vsEmojiName")).hasValue("Unsaved");
+		assertThat(page.locator("#announcementWebhookUrl")).hasValue(newUrl);
 	}
 }

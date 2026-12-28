@@ -38,7 +38,7 @@ public class SwissRoundService {
     public record RoundSummary(UUID id, String label, int number, List<PairingSummary> pairings) { }
     public record Workspace(UUID phaseId, UUID seasonId, String seasonLabel, String phaseLabel, UUID groupId,
                             List<Choice> phases, List<Choice> groups, List<Choice> teams, List<RoundSummary> rounds,
-                            boolean chooseGroup, boolean canCreate, boolean canGenerate, String scope, String generation) { }
+                            boolean chooseGroup, boolean canCreate, boolean canGenerate, boolean quickScores, String scope, String generation) { }
     public record Editor(Workspace workspace, SwissRoundForm form, List<Choice> choices, Map<UUID,String> lockedRows,
                          List<Choice> missing, String missingLabel, List<String> warnings, String readOnlyReason, Set<String> previousPairs, Set<UUID> previousByes) { }
     public record SavedRound(UUID id, List<String> warnings) { }
@@ -185,7 +185,7 @@ public class SwissRoundService {
         return new Workspace(phase.getId(),season.getId(),season.getDisplayLabel(),phaseLabel(phase),scope.group()==null?null:scope.group().getId(),
                 phaseChoices,groupChoices,choices(scope),List.copyOf(rounds),pending,create,
                 create && automatic.isCurrentRoundComplete(phase.getId(),scope.group()==null?null:scope.group().getId()),
-                snapshot(scope,generation),generation);
+                phase.getPhaseType()==PhaseType.REGULAR,snapshot(scope,generation),generation);
     }
 
     private List<Choice> choices(Scope scope) {

@@ -4,9 +4,13 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.ctc.discord.DiscordWebhookUrls;
+import org.ctc.discord.model.DiscordWebhookTarget;
 
 @Getter
 @NoArgsConstructor
@@ -62,6 +66,68 @@ public class DiscordConfigForm {
 
     @Pattern(regexp = DiscordSnowflake.PATTERN, message = DiscordSnowflake.MESSAGE)
     private String signupChannelId = "";
+
+	/** Channel for a new webhook, used for that one request and never saved. */
+	private String announcementChannelId = "";
+
+	/** Channel for a new webhook, used for that one request and never saved. */
+	private String infoGraphicsChannelId = "";
+
+	/** Fingerprints of the stored webhooks the page was loaded with, by the name of their target. */
+	private Map<String, String> loadedWebhooks = new HashMap<>();
+
+	public String webhookUrl(DiscordWebhookTarget target) {
+		return switch (target) {
+			case ANNOUNCEMENT -> announcementWebhookUrl;
+			case RACE_RESULTS_FORUM -> raceResultsForumWebhookUrl;
+			case STANDINGS_FORUM -> standingsForumWebhookUrl;
+			case INFO_GRAPHICS -> infoGraphicsWebhookUrl;
+		};
+	}
+
+	public String channelId(DiscordWebhookTarget target) {
+		return switch (target) {
+			case ANNOUNCEMENT -> announcementChannelId;
+			case RACE_RESULTS_FORUM -> raceResultsForumChannelId;
+			case STANDINGS_FORUM -> standingsForumChannelId;
+			case INFO_GRAPHICS -> infoGraphicsChannelId;
+		};
+	}
+
+	/** Empties the channel ID that was typed for one creation; a saved forum channel ID stays. */
+	public void clearTypedChannelId(DiscordWebhookTarget target) {
+		if (target == DiscordWebhookTarget.ANNOUNCEMENT) {
+			announcementChannelId = "";
+		} else if (target == DiscordWebhookTarget.INFO_GRAPHICS) {
+			infoGraphicsChannelId = "";
+		}
+	}
+
+	/** Puts the stored webhook into its field and remembers it as the one the page shows. */
+	public void showWebhook(DiscordWebhookTarget target, String storedUrl) {
+		switch (target) {
+			case ANNOUNCEMENT -> announcementWebhookUrl = storedUrl;
+			case RACE_RESULTS_FORUM -> raceResultsForumWebhookUrl = storedUrl;
+			case STANDINGS_FORUM -> standingsForumWebhookUrl = storedUrl;
+			case INFO_GRAPHICS -> infoGraphicsWebhookUrl = storedUrl;
+		}
+		rememberStoredWebhook(target, storedUrl);
+	}
+
+	/** Remembers the stored webhook but keeps what was typed into its field. */
+	public void rememberStoredWebhook(DiscordWebhookTarget target, String storedUrl) {
+		loadedWebhooks.put(target.name(), DiscordWebhookUrls.fingerprint(storedUrl));
+	}
+
+	/** Whether the page said which webhook it was loaded with. */
+	public boolean knowsWebhook(DiscordWebhookTarget target) {
+		return loadedWebhooks.get(target.name()) != null && !loadedWebhooks.get(target.name()).isEmpty();
+	}
+
+	/** Whether the page was loaded with this webhook as the stored one. */
+	public boolean showsWebhook(DiscordWebhookTarget target, String url) {
+		return DiscordWebhookUrls.fingerprint(url).equals(loadedWebhooks.get(target.name()));
+	}
 
     @AssertTrue(message = "Configure the stewards parent and staff roles together")
     public boolean isIncidentDestinationComplete() {

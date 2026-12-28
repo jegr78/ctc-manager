@@ -21,39 +21,72 @@ class PartitionTests(unittest.TestCase):
                       dict(name='H2IT', stage='integration', nodes=[dict(id='h2', container=False)]),
                       dict(name='FirstMariaDbIT', stage='integration', nodes=[dict(id='db1', container=False)]),
                       dict(name='SecondMariaDbIT', stage='integration', nodes=[dict(id='db2', container=False)]),
-                      dict(name='WebE2ETest', stage='browser', nodes=[dict(id='web', container=False)])]
-        self.plan = self.module.assign(self.roots, {'FirstMariaDbIT': 8, 'SecondMariaDbIT': 3})
+                      dict(name='ThirdMariaDbIT', stage='integration', nodes=[dict(id='db3', container=False)]),
+                      dict(name='WebE2ETest', stage='browser', nodes=[dict(id='web', container=False)]),
+                      dict(name='PhoneE2ETest', stage='browser', nodes=[dict(id='phone', container=False)])]
+        self.roots += [dict(name='Core%dIT' % i, stage='integration', nodes=[dict(id='h2-%d' % i, container=False)]) for i in (2, 3, 4)]
+        self.durations = {'CoreTest': 5, 'H2IT': 20, 'Core2IT': 10, 'Core3IT': 9, 'Core4IT': 2, 'FirstMariaDbIT': 8, 'SecondMariaDbIT': 3, 'ThirdMariaDbIT': 2, 'WebE2ETest': 4}
+        self.plan = self.module.assign(self.roots, self.durations)
 
     def test_complete_balanced_assignment(self):
-        self.assertEqual(set(self.plan), {'core', 'mariadb-1', 'mariadb-2', 'browser'})
+        self.assertEqual(set(self.plan), {'core-1', 'core-2', 'core-3', 'core-4', 'mariadb-1', 'mariadb-2', 'mariadb-3', 'browser-1', 'browser-2'})
         names = [root['name'] for roots in self.plan.values() for root in roots]
         self.assertEqual(sorted(names), sorted(root['name'] for root in self.roots))
-        self.assertEqual([r['name'] for r in self.plan['mariadb-1']], ['FirstMariaDbIT'])
+        self.assertEqual({group: [root['name'] for root in roots] for group, roots in self.plan.items()}, {
+            'core-1': ['CoreTest', 'Core4IT'], 'core-2': ['H2IT'], 'core-3': ['Core2IT'], 'core-4': ['Core3IT'],
+            'mariadb-1': ['FirstMariaDbIT'], 'mariadb-2': ['SecondMariaDbIT'], 'mariadb-3': ['ThirdMariaDbIT'],
+            'browser-1': ['PhoneE2ETest'], 'browser-2': ['WebE2ETest']})
+
+    def test_unit_tests_stay_in_the_group_that_runs_the_unit_phase(self):
+        units = [dict(name='Unit%dTest' % i, stage='unit', nodes=[dict(id='unit-%d' % i, container=False)]) for i in range(9)]
+        plan = self.module.assign(self.roots + units, dict(self.durations, **{unit['name']: 0.1 for unit in units}))
+        self.assertEqual({group for group, roots in plan.items() if any(root['stage'] == 'unit' for root in roots)}, {'core-1'})
+        with self.assertRaises(ValueError):
+            self.module.assign(self.roots + units, dict(self.durations, **{unit['name']: 50 for unit in units}))
+
+    def test_evidence_of_another_attempt_of_the_same_run_fits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            previous, attempt = Path.cwd(), os.environ.get('GITHUB_RUN_ATTEMPT')
+            os.chdir(directory)
+            try:
+                subprocess.run(['git', 'init', '-q'], check=True)
+                Path('.gitignore').write_text('target/\n')
+                subprocess.run(['git', 'add', '.gitignore'], check=True)
+                subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                                '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'synthetic source'], check=True)
+                Path('target/classes').mkdir(parents=True); Path('target/classes/Example.class').write_bytes(b'compiled')
+                os.environ['GITHUB_RUN_ATTEMPT'] = '1'; first = self.module.identity()
+                os.environ['GITHUB_RUN_ATTEMPT'] = '2'
+                self.assertEqual(self.module.identity(), first)
+            finally:
+                os.chdir(previous)
+                if attempt is None: os.environ.pop('GITHUB_RUN_ATTEMPT', None)
+                else: os.environ['GITHUB_RUN_ATTEMPT'] = attempt
 
     def test_missing_duplicate_or_unknown_inventory_is_rejected(self):
-        for roots in [self.roots[:-1], self.roots + [self.roots[0]],
+        for roots in [[root for root in self.roots if root['stage'] != 'browser'], self.roots + [self.roots[0]],
                       [dict(root, stage='unknown') for root in self.roots]]:
             with self.subTest(roots=roots), self.assertRaises(ValueError):
                 self.module.assign(roots, {})
 
     def test_exact_source_classes_and_all_workers_are_required(self):
-        expected = dict(source='a', tree='b', classes='c', run='1', attempt='1')
+        expected = dict(source='a', tree='b', classes='c', run='1')
         receipts = {key: dict(identity=expected, group=key, passed=True) for key in self.plan}
         self.module.require_workers(self.plan, receipts, expected)
         for field in expected:
             broken = json.loads(json.dumps(receipts))
-            broken['browser']['identity'][field] = 'different'
+            broken['browser-1']['identity'][field] = 'different'
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.module.require_workers(self.plan, broken, expected)
         for key in self.plan:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.module.require_workers(self.plan, {k: v for k, v in receipts.items() if k != key}, expected)
-        receipts['core']['passed'] = False
+        receipts['core-1']['passed'] = False
         with self.assertRaises(ValueError):
             self.module.require_workers(self.plan, receipts, expected)
 
     def test_missing_duplicate_failed_or_wrong_partition_events_are_rejected(self):
-        roots = self.plan['core']
+        roots = self.roots[:2]
         events = [('CoreTest', 'SUCCESSFUL', True, 'core'), ('H2IT', 'SUCCESSFUL', True, 'h2')]
         self.module.require_events(roots, events)
         for broken in [events[:-1], events + [events[0]],
@@ -129,9 +162,7 @@ class PartitionTests(unittest.TestCase):
 
     def test_all_expected_github_children_must_succeed_even_if_skipped_is_green(self):
         children = {'changes': {'result': 'success', 'outputs': {'code': 'true'}},
-                    'prepare-tests': {'result': 'success'}, 'test-core': {'result': 'success'},
-                    'test-mariadb-1': {'result': 'success'}, 'test-mariadb-2': {'result': 'success'},
-                    'test-browser': {'result': 'success'}}
+                    'prepare-tests': {'result': 'success'}, 'test-partition': {'result': 'success'}}
         self.assertTrue(self.module.require_jobs(children))
         for key in children:
             for result in ['skipped', 'failure', 'cancelled', '']:
@@ -139,7 +170,7 @@ class PartitionTests(unittest.TestCase):
                 with self.subTest(key=key, result=result), self.assertRaises(ValueError):
                     self.module.require_jobs(broken)
         with self.assertRaises(ValueError):
-            self.module.require_jobs({key: value for key, value in children.items() if key != 'test-browser'})
+            self.module.require_jobs({key: value for key, value in children.items() if key != 'test-partition'})
         children['changes']['outputs']['code'] = 'false'
         for key in children:
             if key != 'changes': children[key]['result'] = 'skipped'
@@ -185,7 +216,7 @@ class PartitionTests(unittest.TestCase):
             os.chdir(directory)
             try:
                 root = Path('target'); (root / 'ci-plan').mkdir(parents=True)
-                identity = dict(source='a', tree='b', classes='c', run='1', attempt='1')
+                identity = dict(source='a', tree='b', classes='c', run='1')
                 self.module.identity = lambda: identity
                 (root / 'ci-plan/plan.json').write_text(json.dumps(dict(identity=identity, groups=self.plan)))
                 for group, members in self.plan.items():
@@ -202,8 +233,8 @@ class PartitionTests(unittest.TestCase):
                         passed=True, tests=len(members), xmlTests=len(members), coverageSha256=hashlib.sha256(coverage).hexdigest())))
                 artifacts = root / 'ci-results'
                 with contextlib.redirect_stdout(None): self.module.aggregate(artifacts)
-                self.assertEqual(len(list((root / 'ci-coverage').glob('*.exec'))), 4)
-                artifact = artifacts / 'test-partition-browser'
+                self.assertEqual(len(list((root / 'ci-coverage').glob('*.exec'))), 9)
+                artifact = artifacts / 'test-partition-browser-1'
                 for name, replacement in [('jacoco.exec', b'corrupt'), ('test-perf/ci-events-1.tsv', b''),
                                           ('surefire-reports/TEST-Example.xml', b'<testsuite tests="5"><testcase name="case0"/></testsuite>'),
                                           ('surefire-reports/TEST-Example.xml', b'<testsuite tests="2"><testcase name="case0"/><testcase name="case1"/></testsuite>')]:
@@ -211,7 +242,7 @@ class PartitionTests(unittest.TestCase):
                     with self.subTest(name=name), self.assertRaises(ValueError):
                         self.module.aggregate(artifacts)
                     path.write_bytes(original)
-                path = artifact / 'receipt.json'; receipt = json.loads(path.read_text()); receipt['group'] = 'core'
+                path = artifact / 'receipt.json'; receipt = json.loads(path.read_text()); receipt['group'] = 'core-1'
                 path.write_text(json.dumps(receipt))
                 with self.assertRaises(ValueError): self.module.aggregate(artifacts)
             finally:

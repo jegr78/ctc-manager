@@ -269,7 +269,7 @@ class RacePenaltyCorrectionIT extends RacePenaltyFixture {
             catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
         });
         // when
-        assertThat(csv.executeImport(preview, java.util.Map.of(), java.util.Set.of(), true).hasErrors()).isFalse();
+        assertThat(org.ctc.dataimport.ImportCalls.execute(csv, List.of(preview), java.util.Map.of(), java.util.Set.of(), true).hasErrors()).isFalse();
         // then
         assertThat(penalties.view(raceId).history()).hasSize(1); assertScores(60, 80);
         tx.executeWithoutResult(status -> assertThat(raceRows.findByMatchId(matchId)).extracting(org.ctc.domain.model.Race::getId).containsExactly(raceId));
@@ -291,14 +291,14 @@ class RacePenaltyCorrectionIT extends RacePenaltyFixture {
         swaps.swapMatch(matchId, homeId);
 
         // when / then
-        assertThatThrownBy(() -> csv.executeMultiRaceImport(files, java.util.Map.of(), java.util.Set.of(), true))
+        assertThatThrownBy(() -> org.ctc.dataimport.ImportCalls.execute(csv, files, java.util.Map.of(), java.util.Set.of(), true))
                 .isInstanceOf(org.ctc.dataimport.exception.ImportRejectedException.class).hasMessageContaining("swap them back");
         assertThat(penalties.view(raceId).history()).hasSize(1);
         assertScores(70, 70);
 
         // when
         swaps.swapMatch(matchId, awayId);
-        csv.executeMultiRaceImport(files, java.util.Map.of(), java.util.Set.of(), true);
+        org.ctc.dataimport.ImportCalls.execute(csv, files, java.util.Map.of(), java.util.Set.of(), true);
 
         // then
         assertScores(140, 150);

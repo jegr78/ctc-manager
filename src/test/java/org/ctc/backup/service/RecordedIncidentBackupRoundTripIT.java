@@ -165,6 +165,7 @@ class RecordedIncidentBackupRoundTripIT {
     private static byte[] manifest(Map<String, byte[]> files, int version, boolean withoutTable) throws IOException {
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
         manifest.put("schema_version", version);
+        LegacyCommunityLinks.remove(files, manifest);
         if (withoutTable) ((ObjectNode) manifest.get("table_counts")).remove("recorded_incidents");
         return JSON.writeValueAsBytes(manifest);
     }

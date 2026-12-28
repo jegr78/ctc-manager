@@ -123,6 +123,14 @@ class StandinTest(unittest.TestCase):
         state = self.call("GET", "/sim/view/state?as=" + self.member("alpha-driver-1"))
         self.assertEqual(["Matchday 1 settings"], [m["content"] for m in state["messages"][channel]])
 
+    def test_given_webhooks_when_listing_a_channel_then_only_its_own_with_their_creator(self):
+        channels = [self.call("POST", "/api/v10/guilds/%s/channels" % self.guild, {"name": name, "type": 0})["id"]
+                    for name in ("hooks", "other-hooks")]
+        path = "/api/v10/channels/%s/webhooks"
+        created = [self.call("POST", path % channel, {"name": "CTC Manager"}) for channel in channels]
+        self.assertEqual([created[0]], self.call("GET", path % channels[0]))
+        self.assertEqual(self.call("GET", "/api/v10/users/@me")["id"], created[0]["user"]["id"])
+
     def test_given_command_from_view_when_ctc_answers_privately_then_only_the_actor_sees_it(self):
         # given
         channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "team-alpha")

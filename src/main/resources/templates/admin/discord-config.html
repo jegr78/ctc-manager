@@ -4,12 +4,14 @@
 <body>
 <section class="entity-editor discord-config-workspace">
     <h1>Discord Config</h1>
+    <p th:if="${answersPost}" class="text-dim mb-md"><a th:href="@{/admin/discord-config}">Open Discord Config again</a> to see the stored settings. This drops unsaved input.</p>
     <p class="text-dim mb-md">Configure your server, match channels and publishing destinations. Save changes before testing the connection or refreshing caches.</p>
+    <p class="text-dim mb-md"><strong>Create webhook</strong> lets the bot create the webhook in Discord, or use its own existing one. It uses the saved server and forum IDs and stores only that one webhook. Whatever else you typed stays on this page, unsaved, until you choose Save.</p>
     <nav class="entity-section-nav" aria-label="Discord configuration sections">
         <a href="#discord-server">Server and bot</a>
         <a href="#discord-matches">Match channels</a>
         <a href="#discord-announcements">Announcements</a>
-        <a href="#discord-forums">Results and standings forums</a>
+        <a href="#discord-forums">Results and standings forums, info graphics</a>
         <a href="#discord-incidents">Private incident discussions</a>
         <a href="#discord-signups">Team signups</a>
         <a href="#discord-pairings">Pairings message</a>
@@ -17,6 +19,7 @@
         <a th:href="@{/admin/discord-config/picks}">Private team picks</a>
     </nav>
     <form th:action="@{/admin/discord-config/save}" method="post" th:object="${form}" class="card entity-editor-form">
+        <input type="submit" value="Save" class="sr-only" tabindex="-1" aria-hidden="true">
         <fieldset id="discord-server">
             <legend>Server and bot</legend>
             <p class="text-dim mb-md">Connect the integration to your Discord server.</p>
@@ -51,7 +54,7 @@
         </fieldset>
         <fieldset id="discord-announcements">
             <legend>Announcements</legend>
-            <p class="text-dim mb-md">Configure the webhook used for announcements.</p>
+            <p class="text-dim mb-md">Create the webhook used for announcements, or enter its address.</p>
             <div class="form-group">
                 <label for="announcementWebhookUrl">Announcement Webhook URL</label>
                 <input type="text" id="announcementWebhookUrl" th:field="*{announcementWebhookUrl}"
@@ -59,17 +62,18 @@
                 <span th:if="${#strings.isEmpty(form.announcementWebhookUrl)}" class="badge-warning">not configured</span>
                 <span th:errors="*{announcementWebhookUrl}" class="field-error" role="alert"></span>
             </div>
+            <div class="form-group">
+                <label for="announcementChannelId">Channel ID for a new announcement webhook</label>
+                <input type="text" id="announcementChannelId" th:field="*{announcementChannelId}" placeholder="Discord channel snowflake" aria-describedby="announcementChannelId-hint">
+                <small class="form-hint" id="announcementChannelId-hint">Text or announcement channel in which the bot creates the webhook. Used only for Create webhook, never saved.</small>
+            </div>
+            <th:block th:with="target='ANNOUNCEMENT', label='Announcement', stored=${config.announcementWebhookUrl}">
+                <div th:replace="~{admin/fragments/webhook-create :: block}"></div>
+            </th:block>
         </fieldset>
         <fieldset id="discord-forums">
-            <legend>Results and standings forums</legend>
-            <p class="text-dim mb-md">Set the webhook and forum channel for race results and standings.</p>
-            <div class="form-group">
-                <label for="raceResultsForumWebhookUrl">Race-Results Forum Webhook URL</label>
-                <input type="text" id="raceResultsForumWebhookUrl" th:field="*{raceResultsForumWebhookUrl}"
-                       placeholder="https://discord.com/api/webhooks/…">
-                <span th:if="${#strings.isEmpty(form.raceResultsForumWebhookUrl)}" class="badge-warning">not configured</span>
-                <span th:errors="*{raceResultsForumWebhookUrl}" class="field-error" role="alert"></span>
-            </div>
+            <legend>Results and standings forums, info graphics</legend>
+            <p class="text-dim mb-md">Save the ID of each forum channel first, then create its webhook.</p>
             <div class="form-group">
                 <label for="raceResultsForumChannelId">Race-Results Forum Channel ID</label>
                 <input type="text" id="raceResultsForumChannelId" th:field="*{raceResultsForumChannelId}"
@@ -78,12 +82,32 @@
                 <span th:errors="*{raceResultsForumChannelId}" class="field-error" role="alert"></span>
             </div>
             <div class="form-group">
+                <label for="raceResultsForumWebhookUrl">Race-Results Forum Webhook URL</label>
+                <input type="text" id="raceResultsForumWebhookUrl" th:field="*{raceResultsForumWebhookUrl}"
+                       placeholder="https://discord.com/api/webhooks/…">
+                <span th:if="${#strings.isEmpty(form.raceResultsForumWebhookUrl)}" class="badge-warning">not configured</span>
+                <span th:errors="*{raceResultsForumWebhookUrl}" class="field-error" role="alert"></span>
+            </div>
+            <th:block th:with="target='RACE_RESULTS_FORUM', label='Race-Results Forum', stored=${config.raceResultsForumWebhookUrl}">
+                <div th:replace="~{admin/fragments/webhook-create :: block}"></div>
+            </th:block>
+            <div class="form-group">
+                <label for="standingsForumChannelId">Standings Forum Channel ID</label>
+                <input type="text" id="standingsForumChannelId" th:field="*{standingsForumChannelId}"
+                       placeholder="Discord channel snowflake">
+                <span th:if="${#strings.isEmpty(form.standingsForumChannelId)}" class="badge-warning">not configured</span>
+                <span th:errors="*{standingsForumChannelId}" class="field-error" role="alert"></span>
+            </div>
+            <div class="form-group">
                 <label for="standingsForumWebhookUrl">Standings Forum Webhook URL</label>
                 <input type="text" id="standingsForumWebhookUrl" th:field="*{standingsForumWebhookUrl}"
                        placeholder="https://discord.com/api/webhooks/…">
                 <span th:if="${#strings.isEmpty(form.standingsForumWebhookUrl)}" class="badge-warning">not configured</span>
                 <span th:errors="*{standingsForumWebhookUrl}" class="field-error" role="alert"></span>
             </div>
+            <th:block th:with="target='STANDINGS_FORUM', label='Standings Forum', stored=${config.standingsForumWebhookUrl}">
+                <div th:replace="~{admin/fragments/webhook-create :: block}"></div>
+            </th:block>
             <div class="form-group">
                 <label for="infoGraphicsWebhookUrl">Info Graphics Webhook URL</label>
                 <input type="text" id="infoGraphicsWebhookUrl" th:field="*{infoGraphicsWebhookUrl}"
@@ -93,12 +117,13 @@
                 <span th:errors="*{infoGraphicsWebhookUrl}" class="field-error" role="alert"></span>
             </div>
             <div class="form-group">
-                <label for="standingsForumChannelId">Standings Forum Channel ID</label>
-                <input type="text" id="standingsForumChannelId" th:field="*{standingsForumChannelId}"
-                       placeholder="Discord channel snowflake">
-                <span th:if="${#strings.isEmpty(form.standingsForumChannelId)}" class="badge-warning">not configured</span>
-                <span th:errors="*{standingsForumChannelId}" class="field-error" role="alert"></span>
+                <label for="infoGraphicsChannelId">Channel ID for a new info graphics webhook</label>
+                <input type="text" id="infoGraphicsChannelId" th:field="*{infoGraphicsChannelId}" placeholder="Discord channel snowflake" aria-describedby="infoGraphicsChannelId-hint">
+                <small class="form-hint" id="infoGraphicsChannelId-hint">Text or announcement channel in which the bot creates the webhook. Used only for Create webhook, never saved.</small>
             </div>
+            <th:block th:with="target='INFO_GRAPHICS', label='Info Graphics', stored=${config.infoGraphicsWebhookUrl}">
+                <div th:replace="~{admin/fragments/webhook-create :: block}"></div>
+            </th:block>
         </fieldset>
         <fieldset id="discord-incidents">
             <legend>Private incident discussions</legend>

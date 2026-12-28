@@ -25,6 +25,7 @@ public record DataAuditFinding(Category category, Resolution resolution, String 
         CATALOG_IMAGES("Car and track gallery images without their file", "#436"),
         MUSIC_LIBRARY("Trailer music without its file", ""),
         TEAM_PARENTS("Inconsistent parent and sub-teams", ""),
+        COMMUNITY_LINKS("Invalid community links of the website", ""),
         TEAM_SIGNUPS("Inconsistent team signups and people of a team", ""),
 		DRIVER_NAMES("PSN IDs shared by two drivers or unknown to their driver", "");
 

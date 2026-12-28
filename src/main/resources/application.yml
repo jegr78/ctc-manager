@@ -96,29 +96,6 @@ ctc:
       ics-url: ${CTC_SITE_CALENDAR_ICS_URL:https://calendar.google.com/calendar/ical/communityteamcup%40gmail.com/public/basic.ics}
       subscribe-url: "https://calendar.google.com/calendar/u/0?cid=Y29tbXVuaXR5dGVhbWN1cEBnbWFpbC5jb20"
       default-duration: 90m
-    links:
-      - name: "CTC Discord"
-        url: "https://discord.gg/Wh56Z8eg93"
-      - name: "CTC YT"
-        url: "https://www.youtube.com/@CommunityTeamCup"
-      - name: "Shicuka YT"
-        url: "https://youtube.com/@shicuka85"
-      - name: "DTR YT"
-        url: "https://youtube.com/@dreamteamracing4836"
-      - name: "Kruentis YT"
-        url: "https://www.youtube.com/@zfs_kruentis"
-      - name: "GXR YT"
-        url: "https://youtube.com/@gen-x-racing"
-      - name: "Grey_roc YT"
-        url: "https://youtube.com/@grey_rocgt"
-      - name: "ZFS YT"
-        url: "https://youtube.com/@zfsracing"
-      - name: "TNR YT"
-        url: "https://youtube.com/@theneutralsracing"
-      - name: "JeGr YT"
-        url: "https://youtube.com/@jegr"
-      - name: "SchubertRacing YT"
-        url: "https://www.youtube.com/@SchubertRacing21"
 
 # Actuator health endpoint (for Docker healthchecks)
 management:

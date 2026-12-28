@@ -14,6 +14,7 @@ import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.AvifGuard;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.domain.service.ImagePixels;
 import org.ctc.domain.service.PngConverter;
 import org.ctc.domain.service.UncheckableAvifException;
 import org.springframework.stereotype.Component;
@@ -23,7 +24,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class ChromiumPngConverter implements PngConverter {
 
-	private static final long MAX_PIXELS = 40_000_000;
 	private static final int MAX_SIDE = 16_384;
 	static final Duration DEADLINE = Duration.ofSeconds(60);
 	static final Duration REENCODE_DEADLINE = Duration.ofSeconds(15);
@@ -77,7 +77,8 @@ public class ChromiumPngConverter implements PngConverter {
 		if (format == ImageContent.Format.PNG || format == ImageContent.Format.JPEG) return image;
 		if (ImageContent.isAnimated(image)) throw new BusinessRuleException("Animated WebP and AVIF images cannot be converted");
 		requireAllowedSize(declaredSize(image), MAX_SIDE);
-		if (format == ImageContent.Format.AVIF) AvifGuard.requireStatedSize(image);
+		if (format == ImageContent.Format.AVIF) requireAllowedPictures(image, MAX_SIDE);
+		else ImagePixels.requireAllowed(image);
 		var browserStarted = new AtomicBoolean();
 		try {
 			return render(image, format, MAX_SIDE, MAX_SIDE, deadline, browserStarted);
@@ -99,7 +100,10 @@ public class ChromiumPngConverter implements PngConverter {
 		try {
 			requireAllowedScans(image);
 			if (format == ImageContent.Format.AVIF) requireAllowedPictures(image, inputSide);
-			else requireAllowedSize(declaredSize(image), inputSide);
+			else {
+				requireAllowedSize(declaredSize(image), inputSide);
+				ImagePixels.requireAllowed(image);
+			}
 			return render(image, format, inputSide, maxResultSide, reencodeDeadline, browserStarted);
 		} catch (BusinessRuleException rejected) {
 			log.info("Refused a {} image: {}", format, rejected.getMessage());
@@ -182,7 +186,7 @@ public class ChromiumPngConverter implements PngConverter {
 			throw new BusinessRuleException("This AVIF image is damaged or of a kind that cannot be checked. Save it as a plain AVIF, PNG, JPEG or WebP image.");
 		}
 		requireAllowedSize(new ImageContent.Dimensions(pictures.widest(), pictures.highest()), maxSide);
-		long allowedArea = Math.min(MAX_PIXELS, (long) maxSide * maxSide);
+		long allowedArea = Math.min(ImagePixels.MAX_PIXELS, (long) maxSide * maxSide);
 		if (pictures.largestArea() > allowedArea || pictures.totalArea() > 2 * allowedArea) {
 			throw new BusinessRuleException("The image is too large; its parts have too many pixels together");
 		}
@@ -201,8 +205,8 @@ public class ChromiumPngConverter implements PngConverter {
 		if (size.width() > maxSide || size.height() > maxSide) {
 			throw new BusinessRuleException("The image is too large; the limit is " + maxSide + " pixels per side");
 		}
-		if ((long) size.width() * size.height() > MAX_PIXELS) {
-			throw new BusinessRuleException("The image is too large; the limit is 40 million pixels");
+		if ((long) size.width() * size.height() > ImagePixels.MAX_PIXELS) {
+			throw new BusinessRuleException(ImagePixels.TOO_LARGE);
 		}
 	}
 }

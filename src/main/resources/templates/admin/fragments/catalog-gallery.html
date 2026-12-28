@@ -61,7 +61,7 @@
                 <label th:for="${galleryPrefix + '-gallery-files'}">Image files</label>
                 <input type="file" th:id="${galleryPrefix + '-gallery-files'}" name="files" multiple required class="file-input"
                        accept="image/png,image/jpeg,image/webp,image/avif,.avif" th:aria-describedby="${galleryPrefix + '-gallery-files-hint'}">
-                <small class="form-hint" th:id="${galleryPrefix + '-gallery-files-hint'}">PNG, JPEG, WebP or AVIF, at most 10 MB each.</small>
+                <small class="form-hint" th:id="${galleryPrefix + '-gallery-files-hint'}">PNG, JPEG, WebP or AVIF, at most 10 MB and 40 megapixels each.</small>
             </div>
             <div class="form-group">
                 <label th:for="${galleryPrefix + '-gallery-kind'}">Kind</label>

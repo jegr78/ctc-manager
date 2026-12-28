@@ -793,10 +793,12 @@ tr:hover { background: var(--bg-hover); }
     }
 }
 
-/* Desktop: as many tiles per row as the full width fits */
-@media (min-width: 1025px) {
+/* One row, with or without the tile of the current season */
+@media (min-width: 2100px) {
     .tile-grid {
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
     }
 }
 
@@ -1549,12 +1551,13 @@ tr:hover { background: var(--bg-hover); }
 .st-season select, .st-tools input { min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); color: var(--text); font: inherit; }
 .st-jump { display: flex; flex-wrap: wrap; gap: 8px; }
 .st-jump a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 4px; text-decoration: none; font-size: 14px; }
+.st-seasons { align-self: start; margin-left: auto; }
+.st-seasons summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .st-jump a:hover, .st-jump a[aria-current] { background: var(--bg-hover); border-color: var(--white); }
-.st-figures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.st-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .st-figures > div, .st-card { min-width: 0; padding: 18px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); }
 .st-figures dt { color: var(--text-dim); font-size: 13px; }
 .st-figures dd { margin-top: 6px; font-size: 30px; font-weight: 700; line-height: 1.2; }
-.st-figures small { color: var(--text-dim); font-size: 13px; font-weight: 400; }
 .st-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
 .st-tops { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .st-wide { grid-column: 1 / -1; }
@@ -1645,8 +1648,8 @@ tr:hover { background: var(--bg-hover); }
 .st-donut circle:focus-visible { outline: none; stroke-width: 36; }
 @media (max-width: 768px) {
     .st-season { width: 100%; }
+    .st-seasons { width: 100%; margin-left: 0; }
     .st-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .st-figures > div:first-child { grid-column: 1 / -1; }
     .st-grid { grid-template-columns: minmax(0, 1fr); }
     .st-card { padding: 16px 14px; }
     .st-leader { grid-template-columns: minmax(0, 1fr); padding: 0; }

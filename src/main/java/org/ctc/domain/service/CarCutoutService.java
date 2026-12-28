@@ -1,6 +1,6 @@
 package org.ctc.domain.service;
 
-import java.io.ByteArrayInputStream;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -66,8 +66,7 @@ public class CarCutoutService {
         int width;
         int height;
         try {
-            var source = ImageIO.read(new ByteArrayInputStream(
-                    readableStudio(Files.readAllBytes(files.resolve(studio.get().getImagePath())))));
+            var source = decodedStudio(Files.readAllBytes(files.resolve(studio.get().getImagePath())));
             if (source == null) throw new BusinessRuleException("The studio image cannot be read for a cutout.");
             var cut = model.cutout(source);
             width = cut.getWidth();
@@ -94,9 +93,9 @@ public class CarCutoutService {
         }
     }
 
-    private byte[] readableStudio(byte[] image) {
+    private BufferedImage decodedStudio(byte[] image) throws IOException {
         try {
-            return converter.toPng(image);
+            return ImagePixels.decode(converter.toPng(image));
         } catch (BusinessRuleException unreadable) {
             throw new BusinessRuleException("The studio image cannot be read for a cutout: " + unreadable.getMessage());
         }

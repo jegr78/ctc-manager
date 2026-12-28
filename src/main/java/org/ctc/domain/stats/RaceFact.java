@@ -5,11 +5,11 @@ import java.util.UUID;
 import org.ctc.domain.model.CarCategory;
 
 /**
- * One race with a result as the public statistics count it. {@code car}, {@code track}, {@code laps}, {@code weather},
+ * One race with a result as the public statistics count it. {@code car}, {@code track}, {@code weather},
  * {@code timeOfDay} and {@code mandatoryTyres} are null when the race does not state them; {@code mandatoryTyres} is
  * empty when none are mandatory. {@code sides} is empty unless both teams are known.
  */
-public record RaceFact(UUID raceId, UUID seasonId, UUID matchdayId, String matchday, String pairing, Car car, Track track, Integer laps,
+public record RaceFact(UUID raceId, UUID seasonId, UUID matchdayId, String matchday, String pairing, Car car, Track track,
                        WeatherKind weather, String timeOfDay, String mandatoryTyres, List<Side> sides, List<Start> starts) {
 
     public RaceFact {

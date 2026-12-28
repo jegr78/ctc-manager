@@ -68,11 +68,9 @@ class RaceStatisticsServiceIT {
 		assertThat(second.weather()).isEqualTo(WeatherKind.RAIN);
 		assertThat(second.timeOfDay()).as("the known spelling").isEqualTo("NIGHT");
 		assertThat(second.mandatoryTyres()).isEmpty();
-		assertThat(second.laps()).isEqualTo(10);
 		assertThat(second.pairing()).isEqualTo(fixture.alpha().getShortName() + " vs " + fixture.bravo().getShortName());
 		assertThat(races.get(1).mandatoryTyres()).isEqualTo("RS + RM");
-		assertThat(races.getFirst().laps()).as("a distance in minutes has no laps").isNull();
-		assertThat(races.getLast()).extracting(RaceFact::weather, RaceFact::timeOfDay, RaceFact::mandatoryTyres, RaceFact::laps)
+		assertThat(races.getLast()).extracting(RaceFact::weather, RaceFact::timeOfDay, RaceFact::mandatoryTyres)
 				.containsOnlyNulls();
 	}
 

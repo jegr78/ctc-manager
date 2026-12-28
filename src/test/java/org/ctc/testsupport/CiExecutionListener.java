@@ -35,7 +35,7 @@ public final class CiExecutionListener implements TestExecutionListener {
     private synchronized void record(TestIdentifier identifier, String status) {
         String partition = System.getProperty("ctc.ci.partition");
         if (partition == null) return;
-        if (!partition.matches("core|mariadb-[12]|browser")) throw new IllegalStateException("Unknown CI partition");
+        if (!partition.matches("[a-z]+-[0-9]+")) throw new IllegalStateException("Unknown CI partition");
         String root = CiTestInventory.root(identifier);
         if (root == null) return;
         Path path = directory.resolve("ci-events-" + partition + "-" + ProcessHandle.current().pid() + ".tsv");

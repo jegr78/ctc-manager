@@ -143,6 +143,16 @@ public class PlayoffMatchup extends BaseEntity {
 		return team1 != null && team2 != null;
 	}
 
+	/** The slot team whose points a driver of this team scores: the team itself, else its parent; null for any other team. */
+	public Team slotOf(Team team) {
+		for (var candidate : java.util.Arrays.asList(team, team.getParentTeam())) {
+			if (candidate == null) continue;
+			if (team1 != null && team1.getId().equals(candidate.getId())) return team1;
+			if (team2 != null && team2.getId().equals(candidate.getId())) return team2;
+		}
+		return null;
+	}
+
 	/** Whether the team plays for the second slot; an imported race can name a sub-team of its slot. */
 	public boolean isFromSecondSlot(Team team) {
 		if (team == null || team2 == null || team1 != null && team1.getId().equals(team.getId())) return false;

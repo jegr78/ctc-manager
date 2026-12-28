@@ -137,7 +137,7 @@ class LineupBackupRoundTripIT {
         // given
         var files = unzip(export());
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        manifest.put("schema_version", 22); LegacyRaceStarts.asLondonWallTime(files);
+        manifest.put("schema_version", 22); LegacyRaceStarts.asLondonWallTime(files); LegacyCommunityLinks.remove(files, manifest);
         files.put("manifest.json", JSON.writeValueAsBytes(manifest));
         var seasonFile = files.keySet().stream().filter(name -> name.endsWith("seasons.json")).findFirst().orElseThrow();
         var seasonRows = JSON.readTree(files.get(seasonFile));

@@ -20,6 +20,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.repository.TrackRepository;
 import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -35,7 +36,7 @@ import org.springframework.util.FileSystemUtils;
 @Tag("integration")
 class StoredFileCleanupIT {
 
-    private static final byte[] PNG = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    private static final byte[] PNG = TestImages.png(64, 48);
 
     @Autowired TestHelper helper;
     @Autowired RaceService raceService;

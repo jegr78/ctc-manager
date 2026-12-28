@@ -9,9 +9,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.List;
 import org.ctc.TestHelper;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.SeasonPhaseGroupRepository;
 import org.ctc.domain.repository.SeasonPhaseRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +39,7 @@ class ImportE2eTest extends PlaywrightConfig {
 	@Autowired DriverRepository drivers;
 	@Autowired GoogleSheetsService sheets;
 	@Autowired SeasonPhaseRepository phases;
+	@Autowired PlayoffMatchupRepository matchups;
 	@Autowired SeasonPhaseGroupRepository phaseGroups;
 
 	@BeforeEach
@@ -363,6 +366,158 @@ class ImportE2eTest extends PlaywrightConfig {
 
 		// then
 		assertThat(page.locator("#matchdayId option").last()).hasText("Test Matchday 1 (Test Group 1)");
+	}
+
+	@Test
+	void givenPlannedMatch_whenImportedTwice_thenOnlyTheSecondImportAsksToReplaceTheResults() {
+		// given
+		var suffix = UUID.randomUUID().toString().substring(0, 8);
+		var fixture = helper.createFullSeasonFixture("Test Replace Import " + suffix);
+		var home = helper.createDriver("Test_Replace_" + suffix + "_H", "Test Replace Home");
+		var away = helper.createDriver("Swap_" + suffix + "_Away", "Test Replace Away");
+		var file = scorecard(fixture, home, away);
+
+		// when
+		previewRegular(fixture, file);
+
+		// then
+		assertThat(page.locator("[name=overwrite]")).hasCount(0);
+
+		// when
+		page.locator("#file").setInputFiles(file);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Execute Import")).click();
+
+		// then
+		assertThat(page.locator(".alert-success")).containsText("Import successful");
+
+		// when
+		previewRegular(fixture, file);
+		page.locator("#file").setInputFiles(file);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Replace Results")).click();
+
+		// then
+		assertThat(page.locator("h1")).hasText("Import Preview");
+		assertThat(page.locator("#replace-results li")).containsText("2 results, 25 : 19");
+		assertEquals(false, page.locator("[name=overwrite]").evaluate("box => box.checkValidity()"));
+
+		// when
+		page.getByLabel("Replace the results listed above").check();
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Replace Results")).click();
+
+		// then
+		assertThat(page.locator(".alert-success")).containsText("Import successful");
+	}
+
+	@Test
+	void givenReadyMatchup_whenImportedAsPlayoff_thenItsRaceIsAdded() {
+		// given
+		var suffix = UUID.randomUUID().toString().substring(0, 8);
+		var fixture = helper.createFullSeasonFixture("Test Playoff Import " + suffix);
+		var home = helper.createDriver("Test_Playoff_" + suffix + "_H", "Test Playoff Home");
+		var away = helper.createDriver("Swap_" + suffix + "_Away", "Test Playoff Away");
+		var playoff = helper.createPlayoffInPhase(fixture.season(), "Test Import Bracket " + suffix, 2);
+		var matchup = matchups.findByRoundPlayoffId(playoff.getId()).getFirst();
+		matchup.setTeam1(fixture.homeTeam());
+		matchup.setTeam2(fixture.awayTeam());
+		matchups.save(matchup);
+		var file = scorecard(fixture, home, away);
+		page.navigate(url("/admin/import"));
+		page.locator("#seasonId").selectOption(fixture.season().getId().toString());
+		page.locator("input[name='importType'][value='playoff']").check();
+		page.locator("#playoffMatchupId").selectOption(matchup.getId().toString());
+		page.locator("#file").setInputFiles(file);
+
+		// when
+		page.locator("#csvForm button").click();
+
+		// then
+		assertThat(page.locator(".import-context")).containsText("Playoff matchup");
+
+		// when
+		page.locator("#file").setInputFiles(file);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Execute Import")).click();
+
+		// then
+		assertThat(page.locator(".alert-success")).containsText("Import successful");
+		assertEquals(25, matchups.findById(matchup.getId()).orElseThrow().getHomeScore());
+	}
+
+	@Test
+	void givenTwoPlannedRaces_whenTheChoiceChanges_thenTheConfirmationFollowsTheRaceWithResults() {
+		// given
+		var suffix = UUID.randomUUID().toString().substring(0, 8);
+		var fixture = helper.createFullSeasonFixture("Test Race Choice " + suffix);
+		var phase = phases.findById(fixture.matchday().getPhase().getId()).orElseThrow();
+		phase.setLegs(2);
+		phases.save(phase);
+		var home = helper.createDriver("Test_Choice_" + suffix + "_H", "Test Choice Home");
+		var away = helper.createDriver("Swap_" + suffix + "_Away", "Test Choice Away");
+		var file = scorecard(fixture, home, away);
+		var execute = page.locator("#import-execute-form button[type=submit]");
+		var overwrite = page.locator("#overwrite");
+		previewRegular(fixture, file);
+		page.getByLabel(fixture.homeTeam().getShortName() + " at home").check();
+		page.locator("#file").setInputFiles(file);
+		execute.click();
+		assertThat(page.locator(".alert-success")).containsText("Import successful");
+
+		// when
+		previewRegular(fixture, file);
+
+		// then
+		assertThat(page.locator("#race-choice input:checked")).hasCount(0);
+		assertThat(page.locator("#replace-results")).isHidden();
+		assertThat(execute).hasText("Execute Import");
+
+		// when
+		page.locator("#race-choice label", new Page.LocatorOptions().setHasText("2 results")).click();
+
+		// then
+		assertThat(page.locator("#replace-results li")).containsText("2 results, 25 : 19");
+		assertThat(overwrite).hasAttribute("required", "");
+		assertThat(execute).hasText("Replace Results");
+
+		// when
+		page.locator("#race-choice label", new Page.LocatorOptions().setHasText("is added")).click();
+		assertThat(page.locator("#replace-results")).isHidden();
+		page.locator("#file").setInputFiles(file);
+		page.evaluate("document.getElementById('import-execute-form').addEventListener('submit', event => event.preventDefault())");
+		page.clock().install();
+		execute.click();
+
+		// then
+		assertThat(execute).isDisabled();
+		assertThat(execute).hasAttribute("autocomplete", "off");
+
+		// when
+		page.keyboard().press("Escape");
+
+		// then
+		assertThat(execute).isEnabled();
+
+		// when
+		execute.click();
+		assertThat(execute).isDisabled();
+		page.clock().fastForward(10_000);
+
+		// then
+		assertThat(execute).isEnabled();
+	}
+
+	private static FilePayload scorecard(TestHelper.SeasonFixture fixture, Driver home, Driver away) {
+		var csv = "Team,PSN ID,Position,Quali,FL\n%s,%s,1,1,true\n%s,%s,2,2,false\n".formatted(
+				fixture.homeTeam().getShortName(), home.getPsnId(), fixture.awayTeam().getShortName(), away.getPsnId());
+		return new FilePayload("results.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private void previewRegular(TestHelper.SeasonFixture fixture, FilePayload file) {
+		page.navigate(url("/admin/import"));
+		page.locator("#seasonId").selectOption(fixture.season().getId().toString());
+		page.locator("#matchdayId option[value='" + fixture.matchday().getId() + "']")
+				.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+		page.locator("#matchdayId").selectOption(fixture.matchday().getId().toString());
+		page.locator("#file").setInputFiles(file);
+		page.locator("#csvForm button").click();
 	}
 
 	@TestConfiguration

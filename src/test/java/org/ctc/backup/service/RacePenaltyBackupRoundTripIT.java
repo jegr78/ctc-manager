@@ -241,7 +241,7 @@ class RacePenaltyBackupRoundTripIT extends RacePenaltyFixture {
 
     private byte[] walkoverArchive(byte[] original, int version, String kind, UUID matchId) throws Exception {
         var files = unzip(original);
-        var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json")); manifest.put("schema_version", version); LegacyRaceStarts.asLondonWallTime(files);
+        var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json")); manifest.put("schema_version", version); LegacyRaceStarts.asLondonWallTime(files); LegacyCommunityLinks.remove(files, manifest);
         if (version < 13) { files.remove("data/race-penalty-revisions.json"); ((ObjectNode) manifest.get("table_counts")).put("race_penalty_revisions", 0); }
         var rows = (ArrayNode) JSON.readTree(files.get("data/matches.json"));
         var row = (ObjectNode) java.util.stream.StreamSupport.stream(rows.spliterator(), false)
@@ -292,7 +292,7 @@ class RacePenaltyBackupRoundTripIT extends RacePenaltyFixture {
         }
         var file = "data/race-penalty-revisions.json";
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        if (kind.startsWith("legacy")) { manifest.put("schema_version", 12); LegacyRaceStarts.asLondonWallTime(files); }
+        if (kind.startsWith("legacy")) { manifest.put("schema_version", 12); LegacyRaceStarts.asLondonWallTime(files); LegacyCommunityLinks.remove(files, manifest); }
         if (kind.equals("legacy-empty")) {
             files.remove(file); ((ObjectNode) manifest.get("table_counts")).put("race_penalty_revisions", 0);
         } else {
