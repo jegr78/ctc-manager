@@ -4,7 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /** The parts of the application that strangers reach without a login; their failures never show an admin page. */
 public enum PublicArea {
-    LIVE("/live");
+    LIVE("/live"), SIGNUP("/signup");
 
     private final String root;
 

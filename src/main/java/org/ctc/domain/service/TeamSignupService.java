@@ -5,9 +5,11 @@ import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.backup.lock.ImportLockService;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.model.Season;
@@ -39,6 +41,18 @@ public class TeamSignupService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
+    private final ImportLockService imports;
+
+    /**
+     * The season that takes signups now.
+     *
+     * @throws SignupRejectedException as BUSY while a backup is being imported
+     */
+    public Optional<Season> openSeason() {
+        if (imports.isLocked()) throw busy();
+        Instant now = clock.instant();
+        return seasons.findBySignupOpenTrue().stream().filter(season -> season.acceptsSignups(now)).findFirst();
+    }
 
     /**
      * Stores a signup and publishes {@link TeamSignupReceived} in the same transaction.
@@ -48,14 +62,20 @@ public class TeamSignupService {
      */
     public TeamSignup submit(SignupRequest request, byte[] logo) {
         var signup = validated(request);
-        UUID seasonId = openSeason();
+        UUID seasonId = openSeason().map(Season::getId).orElseThrow(TeamSignupService::closed);
         requireAccepted(signup, seasonId);
         // The conversion takes seconds, so it runs before the season is locked; the checks repeat under the lock.
         byte[] png = logo == null || logo.length == 0 ? new byte[0] : logos.convert(logo);
 
         var transaction = new TransactionTemplate(transactions);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        return transaction.execute(status -> store(signup, seasonId, png));
+        // An import waits for writers, so the conversion must not count as one.
+        if (!imports.tryEnterWriter()) throw busy();
+        try {
+            return transaction.execute(status -> store(signup, seasonId, png));
+        } finally {
+            imports.exitWriter();
+        }
     }
 
     private TeamSignup store(TeamSignup signup, UUID seasonId, byte[] png) {
@@ -97,12 +117,6 @@ public class TeamSignupService {
         }
     }
 
-    private UUID openSeason() {
-        Instant now = clock.instant();
-        return seasons.findBySignupOpenTrue().stream().filter(season -> season.acceptsSignups(now)).findFirst()
-                .map(Season::getId).orElseThrow(TeamSignupService::closed);
-    }
-
     private static TeamSignup validated(SignupRequest request) {
         List<Person> people = request.people();
         if (people.size() > TeamSignup.MAX_PEOPLE) {
@@ -139,5 +153,9 @@ public class TeamSignupService {
 
     private static SignupRejectedException closed() {
         return new SignupRejectedException(Reason.CLOSED, null, "Signups are closed.");
+    }
+
+    private static SignupRejectedException busy() {
+        return new SignupRejectedException(Reason.BUSY, null, "Signups are currently unavailable. Please try again later.");
     }
 }

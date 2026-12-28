@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.ctc.backup.lock.ImportLockService;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.model.Season;
@@ -40,8 +41,9 @@ class TeamSignupServiceTest {
     private final TeamSignupRepository signups = mock(TeamSignupRepository.class);
     private final SignupLogoConverter logos = mock(SignupLogoConverter.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final ImportLockService imports = new ImportLockService();
     private final TeamSignupService service = new TeamSignupService(seasons, signups, logos, mock(FileStorageService.class),
-            mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions);
+            mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions, imports);
 
     private final Season season = new Season("Test");
 
@@ -82,6 +84,50 @@ class TeamSignupServiceTest {
         // when / then
         assertThatThrownBy(() -> service.submit(REQUEST, new byte[1])).isSameAs(refused);
         verifyNoInteractions(transactions);
+    }
+
+    @Test
+    void givenBackupImport_whenSubmitting_thenItIsBusyWithoutReadingTheDatabase() {
+        // given
+        assertThat(imports.tryLock()).isTrue();
+
+        // when / then
+        assertBusy();
+        assertThatThrownBy(service::openSeason).isInstanceOf(SignupRejectedException.class);
+        verifyNoInteractions(seasons, logos, transactions);
+    }
+
+    @Test
+    void givenImportThatStartsDuringTheConversion_whenSubmitting_thenItNeverWaitsForItAndNothingIsStored() throws Exception {
+        // given
+        when(logos.convert(any())).thenAnswer(conversion -> {
+            assertThat(imports.tryLock()).isTrue();
+            imports.awaitWritersDrained();
+            return new byte[1];
+        });
+
+        // when / then
+        assertBusy();
+        verifyNoInteractions(transactions);
+    }
+
+    @Test
+    void givenFailedTransaction_whenSubmitting_thenTheNextImportNeedNotWait() throws Exception {
+        // given
+        when(logos.convert(any())).thenReturn(new byte[1]);
+        when(transactions.getTransaction(any())).thenThrow(new IllegalStateException("no database"));
+
+        // when
+        assertThatThrownBy(() -> service.submit(REQUEST, new byte[1])).isInstanceOf(IllegalStateException.class);
+
+        // then
+        assertThat(imports.tryLock()).isTrue();
+        imports.awaitWritersDrained();
+    }
+
+    private void assertBusy() {
+        assertThatThrownBy(() -> service.submit(REQUEST, new byte[1])).isInstanceOfSatisfying(SignupRejectedException.class,
+                rejected -> assertThat(rejected.getReason()).isEqualTo(Reason.BUSY));
     }
 
     @Test
