@@ -19,8 +19,8 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.ctc.TestHelper;
-import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.admin.dto.SignupEntryForm;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.model.Season;
@@ -275,6 +275,17 @@ class TeamSignupServiceIT {
         // then
         assertThat(failure).isInstanceOfSatisfying(SignupRejectedException.class,
                 rejected -> assertThat(rejected.getReason()).isEqualTo(Reason.DUPLICATE));
+        assertThat(signups.findBySeasonId(season.getId())).hasSize(1);
+    }
+
+    @Test
+    void givenSignupFromTheWebsiteBeingStored_whenAnAdminEntersTheSameTeam_thenTheEntryIsRefused() throws Exception {
+        // when
+        var failure = ConcurrentAttempts.second(tx, () -> service.submit(form("Test Twin", "TW", PEOPLE), null),
+                () -> service.enter(entry("TEST TWIN", "TW2")));
+
+        // then
+        assertThat(failure).isInstanceOfSatisfying(SignupRejectedException.class, rejected -> assertThat(rejected.getField()).isEqualTo("name"));
         assertThat(signups.findBySeasonId(season.getId())).hasSize(1);
     }
 

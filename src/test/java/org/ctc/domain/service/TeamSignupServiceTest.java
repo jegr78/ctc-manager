@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -209,12 +210,13 @@ class TeamSignupServiceTest {
 
     @Test
     void givenIncompleteOrInvalidEntry_whenEntering_thenItsFieldIsNamedWithoutConversionOrLock() {
-        // given
-        when(seasons.existsById(season.getId())).thenReturn(true);
-
         // when / then
         refusedEntry("seasonId", "Choose a season.", form -> form.setSeasonId(null));
-        refusedEntry("seasonId", "This season no longer exists. Choose another one.", form -> form.setSeasonId(UUID.randomUUID()));
+        refusedEntry("logo", "The logo is larger than 2 MB.", form -> {
+            form.setName(" ");
+            form.setLogo("data:image/png;base64," + "A".repeat(4 * 1024 * 1024));
+        });
+        refusedEntry("logo", "The logo file is empty.", form -> form.setLogo("data:image/png;base64,"));
         refusedEntry("name", "Team name is required.", form -> form.setName(" "));
         refusedEntry("shortName", "Short name can have at most 10 characters.", form -> form.setShortName("s".repeat(11)));
         refusedEntry("accentColor", "Enter the color as a hex value such as #ffdd00.", form -> form.setAccentColor("red"));
@@ -227,13 +229,29 @@ class TeamSignupServiceTest {
                 form -> form.setPeople(people(person(TeamRole.MANAGER, "M", null), person(TeamRole.STEWARD, " ", ""), person(TeamRole.STEWARD, "S", "12"))));
         refusedEntry("people", "A signup can name at most 200 people.",
                 form -> form.setPeople(new ArrayList<>(Collections.nCopies(201, person(TeamRole.MANAGER, "M", null)))));
-        verifyNoInteractions(logos, transactions);
+        verifyNoInteractions(logos, seasons, signups, transactions);
+    }
+
+    @Test
+    void givenLogo_whenEntering_thenItIsConvertedBeforeTheFirstQuery() {
+        // given
+        var form = entry();
+        form.setSeasonId(UUID.randomUUID());
+        form.setLogo("data:image/png;base64,AAAA");
+        when(logos.convert(any())).thenAnswer(conversion -> {
+            verifyNoInteractions(seasons, signups, transactions);
+            return new byte[1];
+        });
+
+        // when / then
+        assertThatThrownBy(() -> service.enter(form)).isInstanceOfSatisfying(SignupRejectedException.class,
+                rejected -> assertThat(rejected.getField()).isEqualTo("seasonId")).hasMessage("This season no longer exists. Choose another one.");
+        verify(logos).convert(any());
     }
 
     @Test
     void givenBackupImport_whenEntering_thenItIsBusy() {
         // given
-        when(seasons.existsById(season.getId())).thenReturn(true);
         assertThat(imports.tryLock()).isTrue();
 
         // when / then

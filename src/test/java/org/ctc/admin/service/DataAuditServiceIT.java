@@ -201,6 +201,7 @@ class DataAuditServiceIT {
                 brokenSignup(SignupStatus.OPEN, true, "invalid color", signup -> signup.setAccentColor("yellow")),
                 brokenSignup(SignupStatus.OPEN, true, "submission time", signup -> signup.setSubmittedAt(Instant.parse("2019-12-31T10:00:00Z"))),
                 brokenSignup(SignupStatus.OPEN, false, "submitted in the future", signup -> signup.setSubmittedAt(Instant.now().plusSeconds(86_400))),
+                brokenSignup(SignupStatus.OPEN, true, "submission time", signup -> signup.setSubmittedAt(Instant.parse("2100-01-01T10:00:00Z"))),
                 brokenSignup(SignupStatus.REJECTED, true, "decision time", signup -> signup.setDecidedAt(Instant.parse("2019-12-31T10:00:00Z"))),
                 brokenSignup(SignupStatus.OPEN, false, "outside its folder", signup -> signup.setLogoUrl("/uploads/teams/logo.png")),
                 brokenSignup(SignupStatus.OPEN, true, "share a position", signup -> signup.getPeople().forEach(person -> person.setSortIndex(0))),

@@ -3,6 +3,7 @@
     var people = document.getElementById('signup-people');
     var add = people.querySelector('[data-add-person]');
     var limit = Number(people.dataset.limit);
+    var full = document.getElementById('people-limit');
 
     function rows() { return Array.from(people.querySelectorAll('.signup-person')); }
 
@@ -20,6 +21,7 @@
     function update() {
         rows().forEach(number);
         add.disabled = rows().length >= limit;
+        full.textContent = add.disabled ? 'A signup has at most ' + limit + ' rows. Remove one to add another person.' : '';
     }
 
     function empty(row) {
@@ -60,7 +62,8 @@
 (function () {
     var file = document.getElementById('logoFile');
     var logo = document.getElementById('logo');
-    var status = document.getElementById('logo-status');
+    var mistake = document.getElementById('logo-error');
+    var maxBytes = 2 * 1024 * 1024;
     var choice = document.querySelector('[data-logo-choice]');
     var submit = file.form.querySelector('button[type="submit"]');
     var latest = 0;
@@ -72,18 +75,28 @@
         else choice.querySelector('img').removeAttribute('src');
     }
 
+    function refuse(message) {
+        mistake.textContent = message;
+        file.setAttribute('aria-invalid', String(!!message));
+    }
+
+    function refusal(chosen) {
+        if (chosen.size === 0) return 'The logo file is empty.';
+        return chosen.size > maxBytes ? 'The logo is larger than 2 MB.' : '';
+    }
+
     file.addEventListener('change', function () {
         var ticket = ++latest;
         var chosen = file.files[0];
         show('');
-        status.textContent = '';
-        submit.disabled = !!chosen;
-        if (!chosen) return;
+        refuse(chosen ? refusal(chosen) : '');
+        submit.disabled = !!chosen && !mistake.textContent;
+        if (!submit.disabled) return;
         var reader = new FileReader();
         reader.addEventListener('loadend', function () {
             if (ticket !== latest) return;
             submit.disabled = false;
-            if (reader.error) status.textContent = 'This file could not be read. Choose it again.';
+            if (reader.error) refuse('The logo could not be read. Choose it again.');
             else show(reader.result);
         });
         reader.readAsDataURL(chosen);
@@ -92,9 +105,15 @@
     choice.querySelector('button').addEventListener('click', function () {
         latest++;
         file.value = '';
+        refuse('');
         show('');
         file.focus();
     });
 
+    // A second click would be refused as a duplicate of the first, although that one is stored.
+    file.form.addEventListener('submit', function () { submit.disabled = true; });
+    window.addEventListener('pageshow', function () { submit.disabled = false; });
+
     show(logo.value);
+    file.disabled = false;
 })();

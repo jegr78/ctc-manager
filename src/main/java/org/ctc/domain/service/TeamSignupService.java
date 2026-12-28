@@ -96,22 +96,32 @@ public class TeamSignupService {
      * @throws SignupRejectedException when the signup is invalid, a duplicate or a backup is being imported
      */
     public TeamSignup enter(SignupEntryForm form) {
+        requireLogoSize(form);
         form.dropEmptyPeople();
         var signup = withoutContactCheck(form.toRequest());
         link(signup, form);
         signup.setSubmittedAt(submittedAt(form));
         byte[] logo = uploaded(form.getLogo());
-        if (imports.isLocked()) throw busy();
         UUID seasonId = form.getSeasonId();
         if (seasonId == null) throw SignupText.invalid("seasonId", "Choose a season.");
-        if (!seasons.existsById(seasonId)) throw unknownSeason();
-        requireUnique(signup, openSignups(seasonId));
+        if (imports.isLocked()) throw busy();
+        // Before the first query, because an admin request keeps its database connection from then on.
         byte[] png = converted(logo);
         return inTransaction(() -> {
             var season = seasons.findByIdForUpdate(seasonId).orElseThrow(TeamSignupService::unknownSeason);
             requireUnique(signup, openSignups(seasonId));
             return save(signup, season, png);
         });
+    }
+
+    /**
+     * Refuses a logo by the length of its text, so that a page need not send it back.
+     *
+     * @throws SignupRejectedException when the logo is too large
+     */
+    public void requireLogoSize(SignupEntryForm form) {
+        String logo = form.getLogo();
+        if (logo != null && logo.length() - logo.indexOf(',') - 1 > 4 * ((SignupLogoConverter.MAX_BYTES + 2) / 3)) throw SignupLogoConverter.tooLarge();
     }
 
     private static void link(TeamSignup signup, SignupEntryForm form) {
@@ -138,7 +148,9 @@ public class TeamSignupService {
         int start = dataUrl.indexOf(BASE64);
         if (!dataUrl.startsWith("data:") || start < 0) throw unreadableLogo();
         try {
-            return Base64.getDecoder().decode(dataUrl.substring(start + BASE64.length()));
+            byte[] logo = Base64.getDecoder().decode(dataUrl.substring(start + BASE64.length()));
+            if (logo.length == 0) throw SignupText.invalid("logo", "The logo file is empty.");
+            return logo;
         } catch (IllegalArgumentException damaged) {
             throw unreadableLogo();
         }

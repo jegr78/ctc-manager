@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<!--/* Fields that the review and the entry of a signup share; the surrounding form names its object, and a person needs row and editable. */-->
+<!--/* The person fragment reads the variables row and editable. */-->
 <body>
     <div class="form-row" th:fragment="names">
         <div class="form-group">
@@ -15,33 +15,33 @@
         </div>
     </div>
     <div class="form-row" th:fragment="colors">
-    <div class="form-group">
-        <label for="primaryColor">Primary color</label>
-        <div class="color-pair">
-            <input type="color" aria-label="Choose primary color" th:value="*{primaryColor ?: '#333333'}" class="color-picker-input--lg">
-            <input type="text" th:field="*{primaryColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
-                   th:attr="aria-invalid=${#fields.hasErrors('primaryColor')}" aria-describedby="primaryColor-error">
+        <div class="form-group">
+            <label for="primaryColor">Primary color</label>
+            <div class="color-pair">
+                <input type="color" aria-label="Choose primary color" th:value="*{primaryColor ?: '#333333'}" class="color-picker-input--lg">
+                <input type="text" th:field="*{primaryColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
+                       th:attr="aria-invalid=${#fields.hasErrors('primaryColor')}" aria-describedby="primaryColor-error">
+            </div>
+            <p id="primaryColor-error" class="field-error" th:errors="*{primaryColor}"></p>
         </div>
-        <p id="primaryColor-error" class="field-error" th:errors="*{primaryColor}"></p>
-    </div>
-    <div class="form-group">
-        <label for="secondaryColor">Secondary color</label>
-        <div class="color-pair">
-            <input type="color" aria-label="Choose secondary color" th:value="*{secondaryColor ?: '#555555'}" class="color-picker-input--lg">
-            <input type="text" th:field="*{secondaryColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
-                   th:attr="aria-invalid=${#fields.hasErrors('secondaryColor')}" aria-describedby="secondaryColor-error">
+        <div class="form-group">
+            <label for="secondaryColor">Secondary color</label>
+            <div class="color-pair">
+                <input type="color" aria-label="Choose secondary color" th:value="*{secondaryColor ?: '#555555'}" class="color-picker-input--lg">
+                <input type="text" th:field="*{secondaryColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
+                       th:attr="aria-invalid=${#fields.hasErrors('secondaryColor')}" aria-describedby="secondaryColor-error">
+            </div>
+            <p id="secondaryColor-error" class="field-error" th:errors="*{secondaryColor}"></p>
         </div>
-        <p id="secondaryColor-error" class="field-error" th:errors="*{secondaryColor}"></p>
-    </div>
-    <div class="form-group">
-        <label for="accentColor">Accent color</label>
-        <div class="color-pair">
-            <input type="color" aria-label="Choose accent color" th:value="*{accentColor ?: '#4fc3f7'}" class="color-picker-input--lg">
-            <input type="text" th:field="*{accentColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
-                   th:attr="aria-invalid=${#fields.hasErrors('accentColor')}" aria-describedby="accentColor-error">
+        <div class="form-group">
+            <label for="accentColor">Accent color</label>
+            <div class="color-pair">
+                <input type="color" aria-label="Choose accent color" th:value="*{accentColor ?: '#4fc3f7'}" class="color-picker-input--lg">
+                <input type="text" th:field="*{accentColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
+                       th:attr="aria-invalid=${#fields.hasErrors('accentColor')}" aria-describedby="accentColor-error">
+            </div>
+            <p id="accentColor-error" class="field-error" th:errors="*{accentColor}"></p>
         </div>
-        <p id="accentColor-error" class="field-error" th:errors="*{accentColor}"></p>
-    </div>
     </div>
     <div th:fragment="person" class="signup-person">
         <div class="form-group">

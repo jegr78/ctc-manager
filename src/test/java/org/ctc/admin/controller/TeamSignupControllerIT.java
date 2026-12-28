@@ -238,6 +238,25 @@ class TeamSignupControllerIT {
         assertThat(signups.findBySeasonId(season.getId())).isEmpty();
     }
 
+    @Test
+    void givenOversizedLogo_whenAnotherValueIsUnreadable_thenTheLogoIsNotSentBack() throws Exception {
+        // when
+        var page = page(entry().param("submittedAt", "yesterday").param("logo", "data:image/png;base64," + "A".repeat(4 * 1024 * 1024)));
+
+        // then
+        assertThat(page.select("#logo-error").text()).isEqualTo("The logo is larger than 2 MB.");
+        assertThat(page.select("#submittedAt-error").text()).isEqualTo("Enter a valid date and time.");
+        assertThat(page.select("#logo").val()).isEmpty();
+        assertThat(page.select("#logoFile").hasAttr("disabled")).as("without the script no logo can be chosen").isTrue();
+    }
+
+    @Test
+    void givenPersonBeyondEveryList_whenAddingOrApproving_thenTheRequestIsRejected() throws Exception {
+        // when / then
+        mvc.perform(entry().param("people[256].name", "Test")).andExpect(status().isBadRequest());
+        mvc.perform(post("/admin/signups/" + signup("Known") + "/approve").param("people[256].name", "Test")).andExpect(status().isBadRequest());
+    }
+
     private MockHttpServletRequestBuilder entry() {
         return entry(season.getId().toString());
     }
@@ -462,7 +481,7 @@ class TeamSignupControllerIT {
     private MockHttpServletRequestBuilder form(String action, UUID id, String teamChoice, String userId) {
         return post("/admin/signups/" + id + "/" + action).param("teamChoice", teamChoice).param("name", "Typed " + suffix).param("shortName", "TY" + suffix)
                 .param("primaryColor", "#123456")
-                .param("people[0].role", "MANAGER").param("people[0].name", "Typed Person").param("people[0].discordUserId", userId)
+                .param("people[0].role", "MANAGER").param("people[0].name", "Typed Person").param("people[0].discordName", "test.manager").param("people[0].discordUserId", userId)
                 .param("people[1].role", "BROADCASTER").param("people[1].name", "Test Steward").param("people[1].discordUserId", "");
     }
 

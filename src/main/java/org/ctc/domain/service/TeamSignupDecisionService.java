@@ -261,8 +261,10 @@ public class TeamSignupDecisionService {
         // A signup from the website always has a Discord name; one that an admin entered may have none to look for.
         boolean named = hasDiscordName(people);
         for (int index = 0; index < entered.size(); index++) correctPerson(people.get(index), entered.get(index), index);
-        if ((named || hasDiscordName(people)) && people.stream().allMatch(person -> person.getDiscordUserId() == null)) {
-            throw SignupText.invalid("people", "Enter the Discord user ID of at least one person.");
+        boolean stillNamed = hasDiscordName(people);
+        if ((named || stillNamed) && people.stream().allMatch(person -> person.getDiscordUserId() == null)) {
+            throw SignupText.invalid("people", "Enter the Discord user ID of at least one person." + (stillNamed ? ""
+                    : " If a Discord name was entered by mistake, reject and delete this signup and add it again without the name."));
         }
     }
 

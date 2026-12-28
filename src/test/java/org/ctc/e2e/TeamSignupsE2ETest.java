@@ -9,10 +9,12 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Dialog;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.FilePayload;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -447,7 +449,8 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
     @ValueSource(ints = {1440, 390})
     void givenSignupFromElsewhere_whenEnteringIt_thenARefusalKeepsEverythingAndItReachesItsReview(int width) {
         // given
-        page.setViewportSize(width, 1000);
+        teardownPage();
+        setupPage(new Browser.NewContextOptions().setTimezoneId("Europe/Berlin").setViewportSize(width, 1000));
         signup("Test Known " + suffix, "K" + suffix, 1);
         members("test", okJson("[{\"nick\":\"Test Nick\",\"user\":{\"id\":\"" + USER_ID + "\",\"username\":\"test.user\"}}]"));
         page.navigate(url("/admin/signups?seasonId=" + season.getId()));
@@ -460,7 +463,13 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         field("Short name").fill("K" + suffix);
         field("Signed up on").fill("2026-11-03T18:45");
         page.locator("#primaryColor").fill("#1144aa");
-        page.getByLabel("Logo", new Page.GetByLabelOptions().setExact(true)).setInputFiles(LOGO);
+        field("Logo").setInputFiles(new FilePayload("empty.png", "image/png", new byte[0]));
+        assertThat(page.locator("#logo-error")).hasText("The logo file is empty.");
+        field("Logo").setInputFiles(new FilePayload("large.png", "image/png", new byte[2 * 1024 * 1024 + 1]));
+        assertThat(page.locator("#logo-error")).hasText("The logo is larger than 2 MB.");
+        assertThat(page.locator("#logo")).hasValue("");
+        field("Logo").setInputFiles(LOGO);
+        assertThat(page.locator("#logo-error")).isEmpty();
         field("Name of person 1").fill("Test Manager");
         button("Remove person 2").click();
         assertThat(page.locator(".signup-person")).hasCount(2);
@@ -487,7 +496,8 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
 
         // when
         field("Short name").fill("E" + suffix);
-        button("Add signup").click();
+        assertThat((Boolean) button("Add signup").evaluate("button => { button.click(); return button.disabled; }"))
+                .as("a second click sends nothing while the first request runs").isTrue();
 
         // then
         assertThat(page.getByText("Signup added: E" + suffix)).isVisible();
@@ -496,7 +506,8 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         assertThat(page.locator(".toolbar [data-utc-time]")).hasText("03.11.2026 18:45");
         assertThat(field("Discord user ID of person 3")).hasValue(USER_ID);
         page.screenshot(entryShot("review-" + width + ".png"));
-        assertThat(signups.findBySeasonId(season.getId())).hasSize(2);
+        assertThat(signups.findBySeasonId(season.getId())).hasSize(2).filteredOn(signup -> signup.getShortName().equals("E" + suffix))
+                .extracting(TeamSignup::getSubmittedAt).as("18:45 in Berlin").containsExactly(Instant.parse("2026-11-03T17:45:00Z"));
     }
 
     private Locator field(String label) {

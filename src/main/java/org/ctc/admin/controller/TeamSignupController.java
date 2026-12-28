@@ -62,8 +62,9 @@ public class TeamSignupController {
 
     @PostMapping
     public String add(@ModelAttribute(ENTRY) SignupEntryForm form, BindingResult result, Model model, RedirectAttributes redirectAttributes) {
-        if (result.hasErrors()) return entryPage(form, model);
         try {
+            signups.requireLogoSize(form);
+            if (result.hasErrors()) return entryPage(form, model);
             var signup = signups.enter(form);
             redirectAttributes.addFlashAttribute("successMessage", "Signup added: " + signup.getShortName());
             return reviewUrl(signup.getId());

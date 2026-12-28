@@ -149,7 +149,7 @@ public class SignupAuditService {
         if (signup.getLogoUrl() != null && !TeamSignup.isOwnLogo(signup.getId(), signup.getLogoUrl())) {
             problems.add("has a logo outside its folder, which backups leave out");
         }
-        if (signup.getSubmittedAt().isAfter(clock.instant())) problems.add("was submitted in the future");
+        if (SignupWindow.isPlausible(signup.getSubmittedAt()) && signup.getSubmittedAt().isAfter(clock.instant())) problems.add("was submitted in the future");
         if (status == SignupStatus.OPEN && signup.getDecidedAt() != null) problems.add("is open but has a decision time");
         if (status != SignupStatus.APPROVED && signup.getSeasonTeam() != null) problems.add("is not approved but has a season team");
         if (status == SignupStatus.APPROVED && people.stream().anyMatch(person -> person.getDiscordName() != null)

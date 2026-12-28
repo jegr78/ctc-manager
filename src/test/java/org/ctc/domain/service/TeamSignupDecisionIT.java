@@ -274,6 +274,21 @@ class TeamSignupDecisionIT {
     }
 
     @Test
+    void givenDiscordNameThatIsClearedOnTheReviewPage_whenApprovingWithoutUserId_thenTheRefusalNamesTheWayOut() {
+        // given
+        var id = signup(false);
+        var form = form(id, SignupReviewForm.NEW_TEAM);
+        form.getPeople().forEach(person -> {
+            person.setDiscordName(null);
+            person.setDiscordUserId(null);
+        });
+
+        // when / then
+        assertThatThrownBy(() -> service.approve(id, form)).hasMessage("Enter the Discord user ID of at least one person. "
+                + "If a Discord name was entered by mistake, reject and delete this signup and add it again without the name.");
+    }
+
+    @Test
     void givenEnteredSignupWithoutPeople_whenApproving_thenTheTeamJoinsWithoutAny() {
         // given
         var id = signup(false);
