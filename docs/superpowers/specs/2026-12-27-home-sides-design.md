@@ -30,7 +30,8 @@ The better seeded team, the one with the lower seed number, is at home in race 1
 
 - The first race takes the side that is due. A race added beside others goes to the team with fewer home races, and with equal numbers continues the order of the stored races.
 - When a team changes, all races turn if the side of race 1 is no longer the one that is due. The same happens when a saved seeding changes only the numbers.
-- Races do not turn when a race of the matchup has results, when one of them was imported with its own match, or when an admin set the side by hand. If only the seed numbers change, races with picks, lineup submissions or incident records keep their sides too, so the seeding can still be saved.
+- Races do not turn in a settled matchup (walkover, winner by hand, bye, not played), when a race of the matchup has results, when one of them was imported with its own match, or when an admin set the side by hand.
+- New numbers can always be saved. A matchup that would turn but has picks, lineup submissions, incident records, live scoring, an unconfirmed post or a car or track conflict keeps its sides. The matchups are checked one after the other in bracket order, so two of them cannot give one team the same track twice. The message after the save names the turned matchups and those that keep their sides, with the reason.
 
 Races that existed before this rule keep their sides until their teams or seeds change. No migration turns them, and the Data Audit does not report them.
 
@@ -42,16 +43,23 @@ Match pages and playoff matchup pages have a "Swap home and away" button. `HomeS
 - Playoff matchup: only the sides of the races turn. Slots, scores of the slots, winner and following matchups stay.
 - An imported playoff match belongs to its matchup, so both pages swap both.
 
-`playoff_matchups.manual_team2_home` (V70) stores the decision for a matchup: null leaves the side to the seeds, otherwise it says whether team 2 is at home in race 1. The stored races are not enough, because they lose their sides while a team is missing, and a matchup can be swapped before it has races. The decision belongs to the bracket slot, so it survives a change of teams. A swap back to the side of the seeds ends it. A regular match needs no column, because no rule touches a match that exists.
+`playoff_matchups.manual_team2_home` (V70) stores the decision for a matchup: null leaves the side to the seeds, otherwise it says whether team 2 is at home in race 1. The stored races are not enough, because they lose their sides while a team is missing, and a matchup can be swapped before it has races. The decision belongs to the bracket slot, so it survives a change of teams. A swap back to the side of the seeds ends it. "Keep these sides" on the matchup page stores the current side as set by hand without turning anything, so that new numbers no longer matter. A regular match needs no column, because no rule touches a match that exists.
 
 ### When a swap is refused
 
 - The match has a bye or one team is not known.
 - Picks are open for the matchday of a race that is not finished. The home team can still pick or change its pick.
-- A pick for a race that is not finished waits for its approval.
+- A pick of the home team for a race that is not finished waits for its approval. A pick of the team that is away now does not block, because nobody can approve it before the swap back.
 - A Discord post with the settings of a race is not confirmed yet.
 - Live positions of a race without results changed within the last hour.
-- The new home team already used the car, pool entry or track of a race at home and the season allows each only once, or the choice is no longer in the season pool. The existing checks of the race form decide this.
+- The new home team already used the car, pool entry or track of a race at home and the season allows each only once, or the choice is no longer in the season pool. The existing checks of the race form decide this. A race with results swaps even if its car or track left the pool later, but once per season still counts.
+- A swap back gives an unapproved pick its reservation again, and its car, pool entry or track is used elsewhere meanwhile. Without this check the database would hold a double choice that no backup import accepts.
+
+Every refusal names the race and the team, and the car or track if one is the reason.
+
+The form sends the team that the page showed at home in race 1. If another team is at home by then, nothing changes and the message says who is. A double click or an old page therefore never swaps back. The race form does the same with the home team it was opened with; choosing other teams in a current form still works.
+
+Race 1 is the first race by start time, as in the labels, for pages, messages and this comparison.
 
 Results, penalties, disqualifications, walkovers, decided matchups, lineup submissions and incident reports never stop a swap.
 
@@ -67,15 +75,21 @@ Picks, publications, incident contexts, incident reports, penalty revisions and 
 
 Other writes still reject a real change of teams for races with such records.
 
-Existing graphics, Discord posts and calendar events keep the old order until they are created again. The message after a swap says so. Discord channel names stay. Live scoring, the racecast feed and the public live page follow the match at once.
+Existing graphics, Discord posts and calendar events keep the old order until they are created again. The message after a swap says so. Discord channel names stay. Live scoring, the racecast feed and the public live page follow at once. In playoffs they show the home team of race 1 first in every race and in the total, like the graphics. Saved racecast references name the match or matchup and its races, not the sides, so they and a running event stay valid; the running event keeps its old title until racecast loads it again.
 
-An overwriting CSV import follows its file as before: a scorecard that lists the former home team first puts that team at home again in its race. Swap the sides after the last import.
+### Overwriting import
+
+One rule: a stored race keeps its sides and its setup, and a scorecard never turns it. Only a race that the import creates takes its sides from the file.
+
+- A single race is always reused, whichever team its scorecard lists first.
+- Several races are assigned by home team. After a swap by hand the first scorecard names the home team of another race, which looks exactly like scorecards uploaded in another order. The import therefore also compares the race order: by start time, or without different start times with the race first that has the sides of its match. If both agree, the assignment is certain. If not, the import is rejected and says so. The way out is to swap the sides back, import and swap again, or to upload the scorecards in race order.
+- If the number of races differs or two races have the same home team, races with a track, car, settings, start time, calendar event or attachments are not replaced. The import is rejected and points to the race editor. Races that hold nothing but results are replaced as before.
 
 ## Backups
 
-Schema 39 exports the new column. Schema 38 belongs to another change that is developed at the same time. `HomeSideArchive` clears the field for older archives and requires it from schema 39 on.
+Schema 39 exports the new column. `HomeSideArchive` clears the field for older archives and requires it from schema 39 on.
 
-`V68__PlayoffHomeRaces.align` runs only after an import of an archive before schema 39. Later archives hold final sides: a single "Race 2" with team 1 at home is possible now, and V68 would turn it.
+`V68__PlayoffHomeRaces.align` runs only after an import of an archive before schema 38. An archive from schema 38 on comes from a database that V68 aligned already, and its sides are final: a single "Race 2" with team 1 at home is possible since schema 39, and V68 would turn it.
 
 ## Round-robin schedules
 
