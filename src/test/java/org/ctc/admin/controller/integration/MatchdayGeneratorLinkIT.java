@@ -133,6 +133,25 @@ class MatchdayGeneratorLinkIT {
 		assertThat(form.select("#numberOfRounds").val()).isEqualTo("3");
 	}
 
+	@Test
+	void givenOtherMatchdayWithSortOrder1_whenAGroupIsGenerated_thenNoSortOrderIsUsedTwice() throws Exception {
+		// given
+		regular.setLayout(PhaseLayout.GROUPS);
+		phases.saveAndFlush(regular);
+		var group = phaseService.createGroup(regular.getId(), "Test North", 0);
+		helper.createMatchday(season, "Test Matchday 1", 1);
+		helper.createMatchday(season, "Test Matchday 3", 3);
+		addTeams(4, group);
+
+		// when
+		mockMvc.perform(post("/admin/seasons/" + season.getId() + "/generate").param("groupId", group.getId().toString())
+				.param("numberOfRounds", "3")).andExpect(status().is3xxRedirection());
+
+		// then
+		assertThat(matchdays.findByPhaseIdOrderBySortIndexAsc(regular.getId())).extracting(day -> day.getSortIndex() + " " + day.getLabel())
+				.containsExactly("1 Test Matchday 1", "2 MD 1", "3 Test Matchday 3", "4 MD 2", "5 MD 3");
+	}
+
 	private void addTeams(int count, SeasonPhaseGroup group) {
 		for (int number = 1; number <= count; number++) {
 			var name = (group == null ? "L" : group.getName().substring(5, 6)) + number + "_" + id;

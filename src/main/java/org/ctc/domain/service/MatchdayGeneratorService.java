@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -86,20 +87,19 @@ public class MatchdayGeneratorService {
 
 		List<List<int[]>> rounds = circleMethod(teams.size(), numberOfRounds);
 
-		int sortIndex = 1;
-		for (var round : rounds) {
-			createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams);
-			sortIndex++;
-		}
-
+		var schedule = new ArrayList<>(rounds);
 		if (homeAndAway) {
-			for (var round : returnRounds(rounds)) {
-				createMatchesForRound(matchday(phase, matchdays, sortIndex), round, teams);
-				sortIndex++;
-			}
+			schedule.addAll(returnRounds(rounds));
+		}
+		var known = new ArrayList<>(matchdays);
+		int previousOrder = 0;
+		for (int number = 1; number <= schedule.size(); number++) {
+			var matchday = matchday(phase, known, number, previousOrder);
+			createMatchesForRound(matchday, schedule.get(number - 1), teams);
+			previousOrder = matchday.getSortIndex();
 		}
 
-		log.info("Generated {} matchdays for phase {} group {}", sortIndex - 1, phaseId, groupId);
+		log.info("Generated {} matchdays for phase {} group {}", schedule.size(), phaseId, groupId);
 	}
 
 	private static boolean isScheduled(List<Matchday> matchdays, PhaseGroups groups, UUID groupId) {
@@ -124,10 +124,20 @@ public class MatchdayGeneratorService {
 				&& matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId).isEmpty();
 	}
 
-	private Matchday matchday(SeasonPhase phase, List<Matchday> existing, int number) {
+	/** A new matchday takes the next free sort order after the previous round. */
+	private Matchday matchday(SeasonPhase phase, List<Matchday> known, int number, int previousOrder) {
 		var label = "MD " + number;
-		return existing.stream().filter(matchday -> matchday.getLabel().strip().equalsIgnoreCase(label)).findFirst()
-				.orElseGet(() -> matchdayRepository.save(new Matchday(phase, label, number)));
+		return known.stream().filter(matchday -> matchday.getLabel().strip().equalsIgnoreCase(label)).findFirst()
+				.orElseGet(() -> {
+					var taken = known.stream().map(Matchday::getSortIndex).collect(Collectors.toSet());
+					int order = Math.max(number, previousOrder + 1);
+					while (taken.contains(order)) {
+						order++;
+					}
+					var created = matchdayRepository.save(new Matchday(phase, label, order));
+					known.add(created);
+					return created;
+				});
 	}
 
 	@Transactional(readOnly = true)
