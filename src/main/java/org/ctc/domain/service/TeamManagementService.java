@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.dto.TeamForm;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
@@ -17,6 +18,7 @@ import org.ctc.domain.util.HexColor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -34,6 +36,7 @@ public class TeamManagementService {
 	private final RaceLineupRepository raceLineupRepository;
 	private final SeasonDriverRepository seasonDriverRepository;
 	private final FileStorageService fileStorageService;
+	private final TeamParentService teamParents;
 
 	/**
 	 * Loads all data needed for the team detail view: team, seasons, driver groups (from RaceLineups
@@ -172,7 +175,7 @@ public class TeamManagementService {
 			if (sub.getLogoUrl() == null || sub.getLogoUrl().equals(previousUrl)) {
 				sub.setLogoUrl(logoUrl);
 				teamRepository.save(sub);
-				log.info("Propagated logo from {} to {}", parent.getShortName(), sub.getShortName());
+				log.info("Propagated logo from {} to {}", sanitize(parent.getShortName()), sanitize(sub.getShortName()));
 			}
 		}
 	}
@@ -244,6 +247,19 @@ public class TeamManagementService {
 		return team;
 	}
 
+	/** Saves the team page. The parent team only changes when the form names another one than it was opened with. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public Team save(TeamForm form) {
+		if (form.getId() != null && !Objects.equals(form.getParentTeamId(), form.getLoadedParentTeamId())) {
+			teamParents.change(form.getId(), form.getLoadedParentTeamId(), form.getParentTeamId(), form.isParentChangeConfirmed(),
+					form.getConfirmedParentTeamId());
+		} else if (form.getId() != null) {
+			teamParents.lockFamily(form.getId());
+		}
+		return save(form.getId(), form.getName(), form.getShortName(), form.getPrimaryColor(), form.getSecondaryColor(),
+				form.getAccentColor(), form.getDiscordRoleId());
+	}
+
 	private static String blankToNull(String value) {
 		return !hasText(value) ? null : value;
 	}
@@ -274,12 +290,13 @@ public class TeamManagementService {
 	 * Uploads a team logo and propagates it to sub-teams. The previous file is deleted only when no
 	 * team shows it any more, because a parent and its sub-teams can share one file.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void uploadLogo(UUID id, MultipartFile logo) {
 		var team = findById(id);
 		try {
-            String previousUrl = team.getLogoUrl();
             var newUrl = fileStorageService.storeImage("teams", id, logo);
+			teamParents.lockFamily(id);
+			String previousUrl = team.getLogoUrl();
 			team.setLogoUrl(newUrl);
 			teamRepository.save(team);
 			propagateLogoToSubTeams(team, previousUrl, newUrl);
@@ -290,11 +307,11 @@ public class TeamManagementService {
 	}
 
 	/**
-	 * Creates a sub-team under a parent team.
+	 * Creates a sub-team under a parent team. Throws TeamParentException when that team cannot be a parent.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Team addSubTeam(UUID parentId, String name, String shortName) {
-		var parent = findById(parentId);
+		var parent = teamParents.requireParent(parentId);
 		var subTeam = new Team(name, shortName);
 		subTeam.setParentTeam(parent);
 		return teamRepository.save(subTeam);

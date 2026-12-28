@@ -5,7 +5,7 @@
 <section class="entity-editor">
     <div class="toolbar"><div><a th:href="@{/admin/teams}" class="back-link">← Back to Teams</a>
         <h1 th:text="${teamForm.id != null ? 'Edit Team' : 'New Team'}"></h1></div></div>
-    <nav class="entity-section-nav" aria-label="Team editing sections"><a href="#team-identity">Identity</a><a href="#team-discord">Discord role</a>
+    <nav class="entity-section-nav" aria-label="Team editing sections"><a href="#team-identity">Identity</a><a th:if="${teamForm.id != null}" href="#team-parent">Parent team</a><a href="#team-discord">Discord role</a>
         <a th:if="${teamForm.id != null}" href="#team-colors">Brand colors</a><a th:if="${teamForm.id != null}" href="#team-logo">Logo</a>
         <a th:if="${teamForm.id != null and team != null and team.parentTeam == null}" href="#team-subteams">Sub-teams</a>
     </nav>
@@ -25,10 +25,28 @@
                     <p id="shortName-error" class="field-error" th:if="${#fields.hasErrors('shortName')}" th:errors="*{shortName}"></p>
                 </div>
             </div>
-            <div th:if="${team != null && team.parentTeam != null}" class="form-group">
-                <p class="form-hint">Parent team</p>
-                <a class="detail-link" th:href="@{/admin/teams/{id}(id=${team.parentTeam.id})}" th:text="${team.parentTeam.shortName + ' · ' + team.parentTeam.name}"></a>
-            </div>
+            </fieldset>
+            <fieldset th:if="${teamForm.id != null}" id="team-parent"><legend>Parent team</legend>
+                <input type="hidden" th:field="*{loadedParentTeamId}">
+                <div class="form-group">
+                    <label for="parentTeamId">Parent team</label>
+                    <select th:field="*{parentTeamId}" th:disabled="${parentField.refusal != null}" th:attr="aria-invalid=${#fields.hasErrors('parentTeamId')}" aria-describedby="parentTeamId-hint parentTeamId-error">
+                        <option value="">No parent team</option>
+                        <option th:each="parent : ${parentField.parents}" th:value="${parent.id}" th:text="${parent.label}"></option>
+                    </select>
+                    <p id="parentTeamId-hint" class="form-hint" th:text="${parentField.refusal ?: 'For a community that enters several teams. Colors and logo stay as they are; saving the parent team later fills in missing colors, and a new parent logo a missing logo. A team without its own Discord role uses that of the parent team, whose private channel then takes its picks and lineups. In a season a community enters either its main team or only sub-teams. With sub-teams, the main team stays registered without a place in a phase, and the drivers are managed there.'}"></p>
+                    <p id="parentTeamId-error" class="field-error" th:errors="*{parentTeamId}"></p>
+                </div>
+                <div th:if="${parentField.refusal == null and (parentField.pastResults != null or !parentField.chosenEffects.isEmpty())}" class="form-group parent-results">
+                    <input type="hidden" name="confirmedParentTeamId" th:unless="${parentField.chosenEffects.isEmpty()}" th:value="${teamForm.parentTeamId}">
+                    <div id="parentChange-hint">
+                        <p class="form-hint" th:if="${parentField.pastResults != null}" th:text="${parentField.pastResults}"></p>
+                        <p class="form-hint" th:each="effect : ${parentField.chosenEffects}" th:text="${effect}"></p>
+                    </div>
+                    <div class="form-check"><input type="checkbox" th:field="*{parentChangeConfirmed}" id="parentChangeConfirmed" th:attr="aria-invalid=${#fields.hasErrors('parentChangeConfirmed')}" aria-describedby="parentChange-hint parentChange-error"><label for="parentChangeConfirmed">Change the parent team with these effects</label></div>
+                    <p id="parentChange-error" class="field-error" th:errors="*{parentChangeConfirmed}"></p>
+                </div>
+                <a th:if="${team.parentTeam != null}" class="detail-link" th:href="@{/admin/teams/{id}(id=${team.parentTeam.id})}" th:text="${'Open ' + team.parentTeam.shortName}"></a>
             </fieldset>
             <fieldset id="team-discord"><legend>Discord role</legend>
             <div th:if="${discordRoles != null && !discordRoles.isEmpty()}" class="form-group mt-md"

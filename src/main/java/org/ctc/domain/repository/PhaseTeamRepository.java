@@ -16,6 +16,8 @@ public interface PhaseTeamRepository extends JpaRepository<PhaseTeam, UUID> {
 
     Optional<PhaseTeam> findByPhaseIdAndTeamId(UUID phaseId, UUID teamId);
 
+    List<PhaseTeam> findByPhaseSeasonId(UUID seasonId);
+
     boolean existsByPhaseSeasonId(UUID seasonId);
 
     boolean existsByPhaseSeasonIdAndTeamId(UUID seasonId, UUID teamId);

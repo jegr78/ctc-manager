@@ -109,6 +109,100 @@ class DataAuditServiceIT {
         assertThat(findings).noneMatch(finding -> finding.subject().contains(consistent.toString()));
     }
 
+    @Test
+    void givenSubTeamBelowASubTeam_whenAuditing_thenReportOnlyTheLowestTeam() {
+        // given
+        var middle = testHelper.createSubTeam("Test_Audit middle " + id, "TAM" + id, alpha);
+        var lowest = testHelper.createSubTeam("Test_Audit lowest " + id, "TAL" + id, middle);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
+        // then
+        assertThat(findings).filteredOn(finding -> (finding.subject() + finding.evidence()).contains(id)).singleElement().satisfies(finding -> {
+            assertThat(finding.subject()).contains(lowest.getId().toString());
+            assertThat(finding.evidence()).contains("TAM" + id);
+        });
+        assertThat(entityManager.find(Team.class, lowest.getId()).getParentTeam().getId()).as("the audit changes nothing").isEqualTo(middle.getId());
+    }
+
+    @Test
+    void givenSubTeamInASeasonWithoutItsParent_whenAuditing_thenReportItUnlessItWasReplaced() {
+        // given
+        var parent = testHelper.createTeam("Test_Audit parent " + id, "TAP" + id);
+        alpha.setParentTeam(parent);
+        bravo.setParentTeam(parent);
+        var stored = entityManager.find(Season.class, season.getId());
+        stored.findSeasonTeam(bravo).orElseThrow().setSuccessor(stored.findSeasonTeam(charlie).orElseThrow());
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_PARENTS, season.getId());
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains(alpha.getShortName(), "TAP" + id));
+    }
+
+    @Test
+    void givenPlacesOfAMainTeamAndItsSubTeam_whenAuditing_thenReportTheSeasonUnlessTheSubTeamWasReplaced() {
+        // given
+        bravo.setParentTeam(alpha);
+        flushAndClear();
+        // when / then
+        assertThat(findings(Category.TEAM_PARENTS, season.getId())).singleElement()
+                .satisfies(finding -> assertThat(finding.evidence()).contains(alpha.getShortName(), bravo.getShortName(), "place"));
+        // given
+        var stored = entityManager.find(Season.class, season.getId());
+        stored.findSeasonTeam(bravo).orElseThrow().setSuccessor(stored.findSeasonTeam(charlie).orElseThrow());
+        flushAndClear();
+        // when / then
+        assertThat(findings(Category.TEAM_PARENTS, season.getId())).isEmpty();
+    }
+
+    @Test
+    void givenOpenPairingOfAParentAndATeamThatItsSubTeamReplaced_whenAuditing_thenReportIt() {
+        // given
+        bravo.setParentTeam(alpha);
+        var stored = entityManager.find(Season.class, season.getId());
+        stored.findSeasonTeam(charlie).orElseThrow().setSuccessor(stored.findSeasonTeam(bravo).orElseThrow());
+        var open = testHelper.createMatch(matchday, charlie, alpha);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
+        // then
+        assertThat(findings).anySatisfy(finding -> assertThat(finding.subject()).contains(open.getId().toString()));
+    }
+
+    @Test
+    void givenPairingsOfAMainTeamWithoutAPlaceBesideItsSubTeam_whenAuditing_thenReportItOnceForTheSeason() {
+        // given
+        bravo.setParentTeam(alpha);
+        testHelper.createMatch(matchday, alpha, charlie);
+        testHelper.createMatch(testHelper.createMatchdayInRegularPhase(season, "Test_Audit MD2 " + id, 2), charlie, alpha);
+        entityManager.createQuery("delete from PhaseTeam place where place.team.id = :team").setParameter("team", alpha.getId()).executeUpdate();
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_PARENTS, season.getId());
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains(alpha.getShortName() + " is named in 2 pairings", bravo.getShortName()));
+    }
+
+    @Test
+    void givenPairingsOfParentAndSubTeam_whenAuditing_thenReportOnlyTheUndecidedOne() {
+        // given
+        bravo.setParentTeam(alpha);
+        var open = testHelper.createMatch(matchday, bravo, alpha);
+        var decided = testHelper.createMatch(testHelper.createMatchdayInRegularPhase(season, "Test_Audit MD2 " + id, 2), alpha, bravo);
+        decided.setHomeScore(1);
+        decided.setAwayScore(0);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
+        // then
+        assertThat(findings).anySatisfy(finding -> {
+            assertThat(finding.subject()).contains(open.getId().toString());
+            assertThat(finding.correction()).doesNotContain("quick score");
+        });
+        assertThat(findings).noneMatch(finding -> finding.subject().contains(decided.getId().toString()));
+    }
+
     private UUID recordedIncident(org.ctc.domain.model.Race race, int number, org.ctc.domain.model.Team team) {
         var incident = new org.ctc.domain.model.RecordedIncident();
         incident.setRace(race);

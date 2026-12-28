@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -607,7 +608,22 @@ public class PlayoffService {
 	}
 
 	private void validateAdvancement(PlayoffMatchup matchup, Team winner) {
-		validateAdvancement(matchup, advancements(matchup, winner));
+		var changes = advancements(matchup, winner);
+		if (!restores(matchup, winner)) changes.stream().map(Advancement::participants).filter(PlayoffCarSelectionService.Participants::isNewPair)
+				.map(change -> MainTeamRule.pairingRejection(matchup.getRound().getPlayoff().getSeason(), change.team1(), change.team2()))
+				.filter(Objects::nonNull).findFirst().ifPresent(rejection -> {
+					throw new BusinessRuleException(rejection);
+				});
+		validateAdvancement(matchup, changes);
+	}
+
+	/** Whether the decision for the same winner was reopened last, so that repeating it must stay possible in a historic bracket. */
+	private static boolean restores(PlayoffMatchup matchup, Team winner) {
+		var history = matchup.getDecisionHistory();
+		if (history == null) return false;
+		var last = history.substring(history.lastIndexOf('\n') + 1);
+		var entry = last.substring(last.indexOf(' ') + 1);
+		return Stream.of(" (", ", reason: ").anyMatch(end -> entry.startsWith("REOPENED " + winner.getShortName() + end));
 	}
 
 	private void validateAdvancement(PlayoffMatchup matchup, List<Advancement> changes) {

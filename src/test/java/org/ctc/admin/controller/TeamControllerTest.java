@@ -99,6 +99,83 @@ class TeamControllerTest {
 	}
 
 	@Test
+	void givenChosenParent_whenSaveTeam_thenItIsStoredAndAnOldRequestWithoutTheFieldKeepsIt() throws Exception {
+		// given
+		var parent = testHelper.createTeam("Test Parent Racing", "T-PAR");
+		var team = testHelper.createTeam("Test Parent Red", "T-RED");
+
+		// when
+		mockMvc.perform(saveRequest(team).param("parentTeamId", parent.getId().toString()).param("loadedParentTeamId", ""))
+				.andExpect(redirectedUrl("/admin/teams"));
+		mockMvc.perform(saveRequest(team)).andExpect(redirectedUrl("/admin/teams"));
+
+		// then
+		mockMvc.perform(get("/admin/teams/" + team.getId() + "/edit"))
+				.andExpect(model().attribute("teamForm", org.hamcrest.Matchers.hasProperty("parentTeamId", org.hamcrest.Matchers.is(parent.getId()))));
+	}
+
+	@Test
+	void givenRefusedParent_whenSaveTeam_thenTheFormReturnsWithTheErrorAndTheTypedValues() throws Exception {
+		// given
+		var parent = testHelper.createTeam("Test Parent Racing", "T-PAR");
+		var sub = testHelper.createSubTeam("Test Parent Red", "T-RED", parent);
+		var team = testHelper.createTeam("Test Parent Blue", "T-BLU");
+
+		// when / then
+		for (var refused : java.util.List.of(sub.getId().toString(), "no-id")) {
+			mockMvc.perform(post("/admin/teams/save").param("id", team.getId().toString()).param("name", "Test Typed")
+							.param("shortName", "T-NEW").param("parentTeamId", refused))
+					.andExpect(status().isOk())
+					.andExpect(view().name("admin/team-form"))
+					.andExpect(model().attributeHasFieldErrors("teamForm", "parentTeamId"))
+					.andExpect(content().string(containsString("value=\"T-NEW\"")));
+		}
+		assertEquals("T-BLU", teamRepository.findById(team.getId()).orElseThrow().getShortName());
+	}
+
+	@Test
+	void givenTickForAnotherParent_whenAnotherFieldIsRefused_thenTheTickIsGone() throws Exception {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("Test_Tick");
+		var parent = fixture.homeTeam();
+		var team = testHelper.createTeam("Test Parent Red", "T-RED");
+		var driver = testHelper.createDriver("Test_Tick_1", "Test Tick");
+		var race = fixture.race();
+		race.setHomeTeamOverride(team);
+		race.setAwayTeamOverride(fixture.awayTeam());
+		race.getResults().add(new RaceResult(race, driver, 1, 1, false));
+		raceRepository.save(race);
+		raceLineupRepository.save(new RaceLineup(race, driver, team));
+
+		// when / then
+		for (var confirmedFor : java.util.List.of(team, parent)) {
+			mockMvc.perform(saveRequest(team).param("discordRoleId", "no-role").param("parentTeamId", parent.getId().toString())
+							.param("parentChangeConfirmed", "true").param("confirmedParentTeamId", confirmedFor.getId().toString()))
+					.andExpect(status().isOk())
+					.andExpect(content().string(containsString("T-RED in place of Test_Tick_HOM")))
+					.andExpect(model().attribute("teamForm", org.hamcrest.Matchers.hasProperty("parentChangeConfirmed",
+							org.hamcrest.Matchers.is(confirmedFor == parent))));
+		}
+	}
+
+	@Test
+	void givenSubTeam_whenAddingASubTeamBelowIt_thenItIsRefused() throws Exception {
+		// given
+		var parent = testHelper.createTeam("Test Parent Racing", "T-PAR");
+		var sub = testHelper.createSubTeam("Test Parent Red", "T-RED", parent);
+
+		// when / then
+		mockMvc.perform(post("/admin/teams/" + sub.getId() + "/add-sub-team").param("subName", "Test Below").param("subShortName", "T-LOW"))
+				.andExpect(redirectedUrl("/admin/teams/" + sub.getId() + "/edit"))
+				.andExpect(flash().attribute("errorMessage", "This team cannot be a parent team. Choose another one."));
+		assertTrue(teamRepository.findByShortName("T-LOW").isEmpty());
+	}
+
+	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder saveRequest(Team team) {
+		return post("/admin/teams/save").param("id", team.getId().toString()).param("name", team.getName()).param("shortName", team.getShortName());
+	}
+
+	@Test
 	void givenExistingTeam_whenGetTeamDetail_thenReturnsDetailView() throws Exception {
 		// given
 		var team = testHelper.created(teamRepository.save(new Team("Detail Racing", "DTL")));

@@ -54,6 +54,13 @@ public interface RaceLineupRepository extends JpaRepository<RaceLineup, UUID> {
 	@Query("SELECT rl FROM RaceLineup rl WHERE rl.race.matchday.phase.season.id = :seasonId")
 	List<RaceLineup> findByRaceMatchdaySeasonId(UUID seasonId);
 
+	/** Starts for one of {@code otherTeamIds} by drivers who also started for the team on the same matchday. */
+	@EntityGraph(attributePaths = {"driver", "team", "race.matchday"})
+	@Query("SELECT other FROM RaceLineup other WHERE other.team.id IN :otherTeamIds AND other.team.id <> :teamId "
+			+ "AND EXISTS (SELECT own.id FROM RaceLineup own WHERE own.team.id = :teamId AND own.driver = other.driver "
+			+ "AND own.race.matchday = other.race.matchday)")
+	List<RaceLineup> findStartsOnSameMatchday(UUID teamId, Collection<UUID> otherTeamIds);
+
 	boolean existsByRaceMatchdayPhaseSeasonIdAndTeamId(UUID seasonId, UUID teamId);
 
 	/**

@@ -68,6 +68,23 @@ public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelection
 
 	List<Race> findByMatchId(UUID matchId);
 
+	/**
+	 * The races of the parent team, or of its pairings, with a driver of the team: by a lineup row, by a result without
+	 * one and a registration for the team, or because the race names the team in place of its parent.
+	 */
+	@EntityGraph(attributePaths = {"matchday"})
+	@Query("SELECT r FROM Race r LEFT JOIN r.match m LEFT JOIN r.playoffMatchup p "
+			+ "WHERE (r.homeTeamOverride.id = :parentId OR r.awayTeamOverride.id = :parentId OR m.homeTeam.id = :parentId "
+			+ "OR m.awayTeam.id = :parentId OR p.team1.id = :parentId OR p.team2.id = :parentId) "
+			+ "AND (EXISTS (SELECT l.id FROM RaceLineup l WHERE l.race = r AND l.team.id = :teamId) "
+			+ "OR EXISTS (SELECT result.id FROM RaceResult result, SeasonDriver registration WHERE result.race = r "
+			+ "AND registration.driver = result.driver AND registration.team.id = :teamId AND registration.season = r.matchday.phase.season "
+			+ "AND NOT EXISTS (SELECT row.id FROM RaceLineup row WHERE row.race = r AND row.driver = result.driver)) "
+			+ "OR (r.homeTeamOverride.id = :teamId OR r.awayTeamOverride.id = :teamId) "
+			+ "AND NOT EXISTS (SELECT m2.id FROM Match m2 WHERE m2 = r.match AND (m2.homeTeam.id = :teamId OR m2.awayTeam.id = :teamId)) "
+			+ "AND NOT EXISTS (SELECT p2.id FROM PlayoffMatchup p2 WHERE p2 = r.playoffMatchup AND (p2.team1.id = :teamId OR p2.team2.id = :teamId)))")
+	List<Race> findWhereTeamStartsForParent(UUID teamId, UUID parentId);
+
 	@Query("SELECT r.matchday.id AS matchdayId, COUNT(r) AS races FROM Race r "
 			+ "WHERE r.matchday.id IN :matchdayIds AND r.results IS NOT EMPTY GROUP BY r.matchday.id")
 	List<ScoredRaces> countRacesWithResults(Collection<UUID> matchdayIds);

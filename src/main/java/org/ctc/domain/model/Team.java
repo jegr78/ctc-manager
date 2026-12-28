@@ -14,6 +14,7 @@ import lombok.ToString;
 
 @Entity
 @Table(name = "teams")
+@org.hibernate.annotations.DynamicUpdate
 @Getter
 @Setter
 @NoArgsConstructor
@@ -71,6 +72,11 @@ public class Team extends BaseEntity {
 
 	public boolean hasSubTeams() {
 		return subTeams != null && !subTeams.isEmpty();
+	}
+
+	/** Only one level: a sub-team has no sub-teams of its own. */
+	public boolean canBeParent() {
+		return !isSubTeam();
 	}
 
 	public Team getParentOrSelf() {

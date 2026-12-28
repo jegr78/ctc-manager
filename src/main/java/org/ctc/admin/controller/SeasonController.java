@@ -229,8 +229,12 @@ public class SeasonController {
 	@PostMapping("/{id}/add-team")
 	public String addTeam(@PathVariable UUID id, @RequestParam UUID teamId,
 	                      RedirectAttributes redirectAttributes) {
-		String teamName = seasonManagementService.addTeamToSeason(id, teamId);
-		redirectAttributes.addFlashAttribute("successMessage", "Team added: " + teamName);
+		try {
+			String teamName = seasonManagementService.addTeamToSeason(id, teamId);
+			redirectAttributes.addFlashAttribute("successMessage", "Team added: " + teamName);
+		} catch (BusinessRuleException refusal) {
+			redirectAttributes.addFlashAttribute("errorMessage", refusal.getMessage());
+		}
 		return "redirect:/admin/seasons/" + id + "/edit";
 	}
 
