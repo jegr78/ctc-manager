@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
@@ -26,6 +27,7 @@ import org.ctc.admin.service.PngConverterFixtures;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.testsupport.SandboxBrowser;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.RepeatedTest;
@@ -212,27 +214,23 @@ class ChromiumPngConverterE2ETest {
 	/** The browser can die while Playwright opens the page, a call without a timeout. */
 	@RepeatedTest(3)
 	@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-	void givenBrowserThatDiesDuringTheConversion_whenReencode_thenTheImageIsNotBlamed() throws Exception {
+	void givenBrowserThatDiesDuringTheConversion_whenReencode_thenTheImageIsNotBlamedAndTheNextOneIsConverted() throws Exception {
 		// given
 		var hanging = PngConverterFixtures.decodingWith("() => new Promise(() => {})", Duration.ofSeconds(10));
 		try (var worker = Executors.newSingleThreadExecutor()) {
 			var conversion = worker.submit(() -> hanging.reencode(TestImages.fixture("opaque.webp"), 4096, 1024));
 
 			// when
-			await().atMost(Duration.ofSeconds(20)).until(() -> browsers().anyMatch(process -> commandLine(process).contains("--type=renderer")));
-			browsers().forEach(ProcessHandle::destroyForcibly);
+			await().atMost(Duration.ofSeconds(20)).until(SandboxBrowser::opensPage);
+			var processes = SandboxBrowser.processes();
+			SandboxBrowser.kill();
 
 			// then
-			assertThatThrownBy(conversion::get).hasCauseInstanceOf(ConversionUnavailableException.class);
+			assertThatThrownBy(() -> conversion.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(ConversionUnavailableException.class);
+			await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(processes).as("processes left behind").noneMatch(ProcessHandle::isAlive));
+			byte[] next = worker.submit(() -> converter.reencode(TestImages.fixture("opaque.webp"), 4096, 1024)).get(20, TimeUnit.SECONDS);
+			assertThat(ImageContent.detect(next)).as("the next conversion").isEqualTo(ImageContent.Format.PNG);
 		}
-	}
-
-	private static Stream<ProcessHandle> browsers() {
-		return ProcessHandle.current().descendants().filter(process -> commandLine(process).contains("headless"));
-	}
-
-	private static String commandLine(ProcessHandle process) {
-		return process.info().commandLine().orElse("");
 	}
 
 	@Test
