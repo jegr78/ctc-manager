@@ -11,7 +11,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -32,6 +31,7 @@ import org.ctc.domain.repository.TeamSignupRepository;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SignupRequest;
 import org.ctc.domain.service.TeamSignupService;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -64,7 +64,7 @@ class SignupDiscordIT {
     private static final String MESSAGES = "/api/v10/channels/" + CHANNEL + "/messages";
 
     @RegisterExtension
-    static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    static WireMockExtension wm = LocalWireMock.server();
 
     @DynamicPropertySource
     static void discord(DynamicPropertyRegistry registry) {
