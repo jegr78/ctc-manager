@@ -25,6 +25,33 @@
             <p id="trailer-hint" class="trailer-hint" th:if="${videoId != null and !#strings.isEmpty(videoId)}" hidden>Channel trailer plays here on the public website</p>
         </div>
     </div>
+    <th:block th:if="${nextEvent != null}">
+    <a id="next-event" class="home-next" th:href="${rootPath + '/calendar.html'}" th:hidden="${nextEvent.ended}">
+        <span class="home-next-date" aria-hidden="true">
+            <span id="next-event-day" class="home-next-day" th:text="${nextEvent.shown.day}">31</span>
+            <span id="next-event-month" class="home-next-month" th:text="${nextEvent.shown.month}">Jan</span>
+        </span>
+        <span>
+            <span class="home-next-label">Next event</span>
+            <span id="next-event-title" class="home-next-title" th:text="${nextEvent.shown.title}">Teams Signup Deadline</span>
+            <time id="next-event-time" class="home-next-time" th:datetime="${nextEvent.shown.datetime}"
+                  th:text="${nextEvent.shown.time}">Sunday, 31 January 2027, 23:00 UTC</time>
+        </span>
+        <span class="home-next-side">
+            <span id="next-event-countdown" class="home-next-count" hidden></span>
+            <span class="home-next-more">Full calendar →</span>
+        </span>
+    </a>
+    <template id="next-event-list">
+        <p th:each="event : ${nextEvent.events}" th:text="${event.title}"
+           th:attr="data-all-day=${event.allDay ? 'true' : null},
+                    data-start=${event.allDay ? null : event.start},data-end=${event.allDay ? null : event.end},
+                    data-start-date=${event.allDay ? event.start : null},data-end-date=${event.allDay ? event.end : null}">Title</p>
+    </template>
+    <script defer th:src="${assetsPath + '/js/local-times.js'}"></script>
+    <script defer th:src="${assetsPath + '/js/calendar-events.js'}"></script>
+    <script defer th:src="${assetsPath + '/js/next-event.js'}"></script>
+    </th:block>
     <script th:if="${videoId != null and !#strings.isEmpty(videoId)}" th:inline="javascript">
     (function() {
         var videoId = /*[[${videoId}]]*/ '';

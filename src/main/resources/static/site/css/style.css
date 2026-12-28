@@ -1005,6 +1005,18 @@ tr:hover { background: var(--bg-hover); }
 .landing-primary:hover { background: #ffe84d; }
 .landing-season-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; padding: 12px 0; text-underline-offset: 4px; }
 .trailer-hint { display: inline-block; margin-top: 24px; padding: 10px 14px; border: 1px dashed #777; border-radius: 3px; color: var(--text-dim); font-size: 14px; }
+.home-next { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 28px; margin: 0 -32px; padding: 24px 32px; background: var(--bg-card); border-top: 3px solid var(--brand); border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; }
+.home-next:hover .home-next-title, .home-next:focus-visible .home-next-title { text-decoration: underline; text-underline-offset: 5px; }
+.home-next:focus-visible { outline-offset: -6px; }
+.home-next-date { display: grid; justify-items: center; min-width: 84px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+.home-next-day { font-size: 38px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.home-next-month { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.home-next-label { color: var(--brand); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.home-next-title { display: block; margin: 4px 0; font-size: 28px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.home-next-time { color: var(--text-dim); }
+.home-next-side { text-align: right; }
+.home-next-count { display: block; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.home-next-more { color: var(--text-dim); font-size: 14px; white-space: nowrap; }
 .landing-about { max-width: 660px; padding: 36px 0; scroll-margin-top: 24px; }
 .landing-about h2 { margin: 12px 0; font-size: 24px; line-height: 1.4; }
 .landing-about > p:last-child { color: var(--text-dim); }
@@ -1049,6 +1061,13 @@ tr:hover { background: var(--bg-hover); }
     .landing-hero .hero-content { padding: 36px 16px; }
     .landing-hero.brand-stage::after { background-size: 400px; background-position: right -180px center; }
     .landing-hero .season-brand { font-size: 10px; }
+    .home-next { grid-template-columns: auto minmax(0, 1fr); gap: 16px; margin: 0 -16px; padding: 18px 16px; }
+    .home-next-date { min-width: 64px; padding: 8px 10px; }
+    .home-next-day { font-size: 28px; }
+    .home-next-title { font-size: 20px; }
+    .home-next-side { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; text-align: left; }
+    .home-next-count { font-size: 18px; }
+    .home-next-more { margin-left: auto; }
     .phase-tab-row, .group-tab-row { padding: 0; }
     .phase-tab-row-inner, .group-tab-row-inner { flex-wrap: wrap; }
     .subnav-inner { flex-wrap: wrap; gap: 0 8px; padding: 0; }

@@ -3,6 +3,7 @@ package org.ctc.sitegen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -230,9 +231,10 @@ class CalendarPageGeneratorTest {
         properties.getCalendar().setEnabled(false);
 
         // when
-        generator.generate(root, List.of(), "", "", result);
+        var next = generator.generate(root, List.of(), "", "", result);
 
         // then
+        assertThat(next).as("next event for the home page").isNull();
         assertThat(root.resolve("calendar.html")).as("calendar page").doesNotExist();
         verifyNoInteractions(feeds, raceLinks);
         assertThat(result.getWarnings()).as("warnings").isEmpty();
@@ -303,6 +305,29 @@ class CalendarPageGeneratorTest {
         assertThat(result.getWarnings()).as("a race after the cut is not reported missing").containsExactly(
                 "Calendar feed truncated: more than 2000 occurrences, keeping the earliest",
                 "1 races with a calendar event are missing from the public calendar feed");
+    }
+
+    @Test
+    void givenUpcomingEvents_whenGenerating_thenTheNextOneIsReturnedForTheHomePage() throws Exception {
+        // given
+        feed(timed("a@google.com", "Ended", "2026-12-19T20:00:00Z", "2026-12-19T21:30:00Z"),
+                timed("b@google.com", "Next", "2027-01-08T20:30:00Z", "2027-01-08T22:00:00Z"));
+
+        // when
+        var next = generator.generate(root, List.of(), "", "", result);
+
+        // then
+        assertThat(next.shown().title()).isEqualTo("Next");
+        verify(feeds).load(NOW);
+    }
+
+    @Test
+    void givenUnavailableFeed_whenGenerating_thenNoNextEventIsReturned() throws Exception {
+        // given
+        when(feeds.load(NOW)).thenReturn(CalendarFeed.unavailable("feed download timed out"));
+
+        // when / then
+        assertThat(generator.generate(root, List.of(), "", "", result)).isNull();
     }
 
     private void feed(CalendarOccurrence... occurrences) {

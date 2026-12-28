@@ -30,6 +30,7 @@ import org.ctc.domain.service.TeamStatsService;
 import org.ctc.domain.stats.DriverStats;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.domain.stats.TeamStats;
+import org.ctc.sitegen.model.NextEventView;
 import org.ctc.sitegen.model.TeamLook;
 import org.ctc.sitegen.model.TeamLooks;
 import org.ctc.sitegen.publication.SitePublicationService;
@@ -186,9 +187,6 @@ public class SiteGeneratorService {
         String activeSeasonId = activeSeason != null ? activeSeason.getId().toString() : "";
         String activeSeasonName = activeSeason != null ? activeSeason.title() : "";
 
-        // Generate index
-        generateIndex(outPath, activeSeason, activeSeasonId, activeSeasonName, result);
-
         // Generate pages for each season
         var generatedSeasons = new ArrayList<Season>();
         var teamPages = new java.util.HashMap<UUID, java.util.Set<UUID>>();
@@ -218,7 +216,8 @@ public class SiteGeneratorService {
             playoffPageGenerator.generate(ctx, result);
             seasonProfiles.put(season, driverProfilePageGenerator.generate(ctx, result));
         }
-        calendarPageGenerator.generate(outPath, generatedSeasons, activeSeasonId, activeSeasonName, result);
+        var nextEvent = calendarPageGenerator.generate(outPath, generatedSeasons, activeSeasonId, activeSeasonName, result);
+        generateIndex(outPath, nextEvent, activeSeasonId, activeSeasonName, result);
         signupPageGenerator.generate(outPath, activeSeasonId, activeSeasonName, result);
 
         // Generate archive
@@ -358,7 +357,7 @@ public class SiteGeneratorService {
         });
     }
 
-    private void generateIndex(Path outPath, Season activeSeason,
+    private void generateIndex(Path outPath, NextEventView nextEvent,
                                 String activeSeasonId, String activeSeasonName, GenerationResult result) throws IOException {
         var ctx = new Context(Locale.ENGLISH);
 
@@ -371,6 +370,7 @@ public class SiteGeneratorService {
             videoId = siteProperties.getYoutubeVideoId();
         }
         ctx.setVariable("videoId", videoId);
+        ctx.setVariable("nextEvent", nextEvent);
 
         // No standings, teamUrls, lastMatchday, or lastMatchdayRaces; activeSeasonId
         // is passed to writeTemplate for the Standings tile conditional link.

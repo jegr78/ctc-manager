@@ -15,4 +15,9 @@ public record CalendarOccurrence(String uid, Instant start, Instant end, LocalDa
     public Instant sortKey() {
         return allDay ? startDate.atStartOfDay(ZoneOffset.UTC).toInstant() : start;
     }
+
+    /** The title, or a placeholder without one. */
+    public String shownTitle() {
+        return title == null || title.isBlank() ? "Untitled event" : title;
+    }
 }
