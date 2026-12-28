@@ -32,16 +32,20 @@ runs:
         path: ~/.cache/ms-playwright
         key: ${{ steps.browser.outputs.key }}-all
 
+    - name: Give up on a stalled package mirror
+      shell: bash
+      run: printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-ctc-timeouts
+
     - name: Install Playwright Browsers
       shell: bash
       run: |
-        java -cp "$(cat "$RUNNER_TEMP/ctc-browser-classpath.txt")" com.microsoft.playwright.CLI install --with-deps
+        scripts/ci/fetch.sh 180 java -cp "$(cat "$RUNNER_TEMP/ctc-browser-classpath.txt")" com.microsoft.playwright.CLI install --with-deps
 
     - name: Install ffmpeg
       shell: bash
       run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends ffmpeg
+        sudo scripts/ci/fetch.sh 90 apt-get update
+        sudo scripts/ci/fetch.sh 120 apt-get install -y --no-install-recommends ffmpeg
         ffmpeg -hide_banner -version | head -1
 
     - name: Resolve cutout model identity
@@ -58,6 +62,13 @@ runs:
       run: |
         ./scripts/fetch-cutout-model.sh "$HOME/.cache/ctc-models/cutout.onnx"
         echo "APP_TRAILER_CUTOUT_MODEL_PATH=$HOME/.cache/ctc-models/cutout.onnx" >> "$GITHUB_ENV"
+
+    - name: Load the database images
+      if: startsWith(inputs.group, 'mariadb-')
+      shell: bash
+      run: |
+        scripts/ci/fetch.sh 120 docker pull --quiet mariadb:11
+        scripts/ci/fetch.sh 120 docker pull --quiet mariadb:13
 
     - name: Run the assigned tests
       shell: bash

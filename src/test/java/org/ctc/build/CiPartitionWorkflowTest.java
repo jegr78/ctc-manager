@@ -99,6 +99,26 @@ class CiPartitionWorkflowTest {
             assertThat(uploads.split("actions/upload-artifact@", -1)).hasSameSizeAs(uploads.split("overwrite: true", -1));
     }
 
+    @Test
+    void givenAStalledDownload_whenPreparingAGroup_thenItIsStoppedAndRepeatedButTestsAreNot(@TempDir Path directory) throws Exception {
+        // given
+        String action = Files.readString(Path.of(".github/actions/test-partition/action.yml"));
+        Path calls = directory.resolve("calls");
+        String stallsOnce = "echo call >> '" + calls + "'; [ $(wc -l < '" + calls + "') -gt 1 ] || sleep 30";
+
+        // when
+        Process process = new ProcessBuilder("scripts/ci/fetch.sh", "1", "bash", "-c", stallsOnce).redirectErrorStream(true)
+                .redirectOutput(directory.resolve("log").toFile()).start();
+
+        // then
+        assertThat(process.waitFor(20, TimeUnit.SECONDS)).as("the stalled call is stopped").isTrue();
+        assertThat(process.exitValue()).isZero();
+        assertThat(Files.readAllLines(calls)).hasSize(2);
+        assertThat(action.lines().filter(line -> line.contains("apt-get") || line.contains("docker pull") || line.contains("CLI install")))
+                .isNotEmpty().allMatch(line -> line.contains("scripts/ci/fetch.sh"));
+        assertThat(action.lines().filter(line -> line.contains("run-partition.py"))).isNotEmpty().noneMatch(line -> line.contains("fetch.sh"));
+    }
+
     @SuppressWarnings("unchecked")
     private static String cacheInputs(List<Map<String, Object>> steps) {
         return steps.stream().filter(step -> String.valueOf(step.get("uses")).startsWith("actions/setup-java"))
