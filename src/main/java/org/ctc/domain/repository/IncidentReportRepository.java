@@ -13,6 +13,7 @@ public interface IncidentReportRepository extends JpaRepository<IncidentReport, 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select e from IncidentReport e where e.window.id = :windowId order by e.id")
     List<IncidentReport> findByWindowIdForUpdate(UUID windowId);
+    List<IncidentReport> findByRaceIdInOrderByCaseReferenceAsc(java.util.Collection<UUID> raceIds);
     boolean existsByRaceId(UUID raceId);
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_READ)
     Optional<IncidentReport> findFirstByRaceIdOrderByIdAsc(UUID raceId);

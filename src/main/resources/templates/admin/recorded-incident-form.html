@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Incident', ~{::section})}">
+<body>
+<section class="entity-editor recorded-incident-editor">
+    <a th:href="@{${page.backPath}}" class="back-link" th:text="|← ${page.backLabel}|"></a>
+    <h1 th:text="${page.number == null ? 'Add incident' : 'Incident ' + page.number}"></h1>
+    <p class="text-dim"><span th:text="|${page.pairing} · ${page.matchday}|"></span>
+        <span th:if="${page.number == null}" th:text="|· ${page.recorded} recorded so far|"></span></p>
+    <p class="form-hint mb-md" id="incident-effect">This only records the incident. Nothing goes to Discord and no result changes.
+        Enter penalties under <a th:href="@{/admin/races/{id}/penalties(id=${page.race.id})}">Team penalty points</a>
+        and a disqualification at the driver in <a th:href="@{/admin/races/{id}/results(id=${page.race.id})}">Results</a>.</p>
+
+    <div class="card">
+        <form class="entity-editor-form" method="post" th:object="${recordedIncidentForm}"
+              th:action="${page.incidentId == null} ? @{/admin/races/{id}/recorded-incidents(id=${page.race.id})} : @{/admin/recorded-incidents/{id}(id=${page.incidentId})}">
+            <div th:if="${#fields.hasErrors('*')}" class="alert alert-error" role="alert"><p>Nothing was saved. Check the marked fields.</p></div>
+            <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-error" role="alert"><p th:each="message : ${#fields.globalErrors()}" th:text="${message}"></p></div>
+            <fieldset><legend>Report</legend>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="raceId">Race</label>
+                        <select id="raceId" name="raceId" aria-describedby="raceId-error">
+                            <option th:each="choice : ${page.races}" th:value="${choice.id}" th:text="${choice.label}" th:selected="${choice.id == recordedIncidentForm.raceId}"></option>
+                        </select>
+                        <p id="raceId-error" class="field-error" th:errors="*{raceId}"></p>
+                    </div>
+                    <div class="form-group">
+                        <label for="reportingTeamId">Reporting team (optional)</label>
+                        <select id="reportingTeamId" name="reportingTeamId" aria-describedby="reportingTeamId-error">
+                            <option value="">Not known</option>
+                            <option th:each="choice : ${page.teams}" th:value="${choice.id}" th:text="${choice.label}" th:selected="${choice.id == recordedIncidentForm.reportingTeamId}"></option>
+                        </select>
+                        <p id="reportingTeamId-error" class="field-error" th:errors="*{reportingTeamId}"></p>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="location">Location (optional)</label>
+                    <input type="text" id="location" th:field="*{location}" maxlength="200" placeholder="Lap 3, turn 1, replay 12:30" aria-describedby="location-error">
+                    <p id="location-error" class="field-error" th:errors="*{location}"></p>
+                </div>
+                <div class="form-group" role="group" aria-labelledby="drivers-label" th:unless="${page.drivers.isEmpty()}">
+                    <span id="drivers-label" class="recorded-incident-label">Drivers from the lineups of this match</span>
+                    <div class="recorded-incident-drivers">
+                        <label th:each="driver, row : ${page.drivers}"><input type="checkbox" th:name="|drivers[${row.index}]|" th:value="${driver}" th:checked="${recordedIncidentForm.isTicked(driver)}"> <span th:text="${driver}"></span></label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="involvedDrivers">Other drivers (optional)</label>
+                    <textarea id="involvedDrivers" th:field="*{involvedDrivers}" rows="2" aria-describedby="involvedDrivers-hint involvedDrivers-error"></textarea>
+                    <small id="involvedDrivers-hint" class="form-hint">One per line, with the name used at that time.</small>
+                    <p id="involvedDrivers-error" class="field-error" th:errors="*{involvedDrivers}"></p>
+                </div>
+                <div class="form-group">
+                    <label for="description">Description</label>
+                    <textarea id="description" th:field="*{description}" rows="7" maxlength="4000" required aria-describedby="description-error"></textarea>
+                    <p id="description-error" class="field-error" th:errors="*{description}"></p>
+                </div>
+                <div class="form-group">
+                    <label for="evidenceLinks">Evidence links (optional)</label>
+                    <textarea id="evidenceLinks" th:field="*{evidenceLinks}" rows="2" aria-describedby="evidenceLinks-hint evidenceLinks-error"></textarea>
+                    <small id="evidenceLinks-hint" class="form-hint">One link per line.</small>
+                    <p id="evidenceLinks-error" class="field-error" th:errors="*{evidenceLinks}"></p>
+                </div>
+            </fieldset>
+            <fieldset><legend>Stewards' ruling</legend>
+                <p class="form-hint mb-sm">Leave the decision empty while the stewards have not decided. Only decided incidents appear on the website.</p>
+                <div class="form-group">
+                    <label for="analysis">Analysis or findings (optional)</label>
+                    <textarea id="analysis" th:field="*{analysis}" rows="7" maxlength="4000" aria-describedby="analysis-error"></textarea>
+                    <p id="analysis-error" class="field-error" th:errors="*{analysis}"></p>
+                </div>
+                <div class="form-group">
+                    <label for="decision">Decision</label>
+                    <textarea id="decision" th:field="*{decision}" rows="5" maxlength="4000" aria-describedby="decision-error"></textarea>
+                    <p id="decision-error" class="field-error" th:errors="*{decision}"></p>
+                </div>
+                <div class="form-group recorded-incident-date">
+                    <label for="decisionDate">Decision date (optional)</label>
+                    <input type="date" id="decisionDate" th:field="*{decisionDate}" aria-describedby="decisionDate-error">
+                    <p id="decisionDate-error" class="field-error" th:errors="*{decisionDate}"></p>
+                </div>
+            </fieldset>
+            <fieldset><legend>For admins only</legend>
+                <div class="form-group">
+                    <label for="sourceUrl">Source link (optional)</label>
+                    <input type="url" id="sourceUrl" th:field="*{sourceUrl}" maxlength="500" placeholder="https://" aria-describedby="sourceUrl-hint sourceUrl-error">
+                    <small id="sourceUrl-hint" class="form-hint">Where the texts come from. It never appears on the website.</small>
+                    <p id="sourceUrl-error" class="field-error" th:errors="*{sourceUrl}"></p>
+                </div>
+            </fieldset>
+            <div class="entity-editor-actions">
+                <div class="actions">
+                    <button type="submit" class="btn btn-primary">Save incident</button>
+                    <button type="submit" class="btn btn-secondary" name="another" value="true" th:if="${page.incidentId == null}">Save and add another</button>
+                    <a th:href="@{${page.backPath}}" class="btn btn-secondary">Cancel</a>
+                </div>
+            </div>
+        </form>
+    </div>
+    <details class="card event-maintenance" th:if="${page.incidentId != null}"><summary>Delete incident</summary>
+        <p class="text-dim workflow-hint">The incident and its ruling are removed. The numbers of the other incidents stay.</p>
+        <form th:action="@{/admin/recorded-incidents/{id}/delete(id=${page.incidentId})}" method="post" onsubmit="return confirm('Really delete this incident?')">
+            <button type="submit" class="btn btn-danger">Delete</button>
+        </form>
+    </details>
+</section>
+</body>
+</html>

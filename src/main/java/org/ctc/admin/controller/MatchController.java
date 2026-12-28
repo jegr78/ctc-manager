@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.MatchForm;
 import org.ctc.admin.service.HomeSideSwapService;
 import org.ctc.admin.service.LiveLinkAdminService;
+import org.ctc.admin.service.RecordedIncidentAdminService;
 import org.ctc.admin.service.SocialShareService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.exception.DiscordApiException;
@@ -53,6 +54,7 @@ public class MatchController {
 	private final SocialShareService socialShares;
 	private final LiveLinkAdminService liveLinks;
 	private final HomeSideSwapService homeSides;
+	private final RecordedIncidentAdminService recordedIncidents;
 
 	@GetMapping("/new")
 	public String create(@RequestParam UUID matchdayId, Model model) {
@@ -103,6 +105,7 @@ public class MatchController {
 	public String detail(@PathVariable UUID id, Model model) {
 		model.addAllAttributes(matchService.buildMatchDetailModel(id));
 		model.addAttribute("swapHomeUrl", "/admin/matches/" + id + "/swap-home");
+		model.addAttribute("incidentSection", recordedIncidents.forMatch(id));
 		model.addAttribute("socialMatchResult", socialShares.matchResult(matchService.getMatch(id)));
 		var racecastReference = racecastEvents.referenceForMatch(id);
 		model.addAttribute("liveAvailable", racecastReference.isPresent());

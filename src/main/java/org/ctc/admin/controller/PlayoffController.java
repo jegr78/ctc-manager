@@ -10,6 +10,7 @@ import org.ctc.admin.dto.SeedForm;
 import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.admin.service.HomeSideSwapService;
 import org.ctc.admin.service.LiveLinkAdminService;
+import org.ctc.admin.service.RecordedIncidentAdminService;
 import org.ctc.admin.service.PlayoffRoundResultsGraphicService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -43,6 +44,7 @@ public class PlayoffController {
     private final PlayoffRoundResultsGraphicService roundResultsGraphicService;
     private final LiveLinkAdminService liveLinks;
     private final HomeSideSwapService homeSides;
+    private final RecordedIncidentAdminService recordedIncidents;
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, Model model) {
@@ -226,6 +228,7 @@ public class PlayoffController {
     @GetMapping("/matchup/{matchupId}")
     public String matchupDetail(@PathVariable UUID matchupId, Model model) {
         var data = playoffService.getMatchupDetail(matchupId);
+        model.addAttribute("incidentSection", recordedIncidents.forMatchup(matchupId));
         model.addAttribute("matchup", data.matchup());
         model.addAttribute("legs", data.legs());
         model.addAttribute("raceLabels", data.raceLabels());

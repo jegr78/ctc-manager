@@ -91,6 +91,34 @@ class DataAuditServiceIT {
     }
 
     @Test
+    void givenRecordedIncidentsWithOneNumberAndAForeignTeam_whenAuditing_thenReportThemByIdOnly() {
+        // given
+        var fixture = testHelper.createFullSeasonFixture("TAR" + id);
+        var second = testHelper.createRace(fixture.matchday(), fixture.match());
+        var stranger = testHelper.createTeam("Test_Audit stranger " + id, "TAS" + id);
+        var consistent = recordedIncident(fixture.race(), 1, fixture.homeTeam());
+        var repeated = recordedIncident(second, 1, null);
+        var foreign = recordedIncident(second, 2, stranger);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.INCIDENT_REPORTS);
+        // then
+        assertThat(findings).filteredOn(finding -> finding.subject().contains(repeated.toString()) || finding.subject().contains(foreign.toString())).hasSize(2)
+                .allSatisfy(finding -> assertThat(finding.subject() + finding.evidence() + finding.correction()).doesNotContain("Private"));
+        assertThat(findings).noneMatch(finding -> finding.subject().contains(consistent.toString()));
+    }
+
+    private UUID recordedIncident(org.ctc.domain.model.Race race, int number, org.ctc.domain.model.Team team) {
+        var incident = new org.ctc.domain.model.RecordedIncident();
+        incident.setRace(race);
+        incident.setCaseNumber(number);
+        incident.setReportingTeam(team);
+        incident.setDescription("Private report");
+        entityManager.persist(incident);
+        return incident.getId();
+    }
+
+    @Test
     void givenTwoSeasonsThatAcceptSignups_whenAuditing_thenReportBothWithoutClosingThem() {
         // given
         var other = testHelper.createSeason("Test_Audit second " + id);

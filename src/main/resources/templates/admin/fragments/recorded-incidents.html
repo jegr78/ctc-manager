@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="list" th:with="section=${incidentSection}" class="card recorded-incidents" id="incidents">
+    <h2 th:text="|Incidents (${section.count()})|"></h2>
+    <p th:if="${section.count() == 0}" class="text-dim">No incidents recorded.</p>
+    <ul class="recorded-incident-list" th:unless="${section.recorded.isEmpty()}">
+        <li th:each="incident : ${section.recorded}" data-testid="recorded-incident">
+            <div class="recorded-incident-facts">
+                <p><strong th:text="|Incident ${incident.number}|"></strong>
+                    <span th:if="${incident.race != null}" class="text-dim" th:text="${incident.race}"></span>
+                    <span th:if="${incident.decided}" class="badge badge-active">Decided</span>
+                    <span th:unless="${incident.decided}" class="badge badge-warning">Open</span></p>
+                <p class="text-dim"><span th:if="${incident.reportingTeam != null}" th:text="|Reported by ${incident.reportingTeam}|"></span>
+                    <span th:each="driver : ${incident.drivers}" class="recorded-incident-driver" th:text="${driver}"></span>
+                    <span th:if="${incident.location != null}" th:text="${incident.location}"></span></p>
+                <p th:text="${incident.summary}"></p>
+            </div>
+            <a th:href="@{/admin/recorded-incidents/{id}/edit(id=${incident.id})}" class="btn btn-secondary btn-sm" th:aria-label="|Edit incident ${incident.number}|">Edit</a>
+        </li>
+    </ul>
+    <th:block th:unless="${section.discord.isEmpty()}">
+        <h3>Reported through Discord</h3>
+        <ul class="recorded-incident-list">
+            <li th:each="report : ${section.discord}">
+                <a class="detail-link" th:href="@{/admin/incidents/{id}(id=${report.id})}" th:text="${report.reference}"></a>
+                <span class="text-dim" th:text="${(report.race == null ? '' : report.race + ' · ') + (report.active ? 'Active' : 'Withdrawn')}"></span>
+            </li>
+        </ul>
+    </th:block>
+    <a th:if="${section.addRaceId != null}" th:href="@{/admin/races/{id}/recorded-incidents/new(id=${section.addRaceId})}" class="btn btn-primary" data-testid="add-incident">Add incident</a>
+    <p th:unless="${section.addRaceId != null}" class="form-hint">An incident needs a race with two teams.</p>
+</div>
+</body>
+</html>

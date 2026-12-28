@@ -3174,3 +3174,25 @@ table.race-summary-table { min-width: 1040px; }
     .signup-person { grid-template-columns: minmax(0, 1fr); }
     .signup-search { grid-template-columns: minmax(0, 1fr) max-content; }
 }
+
+.recorded-incident-list { list-style: none; margin: 0 0 16px; padding: 0; }
+.recorded-incident-list > li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.recorded-incident-facts { flex: 1 1 260px; min-width: 0; }
+.recorded-incident-facts p { margin: 0 0 6px; }
+.recorded-incident-facts .badge { margin-left: 8px; }
+.recorded-incident-facts .text-dim > span + span::before { content: '· '; }
+.recorded-incident-label { display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-label); }
+.recorded-incident-drivers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 4px 16px; }
+.recorded-incident-editor .recorded-incident-drivers label { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
+.recorded-incident-editor .recorded-incident-drivers input { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; margin: 0; padding: 0; accent-color: var(--accent); }
+.recorded-incident-editor textarea, .recorded-incident-editor select { width: 100%; font-family: inherit; }
+.recorded-incident-editor select { min-height: 44px; }
+.recorded-incident-editor .form-row > .form-group { min-width: 0; }
+.recorded-incident-date { max-width: 260px; }
+.incident-import-rows { margin: 0; padding: 0; list-style: none; }
+.incident-import-rows > li { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.incident-import-rows p { margin: 0 0 6px; }
+.incident-import-rows .badge { margin: 0 8px; }
+.incident-import-rows > .incident-import-problem { padding-left: 12px; border-left: 3px solid #ffb74d; }
+.incident-import-rows ul { margin: 0; padding-left: 20px; }
+.incident-import-example { overflow-x: auto; padding: 16px; background: var(--bg-input); border-radius: var(--radius-sm); font-size: 13px; }

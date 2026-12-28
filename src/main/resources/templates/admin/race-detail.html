@@ -23,7 +23,7 @@
         </div>
     </div>
 
-    <nav class="entity-section-nav" aria-label="Race detail sections"><a href="#race-overview">Overview</a><a href="#race-results">Results</a><a href="#race-graphics">Graphics &amp; calendar</a><a href="#race-discord">Discord</a><a href="#race-attachments">Attachments</a></nav>
+    <nav class="entity-section-nav" aria-label="Race detail sections"><a href="#race-overview">Overview</a><a href="#race-results">Results</a><a href="#incidents">Incidents</a><a href="#race-graphics">Graphics &amp; calendar</a><a href="#race-discord">Discord</a><a href="#race-attachments">Attachments</a></nav>
     <!-- Score Banner -->
     <div th:if="${homeTotal != null}" class="score-banner">
         <div class="score-banner__team"
@@ -128,6 +128,8 @@
             <div th:if="${race.results.isEmpty()}" class="empty-state empty-state--compact"><p>No results yet.</p></div>
         </div>
     </div>
+
+    <div th:replace="~{admin/fragments/recorded-incidents :: list}"></div>
 
     <div class="card" id="race-graphics"><h2>Graphics &amp; calendar</h2><p class="text-dim workflow-hint">Generate assets from the saved race data. Missing prerequisites appear below each unavailable action.</p>
     <!-- Generate Graphics -->
