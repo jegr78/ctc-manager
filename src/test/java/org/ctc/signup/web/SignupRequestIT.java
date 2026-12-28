@@ -61,10 +61,14 @@ class SignupRequestIT {
         }
     }
 
+    /** The body is complete, because Spring's error page parses the form and would wait for the rest. */
     @Test
     void givenApplicationThatFailsBeforeReadingTheBody_whenASignupArrives_thenItIsAnsweredAsAFailure() throws IOException {
+        // given
+        String body = START + "{}\r\n--x--\r\n";
+
         // when
-        try (var connection = send("POST /signup", client() + "X-Test-Failure: yes\r\n" + MULTIPART + "Content-Length: 3000000\r\n", "")) {
+        try (var connection = send("POST /signup", client() + "X-Test-Failure: yes\r\n" + MULTIPART + "Content-Length: " + body.length() + "\r\n", body)) {
             // then
             assertThat(connection.everything()).startsWith("HTTP/1.1 500 ").containsOnlyOnce("HTTP/1.1 ").doesNotContain("CTC Admin", "Test failure");
         }
