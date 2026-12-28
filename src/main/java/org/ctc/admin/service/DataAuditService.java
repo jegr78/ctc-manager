@@ -52,6 +52,7 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.SeasonCarPoolService;
@@ -82,6 +83,7 @@ public class DataAuditService {
 	private final MatchdayRepository matchdayRepository;
 	private final PhaseTeamRepository phaseTeamRepository;
 	private final SeasonTeamRepository seasonTeamRepository;
+	private final TeamRepository teamRepository;
 	private final DriverRepository driverRepository;
     private final CarRepository carRepository;
     private final org.ctc.domain.repository.TrackRepository trackRepository;
@@ -169,6 +171,7 @@ public class DataAuditService {
         findings.get(Category.CATALOG_IMAGES).addAll(catalogImages.inspect());
         findings.get(Category.MUSIC_LIBRARY).addAll(musicLibrary.inspect());
         findings.get(Category.TEAM_SIGNUPS).addAll(teamSignups.inspect());
+		auditTeamParents(findings.get(Category.TEAM_PARENTS));
 		auditDriverNames(findings.get(Category.DRIVER_NAMES));
 		auditLineupPsnIds(findings.get(Category.DRIVER_NAMES));
 
@@ -178,6 +181,14 @@ public class DataAuditService {
 		DataAuditReport report = new DataAuditReport(Instant.now().truncatedTo(ChronoUnit.SECONDS), sections);
 		log.info("Data audit found {} findings", report.total());
 		return report;
+	}
+
+	private void auditTeamParents(List<DataAuditFinding> out) {
+		teamRepository.findAllForBackup().stream().filter(team -> team.isSubTeam() && !team.getParentTeam().canBeParent())
+				.forEach(team -> out.add(new DataAuditFinding(Category.TEAM_PARENTS, AMBIGUOUS, "Team %s · %s".formatted(team.getShortName(), team.getId()),
+						"The parent team %s is itself a sub-team, so results of %s do not reach the top team"
+								.formatted(team.getParentTeam().getShortName(), team.getShortName()),
+						"Choose another parent team, or none, on the team page")));
 	}
 
 	/** The database keeps PSN IDs and aliases unique only within their own table. */

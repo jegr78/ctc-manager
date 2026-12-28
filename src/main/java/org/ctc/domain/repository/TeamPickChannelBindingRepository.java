@@ -20,6 +20,8 @@ public interface TeamPickChannelBindingRepository extends JpaRepository<TeamPick
 
     boolean existsByChannelId(String channelId);
 
+    boolean existsBySeasonIdAndTeamId(UUID seasonId, UUID teamId);
+
     Optional<TeamPickChannelBinding> findBySeasonIdAndTeamIdAndGuildId(UUID seasonId, UUID teamId, String guildId);
     Optional<TeamPickChannelBinding> findBySeasonIdAndGuildIdAndChannelId(UUID seasonId, String guildId, String channelId);
 

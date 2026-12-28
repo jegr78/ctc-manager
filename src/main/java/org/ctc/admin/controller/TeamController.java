@@ -9,7 +9,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.TeamForm;
 import org.ctc.discord.DiscordRoleCache;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.TeamParentException;
 import org.ctc.domain.service.TeamManagementService;
+import org.ctc.domain.service.TeamParentService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -24,6 +26,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class TeamController {
 
 	private final TeamManagementService teamManagementService;
+	private final TeamParentService teamParentService;
 	private final DiscordRoleCache discordRoleCache;
 
 	@GetMapping
@@ -45,10 +48,9 @@ public class TeamController {
 
 	@GetMapping("/new")
 	public String create(Model model) {
-		model.addAttribute("teamForm", new TeamForm());
-        model.addAttribute("pageTitle", "New Team");
-		model.addAttribute("discordRoles", discordRoleCache.snapshot());
-		return "admin/team-form";
+		var form = new TeamForm();
+		model.addAttribute("teamForm", form);
+		return formPage(form, model);
 	}
 
 	@GetMapping("/{id}/edit")
@@ -62,9 +64,20 @@ public class TeamController {
 		form.setSecondaryColor(team.getSecondaryColor());
 		form.setAccentColor(team.getAccentColor());
 		form.setDiscordRoleId(team.getDiscordRoleId());
+		if (team.isSubTeam()) {
+			form.setParentTeamId(team.getParentTeam().getId());
+			form.setLoadedParentTeamId(team.getParentTeam().getId());
+		}
 		model.addAttribute("teamForm", form);
-        model.addAttribute("pageTitle", "Edit Team");
-		model.addAttribute("team", team);
+		return formPage(form, model);
+	}
+
+	private String formPage(TeamForm form, Model model) {
+		model.addAttribute("pageTitle", form.getId() == null ? "New Team" : "Edit Team");
+		if (form.getId() != null) {
+			model.addAttribute("team", teamManagementService.findById(form.getId()));
+			model.addAttribute("parentField", teamParentService.field(form.getId()));
+		}
 		model.addAttribute("discordRoles", discordRoleCache.snapshot());
 		return "admin/team-form";
 	}
@@ -73,16 +86,14 @@ public class TeamController {
 	public String save(@Valid @ModelAttribute("teamForm") TeamForm form, BindingResult result,
 	                   Model model, RedirectAttributes redirectAttributes) {
 		if (result.hasErrors()) {
-            model.addAttribute("pageTitle", form.getId() == null ? "New Team" : "Edit Team");
-            if (form.getId() != null) model.addAttribute("team", teamManagementService.findById(form.getId()));
-			model.addAttribute("discordRoles", discordRoleCache.snapshot());
-			return "admin/team-form";
+			return formPage(form, model);
 		}
 		try {
-			teamManagementService.save(form.getId(), form.getName(), form.getShortName(),
-					form.getPrimaryColor(), form.getSecondaryColor(), form.getAccentColor(),
-					form.getDiscordRoleId());
+			teamManagementService.save(form);
 			redirectAttributes.addFlashAttribute("successMessage", "Team saved: " + form.getName());
+		} catch (TeamParentException refusal) {
+			result.rejectValue(refusal.getField(), "team.parent.refused", refusal.getMessage());
+			return formPage(form, model);
 		} catch (BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}
@@ -110,8 +121,12 @@ public class TeamController {
 			redirectAttributes.addFlashAttribute("errorMessage", "Name and short name must not be blank");
 			return "redirect:/admin/teams/" + id + "/edit";
 		}
-		teamManagementService.addSubTeam(id, subName, subShortName);
-		redirectAttributes.addFlashAttribute("successMessage", "Sub-team added: " + subShortName);
+		try {
+			teamManagementService.addSubTeam(id, subName, subShortName);
+			redirectAttributes.addFlashAttribute("successMessage", "Sub-team added: " + subShortName);
+		} catch (TeamParentException refusal) {
+			redirectAttributes.addFlashAttribute("errorMessage", refusal.getMessage());
+		}
 		return "redirect:/admin/teams/" + id + "/edit";
 	}
 

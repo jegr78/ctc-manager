@@ -19,6 +19,7 @@ import org.ctc.domain.util.HexColor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -49,6 +50,7 @@ public class SeasonManagementService {
     private final SeasonPhaseRepository seasonPhaseRepository;
     private final InfoGraphicRepository infoGraphicRepository;
     private final TeamSignupRepository teamSignupRepository;
+    private final TeamPickChannelBindingRepository pickChannelBindingRepository;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -383,10 +385,7 @@ public class SeasonManagementService {
                 .orElseThrow(() -> new EntityNotFoundException("Team", teamId));
 
         if (!season.containsTeam(team)) {
-            if (team.isSubTeam() && !season.containsTeam(team.getParentTeam())) {
-                season.addTeam(team.getParentTeam());
-                log.info("Auto-added parent team {} to season {}", team.getParentTeam().getShortName(), season.getName());
-            }
+            addMissingParent(season, team);
             season.addTeam(team);
             seasonRepository.save(season);
             log.info("Added team {} to season {}", team.getShortName(), season.getName());
@@ -401,6 +400,42 @@ public class SeasonManagementService {
         }
 
         return team.getShortName();
+    }
+
+    private static void addMissingParent(Season season, Team team) {
+        if (team.isSubTeam() && !season.containsTeam(team.getParentTeam())) {
+            season.addTeam(team.getParentTeam());
+            log.info("Auto-added parent team {} to season {}", team.getParentTeam().getShortName(), season.getName());
+        }
+    }
+
+    /**
+     * Adds the parent of a team to the seasons of that team and removes the previous parent from those it was only in as
+     * a parent. A previous parent with people or a private channel in the season stays.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void followParent(Team team, Team previous) {
+        for (var season : seasonRepository.findBySeasonTeamsTeamId(team.getId()).stream().distinct().toList()) {
+            addMissingParent(season, team);
+            if (previous != null && !hasOwnData(season, previous)) removeUnusedParent(season, previous);
+            seasonRepository.save(season);
+        }
+    }
+
+    private boolean hasOwnData(Season season, Team team) {
+        return season.findSeasonTeam(team).filter(entry -> !entry.getPeople().isEmpty()).isPresent()
+                || pickChannelBindingRepository.existsBySeasonIdAndTeamId(season.getId(), team.getId());
+    }
+
+    private void removeUnusedParent(Season season, Team parent) {
+        boolean hasOtherSubs = season.getTeams().stream()
+                .anyMatch(t -> t.isSubTeam() && t.getParentOrSelf().getId().equals(parent.getId()));
+        if (!hasOtherSubs && !phaseTeamRepository.existsByPhaseSeasonIdAndTeamId(season.getId(), parent.getId())
+                && !isReferencedInSeason(season, parent)) {
+            season.removeTeam(parent);
+            log.info("Auto-removed parent team {} from season {} (no sub-teams left)",
+                    parent.getShortName(), season.getName());
+        }
     }
 
     /** Gives a team of the season its place in the regular phase, without a group, unless it has one. */
@@ -464,15 +499,7 @@ public class SeasonManagementService {
         season.removeTeamById(teamId);
 
         if (team.isSubTeam()) {
-            var parent = team.getParentTeam();
-            boolean hasOtherSubs = season.getTeams().stream()
-                    .anyMatch(t -> t.isSubTeam() && t.getParentOrSelf().getId().equals(parent.getId()));
-            if (!hasOtherSubs && !phaseTeamRepository.existsByPhaseSeasonIdAndTeamId(seasonId, parent.getId())
-                    && !isReferencedInSeason(season, parent)) {
-                season.removeTeam(parent);
-                log.info("Auto-removed parent team {} from season {} (no sub-teams left)",
-                        parent.getShortName(), season.getName());
-            }
+            removeUnusedParent(season, team.getParentTeam());
         }
 
         seasonRepository.save(season);

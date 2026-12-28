@@ -73,6 +73,11 @@ public class Team extends BaseEntity {
 		return subTeams != null && !subTeams.isEmpty();
 	}
 
+	/** Only one level: a sub-team has no sub-teams of its own. */
+	public boolean canBeParent() {
+		return !isSubTeam();
+	}
+
 	public Team getParentOrSelf() {
 		return parentTeam != null ? parentTeam : this;
 	}

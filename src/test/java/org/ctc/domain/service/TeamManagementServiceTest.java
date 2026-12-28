@@ -5,12 +5,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.ctc.admin.dto.TeamForm;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +41,8 @@ class TeamManagementServiceTest {
 	private SeasonTeamRepository seasonTeamRepository;
 	@Mock
 	private FileStorageService fileStorageService;
+	@Mock
+	private TeamParentService teamParents;
 
 	@InjectMocks
 	private TeamManagementService service;
@@ -314,6 +318,60 @@ class TeamManagementServiceTest {
 	}
 
 	@Nested
+	class SaveFormTest {
+
+		private final Team existing = createTeam("TST", "Test Team");
+		private final TeamForm form = new TeamForm();
+
+		@BeforeEach
+		void fillForm() {
+			form.setId(existing.getId());
+			form.setName("Test Renamed");
+			form.setShortName("TRN");
+			when(teamRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+			lenient().when(teamRepository.save(any(Team.class))).thenAnswer(inv -> inv.getArgument(0));
+		}
+
+		@Test
+		void givenRequestWithoutParentFields_whenSave_thenTheParentStaysUntouched() {
+			// when
+			service.save(form);
+
+			// then
+			assertThat(existing.getName()).isEqualTo("Test Renamed");
+			verifyNoInteractions(teamParents);
+		}
+
+		@Test
+		void givenTheParentThePageShowed_whenSave_thenTheParentStaysUntouched() {
+			// given
+			var parentId = UUID.randomUUID();
+			form.setLoadedParentTeamId(parentId);
+			form.setParentTeamId(parentId);
+
+			// when
+			service.save(form);
+
+			// then
+			verifyNoInteractions(teamParents);
+		}
+
+		@Test
+		void givenNoParentChosen_whenSave_thenTheShownParentIsRemoved() {
+			// given
+			var shown = UUID.randomUUID();
+			form.setLoadedParentTeamId(shown);
+			form.setParentChangeConfirmed(true);
+
+			// when
+			service.save(form);
+
+			// then
+			verify(teamParents).change(existing.getId(), shown, null, true);
+		}
+	}
+
+	@Nested
 	class DeleteTeamTest {
 
 		@Test
@@ -404,7 +462,7 @@ class TeamManagementServiceTest {
 			var parent = createTeam("PAR", "Parent");
 			parent.setSubTeams(new ArrayList<>());
 
-			when(teamRepository.findById(parentId)).thenReturn(Optional.of(parent));
+			when(teamParents.requireParent(parentId)).thenReturn(parent);
 			when(teamRepository.save(any(Team.class))).thenAnswer(inv -> inv.getArgument(0));
 
 			// when

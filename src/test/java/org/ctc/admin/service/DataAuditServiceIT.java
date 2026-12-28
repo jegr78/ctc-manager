@@ -109,6 +109,22 @@ class DataAuditServiceIT {
         assertThat(findings).noneMatch(finding -> finding.subject().contains(consistent.toString()));
     }
 
+    @Test
+    void givenSubTeamBelowASubTeam_whenAuditing_thenReportOnlyTheLowestTeam() {
+        // given
+        var middle = testHelper.createSubTeam("Test_Audit middle " + id, "TAM" + id, alpha);
+        var lowest = testHelper.createSubTeam("Test_Audit lowest " + id, "TAL" + id, middle);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> {
+            assertThat(finding.subject()).contains(lowest.getId().toString());
+            assertThat(finding.evidence()).contains("TAM" + id);
+        });
+        assertThat(entityManager.find(Team.class, lowest.getId()).getParentTeam().getId()).as("the audit changes nothing").isEqualTo(middle.getId());
+    }
+
     private UUID recordedIncident(org.ctc.domain.model.Race race, int number, org.ctc.domain.model.Team team) {
         var incident = new org.ctc.domain.model.RecordedIncident();
         incident.setRace(race);
