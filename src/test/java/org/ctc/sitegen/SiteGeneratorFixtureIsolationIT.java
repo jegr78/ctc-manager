@@ -1,5 +1,16 @@
 package org.ctc.sitegen;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import org.ctc.domain.service.PngConverter;
+import org.ctc.testsupport.TestImages;
+import org.springframework.test.util.AopTestUtils;
 import org.ctc.sitegen.util.BaselineHtml;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -632,6 +643,46 @@ class SiteGeneratorFixtureIsolationIT {
                 "Logo src should contain img/logos/ path but was: " + imgSrc);
     }
 
+
+    @Test
+    void givenLogoThatNeedsNewPixels_whenGenerate_thenItIsConvertedOnceAndEveryPageNamesTheNewFile(@TempDir Path uploadBase) throws IOException {
+        // given
+        byte[] photo = TestImages.turned(TestImages.jpeg(64, 48));
+        Files.write(Files.createDirectories(uploadBase.resolve("teams/t")).resolve("photo.jpg"), photo);
+        siteGeneratorService.setUploadDir(uploadBase.toString());
+        var testTeam = teamRepository.findAll().stream()
+                .filter(t -> t.getShortName().startsWith("GTNR" + uniqueSuffix)).findFirst().orElseThrow();
+        testTeam.setLogoUrl("/uploads/teams/t/photo.jpg");
+        ownTeam(testTeam);
+        var converter = mock(PngConverter.class);
+        byte[] png = TestImages.png(64, 48);
+        when(converter.reencode(any(), anyInt(), anyInt())).thenReturn(png);
+        Object generator = AopTestUtils.getUltimateTargetObject(siteGeneratorService);
+        Object original = ReflectionTestUtils.getField(generator, "pngConverter");
+        ReflectionTestUtils.setField(generator, "pngConverter", converter);
+
+        // when
+        try {
+            siteGeneratorService.generate();
+        } finally {
+            ReflectionTestUtils.setField(generator, "pngConverter", original);
+        }
+
+        // then
+        verify(converter, times(1)).reencode(eq(photo), anyInt(), anyInt());
+        assertThat(tempDir.resolve("assets/img/logos/teams/t/photo.jpg.png")).hasBinaryContent(png);
+        assertThat(tempDir.resolve("assets/img/logos/teams/t/photo.jpg")).doesNotExist();
+        int references = 0;
+        try (var pages = Files.walk(tempDir)) {
+            for (var page : pages.filter(file -> file.toString().endsWith(".html")).toList()) {
+                for (var image : Jsoup.parse(Files.readString(page)).select("img[src*=teams/t/photo]")) {
+                    references++;
+                    assertThat(BaselineHtml.withoutVersion(image.attr("src"))).as(page.toString()).endsWith("img/logos/teams/t/photo.jpg.png");
+                }
+            }
+        }
+        assertThat(references).as("season pages, directory and career page").isGreaterThan(2);
+    }
 
     @Test
     void givenSeasonLogo_whenGenerate_thenSeasonProfileDirectoryAndCareerShowItInsteadOfTheTeamLogo(@TempDir Path uploadBase) throws IOException {

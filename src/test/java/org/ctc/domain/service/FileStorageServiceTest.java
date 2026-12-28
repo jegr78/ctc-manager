@@ -47,6 +47,28 @@ class FileStorageServiceTest {
 		assertThrows(IllegalArgumentException.class, () -> fileStorageService.resolve("https://example.com/a.mp3"));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"screen.gif", "frame.gif", "photo.png", "photo.jpg", "photo.webp", "photo.avif"})
+	void givenImageThatStatesTooManyPixels_whenStoring_thenRejectedAndNothingStored(String name) {
+		// given
+		byte[] data = switch (name) {
+			case "screen.gif" -> TestImages.gif(60_000, 60_000, 1, 1);
+			case "frame.gif" -> TestImages.gif(1, 1, 60_000, 60_000);
+			case "photo.png" -> TestImages.png(60_000, 60_000);
+			case "photo.jpg" -> TestImages.jpeg(60_000, 60_000);
+			case "photo.webp" -> TestImages.webpExtended(60_000, 60_000);
+			default -> TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(60_000, 60_000));
+		};
+		var file = new MockMultipartFile("file", name, null, data);
+
+		// when / then
+		assertThatThrownBy(() -> fileStorageService.storeImage("cars", UUID.randomUUID(), file))
+				.isInstanceOf(BusinessRuleException.class).hasMessage(name + ": The image is larger than 40 megapixels; make it smaller");
+		assertThatThrownBy(() -> fileStorageService.store(UUID.randomUUID(), file))
+				.isInstanceOf(BusinessRuleException.class).hasMessage(name + ": The image is larger than 40 megapixels; make it smaller");
+		assertThat(tempDir).isEmptyDirectory();
+	}
+
 	@Test
 	void givenFolderOutsideOrUploadRoot_whenDeleteFolderAfterCommit_thenNothingIsDeleted() throws IOException {
 		// given
@@ -496,7 +518,7 @@ class FileStorageServiceTest {
 		var file = new MockMultipartFile("file", "logo.avif", "image/avif", data);
 
 		// when / then
-		assertRejectedEverywhere(file, "The AVIF image holds a picture of another size than it states");
+		assertRejectedEverywhere(file, "logo.avif: The AVIF image holds a picture of another size than it states");
 		assertThat(tempDir).as("nothing is written").isEmptyDirectory();
 	}
 
@@ -537,7 +559,7 @@ class FileStorageServiceTest {
 	@Test
 	void givenGif_whenStoring_thenItIsStillAccepted() throws IOException {
 		// given
-		byte[] data = "GIF89a....".getBytes();
+		byte[] data = TestImages.gif(64, 48, 64, 48);
 		var file = new MockMultipartFile("file", "logo.gif", "image/gif", data);
 
 		// when

@@ -1,7 +1,6 @@
 package org.ctc.trailer;
 
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -25,6 +24,7 @@ import org.ctc.domain.repository.TrackRepository;
 import org.ctc.domain.service.CatalogImageService;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.domain.service.ImagePixels;
 import org.ctc.domain.service.PngConverter;
 import org.ctc.util.LogSanitizer;
 import org.springframework.stereotype.Component;
@@ -169,11 +169,16 @@ public class TrailerSceneModel {
         return out;
     }
 
-    /** The track logo as data URI; a dark logo is brightened so it reads on the dark scene. */
+    /** The track logo as data URI; a dark logo is brightened so it reads on the dark scene, one with too many pixels is left out. */
     private String logo(String url) {
         if (url == null) return null;
         try {
-            var image = ImageIO.read(new ByteArrayInputStream(converter.toPng(Files.readAllBytes(files.resolve(url)))));
+            byte[] stored = Files.readAllBytes(files.resolve(url));
+            if (ImagePixels.isTooLarge(stored)) {
+                log.warn("The track logo {} is left out: {}", LogSanitizer.sanitize(url), ImagePixels.TOO_LARGE);
+                return null;
+            }
+            var image = ImagePixels.decode(converter.toPng(stored));
             if (image == null || !isDark(image)) return upload(url);
             var png = new java.io.ByteArrayOutputStream();
             ImageIO.write(brighten(image), "png", png);

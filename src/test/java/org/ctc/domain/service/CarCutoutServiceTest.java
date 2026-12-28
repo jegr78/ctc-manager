@@ -94,6 +94,26 @@ class CarCutoutServiceTest {
     }
 
     @Test
+    void givenStoredStudioImageWithTooManyPixels_whenCreateCutout_thenRefusedBeforeDecoding() throws Exception {
+        // given
+        var gallery = mock(CatalogImageService.class);
+        var files = mock(FileStorageService.class);
+        var model = mock(CutoutModel.class);
+        var service = new CarCutoutService(gallery, files, model, new ImportLockService(), mock(MediaJobExecutor.class), new PickSessionEpoch(),
+                TestPngConverters.toPng(image -> image));
+        UUID car = UUID.randomUUID();
+        var studio = new CarImage();
+        studio.setImagePath("/uploads/car-images/x/studio.png");
+        when(gallery.firstCarImage(car, CarImageKind.STUDIO)).thenReturn(Optional.of(studio));
+        when(files.resolve(studio.getImagePath())).thenReturn(Files.write(dir.resolve("studio.png"), TestImages.pngWithoutPixels(8000, 5001)));
+
+        // when / then
+        assertThatThrownBy(() -> service.createCutout(car)).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The studio image cannot be read for a cutout: The image is larger than 40 megapixels; make it smaller");
+        verify(model, never()).cutout(any());
+    }
+
+    @Test
     void givenStudioImageThatCannotBeConverted_whenCreateCutout_thenTheMessageNamesItAndTheReason() throws Exception {
         // given
         var gallery = mock(CatalogImageService.class);
