@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.testsupport.TestAvif;
 import org.ctc.testsupport.TestImages;
@@ -293,7 +294,7 @@ class ChromiumPngConverterTest {
 
 			// when / then
 			assertThatThrownBy(() -> converter.reencode(TestImages.fixture("opaque.webp"), 4096, 1024))
-					.isExactlyInstanceOf(BusinessRuleException.class).hasMessageContaining("took too long");
+					.isExactlyInstanceOf(ConversionTimeoutException.class).hasMessageContaining("took too long");
 		}
 		assertThat(interrupted).as("the guard ended the close").isTrue();
 	}

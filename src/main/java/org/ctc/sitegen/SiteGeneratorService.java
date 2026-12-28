@@ -246,7 +246,7 @@ public class SiteGeneratorService {
         generateAlltimeStandings(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams.keySet(), currentLooks, result);
         generateAlltimeDriverRanking(outPath, generatedSeasons, driverRanking, activeSeasonId, activeSeasonName, careerDrivers, result);
 
-        statisticsPageGenerator.generate(outPath, chronological, playoffSeasons, careerDrivers, url -> SitePictures.copy(uploadDir, url, outPath, pngConverter),
+        statisticsPageGenerator.generate(outPath, chronological, playoffSeasons, careerDrivers, url -> SitePictures.copy(uploadDir, url, outPath, pngConverter, result),
                 activeSeasonId, activeSeasonName, result);
 
         // Copy static assets

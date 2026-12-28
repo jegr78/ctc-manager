@@ -1606,7 +1606,7 @@ tr:hover { background: var(--bg-hover); }
 .st-best tbody th { font-weight: 700; }
 .st-best small { display: block; color: var(--text-dim); }
 .st-cell-label { display: none; }
-.st-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.st-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 10px; scroll-margin-top: 16px; }
 .st-listing .directory-pager { margin-bottom: 0; }
 .st-tools input { width: min(100%, 320px); }
 .st-tools p { color: var(--text-dim); font-size: 14px; }

@@ -25,6 +25,7 @@ import org.assertj.core.data.Offset;
 import org.ctc.admin.service.ChromiumPngConverter;
 import org.ctc.admin.service.PngConverterFixtures;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.testsupport.SandboxBrowser;
@@ -281,7 +282,7 @@ class ChromiumPngConverterE2ETest {
 
 		// when / then
 		assertThatThrownBy(() -> hanging.reencode(TestImages.fixture("opaque.webp"), 4096, 1024))
-				.isInstanceOf(BusinessRuleException.class).isNotInstanceOf(ConversionUnavailableException.class).hasMessageContaining("took too long");
+				.isInstanceOf(ConversionTimeoutException.class).hasMessageContaining("took too long");
 		assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofSeconds(10), Duration.ofSeconds(20));
 		assertThat(converterLines(output)).hasSize(1);
 		assertThat(output.getAll()).doesNotContain("\tat org.ctc");

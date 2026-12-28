@@ -12,6 +12,7 @@ import java.util.Objects;
 import javax.imageio.ImageIO;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.PngConverter;
@@ -24,7 +25,6 @@ final class SitePictures {
     static final int MAX_UNSCALED_BYTES = 1_000_000;
     private static final long MAX_PIXELS = 40_000_000;
     private static final int MAX_SIDE = 16_384;
-    private static final int EXIF_SEARCH_BYTES = 65_536;
 
     private SitePictures() { }
 
@@ -33,15 +33,16 @@ final class SitePictures {
 
     /**
      * Copies the picture behind an {@code /uploads/} URL at most {@link #MAX_WIDTH} wide and returns its path below the
-     * site root; null when {@link SiteLogos#source} finds none, or when it is unreadable or too large to copy unscaled.
+     * site root; null when {@link SiteLogos#source} finds none, or when it is unreadable or can be neither scaled nor
+     * copied as it is. Once the browser of the converter fails, the rest of the {@code run} goes on without it.
      */
-    static String copy(String uploadDir, String url, Path outPath, PngConverter converter) {
-        Path source = SiteLogos.source(uploadDir, url);
-        if (source == null) return null;
+    static String copy(String uploadDir, String url, Path outPath, PngConverter converter, SiteGeneratorService.GenerationResult run) {
         try {
-            var picture = prepared(Files.readAllBytes(source), converter);
+            Path source = SiteLogos.source(uploadDir, url);
+            if (source == null) return null;
+            var picture = prepared(Files.readAllBytes(source), converter, run);
             if (picture == null) {
-                log.warn("Leaving out a picture that is unreadable or too large: {}", url);
+                log.warn("Leaving out a picture that is unreadable or cannot be scaled: {}", url);
                 return null;
             }
             String stored = SiteLogos.below(uploadDir, source);
@@ -64,26 +65,30 @@ final class SitePictures {
         }
     }
 
-    private static Picture prepared(byte[] image, PngConverter converter) throws IOException {
+    private static Picture prepared(byte[] image, PngConverter converter, SiteGeneratorService.GenerationResult run) throws IOException {
+        if (ImageContent.jpegScans(image) > ImageContent.MAX_JPEG_SCANS) return null;
         boolean gif = ImageContent.isGif(image);
         var format = ImageContent.detect(image);
         if (format == null && !gif || gif && image.length > MAX_UNSCALED_BYTES || pixels(image, format) > MAX_PIXELS) return null;
         if (gif) return unscaled(image, ".gif");
         if (ImageContent.isAnimated(image)) return unscaled(image, format.extension());
-        // Re-encoding here would lose the orientation of a photo, which the converter applies.
-        if (format == ImageContent.Format.PNG || format == ImageContent.Format.JPEG && !hasExif(image)) {
+        // Only the converter applies the orientation of a photo, whose original may state where it was taken.
+        boolean photo = format == ImageContent.Format.JPEG && hasExif(image);
+        if (format == ImageContent.Format.PNG || format == ImageContent.Format.JPEG && !photo) {
             try {
                 return new Picture(shrink(image, format), format.extension());
             } catch (IOException | RuntimeException unreadable) {
                 log.debug("ImageIO cannot read a {} picture, trying the converter", format, unreadable);
             }
         }
+        var original = photo ? null : unscaled(image, format.extension());
+        if (run.isBrowserFailed()) return original;
         try {
             byte[] png = converter.reencode(image, MAX_SIDE, MAX_WIDTH);
-            var original = unscaled(image, format.extension());
             return original != null && image.length <= png.length ? original : new Picture(png, ".png");
-        } catch (ConversionUnavailableException noBrowser) {
-            return unscaled(image, format.extension());
+        } catch (ConversionUnavailableException | ConversionTimeoutException unusable) {
+            run.setBrowserFailed();
+            return original;
         } catch (BusinessRuleException refused) {
             return null;
         }
@@ -121,7 +126,7 @@ final class SitePictures {
     }
 
     private static boolean hasExif(byte[] jpeg) {
-        return new String(jpeg, 0, Math.min(jpeg.length, EXIF_SEARCH_BYTES), StandardCharsets.ISO_8859_1).contains("Exif\0\0");
+        return new String(jpeg, StandardCharsets.ISO_8859_1).contains("Exif\0\0");
     }
 
     /** Decodes every picture, so that a damaged one is noticed also when it is small. */

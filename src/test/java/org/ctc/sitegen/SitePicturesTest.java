@@ -13,12 +13,14 @@ import java.util.List;
 import java.util.function.IntFunction;
 import javax.imageio.ImageIO;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.PngConverter;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -28,6 +30,7 @@ class SitePicturesTest {
     @TempDir Path out;
     private static final PngConverter NONE = failing(new AssertionError("The converter is not needed"));
     private final List<Integer> sides = new ArrayList<>();
+    private final SiteGeneratorService.GenerationResult run = new SiteGeneratorService.GenerationResult();
 
     @ParameterizedTest
     @ValueSource(strings = {"png", "jpg"})
@@ -36,7 +39,7 @@ class SitePicturesTest {
         store("cars/abc/car." + format, picture(1600, 900), format);
 
         // when
-        var path = SitePictures.copy(uploads.toString(), "/uploads/cars/abc/car." + format, out, NONE);
+        var path = copy("/uploads/cars/abc/car." + format, NONE);
 
         // then
         assertThat(path).isEqualTo("assets/img/pictures/cars/abc/car." + format);
@@ -52,7 +55,7 @@ class SitePicturesTest {
         store("cars/abc/small.png", picture(200, 100), "png");
 
         // when
-        var path = SitePictures.copy(uploads.toString(), "/uploads/cars/abc/small.png", out, NONE);
+        var path = copy("/uploads/cars/abc/small.png", NONE);
 
         // then
         assertThat(out.resolve(path)).hasSameBinaryContentAs(uploads.resolve("cars/abc/small.png"));
@@ -66,8 +69,8 @@ class SitePicturesTest {
         var upload = write("cars/abc/" + fixture, original);
 
         // when
-        var scaled = SitePictures.copy(uploads.toString(), upload, out, converter(new byte[] {1}));
-        var kept = SitePictures.copy(uploads.toString(), upload, out, converter(new byte[original.length + 1]));
+        var scaled = copy(upload, converter(new byte[] {1}));
+        var kept = copy(upload, converter(new byte[original.length + 1]));
 
         // then
         assertThat(scaled).isEqualTo("assets/img/pictures/cars/abc/" + fixture + ".png");
@@ -86,9 +89,9 @@ class SitePicturesTest {
         var broken = failing(new ConversionUnavailableException("Test without a browser"));
 
         // when / then
-        assertThat(SitePictures.copy(uploads.toString(), little, out, broken)).endsWith("little.webp");
-        assertThat(SitePictures.copy(uploads.toString(), large, out, broken)).isNull();
-        assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/moving.webp", TestImages.fixture("animated.webp")), out, NONE)).endsWith("moving.webp");
+        assertThat(copy(little, broken)).endsWith("little.webp");
+        assertThat(copy(large, broken)).isNull();
+        assertThat(copy(write("cars/abc/moving.webp", TestImages.fixture("animated.webp")), NONE)).endsWith("moving.webp");
     }
 
     @Test
@@ -100,9 +103,9 @@ class SitePicturesTest {
 
         // when / then
         for (var content : new byte[][] {"no picture".getBytes(StandardCharsets.UTF_8), new byte[0], Arrays.copyOf(whole, 60), "GIF89a".getBytes(StandardCharsets.UTF_8)}) {
-            assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/broken.png", content), out, refusing)).isNull();
+            assertThat(copy(write("cars/abc/broken.png", content), refusing)).isNull();
         }
-        assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/failing.webp", TestImages.fixture("opaque.webp")), out,
+        assertThat(copy(write("cars/abc/failing.webp", TestImages.fixture("opaque.webp")),
                 failing(new IllegalStateException("Test failure")))).as("no failure ends the generation").isNull();
         assertThat(out).isEmptyDirectory();
     }
@@ -120,7 +123,7 @@ class SitePicturesTest {
         };
 
         // when
-        var path = SitePictures.copy(uploads.toString(), write("cars/abc/" + name, content), out, converter(new byte[] {1}));
+        var path = copy(write("cars/abc/" + name, content), converter(new byte[] {1}));
 
         // then
         assertThat(path).isNull();
@@ -134,8 +137,8 @@ class SitePicturesTest {
         byte[] gif = TestImages.gif(64, 48, 64, 48);
 
         // when / then
-        assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/car.gif", gif), out, NONE)).isEqualTo("assets/img/pictures/cars/abc/car.gif");
-        assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/large.gif", Arrays.copyOf(gif, SitePictures.MAX_UNSCALED_BYTES + 1)), out, NONE)).isNull();
+        assertThat(copy(write("cars/abc/car.gif", gif), NONE)).isEqualTo("assets/img/pictures/cars/abc/car.gif");
+        assertThat(copy(write("cars/abc/large.gif", Arrays.copyOf(gif, SitePictures.MAX_UNSCALED_BYTES + 1)), NONE)).isNull();
     }
 
     @Test
@@ -144,7 +147,7 @@ class SitePicturesTest {
         byte[] webp = TestImages.fixture("opaque.webp");
 
         // when
-        var path = SitePictures.copy(uploads.toString(), write("cars/abc/car.png", webp), out, converter(new byte[webp.length + 1]));
+        var path = copy(write("cars/abc/car.png", webp), converter(new byte[webp.length + 1]));
 
         // then
         assertThat(path).isEqualTo("assets/img/pictures/cars/abc/car.png.webp");
@@ -157,11 +160,81 @@ class SitePicturesTest {
         byte[] turned = TestImages.turned(Files.readAllBytes(uploads.resolve("cars/abc/plain.jpg")));
 
         // when
-        var path = SitePictures.copy(uploads.toString(), write("cars/abc/turned.jpg", turned), out, converter(new byte[] {1}));
+        var path = copy(write("cars/abc/turned.jpg", turned), converter(new byte[] {1}));
 
         // then
         assertThat(path).isEqualTo("assets/img/pictures/cars/abc/turned.jpg.png");
         assertThat(sides).hasSize(1);
+    }
+
+    @Test
+    void givenAPhotoWithExif_whenItsConvertedPictureIsLargerOrMissing_thenTheOriginalIsNeverPublished() throws IOException {
+        // given
+        store("cars/abc/plain.jpg", picture(200, 100), "jpg");
+        byte[] plain = Files.readAllBytes(uploads.resolve("cars/abc/plain.jpg"));
+        byte[] photo = TestImages.turned(plain);
+        byte[] comment = Arrays.copyOf(new byte[] {(byte) 0xFF, (byte) 0xFE, (byte) 0xFF, (byte) 0xFF}, 65_537);
+        byte[] late = TestImages.concat(Arrays.copyOf(plain, 2), comment, Arrays.copyOfRange(photo, 2, photo.length));
+        byte[] larger = new byte[late.length + 1];
+
+        for (var content : List.of(photo, late)) {
+            // when
+            var converted = copy(write("cars/abc/photo.jpg", content), converter(larger));
+            var refused = copy(write("cars/abc/refused.jpg", content), failing(new BusinessRuleException("Test damage")));
+
+            // then
+            assertThat(out.resolve(converted)).hasBinaryContent(larger);
+            assertThat(refused).isNull();
+        }
+        for (var failure : unusableBrowser()) {
+            assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/unconverted.jpg", photo), out, failing(failure), new SiteGeneratorService.GenerationResult())).isNull();
+        }
+    }
+
+    static List<RuntimeException> unusableBrowser() {
+        return List.of(new ConversionUnavailableException("Test without a browser"), new ConversionTimeoutException("Test took too long"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unusableBrowser")
+    void givenAnUnusableBrowser_whenCopyingMorePictures_thenOnlyThatRunGoesOnWithoutIt(RuntimeException failure) throws IOException {
+        // given
+        var first = write("cars/abc/first.webp", TestImages.fixture("opaque.webp"));
+        var second = write("cars/abc/second.webp", TestImages.fixture("opaque.webp"));
+
+        // when / then
+        assertThat(copy(first, failing(failure))).endsWith("first.webp");
+        assertThat(copy(second, NONE)).endsWith("second.webp");
+        assertThat(SitePictures.copy(uploads.toString(), second, out, converter(new byte[] {1}), new SiteGeneratorService.GenerationResult()))
+                .as("another run").endsWith("second.webp.png");
+    }
+
+    @Test
+    void givenARefusedPicture_whenCopyingAnother_thenTheConverterIsStillUsed() throws IOException {
+        // given
+        var webp = write("cars/abc/car.webp", TestImages.fixture("opaque.webp"));
+
+        // when / then
+        assertThat(copy(webp, failing(new BusinessRuleException("Test damage")))).isNull();
+        assertThat(copy(webp, converter(new byte[] {1}))).endsWith("car.webp.png");
+    }
+
+    @Test
+    void givenAJpegWithManyScans_whenCopying_thenItIsLeftOutAboveTheLimit() throws IOException {
+        // when
+        var allowed = copy(write("cars/abc/allowed.jpg", TestImages.jpegWithScans(100)), converter(new byte[] {1}));
+        var refused = copy(write("cars/abc/refused.jpg", TestImages.jpegWithScans(101)), converter(new byte[] {1}));
+
+        // then
+        assertThat(allowed).endsWith("allowed.jpg.png");
+        assertThat(refused).isNull();
+        assertThat(sides).as("the converter never sees the refused one").hasSize(1);
+    }
+
+    @Test
+    void givenAnAddressThatIsNoPath_whenCopying_thenTheGenerationGoesOn() {
+        // when / then
+        assertThat(copy("/uploads/cars/\0.png", NONE)).isNull();
     }
 
     @Test
@@ -171,7 +244,7 @@ class SitePicturesTest {
         String url = "/uploads/../" + uploads.getFileName() + "/cars/abc/small.png";
 
         // when / then
-        assertThat(SitePictures.copy(uploads.toString(), url, out, NONE)).isEqualTo("assets/img/pictures/cars/abc/small.png");
+        assertThat(copy(url, NONE)).isEqualTo("assets/img/pictures/cars/abc/small.png");
         assertThat(SiteLogos.copy(uploads.toString(), url, out, "assets")).isEqualTo("assets/img/logos/cars/abc/small.png");
     }
 
@@ -183,8 +256,12 @@ class SitePicturesTest {
         store("races/abc/settings.png", picture(10, 10), "png");
 
         // when / then
-        assertThat(SitePictures.copy(uploads.toString(), url, out, NONE)).isNull();
+        assertThat(copy(url, NONE)).isNull();
         assertThat(out).isEmptyDirectory();
+    }
+
+    private String copy(String url, PngConverter converter) {
+        return SitePictures.copy(uploads.toString(), url, out, converter, run);
     }
 
     private String write(String name, byte[] content) throws IOException {

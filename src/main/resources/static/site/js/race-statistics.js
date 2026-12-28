@@ -71,7 +71,8 @@
             control.addEventListener('click', function () {
                 page = target;
                 update();
-                pager.querySelector('[aria-current]').focus();
+                pager.querySelector('[aria-current]').focus({ preventScroll: true });
+                tools.scrollIntoView({ behavior: 'instant' });
             });
             return control;
         }

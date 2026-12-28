@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.DoubleSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.AvifGuard;
 import org.ctc.domain.service.ImageContent;
@@ -24,8 +25,6 @@ public class ChromiumPngConverter implements PngConverter {
 
 	private static final long MAX_PIXELS = 40_000_000;
 	private static final int MAX_SIDE = 16_384;
-	/** Every scan repaints the whole picture; ordinary progressive files have about ten. */
-	private static final int MAX_JPEG_SCANS = 100;
 	static final Duration DEADLINE = Duration.ofSeconds(60);
 	static final Duration REENCODE_DEADLINE = Duration.ofSeconds(15);
 
@@ -118,7 +117,7 @@ public class ChromiumPngConverter implements PngConverter {
 
 	private static BusinessRuleException explained(RuntimeException failure, ImageContent.Format format, boolean browserStarted) {
 		if (!browserStarted) return new ConversionUnavailableException("The " + format + " image could not be converted");
-		if (failure instanceof TimeoutError) return new BusinessRuleException("The conversion of the " + format + " image took too long");
+		if (failure instanceof TimeoutError) return new ConversionTimeoutException("The conversion of the " + format + " image took too long");
 		return new BusinessRuleException("The " + format + " image could not be converted");
 	}
 
@@ -168,8 +167,8 @@ public class ChromiumPngConverter implements PngConverter {
 	}
 
 	private static void requireAllowedScans(byte[] image) {
-		if (ImageContent.jpegScans(image) > MAX_JPEG_SCANS) {
-			throw new BusinessRuleException("The JPEG image has more than " + MAX_JPEG_SCANS + " scans");
+		if (ImageContent.jpegScans(image) > ImageContent.MAX_JPEG_SCANS) {
+			throw new BusinessRuleException("The JPEG image has more than " + ImageContent.MAX_JPEG_SCANS + " scans");
 		}
 	}
 

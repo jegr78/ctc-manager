@@ -133,6 +133,26 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 	}
 
 	@Test
+	void givenAPhone_whenPagingAList_thenItsStartIsAtTheTopAtOnceAndTheFocusStaysOnThePageNumber() {
+		// given
+		setupPage();
+		page.setViewportSize(390, 500);
+		page.navigate(site(later()));
+		var cars = listing("cars");
+
+		for (var step : new String[] {"Next", "Previous"}) {
+			// when
+			control(cars, step).click();
+
+			// then
+			assertThat(((Number) cars.locator(".st-tools").evaluate("tools => tools.getBoundingClientRect().top")).doubleValue()).as("top after " + step).isBetween(0.0, 24.0);
+			assertThat(cars.locator(".directory-pager [aria-current=page]")).hasText(step.equals("Next") ? "2" : "1");
+			assertThat(cars.locator(".directory-pager [aria-current=page]")).isFocused();
+		}
+		assertThat(cars.locator(".directory-pager")).not().isInViewport();
+	}
+
+	@Test
 	void givenACar_whenUnfoldingItByKeyboard_thenItsRacesLeadToTheMatch() {
 		// given
 		setupPage();
