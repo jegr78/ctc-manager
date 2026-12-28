@@ -1,0 +1,21 @@
+CREATE TABLE recorded_incidents (
+    id UUID PRIMARY KEY,
+    race_id UUID NOT NULL,
+    case_number INT NOT NULL,
+    reporting_team_id UUID NULL,
+    location VARCHAR(200) NULL,
+    involved_drivers VARCHAR(2000) NULL,
+    description LONGTEXT NOT NULL,
+    analysis LONGTEXT NULL,
+    decision LONGTEXT NULL,
+    decision_date DATE NULL,
+    evidence_links VARCHAR(4000) NULL,
+    source_url VARCHAR(500) NULL,
+    external_reference VARCHAR(500) NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT fk_recorded_incidents_race FOREIGN KEY (race_id) REFERENCES races(id),
+    CONSTRAINT fk_recorded_incidents_team FOREIGN KEY (reporting_team_id) REFERENCES teams(id),
+    CONSTRAINT uk_recorded_incidents_number UNIQUE (race_id, case_number),
+    CONSTRAINT uk_recorded_incidents_reference UNIQUE (external_reference)
+);

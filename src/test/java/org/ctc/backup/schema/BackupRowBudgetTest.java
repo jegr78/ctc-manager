@@ -90,6 +90,16 @@ class BackupRowBudgetTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
     }
 
+    @Test
+    void givenMoreThan100000Races_whenReadingForRecordedIncidents_thenRejectBeforeUnboundedRetention() {
+        // given
+        var validator = new RecordedIncidentBackupValidator(BackupSchema.SCHEMA_VERSION);
+        for (int i = 0; i < 100_000; i++) validator.accept("races", row(i));
+        // when / then
+        assertThatThrownBy(() -> validator.accept("races", row(100_000)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
+    }
+
     private ObjectNode person(int number) {
         String owner = new UUID(1, number / 200).toString();
         return timed(row(number)).put("seasonTeam", owner).put("signup", owner).put("sortIndex", number % 200).put("role", "MANAGER")

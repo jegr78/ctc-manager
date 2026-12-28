@@ -38,6 +38,7 @@ public class TestHelper {
     private final MatchdayPickRepository pickRepository;
     private final MatchdayPickRevisionRepository pickRevisionRepository;
     private final MatchdayPickDecisionRepository pickDecisionRepository;
+    private final RecordedIncidentRepository recordedIncidents;
     private final IncidentMatchContextRepository incidentContexts;
     private final IncidentReportWindowRepository incidentWindows;
     private final IncidentReportRepository incidentReports;
@@ -65,6 +66,7 @@ public class TestHelper {
 		UUID seasonId = season.getId();
         disqualifications.deleteAll(disqualifications.findBySeasonId(seasonId)); disqualifications.flush();
         deleteIncidentHistory(seasonId);
+        recordedIncidents.deleteAll(recordedIncidents.findByRaceMatchdayPhaseSeasonId(seasonId)); recordedIncidents.flush();
         deletePickHistory(seasonId);
         deleteLineupHistory(seasonId);
 		raceLineupRepository.deleteAll(raceLineupRepository.findByRaceMatchdaySeasonId(seasonId));

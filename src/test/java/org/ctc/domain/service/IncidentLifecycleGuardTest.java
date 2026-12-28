@@ -16,7 +16,8 @@ class IncidentLifecycleGuardTest {
     final IncidentUnitFixture f = new IncidentUnitFixture();
     final IncidentMatchContextRepository contexts = mock(IncidentMatchContextRepository.class);
     final IncidentReportRepository reports = mock(IncidentReportRepository.class);
-    final IncidentLifecycleGuard guard = new IncidentLifecycleGuard(contexts, reports, mock(org.ctc.domain.repository.IncidentReportWindowRepository.class));
+    final org.ctc.domain.repository.RecordedIncidentRepository recorded = mock(org.ctc.domain.repository.RecordedIncidentRepository.class);
+    final IncidentLifecycleGuard guard = new IncidentLifecycleGuard(contexts, reports, mock(org.ctc.domain.repository.IncidentReportWindowRepository.class), recorded);
 
     @Test
     void reportedRaceCannotMoveMatchday() {
@@ -70,6 +71,27 @@ class IncidentLifecycleGuardTest {
     void originalRaceIdentityRemainsEditableForResultsAndSchedule() {
         when(reports.findFirstByRaceIdOrderByIdAsc(f.race.getId())).thenReturn(Optional.of(mock(org.ctc.domain.model.IncidentReport.class)));
         assertThatCode(() -> guard.requireIdentity(f.race, f.day.getId(), f.home, f.away)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void givenRecordedIncident_whenDeletingItsRaceOrMatch_thenRefusedWithTheWayOut() {
+        when(recorded.existsByRaceId(f.race.getId())).thenReturn(true);
+        assertThat(guard.protects(f.race)).as("an import keeps the race").isTrue();
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable deletion : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                () -> guard.requireNoHistory(List.of(f.race)), () -> guard.requireMatchDeletion(f.match))) {
+            assertThatThrownBy(deletion).isInstanceOf(BusinessRuleException.class).hasMessageContaining("recorded incident").hasMessageContaining("Delete");
+        }
+    }
+
+    @Test
+    void givenRecordedIncident_whenChangingSidesMatchdayOrTeams_thenOnlyOtherTeamsAreRefused() {
+        when(recorded.existsByRaceId(f.race.getId())).thenReturn(true);
+        var other = new org.ctc.domain.model.Team("Test other", "T-OTH");
+        other.setId(UUID.randomUUID());
+        assertThat(guard.identityRejection(f.race, f.day.getId(), f.away, f.home)).as("swapped sides").isNull();
+        assertThat(guard.identityRejection(f.race, UUID.randomUUID(), f.home, f.away)).as("another matchday").isNull();
+        assertThat(guard.identityRejection(f.race, f.day.getId(), f.home, other)).as("another team").contains("recorded incident");
+        assertThat(guard.identityRejection(f.race, f.day.getId(), f.home, null)).as("no opponent").contains("recorded incident");
     }
 
     @Test

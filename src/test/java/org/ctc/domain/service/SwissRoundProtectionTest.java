@@ -18,6 +18,7 @@ class SwissRoundProtectionTest {
     @Mock MatchdayPickRepository picks;
     @Mock IncidentMatchContextRepository contexts;
     @Mock IncidentReportRepository reports;
+    @Mock RecordedIncidentRepository recordedIncidents;
     @Mock RacePenaltyRevisionRepository penalties;
     @Mock RaceDisqualificationRevisionRepository disqualifications;
     @Mock DiscordPostRepository posts;
@@ -25,7 +26,7 @@ class SwissRoundProtectionTest {
     @Mock LineupWindowEventRepository lineupWindows;
     @InjectMocks SwissRoundProtection protection;
 
-    @ParameterizedTest @ValueSource(strings={"score","walkover","channel","context","post","playoff","misplaced","results","lineup","picks","incident","penalty","dsq","attachment","racepost"})
+    @ParameterizedTest @ValueSource(strings={"score","walkover","channel","context","post","playoff","misplaced","results","lineup","picks","incident","penalty","dsq","attachment","racepost","recorded"})
     void givenOneHistoryBearingSource_whenCheckingPairing_thenKeepItsIdentityLocked(String source) {
         var phase=new SeasonPhase(); var day=new Matchday(phase,"Test round",1); day.setId(UUID.randomUUID());
         var home=new Team("Test home","TestH"); home.setId(UUID.randomUUID()); var away=new Team("Test away","TestA"); away.setId(UUID.randomUUID());
@@ -46,6 +47,7 @@ class SwissRoundProtectionTest {
             case "penalty" -> when(penalties.existsByRaceId(race.getId())).thenReturn(true);
             case "dsq" -> when(disqualifications.existsByRaceId(race.getId())).thenReturn(true);
             case "attachment" -> race.getAttachments().add(new RaceAttachment(race,AttachmentType.LINK,"Test evidence","https://example.invalid/test"));
+            case "recorded" -> when(recordedIncidents.existsByRaceId(race.getId())).thenReturn(true);
             case "racepost" -> when(posts.existsByRaceId(race.getId())).thenReturn(true);
             default -> throw new AssertionError(source);
         }

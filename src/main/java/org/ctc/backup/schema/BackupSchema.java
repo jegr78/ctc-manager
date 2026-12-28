@@ -32,13 +32,16 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class BackupSchema {
 
-    public static final int SCHEMA_VERSION = 39;
+    public static final int SCHEMA_VERSION = 40;
 
     /** Archives from this version on no longer carry the season and race pick activation flags. */
     public static final int PICK_FLAGS_REMOVED_VERSION = 22;
 
     /** Archives from this version on carry team signups and the signup settings of a season. */
     public static final int TEAM_SIGNUPS_VERSION = 38;
+
+    /** Archives from this version on carry incidents recorded without Discord. */
+    public static final int RECORDED_INCIDENTS_VERSION = 40;
 
     private static final Set<Class<?>> FK_TAIL_ENTITIES = Set.of(DiscordPost.class);
 
