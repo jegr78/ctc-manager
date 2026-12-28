@@ -114,9 +114,31 @@ class CiPartitionWorkflowTest {
         assertThat(process.waitFor(20, TimeUnit.SECONDS)).as("the stalled call is stopped").isTrue();
         assertThat(process.exitValue()).isZero();
         assertThat(Files.readAllLines(calls)).hasSize(2);
-        assertThat(action.lines().filter(line -> line.contains("apt-get") || line.contains("docker pull") || line.contains("CLI install")))
-                .isNotEmpty().allMatch(line -> line.contains("scripts/ci/fetch.sh"));
+        assertThat(action.lines().filter(line -> line.contains("docker pull") || line.contains("CLI install"))).hasSize(3)
+                .allMatch(line -> line.contains("scripts/ci/fetch.sh"));
+        assertThat(action).as("root processes outlive the limit of a normal user").doesNotContain("--with-deps", "apt-get");
         assertThat(action.lines().filter(line -> line.contains("run-partition.py"))).isNotEmpty().noneMatch(line -> line.contains("fetch.sh"));
+    }
+
+    @Test
+    void givenPlaywrightsPackageList_whenReadingIt_thenOnlyPackageNamesAndFfmpegRemain(@TempDir Path directory) throws Exception {
+        // given
+        Path dryRun = Files.writeString(directory.resolve("dry-run"),
+                "sudo -- sh -c \"apt-get update&& apt-get install -y --no-install-recommends  libnss3 fonts-noto-color-emoji libasound2t64\"\n");
+        Path empty = Files.writeString(directory.resolve("empty"), "nothing to do\n");
+
+        // when / then
+        assertThat(systemPackages(directory, dryRun)).containsExactly("0", "ffmpeg", "fonts-noto-color-emoji", "libasound2t64", "libnss3");
+        assertThat(systemPackages(directory, empty)).as("an unknown format must not pass silently").startsWith("1");
+    }
+
+    private static List<String> systemPackages(Path directory, Path dryRun) throws Exception {
+        Path output = directory.resolve("packages");
+        Process process = new ProcessBuilder("scripts/ci/system-packages.sh", "list", dryRun.toString()).redirectOutput(output.toFile()).start();
+        assertThat(process.waitFor(20, TimeUnit.SECONDS)).isTrue();
+        var result = new java.util.ArrayList<>(List.of(String.valueOf(process.exitValue())));
+        result.addAll(Files.readAllLines(output));
+        return result;
     }
 
     @SuppressWarnings("unchecked")

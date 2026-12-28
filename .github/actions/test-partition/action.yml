@@ -26,27 +26,20 @@ runs:
       run: |
         timeout 300 ./mvnw org.apache.maven.plugins:maven-dependency-plugin:build-classpath -DincludeScope=test -Dmdep.outputFile="$RUNNER_TEMP/ctc-browser-classpath.txt"
         python3 scripts/ci/browser-cache.py --classpath-file "$RUNNER_TEMP/ctc-browser-classpath.txt" >> "$GITHUB_OUTPUT"
-    - name: Cache Playwright Browsers
+    - name: Cache Chromium
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
-        key: ${{ steps.browser.outputs.key }}-all
+        key: ${{ steps.browser.outputs.key }}-chromium
 
-    - name: Give up on a stalled package mirror
-      shell: bash
-      run: printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-ctc-timeouts
+    - uses: ./.github/actions/system-packages
+      with:
+        classpath-file: ${{ runner.temp }}/ctc-browser-classpath.txt
 
-    - name: Install Playwright Browsers
-      shell: bash
-      run: |
-        scripts/ci/fetch.sh 180 java -cp "$(cat "$RUNNER_TEMP/ctc-browser-classpath.txt")" com.microsoft.playwright.CLI install --with-deps
-
-    - name: Install ffmpeg
+    - name: Install Chromium
       shell: bash
       run: |
-        sudo scripts/ci/fetch.sh 90 apt-get update
-        sudo scripts/ci/fetch.sh 120 apt-get install -y --no-install-recommends ffmpeg
-        ffmpeg -hide_banner -version | head -1
+        scripts/ci/fetch.sh 180 java -cp "$(cat "$RUNNER_TEMP/ctc-browser-classpath.txt")" com.microsoft.playwright.CLI install chromium
 
     - name: Resolve cutout model identity
       id: cutout

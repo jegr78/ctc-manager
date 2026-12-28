@@ -1,0 +1,28 @@
+name: Install the system packages of the tests
+description: Installs ffmpeg and what Chromium needs from a cache, because the package mirror can be slow for minutes.
+inputs:
+  classpath-file:
+    required: true
+    description: File with the test classpath that holds the Playwright command line.
+runs:
+  using: composite
+  steps:
+    - name: Resolve the packages
+      id: packages
+      shell: bash
+      env:
+        CLASSPATH_FILE: ${{ inputs.classpath-file }}
+      run: |
+        java -cp "$(cat "$CLASSPATH_FILE")" com.microsoft.playwright.CLI install-deps --dry-run chromium > "$RUNNER_TEMP/ctc-install-deps.txt"
+        bash scripts/ci/system-packages.sh list "$RUNNER_TEMP/ctc-install-deps.txt" > "$RUNNER_TEMP/ctc-packages.txt"
+        echo "key=system-packages-$ImageOS-$ImageVersion-$(sha256sum "$RUNNER_TEMP/ctc-packages.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Cache the packages
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ctc-packages
+        key: ${{ steps.packages.outputs.key }}
+    - name: Install the packages
+      shell: bash
+      run: |
+        bash scripts/ci/system-packages.sh install "$RUNNER_TEMP/ctc-packages.txt" "$HOME/.cache/ctc-packages"
+        ffmpeg -hide_banner -version | head -1

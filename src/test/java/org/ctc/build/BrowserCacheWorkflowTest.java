@@ -49,10 +49,10 @@ class BrowserCacheWorkflowTest {
                 assertThat(inputs).as("exact cache keys only").doesNotContainKey("restore-keys");
                 if (String.valueOf(inputs.get("key")).contains("steps.browser")) {
                     cache = i;
-                    assertThat(inputs.get("key")).isEqualTo("${{ steps.browser.outputs.key }}-all");
+                    assertThat(inputs.get("key")).isEqualTo("${{ steps.browser.outputs.key }}-chromium");
                 }
             }
-            if (String.valueOf(step.get("run")).contains("CLI install --with-deps")) install = i;
+            if (String.valueOf(step.get("run")).contains("CLI install chromium")) install = i;
             if (String.valueOf(step.get("run")).contains("run-partition.py")) tests = i;
         }
         // when / then
