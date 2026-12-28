@@ -52,6 +52,8 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        # A java.sql.Timestamp moves UTC times that the JVM zone skips in spring by one hour.
+        "[type.java_time_use_direct_jdbc]": true
   flyway:
     enabled: true
     locations: classpath:db/migration

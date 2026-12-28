@@ -69,6 +69,29 @@ class SeasonConfigurationEditorsE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenClosingTimeInTheRepeatedHour_whenSavingTheLoadedSeasonUnchanged_thenItStays() {
+        // given
+        var closesAt = java.time.Instant.parse("2026-10-25T01:30:00Z");
+        var season = helper.createFullSeasonFixture("Test Signup Hour " + UUID.randomUUID().toString().substring(0, 8)).season();
+        season.setSignupClosesAt(closesAt);
+        seasons.save(season);
+        try (var berlin = browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions().setTimezoneId("Europe/Berlin"))) {
+            var editor = berlin.newPage();
+            editor.navigate(url("/admin/seasons/" + season.getId() + "/edit"));
+            assertThat(editor.getByLabel("Closes at")).hasValue("2026-10-25T02:30");
+
+            // when
+            editor.locator("form[action='/admin/seasons/save'] .entity-editor-actions button").click();
+
+            // then
+            assertThat(editor).hasURL(url("/admin/seasons"));
+            assertEquals(closesAt, seasons.findById(season.getId()).orElseThrow().getSignupClosesAt());
+        } finally {
+            helper.deleteSeasonCascade(season);
+        }
+    }
+
+    @Test
     void givenClosingTimeInLondon_whenSavingOpenSignups_thenStoreUtcAndShowTheLocalTimeAgain() throws Exception {
         // given
         var season = helper.createFullSeasonFixture("Test Signup Editor " + UUID.randomUUID().toString().substring(0, 8)).season();

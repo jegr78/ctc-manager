@@ -34,7 +34,8 @@ final class PickRestoreSupport {
         return !row.hasNonNull(field) ? null : Timestamp.valueOf(LocalDateTime.parse(row.get(field).asText()));
     }
 
-    static Timestamp instant(JsonNode row, String field) {
-        return Timestamp.valueOf(LocalDateTime.ofInstant(Instant.parse(row.get(field).asText()), ZoneOffset.UTC));
+    /** Stays UTC wall time, because a Timestamp moves times that the JVM zone skips in spring. */
+    static LocalDateTime instant(JsonNode row, String field) {
+        return LocalDateTime.ofInstant(Instant.parse(row.get(field).asText()), ZoneOffset.UTC);
     }
 }

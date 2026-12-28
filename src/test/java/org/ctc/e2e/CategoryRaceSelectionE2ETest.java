@@ -265,6 +265,26 @@ class CategoryRaceSelectionE2ETest extends PlaywrightConfig {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"2026-03-29T00:30:00Z", "2026-03-29T01:30:00Z", "2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z"})
+    void givenStartAroundTheClockChange_whenSavingTheLoadedFormUnchanged_thenTheStartStays(String start) {
+        // given
+        var instant = java.time.Instant.parse(start);
+        tx.executeWithoutResult(status -> races.findById(fixture.race().getId()).orElseThrow().setDateTime(instant));
+        try (var localContext = browser.newContext(new Browser.NewContextOptions().setTimezoneId("Europe/Berlin"))) {
+            var editor = localContext.newPage();
+            editor.navigate(url("/admin/races/" + fixture.race().getId() + "/edit"));
+            assertThat(editor.locator("#dateTime")).hasValue(java.time.LocalDateTime.ofInstant(instant, java.time.ZoneId.of("Europe/Berlin")).toString());
+
+            // when
+            editor.locator(".entity-editor-actions button").click();
+
+            // then
+            assertThat(editor).hasURL(url("/admin/races?matchdayId=" + fixture.matchday().getId()));
+            org.assertj.core.api.Assertions.assertThat(races.findById(fixture.race().getId()).orElseThrow().getDateTime()).isEqualTo(instant);
+        }
+    }
+
     @Test
     void givenLocalStartTime_whenSubmittingTheFormTwice_thenEveryRequestCarriesTheSameUtcTime() {
         // given

@@ -17,7 +17,7 @@ public class LineupSubmissionRevisionRestorer implements EntityRestorer {
             ps.setObject(2, UUID.fromString(row.get("submission").asText()));
             ps.setInt(3, row.get("revisionNumber").intValue());
             ps.setString(4, row.get("payload").asText());
-            ps.setTimestamp(5, PickRestoreSupport.instant(row, "submittedAt"));
+            ps.setObject(5, PickRestoreSupport.instant(row, "submittedAt"));
             ps.setString(6, row.get("actorKind").asText());
             ps.setString(7, row.get("actorId").asText());
             ps.setString(8, row.hasNonNull("reason") ? row.get("reason").asText() : null);
