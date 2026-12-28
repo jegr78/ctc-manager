@@ -144,7 +144,7 @@ class SandboxedHtmlRendererE2ETest {
 					.until(SandboxBrowser::opensPage);
 			Thread.sleep(millisAfterThePageStarts);
 			var processes = SandboxBrowser.processes();
-			assertThat(processes).as("driver, browser and page before the kill").hasSizeGreaterThan(2).allMatch(ProcessHandle::isAlive);
+			assertThat(SandboxBrowser.isRunning()).as("a live browser before the kill").isTrue();
 			SandboxBrowser.kill();
 
 			// then

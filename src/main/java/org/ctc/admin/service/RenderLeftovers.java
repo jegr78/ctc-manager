@@ -1,7 +1,6 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -36,7 +35,7 @@ class RenderLeftovers {
 				Files.deleteIfExists(file);
 				log.info("Removed the unfinished graphic {}", file);
 			}
-		} catch (IOException | UncheckedIOException e) {
+		} catch (IOException | RuntimeException e) {
 			log.warn("Unfinished race graphics could not be removed: {}", e.toString());
 		}
 	}
