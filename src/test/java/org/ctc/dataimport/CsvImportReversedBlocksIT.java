@@ -112,13 +112,13 @@ class CsvImportReversedBlocksIT {
 	}
 
 	@Test
-	void givenImportedPairing_whenReimportedWithReversedBlocks_thenDetectedAsDuplicateAndRejected() throws Exception {
+	void givenImportedPairing_whenReimportedWithReversedBlocks_thenTheReplacementIsNamedAndRejected() throws Exception {
 		// given
 		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
 		var reversed = preview(bravo, alpha);
 
 		// when / then
-		assertThat(csvImportService.checkDuplicate(reversed)).as("reversed reimport is a duplicate").isTrue();
+		assertThat(csvImportService.inspectTarget(List.of(reversed)).replacements()).as("reversed reimport replaces the results").hasSize(1);
 		assertThatThrownBy(() -> csvImportService.executeImport(reversed, Map.of(), Set.of(), false))
 				.isInstanceOf(ImportRejectedException.class);
 		assertThat(matchRepository.findByMatchdayId(matchday.getId())).as("no second pairing").hasSize(1);

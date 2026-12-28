@@ -52,9 +52,8 @@ public class CsvImportController {
 			var metadata = new CsvImportService.ImportMetadata(seasonId, matchdayLabel, null, null, playoffMatchupId, matchdayId);
 			var preview = csvImportService.parseAndPreview(file.getInputStream(), metadata);
 
-			csvImportService.checkDuplicate(preview);
 			model.addAttribute("preview", preview);
-			model.addAttribute("importBlocked", preview.hasErrors());
+			addTarget(model, List.of(preview));
 			model.addAttribute("metadata", metadata);
 			seasonManagementService.findByIdOptional(seasonId).ifPresent(s -> model.addAttribute("seasonDisplayLabel", s.getDisplayLabel()));
 			model.addAttribute("source", "csv");
@@ -106,13 +105,8 @@ public class CsvImportController {
 				return "admin/import";
 			}
 
-			// Check for duplicates in all races
-			for (var preview : previews) {
-				csvImportService.checkDuplicate(preview);
-			}
-
 			model.addAttribute("previews", previews);
-			model.addAttribute("importBlocked", previews.stream().anyMatch(CsvImportService.ImportPreview::hasErrors));
+			addTarget(model, previews);
 			model.addAttribute("raceSheetNames", raceSheets);
 			model.addAttribute("isMultiRace", raceSheets.size() > 1);
 			model.addAttribute("metadata", metadata);
@@ -150,6 +144,7 @@ public class CsvImportController {
 	                      @RequestParam(required = false) String sheetUrl,
 	                      @RequestParam(required = false) MultipartFile file,
 	                      @RequestParam(required = false, defaultValue = "false") boolean overwrite,
+	                      @RequestParam(required = false) String shownState,
 	                      @RequestParam(required = false) org.springframework.util.MultiValueMap<String, String> allParams,
 	                      RedirectAttributes redirectAttributes) {
 		try {
@@ -220,7 +215,7 @@ public class CsvImportController {
 			}
 
 			// Execute import for all races (handles multi-race reuse of matches correctly)
-			var cumulativeResult = csvImportService.executeMultiRaceImport(previews, confirmedMatches, createNewDrivers, overwrite);
+			var cumulativeResult = csvImportService.executeMultiRaceImport(previews, confirmedMatches, createNewDrivers, overwrite, shownState);
 
 			var msg = "Import successful: " + cumulativeResult.getImportedRaces().size() + " races, " +
 					cumulativeResult.getNewDriversCreated() + " new drivers";
@@ -250,6 +245,23 @@ public class CsvImportController {
 			redirectAttributes.addFlashAttribute("errorMessage", "Import failed due to an internal error. See server logs for details.");
 		}
 		return "redirect:/admin/import";
+	}
+
+	private void addTarget(Model model, List<CsvImportService.ImportPreview> previews) {
+		if (previews.stream().anyMatch(CsvImportService.ImportPreview::hasErrors)) {
+			model.addAttribute("importBlocked", true);
+			return;
+		}
+		try {
+			model.addAttribute("importTarget", csvImportService.inspectTarget(previews));
+			model.addAttribute("importBlocked", false);
+		} catch (ImportRejectedException e) {
+			model.addAttribute("rejections", e.getErrors());
+			model.addAttribute("importBlocked", true);
+		} catch (BusinessRuleException | ValidationException e) {
+			model.addAttribute("rejections", List.of(e.getMessage()));
+			model.addAttribute("importBlocked", true);
+		}
 	}
 
 	private void addMatchdayName(Model model, CsvImportService.ImportMetadata metadata) {

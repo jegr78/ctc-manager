@@ -124,6 +124,25 @@ class CsvImportServiceTest {
 		lenient().when(seasonPhaseService.findRegularPhase(season.getId())).thenReturn(stubPhase);
 	}
 
+	/** One race with a result per home team, in race order. */
+	private Match scoredMatch(Team... homeTeams) {
+		var match = new Match(matchday, standaloneTeam1, standaloneTeam2);
+		match.setId(UUID.randomUUID());
+		for (var home : homeTeams) {
+			var race = new Race();
+			race.setId(UUID.randomUUID());
+			race.setMatchday(matchday);
+			race.setMatch(match);
+			if (home != standaloneTeam1) {
+				race.setHomeTeamOverride(standaloneTeam2);
+				race.setAwayTeamOverride(standaloneTeam1);
+			}
+			race.getResults().add(new RaceResult(race, driver1, 1, 1, false));
+			match.getRaces().add(race);
+		}
+		return match;
+	}
+
 	private void setupCommonMocks() {
 		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
 		when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
@@ -586,8 +605,8 @@ class CsvImportServiceTest {
 		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
 		when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
 
-		var existingMatch = new Match(matchday, standaloneTeam1, standaloneTeam2);
-		existingMatch.setId(UUID.randomUUID());
+		var existingMatch = scoredMatch(standaloneTeam1);
+		when(raceRepository.findByMatchId(existingMatch.getId())).thenReturn(existingMatch.getRaces());
 		when(matchRepository.findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(any(), any(), any()))
 				.thenReturn(Optional.of(existingMatch));
 
@@ -604,7 +623,7 @@ class CsvImportServiceTest {
 		// when / then
 		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
-						.singleElement().asString().contains("Match already exists"));
+						.singleElement().asString().contains("already has results"));
 	}
 
 	@Test
@@ -658,76 +677,6 @@ class CsvImportServiceTest {
 		assertThat(preview.getRows()).isEmpty();
 	}
 
-
-	@Test
-	void givenExistingMatch_whenCheckDuplicate_thenReturnsTrue() {
-		// given
-		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
-		when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
-		when(matchRepository.findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(
-				matchday.getId(), standaloneTeam1.getId(), standaloneTeam2.getId()))
-				.thenReturn(Optional.of(new Match(matchday, standaloneTeam1, standaloneTeam2)));
-
-		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
-		var preview = new CsvImportService.ImportPreview(metadata);
-		preview.addRow(new CsvImportService.ImportRow("BRV", "d1", 1, 1, false,
-				DriverMatchingService.MatchResult.exact("d1", driver1)));
-		preview.addRow(new CsvImportService.ImportRow("CRL", "d2", 2, 2, false,
-				DriverMatchingService.MatchResult.exact("d2", driver2)));
-
-		// when
-		boolean isDuplicate = csvImportService.checkDuplicate(preview);
-
-		// then
-		assertThat(isDuplicate).isTrue();
-		assertThat(preview.isDuplicateDetected()).isTrue();
-	}
-
-	@Test
-	void givenNoExistingMatch_whenCheckDuplicate_thenReturnsFalse() {
-		// given
-		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
-		when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
-		when(matchRepository.findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(any(), any(), any())).thenReturn(Optional.empty());
-
-		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
-		var preview = new CsvImportService.ImportPreview(metadata);
-		preview.addRow(new CsvImportService.ImportRow("BRV", "d1", 1, 1, false,
-				DriverMatchingService.MatchResult.exact("d1", driver1)));
-		preview.addRow(new CsvImportService.ImportRow("CRL", "d2", 2, 2, false,
-				DriverMatchingService.MatchResult.exact("d2", driver2)));
-
-		// when
-		boolean isDuplicate = csvImportService.checkDuplicate(preview);
-
-		// then
-		assertThat(isDuplicate).isFalse();
-	}
-
-	@Test
-	void givenNonExistentMatchday_whenCheckDuplicate_thenReturnsFalse() {
-		// given
-		// checkDuplicate now resolves matchdays via the REGULAR phase finder
-		// (findByPhaseIdOrderBySortIndexAsc) instead of the legacy season-id finder.
-		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
-		when(matchdayRepository.findByPhaseIdOrderBySortIndexAsc(matchday.getPhase().getId()))
-				.thenReturn(List.of());
-
-		var metadata = new CsvImportService.ImportMetadata(season.getId(), "NonExistent MD", null, null);
-		var preview = new CsvImportService.ImportPreview(metadata);
-		preview.addRow(new CsvImportService.ImportRow("BRV", "d1", 1, 1, false,
-				DriverMatchingService.MatchResult.exact("d1", driver1)));
-		preview.addRow(new CsvImportService.ImportRow("CRL", "d2", 2, 2, false,
-				DriverMatchingService.MatchResult.exact("d2", driver2)));
-
-		// when
-		boolean isDuplicate = csvImportService.checkDuplicate(preview);
-
-		// then
-		assertThat(isDuplicate).isFalse();
-	}
-
-
 	@Test
 	void whenGetPlayoffMatchups_thenReturnsReadyMatchups() {
 		// given
@@ -760,7 +709,6 @@ class CsvImportServiceTest {
 		assertThat(matchups.getFirst().team2()).isEqualTo("CRL");
 		assertThat(matchups.getFirst().roundLabel()).isEqualTo("Quarterfinal");
 	}
-
 
 	@Test
 	void givenCsvWithInvalidPosition_whenParseAndPreview_thenAddsError() throws Exception {
@@ -796,7 +744,6 @@ class CsvImportServiceTest {
 		assertThat(preview.hasErrors()).isFalse();
 	}
 
-
 	@Test
 	void givenExistingMatchday_whenGetMatchdayLabel_thenReturnsLabel() {
 		// given
@@ -823,7 +770,6 @@ class CsvImportServiceTest {
 		assertThat(label).isEmpty();
 	}
 
-
 	@Test
 	void givenUnconfirmedFuzzyMatch_whenExecuteImport_thenAddsError() {
 		// given
@@ -849,7 +795,6 @@ class CsvImportServiceTest {
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
 						.anySatisfy(err -> assertThat(err).contains("could not be assigned")));
 	}
-
 
 	@Test
 	void givenMultipleRacePreviewsForSameTeamPair_whenExecuteMultiRaceImport_thenCreatesOneMatchWithMultipleRaces() {
@@ -992,8 +937,8 @@ class CsvImportServiceTest {
 		when(matchdayRepository.findById(matchday.getId())).thenReturn(Optional.of(matchday));
 		lenient().when(matchRepository.findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(any(), any(), any())).thenReturn(Optional.empty());
 
-		var existingMatch = new Match(matchday, standaloneTeam1, standaloneTeam2);
-		existingMatch.setId(UUID.randomUUID());
+		var existingMatch = scoredMatch(standaloneTeam1, standaloneTeam2);
+		when(raceRepository.findByMatchId(existingMatch.getId())).thenReturn(existingMatch.getRaces());
 
 		when(matchRepository.findFirstByMatchdayIdAndHomeTeamIdAndAwayTeamId(
 				matchday.getId(), standaloneTeam1.getId(), standaloneTeam2.getId()))
@@ -1013,9 +958,9 @@ class CsvImportServiceTest {
 				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
 
 		var race2Preview = new CsvImportService.ImportPreview(metadata);
-		race2Preview.addRow(new CsvImportService.ImportRow("BRV", "driver3_psn", 1, 1, false,
+		race2Preview.addRow(new CsvImportService.ImportRow("CRL", "driver3_psn", 1, 1, false,
 				DriverMatchingService.MatchResult.exact("driver3_psn", driver3)));
-		race2Preview.addRow(new CsvImportService.ImportRow("CRL", "driver4_psn", 2, 2, false,
+		race2Preview.addRow(new CsvImportService.ImportRow("BRV", "driver4_psn", 2, 2, false,
 				DriverMatchingService.MatchResult.exact("driver4_psn", driver4)));
 
 		var previews = List.of(race1Preview, race2Preview);
@@ -1023,7 +968,7 @@ class CsvImportServiceTest {
 		// when / then
 		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), false))
 				.isInstanceOfSatisfying(ImportRejectedException.class, ex -> assertThat(ex.getErrors())
-						.anySatisfy(err -> assertThat(err).contains("Match already exists")));
+						.anySatisfy(err -> assertThat(err).contains("already has results")));
 		// No new races should be created
 		verify(raceRepository, never()).save(any(Race.class));
 	}

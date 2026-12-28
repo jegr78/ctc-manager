@@ -27,6 +27,12 @@
         <p th:if="${isMultiRace}" class="text-dim form-hint--sm"><span th:text="${#lists.size(raceSheetNames)}"></span> races:
             <span th:text="${#strings.listJoin(raceSheetNames, ', ')}"></span></p>
     </div>
+    <div th:if="${rejections != null}" class="alert alert-error mb-md">
+        <strong>This import would be rejected</strong>
+        <ul class="list-tight"><li th:each="reason : ${rejections}" th:text="${reason}"></li></ul>
+    </div>
+    <p th:if="${importTarget != null and importTarget.replacesResults()}" class="alert alert--warning-amber">This match already has results.
+        <a href="#replace-results">See what the import replaces</a> before you confirm it.</p>
     <p id="assignment-hint" class="text-dim mb-md">Matched drivers are already recognized. Every suggested match needs a decision: confirm the suggested driver, or choose Create new driver for a separate person. A repeated PSN ID needs the same decision in every race.</p>
 
     <form id="import-execute-form" class="entity-editor-form" th:action="@{/admin/import/execute}" method="post" enctype="multipart/form-data">
@@ -46,11 +52,6 @@
                 </ul>
             </div>
 
-            <!-- Duplicate Warning -->
-            <div th:if="${preview.duplicateDetected}" class="alert alert-error alert--warning-amber">
-                <strong>Duplicate detected <span th:if="${isMultiRace}" th:text="${raceSheetNames[__${iterStat.index}__] + ':'}"></span></strong> A match with the same teams already exists on this matchday.
-                You can overwrite the existing results or cancel. Overwriting keeps the races with their setup and their home and away sides.
-            </div>
 
             <div class="card" th:classappend="${iterStat.last ? '' : 'mb-md'}">
                 <div class="table-scroll" tabindex="0" role="region" aria-label="Race results and driver assignments">
@@ -112,11 +113,6 @@
             </ul>
         </div>
 
-        <!-- Duplicate Warning -->
-        <div th:if="${preview.duplicateDetected}" class="alert alert-error alert--warning-amber">
-            <strong>Duplicate detected:</strong> A match with the same teams already exists on this matchday.
-            You can overwrite the existing results or cancel. Overwriting keeps the races with their setup and their home and away sides.
-        </div>
 
         <div class="card">
             <div class="table-scroll" tabindex="0" role="region" aria-label="Race results and driver assignments">
@@ -175,6 +171,20 @@
         <input type="hidden" name="source" th:value="${source ?: 'csv'}">
         <input type="hidden" name="sheetUrl" th:if="${sheetUrl}" th:value="${sheetUrl}">
 
+        <div th:if="${importTarget != null and importTarget.replacesResults()}" id="replace-results" class="card import-source-confirmation">
+            <h2>Replace stored results</h2>
+            <p>The import removes these results and enters those of the scorecard:</p>
+            <ul class="list-tight mb-md"><li th:each="line : ${importTarget.replacements}" th:text="${line}"></li></ul>
+            <p class="text-dim">The lineups of these races are replaced too, and live positions are deleted. Setup, home and away sides, team penalty points and incidents stay.
+                Discord posts, saved graphics and the website keep the old results until you update them.</p>
+            <input type="hidden" name="shownState" th:value="${importTarget.state}">
+            <div class="form-check mt-md">
+                <input type="checkbox" id="overwrite" name="overwrite" value="true" required>
+                <label for="overwrite">Replace the results listed above</label>
+            </div>
+        </div>
+        <p th:if="${importTarget != null and importTarget.planned and !importTarget.replacesResults()}" class="text-dim import-source-confirmation">The results go into the planned races of this match. Their setup and sides stay. A saved lineup is replaced by the drivers of the scorecard.</p>
+
         <div class="card import-source-confirmation">
         <h2>Confirm source</h2>
         <!-- File re-upload only needed for CSV source -->
@@ -193,7 +203,8 @@
         <div class="entity-editor-actions">
             <span class="text-dim">No data has been imported yet.</span>
             <div class="actions">
-            <button type="submit" class="btn btn-primary" th:disabled="${importBlocked}">Execute Import</button>
+            <button type="submit" class="btn" th:classappend="${importTarget != null and importTarget.replacesResults()} ? 'btn-danger' : 'btn-primary'"
+                    th:text="${importTarget != null and importTarget.replacesResults()} ? 'Replace Results' : 'Execute Import'" th:disabled="${importBlocked}">Execute Import</button>
             <a th:href="@{/admin/import}" class="btn btn-secondary">Cancel</a>
             </div>
         </div>

@@ -197,6 +197,165 @@ class ImportPageIT {
 		assertThat(message).contains("nothing was imported", "Select a matchday");
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void givenStoredResults_whenImportedAgain_thenOnlyTheConfirmedReplacementShownOnThePageIsWritten(boolean fromSheet) throws Exception {
+		// given
+		var race = plannedRace();
+		var target = new Target(matchdayOf(race), null);
+		var before = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+		var after = new Card(bravo, bravoDriver, 1, alpha, alphaDriver, 2);
+		execute(preview(fromSheet, target, before), false, before);
+		tx.executeWithoutResult(status -> races.findById(race).orElseThrow().setCalendarEventId("test-event"));
+
+		// when
+		var preview = preview(fromSheet, target, after);
+
+		// then
+		assertThat(preview.select("#replace-results li").eachText()).containsExactly(
+				alpha.getShortName() + " vs " + bravo.getShortName() + ": 2 results, 25 : 19");
+		assertThat(preview.select("#replace-results input[type=checkbox][name=overwrite][required]")).hasSize(1);
+
+		// when
+		var refused = execute(preview, false, after);
+
+		// then
+		assertThat(refused).contains("nothing was imported", "already has results");
+		assertThat(matchScores(race)).as("unconfirmed").containsExactly(25, 19);
+
+		// when
+		var replaced = execute(preview, true, after);
+
+		// then
+		assertThat(replaced).contains("Import successful: 1 races");
+		assertThat(matchScores(race)).as("confirmed").containsExactly(19, 25);
+		tx.executeWithoutResult(status -> assertThat(races.findByMatchdayId(target.matchday())).singleElement().satisfies(stored -> {
+			assertThat(stored.getId()).as("the race stays").isEqualTo(race);
+			assertThat(stored.getCalendarEventId()).as("and its setup").isEqualTo("test-event");
+			assertThat(stored.getHomeTeam().getId()).as("and its sides").isEqualTo(alpha.getId());
+		}));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void givenPlannedMatchWithoutResults_whenImported_thenNoOverwriteIsAskedAndThePlannedRaceTakesTheResults(boolean fromSheet) throws Exception {
+		// given
+		var race = plannedRace();
+		tx.executeWithoutResult(status -> races.findById(race).orElseThrow().setCalendarEventId("test-event"));
+		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+
+		// when
+		var preview = preview(fromSheet, new Target(matchdayOf(race), null), card);
+		var message = execute(preview, false, card);
+
+		// then
+		assertThat(preview.select("[name=overwrite]")).as("nothing is replaced").isEmpty();
+		assertThat(message).contains("Import successful: 1 races");
+		assertThat(matchScores(race)).containsExactly(25, 19);
+		tx.executeWithoutResult(status -> assertThat(races.findById(race).orElseThrow().getCalendarEventId()).isEqualTo("test-event"));
+	}
+
+	@Test
+	void givenAQuickScore_whenImported_thenItIsNamedAndOnlyReplacedAfterConfirmation() throws Exception {
+		// given
+		var race = plannedRace();
+		raceService.quickScore(race, 80, 64);
+		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+
+		// when
+		var preview = preview(false, new Target(matchdayOf(race), null), card);
+
+		// then
+		assertThat(preview.select("#replace-results li").eachText()).containsExactly(
+				alpha.getShortName() + " vs " + bravo.getShortName() + ": quick score 80 : 64");
+		assertThat(execute(preview, false, card)).contains("already has results");
+		assertThat(matchScores(race)).containsExactly(80, 64);
+		assertThat(execute(preview, true, card)).contains("Import successful: 1 races");
+		assertThat(matchScores(race)).containsExactly(25, 19);
+	}
+
+	@Test
+	void givenResultsChangedAfterThePreview_whenTheReplacementIsConfirmed_thenRejectedAndTheNewerResultsStay() throws Exception {
+		// given
+		var race = plannedRace();
+		var target = new Target(matchdayOf(race), null);
+		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+		execute(preview(false, target, card), false, card);
+		var preview = preview(false, target, card);
+		raceService.saveResults(race, List.of(editorRow(alphaDriver, alpha, 2), editorRow(bravoDriver, bravo, 1)));
+
+		// when
+		var message = execute(preview, true, card);
+
+		// then
+		assertThat(message).contains("nothing was imported", "differ from the preview");
+		assertThat(matchScores(race)).containsExactly(19, 25);
+	}
+
+	@Test
+	void givenResultsEnteredAfterThePreviewOfAPlannedMatch_whenImported_thenRejectedAndTheyStay() throws Exception {
+		// given
+		var race = plannedRace();
+		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+		var preview = preview(false, new Target(matchdayOf(race), null), card);
+		raceService.saveResults(race, List.of(editorRow(alphaDriver, alpha, 2), editorRow(bravoDriver, bravo, 1)));
+
+		// when
+		var message = execute(preview, false, card);
+
+		// then
+		assertThat(message).contains("nothing was imported", "already has results");
+		assertThat(matchScores(race)).containsExactly(19, 25);
+	}
+
+	@Test
+	void givenWalkover_whenPreviewed_thenTheReasonIsShownAndNoOverwriteIsOffered() throws Exception {
+		// given
+		var race = plannedRace();
+		tx.executeWithoutResult(status -> races.findById(race).orElseThrow().getMatch().setWalkoverTeam(bravo));
+		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+
+		// when
+		var preview = preview(false, new Target(matchdayOf(race), null), card);
+
+		// then
+		assertThat(preview.select(".alert-error").text()).contains("Clear the walkover before importing driver results");
+		assertThat(preview.select("[name=overwrite]")).isEmpty();
+		assertThat(preview.select("#import-execute-form button[type=submit][disabled]")).hasSize(1);
+	}
+
+	@Test
+	void givenPlannedPlayoffRaces_whenASheetIsImportedTwice_thenTheyTakeTheResultsAndOnlyTheSecondTimeAsksForConfirmation() throws Exception {
+		// given
+		var matchup = finale(2);
+		playoffs.addRaceToMatchup(matchup, null, null, null);
+		playoffs.addRaceToMatchup(matchup, null, null, null);
+		var planned = legs(matchup);
+		var first = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+		var second = new Card(bravo, bravoDriver, 2, alpha, alphaDriver, 1);
+
+		// when
+		var preview = preview(true, playoffTarget(matchup), first, second);
+		var message = execute(preview, false, first, second);
+
+		// then
+		assertThat(preview.select("[name=overwrite]")).isEmpty();
+		assertThat(message).contains("Import successful: 2 races");
+		assertThat(legs(matchup)).isEqualTo(planned);
+		assertThat(scores(matchup)).containsExactly(50, 38);
+
+		// when
+		var again = preview(true, playoffTarget(matchup), first, second);
+
+		// then
+		assertThat(again.select("#replace-results li").eachText()).containsExactly(
+				alpha.getShortName() + " vs " + bravo.getShortName() + ", Race 1: 2 results, 25 : 19",
+				bravo.getShortName() + " vs " + alpha.getShortName() + ", Race 2: 2 results, 19 : 25");
+		assertThat(execute(again, false, first, second)).contains("already has results");
+		assertThat(execute(again, true, first, second)).contains("Import successful: 2 races");
+		assertThat(legs(matchup)).isEqualTo(planned);
+	}
+
 	record Card(Team home, Driver homeDriver, int homePosition, Team away, Driver awayDriver, int awayPosition) {
 		String csv() {
 			return "Team,PSN ID,Position,Quali,FL\n%s,%s,%d,%d,%b\n%s,%s,%d,%d,%b\n".formatted(
@@ -220,6 +379,24 @@ class ImportPageIT {
 
 	Target playoffTarget(UUID matchup) {
 		return new Target(null, matchup);
+	}
+
+	private UUID plannedRace() {
+		return tx.execute(status -> {
+			var matchday = helper.createMatchday(season, "Test Page MD " + id, 1);
+			return helper.createRace(matchday, helper.createMatch(matchday, alpha, bravo)).getId();
+		});
+	}
+
+	private UUID matchdayOf(UUID race) {
+		return tx.execute(status -> races.findById(race).orElseThrow().getMatchday().getId());
+	}
+
+	private List<Integer> matchScores(UUID race) {
+		return tx.execute(status -> {
+			var match = races.findById(race).orElseThrow().getMatch();
+			return Arrays.asList(match.getHomeScore(), match.getAwayScore());
+		});
 	}
 
 	UUID finale(int legs) {
