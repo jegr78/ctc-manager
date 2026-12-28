@@ -33,6 +33,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -102,12 +104,13 @@ class RecordedIncidentBackupRoundTripIT {
         assertThat(stored()).hasSize(2).isEqualTo(before);
     }
 
-    @Test
-    void givenArchiveFromBeforeRecordedIncidents_whenRestoring_thenThereAreNone() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {38, 39})
+    void givenArchiveFromBeforeRecordedIncidents_whenRestoring_thenThereAreNone(int version) throws Exception {
         // given
         var files = entries(export());
         assertThat(files.remove(FILE)).as("the new table").isNotNull();
-        files.put("manifest.json", manifest(files, 39, true));
+        files.put("manifest.json", manifest(files, version, true));
 
         // when
         restore(archive(files));
@@ -117,11 +120,12 @@ class RecordedIncidentBackupRoundTripIT {
         assertThat(seasons.existsById(fixture.season().getId())).isTrue();
     }
 
-    @Test
-    void givenOlderArchiveWithIncidents_whenStaging_thenRejectedAndNothingChanges() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {38, 39})
+    void givenOlderArchiveWithIncidents_whenStaging_thenRejectedAndNothingChanges(int version) throws Exception {
         // given
         var files = entries(export());
-        files.put("manifest.json", manifest(files, 39, false));
+        files.put("manifest.json", manifest(files, version, false));
 
         // when / then
         assertRejected(files, "require backup schema 40");

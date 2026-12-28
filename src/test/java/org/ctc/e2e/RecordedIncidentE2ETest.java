@@ -13,15 +13,21 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.domain.incidents.RecordedIncidentValues;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.service.PlayoffSeedingService;
+import org.ctc.domain.service.PlayoffSeedingService.SeedEntry;
+import org.ctc.domain.service.PlayoffService;
+import org.ctc.domain.service.RecordedIncidentService;
 import org.ctc.sitegen.SiteGeneratorService;
 import org.ctc.sitegen.SiteProperties;
 import org.ctc.testsupport.SitegenTestDir;
@@ -50,6 +56,10 @@ class RecordedIncidentE2ETest extends PlaywrightConfig {
     @Autowired DriverRepository drivers;
     @Autowired SeasonRepository seasons;
     @Autowired TeamRepository teams;
+    @Autowired PlayoffService playoffs;
+    @Autowired PlayoffSeedingService seeding;
+    @Autowired PlayoffMatchupRepository matchups;
+    @Autowired RecordedIncidentService incidents;
     @Autowired SiteGeneratorService generator;
     @Autowired SiteProperties properties;
 
@@ -145,6 +155,45 @@ class RecordedIncidentE2ETest extends PlaywrightConfig {
         assertThat(page.locator(".public-incident h3")).hasText(fixture.awayTeam().getShortName() + " vs " + fixture.homeTeam().getShortName());
         assertFits();
         shot("public", width);
+    }
+
+    @Test
+    void givenRecordedIncident_whenTheMatchIsSwappedOnItsPage_thenTheIncidentStays() {
+        // given
+        recordIncident(fixture.race().getId());
+
+        // when / then
+        swapAndShoot("/admin/matches/" + fixture.match().getId(), "match-page");
+    }
+
+    @Test
+    void givenRecordedIncident_whenTheMatchupIsSwappedOnItsPage_thenTheIncidentStays() {
+        // given
+        UUID playoff = playoffs.createPlayoff(fixture.season().getId(), "Test final", 2).getId();
+        UUID matchup = matchups.findByRoundPlayoffId(playoff).getFirst().getId();
+        seeding.saveSeed(playoff, List.of(new SeedEntry(matchup, 1, fixture.homeTeam().getId(), 1), new SeedEntry(matchup, 2, fixture.awayTeam().getId(), 2)));
+        recordIncident(playoffs.addRaceToMatchup(matchup, null, null, null).getId());
+
+        // when / then
+        swapAndShoot("/admin/playoffs/matchup/" + matchup, "matchup-page");
+    }
+
+    private void recordIncident(UUID race) {
+        incidents.create(race, fixture.homeTeam().getId(), RecordedIncidentValues.of("Lap 3, turn 1", "Test driver", "Contact in turn 1.", null,
+                "Test ruling", null, null, null));
+    }
+
+    private void swapAndShoot(String path, String name) {
+        page.setViewportSize(1440, 1000);
+        page.navigate(url(path));
+        assertThat(page.locator("#home-side + #incidents")).isVisible();
+        page.getByTestId("swap-home").click();
+        assertThat(page.locator(".alert-success")).containsText(fixture.awayTeam().getShortName() + " is at home");
+        assertThat(page.getByTestId("home-side")).containsText(fixture.awayTeam().getShortName());
+        assertThat(page.getByTestId("recorded-incident")).hasCount(1);
+        assertThat(page.getByTestId("recorded-incident")).containsText(fixture.homeTeam().getShortName());
+        assertFits();
+        shot(name, 1440);
     }
 
     @ParameterizedTest

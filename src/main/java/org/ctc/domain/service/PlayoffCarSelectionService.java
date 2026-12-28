@@ -170,7 +170,7 @@ public class PlayoffCarSelectionService {
         if (matchup.isSettled()) return "decided";
         if (legs.stream().anyMatch(race -> !race.getResults().isEmpty())) return "has results";
         if (legs.stream().anyMatch(race -> race.getMatch() != null)) return "imported races";
-        if (legs.stream().anyMatch(race -> pickGuard.protects(race) || incidentGuard.protects(race))) return "has picks, lineup submissions or incidents";
+        if (legs.stream().anyMatch(race -> pickGuard.protects(race) || incidentGuard.protects(race))) return "has picks, lineup submissions or incident reports";
         return legs.stream().map(homeSides::running).flatMap(Optional::stream).findFirst()
                 .or(() -> homeSides.conflict(playoff.getSeason(), legs)).orElse(null);
     }

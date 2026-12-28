@@ -185,8 +185,26 @@ class HomeSideBackupIT extends RacePenaltyFixture {
 
         // then
         assertThat(homeOf(race)).isEqualTo(awayId);
-        Boolean byHand = tx.execute(status -> matchups.findById(matchupId).orElseThrow().getManualTeam2Home());
-        assertThat(byHand).isTrue();
+        assertThat(byHand(matchupId)).isTrue();
+
+        // when
+        swaps.swapMatchup(matchupId, homeOf(race));
+        restore(olderArchive(bytes, 39));
+
+        // then
+        assertThat(homeOf(race)).as("schema 39 already carries the decision").isEqualTo(awayId);
+        assertThat(byHand(matchupId)).isTrue();
+
+        // when
+        restore(olderArchive(bytes, 38));
+
+        // then
+        assertThat(homeOf(race)).as("the sides of schema 38 are final").isEqualTo(awayId);
+        assertThat(byHand(matchupId)).as("schema 38 knows no decision by hand").isNull();
+    }
+
+    private Boolean byHand(UUID matchupId) {
+        return tx.execute(status -> matchups.findById(matchupId).orElseThrow().getManualTeam2Home());
     }
 
     private void assertTieBreakWinner(UUID team) {
@@ -268,7 +286,7 @@ class HomeSideBackupIT extends RacePenaltyFixture {
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
         files.put("manifest.json", JSON.writeValueAsBytes(manifest.put("schema_version", version)));
         var rows = (ArrayNode) JSON.readTree(files.get("data/playoff-matchups.json"));
-        rows.forEach(row -> ((ObjectNode) row).remove("manualTeam2Home"));
+        if (version < 39) rows.forEach(row -> ((ObjectNode) row).remove("manualTeam2Home"));
         files.put("data/playoff-matchups.json", JSON.writeValueAsBytes(rows));
         var output = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(output)) {
