@@ -66,13 +66,7 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 
 	public byte[] generateResultsBytes(Race race) throws IOException {
 		String html = buildHtml(race);
-		Path tempFile = Files.createTempFile("race-result-", ".png");
-		try {
-			renderScreenshot(html, tempFile);
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		return landscapePng(html);
 	}
 
 	String buildHtml(Race race) throws IOException {

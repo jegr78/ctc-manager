@@ -32,9 +32,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -192,5 +192,19 @@ class MatchControllerTeamCardsRefreshIT {
 				.andExpect(flash().attribute("errorMessage", "The browser could not draw the graphic. Try again."))
 				.andExpect(flash().attribute("errorCategory", "transient"));
 		assertThat(discordPostRepository.findAll()).isEmpty();
+	}
+
+	@Test
+	void givenBrowserThatDrawsNoCard_whenRefresh_thenTheMessageNamesTheGraphic() throws Exception {
+		// given
+		when(teamCardService.generateCard(any(SeasonTeam.class)))
+				.thenThrow(new GraphicRenderException("The browser could not draw the graphic. Try again.", null));
+		Match match = seedMatch("R6", wm.baseUrl() + "/webhooks/604/tok-r6");
+
+		// when / then
+		mockMvc.perform(MockMvcRequestBuilders.post("/admin/matches/" + match.getId() + "/refresh-team-cards").with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", "The browser could not draw the graphic. Try again."))
+				.andExpect(flash().attribute("errorCategory", "transient"));
 	}
 }

@@ -10,12 +10,9 @@ import static org.mockito.Mockito.times;
 
 import com.microsoft.playwright.PlaywrightException;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import org.ctc.domain.exception.GraphicRenderException;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
-import org.mockito.stubbing.Answer;
 
 class TeamCardRendererTest {
 
@@ -52,9 +49,8 @@ class TeamCardRendererTest {
 	}
 
 	private static MockedStatic.Verification drawing(MockedStatic<SandboxedHtmlRenderer> sandbox, GraphicRenderException first) {
-		MockedStatic.Verification drawn = () -> SandboxedHtmlRenderer.screenshot(any(), anyInt(), anyInt(), anyBoolean(), any());
-		Answer<Object> writes = call -> Files.write(call.<Path>getArgument(4), PNG);
-		sandbox.when(drawn).thenThrow(first).thenAnswer(writes);
+		MockedStatic.Verification drawn = () -> SandboxedHtmlRenderer.png(any(), anyInt(), anyInt(), anyBoolean());
+		sandbox.when(drawn).thenThrow(first).thenReturn(PNG);
 		return drawn;
 	}
 

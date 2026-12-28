@@ -8,6 +8,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.PlaywrightException;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -21,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -43,6 +45,9 @@ class SandboxedHtmlRendererE2ETest {
 
 	private static final int WIDTH = 400;
 	private static final int HEIGHT = 300;
+	/** Takes Chromium about ten seconds to draw. */
+	private static final String SLOW = "<svg width=\"1920\" height=\"1080\"><filter id=\"noise\"><feTurbulence baseFrequency=\"0.9\" numOctaves=\"9\"/></filter>"
+			+ "<rect width=\"1920\" height=\"1080\" filter=\"url(#noise)\"/>".repeat(200) + "</svg>";
 
 	@TempDir
 	Path tempDir;
@@ -123,16 +128,14 @@ class SandboxedHtmlRendererE2ETest {
 
 	/** Playwright waits forever for a page whose browser died, so the moment of the death decides who notices it. */
 	@ParameterizedTest
-	@ValueSource(ints = {0, 10, 20, 30, 40, 200})
+	@ValueSource(ints = {0, 10, 20, 30, 40})
 	@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 	void givenBrowserThatDies_whenRendered_thenItFailsInTimeAndTheNextRenderWorks(int millisAfterThePageStarts) throws Exception {
 		// given
 		Path output = Files.writeString(tempDir.resolve("graphic.png"), "previous");
-		String slow = "<svg width=\"1920\" height=\"1080\"><filter id=\"noise\"><feTurbulence baseFrequency=\"0.9\" numOctaves=\"9\"/></filter>"
-				+ "<rect width=\"1920\" height=\"1080\" filter=\"url(#noise)\"/>".repeat(200) + "</svg>";
 		try (var worker = Executors.newSingleThreadExecutor()) {
 			var render = worker.submit(() -> {
-				SandboxedRenders.screenshot(slow, 1920, 1080, output, Duration.ofSeconds(5));
+				SandboxedRenders.screenshot(SLOW, 1920, 1080, output, Duration.ofSeconds(5));
 				return null;
 			});
 
@@ -141,6 +144,7 @@ class SandboxedHtmlRendererE2ETest {
 					.until(SandboxBrowser::opensPage);
 			Thread.sleep(millisAfterThePageStarts);
 			var processes = SandboxBrowser.processes();
+			assertThat(processes).as("driver, browser and page before the kill").hasSizeGreaterThan(2).allMatch(ProcessHandle::isAlive);
 			SandboxBrowser.kill();
 
 			// then
@@ -154,6 +158,24 @@ class SandboxedHtmlRendererE2ETest {
 				return null;
 			}).get();
 			assertThat(ImageIO.read(output.toFile()).getWidth()).isEqualTo(WIDTH);
+		}
+	}
+
+	@Test
+	@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void givenBrowserThatDiesWhileItDraws_whenRendered_thenItFailsLongBeforeTheLimit() throws Exception {
+		// given
+		var pageOpen = new CountDownLatch(1);
+		try (var worker = Executors.newSingleThreadExecutor()) {
+			var render = worker.submit(() -> SandboxedRenders.draw(SLOW, 1920, 1080, Duration.ofSeconds(45), pageOpen::countDown));
+			assertThat(pageOpen.await(20, TimeUnit.SECONDS)).as("the page is open").isTrue();
+			assertThat(render).isNotDone();
+
+			// when
+			SandboxBrowser.kill();
+
+			// then
+			assertThatThrownBy(() -> render.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(PlaywrightException.class);
 		}
 	}
 

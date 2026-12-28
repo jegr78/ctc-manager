@@ -13,11 +13,13 @@ import org.ctc.admin.service.RecordedIncidentAdminService;
 import org.ctc.admin.service.SocialShareService;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.exception.DiscordApiException;
+import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordChannelBusyException;
 import org.ctc.discord.service.DiscordChannelService;
 import org.ctc.discord.service.DiscordPostService;
 import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.service.MatchService;
@@ -362,6 +364,8 @@ public class MatchController {
 			DiscordErrorFlash.add(redirectAttributes, e, "Refresh team cards");
 		} catch (DiscordApiException e) {
 			DiscordErrorFlash.add(redirectAttributes, e, "Refresh team cards");
+		} catch (GraphicRenderException e) {
+			DiscordErrorFlash.add(redirectAttributes, DiscordApiExceptionMapper.from(e), "Refresh team cards");
 		} catch (java.io.IOException e) {
 			log.warn("Refresh team cards failed for match {}: {}", id, e.toString());
 			redirectAttributes.addFlashAttribute("errorMessage",

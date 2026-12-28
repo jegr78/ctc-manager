@@ -1,8 +1,6 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.GraphicRenderException;
 import org.springframework.stereotype.Component;
@@ -12,20 +10,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class TeamCardRenderer {
 
+	/** Tries again once, because Chromium sometimes refuses the capture while many browsers start at once. */
 	public byte[] render(String html) throws IOException {
-		Path temporary = Files.createTempFile("team-card-", ".png");
 		try {
-			screenshotWithRetry(html, temporary);
-			return Files.readAllBytes(temporary);
-		} finally {
-			Files.deleteIfExists(temporary);
-		}
-	}
-
-	/** Chromium sometimes refuses the capture while many browsers start at once. */
-	private void screenshotWithRetry(String html, Path outputFile) throws IOException {
-		try {
-			SandboxedHtmlRenderer.screenshot(html, 1080, 1920, false, outputFile);
+			return SandboxedHtmlRenderer.png(html, 1080, 1920, false);
 		} catch (GraphicRenderException e) {
 			if (!isChromiumCaptureRace(e)) {
 				throw e;
@@ -38,7 +26,7 @@ public class TeamCardRenderer {
 				Thread.currentThread().interrupt();
 				throw e;
 			}
-			SandboxedHtmlRenderer.screenshot(html, 1080, 1920, false, outputFile);
+			return SandboxedHtmlRenderer.png(html, 1080, 1920, false);
 		}
 	}
 

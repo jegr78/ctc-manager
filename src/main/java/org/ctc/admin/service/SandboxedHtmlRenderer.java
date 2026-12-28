@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.util.LogSanitizer;
@@ -33,7 +34,13 @@ public final class SandboxedHtmlRenderer {
 			"--proxy-bypass-list=<-loopback>",
 			"--host-resolver-rules=MAP * ~NOTFOUND");
 
-	/** Below the 50 s MariaDB waits for a row lock, because race graphics are drawn while their season is locked. */
+	/** The names {@link #replace} gives to unfinished files. */
+	static final Pattern TEMPORARY_FILE = Pattern.compile("\\..+\\.png-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.tmp");
+
+	/**
+	 * For one image. Below the 50 s MariaDB waits for a row lock, because race graphics are drawn while their season is
+	 * locked; a transaction that draws several images can still take longer.
+	 */
 	private static final Duration LIMIT = Duration.ofSeconds(45);
 
 	private SandboxedHtmlRenderer() {
@@ -49,9 +56,17 @@ public final class SandboxedHtmlRenderer {
 	}
 
 	static void screenshot(String html, int width, int height, boolean omitBackground, Path outputFile, Duration limit) throws IOException {
-		byte[] png;
+		replace(outputFile.toAbsolutePath(), png(html, width, height, omitBackground, limit));
+	}
+
+	/** Like {@link #screenshot(String, int, int, boolean, Path)}, but leaves no file. */
+	static byte[] png(String html, int width, int height, boolean omitBackground) throws IOException {
+		return png(html, width, height, omitBackground, LIMIT);
+	}
+
+	private static byte[] png(String html, int width, int height, boolean omitBackground, Duration limit) throws IOException {
 		try {
-			png = inSandbox(width, height, new BrowserType.LaunchOptions(), limit, page -> {
+			return inSandbox(width, height, new BrowserType.LaunchOptions(), limit, page -> {
 				page.setContent(html);
 				return page.screenshot(new Page.ScreenshotOptions().setFullPage(false).setOmitBackground(omitBackground));
 			});
@@ -59,7 +74,6 @@ public final class SandboxedHtmlRenderer {
 			log.warn("The browser could not draw a graphic: {}", LogSanitizer.sanitize(failure.getMessage()));
 			throw new GraphicRenderException("The browser could not draw the graphic. Try again.", failure);
 		}
-		replace(outputFile.toAbsolutePath(), png);
 	}
 
 	private static void replace(Path file, byte[] png) throws IOException {
@@ -74,7 +88,7 @@ public final class SandboxedHtmlRenderer {
 
 	/**
 	 * Runs the action on an empty page of the sandbox and ends the browser afterwards. After the limit it interrupts this
-	 * thread; the action must not call this method again.
+	 * thread, even when only the close is left, and the result is lost; the action must not call this method again.
 	 */
 	static <T> T inSandbox(int width, int height, BrowserType.LaunchOptions launch, Duration limit, Function<Page, T> action) {
 		try (var deadline = RenderDeadline.after(limit)) {

@@ -2,6 +2,7 @@ package org.ctc.sitegen;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,6 +10,8 @@ import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.InfoGraphicImageService;
+import org.ctc.domain.exception.GraphicRenderException;
+import org.ctc.domain.model.InfoGraphic;
 import org.ctc.domain.repository.InfoGraphicRepository;
 import org.ctc.sitegen.model.GenerationContext;
 import org.springframework.stereotype.Service;
@@ -34,8 +37,11 @@ public class InfoPageGenerator {
         for (var graphic : list) {
             String png = null;
             try {
-                Files.copy(images.png(graphic), imageDirectory.resolve(graphic.getSlug() + ".png"), StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(image(graphic, result), imageDirectory.resolve(graphic.getSlug() + ".png"), StandardCopyOption.REPLACE_EXISTING);
                 png = "info/" + graphic.getSlug() + ".png";
+            } catch (GraphicRenderException e) {
+                result.setBrowserFailed();
+                result.addWarning("Info graphic \"" + graphic.title() + "\" has no PNG on the site: " + e.getMessage());
             } catch (IOException | RuntimeException e) {
                 log.warn("Could not render info graphic {} for the site", graphic.getId(), e);
                 result.addWarning("Info graphic \"" + graphic.title() + "\" has no PNG on the site: " + e.getMessage());
@@ -54,6 +60,13 @@ public class InfoPageGenerator {
         writer.write("site/info", context, directory.resolve("info.html"), generation.outPath(),
                 generation.activeSeasonId(), generation.activeSeasonName());
         result.incrementPages();
+    }
+
+    /** A browser that hangs costs the full render limit each time, so one failure ends the drawing for the whole site. */
+    private Path image(InfoGraphic graphic, SiteGeneratorService.GenerationResult result) throws IOException {
+        if (!result.isBrowserFailed()) return images.png(graphic);
+        return images.stored(graphic)
+                .orElseThrow(() -> new GraphicRenderException("It was skipped, because the browser had already failed.", null));
     }
 
     public record InfoItem(String anchor, String titleLine1, String titleLine2, String footer,

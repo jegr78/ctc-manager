@@ -1,8 +1,6 @@
 package org.ctc.admin.service;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -144,23 +142,11 @@ public class StandingsGraphicService extends AbstractGraphicService {
 	}
 
 	private byte[] renderPortrait(String html) throws IOException {
-		Path tempFile = Files.createTempFile("standings-portrait-", ".png");
-		try {
-			renderPortraitScreenshot(html, tempFile);
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		return portraitPng(html);
 	}
 
 	private byte[] renderToBytes(String html) throws IOException {
-		Path tempFile = Files.createTempFile("standings-graphic-", ".png");
-		try {
-			renderScreenshot(html, tempFile);
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		return landscapePng(html);
 	}
 
 	public record StandingsRow(

@@ -114,11 +114,13 @@ class SandboxedHtmlRendererTest {
 	void givenDriverThatDoesNotStart_whenDrawn_thenTheAdminGetsTheSameMessage() {
 		// given
 		var noDriver = new RuntimeException("Failed to create driver");
-		when(playwright.chromium()).thenThrow(noDriver);
+		try (var factory = mockStatic(Playwright.class)) {
+			factory.when(() -> Playwright.create(any(Playwright.CreateOptions.class))).thenThrow(noDriver);
 
-		// when / then
-		assertThatThrownBy(() -> draw(Duration.ofSeconds(30))).isInstanceOf(GraphicRenderException.class)
-				.hasMessage("The browser could not draw the graphic. Try again.").hasCause(noDriver);
+			// when / then
+			assertThatThrownBy(() -> SandboxedHtmlRenderer.png("<p>Local graphic</p>", 100, 100, false)).isInstanceOf(GraphicRenderException.class)
+					.hasMessage("The browser could not draw the graphic. Try again.").hasCause(noDriver);
+		}
 	}
 
 	private void draw(Duration limit) throws IOException {

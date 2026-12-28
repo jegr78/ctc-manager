@@ -3,14 +3,18 @@ package org.ctc.sitegen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.ctc.admin.service.InfoGraphicImageService;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.model.InfoGraphic;
 import org.ctc.domain.model.InfoGraphicContent;
 import org.ctc.domain.model.Season;
@@ -105,6 +109,31 @@ class InfoPageGeneratorTest {
         assertThat(page.select("#quick-facts li").text()).isEqualTo("One");
         assertThat(page.select("#quick-facts a")).isEmpty();
         assertThat(result.getWarnings()).singleElement().asString().contains("Quick Facts");
+    }
+
+    @Test
+    void givenBrowserThatDrawsNothing_whenGeneratingTheRestOfTheSite_thenOnlyStoredGraphicsAreUsed() throws Exception {
+        // given
+        var first = graphic("First", null, null, "One", "first");
+        var stored = graphic("Stored", null, null, "Two", "stored");
+        var missing = graphic("Missing", null, null, "Three", "missing");
+        when(repository.findBySeasonIdOrderBySortIndexAscIdAsc(season.getId())).thenReturn(List.of(first), List.of(stored, missing));
+        when(images.png(any())).thenThrow(new GraphicRenderException("The browser could not draw the graphic. Try again.", null));
+        when(images.stored(any())).thenReturn(Optional.empty());
+        when(images.stored(stored)).thenReturn(Optional.of(Files.write(cache.resolve("stored.png"), PNG)));
+        var result = new SiteGeneratorService.GenerationResult();
+
+        // when
+        generator.generate(context(), result);
+        generator.generate(context(), result);
+
+        // then
+        verify(images, times(1)).png(any());
+        var dir = root.resolve(SiteAddresses.seasonDirectory(season.getId()));
+        assertThat(dir.resolve("info/stored.png")).hasBinaryContent(PNG);
+        assertThat(result.getWarnings()).containsExactly(
+                "Info graphic \"First\" has no PNG on the site: The browser could not draw the graphic. Try again.",
+                "Info graphic \"Missing\" has no PNG on the site: It was skipped, because the browser had already failed.");
     }
 
     private GenerationContext context() {

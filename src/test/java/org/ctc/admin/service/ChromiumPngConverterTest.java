@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionUnavailableException;
@@ -276,9 +277,15 @@ class ChromiumPngConverterTest {
 		when(browser.newContext(any())).thenReturn(context);
 		when(context.newPage()).thenReturn(page);
 		when(page.waitForFunction(any(), any(), any())).thenThrow(new TimeoutError("Timeout exceeded"));
+		var interrupted = new AtomicBoolean();
 		doAnswer(call -> {
-			assertThatThrownBy(() -> new CountDownLatch(1).await(5, TimeUnit.SECONDS)).isInstanceOf(InterruptedException.class);
-			throw new PlaywrightException("Failed to read message");
+			try {
+				new CountDownLatch(1).await(5, TimeUnit.SECONDS);
+				return null;
+			} catch (InterruptedException stopped) {
+				interrupted.set(true);
+				throw new PlaywrightException("Failed to read message", stopped);
+			}
 		}).when(browser).close();
 		var converter = PngConverterFixtures.decodingWith("() => 1", Duration.ofMillis(200));
 		try (var playwright = mockStatic(Playwright.class)) {
@@ -288,5 +295,6 @@ class ChromiumPngConverterTest {
 			assertThatThrownBy(() -> converter.reencode(TestImages.fixture("opaque.webp"), 4096, 1024))
 					.isExactlyInstanceOf(BusinessRuleException.class).hasMessageContaining("took too long");
 		}
+		assertThat(interrupted).as("the guard ended the close").isTrue();
 	}
 }

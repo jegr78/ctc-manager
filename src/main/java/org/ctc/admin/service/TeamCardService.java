@@ -156,12 +156,14 @@ public class TeamCardService implements TemplateManageable {
 		return rendered(matchdayCardHtml(seasonTeam, match.getMatchday(), matchdayFigures.at(match.getMatchday(), matchup(match), false)));
 	}
 
-	/** Renders one card at a time, because every rendering starts a browser of its own. */
+	/** Renders one card at a time, because every rendering starts a browser of its own; a finished card waits for nobody. */
 	private byte[] rendered(String html) throws IOException {
 		String key = sha256(html);
+		byte[] png = renderedCards.get(key);
+		if (png != null) return png;
 		rendering.lock();
 		try {
-			byte[] png = renderedCards.get(key);
+			png = renderedCards.get(key);
 			if (png == null) {
 				png = renderer.render(html);
 				renderedCards.put(key, png);

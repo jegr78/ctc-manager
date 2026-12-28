@@ -181,25 +181,13 @@ public abstract class AbstractMatchdayGraphicService extends AbstractGraphicServ
 	}
 
 	protected byte[] renderToBytes(String html) throws IOException {
-		Path tempFile = Files.createTempFile("matchday-graphic-", ".png");
-		try {
-			renderScreenshot(html, tempFile);
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		return landscapePng(html);
 	}
 
 	/** Renders a 4:5 portrait from its own classpath template; custom landscape templates never apply to it. */
 	protected byte[] renderPortrait(String templatePath, Context ctx) throws IOException {
 		String html = templateEngine.process(templatePath, ctx);
-		Path tempFile = Files.createTempFile("matchday-portrait-", ".png");
-		try {
-			renderPortraitScreenshot(html, tempFile);
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		return portraitPng(html);
 	}
 
 	public String loadTemplate() throws IOException {

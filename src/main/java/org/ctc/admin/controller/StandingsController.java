@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.SocialGraphicService;
 import org.ctc.admin.service.SocialGraphicService.SocialFormat;
 import org.ctc.admin.service.SocialShareService;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.service.StandingsViewService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -73,21 +74,23 @@ public class StandingsController {
 	}
 
 	@GetMapping("/{phaseId}/social/standings.png")
-	public ResponseEntity<byte[]> previewSocial(@PathVariable UUID phaseId, @RequestParam String format) {
+	public ResponseEntity<byte[]> previewSocial(@PathVariable UUID phaseId, @RequestParam String format) throws GraphicRenderException {
 		return social(phaseId, format, true);
 	}
 
 	@PostMapping("/{phaseId}/download-social")
-	public ResponseEntity<byte[]> downloadSocial(@PathVariable UUID phaseId, @RequestParam String format) {
+	public ResponseEntity<byte[]> downloadSocial(@PathVariable UUID phaseId, @RequestParam String format) throws GraphicRenderException {
 		return social(phaseId, format, false);
 	}
 
-	private ResponseEntity<byte[]> social(UUID phaseId, String formatName, boolean preview) {
+	private ResponseEntity<byte[]> social(UUID phaseId, String formatName, boolean preview) throws GraphicRenderException {
 		var format = SocialFormat.parse(formatName);
 		if (format.isEmpty()) return ResponseEntity.badRequest().build();
 		try {
 			var rendered = socialGraphics.standings(phaseId, format.get(), preview);
 			return preview ? SocialResponses.preview(rendered.files()) : SocialResponses.download(rendered.files(), rendered.name());
+		} catch (GraphicRenderException e) {
+			throw e;
 		} catch (IOException | RuntimeException e) {
 			log.error("Failed to generate standings graphic for phase {}", phaseId, e);
 			return ResponseEntity.internalServerError().build();
