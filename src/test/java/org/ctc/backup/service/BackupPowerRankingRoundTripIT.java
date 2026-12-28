@@ -9,8 +9,8 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
-import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.domain.model.PowerRanking;
 import org.ctc.domain.repository.PowerRankingRepository;
 import org.ctc.domain.repository.SeasonRepository;
@@ -61,6 +61,14 @@ class BackupPowerRankingRoundTripIT {
     private UUID seasonId;
     private UUID playoffPhaseId;
 
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
+
     @BeforeEach
     void seedFixture() {
         testDataService.seed();
@@ -75,14 +83,6 @@ class BackupPowerRankingRoundTripIT {
     void removeRankings() {
         transactionTemplate.executeWithoutResult(status -> powerRankings.deleteAll(powerRankings.findBySeasonId(seasonId)));
         phaseService.delete(playoffPhaseId);
-    }
-
-    @Autowired
-    private DataImportAuditRepository dataImportAudits;
-
-    @AfterEach
-    void removeImportAudits() {
-        dataImportAudits.deleteAll();
     }
 
     @Test

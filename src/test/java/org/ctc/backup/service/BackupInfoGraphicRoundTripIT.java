@@ -9,8 +9,8 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
-import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.discord.model.DiscordPost;
 import org.ctc.discord.model.DiscordPostType;
 import org.ctc.discord.repository.DiscordPostRepository;
@@ -61,6 +61,14 @@ class BackupInfoGraphicRoundTripIT {
 
     private UUID seasonId;
 
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
+
     @BeforeEach
     void seedFixture() {
         testDataService.seed();
@@ -77,14 +85,6 @@ class BackupInfoGraphicRoundTripIT {
                 infoGraphicRepository.delete(graphic);
             }
         });
-    }
-
-    @Autowired
-    private DataImportAuditRepository dataImportAudits;
-
-    @AfterEach
-    void removeImportAudits() {
-        dataImportAudits.deleteAll();
     }
 
     @Test

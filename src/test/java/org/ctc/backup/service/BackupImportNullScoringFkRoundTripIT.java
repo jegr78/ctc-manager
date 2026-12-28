@@ -8,8 +8,8 @@ import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
-import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.dto.BackupImportPreview;
 import org.ctc.backup.dto.BackupImportResult;
 import org.junit.jupiter.api.AfterEach;
@@ -75,6 +75,14 @@ class BackupImportNullScoringFkRoundTripIT {
     private UUID phaseId;
     private Map<String, Object> originalScoring;
 
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
+
     @AfterEach
     void restoreScoring() {
         if (phaseId != null) {
@@ -87,14 +95,6 @@ class BackupImportNullScoringFkRoundTripIT {
     void seedFixture() throws IOException {
         testDataService.seed();
         Files.createDirectories(Paths.get(stagingDirRaw).toAbsolutePath().normalize());
-    }
-
-    @Autowired
-    private DataImportAuditRepository dataImportAudits;
-
-    @AfterEach
-    void removeImportAudits() {
-        dataImportAudits.deleteAll();
     }
 
     @Test

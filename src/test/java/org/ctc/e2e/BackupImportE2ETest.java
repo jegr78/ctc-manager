@@ -14,7 +14,7 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.assertj.core.api.Assertions;
-import org.ctc.backup.audit.DataImportAuditRepository;
+import org.ctc.TestHelper;
 import org.ctc.backup.service.BackupArchiveService;
 import org.ctc.backup.schema.BackupSchema;
 import org.junit.jupiter.api.AfterEach;
@@ -40,7 +40,7 @@ class BackupImportE2ETest extends PlaywrightConfig {
     Path stagingDir;
 
     @Autowired
-    private DataImportAuditRepository dataImportAudits;
+    private TestHelper testHelper;
 
     @BeforeEach
     void setUp() {
@@ -51,7 +51,7 @@ class BackupImportE2ETest extends PlaywrightConfig {
     @AfterEach
     void tearDown() {
         teardownPage();
-        dataImportAudits.deleteAll();
+        testHelper.deleteImportAudits();
     }
 
     @Test

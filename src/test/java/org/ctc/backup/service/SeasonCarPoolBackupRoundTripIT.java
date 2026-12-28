@@ -22,7 +22,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.ctc.TestHelper;
-import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.exception.BackupArchiveException;
 import org.ctc.backup.exception.BackupImportException;
 import org.ctc.domain.model.*;
@@ -89,9 +88,6 @@ class SeasonCarPoolBackupRoundTripIT {
     List<UUID> clauseIds;
     List<UUID> newCars = new ArrayList<>();
 
-    @Autowired
-    private DataImportAuditRepository dataImportAudits;
-
     @BeforeEach
     void setUp() {
         tx.executeWithoutResult(status -> {
@@ -130,7 +126,7 @@ class SeasonCarPoolBackupRoundTripIT {
             teams.deleteAllById(List.of(category.homeTeam().getId(), category.awayTeam().getId(),
                     fixed.homeTeam().getId(), fixed.awayTeam().getId()));
         });
-        dataImportAudits.deleteAll();
+        helper.deleteImportAudits();
     }
 
     @Test

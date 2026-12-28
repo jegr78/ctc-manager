@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.backup.audit.DataImportAudit;
 import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.audit.DataImportAuditService;
@@ -93,6 +94,14 @@ class BackupImportPostCommitIT {
     /** Staged uploads tree {@code importBackupDir/uploads-new/} — promoted to live by Step 2. */
     Path uploadsNewDir;
 
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
+
     @BeforeEach
     void setUpLayout() throws IOException {
         // Fresh per-test layout — TempDir guarantees uniqueness even across forks
@@ -127,11 +136,6 @@ class BackupImportPostCommitIT {
      */
     private void publishWithCommit(BackupImportSucceededEvent event) {
         transactionTemplate.executeWithoutResult(status -> eventPublisher.publishEvent(event));
-    }
-
-    @AfterEach
-    void removeImportAudits() {
-        auditRepository.deleteAll();
     }
 
     @Test

@@ -93,7 +93,7 @@ class BackupImportUploadsPreflightIT {
 	@AfterEach
 	void removeCreatedRows() {
 		testHelper.deleteCreated();
-		dataImportAuditRepository.deleteAll();
+		testHelper.deleteImportAudits();
 	}
 
 	@Test

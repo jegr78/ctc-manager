@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
 import org.ctc.admin.TestDataService;
-import org.ctc.backup.audit.DataImportAuditRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -47,6 +46,11 @@ class BackupSeasonCarPoolRoundTripIT {
     @Autowired private org.ctc.domain.repository.CarRepository carRepository;
     @Autowired private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
+    @AfterEach
+    void removeImportAudits() {
+        helper.deleteImportAudits();
+    }
+
     @BeforeEach
     void seedFixture() {
         testDataService.seed();
@@ -76,14 +80,6 @@ class BackupSeasonCarPoolRoundTripIT {
     @Autowired private org.ctc.domain.service.RaceService raceService;
     @Autowired private org.ctc.domain.repository.TeamRepository teams;
     @org.springframework.beans.factory.annotation.Value("${app.backup.staging-dir}") private String stagingDir;
-
-    @Autowired
-    private DataImportAuditRepository dataImportAudits;
-
-    @AfterEach
-    void removeImportAudits() {
-        dataImportAudits.deleteAll();
-    }
 
     @Test
     void givenFrozenPoolAndSavedReference_whenArchiveRestored_thenExactIdsAndMembershipSurvive() throws Exception {

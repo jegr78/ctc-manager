@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.Stream;
-import org.ctc.backup.audit.DataImportAuditRepository;
+import org.ctc.TestHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,11 +54,11 @@ class BackupRecoveryArchiveCollisionIT {
 	@Autowired BackupArchiveService backupArchiveService;
 
 	@Autowired
-	private DataImportAuditRepository dataImportAudits;
+	private TestHelper testHelper;
 
 	@AfterEach
 	void removeImportAudits() {
-		dataImportAudits.deleteAll();
+		testHelper.deleteImportAudits();
 	}
 
 	@Test

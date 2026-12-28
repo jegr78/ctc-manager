@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.backup.audit.DataImportAudit;
 import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.event.BackupImportSucceededEvent;
@@ -85,6 +86,14 @@ class BackupImportPostCommitEdgeCasesIT {
     Path importBackupDir;
     Path uploadsNewDir;
 
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
+
     @BeforeEach
     void setUpLayout() throws IOException {
         uploadsTarget = tempRoot.resolve("uploads");
@@ -113,11 +122,6 @@ class BackupImportPostCommitEdgeCasesIT {
     // ----------------------------------------------------------------------
     // Gap A — listener double-fire safety
     // ----------------------------------------------------------------------
-
-    @AfterEach
-    void removeImportAudits() {
-        auditRepository.deleteAll();
-    }
 
     @Test
     void givenAfterCommitListenerIsInvokedTwiceWithSameEvent_whenSecondCallFires_thenStep1FailsAndOriginalFsStateProtected(

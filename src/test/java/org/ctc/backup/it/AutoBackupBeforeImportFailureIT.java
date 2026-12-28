@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.exception.AutoBackupBeforeImportException;
@@ -99,6 +100,14 @@ class AutoBackupBeforeImportFailureIT {
 
     Path importBackupsDir;
 
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
+
     @BeforeAll
     void seedFixture() throws IOException {
         testDataService.seed();
@@ -121,11 +130,6 @@ class AutoBackupBeforeImportFailureIT {
     // -------------------------------------------------------------------------
     // Test 1 — primary failure-path assertion battery (D-17 / D-18)
     // -------------------------------------------------------------------------
-
-    @AfterEach
-    void removeImportAudits() {
-        dataImportAuditRepository.deleteAll();
-    }
 
     @Test
     void givenAutoExportTargetPreExisting_whenExecute_thenAutoBackupBeforeImportExceptionThrownAndNoWipeOccurred()

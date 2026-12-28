@@ -20,7 +20,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.ctc.TestHelper;
-import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.dto.BackupImportPreview;
 import org.ctc.backup.exception.BackupArchiveException;
 import org.ctc.backup.exception.BackupArchiveException.Reason;
@@ -71,6 +70,11 @@ class BackupImportManifestContractIT {
 	private Car car;
 	private TestHelper.SeasonFixture fixture;
 
+	@AfterEach
+	void removeImportAudits() {
+		testHelper.deleteImportAudits();
+	}
+
 	@BeforeEach
 	void createCarAndStartedRace() {
 		car = carRepository.save(new Car("Test_Manifest", "Car " + id));
@@ -85,14 +89,6 @@ class BackupImportManifestContractIT {
 		testHelper.deleteSeasonCascade(fixture.season());
 		teamRepository.deleteAll(java.util.List.of(fixture.homeTeam(), fixture.awayTeam()));
 		carRepository.deleteById(car.getId());
-	}
-
-	@Autowired
-	private DataImportAuditRepository dataImportAudits;
-
-	@AfterEach
-	void removeImportAudits() {
-		dataImportAudits.deleteAll();
 	}
 
 	@Test

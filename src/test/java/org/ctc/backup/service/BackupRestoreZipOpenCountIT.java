@@ -8,8 +8,8 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
-import org.ctc.backup.audit.DataImportAuditRepository;
 import org.ctc.backup.dto.BackupImportPreview;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -56,6 +56,14 @@ class BackupRestoreZipOpenCountIT {
     @Autowired
     TestDataService testDataService;
 
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
+
     @BeforeAll
     void seedFixture() {
         testDataService.seed();
@@ -77,14 +85,6 @@ class BackupRestoreZipOpenCountIT {
                         }
                     });
         }
-    }
-
-    @Autowired
-    private DataImportAuditRepository dataImportAudits;
-
-    @AfterEach
-    void removeImportAudits() {
-        dataImportAudits.deleteAll();
     }
 
     @Test

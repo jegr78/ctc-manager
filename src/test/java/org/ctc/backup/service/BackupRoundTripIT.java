@@ -468,7 +468,7 @@ class BackupRoundTripIT {
 		void cleanImportBackupsRoot() throws IOException {
 			cleanDirContents(IMPORT_BACKUPS_ROOT);
 			cleanDiscordFixture(testHelper, discordPostRepository);
-			dataImportAuditRepository.deleteAll();
+			testHelper.deleteImportAudits();
 		}
 
 		@Test

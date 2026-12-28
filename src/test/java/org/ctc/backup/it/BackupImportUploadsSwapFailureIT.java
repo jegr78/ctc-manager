@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.UUID;
-import org.ctc.backup.audit.DataImportAuditRepository;
+import org.ctc.TestHelper;
 import org.ctc.backup.exception.BackupArchiveException;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.backup.service.BackupArchiveService;
@@ -61,11 +61,11 @@ class BackupImportUploadsSwapFailureIT {
 	String uploadDirRaw;
 
 	@Autowired
-	private DataImportAuditRepository dataImportAudits;
+	private TestHelper testHelper;
 
 	@AfterEach
 	void removeImportAudits() {
-		dataImportAudits.deleteAll();
+		testHelper.deleteImportAudits();
 	}
 
 	@Test

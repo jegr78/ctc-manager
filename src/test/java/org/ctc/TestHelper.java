@@ -66,6 +66,11 @@ public class TestHelper {
 		createdRows.delete();
 	}
 
+	/** Removes the audit rows that every backup import leaves. */
+	public void deleteImportAudits() {
+		jdbcTemplate.update("DELETE FROM data_import_audit");
+	}
+
 	/** Gives the seeded Discord configuration the values of a freshly seeded database again. */
 	public void resetDiscordConfig() {
 		jdbcTemplate.update("""

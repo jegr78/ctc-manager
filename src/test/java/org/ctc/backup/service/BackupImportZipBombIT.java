@@ -11,7 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import org.ctc.backup.audit.DataImportAuditRepository;
+import org.ctc.TestHelper;
 import org.ctc.backup.exception.BackupArchiveException;
 import org.ctc.backup.exception.BackupArchiveException.Reason;
 import org.ctc.backup.exception.BackupImportException;
@@ -71,6 +71,14 @@ class BackupImportZipBombIT {
 
     Path stagingDir;
 
+    @Autowired
+    private TestHelper testHelper;
+
+    @AfterEach
+    void removeImportAudits() {
+        testHelper.deleteImportAudits();
+    }
+
     @BeforeEach
     void clearStagingDir() throws IOException {
         stagingDir = Paths.get(stagingDirRaw).toAbsolutePath().normalize();
@@ -85,14 +93,6 @@ class BackupImportZipBombIT {
                         }
                     });
         }
-    }
-
-    @Autowired
-    private DataImportAuditRepository dataImportAudits;
-
-    @AfterEach
-    void removeImportAudits() {
-        dataImportAudits.deleteAll();
     }
 
     /**
