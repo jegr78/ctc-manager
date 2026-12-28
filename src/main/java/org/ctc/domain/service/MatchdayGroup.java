@@ -10,6 +10,10 @@ import org.ctc.domain.model.Matchday;
 /** The matchdays of one phase under its name, for a select that offers those of several phases. */
 public record MatchdayGroup(String label, List<Choice> choices) {
 
+	public MatchdayGroup {
+		choices = List.copyOf(choices);
+	}
+
 	public record Choice(Matchday matchday, String label) {
 	}
 
