@@ -9,9 +9,9 @@
     </header>
     <div class="st-top">
         <nav th:unless="${view.empty}" class="st-jump" aria-label="Sections"><a href="#conditions">Conditions</a><a href="#teams">Drivers &amp; teams</a><a href="#cars">Cars</a><a href="#tracks">Tracks</a></nav>
-        <label class="st-season" hidden>Season
-            <select autocomplete="off"><option th:each="season : ${view.seasons}" th:value="${rootPath + '/' + season.url}" th:selected="${season.current}" th:text="${season.title}"></option></select>
-        </label>
+        <div class="st-season" hidden><label for="statistics-season">Season</label>
+            <select id="statistics-season" autocomplete="off"><option th:each="season : ${view.seasons}" th:value="${rootPath + '/' + season.url}" th:selected="${season.current}" th:text="${season.title}"></option></select>
+        </div>
         <nav class="st-jump st-seasons" aria-label="Seasons"><a th:each="season : ${view.seasons}" th:href="${rootPath + '/' + season.url}" th:attr="aria-current=${season.current ? 'page' : null}" th:text="${season.title}"></a></nav>
     </div>
     <dl class="st-figures">
