@@ -15,6 +15,8 @@
             <p class="landing-description">Meet the community, discover the competition and follow each season of the cup.</p>
             <div class="landing-actions">
                 <a href="#about-cup" class="landing-primary">Discover CTC ↓</a>
+                <a th:if="${signupEnabled and openSignup != null}" id="home-signup" class="landing-signup" th:href="${rootPath + '/signup.html'}"
+                   th:attr="data-closes=${openSignup.signupClosesAt}">Sign up your team →</a>
                 <a th:if="${activeSeasonPages != null}" class="landing-season-link"
                    th:href="${rootPath + '/' + activeSeasonPages.standings}"><svg th:replace="~{site/fragments/icons :: flag}"></svg>Current season →</a>
                 <a th:unless="${activeSeasonPages != null}" class="landing-season-link"
@@ -22,6 +24,12 @@
                 <a th:if="${videoId != null and !#strings.isEmpty(videoId)}" class="landing-season-link landing-trailer-link"
                    th:href="${'https://www.youtube.com/watch?v=' + videoId}" target="_blank" rel="noopener"><svg th:replace="~{site/fragments/icons :: youtube}"></svg>Watch trailer<span class="sr-only"> (opens in a new tab)</span></a>
             </div>
+            <script th:if="${signupEnabled and openSignup != null}">
+                (function () {
+                    var link = document.getElementById('home-signup');
+                    link.hidden = Date.parse(link.dataset.closes) <= Date.now();
+                })();
+            </script>
             <p id="trailer-hint" class="trailer-hint" th:if="${videoId != null and !#strings.isEmpty(videoId)}" hidden>Channel trailer plays here on the public website</p>
         </div>
     </div>
@@ -109,27 +117,41 @@
         <p>Teams compete in head-to-head matches across a season. Drivers race for their team, with results contributing to the match score and season standings.</p>
     </section>
     <nav id="explore-cup" class="tile-grid" aria-label="Explore the cup">
-        <a class="tile-card" th:href="${rootPath + '/archive.html'}">
-            <div class="tile-card-label">Seasons</div>
-            <div class="tile-card-desc">Browse all seasons</div>
-        </a>
-        <a class="tile-card"
-           th:if="${activeSeasonPages != null}"
-           th:href="${rootPath + '/' + activeSeasonPages.standings}">
+        <a class="tile-card" th:if="${activeSeasonPages != null}" th:href="${rootPath + '/' + activeSeasonPages.standings}">
             <div class="tile-card-label">Current season</div>
             <div class="tile-card-desc" th:text="${activeSeasonName}">Explore the current season</div>
         </a>
-        <a class="tile-card" th:href="${rootPath + '/drivers.html'}">
-            <div class="tile-card-label">Drivers</div>
-            <div class="tile-card-desc">All drivers</div>
+        <a class="tile-card" th:if="${calendarEnabled}" th:href="${rootPath + '/calendar.html'}">
+            <div class="tile-card-label">Calendar</div>
+            <div class="tile-card-desc">All events</div>
+        </a>
+        <a class="tile-card" th:if="${signupEnabled}" th:href="${rootPath + '/signup.html'}">
+            <div class="tile-card-label">Team signup</div>
+            <div class="tile-card-desc">Join the cup</div>
         </a>
         <a class="tile-card" th:href="${rootPath + '/teams.html'}">
             <div class="tile-card-label">Teams</div>
             <div class="tile-card-desc">All teams</div>
         </a>
+        <a class="tile-card" th:href="${rootPath + '/drivers.html'}">
+            <div class="tile-card-label">Drivers</div>
+            <div class="tile-card-desc">All drivers</div>
+        </a>
+        <a class="tile-card" th:href="${rootPath + '/alltime-standings.html'}">
+            <div class="tile-card-label">Standings</div>
+            <div class="tile-card-desc">All-time team table</div>
+        </a>
+        <a class="tile-card" th:href="${rootPath + '/alltime-driver-ranking.html'}">
+            <div class="tile-card-label">Driver Ranking</div>
+            <div class="tile-card-desc">All-time driver points</div>
+        </a>
         <a class="tile-card" th:href="${rootPath + '/statistics.html'}">
             <div class="tile-card-label">Statistics</div>
             <div class="tile-card-desc">All races in numbers</div>
+        </a>
+        <a class="tile-card" th:href="${rootPath + '/archive.html'}">
+            <div class="tile-card-label">Seasons</div>
+            <div class="tile-card-desc">Browse all seasons</div>
         </a>
         <a class="tile-card" th:href="${rootPath + '/links.html'}">
             <div class="tile-card-label">Links</div>

@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import org.ctc.domain.model.Season;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
@@ -124,6 +125,48 @@ class TemplateWriterTest {
 		assertThat(with.select(".nav-links a[href='./signup.html']").text()).isEqualTo("Team signup");
 		assertThat(without.select("a[href*=signup]")).isEmpty();
 		assertThat(unusable.select("a[href*=signup]")).isEmpty();
+	}
+
+	@Test
+	void givenPagesOfTheMenu_whenWritingTheHomePage_thenEveryOneHasATile() throws Exception {
+		// when
+		var with = home("https://app.example.test", true, new Context(Locale.ENGLISH));
+		var without = home("", false, new Context(Locale.ENGLISH));
+
+		// then
+		for (var page : List.of(with, without)) {
+			var menu = page.select(".nav-links a").eachAttr("href");
+			menu.remove("./index.html");
+			assertThat(page.select("#explore-cup a").eachAttr("href")).containsExactlyElementsOf(menu);
+		}
+		assertThat(with.select("#explore-cup a").eachAttr("href")).contains("./signup.html", "./calendar.html");
+	}
+
+	@Test
+	void givenOpenSignupsOrNone_whenWritingTheHomePage_thenTheHeaderOffersTheFormOnlyWhileTheyAreOpen() throws Exception {
+		// given
+		var season = new Season();
+		season.setSignupClosesAt(java.time.Instant.parse("2027-01-31T22:00:00Z"));
+		var open = new Context(Locale.ENGLISH);
+		open.setVariable("openSignup", season);
+
+		// when
+		var button = home("https://app.example.test", true, open).selectFirst(".landing-actions #home-signup");
+		var closed = home("https://app.example.test", true, new Context(Locale.ENGLISH));
+		var noForm = home("", true, open);
+
+		// then
+		assertThat(button.text()).isEqualTo("Sign up your team →");
+		assertThat(button.attr("href")).isEqualTo("./signup.html");
+		assertThat(button.attr("data-closes")).isEqualTo("2027-01-31T22:00:00Z");
+		assertThat(closed.select("#home-signup")).isEmpty();
+		assertThat(noForm.select("a[href*=signup]")).as("without an address of the application").isEmpty();
+	}
+
+	private Document home(String application, boolean calendar, Context context) throws IOException {
+		new TemplateWriter(engine(), null, calendarProperties(calendar), new SignupPageProperties(application, null))
+				.write("site/index", context, root.resolve("home.html"), root, "", "");
+		return Jsoup.parse(Files.readString(root.resolve("home.html")));
 	}
 
 	private Document signupMenu(String address) throws IOException {

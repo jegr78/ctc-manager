@@ -6,6 +6,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -379,6 +380,8 @@ public class SiteGeneratorService {
         }
         ctx.setVariable("videoId", videoId);
         ctx.setVariable("nextEvent", nextEvent);
+        var now = Instant.now();
+        ctx.setVariable("openSignup", seasonRepository.findBySignupOpenTrue().stream().filter(season -> season.acceptsSignups(now)).findFirst().orElse(null));
 
         ctx.setVariable("currentPage", "home");
         ctx.setVariable("seasonName", null);
