@@ -48,6 +48,8 @@ class CsvImportTargetValidationIT {
 	@Autowired MatchdayRepository matchdayRepository;
 	@Autowired PlayoffMatchupRepository playoffMatchupRepository;
 	@Autowired RaceRepository raceRepository;
+	@Autowired org.ctc.domain.repository.MatchRepository matchRepository;
+	@Autowired org.ctc.domain.service.RaceService raceService;
 	@Autowired EntityManager entityManager;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
@@ -281,6 +283,47 @@ class CsvImportTargetValidationIT {
 		// then
 		assertThat(raceRepository.findByPlayoffMatchupId(matchup.getId())).as("a sub-team plays for its parent team")
 				.hasSize(1);
+
+		// when
+		importCsv(csv, metadata(null, matchup.getId(), raceRepository.findByPlayoffMatchupId(matchup.getId()).getFirst().getMatchday().getId()), true);
+		var race = raceRepository.findByPlayoffMatchupId(matchup.getId()).getFirst();
+		var saved = raceService.saveRace(race.getId(), race.getMatchday().getId(), subTeam.getId(), away.getId(), null, null, null,
+				null, null, null, null, null, null, null, null, null, null, null);
+
+		// then
+		assertThat(raceRepository.findByPlayoffMatchupId(matchup.getId())).as("the same race takes the results again").hasSize(1);
+		assertThat(saved.success()).as(saved.message()).isTrue();
+	}
+
+	@Test
+	void givenMainTeamInAMatchupBesideItsSubTeam_whenItsOwnScorecardIsImported_thenTheLegIsStored() throws Exception {
+		// given
+		season.addTeam(testHelper.createSubTeam("Test Target Home Sub " + id, "Test_TGS_" + id, home));
+		seasonRepository.save(season);
+		var matchup = matchup(season, home, away);
+
+		// when
+		importScorecard(metadata("Test_Target PO " + id, matchup.getId(), null));
+
+		// then
+		assertThat(raceRepository.findByPlayoffMatchupId(matchup.getId())).hasSize(1);
+	}
+
+	@Test
+	void givenMatchOfTheSubTeam_whenTheScorecardNamesTheMainTeam_thenItIsRefusedInsteadOfASecondMatch() throws Exception {
+		// given
+		var subTeam = testHelper.createSubTeam("Test Target Home Sub " + id, "Test_TGS_" + id, home);
+		season.addTeam(subTeam);
+		seasonRepository.save(season);
+		var matchday = testHelper.createMatchdayInRegularPhase(season, "Test_Target MD " + id, 1);
+		var stored = testHelper.createMatch(matchday, subTeam, away);
+
+		// when
+		var rejection = rejectionOf(metadata(null, null, matchday.getId()));
+
+		// then
+		assertThat(rejection.getErrors()).singleElement().asString().contains("its community takes part with " + subTeam.getShortName());
+		assertThat(matchRepository.findByMatchdayId(matchday.getId())).extracting(match -> match.getId()).containsExactly(stored.getId());
 	}
 
 	@Test
