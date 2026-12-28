@@ -2,10 +2,13 @@ package org.ctc.domain.service;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -24,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MatchdayGeneratorService {
+
+	private static final Pattern GENERATED = Pattern.compile("(?i)MD (\\d{1,3})");
 
 	private final SeasonRepository seasonRepository;
 	private final MatchdayRepository matchdayRepository;
@@ -124,20 +129,33 @@ public class MatchdayGeneratorService {
 				&& matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId).isEmpty();
 	}
 
-	/** A new matchday takes the next free sort order after the previous round. */
+	/** A new matchday takes a free sort order between those of the rounds before and after it; stored ones never change. */
 	private Matchday matchday(SeasonPhase phase, List<Matchday> known, int number, int previousOrder) {
 		var label = "MD " + number;
 		return known.stream().filter(matchday -> matchday.getLabel().strip().equalsIgnoreCase(label)).findFirst()
 				.orElseGet(() -> {
-					var taken = known.stream().map(Matchday::getSortIndex).collect(Collectors.toSet());
-					int order = Math.max(number, previousOrder + 1);
-					while (taken.contains(order)) {
-						order++;
-					}
-					var created = matchdayRepository.save(new Matchday(phase, label, order));
+					var created = matchdayRepository.save(new Matchday(phase, label, freeOrder(known, number, previousOrder)));
 					known.add(created);
 					return created;
 				});
+	}
+
+	private static int freeOrder(List<Matchday> known, int number, int previousOrder) {
+		var taken = known.stream().map(Matchday::getSortIndex).collect(Collectors.toSet());
+		var later = known.stream().filter(matchday -> roundNumber(matchday) > number && matchday.getSortIndex() > previousOrder)
+				.min(Comparator.comparingInt(Matchday::getSortIndex));
+		int end = later.map(Matchday::getSortIndex).orElse(Integer.MAX_VALUE);
+		int start = Math.max(number, previousOrder + 1);
+		return IntStream.range(start, end).filter(order -> !taken.contains(order)).boxed().findFirst()
+				.or(() -> IntStream.range(previousOrder + 1, Math.min(start, end)).filter(order -> !taken.contains(order)).boxed().findFirst())
+				.orElseThrow(() -> new IllegalStateException("MD %d needs a free sort order between %s and %s (%d). Change the sort order of a matchday first"
+						.formatted(number, number == 1 ? "the start (0)" : "MD %d (%d)".formatted(number - 1, previousOrder), later.orElseThrow().getLabel(), end)));
+	}
+
+	/** The number of a matchday named by the generator, else 0. */
+	private static int roundNumber(Matchday matchday) {
+		var name = GENERATED.matcher(matchday.getLabel().strip());
+		return name.matches() ? Integer.parseInt(name.group(1)) : 0;
 	}
 
 	@Transactional(readOnly = true)

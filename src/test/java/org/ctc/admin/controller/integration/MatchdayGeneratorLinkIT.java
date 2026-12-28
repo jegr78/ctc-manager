@@ -152,6 +152,33 @@ class MatchdayGeneratorLinkIT {
 				.containsExactly("1 Test Matchday 1", "2 MD 1", "3 Test Matchday 3", "4 MD 2", "5 MD 3");
 	}
 
+	@ParameterizedTest
+	@ValueSource(ints = {4, 2})
+	void givenGapBetweenGeneratedMatchdays_whenItIsFilled_thenTheRoundsStayInOrderOrNothingIsGenerated(int orderOfRound3) throws Exception {
+		// given
+		regular.setLayout(PhaseLayout.GROUPS);
+		phases.saveAndFlush(regular);
+		var group = phaseService.createGroup(regular.getId(), "Test North", 0);
+		helper.createMatchday(season, "MD 1", 1);
+		helper.createMatchday(season, "MD 3", orderOfRound3);
+		if (orderOfRound3 == 4) helper.createMatchday(season, "Test Break", 2);
+		addTeams(4, group);
+
+		// when
+		var response = mockMvc.perform(post("/admin/seasons/" + season.getId() + "/generate").param("groupId", group.getId().toString())
+				.param("numberOfRounds", "3")).andReturn().getResponse();
+
+		// then
+		var stored = matchdays.findByPhaseIdOrderBySortIndexAsc(regular.getId());
+		if (orderOfRound3 == 4) {
+			assertThat(stored).extracting(day -> day.getSortIndex() + " " + day.getLabel())
+					.containsExactly("1 MD 1", "2 Test Break", "3 MD 2", "4 MD 3");
+		} else {
+			assertThat(response.getContentAsString()).contains("MD 2 needs a free sort order between MD 1 (1) and MD 3 (2)");
+			assertThat(stored).extracting(day -> day.getSortIndex() + " " + day.getLabel()).containsExactly("1 MD 1", "2 MD 3");
+		}
+	}
+
 	private void addTeams(int count, SeasonPhaseGroup group) {
 		for (int number = 1; number <= count; number++) {
 			var name = (group == null ? "L" : group.getName().substring(5, 6)) + number + "_" + id;
