@@ -2,6 +2,7 @@ package org.ctc.discord.service;
 
 import static org.springframework.util.StringUtils.hasText;
 
+import jakarta.persistence.PersistenceException;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -175,7 +176,7 @@ public class DiscordWebhookCreationService {
 		boolean written;
 		try {
 			written = configs.storeWebhook(target, before, url);
-		} catch (BusinessRuleException | DataAccessException | TransactionException e) {
+		} catch (BusinessRuleException | DataAccessException | PersistenceException | TransactionException e) {
 			log.warn("The new {} webhook was not stored: {}", target, e.getClass().getSimpleName());
 			throw new BusinessRuleException(CREATED_BUT_NOT_STORED);
 		}

@@ -4,7 +4,8 @@ import static org.springframework.util.StringUtils.hasText;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import jakarta.persistence.PersistenceException;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PessimisticLockException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.dto.DiscordConfigForm;
@@ -95,7 +96,7 @@ public class DiscordGlobalConfigService {
 		try {
 			entityManager.flush();
 			entityManager.refresh(config, LockModeType.PESSIMISTIC_WRITE);
-		} catch (PersistenceException | PessimisticLockingFailureException _) {
+		} catch (LockTimeoutException | PessimisticLockException | PessimisticLockingFailureException _) {
 			throw new BusinessRuleException("Another request is changing the Discord configuration. Try again.");
 		}
 		return config;
