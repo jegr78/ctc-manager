@@ -121,9 +121,10 @@ public class TeamParentService {
         try {
             scoring.aggregateMatchScores(race);
         } catch (BusinessRuleException decided) {
-            var round = race.getPlayoffMatchup().getRound();
-            var refusal = new TeamParentException("The score of the decided matchup in the " + round.getLabel() + " ("
-                    + StatsPeriod.StatsSeason.title(round.getPlayoff().getSeason()) + ") would change with this parent team. Reopen the matchup first.");
+            var matchup = race.getPlayoffMatchup();
+            var refusal = new TeamParentException(matchup == null ? decided.getMessage() : "The score of the decided matchup in the "
+                    + matchup.getRound().getLabel() + " (" + StatsPeriod.StatsSeason.title(matchup.getRound().getPlayoff().getSeason())
+                    + ") would change with this parent team. Reopen the matchup first.");
             refusal.initCause(decided);
             // The page shows the stored team again, not the change that is rolled back.
             entityManager.clear();

@@ -23,7 +23,7 @@ public final class MainTeamRule {
 
     /** Why the two teams cannot play against each other, or null. A side counts with all teams of its replacement. */
     public static String pairingRejection(Season season, Team first, Team second) {
-        if (first == null || second == null) return null;
+        if (first == null || second == null || areSisters(first, second)) return null;
         for (var one : succession(season, first)) {
             for (var other : succession(season, second)) {
                 if (!related(one, other)) continue;
@@ -62,6 +62,11 @@ public final class MainTeamRule {
 
     public static boolean isOpen(PlayoffMatchup matchup) {
         return !matchup.isBye() && matchup.isReady() && matchup.getWalkoverTeam() == null && !matchup.isSettled();
+    }
+
+    /** Sisters may meet, even when one of them replaced the main team. */
+    private static boolean areSisters(Team first, Team second) {
+        return first.isSubTeam() && second.isSubTeam() && first.getParentTeam().getId().equals(second.getParentTeam().getId());
     }
 
     private static boolean isParent(Team parent, Team team) {

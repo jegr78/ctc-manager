@@ -75,6 +75,20 @@ class FamilyPairingIT {
     }
 
     @Test
+    void givenSubTeamThatReplacedItsMainTeam_whenCreatingAMatchAgainstItsSister_thenItIsAllowed() {
+        // given
+        var main = helper.createTeam("Test Family Main " + id, "TM" + id);
+        var successor = helper.createSubTeam("Test Family Red " + id, "TA" + id, main);
+        var sister = helper.createSubTeam("Test Family Blue " + id, "TB" + id, main);
+        seasonService.addTeamToSeason(season.getId(), main.getId());
+        seasonService.replaceTeam(season.getId(), main.getId(), successor.getId(), null);
+        seasonService.addTeamToSeason(season.getId(), sister.getId());
+
+        // when / then
+        assertThat(matchService.createMatch(matchday.getId(), successor.getId(), sister.getId(), false).getId()).isNotNull();
+    }
+
+    @Test
     void givenTeamThatTheSubTeamReplaced_whenCreatingAMatchAgainstTheParent_thenItIsRefused() {
         // given
         var late = helper.createSubTeam("Test Family Late " + id, "TL" + id, parent);
