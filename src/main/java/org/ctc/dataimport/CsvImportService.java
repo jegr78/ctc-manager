@@ -417,8 +417,10 @@ public class CsvImportService {
         if (kept) throw ambiguousOverwrite();
         if (previous.stream().anyMatch(CsvImportService::hasSetup) || !sameHomes(previous, listed)) {
             throw new ImportRejectedException(List.of(
-                    "The scorecards of %s do not fit its stored races (%d) for certain, and replacing them could change their setup, number or home teams. Enter the results in the race editor."
-                            .formatted(pairing(previous), previous.size())));
+                    "The scorecards of %s do not fit its stored races (%d) for certain, and replacing them could change their setup, number or home teams. %s, or enter the results in the race editor."
+                            .formatted(pairing(previous), previous.size(), previous.getFirst().getPlayoffMatchup() != null
+                                    ? "Import one scorecard per stored race, in race order and with the home team first"
+                                    : "Import one scorecard per stored race, in race order and with the home team first, after adding a missing race on the matchday page")));
         }
         return Map.of();
     }

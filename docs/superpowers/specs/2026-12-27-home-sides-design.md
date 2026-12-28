@@ -95,4 +95,4 @@ Schema 39 exports the new column. `HomeSideArchive` clears the field for older a
 
 ## Round-robin schedules
 
-`MatchdayGeneratorService.balanceHomeAway` stays as it is. It compares the balances of the two teams too, but its tie goes to the team that comes first in the pairing, without looking at the last matchday. A replay for 3 to 16 teams over a full round robin ends with a difference of up to 4 between home and away matches, for example 3 with 14 teams, and with up to 7 matches in a row on the same side.
+The generator balances home and away through the seats of its schedule, see "Round-robin sides" in `.claude/rules/scoring.md`. This design does not change it.

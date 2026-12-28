@@ -456,7 +456,10 @@ public class RaceService {
 		return quickScore(raceId, homeScore, awayScore, null);
 	}
 
-	/** {@code expectedHome} is the team that the form labelled as home; another one now rejects the score. Null skips the check. */
+	/**
+	 * Scores and {@code expectedHome} follow the sides of the match, also for a reversed race. {@code expectedHome} is the
+	 * team that the form labelled as home; another one now rejects the score. Null skips the check.
+	 */
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public String quickScore(UUID raceId, int homeScore, int awayScore, UUID expectedHome) {
         scoreLocks.lockRace(raceId);
@@ -468,7 +471,8 @@ public class RaceService {
 			throw new BusinessRuleException("A playoff race has no quick score. Enter its driver results");
 		}
 		requireBothTeams(race);
-		if (expectedHome != null) HomeSide.requireUnchanged(race.getHomeTeam(), expectedHome);
+		var match = race.getMatch();
+		if (expectedHome != null) HomeSide.requireUnchanged(match.getHomeTeam(), expectedHome);
 		if (homeScore < 0 || awayScore < 0) {
 			throw new BusinessRuleException("Scores must be zero or more");
 		}
@@ -482,13 +486,13 @@ public class RaceService {
 		if (homeScore == awayScore && race.getMatch().getMatchday().getPhase().isTieBreakRaceWinner()) {
 			throw new BusinessRuleException("Enter driver results for at least one race to break the tie");
 		}
-		race.getMatch().setHomeScore(race.hasTeamOverrides() ? awayScore : homeScore);
-		race.getMatch().setAwayScore(race.hasTeamOverrides() ? homeScore : awayScore);
+		match.setHomeScore(homeScore);
+		match.setAwayScore(awayScore);
 		raceRepository.save(race);
 		scoringService.aggregateMatchScores(race);
 		log.info("Quick score: {} {} : {} {}",
-				race.getHomeTeam().getShortName(), homeScore, awayScore, race.getAwayTeam().getShortName());
-		return race.getHomeTeam().getShortName() + " " + homeScore + " : " + awayScore + " " + race.getAwayTeam().getShortName();
+				match.getHomeTeam().getShortName(), homeScore, awayScore, match.getAwayTeam().getShortName());
+		return match.getHomeTeam().getShortName() + " " + homeScore + " : " + awayScore + " " + match.getAwayTeam().getShortName();
 	}
 
 	private static void requireBothTeams(Race race) {
