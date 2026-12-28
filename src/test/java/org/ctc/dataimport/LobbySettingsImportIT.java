@@ -324,8 +324,8 @@ class LobbySettingsImportIT {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"Places 9-12 - Match 2 - Race 2", "Places 9-16 2"})
-    void givenPlacementMatch_whenPreviewing_thenTheNewAndTheFormerNameLeadToItsRaces(String matchday) throws Exception {
+    @CsvSource({"Places 9-12 - Match 2 - Race 2, Race 2", "Places 9-16 2, Race 2", "Places 9-12 - Match 2 - Race 2, Settings"})
+    void givenPlacementMatch_whenPreviewing_thenTheNewAndTheFormerNameLeadToItsRaces(String matchday, String tab) throws Exception {
         // given
         var bracket = playoffs.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(org.ctc.domain.model.PhaseType.PLACEMENT,
                 "Test Placement", 4, 9, org.ctc.domain.model.PlacementMatches.ALL, 2, null, null, null, null, null, null, false));
@@ -335,7 +335,7 @@ class LobbySettingsImportIT {
         playoffs.addRaceToMatchup(matchup.getId(), null, null, START.plusSeconds(86400));
         second = playoffs.addRaceToMatchup(matchup.getId(), null, null, START.plusSeconds(90000));
         room = "CTC – " + season.getYear() + " – " + matchday + " – T-LSA vs. T-LSB";
-        workbook("one", "Race 2");
+        workbook("one", tab);
 
         // when / then
         assertThat(only("one").raceId()).isEqualTo(second.getId());
