@@ -186,6 +186,25 @@ class ImportPageIT {
 	}
 
 	@Test
+	void givenFirstOfTwoPlayoffRacesImported_whenTheSecondCsvFollows_thenItOnlyOffersToReplaceTheFirst() throws Exception {
+		// given
+		var matchup = finale(2);
+		var first = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
+		var second = new Card(bravo, bravoDriver, 1, alpha, alphaDriver, 2);
+		execute(preview(false, playoffTarget(matchup), first), false, first);
+
+		// when
+		var preview = preview(false, playoffTarget(matchup), second);
+
+		// then
+		assertThat(preview.select("#replace-results li").eachText()).containsExactly(
+				alpha.getShortName() + " vs " + bravo.getShortName() + ", Race 1: 2 results, 25 : 19");
+		assertThat(execute(preview, false, second)).contains("nothing was imported", "already has results");
+		assertThat(legs(matchup)).hasSize(1);
+		assertThat(scores(matchup)).containsExactly(25, 19);
+	}
+
+	@Test
 	void givenRegularImportWithoutAMatchday_whenPreviewed_thenTheMissingChoiceIsNamed() throws Exception {
 		// given
 		var card = new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2);
