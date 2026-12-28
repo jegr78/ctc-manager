@@ -5,7 +5,7 @@
 <section class="statistics">
     <header class="standings-heading brand-stage"><p class="season-brand">COMMUNITY TEAM CUP</p>
         <h1>Statistics</h1>
-        <p class="text-dim"><th:block th:if="${statisticsSeason != null}" th:text="${statisticsSeason + ' · '}"></th:block>Cars, tracks and conditions of every race driven, playoffs included.</p>
+        <p class="text-dim"><th:block th:if="${seasonName != null}" th:text="${seasonName + ' · '}"></th:block>Cars, tracks and conditions of every race driven, playoffs included.</p>
     </header>
     <div class="st-top">
         <nav th:unless="${view.empty}" class="st-jump" aria-label="Sections"><a href="#conditions">Conditions</a><a href="#teams">Drivers &amp; teams</a><a href="#cars">Cars</a><a href="#tracks">Tracks</a></nav>

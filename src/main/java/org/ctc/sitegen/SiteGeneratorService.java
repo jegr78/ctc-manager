@@ -190,6 +190,7 @@ public class SiteGeneratorService {
         // Generate pages for each season
         var generatedSeasons = new ArrayList<Season>();
         var teamPages = new java.util.HashMap<UUID, java.util.Set<UUID>>();
+        var playoffSeasons = new java.util.HashSet<UUID>();
         var seasonProfiles = new java.util.HashMap<Season, java.util.Map<org.ctc.domain.model.Driver, Team>>();
         for (var season : productionSeasons) {
             if (seasonPhaseService.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR).isEmpty()) {
@@ -198,6 +199,7 @@ public class SiteGeneratorService {
             }
             generatedSeasons.add(season);
             boolean hasPlayoff = !playoffRepository.findAllBySeasonId(season.getId()).isEmpty();
+            if (hasPlayoff) playoffSeasons.add(season.getId());
             var profiles = new org.ctc.sitegen.model.GenerationContext(
                     outPath, season, activeSeasonId, activeSeasonName,
                     hasPlayoff,
@@ -242,7 +244,7 @@ public class SiteGeneratorService {
         generateAlltimeStandings(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams.keySet(), currentLooks, result);
         generateAlltimeDriverRanking(outPath, generatedSeasons, driverRanking, activeSeasonId, activeSeasonName, careerDrivers, result);
 
-        statisticsPageGenerator.generate(outPath, chronological, careerDrivers, url -> SitePictures.copy(uploadDir, url, outPath),
+        statisticsPageGenerator.generate(outPath, chronological, playoffSeasons, careerDrivers, url -> SitePictures.copy(uploadDir, url, outPath),
                 activeSeasonId, activeSeasonName, result);
 
         // Copy static assets

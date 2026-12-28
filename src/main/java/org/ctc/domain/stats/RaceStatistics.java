@@ -32,7 +32,7 @@ public final class RaceStatistics {
     /** {@code organisations} counts a sub-team for its parent, as the alltime standings do. */
     public RaceStatistics(List<RaceFact> races, boolean organisations) {
         this.races = List.copyOf(races);
-        this.teams = teams(races, organisations);
+        this.teams = List.copyOf(teams(races, organisations));
         this.drivers = drivers(races);
     }
 

@@ -37,8 +37,8 @@
                    th:attr="aria-current=${currentPage == 'home' ? 'page' : null}">Home</a>
                 <a th:if="${activeSeasonPages != null}"
                    th:href="${rootPath + '/' + activeSeasonPages.standings}"
-                   th:class="${seasonPages == activeSeasonPages} ? 'nav-link-active' : ''"
-                   th:attr="aria-current=${seasonPages == activeSeasonPages ? 'location' : null}">Current season</a>
+                   th:class="${seasonPages == activeSeasonPages and currentPage != 'statistics'} ? 'nav-link-active' : ''"
+                   th:attr="aria-current=${seasonPages == activeSeasonPages and currentPage != 'statistics' ? 'location' : null}">Current season</a>
                 <a th:if="${calendarEnabled}"
                    th:href="${rootPath + '/calendar.html'}"
                    th:class="${currentPage == 'calendar'} ? 'nav-link-active' : ''"

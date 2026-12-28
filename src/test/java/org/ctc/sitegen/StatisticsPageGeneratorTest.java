@@ -162,6 +162,19 @@ class StatisticsPageGeneratorTest {
         assertThat(page(first).select(".st-tops li a").attr("href")).isEqualTo("../../season/" + first.getId() + "/driver/" + id("Test_1") + ".html");
     }
 
+    @Test
+    void givenTheCurrentSeason_whenGenerating_thenItsPageKeepsTheSeasonNavigationAndTheMenuMarksOnlyTheStatistics() throws IOException {
+        // when
+        generate(List.of(first, second, third), List.of(race(third, 1)));
+
+        // then
+        assertThat(page(third).select(".nav-links a[aria-current], .nav-links .nav-link-active").eachText()).containsExactly("Statistics");
+        assertThat(page(third).select(".subnav a").eachText()).contains("Standings", "Matchdays").doesNotContain("Playoff");
+        assertThat(page(second).select(".subnav a").eachText()).contains("Playoff");
+        assertThat(page(third).select(".breadcrumb").text()).isEqualTo("Home > " + third.title() + " > Statistics");
+        assertThat(page(null).select(".subnav")).isEmpty();
+    }
+
     private void generate(List<Season> seasons, List<RaceFact> races) throws IOException {
         given(statistics.races(any(), any(), any())).willReturn(races);
         var resolver = new ClassLoaderTemplateResolver();
@@ -170,7 +183,7 @@ class StatisticsPageGeneratorTest {
         var engine = new SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
         new StatisticsPageGenerator(new TemplateWriter(engine), statistics, new MatchdayTitles())
-                .generate(root, seasons, Set.of(), url -> "pictures/" + url, "", "", result);
+                .generate(root, seasons, Set.of(second.getId()), Set.of(), url -> "pictures/" + url, third.getId().toString(), third.title(), result);
     }
 
     private Document page(Season season) throws IOException {

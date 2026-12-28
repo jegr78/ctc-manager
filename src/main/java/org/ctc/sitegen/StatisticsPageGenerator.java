@@ -49,33 +49,36 @@ public class StatisticsPageGenerator {
     private final MatchdayTitles titles;
 
     /**
-     * Writes one page for all {@code seasons} (chronological) and one for each. {@code careerDrivers} have a career page,
-     * and {@code pictures} turns a stored picture URL into a path below the site root, null without one.
+     * Writes one page for all {@code seasons} (chronological) and one for each. {@code playoffSeasons} have a playoff page,
+     * {@code careerDrivers} a career page, and {@code pictures} turns a stored picture URL into a path below the site root, null without one.
      */
-    public void generate(Path outPath, List<Season> seasons, Set<UUID> careerDrivers, UnaryOperator<String> pictures,
+    public void generate(Path outPath, List<Season> seasons, Set<UUID> playoffSeasons, Set<UUID> careerDrivers, UnaryOperator<String> pictures,
                          String activeSeasonId, String activeSeasonName, SiteGeneratorService.GenerationResult result) throws IOException {
         var times = GtPlanetEnvironmentSource.timesOfDay();
         var races = statistics.races(seasons, titles::matchdayTitle, times);
         var copied = new HashMap<String, String>();
-        var site = new Site(seasons, labels(seasons), races, times, careerDrivers,
+        var site = new Site(seasons, labels(seasons), races, times, playoffSeasons, careerDrivers,
                 url -> url == null ? null : copied.computeIfAbsent(url, pictures));
         write(site, null, outPath, activeSeasonId, activeSeasonName, result);
         for (var season : seasons) write(site, season, outPath, activeSeasonId, activeSeasonName, result);
     }
 
     /** What every page of one generation shares. */
-    private record Site(List<Season> seasons, Map<UUID, String> labels, List<RaceFact> races, List<String> times, Set<UUID> careerDrivers,
-                        UnaryOperator<String> pictures) { }
+    private record Site(List<Season> seasons, Map<UUID, String> labels, List<RaceFact> races, List<String> times, Set<UUID> playoffSeasons,
+                        Set<UUID> careerDrivers, UnaryOperator<String> pictures) { }
 
     private void write(Site site, Season season, Path outPath, String activeSeasonId, String activeSeasonName,
                        SiteGeneratorService.GenerationResult result) throws IOException {
         var context = new Context(Locale.ENGLISH);
         context.setVariable("view", view(site, season));
         context.setVariable("pageTitle", season == null ? "Statistics" : "Statistics · " + season.title());
-        context.setVariable("statisticsSeason", season == null ? null : season.title());
+        if (season != null) {
+            context.setVariable("season", season);
+            context.setVariable("hasPlayoff", site.playoffSeasons().contains(season.getId()));
+        }
         context.setVariable("currentPage", "statistics");
-        context.setVariable("seasonName", null);
-        context.setVariable("breadcrumbCurrent", season == null ? "Statistics" : "Statistics · " + season.title());
+        context.setVariable("seasonName", season == null ? null : season.title());
+        context.setVariable("breadcrumbCurrent", "Statistics");
         Path file = outPath.resolve(address(season));
         Files.createDirectories(Objects.requireNonNull(file.getParent()));
         templateWriter.write("site/statistics", context, file, outPath, activeSeasonId, activeSeasonName);
