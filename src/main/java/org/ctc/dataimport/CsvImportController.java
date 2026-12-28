@@ -253,6 +253,10 @@ public class CsvImportController {
 	}
 
 	private void addMatchdayName(Model model, CsvImportService.ImportMetadata metadata) {
+		if (metadata.namesOnlyMatchup()) {
+			csvImportService.getPlayoffMatchups().stream().filter(matchup -> matchup.id().equals(metadata.playoffMatchupId())).findFirst()
+					.ifPresent(matchup -> model.addAttribute("matchupName", matchup.displayLabel()));
+		}
 		if (metadata.hasMatchdayId()) {
 			csvImportService.getMatchdayLabel(metadata.matchdayId())
 					.ifPresent(label -> model.addAttribute("matchdayName", label));

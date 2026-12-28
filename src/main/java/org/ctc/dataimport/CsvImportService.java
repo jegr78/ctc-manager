@@ -20,6 +20,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.PlayoffDecisionGuard;
+import org.ctc.domain.service.PlayoffService;
 import org.ctc.domain.service.RaceResultsSavedEvent;
 import org.ctc.domain.service.ScoringService;
 import org.ctc.domain.service.RaceSelectionConcurrency;
@@ -42,6 +43,7 @@ public class CsvImportService {
 	private final RaceRepository raceRepository;
 	private final PlayoffMatchupRepository playoffMatchupRepository;
 	private final PlayoffRepository playoffRepository;
+	private final PlayoffService playoffService;
 	private final ScoringService scoringService;
 	private final RaceLineupRepository raceLineupRepository;
 	private final PsnAliasRepository psnAliasRepository;
@@ -166,40 +168,22 @@ public class CsvImportService {
 		rejectInvalidTarget(season, metadata, previews);
 		rejectInvalidScorecards(previews, season.getTeams());
 
-		// Resolve or create matchday
-		var matchday = findOrCreateMatchday(season, metadata);
-		var raceScoring = matchday.getPhase().getRaceScoring();
+		var matchday = metadata.namesOnlyMatchup() ? null : findOrCreateMatchday(season, metadata);
+		var raceScoring = (matchday == null ? labelPhase(season, metadata) : matchday.getPhase()).getRaceScoring();
 		if (raceScoring == null) {
 			throw new ImportRejectedException(List.of("The target phase has no race scoring"));
 		}
 
-		// Group all rows from all previews by team pair
 		var seasonTeams = season.getTeams();
-		Map<String, Map<Integer, List<ImportRow>>> byTeamPairAndRaceIndex = new LinkedHashMap<>();
-
-		for (int raceIndex = 0; raceIndex < previews.size(); raceIndex++) {
-			var preview = previews.get(raceIndex);
-			var grouped = groupByTeamPair(preview.getRows(), seasonTeams);
-
-			for (var entry : grouped.entrySet()) {
-				var teamPair = entry.getKey();
-				var rows = entry.getValue();
-
-				// Track by race index for later processing
-				byTeamPairAndRaceIndex.computeIfAbsent(teamPair, k -> new HashMap<>())
-						.put(raceIndex, rows);
-
-			}
-		}
-
-        var plans = preflightPairings(season, matchday, metadata, byTeamPairAndRaceIndex, overwriteExisting);
+        var plans = matchday == null ? List.of(planMatchup(season, metadata, previews, overwriteExisting))
+                : preflightPairings(season, matchday, metadata, byPairing(previews, seasonTeams), overwriteExisting);
         for (var plan : plans) {
             var homeTeam = plan.home();
             var awayTeam = plan.away();
             var match = plan.match();
             var earlierLineups = (plan.reused().isEmpty() ? plan.replaced() : plan.reused().values()).stream()
                     .flatMap(race -> raceLineupRepository.findByRaceId(race.getId()).stream()).toList();
-            if (match == null && plan.reused().isEmpty()) {
+            if (matchday != null && match == null && plan.reused().isEmpty()) {
                 match = matchRepository.save(new Match(matchday, homeTeam, awayTeam));
             } else if (plan.reused().isEmpty()) {
                 for (var race : plan.replaced()) {
@@ -223,6 +207,10 @@ public class CsvImportService {
                     raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
                     race.getResults().clear();
                     raceRepository.saveAndFlush(race);
+                } else if (matchday == null) {
+                    race = playoffService.addRaceToMatchup(metadata.playoffMatchupId(), null, null, null);
+                    var listedFirst = findTeamFlexible(raceRows.getFirst().teamShortName(), seasonTeams);
+                    race.seatPlayoffTeams(race.getPlayoffMatchup().isFromSecondSlot(listedFirst) != plan.turned());
                 } else {
                     race = new Race();
 				race.setMatchday(matchday);
@@ -298,6 +286,44 @@ public class CsvImportService {
 		return result;
 	}
 
+	/** The scorecards by pairing, then by race index. */
+	private Map<String, Map<Integer, List<ImportRow>>> byPairing(List<ImportPreview> previews, List<Team> seasonTeams) {
+		var pairings = new LinkedHashMap<String, Map<Integer, List<ImportRow>>>();
+		for (int raceIndex = 0; raceIndex < previews.size(); raceIndex++) {
+			for (var entry : groupByTeamPair(previews.get(raceIndex).getRows(), seasonTeams).entrySet()) {
+				pairings.computeIfAbsent(entry.getKey(), key -> new HashMap<>()).put(raceIndex, entry.getValue());
+			}
+		}
+		return pairings;
+	}
+
+	/** Plans the races of a matchup, wherever their matchdays are; new ones are added as on the matchup page. */
+	private PairingPlan planMatchup(Season season, ImportMetadata metadata, List<ImportPreview> previews, boolean overwrite) {
+		var rows = new HashMap<Integer, List<ImportRow>>();
+		for (int raceIndex = 0; raceIndex < previews.size(); raceIndex++) {
+			rows.put(raceIndex, previews.get(raceIndex).getRows());
+		}
+		var names = pairingTeams(rows.get(0), season.getTeams());
+		var home = findTeamFlexible(names.getFirst(), season.getTeams());
+		var away = findTeamFlexible(names.getLast(), season.getTeams());
+		var matchup = playoffMatchupRepository.findById(metadata.playoffMatchupId()).orElseThrow();
+		var previous = raceRepository.findByPlayoffMatchupId(matchup.getId());
+		if (previous.isEmpty()) {
+			int planned = matchup.getRound().getBestOfLegs();
+			if (rows.size() > planned) {
+				throw new ImportRejectedException(List.of("This round has %d race%s per matchup, but the import has %d scorecards"
+						.formatted(planned, planned == 1 ? "" : "s", rows.size())));
+			}
+			boolean turned = contradictsHand(matchup.getId(), home);
+			return new PairingPlan(null, turned ? away : home, turned ? home : away, rows, Map.of(), List.of(), turned);
+		}
+		if (!overwrite) {
+			throw new ImportRejectedException(List.of("The playoff matchup already has races: " + home.getShortName() + " vs " + away.getShortName()));
+		}
+		requireReplaceable(previous, metadata);
+		return new PairingPlan(null, home, away, rows, mapRaces(season, null, metadata, previous, rows), List.of(), false);
+	}
+
     /** Completes every ownership and leg-mapping decision before any race or driver mutation. */
     private List<PairingPlan> preflightPairings(Season season, Matchday matchday, ImportMetadata metadata,
                                               Map<String, Map<Integer, List<ImportRow>>> groups, boolean overwrite) {
@@ -343,9 +369,7 @@ public class CsvImportService {
                     }
                 }
             }
-            rejectOverwriteTarget(previous, metadata);
-            if (previous.stream().anyMatch(disqualificationGuard::protects))
-                throw new ImportRejectedException(List.of("Results-only imports cannot replace permanent DSQ history; correct driver results in the native editor"));
+            requireReplaceable(previous, metadata);
             var reused = mapRaces(season, matchday, metadata, previous, rows);
             boolean turned = previous.isEmpty() && metadata.isPlayoff() && contradictsHand(metadata.playoffMatchupId(), home);
             plans.add(new PairingPlan(match, turned ? away : home, turned ? home : away, rows, reused, reused.isEmpty() ? previous : List.of(), turned));
@@ -362,7 +386,7 @@ public class CsvImportService {
 
     private boolean protectsHistory(Race race) { return incidentGuard.keepsRow(race) || penaltyGuard.protects(race) || disqualificationGuard.protects(race); }
 
-    private void rejectOverwriteTarget(List<Race> previous, ImportMetadata metadata) {
+    private void requireReplaceable(List<Race> previous, ImportMetadata metadata) {
         if (previous.stream().anyMatch(WalkoverScoring::isWalkover))
             throw new ImportRejectedException(List.of("A walkover is a team-only result. Clear the walkover before importing driver results"));
         if (previous.stream().anyMatch(race -> protectsHistory(race) && !Objects.equals(
@@ -376,10 +400,12 @@ public class CsvImportService {
                 && !race.getPlayoffMatchup().getId().equals(metadata.playoffMatchupId()))) {
             throw new ImportRejectedException(List.of("The pairing's races belong to another playoff matchup"));
         }
+        if (previous.stream().anyMatch(disqualificationGuard::protects))
+            throw new ImportRejectedException(List.of("Results-only imports cannot replace permanent DSQ history; correct driver results in the native editor"));
     }
 
     /**
-     * The stored race of every scorecard. A stored race keeps its sides and its setup, whichever team its scorecard lists
+     * The stored race of every scorecard, on any matchday if {@code matchday} is null. A stored race keeps its sides and its setup, whichever team its scorecard lists
      * first. Empty when there is no race yet, or when the import can replace races without setup by as many with the same
      * home teams; everything else that is not certain is rejected.
      */
@@ -394,28 +420,28 @@ public class CsvImportService {
         }
         boolean kept = configured || previous.stream().anyMatch(race -> pickGuard.protects(race) || protectsHistory(race));
         boolean sameTarget = previous.size() == incoming.size() && previous.stream().allMatch(race -> race.getHomeTeam() != null
-                && race.getMatchday() != null && race.getMatchday().getId().equals(matchday.getId())
+                && (matchday == null || race.getMatchday() != null && race.getMatchday().getId().equals(matchday.getId()))
                 && (kept || Objects.equals(race.getPlayoffMatchup() == null ? null : race.getPlayoffMatchup().getId(), metadata.playoffMatchupId())));
         if (sameTarget && previous.size() == 1) return Map.of(incoming.keySet().iterator().next(), previous.getFirst());
 
         var indexes = incoming.keySet().stream().sorted().toList();
-        var listed = indexes.stream().map(index -> firstTeam(season, incoming.get(index))).toList();
+        var listed = indexes.stream().map(index -> side(matchday, previous, firstTeam(season, incoming.get(index)))).toList();
         if (sameTarget && hasRaceOrder(previous)) {
             var ordered = inRaceOrder(previous);
-            var homes = ordered.stream().map(race -> race.getHomeTeam().getId()).toList();
+            var homes = ordered.stream().map(race -> side(matchday, previous, race.getHomeTeam())).toList();
             if (homes.equals(listed)) {
                 var mapped = new HashMap<Integer, Race>();
                 for (int i = 0; i < ordered.size(); i++) mapped.put(indexes.get(i), ordered.get(i));
                 return mapped;
             }
-            if (ordered.stream().map(race -> race.getAwayTeam() == null ? null : race.getAwayTeam().getId()).toList().equals(listed)) {
+            if (ordered.stream().map(race -> side(matchday, previous, race.getAwayTeam())).toList().equals(listed)) {
                 throw new ImportRejectedException(List.of(
                         "%s: %s is at home in the first race, but the first scorecard has %s at home. If the sides were swapped by hand, swap them back, import and swap again. Otherwise upload the scorecards in race order."
                                 .formatted(pairing(previous), ordered.getFirst().getHomeTeam().getShortName(), ordered.getFirst().getAwayTeam().getShortName())));
             }
         }
         if (kept) throw ambiguousOverwrite();
-        if (previous.stream().anyMatch(CsvImportService::hasSetup) || !sameHomes(previous, listed)) {
+        if (matchday == null || previous.stream().anyMatch(CsvImportService::hasSetup) || !sameHomes(previous, listed)) {
             throw new ImportRejectedException(List.of(
                     "The scorecards of %s do not fit its stored races (%d) for certain, and replacing them could change their setup, number or home teams. %s, or enter the results in the race editor."
                             .formatted(pairing(previous), previous.size(), previous.getFirst().getPlayoffMatchup() != null
@@ -425,9 +451,15 @@ public class CsvImportService {
         return Map.of();
     }
 
-    private UUID firstTeam(Season season, List<ImportRow> rows) {
-        var team = rows.isEmpty() ? null : findTeamFlexible(rows.getFirst().teamShortName(), season.getTeams());
-        return team == null ? null : team.getId();
+    private Team firstTeam(Season season, List<ImportRow> rows) {
+        return rows.isEmpty() ? null : findTeamFlexible(rows.getFirst().teamShortName(), season.getTeams());
+    }
+
+    /** Without a matchday the races are those of a matchup, where a scorecard may name a sub-team of its slot. */
+    private static UUID side(Matchday matchday, List<Race> races, Team team) {
+        if (team == null) return null;
+        var matchup = matchday == null ? races.getFirst().getPlayoffMatchup() : null;
+        return matchup == null ? team.getId() : matchup.getSlot(!matchup.isFromSecondSlot(team)).getId();
     }
 
     private static boolean sameHomes(List<Race> races, List<UUID> listed) {
@@ -436,19 +468,23 @@ public class CsvImportService {
                 && races.stream().allMatch(race -> race.getHomeTeam() != null && left.remove(race.getHomeTeam().getId()));
     }
 
-    /** Start times order the races; without them only a match with one race per home team shows which is race 1. */
+    /** Start times or matchdays order the races; without them only a match with one race per home team shows which is race 1. */
     private static boolean hasRaceOrder(List<Race> races) {
-        return startsDiffer(races) || races.stream().allMatch(race -> race.getMatch() != null)
+        return startsDiffer(races) || matchdaysDiffer(races) || races.stream().allMatch(race -> race.getMatch() != null)
                 && races.stream().map(race -> race.getHomeTeam().getId()).distinct().count() == races.size();
     }
 
-    /** Without different start times the race with the sides of its match is race 1, because the match is created from it. */
+    /** Without different start times or matchdays the race with the sides of its match is race 1, because the match is created from it. */
     private static List<Race> inRaceOrder(List<Race> races) {
-        return startsDiffer(races) ? TieBreakRule.ordered(races) : races.stream().sorted(Comparator.comparing(Race::hasTeamOverrides)).toList();
+        return startsDiffer(races) || matchdaysDiffer(races) ? TieBreakRule.ordered(races) : races.stream().sorted(Comparator.comparing(Race::hasTeamOverrides)).toList();
     }
 
     private static boolean startsDiffer(List<Race> races) {
         return races.stream().map(Race::getDateTime).filter(Objects::nonNull).distinct().count() == races.size();
+    }
+
+    private static boolean matchdaysDiffer(List<Race> races) {
+        return races.stream().map(race -> race.getMatchday().getSortIndex()).distinct().count() == races.size();
     }
 
     private static boolean hasSetup(Race race) {
@@ -534,6 +570,9 @@ public class CsvImportService {
 			errors.add("The matchday does not belong to the selected season");
 		}
 		if (!metadata.isPlayoff()) {
+			if (!metadata.namesMatchday()) {
+				errors.add("Select a matchday for the import");
+			}
 			if (matchday != null && matchday.getPhase().isBracket()) {
 				errors.add("A playoff matchday needs a playoff matchup");
 			}
@@ -787,6 +826,14 @@ public class CsvImportService {
 			return false;
 		}
 
+		if (metadata.namesOnlyMatchup()) {
+			preview.setDuplicateDetected(!raceRepository.findByPlayoffMatchupId(metadata.playoffMatchupId()).isEmpty());
+			return preview.isDuplicateDetected();
+		}
+		if (!metadata.namesMatchday()) {
+			return false;
+		}
+
 		org.ctc.domain.model.Matchday matchday;
 		if (metadata.hasMatchdayId()) {
 			matchday = matchdayRepository.findById(metadata.matchdayId()).orElse(null);
@@ -842,6 +889,15 @@ public class CsvImportService {
 
 		public boolean hasMatchdayId() {
 			return matchdayId != null;
+		}
+
+		public boolean namesMatchday() {
+			return hasMatchdayId() || hasText(matchdayLabel);
+		}
+
+		/** The import page names no matchday for a playoff import, because every race of a matchup has its own. */
+		public boolean namesOnlyMatchup() {
+			return isPlayoff() && !namesMatchday();
 		}
 	}
 

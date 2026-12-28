@@ -51,6 +51,8 @@ class CsvImportServiceTest {
 	@Mock
 	private PlayoffRepository playoffRepository;
 	@Mock
+	private org.ctc.domain.service.PlayoffService playoffService;
+	@Mock
 	private ScoringService scoringService;
 	@Mock
 	private RaceLineupRepository raceLineupRepository;

@@ -20,7 +20,8 @@
     <div class="card import-context">
         <dl>
             <div><dt>Season</dt><dd th:text="${seasonDisplayLabel}"></dd></div>
-            <div><dt>Matchday</dt><dd th:text="${matchdayName ?: metadata.matchdayLabel ?: '-'}"></dd></div>
+            <div th:if="${metadata.namesOnlyMatchup()}"><dt>Playoff matchup</dt><dd th:text="${matchupName ?: '-'}"></dd></div>
+            <div th:unless="${metadata.namesOnlyMatchup()}"><dt>Matchday</dt><dd th:text="${matchdayName ?: metadata.matchdayLabel ?: '-'}"></dd></div>
             <div><dt>Source</dt><dd th:text="${source == 'sheet' ? 'Google Sheet' : 'CSV upload'}"></dd></div>
         </dl>
         <p th:if="${isMultiRace}" class="text-dim form-hint--sm"><span th:text="${#lists.size(raceSheetNames)}"></span> races:
