@@ -310,7 +310,8 @@ All `dev` contexts of a fork share `jdbc:h2:mem:ctcdb`. `SharedDatabaseGuard` co
 - A class must remove the rows it created and restore the seeded rows it changed or deleted. There is no list of ignored tables. The only ignored column is `updated_at`, because every save writes it.
 - Only the first completed context start on the database writes seed data. Later context starts must not write; the seeders skip an existing seed.
 - A class on the shared database must not mock a bean that the seeders use, for example `DiscordGlobalConfigService`. If it starts first, the seed stays incomplete. Give such a class a private database.
-- The guard does not see files and uploads, identity counters, in-memory caches, MariaDB, or writes after the last class of a JVM.
+- The guard also compares the logo files of the seeded teams. Only the first context start writes them, so a class that removes or replaces one fails, and the guard writes the file back for the next class.
+- The guard does not see other files and uploads, identity counters, in-memory caches, MariaDB, or writes after the last class of a JVM.
 - `@Nested` classes count as part of their outer Spring test class. Without an outer Spring class, each nested class is checked on its own.
 - Databases with another URL and Testcontainers are not checked.
 - After a failure the next class starts from the state it finds, so it is not blamed, also not when it removes or restores the reported rows.

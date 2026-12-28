@@ -2,6 +2,9 @@ package org.ctc.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.ctc.CtcManagerApplication;
@@ -20,6 +23,7 @@ import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 import org.junit.platform.launcher.listeners.TestExecutionSummary;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -107,6 +111,19 @@ class SharedDatabaseGuardIT {
 				changed -> assertThat(changed).startsWith(RenamesSeededTeam.class.getName()).contains("TEAMS changed: 1", "'Test Guard Renamed' [NAME]"),
 				removed -> assertThat(removed).startsWith(RemovesSeededAlias.class.getName()).contains("PSN_ALIASES removed: 1", alias.get("ID").toString()));
 		assertThat(run(Clean.class).getFailures()).as("after the repair").isEmpty();
+	}
+
+	@Test
+	void givenClassesThatLoseTheLogoFileOfASeededTeam_whenTheyEnd_thenEachOfThemFailsAndTheFileIsBack() {
+		// when
+		var summary = run(DeletesSeededLogo.class, Clean.class, ReplacesSeededLogo.class);
+
+		// then
+		assertThat(summary.getTestsSucceededCount()).as("each class finds the file again").isEqualTo(3);
+		assertThat(summary.getFailures()).extracting(failure -> failure.getException().getMessage()).satisfiesExactly(
+				deleted -> assertThat(deleted).startsWith(DeletesSeededLogo.class.getName() + " removed or replaced 1 logo files").contains(".png"),
+				replaced -> assertThat(replaced).startsWith(ReplacesSeededLogo.class.getName() + " removed or replaced 1 logo files").contains(".png"));
+		assertThat(run(Clean.class).getFailures()).as("after the guard restored the file").isEmpty();
 	}
 
 	@Test
@@ -230,6 +247,27 @@ class SharedDatabaseGuardIT {
 		void remove(@Autowired JdbcTemplate jdbc) {
 			assertThat(jdbc.update("DELETE FROM psn_aliases WHERE id = (SELECT id FROM psn_aliases ORDER BY id LIMIT 1)")).isEqualTo(1);
 		}
+	}
+
+	@CtcDevSpringBootContext
+	static class DeletesSeededLogo {
+		@Test
+		void delete(@Autowired JdbcTemplate jdbc, @Value("${app.upload-dir}") Path uploads) throws IOException {
+			Files.delete(seededLogo(jdbc, uploads));
+		}
+	}
+
+	@CtcDevSpringBootContext
+	static class ReplacesSeededLogo {
+		@Test
+		void replace(@Autowired JdbcTemplate jdbc, @Value("${app.upload-dir}") Path uploads) throws IOException {
+			assertThat(seededLogo(jdbc, uploads)).isRegularFile();
+			Files.writeString(seededLogo(jdbc, uploads), "other content");
+		}
+	}
+
+	private static Path seededLogo(JdbcTemplate jdbc, Path uploads) {
+		return uploads.resolve(jdbc.queryForObject("SELECT logo_url FROM teams WHERE logo_url IS NOT NULL ORDER BY id LIMIT 1", String.class).substring("/uploads/".length()));
 	}
 
 	@CtcDevSpringBootContext

@@ -25,7 +25,7 @@ import org.springframework.test.context.TestContext;
 import org.springframework.test.context.TestExecutionListener;
 
 /**
- * Fails every test class that leaves the shared in-memory database different from how it found it.
+ * Fails every test class that leaves the shared in-memory database or the logo files of its teams different from how it found them.
  * Only the first completed start of a context on it writes seed data. A {@code @Nested} class belongs to its outer class.
  */
 public class SharedDatabaseGuard
@@ -44,6 +44,8 @@ public class SharedDatabaseGuard
     private static OpenClass open;
 
     private static boolean seeded;
+
+    private static SeededLogos logos = SeededLogos.NONE;
 
     private static String lastClass;
 
@@ -119,9 +121,10 @@ public class SharedDatabaseGuard
         // Without a completed start the content is a partial seed that the next start may complete.
         List<Difference> findings = seeded ? findings(finished.expected, now) : List.of();
         lastState = seeded ? now : SharedDatabaseSnapshot.EMPTY;
+        String lostLogos = lostLogos();
         long micros = (finished.nanos + System.nanoTime() - start) / 1000;
         LOG.add(lastClass + "\t" + now.size() + "\t" + micros + "\t" + findings.size());
-        String problems = Stream.of(report(lastClass + " changed the shared test database and did not restore it.", findings), finished.lateWrites)
+        String problems = Stream.of(report(lastClass + " changed the shared test database and did not restore it.", findings), lostLogos, finished.lateWrites)
                 .filter(problem -> !problem.isEmpty()).collect(Collectors.joining("\n"));
         if (!problems.isEmpty()) {
             throw new AssertionError(problems + "\n" + HOW_TO_FIX);
@@ -148,11 +151,22 @@ public class SharedDatabaseGuard
             String url = context.getEnvironment().getProperty("spring.datasource.url", "");
             if (!seeded && url.startsWith(SharedDatabaseSnapshot.URL + ";")) {
                 seeded = true;
+                SharedDatabaseSnapshot seed = SharedDatabaseSnapshot.read();
+                logos = SeededLogos.read(Path.of(context.getEnvironment().getRequiredProperty("app.upload-dir")), seed);
                 if (open != null) {
-                    open.expected = SharedDatabaseSnapshot.read();
+                    open.expected = seed;
                 }
             }
         }
+    }
+
+    private static String lostLogos() {
+        List<Path> lost = logos.restoreLost();
+        if (lost.isEmpty()) {
+            return "";
+        }
+        return lastClass + " removed or replaced " + lost.size() + " logo files of the seeded teams, for example " + lost.getFirst()
+                + ". A backup import swaps the whole upload folder: a class with a private database needs an upload folder of its own.";
     }
 
     private static List<Difference> findings(SharedDatabaseSnapshot before, SharedDatabaseSnapshot after) {
