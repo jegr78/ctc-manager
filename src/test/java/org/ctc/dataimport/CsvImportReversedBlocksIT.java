@@ -181,7 +181,7 @@ class CsvImportReversedBlocksIT {
 		// when / then
 		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
 				.isInstanceOf(ImportRejectedException.class)
-				.hasMessageContaining(bravo.getShortName() + " is at home in race 1")
+				.hasMessageContaining(bravo.getShortName() + " is at home in the first race")
 				.hasMessageContaining("swap them back");
 		assertThat(positionsOf(races.getFirst())).as("nothing was written").containsExactly(1, 2);
 

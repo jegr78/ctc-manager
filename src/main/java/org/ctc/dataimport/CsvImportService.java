@@ -425,7 +425,7 @@ public class CsvImportService {
         var scorecards = mapped.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue).toList();
         if (stored.equals(scorecards)) return;
         throw new ImportRejectedException(List.of(
-                "%s: %s is at home in race 1, but the first scorecard has %s at home. If the sides were swapped by hand, swap them back, import and swap again. Otherwise upload the scorecards in race order."
+                "%s: %s is at home in the first race, but the first scorecard has %s at home. If the sides were swapped by hand, swap them back, import and swap again. Otherwise upload the scorecards in race order."
                         .formatted(pairing(previous), stored.getFirst().getHomeTeam().getShortName(), scorecards.getFirst().getHomeTeam().getShortName())));
     }
 

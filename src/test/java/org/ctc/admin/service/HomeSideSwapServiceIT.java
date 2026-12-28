@@ -105,6 +105,8 @@ class HomeSideSwapServiceIT {
 	void givenAQuickScoredMatchWithTwoRaces_whenSwapped_thenEveryRaceAndTheScoreTurn() {
 		// given
 		var match = twoRaces();
+		for (var race : legs(match)) race.setDateTime(race.hasTeamOverrides() ? RACED.plusSeconds(3600) : RACED);
+		reload();
 		var before = legs(match);
 		raceService.quickScore(before.stream().filter(race -> !race.hasTeamOverrides()).findFirst().orElseThrow().getId(), 90, 50);
 		var homes = before.stream().collect(java.util.stream.Collectors.toMap(Race::getId, race -> race.getHomeTeam().getId()));

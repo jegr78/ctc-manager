@@ -415,7 +415,7 @@ class CsvImportServiceTest {
         // when / then
         assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(categoryPreview(true), categoryPreview(false)),
                 Map.of(), Set.of(), true)).isInstanceOf(ImportRejectedException.class)
-                .hasMessageContaining("BRV is at home in race 1").hasMessageContaining("race order");
+                .hasMessageContaining("BRV is at home in the first race").hasMessageContaining("race order");
         verify(raceRepository, never()).delete(any());
         verify(raceRepository, never()).saveAndFlush(any());
     }
