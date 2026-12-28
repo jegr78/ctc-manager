@@ -37,7 +37,11 @@ public abstract class PlaywrightConfig {
 	}
 
 	protected void setupPage() {
-		context = browser.newContext();
+		setupPage(new Browser.NewContextOptions());
+	}
+
+	protected void setupPage(Browser.NewContextOptions options) {
+		context = browser.newContext(options);
 		page = context.newPage();
 	}
 

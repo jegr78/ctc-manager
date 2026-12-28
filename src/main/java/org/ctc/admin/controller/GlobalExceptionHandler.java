@@ -9,6 +9,7 @@ import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.exception.ValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.InvalidPropertyException;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -91,7 +92,12 @@ public class GlobalExceptionHandler {
 			return status != null && status.is4xxClientError() ? status : null;
 		}
 		return ex instanceof MethodArgumentTypeMismatchException || ex instanceof BindException
-				|| ex instanceof HttpMessageNotReadableException ? HttpStatus.BAD_REQUEST : null;
+				|| ex instanceof HttpMessageNotReadableException || isPositionBeyondList(ex) ? HttpStatus.BAD_REQUEST : null;
+	}
+
+	/** Any other invalid property is a wrong field name in the application. */
+	private static boolean isPositionBeyondList(Exception ex) {
+		return ex instanceof InvalidPropertyException && ex.getCause() instanceof IndexOutOfBoundsException;
 	}
 
 	private ModelAndView buildErrorView(HttpStatus status, String title, Exception ex) {

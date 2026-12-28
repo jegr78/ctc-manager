@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,13 +10,16 @@ import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.ctc.TestHelper;
+import org.ctc.admin.dto.SignupEntryForm;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
@@ -23,6 +27,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.SignupWindow;
 import org.ctc.domain.model.TeamRole;
+import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.model.TeamSignupPerson;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamSignupRepository;
@@ -219,6 +224,83 @@ class TeamSignupServiceIT {
 
         // then
         assertThat(service.submit(form("Team", "T", PEOPLE), null).getId()).isNotNull();
+    }
+
+    @Test
+    void givenClosedAndFullSeason_whenAnAdminEntersASignup_thenItIsStoredWithItsDateAndNobodyIsNotified(ApplicationEvents events) {
+        // given
+        window(new SignupWindow(false, null));
+        seedOpenSignups(200);
+        var form = entry(" Test  Entered ", "ENT");
+        form.setSubmittedAt(LocalDateTime.of(2026, 11, 3, 18, 45));
+        form.setLogo("data:image/webp;base64," + Base64.getEncoder().encodeToString(TestImages.fixture("opaque.webp")));
+        form.offerMissingRoles();
+        form.getPeople().get(1).setName("To be confirmed");
+        form.getPeople().get(2).setName("Test Caster");
+        form.getPeople().get(2).setDiscordUserId("123456789012345678");
+
+        // when
+        var id = service.enter(form).getId();
+
+        // then
+        tx.executeWithoutResult(status -> {
+            var stored = signups.findById(id).orElseThrow();
+            assertThat(stored).returns("Test Entered", TeamSignup::getName).returns("ENT", TeamSignup::getShortName)
+                    .returns(SignupStatus.OPEN, TeamSignup::getStatus).returns(Instant.parse("2026-11-03T18:45:00Z"), TeamSignup::getSubmittedAt);
+            assertThat(stored.getSeason().getId()).isEqualTo(season.getId());
+            assertThat(files.exists(stored.getLogoUrl())).isTrue();
+            assertThat(stored.getPeople()).extracting(TeamSignupPerson::getName, TeamSignupPerson::getDiscordName, TeamSignupPerson::getDiscordUserId)
+                    .containsExactly(tuple("To be confirmed", null, null), tuple("Test Caster", null, "123456789012345678"));
+        });
+        assertThat(events.stream(TeamSignupReceived.class)).isEmpty();
+    }
+
+    @Test
+    void givenOpenSignup_whenAnAdminEntersItsNameOrShortName_thenTheFieldIsNamed() {
+        // given
+        service.submit(form("Test Team", "TST", PEOPLE), null);
+
+        // when / then
+        refusedEntry("name", entry("TEST TEAM", "X"));
+        refusedEntry("shortName", entry("Other", "tst"));
+        assertThat(service.enter(entry("Other", "X")).getPeople()).as("a team without people").isEmpty();
+    }
+
+    @Test
+    void givenSameTeamFromTheWebsiteAndAnAdminAtTheSameTime_whenStoring_thenOnlyTheFirstStays() throws Exception {
+        // when
+        var failure = ConcurrentAttempts.second(tx, () -> service.enter(entry("Test Twin", "TW")),
+                () -> service.submit(form("TEST TWIN", "TW2", PEOPLE), null));
+
+        // then
+        assertThat(failure).isInstanceOfSatisfying(SignupRejectedException.class,
+                rejected -> assertThat(rejected.getReason()).isEqualTo(Reason.DUPLICATE));
+        assertThat(signups.findBySeasonId(season.getId())).hasSize(1);
+    }
+
+    @Test
+    void givenSignupFromTheWebsiteBeingStored_whenAnAdminEntersTheSameTeam_thenTheEntryIsRefused() throws Exception {
+        // when
+        var failure = ConcurrentAttempts.second(tx, () -> service.submit(form("Test Twin", "TW", PEOPLE), null),
+                () -> service.enter(entry("TEST TWIN", "TW2")));
+
+        // then
+        assertThat(failure).isInstanceOfSatisfying(SignupRejectedException.class, rejected -> assertThat(rejected.getField()).isEqualTo("name"));
+        assertThat(signups.findBySeasonId(season.getId())).hasSize(1);
+    }
+
+    private SignupEntryForm entry(String name, String shortName) {
+        var form = SignupEntryForm.of(season.getId(), Instant.now());
+        form.setName(name);
+        form.setShortName(shortName);
+        return form;
+    }
+
+    private void refusedEntry(String field, SignupEntryForm form) {
+        assertThatThrownBy(() -> service.enter(form)).isInstanceOfSatisfying(SignupRejectedException.class, rejected -> {
+            assertThat(rejected.getReason()).isEqualTo(Reason.DUPLICATE);
+            assertThat(rejected.getField()).isEqualTo(field);
+        });
     }
 
     @Test

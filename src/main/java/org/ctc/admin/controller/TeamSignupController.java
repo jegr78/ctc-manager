@@ -4,6 +4,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.MemberSearchAnswer;
+import org.ctc.admin.dto.SignupEntryForm;
 import org.ctc.admin.dto.SignupReviewForm;
 import org.ctc.admin.dto.SignupTeamOptions;
 import org.ctc.discord.exception.DiscordApiException;
@@ -15,6 +16,7 @@ import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamSignupDecisionService;
+import org.ctc.domain.service.TeamSignupService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,9 +37,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class TeamSignupController {
 
     private static final String FORM = "reviewForm";
+    private static final String ENTRY = "entryForm";
     private static final String REFUSED = "signup.refused";
 
     private final TeamSignupDecisionService decisions;
+    private final TeamSignupService signups;
     private final SeasonManagementService seasons;
     private final GuildMemberSearch members;
 
@@ -47,6 +51,43 @@ public class TeamSignupController {
         model.addAttribute("seasonId", seasonId);
         model.addAttribute("groups", decisions.groups(seasonId));
         return "admin/signups";
+    }
+
+    @GetMapping("/new")
+    public String newSignup(@RequestParam(required = false) UUID seasonId, Model model) {
+        var form = signups.newEntry(seasonId);
+        model.addAttribute(ENTRY, form);
+        return entryPage(form, model);
+    }
+
+    @PostMapping
+    public String add(@ModelAttribute(ENTRY) SignupEntryForm form, BindingResult result, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            signups.requireLogoSize(form);
+            if (result.hasErrors()) return entryPage(form, model);
+            var signup = signups.enter(form);
+            redirectAttributes.addFlashAttribute("successMessage", "Signup added: " + signup.getShortName());
+            return reviewUrl(signup.getId());
+        } catch (SignupRejectedException refusal) {
+            // A refused logo is not sent back, because the page could only offer it again.
+            if ("logo".equals(refusal.getField())) form.setLogo(null);
+            mark(result, refusal.getField(), refusal);
+            return entryPage(form, model);
+        }
+    }
+
+    private String entryPage(SignupEntryForm form, Model model) {
+        form.offerMissingRoles();
+        model.addAttribute("seasons", seasons.findAllNewestFirst());
+        return "admin/signup-new";
+    }
+
+    private static void mark(BindingResult result, String field, BusinessRuleException refusal) {
+        if (field != null) {
+            result.rejectValue(field, REFUSED, refusal.getMessage());
+        } else {
+            result.reject(REFUSED, refusal.getMessage());
+        }
     }
 
     @PostMapping("/reject-open")
@@ -154,13 +195,7 @@ public class TeamSignupController {
         var options = decisions.teamOptions(form.getName(), form.getShortName());
         // enteredPage marks an overlooked match itself, unless the match is gone again.
         boolean markedLater = rejected != null && rejected.getReason() == Reason.OVERLOOKED_MATCH && form.overlooksMatch(options);
-        if (!markedLater) {
-            if (rejected != null && rejected.getField() != null) {
-                result.rejectValue(rejected.getField(), REFUSED, refusal.getMessage());
-            } else {
-                result.reject(REFUSED, refusal.getMessage());
-            }
-        }
+        if (!markedLater) mark(result, rejected == null ? null : rejected.getField(), refusal);
         return enteredPage(id, form, options, result, model);
     }
 

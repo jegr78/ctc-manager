@@ -314,6 +314,7 @@ section 3.
 
 **Notice about a new signup.** After a signup is stored, the bot posts the team name, the season and
 the number of open signups to the **Signups channel ID**. It never names people and mentions nobody.
+A signup that an admin enters with **Add signup** gets no notice.
 The bot needs **View Channel** and **Send Messages** in this channel, also when the channel is hidden
 from other members. A notice is sent once. If Discord refuses it, the log holds `The notice for team
 signup <id> was not sent` and the signup stays. The **Signups** page lists every signup, with or

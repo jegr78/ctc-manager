@@ -9,10 +9,12 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Dialog;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.FilePayload;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -53,6 +55,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Tag("e2e")
 class TeamSignupsE2ETest extends PlaywrightConfig {
     private static final Path SCREENSHOTS = Path.of(".screenshots/signups");
+    private static final Path LOGO = Path.of("src/main/resources/static/admin/img/ctc-logo-white.png");
     private static final String USER_ID = "123456789012345678";
     private static final String GUILD = "223456789012345678";
 
@@ -440,6 +443,111 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         assertThat(status).hasText("The search failed. You can enter the user ID instead.");
         button("Approve").click();
         assertThat(page.getByText("Approved: S" + suffix)).isVisible();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenSignupFromElsewhere_whenEnteringIt_thenARefusalKeepsEverythingAndItReachesItsReview(int width) {
+        // given
+        teardownPage();
+        setupPage(new Browser.NewContextOptions().setTimezoneId("Europe/Berlin").setViewportSize(width, 1000));
+        signup("Test Known " + suffix, "K" + suffix, 1);
+        members("test", okJson("[{\"nick\":\"Test Nick\",\"user\":{\"id\":\"" + USER_ID + "\",\"username\":\"test.user\"}}]"));
+        page.navigate(url("/admin/signups?seasonId=" + season.getId()));
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Add signup")).click();
+        fits();
+        page.screenshot(entryShot("empty-" + width + ".png"));
+
+        // when
+        field("Name").fill("Test Entered " + suffix);
+        field("Short name").fill("K" + suffix);
+        field("Signed up on").fill("2026-11-03T18:45");
+        page.locator("#primaryColor").fill("#1144aa");
+        field("Logo").setInputFiles(new FilePayload("empty.png", "image/png", new byte[0]));
+        assertThat(page.locator("#logo-error")).hasText("The logo file is empty.");
+        field("Logo").setInputFiles(new FilePayload("large.png", "image/png", new byte[2 * 1024 * 1024 + 1]));
+        assertThat(page.locator("#logo-error")).hasText("The logo is larger than 2 MB.");
+        assertThat(page.locator("#logo")).hasValue("");
+        field("Logo").setInputFiles(LOGO);
+        assertThat(page.locator("#logo-error")).isEmpty();
+        field("Name of person 1").fill("Test Manager");
+        button("Remove person 2").click();
+        assertThat(page.locator(".signup-person")).hasCount(2);
+        field("Name of person 2").fill("Test Caster");
+        button("Add person").click();
+        assertThat(field("Role of person 3")).isFocused();
+        field("Role of person 3").selectOption("MANAGER");
+        field("Name of person 3").fill("Test Second");
+        field("Find person 3 on Discord").fill("test");
+        button("Search person 3").click();
+        button("Test Nick (test.user)").click();
+        assertThat(field("Discord user ID of person 3")).hasValue(USER_ID);
+        assertThat(field("Discord user ID of person 2")).hasValue("");
+        button("Add signup").click();
+
+        // then
+        assertThat(page.locator("#shortName-error")).hasText("A team with this short name has already signed up.");
+        assertThat(field("Signed up on")).hasValue("2026-11-03T18:45");
+        assertThat(field("Name of person 3")).hasValue("Test Second");
+        assertThat(field("Role of person 2")).hasValue("BROADCASTER");
+        assertThat(page.getByAltText("Chosen logo")).isVisible();
+        fits();
+        page.screenshot(entryShot("refused-" + width + ".png"));
+
+        // when
+        field("Short name").fill("E" + suffix);
+        assertThat((Boolean) button("Add signup").evaluate("button => { button.click(); return button.disabled; }"))
+                .as("a second click sends nothing while the first request runs").isTrue();
+
+        // then
+        assertThat(page.getByText("Signup added: E" + suffix)).isVisible();
+        assertThat(page.locator(".logo-preview")).isVisible();
+        assertThat(field("Name of person 3")).hasValue("Test Second");
+        assertThat(page.locator(".toolbar [data-utc-time]")).hasText("03.11.2026 18:45");
+        assertThat(field("Discord user ID of person 3")).hasValue(USER_ID);
+        page.screenshot(entryShot("review-" + width + ".png"));
+        assertThat(signups.findBySeasonId(season.getId())).hasSize(2).filteredOn(signup -> signup.getShortName().equals("E" + suffix))
+                .extracting(TeamSignup::getSubmittedAt).as("18:45 in Berlin").containsExactly(Instant.parse("2026-11-03T17:45:00Z"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenRefusedLogo_whenSaving_thenNothingIsStoredUntilTheFileIsRemoved(int width) {
+        // given
+        page.setViewportSize(width, 1000);
+        page.navigate(url("/admin/signups/new?seasonId=" + season.getId()));
+        field("Name").fill("Test Entered " + suffix);
+        field("Short name").fill("E" + suffix);
+        field("Logo").setInputFiles(new FilePayload("large.png", "image/png", new byte[2 * 1024 * 1024 + 1]));
+        fits();
+
+        // when
+        button("Add signup").click();
+
+        // then
+        assertThat(field("Logo")).isFocused();
+        assertThat(button("Add signup")).isEnabled();
+        assertThat(page.getByAltText("Chosen logo")).isHidden();
+        page.screenshot(entryShot("logo-refused-" + width + ".png"));
+        assertThat(signups.findBySeasonId(season.getId())).isEmpty();
+
+        // when
+        button("Remove logo").click();
+        assertThat(page.locator("#logo-error")).isEmpty();
+        assertThat((String) button("Add signup").evaluate("button => { button.click(); return button.disabled ? document.getElementById('entry-status')?.textContent : 'not locked'; }"))
+                .as("the reason for the locked button").isEqualTo("Saving…");
+
+        // then
+        assertThat(page.getByText("Signup added: E" + suffix)).isVisible();
+        assertThat(signups.findBySeasonId(season.getId())).hasSize(1);
+    }
+
+    private Locator field(String label) {
+        return page.getByLabel(label, new Page.GetByLabelOptions().setExact(true));
+    }
+
+    private static Page.ScreenshotOptions entryShot(String file) {
+        return new Page.ScreenshotOptions().setPath(Path.of(".screenshots/add-signup").resolve(file)).setFullPage(true);
     }
 
     @ParameterizedTest

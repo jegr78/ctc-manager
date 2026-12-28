@@ -22,6 +22,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamSignupDecisionService;
+import org.ctc.domain.service.TeamSignupService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -31,7 +32,7 @@ import org.springframework.validation.FieldError;
 class TeamSignupControllerTest {
     private final TeamSignupDecisionService decisions = mock(TeamSignupDecisionService.class);
     private final GuildMemberSearch members = mock(GuildMemberSearch.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new TeamSignupController(decisions, mock(SeasonManagementService.class), members)).build();
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new TeamSignupController(decisions, mock(TeamSignupService.class), mock(SeasonManagementService.class), members)).build();
     private final UUID id = UUID.randomUUID();
 
     @Test

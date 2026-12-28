@@ -21,7 +21,7 @@
     if (!people) return;
     var byHand = ' You can enter the user ID instead.';
 
-    people.querySelectorAll('[data-member-search]').forEach(function (part) {
+    function connect(part) {
         var input = part.querySelector('input');
         var status = part.querySelector('[role="status"]');
         var hits = part.querySelector('[data-member-hits]');
@@ -70,5 +70,8 @@
             search();
         });
         part.hidden = false;
-    });
+    }
+
+    people.querySelectorAll('[data-member-search]').forEach(connect);
+    people.addEventListener('person-added', function (event) { connect(event.target.querySelector('[data-member-search]')); });
 })();

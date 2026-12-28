@@ -58,6 +58,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -158,6 +159,24 @@ class DataAuditServiceIT {
                 .containsAnyOf(open.getId().toString(), approved.getId().toString(), rejected.getId().toString(), seasonTeam(alpha).getId().toString()));
     }
 
+    @ParameterizedTest
+    @EnumSource(SignupStatus.class)
+    void givenEnteredSignupWithoutDiscordNamesOrPeople_whenAuditing_thenReportNothing(SignupStatus status) {
+        // given
+        var nameless = signup(status, "Alpha");
+        nameless.getPeople().forEach(person -> {
+            person.setRole(TeamRole.BROADCASTER);
+            person.setDiscordName(null);
+            person.setDiscordUserId(null);
+        });
+        var empty = signup(status, "Bravo");
+        empty.getPeople().clear();
+        flushAndClear();
+        // when / then
+        assertThat(findings(Category.TEAM_SIGNUPS, nameless.getId())).isEmpty();
+        assertThat(findings(Category.TEAM_SIGNUPS, empty.getId())).isEmpty();
+    }
+
     @Test
     void givenSignupWhoseLogoFileIsMissing_whenAuditing_thenReportItWithoutChangingTheSignup() {
         // given
@@ -181,9 +200,10 @@ class DataAuditServiceIT {
                 brokenSignup(SignupStatus.OPEN, true, "invalid name", signup -> signup.setName("---")),
                 brokenSignup(SignupStatus.OPEN, true, "invalid color", signup -> signup.setAccentColor("yellow")),
                 brokenSignup(SignupStatus.OPEN, true, "submission time", signup -> signup.setSubmittedAt(Instant.parse("2019-12-31T10:00:00Z"))),
+                brokenSignup(SignupStatus.OPEN, false, "submitted in the future", signup -> signup.setSubmittedAt(Instant.now().plusSeconds(86_400))),
+                brokenSignup(SignupStatus.OPEN, true, "submission time", signup -> signup.setSubmittedAt(Instant.parse("2100-01-01T10:00:00Z"))),
                 brokenSignup(SignupStatus.REJECTED, true, "decision time", signup -> signup.setDecidedAt(Instant.parse("2019-12-31T10:00:00Z"))),
                 brokenSignup(SignupStatus.OPEN, false, "outside its folder", signup -> signup.setLogoUrl("/uploads/teams/logo.png")),
-                brokenSignup(SignupStatus.OPEN, false, "no steward", signup -> signup.getPeople().getLast().setRole(TeamRole.MANAGER)),
                 brokenSignup(SignupStatus.OPEN, true, "share a position", signup -> signup.getPeople().forEach(person -> person.setSortIndex(0))),
                 brokenSignup(SignupStatus.OPEN, true, "position outside", signup -> signup.getPeople().getLast().setSortIndex(200)),
                 brokenSignup(SignupStatus.OPEN, true, "invalid name, Discord name or user ID", signup -> signup.getPeople().getFirst().setDiscordUserId("12")));
@@ -281,7 +301,7 @@ class DataAuditServiceIT {
         signup.setStatus(status);
         signup.setName("Test " + name);
         signup.setShortName("T" + name);
-        signup.setSubmittedAt(Instant.parse("2027-01-05T10:00:00Z"));
+        signup.setSubmittedAt(Instant.parse("2026-01-05T10:00:00Z"));
         if (status != SignupStatus.OPEN) signup.setDecidedAt(Instant.parse("2027-01-06T10:00:00Z"));
         signup.addPerson(TeamRole.MANAGER, "Test Person One", "test.person");
         signup.addPerson(TeamRole.STEWARD, "Test Person Two", null);
