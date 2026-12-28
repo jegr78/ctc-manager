@@ -138,6 +138,7 @@ public class MatchController {
 
 	private void addEditContext(Model model, Match match) {
 		model.addAttribute("match", match);
+		model.addAttribute("playoffMatchup", match.playoffMatchup());
 		model.addAttribute("scoreClearable", matchService.isScoreClearable(match));
 		model.addAttribute("moveTargets", matchService.moveTargets(match));
 	}
@@ -191,7 +192,7 @@ public class MatchController {
 		try {
 			matchService.updateMatchEdit(id, form);
 		} catch (BusinessRuleException e) {
-			DiscordErrorFlash.add(redirectAttributes, e, "Walkover update");
+			DiscordErrorFlash.add(redirectAttributes, e, "Match update");
 			return "redirect:/admin/matches/" + id;
 		}
 		redirectAttributes.addFlashAttribute("successMessage", "Match details updated.");

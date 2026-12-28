@@ -225,5 +225,7 @@ public class DriverProfilePageGenerator {
 
     public record DriverProfileRow(RaceResult result, boolean guest, String fieldingTeamName, String opponent,
                                    String matchdayTitle, String matchdayUrl, String trackName, Broadcast broadcast) {
+        /** Names the match behind a broadcast link for screen readers. */
+        public String broadcastMatch() { return matchdayTitle + " against " + opponent; }
     }
 }

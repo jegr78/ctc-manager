@@ -23,6 +23,7 @@
         <p class="directory-hint text-dim">The figures count all seasons, also when you filter by one. Drivers are sorted by points.</p>
         <p id="directory-empty" hidden>No drivers match these filters. Try another search or reset the filters.</p>
         <p th:if="${driverEntries.isEmpty()}" class="text-dim">No drivers recorded.</p>
+        <nav class="directory-pager" aria-label="Driver pages" hidden></nav>
         <table class="overview-table drivers-directory figures-directory" role="table" aria-label="Drivers">
             <thead role="rowgroup">
                 <tr role="row">
@@ -56,7 +57,7 @@
                 </tr>
             </tbody>
         </table>
-        <nav id="directory-pager" class="directory-pager" aria-label="Driver pages" hidden></nav>
+        <nav class="directory-pager" aria-label="Driver pages, below the list" hidden></nav>
     </div>
     <script defer th:src="${assetsPath + '/js/directory.js'}"></script>
 </section>

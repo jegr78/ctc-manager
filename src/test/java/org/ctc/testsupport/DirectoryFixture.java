@@ -19,12 +19,13 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.service.SeasonManagementService;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Two committed seasons for the public directories. In the later one 60 drivers race, driver 1 with the most points, and
- * 30 teams are registered: Alpha beats Bravo, a sub-team, and the others have no match. In the earlier one, without any
+ * 30 teams are registered: Alpha beats Bravo, a sub-team registered with its parent like in the admin, and the others have no match. In the earlier one, without any
  * result, the first driver was registered for Echo and Alpha and Echo were in the field.
  */
 @Component
@@ -39,6 +40,7 @@ public class DirectoryFixture {
 	private final TransactionTemplate transactions;
 	private final SeasonRepository seasons;
 	private final TeamRepository teams;
+	private final SeasonManagementService seasonManagement;
 	private final DriverRepository drivers;
 	private final MatchRepository matches;
 	private final PhaseTeamRepository phaseTeams;
@@ -60,9 +62,11 @@ public class DirectoryFixture {
 			var others = IntStream.rangeClosed(1, TEAMS - 3).mapToObj(number -> helper.createTeam("Test Idle %02d %s".formatted(number, id), "T-I%02d%s".formatted(number, id))).toList();
 
 			var earlier = season("Test_Directory_Early_" + id, 2095, List.of(alpha, echo));
-			var field = new ArrayList<>(List.of(alpha, bravo, echo));
+			var field = new ArrayList<>(List.of(alpha, echo));
 			field.addAll(others);
 			var later = season("Test_Directory_" + id, 2096, field);
+
+			seasonManagement.addTeamToSeason(later.getId(), bravo.getId());
 
 			var racing = IntStream.rangeClosed(1, DRIVERS).mapToObj(number -> helper.createDriver("Test_Dir_%s_%02d".formatted(id, number), "Test driver " + number)).toList();
 			helper.createSeasonDriver(earlier, racing.getFirst(), echo);

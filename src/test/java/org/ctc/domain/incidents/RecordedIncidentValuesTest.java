@@ -102,7 +102,7 @@ class RecordedIncidentValuesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://my_host.example/a", "https://\u00FCmlaut.example/", "https://example.test/a|b"})
+    @ValueSource(strings = {"https://example.test/a b", "https://example..test/", "https://example.test\\@other.test/"})
     void givenAddressThatIsNotValid_whenChecking_thenTheMessageSaysSo(String link) {
         // when / then
         assertThatThrownBy(() -> RecordedIncidentValues.of(null, null, "Report", null, null, null, link, link))

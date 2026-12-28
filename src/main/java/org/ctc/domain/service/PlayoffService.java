@@ -1,7 +1,6 @@
 package org.ctc.domain.service;
 
 import static org.ctc.util.LogSanitizer.sanitize;
-import static org.springframework.util.StringUtils.hasText;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -11,10 +10,13 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.discord.event.MatchPreviewFieldsChangedEvent;
+import org.ctc.discord.event.MatchScheduleFieldsChangedEvent;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,7 @@ public class PlayoffService {
 	private static final Pattern LEG_NUMBER = Pattern.compile("- (?:Race|Leg) (\\d{1,3})$");
 
 	private final PlayoffRepository playoffRepository;
+	private final ApplicationEventPublisher eventPublisher;
     private final PickWindowService pickWindows;
 	private final PlayoffRoundRepository playoffRoundRepository;
 	private final PlayoffMatchupRepository playoffMatchupRepository;
@@ -745,8 +748,14 @@ public class PlayoffService {
 	public void updateBroadcast(UUID matchupId, String streamLink, String streamer) {
 		var matchup = findMatchup(matchupId);
 		if (!Broadcast.accepts(streamLink, matchup.getStreamLink())) throw new BusinessRuleException(Broadcast.INVALID_LINK);
-		matchup.setStreamLink(hasText(streamLink) ? streamLink.strip() : null);
-		matchup.setStreamer(hasText(streamer) ? streamer.strip() : null);
+		boolean linkChanged = !Objects.equals(matchup.getStreamLink(), Broadcast.clean(streamLink));
+		boolean streamerChanged = !Objects.equals(matchup.getStreamer(), Broadcast.clean(streamer));
+		matchup.setStreamLink(Broadcast.clean(streamLink));
+		matchup.setStreamer(Broadcast.clean(streamer));
+		raceRepository.findByPlayoffMatchupId(matchupId).stream().map(Race::getMatch).filter(Objects::nonNull).map(Match::getId).distinct().forEach(imported -> {
+			if (linkChanged || streamerChanged) eventPublisher.publishEvent(new MatchScheduleFieldsChangedEvent(imported));
+			if (linkChanged) eventPublisher.publishEvent(new MatchPreviewFieldsChangedEvent(imported));
+		});
 		log.info("Saved the broadcast of playoff matchup {}", matchupId);
 	}
 

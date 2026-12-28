@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
+import jakarta.persistence.EntityManager;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
@@ -17,6 +18,12 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
 import org.junit.jupiter.api.Tag;
+import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlacementMatches;
+import org.ctc.domain.service.PlayoffService;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,6 +47,12 @@ class MatchEditFormIT {
 
 	@Autowired
 	TestHelper helper;
+
+	@Autowired
+	PlayoffService playoffs;
+
+	@Autowired
+	EntityManager entityManager;
 
 	private Match seedMatch(String suffix) {
 		Season season = helper.createSeason("Edit Season " + suffix);
@@ -123,10 +136,10 @@ class MatchEditFormIT {
 		// then — every field cleared
 		Match reloaded = matchRepository.findById(match.getId()).orElseThrow();
 		assertThat(reloaded.getDiscordTeaser()).isEmpty();
-		assertThat(reloaded.getStreamLink()).isEmpty();
+		assertThat(reloaded.getStreamLink()).isNull();
 		assertThat(reloaded.getLobbyHost()).isEmpty();
 		assertThat(reloaded.getRaceDirector()).isEmpty();
-		assertThat(reloaded.getStreamer()).isEmpty();
+		assertThat(reloaded.getStreamer()).isNull();
 	}
 
 	@Test
@@ -164,5 +177,41 @@ class MatchEditFormIT {
 		Match reloaded = matchRepository.findById(match.getId()).orElseThrow();
 		assertThat(reloaded.getStreamLink()).isEqualTo("see Discord");
 		assertThat(reloaded.getStreamer()).isEqualTo("PSN_Streamer");
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = PhaseType.class, names = {"PLAYOFF", "PLACEMENT"})
+	void givenAnImportedKnockoutMatch_whenEdited_thenItsStreamFieldsBelongToTheMatchup(PhaseType type) throws Exception {
+		// given
+		var fixture = helper.createFullSeasonFixture("TMK");
+		var matchup = playoffs.createBracket(fixture.season().getId(), new PlayoffService.BracketSetup(type, "Test Bracket", 2,
+				type == PhaseType.PLAYOFF ? 1 : 9, PlacementMatches.NONE, 1, null, null, null, null, null, null, false)).getRounds().getFirst().getMatchups().getFirst();
+		matchup.setStreamLink("https://example.test/matchup");
+		matchup.setStreamer("Matchup streamer");
+		fixture.race().setPlayoffMatchup(matchup);
+		var match = fixture.match();
+		match.setStreamLink("https://example.test/stored");
+		match.setStreamer("Stored streamer");
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		var page = mockMvc.perform(get("/admin/matches/" + match.getId() + "/edit")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+		// then
+		assertThat(page).contains("/admin/playoffs/matchup/" + matchup.getId()).doesNotContain("name=\"streamLink\"", "name=\"streamer\"");
+		mockMvc.perform(get("/admin/matches/" + match.getId())).andExpect(content().string(containsString("https://example.test/matchup")))
+				.andExpect(content().string(containsString("Matchup streamer")));
+
+		// when
+		mockMvc.perform(post("/admin/matches/" + match.getId() + "/save-edit").with(csrf()).param("id", match.getId().toString()).param("lobbyHost", "PSN_Host")
+						.param("streamLink", "no address"))
+				.andExpect(status().is3xxRedirection());
+
+		// then
+		Match reloaded = matchRepository.findById(match.getId()).orElseThrow();
+		assertThat(reloaded.getLobbyHost()).isEqualTo("PSN_Host");
+		assertThat(reloaded.getStreamLink()).isEqualTo("https://example.test/stored");
+		assertThat(reloaded.getStreamer()).isEqualTo("Stored streamer");
 	}
 }

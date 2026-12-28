@@ -100,6 +100,19 @@ class PlayoffPlacesTest {
 		assertThat(PlayoffPlaces.counted(season, List.of(playoff, placement))).containsOnlyKeys(teams[0].getId(), teams[1].getId());
 	}
 
+	@Test
+	void givenTwoTeamsOfOneOrganisation_whenOneWinsTheTitleAndTheOtherPlaysOn_thenTheOrganisationIsChampion() {
+		// given
+		quarterAndSemifinals();
+		match(round(2, 1), teams[0], teams[2], teams[0]);
+		match(round(3, 3), teams[4], teams[6], teams[4]);
+		java.util.function.Predicate<Team> organisation = team -> teams[0].equals(team) || teams[4].equals(team);
+
+		// when / then
+		assertThat(TeamStatsService.playoffResult(playoff.getRounds(), organisation)).isEqualTo("Champion");
+		assertThat(TeamStatsService.playoffResult(playoff.getRounds(), teams[4]::equals)).as("its other team alone").isEqualTo("3rd place");
+	}
+
 	private void quarterAndSemifinals() {
 		var quarters = round(0, 1);
 		for (int i = 0; i < 8; i += 2) match(quarters, teams[i], teams[i + 1], teams[i]);

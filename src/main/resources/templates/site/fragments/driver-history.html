@@ -15,7 +15,7 @@
                 <div><dt>Track</dt><dd class="history-track" th:text="${row.trackName ?: '-'}"></dd></div>
                 <div><dt>Qualifying position</dt><dd class="history-quali" th:text="${row.result.qualiLabel}"></dd></div>
                 <div><dt>Fastest lap</dt><dd class="history-fastest-lap" th:text="${row.result.fastestLap ? 'Yes' : 'No'}"></dd></div>
-            </dl><a class="entity-link" th:href="${row.matchdayUrl}">View matchday →</a><p class="history-broadcast" th:if="${row.broadcast != null}" th:with="broadcast=${row.broadcast}, broadcastMatch=${row.matchdayTitle + ' against ' + row.opponent}"><a th:replace="~{site/fragments/broadcast :: link}"></a></p></div>
+            </dl><a class="entity-link" th:href="${row.matchdayUrl}">View matchday →</a><p class="history-broadcast" th:if="${row.broadcast != null}" th:with="broadcast=${row.broadcast}, broadcastMatch=${row.broadcastMatch()}"><a th:replace="~{site/fragments/broadcast :: link}"></a></p></div>
         </details>
     </div>
     <details class="responsive-table history-full-table" open th:unless="${rows.isEmpty()}">
@@ -27,7 +27,7 @@
             <tbody><tr th:each="row : ${rows}">
                 <td><a class="entity-link" th:href="${row.matchdayUrl}" th:text="${row.matchdayTitle}"></a>
                     <span class="guest-marker" th:if="${row.guest}" aria-label="Guest driver">&#x2605;</span>
-                    <span class="guest-label" th:if="${row.guest}">as guest for <span th:text="${row.fieldingTeamName}"></span></span><p class="history-broadcast" th:if="${row.broadcast != null}" th:with="broadcast=${row.broadcast}, broadcastMatch=${row.matchdayTitle + ' against ' + row.opponent}"><a th:replace="~{site/fragments/broadcast :: link}"></a></p></td>
+                    <span class="guest-label" th:if="${row.guest}">as guest for <span th:text="${row.fieldingTeamName}"></span></span><p class="history-broadcast" th:if="${row.broadcast != null}" th:with="broadcast=${row.broadcast}, broadcastMatch=${row.broadcastMatch()}"><a th:replace="~{site/fragments/broadcast :: link}"></a></p></td>
                 <td th:text="${row.opponent}"></td>
                 <td class="text-dim" th:text="${row.trackName ?: '-'}"></td>
                 <td class="text-center" th:text="${row.result.classificationLabel}"></td><td class="text-center" th:text="${row.result.qualiLabel}"></td>

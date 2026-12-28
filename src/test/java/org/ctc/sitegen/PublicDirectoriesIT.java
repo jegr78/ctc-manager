@@ -7,6 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import org.ctc.TestHelper;
+import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.ctc.testsupport.DirectoryFixture;
 import org.jsoup.Jsoup;
@@ -18,6 +21,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @CtcDevSpringBootContext
 @Tag("integration")
@@ -26,6 +30,10 @@ class PublicDirectoriesIT {
 	@Autowired private SiteGeneratorService generator;
 	@Autowired private SiteProperties properties;
 	@Autowired private DirectoryFixture fixtures;
+	@Autowired private SeasonManagementService seasonManagement;
+	@Autowired private TestHelper helper;
+	@Autowired private MatchRepository matches;
+	@Autowired private TransactionTemplate tx;
 	@TempDir Path parent;
 	private DirectoryFixture.Fixture fixture;
 	private String outputDir;
@@ -84,7 +92,7 @@ class PublicDirectoriesIT {
 		assertThat(second.select(".overview-row-team a").attr("href")).as("a sub-team leads to its parent").isEqualTo("team/" + fixture.bravoParent().getId() + ".html");
 		assertThat(idle.select(".overview-row-team").text()).startsWith("T-I01");
 		assertThat(idle.select(".overview-row-team a")).as("no page, no link").isEmpty();
-		assertThat(first.attr("data-search")).contains(fixture.echo().getShortName().toLowerCase(), "2095", "2096");
+		assertThat(first.attr("data-search")).contains(fixture.echo().getShortName().toLowerCase(), fixture.echo().getName().toLowerCase(), "2095", "2096");
 	}
 
 	@Test
@@ -126,10 +134,40 @@ class PublicDirectoriesIT {
 		assertThat(seasonLinks("team/" + fixture.alpha().getId() + ".html"))
 				.containsExactly(season(fixture.later().getId(), "team", fixture.alpha().getId()), season(fixture.earlier().getId(), "team", fixture.alpha().getId()));
 		assertThat(page("team/" + fixture.alpha().getId() + ".html").select(".career-seasons tbody tr").last().select("td").get(2).text()).isEqualTo("-");
+		var career = page("driver/" + driver.getId() + ".html").select(".career-seasons tbody tr");
+		assertThat(career.select("td:nth-child(2)").eachText()).as("full team names").containsExactly(fixture.alpha().getName(), fixture.echo().getName());
 		assertThat(seasonLinks("team/" + fixture.bravoParent().getId() + ".html")).containsExactly(season(fixture.later().getId(), "team", fixture.bravo().getId()));
 		assertThat(row(page("teams.html"), fixture.echo().getShortName()).select("a").attr("href")).as("the latest season with a profile")
 				.isEqualTo("season/" + fixture.earlier().getId() + "/team/" + fixture.echo().getId() + ".html");
 		assertThat(row(page("teams.html"), "T-I01" + fixture.id()).select("a")).as("a team without any page stays plain text").isEmpty();
+	}
+
+	@Test
+	void givenAReplacedTeam_whenGenerated_thenItsSuccessorHoldsTheSeasonAndNoEmptyRowIsLeft() throws IOException {
+		// given
+		var successor = tx.execute(status -> {
+			var day = helper.createMatchdayInRegularPhase(fixture.earlier(), "Test early day", 1);
+			var match = helper.createMatch(day, fixture.alpha(), fixture.echo());
+			match.setHomeScore(50);
+			match.setAwayScore(40);
+			matches.save(match);
+			return helper.createTeam("Test Successor " + fixture.id(), "T-S" + fixture.id());
+		});
+		fixture.teamIds().add(successor.getId());
+		seasonManagement.replaceTeam(fixture.later().getId(), fixture.alpha().getId(), successor.getId(), java.time.LocalDate.of(2096, 6, 1));
+
+		// when
+		assertThat(generator.generate().getErrors()).isEmpty();
+
+		// then
+		assertThat(seasonLinks("team/" + fixture.alpha().getId() + ".html")).containsExactly(season(fixture.earlier().getId(), "team", fixture.alpha().getId()));
+		assertThat(seasonLinks("team/" + successor.getId() + ".html")).containsExactly(season(fixture.later().getId(), "team", successor.getId()));
+		var teams = page("teams.html");
+		assertThat(row(teams, successor.getShortName()).attr("data-search")).contains(fixture.alpha().getName().toLowerCase());
+		assertThat(row(teams, fixture.alpha().getShortName()).attr("data-seasons")).isEqualTo(fixture.earlier().getId().toString());
+		var driver = row(page("drivers.html"), fixture.drivers().getFirst().getPsnId());
+		assertThat(driver.select(".overview-row-team a").attr("href")).isEqualTo("team/" + successor.getId() + ".html");
+		assertThat(driver.attr("data-search")).contains(fixture.alpha().getName().toLowerCase(), successor.getName().toLowerCase());
 	}
 
 	private List<String> seasonLinks(String career) throws IOException {

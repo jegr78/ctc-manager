@@ -140,7 +140,7 @@ public class DataAuditService {
 		auditSuccession(seasonTeamRepository.findAllForBackup(), phaseTeams, findings.get(SUCCESSION));
 		auditPlayoffs(matchups, legs, findings.get(PLAYOFF));
 		auditPlayoffTieBreaks(matchups, findings.get(PLAYOFF));
-		matches.stream().filter(match -> !Broadcast.isValidLink(match.getStreamLink()))
+		matches.stream().filter(match -> !Broadcast.isValidLink(match.getStreamLink()) && match.playoffMatchup() == null)
 				.forEach(match -> findings.get(Category.BROADCASTS).add(invalidStreamLink(describe(match), "match edit page")));
 		matchups.stream().filter(matchup -> !Broadcast.isValidLink(matchup.getStreamLink()))
 				.forEach(matchup -> findings.get(Category.BROADCASTS).add(invalidStreamLink(describe(matchup), "matchup page")));

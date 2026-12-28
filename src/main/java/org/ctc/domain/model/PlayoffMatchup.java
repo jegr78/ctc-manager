@@ -123,6 +123,10 @@ public class PlayoffMatchup extends BaseEntity {
 		return bracketPosition % 2 == 0;
 	}
 
+	public boolean hasBroadcast() {
+		return streamLink != null || streamer != null;
+	}
+
 	public Team getSlot(boolean first) {
 		return first ? team1 : team2;
 	}

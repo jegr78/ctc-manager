@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-<a th:fragment="link" class="broadcast-link" th:href="${broadcast.url}" target="_blank" rel="noopener noreferrer"><svg th:replace="~{site/fragments/icons :: play}"></svg><span class="broadcast-label" th:text="${broadcast.label}"></span><span class="sr-only" th:text="${', ' + broadcastMatch + ', opens in a new tab'}"></span></a>
+<a th:fragment="link" class="broadcast-link" th:href="${broadcast.url}" target="_blank" rel="noopener noreferrer"><svg th:replace="~{site/fragments/icons :: play}"></svg><span class="broadcast-label" th:text="${broadcast.label}"></span><span class="sr-only">, <th:block th:text="${broadcastMatch}"></th:block>, opens in a new tab</span></a>
 </body>
 </html>

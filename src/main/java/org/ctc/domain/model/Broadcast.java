@@ -5,11 +5,14 @@ import static org.springframework.util.StringUtils.hasText;
 /** The stream of a match, later its recording; one for all races of the match. The streamer can be null. */
 public record Broadcast(String url, String streamer) {
 
-	public static final String INVALID_LINK = "This is not a valid web address. Enter one http or https link without a user name, or leave the field empty.";
+	public static final String INVALID_LINK = "This is not a valid web address. "
+			+ "Enter one http or https link without a user name, with at most " + WebAddress.MAX_LENGTH + " characters once special characters are encoded, or leave the field empty.";
 
-	/** Null for a bye and without a stored web address. */
+	/** The broadcast of its playoff or placement matchup when its races belong to one; null for a bye and without a stored web address. */
 	public static Broadcast of(Match match) {
-		return match == null || match.isBye() ? null : of(match.getStreamLink(), match.getStreamer());
+		if (match == null || match.isBye()) return null;
+		var matchup = match.playoffMatchup();
+		return matchup != null ? of(matchup) : of(match.getStreamLink(), match.getStreamer());
 	}
 
 	/** Null for a bye and without a stored web address. */
@@ -25,6 +28,11 @@ public record Broadcast(String url, String streamer) {
 	private static Broadcast of(String link, String streamer) {
 		return !hasText(link) ? null : WebAddress.parse(link.strip(), WebAddress.HTTP_OR_HTTPS)
 				.map(url -> new Broadcast(url, hasText(streamer) ? streamer.strip() : null)).orElse(null);
+	}
+
+	/** The stored form of a typed link or streamer: without outer spaces, null when blank. */
+	public static String clean(String text) {
+		return hasText(text) ? text.strip() : null;
 	}
 
 	/** Whether a stored link can be shown or is empty. */

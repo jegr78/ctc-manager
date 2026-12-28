@@ -695,13 +695,11 @@ tr:hover { background: var(--bg-hover); }
 .directory-figure-label { display: none; }
 .directory-team-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--white); text-decoration: none; }
 .directory-team-link:hover { text-decoration: underline; }
-.overview-table:focus { outline: none; }
-.directory-tools { scroll-margin-top: 16px; }
-.directory-pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; }
+.directory-pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 16px 0; scroll-margin-top: 16px; }
 .directory-pager[hidden] { display: none; }
 .directory-pager button { min-width: 44px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); color: var(--white); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .directory-pager button:hover:enabled { background: var(--bg-hover); border-color: var(--white); }
-.directory-pager button:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
+.directory-pager button:focus { outline: 2px solid var(--white); outline-offset: 2px; }
 .directory-pager button:disabled { color: var(--text-dim); cursor: default; }
 .directory-pager button[aria-current] { background: var(--white); border-color: var(--white); color: var(--bg); font-weight: 700; }
 .directory-pager span { color: var(--text-dim); }
@@ -721,6 +719,7 @@ tr:hover { background: var(--bg-hover); }
     .figures-directory .overview-row[hidden] { display: none; }
     .figures-directory .overview-row td { padding: 0; margin: 0; border: 0; }
     .drivers-directory .overview-row td:first-child { grid-column: span 2; }
+    .teams-directory .overview-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .teams-directory .overview-row td:first-child { grid-column: 1 / -1; }
     .drivers-directory .overview-row-team { text-align: right; }
     .directory-team-link { justify-content: flex-end; }

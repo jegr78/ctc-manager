@@ -225,7 +225,13 @@ public class Season extends BaseEntity {
 	 * that have sub-teams in the season (only sub-teams compete).
 	 */
 	public List<Team> getEligibleTeams() {
-		List<Team> activeTeams = getActiveTeams();
+		return eligibleTeams(seasonTeams);
+	}
+
+	/** {@link #getEligibleTeams()} for the season's teams read by the caller. */
+	public static List<Team> eligibleTeams(java.util.Collection<SeasonTeam> seasonTeams) {
+		List<Team> activeTeams = seasonTeams.stream().filter(st -> !st.isReplaced()).map(SeasonTeam::getTeam)
+				.sorted(Comparator.comparing(Team::getShortName)).toList();
 		Set<UUID> parentIdsWithSubs = activeTeams.stream()
 				.filter(Team::isSubTeam)
 				.map(t -> t.getParentTeam().getId())

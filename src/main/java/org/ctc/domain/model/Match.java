@@ -103,6 +103,11 @@ public class Match extends BaseEntity {
 		return !bye && homeTeam != null && awayTeam != null;
 	}
 
+	/** The playoff or placement matchup its races belong to, which then owns stream link and streamer; null for a match of its own. */
+	public PlayoffMatchup playoffMatchup() {
+		return races.stream().map(Race::getPlayoffMatchup).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+	}
+
 	/** The team at home in the race that pages call race 1. */
 	public Team homeTeamOfFirstRace() {
 		return races.isEmpty() ? homeTeam : TieBreakRule.ordered(races).getFirst().getHomeTeam();

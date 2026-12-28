@@ -235,10 +235,11 @@ public class TeamStatsService {
     }
 
     /**
-     * "Champion" for the winner of the final, the place of a decided or not played placement match, otherwise the label of the last
+     * "Champion" for the organisation of the winner of the final, whatever its other teams played for, the place of a decided or not played placement match, otherwise the label of the last
      * round the team reached on the way to the best place; null without a matchup.
      */
     static String playoffResult(List<PlayoffRound> rounds, Predicate<Team> own) {
+        if (PlayoffPlaces.champion(rounds).filter(own).isPresent()) return "Champion";
         int bestPlace = rounds.stream().min(Comparator.comparingInt(PlayoffRound::getRoundIndex)).map(PlayoffRound::getBestPlace).orElse(1);
         PlayoffMatchup last = null, lastOnMainPath = null;
         for (var round : rounds.stream().sorted(Comparator.comparingInt(PlayoffRound::getRoundIndex)).toList()) {
@@ -258,8 +259,7 @@ public class TeamStatsService {
         }
         if (last.isNotPlayed()) return ordinal(best) + " place";
         if (lastOnMainPath == null) return round.getLabel();
-        var reached = lastOnMainPath.getRound();
-        return PlayoffPlaces.champion(rounds).filter(own).isPresent() ? "Champion" : reached.getLabel();
+        return lastOnMainPath.getRound().getLabel();
     }
 
     private int races(Map<UUID, Predicate<Team>> ownBySeason) {

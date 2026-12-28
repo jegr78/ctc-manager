@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.exactly;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
@@ -54,6 +55,9 @@ class MatchServiceScheduleEditHookIT {
 	}
 
 	@Autowired
+	PlayoffService playoffService;
+
+	@Autowired
 	MatchService matchService;
 
 	@Autowired
@@ -80,8 +84,10 @@ class MatchServiceScheduleEditHookIT {
 		helper.deleteCreated();
 	}
 
+	private Season season;
+
 	private Match seedMatch(String suffix, String webhookUrl) {
-		Season season = helper.createSeason("Hook Season " + suffix);
+		season = helper.createSeason("Hook Season " + suffix);
 		Matchday md = helper.createMatchdayInRegularPhase(season, "MD-Hook-" + suffix, 0);
 		Team home = helper.createTeam("Hook Home " + suffix, "hk-h" + suffix);
 		Team away = helper.createTeam("Hook Away " + suffix, "hk-a" + suffix);
@@ -177,5 +183,28 @@ class MatchServiceScheduleEditHookIT {
 
 		Match reloaded = matchRepository.findById(match.getId()).orElseThrow();
 		assertThat(reloaded.getLobbyHost()).isEqualTo("ChangedHost");
+	}
+
+	@Test
+	void givenAnImportedPlayoffMatch_whenTheBroadcastOfItsMatchupChanges_thenItsSchedulePostFollowsOnce() throws Exception {
+		// given
+		String webhookPath = "/webhooks/924/tok-hk5";
+		Match match = seedMatch("H5", wm.baseUrl() + webhookPath);
+		seedSchedulePost(match);
+		String messageId = "msg-sched-" + match.getId().toString().substring(0, 8);
+		var matchup = helper.createPlayoffInPhase(season, "Test Hook Final", 2).getRounds().getFirst().getMatchups().getFirst();
+		Race race = match.getRaces().getFirst();
+		race.setPlayoffMatchup(matchup);
+		raceRepository.save(race);
+		wm.stubFor(WireMock.patch(urlPathEqualTo(webhookPath + "/messages/" + messageId))
+				.willReturn(okJson("{\"id\":\"" + messageId + "\",\"channel_id\":\"" + match.getDiscordChannelId() + "\"}")));
+
+		// when
+		playoffService.updateBroadcast(matchup.getId(), "https://example.test/final", "JeGr");
+		playoffService.updateBroadcast(matchup.getId(), " https://example.test/final ", "JeGr");
+
+		// then
+		wm.verify(exactly(1), patchRequestedFor(urlPathEqualTo(webhookPath + "/messages/" + messageId))
+				.withRequestBody(containing("[JeGr](https://example.test/final)")));
 	}
 }

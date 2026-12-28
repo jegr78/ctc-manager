@@ -654,7 +654,7 @@ class PlayoffHomeSidesIT {
 		// when
 		var changes = selections.turnForSeeds(stored(semi).getRound().getPlayoff(), new PlayoffCarSelectionService.Seeds(
 				Map.of(alpha.getId(), 1, bravo.getId(), 2, charlie.getId(), 3, delta.getId(), 4),
-				Map.of(alpha.getId(), 4, bravo.getId(), 3, charlie.getId(), 2, delta.getId(), 1)));
+				Map.of(alpha.getId(), 4, bravo.getId(), 3, charlie.getId(), 2, delta.getId(), 1)), List.of());
 
 		// then
 		assertHomes(semi, alpha);
@@ -770,7 +770,7 @@ class PlayoffHomeSidesIT {
 
 		// when
 		var changes = selections.turnForSeeds(stored(semi).getRound().getPlayoff(), new PlayoffCarSelectionService.Seeds(
-				Map.of(alpha.getId(), 1, bravo.getId(), 3, charlie.getId(), 2), Map.of(alpha.getId(), 3, bravo.getId(), 1, charlie.getId(), 2)));
+				Map.of(alpha.getId(), 1, bravo.getId(), 3, charlie.getId(), 2), Map.of(alpha.getId(), 3, bravo.getId(), 1, charlie.getId(), 2)), List.of());
 
 		// then
 		assertHomes(semi, bravo);
@@ -824,6 +824,55 @@ class PlayoffHomeSidesIT {
 		entityManager.persist(new RacePenaltyRevision(stored(race), 1, home, away, 0, 0, "Test penalty", "Test manager", "0".repeat(64)));
 		entityManager.flush();
 		entityManager.clear();
+	}
+
+	@Test
+	void givenABroadcast_whenTheTeamsChange_thenOnlyAnotherPairLosesIt() {
+		// given
+		var first = stored(semi);
+		first.setStreamLink("https://example.test/a");
+		first.setStreamer("Test streamer");
+		var other = stored(otherSemi);
+		other.setStreamLink("https://example.test/b");
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		var swapped = seeding.saveSeed(playoff.getId(), slots(bravo, alpha, charlie, delta));
+
+		// then
+		assertThat(swapped.withoutBroadcast()).as("the same pair").isEmpty();
+		assertThat(stored(semi).getStreamLink()).isEqualTo("https://example.test/a");
+
+		// when
+		var changed = seeding.saveSeed(playoff.getId(), slots(bravo, charlie, alpha, delta));
+
+		// then
+		assertThat(changed.withoutBroadcast()).hasSize(2);
+		assertThat(changed.sentences()).contains("Stream link and streamer of the former teams removed", bravo.getShortName() + " vs " + charlie.getShortName());
+		assertThat(stored(semi).hasBroadcast()).isFalse();
+		assertThat(stored(otherSemi).hasBroadcast()).isFalse();
+	}
+
+	@Test
+	void givenABroadcastOfAMatchWithoutBothTeams_whenTheTeamsArrive_thenItStays() {
+		// given
+		stored(finale).setStreamLink("https://example.test/final");
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Test adjudication");
+		playoffService.setWinnerManually(otherSemi.getId(), charlie.getId(), "Test adjudication");
+
+		// then
+		assertThat(stored(finale).isReady()).isTrue();
+		assertThat(stored(finale).getStreamLink()).isEqualTo("https://example.test/final");
+	}
+
+	private List<PlayoffSeedingService.SeedEntry> slots(Team first, Team second, Team third, Team fourth) {
+		return List.of(new PlayoffSeedingService.SeedEntry(semi.getId(), 1, first.getId(), null), new PlayoffSeedingService.SeedEntry(semi.getId(), 2, second.getId(), null),
+				new PlayoffSeedingService.SeedEntry(otherSemi.getId(), 1, third.getId(), null), new PlayoffSeedingService.SeedEntry(otherSemi.getId(), 2, fourth.getId(), null));
 	}
 
 	private void seat(PlayoffMatchup matchup, Team first, Team second) {

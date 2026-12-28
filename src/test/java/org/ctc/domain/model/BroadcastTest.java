@@ -12,7 +12,9 @@ class BroadcastTest {
 
 	@ParameterizedTest
 	@CsvSource({"https://youtu.be/a?t=1&b=2, https://youtu.be/a?t=1&b=2", "' HTTP://example.test/live ', HTTP://example.test/live",
-			"https://example.test/größe, https://example.test/gr%C3%B6%C3%9Fe"})
+			"https://example.test/größe, https://example.test/gr%C3%B6%C3%9Fe", "https://müller.example:8443/a?b=ü, https://xn--mller-kva.example:8443/a?b=%C3%BC",
+			"https://my_host.example/a, https://my_host.example/a", "https://example.test/a[1]|b, https://example.test/a%5B1%5D%7Cb",
+			"https://example.test/a?b=[1], https://example.test/a?b=[1]"})
 	void givenAWebAddress_whenReadingTheBroadcastOfAMatchup_thenItIsALink(String stored, String url) {
 		// given
 		var matchup = new PlayoffMatchup();
@@ -20,13 +22,15 @@ class BroadcastTest {
 
 		// when / then
 		assertThat(Broadcast.of(matchup).url()).isEqualTo(url);
+		assertThat(WebAddress.parse(url, WebAddress.HTTP_OR_HTTPS)).as("a cleaned address stays as it is").contains(url);
 		assertThat(Broadcast.of(matchup).getLabel()).isEqualTo("Watch the broadcast");
 	}
 
 	@ParameterizedTest
 	@NullSource
 	@ValueSource(strings = {"", " ", "see Discord", "youtu.be/a", "//example.test/a", "javascript:alert(1)", "data:text/html,a", "ftp://example.test/a",
-			"https://user@example.test/a", "https://user:secret@example.test/a", "https:///a", "https:example.test", "https://example.test/a b", "https://example.test\\@other.test"})
+			"https://user@example.test/a", "https://user:secret@example.test/a", "https:///a", "https:example.test", "https://example.test/a b", "https://example.test\\@other.test",
+			"https://exa mple_x.test/", "https://user@my_host.test/", "https://my_host..test/", "https://\uFF0Fexample.test/", "https://my_host.test:port/"})
 	void givenAnyOtherText_whenReadingTheBroadcastOfAMatch_thenThereIsNone(String stored) {
 		// given
 		var match = new Match();
@@ -73,6 +77,12 @@ class BroadcastTest {
 
 		// then
 		assertThat(Broadcast.of(race)).isNull();
+
+		// when
+		match.getRaces().add(race);
+
+		// then
+		assertThat(Broadcast.of(match)).as("the match follows its matchup too").isNull();
 	}
 
 	@Test

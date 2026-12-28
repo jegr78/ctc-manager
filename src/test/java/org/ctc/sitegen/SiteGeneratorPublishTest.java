@@ -133,6 +133,8 @@ class SiteGeneratorPublishTest {
 		assertThat(archive.getValue().getVariable("seasonEntries")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.list(SiteGeneratorService.SeasonEntry.class))
 				.extracting(entry -> entry.season().getName(), SiteGeneratorService.SeasonEntry::champion)
 				.containsExactlyInAnyOrder(org.assertj.core.api.Assertions.tuple("Decided Season", "Test Winners"), org.assertj.core.api.Assertions.tuple("Open Season", null));
+		assertThat(archive.getValue().getVariable("seasonEntries")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.list(SiteGeneratorService.SeasonEntry.class))
+				.as("found by the champion").filteredOn(entry -> entry.search().contains("test winners")).hasSize(1);
 	}
 
 	@Test

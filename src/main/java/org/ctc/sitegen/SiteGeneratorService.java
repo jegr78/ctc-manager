@@ -420,12 +420,12 @@ public class SiteGeneratorService {
                 .sorted(java.util.Comparator.comparing(Season::getYear).thenComparing(Season::getNumber))
                 .toList();
 
-        // Like the alltime standings, a sub-team counts for its parent.
+        // Like the alltime standings, a sub-team counts for its parent and a replaced team for its successor.
         var seasonsByTeam = new java.util.LinkedHashMap<Team, java.util.LinkedHashSet<Season>>();
         var namesByTeam = new java.util.HashMap<Team, List<String>>();
         for (var season : sortedSeasons) {
             for (var st : seasonTeamRepository.findBySeasonId(season.getId())) {
-                var team = st.getTeam().getParentOrSelf();
+                var team = season.activeTeam(st.getTeam()).getParentOrSelf();
                 seasonsByTeam.computeIfAbsent(team, k -> new java.util.LinkedHashSet<>()).add(season);
                 namesByTeam.computeIfAbsent(team, k -> new ArrayList<>(List.of(team.getShortName(), team.getName())))
                         .addAll(List.of(st.getTeam().getShortName(), st.getTeam().getName()));
@@ -485,12 +485,15 @@ public class SiteGeneratorService {
                     var latestInfo = infos.getLast();
                     String profileUrl = careers.contains(driver.getId()) ? SiteAddresses.driverCareer(driver.getId())
                             : SiteAddresses.inSeason(latestInfo.season().getId(), SiteAddresses.driver(driver.getId()));
-                    String teamName = latestInfo.team() == null ? "" : latestInfo.team().getShortName();
+                    var current = latestInfo.team() == null ? null : latestInfo.season().activeTeam(latestInfo.team());
+                    String teamName = current == null ? "" : current.getShortName();
                     // Alltime pages exist for organisations, so a sub-team links its parent.
-                    var team = latestInfo.team() == null ? null : latestInfo.team().getParentOrSelf();
+                    var team = current == null ? null : current.getParentOrSelf();
                     var names = new ArrayList<>(List.of(driver.getPsnId()));
                     infos.stream().map(SeasonDriverInfo::team).filter(Objects::nonNull)
-                            .forEach(raced -> names.addAll(List.of(raced.getShortName(), raced.getParentOrSelf().getShortName())));
+                            .forEach(raced -> names.addAll(List.of(raced.getShortName(), raced.getName(),
+                                    raced.getParentOrSelf().getShortName(), raced.getParentOrSelf().getName())));
+                    if (current != null) names.addAll(List.of(teamName, current.getName(), team.getName()));
                     return new DriverOverviewEntry(
                             driver.getPsnId(),
                             teamName,
@@ -650,7 +653,9 @@ public class SiteGeneratorService {
      * so {@code archive.html} does not need SpEL traversal logic. {@code champion} is null while the title is open.
      */
     record SeasonEntry(Season season, String id, String url, String title, String search, java.time.LocalDate startDate, java.time.LocalDate endDate,
-                       String champion) {}
+                       String champion) {
+        public String championNote() { return "Champion: " + champion; }
+    }
 
     /**
      * Builds a SeasonEntry, pulling startDate/endDate from the REGULAR SeasonPhase. If no
@@ -661,8 +666,10 @@ public class SiteGeneratorService {
         var regular = seasonPhaseService.findByType(s.getId(), org.ctc.domain.model.PhaseType.REGULAR);
         var startDate = regular.map(org.ctc.domain.model.SeasonPhase::getStartDate).orElse(null);
         var endDate = regular.map(org.ctc.domain.model.SeasonPhase::getEndDate).orElse(null);
-        return new SeasonEntry(s, s.getId().toString(), SiteAddresses.season(s.getId()).standings(), s.title(), search(List.of(), List.of(s)), startDate, endDate,
-                teamStatsService.champion(s.getId()).map(Team::getName).orElse(null));
+        var champion = teamStatsService.champion(s.getId());
+        return new SeasonEntry(s, s.getId().toString(), SiteAddresses.season(s.getId()).standings(), s.title(),
+                search(champion.map(team -> List.of(team.getName(), team.getShortName())).orElse(List.of()), List.of(s)), startDate, endDate,
+                champion.map(Team::getName).orElse(null));
     }
 
     /** What the search field of a list matches: the names of the row and the title, short name, year and number of its seasons. */
@@ -681,7 +688,7 @@ public class SiteGeneratorService {
         public int wins() { return figures == null ? 0 : figures.wins(); }
         public int draws() { return figures == null ? 0 : figures.draws(); }
         public int losses() { return figures == null ? 0 : figures.losses(); }
-        public int winRate() { return figures == null ? 0 : figures.winRate(); }
+        public String winRate() { return (figures == null ? 0 : figures.winRate()) + "%"; }
         public int titles() { return figures == null ? 0 : figures.titles(); }
     }
 

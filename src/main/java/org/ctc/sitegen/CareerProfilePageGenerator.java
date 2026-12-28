@@ -16,7 +16,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Season;
-import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.PsnAliasRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
@@ -63,7 +62,7 @@ public class CareerProfilePageGenerator {
                 if (figures == null) {
                     registered(seasonProfiles, season, stats.driverId()).ifPresent(entry -> rows.add(new DriverSeasonRow(StatsPeriod.StatsSeason.title(season),
                             seasonUrl(season, SiteAddresses.driver(stats.driverId())),
-                            entry.getValue() == null ? null : entry.getValue().getShortName(), 0, 0, 0, 0, 0, 0, 0)));
+                            entry.getValue() == null ? null : entry.getValue().getName(), 0, 0, 0, 0, 0, 0, 0)));
                     continue;
                 }
                 rows.add(new DriverSeasonRow(StatsPeriod.StatsSeason.title(season), seasonUrl(season, SiteAddresses.driver(stats.driverId())),
@@ -88,7 +87,8 @@ public class CareerProfilePageGenerator {
     /**
      * Writes one page per team in the alltime standings over {@code seasons} (chronological) and returns their figures in that order;
      * {@code looks} are the teams' current logos and colors, {@code driversWithPage} those {@link #generateDrivers} wrote,
-     * {@code teamPages} the teams with a page by season. A registered team without a table row has a row without a rank.
+     * {@code teamPages} the teams with a page by season. A team in the field without a table row
+     * has a row without a rank; a parent of a sub-team in the field and a replaced team have none.
      */
     public Map<UUID, TeamStats> generateTeams(Path outPath, List<Season> seasons, TeamLooks looks, Set<UUID> driversWithPage,
                                    Map<UUID, Set<UUID>> teamPages,
@@ -97,6 +97,8 @@ public class CareerProfilePageGenerator {
         var finalPlaces = teamStats.finalPlaces(period);
         var written = new LinkedHashMap<UUID, TeamStats>();
         Files.createDirectories(outPath.resolve("team"));
+        var field = new HashMap<UUID, List<Team>>();
+        for (var season : seasons) field.put(season.getId(), Season.eligibleTeams(seasonTeams.findBySeasonId(season.getId())));
         for (var standing : standings.calculateAlltimeStandings(seasons)) {
             UUID teamId = standing.getTeam().getId();
             var found = teamStats.find(teamId, period, finalPlaces);
@@ -112,7 +114,7 @@ public class CareerProfilePageGenerator {
                             seasonUrl(season, SiteAddresses.team(figures.teamId())), figures.rank(), figures.ranked(), figures.group(),
                             figures.played(), figures.wins(), figures.draws(), figures.losses(), figures.matchPoints(), figures.playoffResult()));
                 }
-                seasonTeams.findBySeasonId(season.getId()).stream().map(SeasonTeam::getTeam)
+                field.get(season.getId()).stream()
                         .filter(member -> member.getParentOrSelf().getId().equals(teamId) && !inTable.contains(member.getId()))
                         .forEach(member -> rows.add(unranked(season, member, teamId, teamPages.getOrDefault(season.getId(), Set.of()))));
             }

@@ -115,6 +115,10 @@ public class MatchService {
 
 		Map<String, Object> model = new HashMap<>();
 		model.put("match", match);
+		var matchup = match.playoffMatchup();
+		model.put("playoffMatchup", matchup);
+		model.put("streamer", matchup != null ? matchup.getStreamer() : match.getStreamer());
+		model.put("streamLink", matchup != null ? matchup.getStreamLink() : match.getStreamLink());
 		model.put("legs", TieBreakRule.ordered(match.getRaces()));
 		model.put("raceLabels", RaceNumbering.labels(match.getRaces()));
         model.put("raceCarPresentations", RaceCarPresentation.forRaces(match.getRaces()));
@@ -186,39 +190,41 @@ public class MatchService {
 	/** Whether the link may be saved for the match, see {@link Broadcast#accepts}. */
 	@Transactional(readOnly = true)
 	public boolean acceptsStreamLink(UUID id, String streamLink) {
-		return Broadcast.accepts(streamLink, findById(id).getStreamLink());
+		var match = findById(id);
+		return match.playoffMatchup() != null || Broadcast.accepts(streamLink, match.getStreamLink());
 	}
 
 	@Transactional
 	public void updateDiscordFields(UUID id, MatchForm form) {
 		Match match = findById(id);
-		if (!Broadcast.accepts(form.getStreamLink(), match.getStreamLink())) {
+		boolean ownBroadcast = match.playoffMatchup() == null;
+		if (ownBroadcast && !Broadcast.accepts(form.getStreamLink(), match.getStreamLink())) {
 			throw new BusinessRuleException(Broadcast.INVALID_LINK);
 		}
-		if (form.getStreamLink() != null) form.setStreamLink(form.getStreamLink().strip());
+		String streamLink = ownBroadcast ? Broadcast.clean(form.getStreamLink()) : match.getStreamLink();
+		String streamer = ownBroadcast ? Broadcast.clean(form.getStreamer()) : match.getStreamer();
+		boolean broadcastChanged = !Objects.equals(Broadcast.clean(match.getStreamLink()), Broadcast.clean(streamLink));
+		boolean streamerChanged = !Objects.equals(Broadcast.clean(match.getStreamer()), Broadcast.clean(streamer));
 		String beforeTeaser = match.getDiscordTeaser();
-		String beforeStreamLink = match.getStreamLink();
 		String beforeLobbyHost = match.getLobbyHost();
 		String beforeRaceDirector = match.getRaceDirector();
-		String beforeStreamer = match.getStreamer();
 
 		match.setDiscordTeaser(form.getDiscordTeaser());
-		match.setStreamLink(form.getStreamLink());
+		match.setStreamLink(streamLink);
 		match.setLobbyHost(form.getLobbyHost());
 		match.setRaceDirector(form.getRaceDirector());
-		match.setStreamer(form.getStreamer());
+		match.setStreamer(streamer);
 		Match saved = matchRepository.save(match);
 
 		boolean scheduleFieldsChanged = !Objects.equals(beforeLobbyHost, form.getLobbyHost())
 				|| !Objects.equals(beforeRaceDirector, form.getRaceDirector())
-				|| !Objects.equals(beforeStreamer, form.getStreamer())
-				|| !Objects.equals(beforeStreamLink, form.getStreamLink());
+				|| streamerChanged || broadcastChanged;
 		if (scheduleFieldsChanged) {
 			eventPublisher.publishEvent(new MatchScheduleFieldsChangedEvent(saved.getId()));
 		}
 
 		boolean previewFieldsChanged = !Objects.equals(beforeTeaser, form.getDiscordTeaser())
-				|| !Objects.equals(beforeStreamLink, form.getStreamLink());
+				|| broadcastChanged;
 		if (previewFieldsChanged) {
 			eventPublisher.publishEvent(new MatchPreviewFieldsChangedEvent(saved.getId()));
 		}

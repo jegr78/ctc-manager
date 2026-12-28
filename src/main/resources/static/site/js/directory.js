@@ -2,8 +2,8 @@
     var PAGE_SIZE = 25;
     var tools = document.querySelector('.directory-tools');
     var table = document.querySelector('.overview-table');
-    var pager = document.getElementById('directory-pager');
-    if (!tools || !table || !pager) return;
+    var pagers = Array.from(document.querySelectorAll('.directory-pager'));
+    if (!tools || !table || !pagers.length) return;
     var search = document.getElementById('search-input');
     var season = document.getElementById('season-filter');
     var reset = document.getElementById('directory-reset');
@@ -11,6 +11,7 @@
     var empty = document.getElementById('directory-empty');
     var rows = Array.from(table.querySelectorAll('.overview-row'));
     var page = 1;
+    var applied = {};
 
     function matches(row, query) {
         return (!season.value || row.dataset.seasons.split(' ').includes(season.value))
@@ -29,11 +30,12 @@
             + found.length + ' ' + (found.length === 1 ? count.dataset.unit : count.dataset.plural);
         empty.hidden = found.length > 0 || (!query && !season.value);
         reset.disabled = !search.value && !season.value;
-        showPager(pages);
+        applied = { search: search.value, season: season.value };
+        pagers.forEach(function (pager) { showPager(pager, pages); });
         remember();
     }
 
-    function showPager(pages) {
+    function showPager(pager, pages) {
         pager.hidden = pages === 1;
         pager.replaceChildren();
         if (pages === 1) return;
@@ -56,8 +58,8 @@
         control.addEventListener('click', function () {
             page = target;
             update();
-            table.focus({ preventScroll: true });
-            tools.scrollIntoView();
+            pagers[0].querySelector('[aria-current]').focus({ preventScroll: true });
+            pagers[0].scrollIntoView({ behavior: 'instant' });
         });
         return control;
     }
@@ -116,8 +118,9 @@
         search.focus();
     });
     // Some browsers fill the controls again after the scripts ran.
-    window.addEventListener('pageshow', function (event) { if (!event.persisted) restore(); });
+    window.addEventListener('pageshow', function () {
+        if (search.value !== applied.search || season.value !== applied.season) restore();
+    });
     tools.hidden = false;
-    table.tabIndex = -1;
     restore();
 })();

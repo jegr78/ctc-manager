@@ -201,6 +201,7 @@ public class PlayoffBracketViewService {
         public String status() { return notPlayed ? "Not played" : bye ? "Bye" : isWalkover() ? "Walkover" : complete ? "Complete" : "Pending"; }
         public String team1Name() { return name(team1ShortName); }
         public String team2Name() { return name(team2ShortName); }
+        public String pairing() { return team1Name() + " vs " + team2Name(); }
         private String name(String team) { return team != null ? team : bye ? "Bye" : "TBD"; }
         public boolean isWalkover() { return forfeitingTeamId != null; }
         public boolean isScored() { return isWalkover() || legs.stream().anyMatch(LegView::hasResults); }

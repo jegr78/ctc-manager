@@ -89,7 +89,17 @@ class PublicDirectoriesE2ETest extends PlaywrightConfig {
 		assertThat(status()).hasText("26 to 50 of 61 drivers");
 		assertThat(rows().first().locator(".overview-row-name")).hasText(fixture.drivers().get(25).getPsnId());
 		assertThat(pager().locator("[aria-current=page]")).hasText("2");
-		assertThat(page.locator(".overview-table")).isFocused();
+		assertThat(pager().locator("[aria-current=page]")).isFocused();
+		assertThat(pager()).isInViewport();
+		assertThat(pager().locator("[aria-current=page]")).hasCSS("outline-style", "solid");
+
+		// when
+		page.locator(".directory-pager").last().getByText("Previous").click();
+
+		// then
+		assertThat(status()).hasText("1 to 25 of 61 drivers");
+		assertThat(pager().locator("[aria-current=page]")).isFocused();
+		assertThat(pager()).isInViewport();
 
 		// when
 		pager().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Page 3")).click();
@@ -177,6 +187,7 @@ class PublicDirectoriesE2ETest extends PlaywrightConfig {
 
 		// when
 		control("Next").click();
+		page.evaluate("window.dispatchEvent(new Event('pageshow'))");
 
 		// then
 		assertThat(status()).hasText(Pattern.compile("26 to 50 of \\d+ drivers"));
@@ -236,7 +247,7 @@ class PublicDirectoriesE2ETest extends PlaywrightConfig {
 	}
 
 	private Locator pager() {
-		return page.locator("#directory-pager");
+		return page.locator(".directory-pager").first();
 	}
 
 	private Locator control(String name) {

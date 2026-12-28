@@ -70,6 +70,7 @@ import org.ctc.discord.model.DiscordPost;
 import org.ctc.discord.model.DiscordPostType;
 import org.ctc.discord.repository.DiscordPostRepository;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.model.Broadcast;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseLayout;
@@ -397,9 +398,8 @@ public class DiscordPostService {
 		String awayShort = match.getAwayTeam().getShortName();
 		String teaser = match.getDiscordTeaser();
 		String dateLine = discordTimestamps.longDateTime(firstRaceTime);
-		String streamLine = hasText(match.getStreamLink())
-				? match.getStreamLink()
-				: "TBA";
+		var broadcast = Broadcast.of(match);
+		String streamLine = broadcast != null ? broadcast.url() : "TBA";
 		String homeEmoji = emojiCache.emojiFor(match.getHomeTeam().getParentOrSelf().getShortName());
 		String vsEmoji = emojiCache.emojiFor(config.getVsEmojiName());
 		String awayEmoji = emojiCache.emojiFor(match.getAwayTeam().getParentOrSelf().getShortName());
@@ -737,8 +737,10 @@ public class DiscordPostService {
 	}
 
 	private static String streamerField(Match match) {
-		String name = match.getStreamer();
-		String link = match.getStreamLink();
+		var matchup = match.playoffMatchup();
+		String name = matchup != null ? matchup.getStreamer() : match.getStreamer();
+		var broadcast = Broadcast.of(match);
+		String link = broadcast == null ? null : broadcast.url();
 		boolean hasName = hasText(name);
 		boolean hasLink = hasText(link);
 		if (hasName && hasLink) {

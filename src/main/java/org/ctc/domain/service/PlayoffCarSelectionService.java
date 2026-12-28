@@ -4,10 +4,12 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -116,22 +118,30 @@ public class PlayoffCarSelectionService {
         seat(change, storedSeeds(change.matchup().getRound().getPlayoff()));
     }
 
-    /** Changes the teams of the matchup and the sides of its races; without both teams none of them is reversed. */
-    public void seat(Participants change, Seeds seeds) {
-        if (change.teamsStay()) return;
+    /**
+     * Changes the teams of the matchup and the sides of its races; without both teams none of them is reversed. Another pair
+     * of two known teams drops the broadcast of the former one; the result names the matchup when that happened.
+     */
+    public Optional<String> seat(Participants change, Seeds seeds) {
+        if (change.teamsStay()) return Optional.empty();
+        boolean dropsBroadcast = change.isAnotherPair() && change.matchup().hasBroadcast();
         var matchup = change.matchup();
         var legs = races.findByPlayoffMatchupId(matchup.getId());
         var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs, seeds.after());
         matchup.setTeam1(change.team1());
         matchup.setTeam2(change.team2());
         legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
+        if (!dropsBroadcast) return Optional.empty();
+        matchup.setStreamLink(null);
+        matchup.setStreamer(null);
+        return Optional.of(name(matchup));
     }
 
     /**
      * Turns the races of every matchup whose better seed changed. A matchup that cannot turn now keeps its sides, so that
      * new numbers can always be saved.
      */
-    public SideChanges turnForSeeds(Playoff playoff, Seeds seeds) {
+    public SideChanges turnForSeeds(Playoff playoff, Seeds seeds, List<String> withoutBroadcast) {
         try {
             var seasonId = playoff.getSeason().getId();
             seasons.findByIdForUpdate(seasonId).orElseThrow();
@@ -143,7 +153,7 @@ public class PlayoffCarSelectionService {
                 boolean team2 = PlayoffHomeSides.team2IsBetterSeeded(matchup.getTeam1(), matchup.getTeam2(), seeds.after());
                 if (team2 == PlayoffHomeSides.team2IsBetterSeeded(matchup.getTeam1(), matchup.getTeam2(), seeds.before())
                         || team2 == PlayoffHomeSides.startsWithTeam2(matchup, legs, seeds.after())) continue;
-                var name = "%s %s vs %s".formatted(matchup.getRound().getLabel(), matchup.getTeam1().getShortName(), matchup.getTeam2().getShortName());
+                var name = name(matchup);
                 var reason = reasonToStay(playoff, matchup, legs);
                 if (reason == null) {
                     legs.forEach(race -> race.seatPlayoffTeams(!race.hasTeamOverrides()));
@@ -153,10 +163,14 @@ public class PlayoffCarSelectionService {
                     kept.add(name + " (" + reason + ")");
                 }
             }
-            return new SideChanges(turned, kept);
+            return new SideChanges(turned, kept, withoutBroadcast);
         } catch (RuntimeException ex) {
             throw RaceSelectionConcurrency.translate(ex);
         }
+    }
+
+    private static String name(PlayoffMatchup matchup) {
+        return "%s %s vs %s".formatted(matchup.getRound().getLabel(), matchup.getTeam1().getShortName(), matchup.getTeam2().getShortName());
     }
 
     private static List<PlayoffMatchup> matchupsInOrder(Playoff playoff) {
@@ -187,6 +201,15 @@ public class PlayoffCarSelectionService {
     }
 
     public record Participants(PlayoffMatchup matchup, Team team1, Team team2) {
+        /** Whether two known teams give way to two known teams of which at least one is new. */
+        boolean isAnotherPair() {
+            return matchup.isReady() && team1 != null && team2 != null && !pair(matchup.getTeam1(), matchup.getTeam2()).equals(pair(team1, team2));
+        }
+
+        private static Set<UUID> pair(Team first, Team second) {
+            return new HashSet<>(List.of(first.getId(), second.getId()));
+        }
+
         boolean teamsStay() {
             return same(matchup.getTeam1(), team1) && same(matchup.getTeam2(), team2);
         }

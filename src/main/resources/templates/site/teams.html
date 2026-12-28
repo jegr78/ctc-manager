@@ -23,6 +23,7 @@
         <p class="directory-hint text-dim">The figures count all seasons, also when you filter by one. Teams are sorted like the alltime standings.</p>
         <p id="directory-empty" hidden>No teams match these filters. Try another search or reset the filters.</p>
         <p th:if="${teamEntries.isEmpty()}" class="text-dim">No teams recorded.</p>
+        <nav class="directory-pager" aria-label="Team pages" hidden></nav>
         <table class="overview-table teams-directory figures-directory" role="table" aria-label="Teams">
             <thead role="rowgroup">
                 <tr role="row">
@@ -56,12 +57,12 @@
                     <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Wins</span><span th:text="${entry.wins()}"></span></td>
                     <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Draws</span><span th:text="${entry.draws()}"></span></td>
                     <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Losses</span><span th:text="${entry.losses()}"></span></td>
-                    <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Win rate</span><span th:text="${entry.winRate() + '%'}"></span></td>
+                    <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Win rate</span><span th:text="${entry.winRate()}"></span></td>
                     <td role="cell" class="directory-figure"><span class="directory-figure-label" aria-hidden="true">Titles</span><span th:text="${entry.titles()}"></span></td>
                 </tr>
             </tbody>
         </table>
-        <nav id="directory-pager" class="directory-pager" aria-label="Team pages" hidden></nav>
+        <nav class="directory-pager" aria-label="Team pages, below the list" hidden></nav>
     </div>
     <script defer th:src="${assetsPath + '/js/directory.js'}"></script>
 </section>

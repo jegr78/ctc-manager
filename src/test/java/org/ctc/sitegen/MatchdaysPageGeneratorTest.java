@@ -242,53 +242,6 @@ class MatchdaysPageGeneratorTest {
     }
 
     @Test
-    void givenArchive_whenGenerate_thenMobileCardsKeepSeasonMetadataAndDestinations() throws IOException {
-        Path file = tempDir.resolve("archive.html");
-        var doc = Jsoup.parse(Files.readString(file));
-        var rows = doc.select("tbody tr");
-        var cards = doc.select(".archive-season");
-        assertThat(rows).isNotEmpty();
-        assertThat(cards).hasSameSizeAs(rows);
-        for (int i = 0; i < rows.size(); i++) {
-            var row = rows.get(i);
-            var card = cards.get(i);
-            assertThat(card.attr("data-year")).isEqualTo(row.attr("data-year"));
-            assertThat(card.attr("data-number")).isEqualTo(row.attr("data-number"));
-            assertThat(card.select(".season-meta").text()).isEqualTo(row.select(".season-meta").text());
-            assertThat(card.select(".archive-period").text()).isEqualTo(row.select("td").get(1).text());
-            assertThat(card.select(".archive-status:not(.archive-champion)").text()).isEqualTo(row.select(".archive-status").text());
-            var champion = row.selectFirst("td.archive-champion").text();
-            assertThat(card.select(".archive-champion").text()).isEqualTo(champion.isEmpty() ? "" : "Champion: " + champion);
-            var href = card.selectFirst("a").attr("href");
-            assertThat(href).isEqualTo(row.selectFirst("a").attr("href"));
-            assertThat(file.getParent().resolve(href)).exists();
-        }
-        assertThat(rows.select(".archive-status").eachText()).as("only the active season is marked").containsExactly("Current season");
-        assertThat(doc.text()).doesNotContain("Inactive");
-        assertThat(doc.selectFirst("th.sortable").attr("aria-sort")).isEqualTo("descending");
-        assertThat(doc.selectFirst("th.sortable button")).isNotNull();
-    }
-
-    @Test
-    void whenGenerate_thenTheDirectoryListsDriversByTheirAlltimePointsAndThenByName() throws IOException {
-        // when
-        var directory = Jsoup.parse(Files.readString(tempDir.resolve("drivers.html"))).select(".overview-row");
-        var points = new java.util.LinkedHashMap<String, Integer>();
-        directory.forEach(row -> points.put(row.select(".overview-row-name").text(), Integer.valueOf(row.selectFirst(".directory-points > span:last-child").text())));
-        var ranking = new java.util.HashMap<String, Integer>();
-        Jsoup.parse(Files.readString(tempDir.resolve("alltime-driver-ranking.html"))).select("tbody tr").forEach(row ->
-                ranking.put(row.select("a").first().text(), Integer.valueOf(row.select("td").last().text())));
-
-        // then
-        assertThat(ranking).isNotEmpty();
-        ranking.forEach((driver, total) -> assertThat(points.get(driver)).as("points of " + driver).isEqualTo(total));
-        assertThat(points.entrySet().stream().filter(entry -> !ranking.containsKey(entry.getKey())).map(java.util.Map.Entry::getValue))
-                .as("a driver outside the ranking has no points").allMatch(total -> total == 0);
-        assertThat(List.copyOf(points.entrySet())).isSortedAccordingTo(java.util.Map.Entry.<String, Integer>comparingByValue().reversed()
-                .thenComparing(java.util.Map.Entry.comparingByKey(String.CASE_INSENSITIVE_ORDER)));
-    }
-
-    @Test
     void givenPlayoff_whenGenerate_thenRoundNavigationTargetsAllMatchupsAndResultDetails() throws IOException {
         var doc = Jsoup.parse(Files.readString(seeded.season(tempDir, 2023, 1).resolve("playoff.html")));
         var rounds = doc.select(".playoff-round");
@@ -342,29 +295,6 @@ class MatchdaysPageGeneratorTest {
         assertThat(matches.get(2).select(".matchup-status").text()).isEqualTo("Bye");
         assertThat(matches.get(2).select(".bracket-team").eachText()).as("a bye has no score and no opponent to come").containsExactly("(4)Delta", "Bye");
         assertThat(matches.get(3).select(".bracket-team").eachText()).containsExactly("Bye", "(5)Echo");
-    }
-
-    @Test
-    void givenDecidedActiveAndOpenSeasons_whenRenderingTheArchive_thenOnlyTheChampionAndTheCurrentSeasonAreNamed() {
-        // given
-        var active = new Season("Test active", 2027, 1);
-        active.setActive(true);
-        var context = new Context();
-        context.setVariable("seasonEntries", List.of(new SiteGeneratorService.SeasonEntry(active, "a", "a.html", "Active season", "a", null, null, null),
-                new SiteGeneratorService.SeasonEntry(new Season("Test decided", 2026, 1), "b", "b.html", "Decided season", "b", null, null, "Test <b>Champions</b>"),
-                new SiteGeneratorService.SeasonEntry(new Season("Test open", 2025, 1), "c", "c.html", "Open season", "c", null, null, null)));
-        context.setVariable("currentPage", "archive");
-        context.setVariable("rootPath", ".");
-        context.setVariable("assetsPath", "assets");
-
-        // when
-        var doc = Jsoup.parse(templateEngine.process("site/archive", context));
-
-        // then
-        assertThat(doc.select(".archive-notes").eachText()).containsExactly("Current season", "Champion: Test <b>Champions</b>");
-        assertThat(doc.select("#archiveTable tbody tr").eachText()).containsExactly("Active season Current season Standings",
-                "Decided season Test <b>Champions</b> Standings", "Open season Standings");
-        assertThat(doc.select("#archiveTable th").get(2).text()).isEqualTo("Champion");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
