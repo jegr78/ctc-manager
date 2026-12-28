@@ -865,8 +865,7 @@ public class BackupImportService {
             if (schemaVersion < org.ctc.backup.schema.PowerRankingBackupValidator.POWER_RANKING_VERSION) V60__OneMatchdayPerPhase.merge(connection);
             V62__RacesInsteadOfLegs.rename(connection);
             V63__SingleRacesWithoutNumber.shorten(connection);
-            // A lone later race can have team 1 at home since the seeds and the admin decide it.
-            if (schemaVersion < org.ctc.backup.schema.HomeSideArchive.HOME_SIDE_VERSION) V68__PlayoffHomeRaces.align(connection);
+            if (schemaVersion < org.ctc.backup.schema.HomeSideArchive.ALIGNED_RACES_VERSION) V68__PlayoffHomeRaces.align(connection);
             return null;
         });
         log.info("Restore completed: {} tables, total rows restored={}", restoredCounts.size(),

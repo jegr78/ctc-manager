@@ -3,9 +3,11 @@ package org.ctc.backup.schema;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-/** Since schema 39 a playoff matchup can carry a home side set by hand, and the stored sides of its races are final. */
+/** Since schema 39 a playoff matchup can carry a home side set by hand. */
 public final class HomeSideArchive {
     public static final int HOME_SIDE_VERSION = 39;
+    /** Archives from this schema on come from a database that V68 aligned, and their sides are final. */
+    public static final int ALIGNED_RACES_VERSION = 38;
     private static final String FIELD = "manualTeam2Home";
 
     private HomeSideArchive() { }
