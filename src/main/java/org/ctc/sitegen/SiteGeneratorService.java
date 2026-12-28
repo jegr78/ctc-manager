@@ -189,6 +189,11 @@ public class SiteGeneratorService {
         // Generate index
         generateIndex(outPath, activeSeason, activeSeasonId, activeSeasonName, result);
 
+        // Several seasons show the same logo, and a conversion takes a browser.
+        var copiedLogos = new java.util.HashMap<String, java.util.Optional<String>>();
+        java.util.function.UnaryOperator<String> logos = url -> copiedLogos.computeIfAbsent(url,
+                logo -> java.util.Optional.ofNullable(SiteLogos.copy(uploadDir, logo, outPath, "assets", pngConverter, result))).orElse(null);
+
         // Generate pages for each season
         var generatedSeasons = new ArrayList<Season>();
         var teamPages = new java.util.HashMap<UUID, java.util.Set<UUID>>();
@@ -205,7 +210,7 @@ public class SiteGeneratorService {
             var profiles = new org.ctc.sitegen.model.GenerationContext(
                     outPath, season, activeSeasonId, activeSeasonName,
                     hasPlayoff,
-                    new TeamLooks(seasonTeamRepository.findBySeasonId(season.getId()), url -> copyLogoToAssets(url, outPath, "assets")),
+                    new TeamLooks(seasonTeamRepository.findBySeasonId(season.getId()), logos),
                     java.util.Set.of());
             var ctx = profiles.withTeamPages(teamProfilePageGenerator.generate(profiles, result));
             teamPages.put(season.getId(), ctx.teamsWithPage());
@@ -231,7 +236,7 @@ public class SiteGeneratorService {
         var chronological = generatedSeasons.stream().sorted(Season.CHRONOLOGICAL).toList();
         var currentLooks = new TeamLooks(chronological.stream()
                 .flatMap(season -> seasonTeamRepository.findBySeasonId(season.getId()).stream()).toList(),
-                url -> copyLogoToAssets(url, outPath, "assets"));
+                logos);
         var driverRanking = driverRankingService.calculateAlltimeRanking(chronological.stream().map(Season::getId).toList());
         var driverFigures = driverStatsService.ranked(StatsPeriod.of(null, chronological, false), driverRanking);
         var careerDrivers = careerProfilePageGenerator.generateDrivers(outPath, chronological, driverFigures, seasonProfiles, activeSeasonId, activeSeasonName, result);
@@ -609,10 +614,6 @@ public class SiteGeneratorService {
     private List<StandingsService.TeamStanding> regularStandings(Season season) {
         var regular = seasonPhaseService.findByType(season.getId(), org.ctc.domain.model.PhaseType.REGULAR).orElseThrow();
         return standingsService.calculateStandings(regular.getId(), null);
-    }
-
-    private String copyLogoToAssets(String logoUrl, Path outPath, String assetsPath) {
-        return SiteLogos.copy(uploadDir, logoUrl, outPath, assetsPath);
     }
 
     private void copyAssets(Path outPath, GenerationResult result) throws IOException {

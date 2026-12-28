@@ -106,18 +106,21 @@ class SitePicturesTest {
     }
 
     @Test
-    void givenPngWithAColourProfile_whenCopying_thenTheConverterAppliesItAndItsPixelsStandInWithoutABrowser() throws IOException {
+    void givenPngWithAColourProfile_whenCopying_thenASmallOneKeepsItAndTheConverterAppliesThatOfAWideOne() throws IOException {
         // given
-        var picture = transparentPicture();
-        var upload = write("cars/abc/profile.png", withChunk(encoded(picture, "png"), "iCCP", "Test\0\0profile".getBytes(StandardCharsets.ISO_8859_1)));
+        byte[] profile = "Test\0\0profile".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] small = withChunk(encoded(transparentPicture(), "png"), "iCCP", profile);
+        var wide = write("cars/abc/wide.png", withChunk(encoded(picture(900, 500), "png"), "iCCP", profile));
 
         // when
-        var converted = Files.readAllBytes(out.resolve(copy(upload, converter(new byte[] {1}))));
-        var withoutBrowser = copy(upload, failing(new ConversionUnavailableException("Test without a browser")));
+        var kept = copy(write("cars/abc/small.png", small), NONE);
+        byte[] converted = Files.readAllBytes(out.resolve(copy(wide, converter(new byte[] {1}))));
+        var withoutBrowser = copy(wide, failing(new ConversionUnavailableException("Test without a browser")));
 
         // then
+        assertThat(out.resolve(kept)).hasBinaryContent(small);
         assertThat(converted).containsExactly(1);
-        assertThat(pixels(ImageIO.read(out.resolve(withoutBrowser).toFile()))).isEqualTo(pixels(picture));
+        assertThat(ImageIO.read(out.resolve(withoutBrowser).toFile()).getWidth()).isEqualTo(SitePictures.MAX_WIDTH);
     }
 
     static List<Named<byte[]>> modernPicturesWithMetadata() {
@@ -219,7 +222,7 @@ class SitePicturesTest {
     }
 
     @Test
-    void givenAGif_whenCopying_thenItsFirstPictureIsPublishedAsPng() throws IOException {
+    void givenAWideGif_whenCopying_thenItsFirstPictureIsPublishedAsPng() throws IOException {
         // given
         store("cars/abc/car.gif", picture(900, 500), "gif");
 
@@ -335,7 +338,7 @@ class SitePicturesTest {
 
         // when / then
         assertThat(copy(url, NONE)).isEqualTo("assets/img/pictures/cars/abc/small.png");
-        assertThat(SiteLogos.copy(uploads.toString(), url, out, "assets")).isEqualTo("assets/img/logos/cars/abc/small.png");
+        assertThat(SiteLogos.copy(uploads.toString(), url, out, "assets", NONE, run)).isEqualTo("assets/img/logos/cars/abc/small.png");
     }
 
     @ParameterizedTest
