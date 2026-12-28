@@ -103,6 +103,7 @@ public class BackupExportService {
     private final org.ctc.domain.repository.InfoGraphicRepository infoGraphics;
     private final org.ctc.domain.repository.PowerRankingRepository powerRankings;
     private final org.ctc.domain.repository.RecordedIncidentRepository recordedIncidents;
+    private final org.ctc.domain.repository.CommunityLinkRepository communityLinks;
     private final TeamSignupRepository teamSignups;
     private final TeamSignupPersonRepository teamSignupPeople;
     private final SeasonTeamPersonRepository seasonTeamPeople;
@@ -185,6 +186,7 @@ public class BackupExportService {
             org.ctc.domain.repository.InfoGraphicRepository infoGraphics,
             org.ctc.domain.repository.PowerRankingRepository powerRankings,
             org.ctc.domain.repository.RecordedIncidentRepository recordedIncidents,
+            org.ctc.domain.repository.CommunityLinkRepository communityLinks,
             TeamSignupRepository teamSignups,
             TeamSignupPersonRepository teamSignupPeople,
             SeasonTeamPersonRepository seasonTeamPeople,
@@ -237,6 +239,7 @@ public class BackupExportService {
         this.infoGraphics = infoGraphics;
         this.powerRankings = powerRankings;
         this.recordedIncidents = recordedIncidents;
+        this.communityLinks = communityLinks;
         this.teamSignups = teamSignups;
         this.teamSignupPeople = teamSignupPeople;
         this.seasonTeamPeople = seasonTeamPeople;
@@ -305,6 +308,7 @@ public class BackupExportService {
         this.repositoriesByEntityClass.put(org.ctc.domain.model.InfoGraphic.class, infoGraphics);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.PowerRanking.class, powerRankings);
         this.repositoriesByEntityClass.put(org.ctc.domain.model.RecordedIncident.class, recordedIncidents);
+        this.repositoriesByEntityClass.put(org.ctc.domain.model.CommunityLink.class, communityLinks);
         this.repositoriesByEntityClass.put(TeamSignup.class, teamSignups);
         this.repositoriesByEntityClass.put(TeamSignupPerson.class, teamSignupPeople);
         this.repositoriesByEntityClass.put(SeasonTeamPerson.class, seasonTeamPeople);

@@ -10,6 +10,7 @@ import org.ctc.admin.dto.PhaseTeamForm;
 import org.ctc.admin.dto.SeasonPhaseGroupForm;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.springframework.stereotype.Controller;
@@ -47,6 +48,7 @@ public class SeasonPhaseGroupController {
         model.addAttribute("phase", phase);
         model.addAttribute("form", form);
         model.addAttribute("pageTitle", "New Group");
+        model.addAttribute("returnPath", returnPath(seasonId, phaseId, null));
         return "admin/season-phase-group-form";
     }
 
@@ -58,10 +60,7 @@ public class SeasonPhaseGroupController {
                        Model model) {
         var phase = seasonPhaseService.findById(phaseId);
         validateOwnership(phase.getSeason().getId(), seasonId);
-        var group = seasonPhaseService.findGroup(groupId);
-        if (!group.getPhase().getId().equals(phaseId)) {
-            throw new EntityNotFoundException("SeasonPhaseGroup", groupId);
-        }
+        var group = findGroup(phaseId, groupId);
 
         var form = new SeasonPhaseGroupForm();
         form.setId(group.getId());
@@ -73,6 +72,7 @@ public class SeasonPhaseGroupController {
         model.addAttribute("phase", phase);
         model.addAttribute("form", form);
         model.addAttribute("pageTitle", "Edit Group");
+        model.addAttribute("returnPath", returnPath(seasonId, phaseId, groupId));
         return "admin/season-phase-group-form";
     }
 
@@ -86,11 +86,15 @@ public class SeasonPhaseGroupController {
                        Model model) {
         var phase = seasonPhaseService.findById(phaseId);
         validateOwnership(phase.getSeason().getId(), seasonId);
+        if (form.getId() != null) {
+            findGroup(phaseId, form.getId());
+        }
 
         if (result.hasErrors()) {
             model.addAttribute("season", seasonManagementService.findById(seasonId));
             model.addAttribute("phase", phase);
             model.addAttribute("pageTitle", form.getId() != null ? "Edit Group" : "New Group");
+            model.addAttribute("returnPath", returnPath(seasonId, phaseId, form.getId()));
             return "admin/season-phase-group-form";
         }
         try {
@@ -106,7 +110,7 @@ public class SeasonPhaseGroupController {
                 var created = seasonPhaseService.createGroup(phaseId, form.getName(), sortIndex);
                 redirectAttributes.addFlashAttribute("successMessage", "Group created: " + created.getName());
             }
-            return "redirect:/admin/seasons/" + seasonId + "/phases/" + phaseId;
+            return "redirect:" + returnPath(seasonId, phaseId, form.getId());
         } catch (BusinessRuleException | IllegalArgumentException e) {
             log.warn("Cannot save group: {}", e.getMessage());
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
@@ -123,6 +127,7 @@ public class SeasonPhaseGroupController {
                          RedirectAttributes redirectAttributes) {
         var phase = seasonPhaseService.findById(phaseId);
         validateOwnership(phase.getSeason().getId(), seasonId);
+        findGroup(phaseId, groupId);
         try {
             seasonPhaseService.deleteGroup(groupId);
             redirectAttributes.addFlashAttribute("successMessage", "Group deleted");
@@ -168,6 +173,19 @@ public class SeasonPhaseGroupController {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
         return "redirect:/admin/seasons/" + seasonId + "/phases/" + phaseId;
+    }
+
+    private SeasonPhaseGroup findGroup(UUID phaseId, UUID groupId) {
+        var group = seasonPhaseService.findGroup(groupId);
+        if (!group.getPhase().getId().equals(phaseId)) {
+            throw new EntityNotFoundException("SeasonPhaseGroup", groupId);
+        }
+        return group;
+    }
+
+    /** The tab the form was opened from: that of an edited group, else the phase. */
+    private static String returnPath(UUID seasonId, UUID phaseId, UUID groupId) {
+        return "/admin/seasons/" + seasonId + "/phases/" + phaseId + (groupId == null ? "" : "/groups/" + groupId);
     }
 
     /** IDOR ownership validation — throws EntityNotFoundException → 404 (not 403). */

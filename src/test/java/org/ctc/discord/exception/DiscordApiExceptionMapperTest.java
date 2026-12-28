@@ -231,6 +231,27 @@ class DiscordApiExceptionMapperTest {
 		assertThat(categoryFull.category()).isEqualTo(Category.CATEGORY_FULL);
 	}
 
+	@Test
+	void givenStatus403WithCode50001_whenFrom_thenTheMissingAccessIsKnown() {
+		// when
+		var missingAccess = (DiscordAuthException) DiscordApiExceptionMapper.from(mockRcre(403, "{\"message\": \"Missing Access\", \"code\": 50001}"));
+		var otherAnswer = (DiscordAuthException) DiscordApiExceptionMapper.from(mockRcre(403, "{}"));
+
+		// then
+		assertThat(missingAccess.isMissingAccess()).isTrue();
+		assertThat(otherAnswer.isMissingAccess()).isFalse();
+	}
+
+	@Test
+	void givenStatus400WithCode30007_whenFrom_thenTheWebhookLimitIsNamed() {
+		// when
+		var actual = DiscordApiExceptionMapper.from(mockRcre(400, "{\"message\": \"Maximum number of webhooks reached (15)\", \"code\": 30007}"));
+
+		// then
+		assertThat(actual).hasMessage(DiscordApiExceptionMapper.WEBHOOK_LIMIT_MESSAGE);
+		assertThat(actual.isConfirmedRejection()).isTrue();
+	}
+
 	private RestClientResponseException mockRcre(int statusCode, String body) {
 		var rcre = mock(RestClientResponseException.class);
 		when(rcre.getStatusCode()).thenReturn(HttpStatusCode.valueOf(statusCode));

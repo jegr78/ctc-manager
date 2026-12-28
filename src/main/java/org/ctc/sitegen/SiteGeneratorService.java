@@ -21,6 +21,7 @@ import org.ctc.domain.repository.PlayoffRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.CommunityLinkService;
 import org.ctc.domain.service.DriverRankingService;
 import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.PngConverter;
@@ -31,6 +32,7 @@ import org.ctc.domain.stats.DriverStats;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.domain.stats.TeamStats;
 import org.ctc.sitegen.model.NextEventView;
+import org.ctc.sitegen.model.SiteLink;
 import org.ctc.sitegen.model.TeamLook;
 import org.ctc.sitegen.model.TeamLooks;
 import org.ctc.sitegen.publication.SitePublicationService;
@@ -74,6 +76,7 @@ public class SiteGeneratorService {
     private final SignupPageGenerator signupPageGenerator;
     private final StatisticsPageGenerator statisticsPageGenerator;
     private final PngConverter pngConverter;
+    private final CommunityLinkService communityLinks;
     private static final String STAGING_INFIX = ".generating-";
 
     private final ReentrantLock generationLock = new ReentrantLock();
@@ -229,7 +232,7 @@ public class SiteGeneratorService {
         generateArchive(outPath, generatedSeasons, activeSeasonId, activeSeasonName, result);
 
         // Generate links page
-        generateLinks(outPath, siteProperties.getLinks(), activeSeasonId, activeSeasonName, result);
+        generateLinks(outPath, SiteLink.of(communityLinks.list()), activeSeasonId, activeSeasonName, result);
         generateNotFound(outPath, activeSeasonId, activeSeasonName, result);
 
         var chronological = generatedSeasons.stream().sorted(Season.CHRONOLOGICAL).toList();
@@ -410,7 +413,7 @@ public class SiteGeneratorService {
         result.incrementPages();
     }
 
-    private void generateLinks(Path outPath, List<SiteProperties.LinkEntry> links,
+    private void generateLinks(Path outPath, List<SiteLink> links,
                                 String activeSeasonId, String activeSeasonName,
                                 GenerationResult result) throws IOException {
         var ctx = new Context(Locale.ENGLISH);

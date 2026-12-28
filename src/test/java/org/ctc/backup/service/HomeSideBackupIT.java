@@ -284,6 +284,7 @@ class HomeSideBackupIT extends RacePenaltyFixture {
             while ((entry = zip.getNextEntry()) != null) files.put(entry.getName(), zip.readAllBytes());
         }
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
+        LegacyCommunityLinks.remove(files, manifest);
         files.put("manifest.json", JSON.writeValueAsBytes(manifest.put("schema_version", version)));
         var rows = (ArrayNode) JSON.readTree(files.get("data/playoff-matchups.json"));
         if (version < 39) rows.forEach(row -> ((ObjectNode) row).remove("manualTeam2Home"));

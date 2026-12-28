@@ -3,8 +3,12 @@
 <body><section class="entity-editor swiss-workspace">
     <a class="back-link" th:href="@{/admin/seasons/{sid}/phases/{pid}(sid=${swiss.seasonId},pid=${swiss.phaseId})}">&larr; Back to season phase</a>
     <div class="toolbar"><div><h1>Swiss rounds</h1><p th:text="${swiss.seasonLabel + ' · ' + swiss.phaseLabel}"></p></div>
-        <a th:if="${swiss.canCreate}" class="btn btn-primary" data-testid="swiss-create-round"
-           th:href="@{/admin/swiss-rounds/edit(phaseId=${swiss.phaseId},groupId=${swiss.groupId})}">Create round manually</a>
+        <div class="actions">
+            <a th:if="${swiss.quickScores}" class="btn btn-secondary" data-testid="swiss-quick-scores"
+               th:href="@{/admin/seasons/{id}/swiss(id=${swiss.seasonId})}">Enter quick scores</a>
+            <a th:if="${swiss.canCreate}" class="btn btn-primary" data-testid="swiss-create-round"
+               th:href="@{/admin/swiss-rounds/edit(phaseId=${swiss.phaseId},groupId=${swiss.groupId})}">Create round manually</a>
+        </div>
     </div>
     <aside th:if="${swissWarnings!=null}" class="alert alert-warning"><p th:each="warning:${swissWarnings}" th:text="${warning}"></p></aside>
     <div class="card form-row">

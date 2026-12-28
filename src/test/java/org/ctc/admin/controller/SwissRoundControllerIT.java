@@ -51,6 +51,65 @@ class SwissRoundControllerIT extends SwissRoundFixture {
                 .andExpect(status().isOk()).andExpect(content().string(containsString("selected=\"selected\"")));
         assertThat(rounds.editor(phaseId,null,day.getId(),null).form().getRows()).filteredOn(row -> row.getMatchId()!=null).hasSize(2);
     }
+    @Test void givenSwissRegularPhase_whenOpeningItsRounds_thenThePageWithTheQuickScoresIsLinked() throws Exception {
+        // when
+        var html=mvc.perform(get("/admin/swiss-rounds").param("phaseId",phaseId.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        var link=org.jsoup.Jsoup.parse(html).selectFirst("[data-testid=swiss-quick-scores]");
+        assertThat(link).as("link to the quick scores").isNotNull();
+        assertThat(link.text()).isEqualTo("Enter quick scores");
+        assertThat(link.attr("href")).isEqualTo("/admin/seasons/"+seasonId+"/swiss");
+        mvc.perform(get(link.attr("href"))).andExpect(status().isOk());
+    }
+    @Test void givenSwissPhaseBesideTheRegularOne_whenOpeningItsRounds_thenNoQuickScoreLinkLeadsToTheOtherPhase() throws Exception {
+        // given
+        var placementId=tx.execute(status -> {
+            var phase=new org.ctc.domain.model.SeasonPhase(seasons.findById(seasonId).orElseThrow(),org.ctc.domain.model.PhaseType.PLACEMENT,org.ctc.domain.model.PhaseLayout.LEAGUE,5);
+            phase.setFormat(org.ctc.domain.model.SeasonFormat.SWISS);
+            return phases.save(phase).getId();
+        });
+
+        // when
+        var html=mvc.perform(get("/admin/swiss-rounds").param("phaseId",placementId.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        assertThat(org.jsoup.Jsoup.parse(html).select("[data-testid=swiss-quick-scores]"))
+                .as("the quick score page shows the regular phase only").isEmpty();
+    }
+    @Test void givenSwissPhaseWithGroups_whenOpeningTheQuickScores_thenRoundsNameTheirGroupAndAcceptAScore() throws Exception {
+        // given
+        var match=tx.execute(status -> {
+            var phase=phases.findById(phaseId).orElseThrow(); phase.setLayout(org.ctc.domain.model.PhaseLayout.GROUPS);
+            var group=groups.save(new org.ctc.domain.model.SeasonPhaseGroup(phase,"Test group North",0));
+            var day=new org.ctc.domain.model.Matchday(phase,"Round 1",1); day.setGroup(group); days.save(day);
+            var pairing=matches.save(new org.ctc.domain.model.Match(day,teams.findById(teamIds.get(0)).orElseThrow(),teams.findById(teamIds.get(1)).orElseThrow()));
+            var race=new org.ctc.domain.model.Race(); race.setMatchday(day); race.setMatch(pairing); races.save(race);
+            return pairing.getId();
+        });
+
+        // when
+        var html=mvc.perform(get("/admin/seasons/"+seasonId+"/swiss"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        var page=org.jsoup.Jsoup.parse(html);
+        assertThat(page.select("h2").eachText()).as("only stored rounds, with their group").containsExactly("Round 1 · Test group North");
+        assertThat(page.select("form[action$=/swiss/generate]")).as("each group advances on its own").isEmpty();
+        var edit=page.select("a:containsOwn(Edit pairings)").attr("href");
+        mvc.perform(get(java.net.URI.create(edit))).andExpect(status().isOk());
+
+        // when
+        var form=page.selectFirst(".quick-score-form");
+        mvc.perform(post(form.attr("action")).with(csrf()).param("expectedHome",teamIds.get(0).toString())
+                        .param("homeScore","80").param("awayScore","64").param("returnUrl",form.select("[name=returnUrl]").val()))
+                .andExpect(redirectedUrl("/admin/seasons/"+seasonId+"/swiss"));
+
+        // then
+        assertThat(matches.findById(match).orElseThrow().getHomeScore()).isEqualTo(80);
+    }
     @Test void givenMissingPhase_whenPosting_thenReturnReadableBadRequestWithoutCreatingRound() throws Exception {
         mvc.perform(post("/admin/swiss-rounds/save").with(csrf()).param("label","Test missing phase"))
                 .andExpect(status().isBadRequest()).andExpect(content().string(containsString("Choose a valid Swiss phase")));

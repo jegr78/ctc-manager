@@ -62,7 +62,6 @@ class SiteGeneratorPublishTest {
 		site = Files.createDirectories(parent.resolve("site"));
 		Files.writeString(site.resolve("index.html"), "previous");
 		lenient().when(siteProperties.getOutputDir()).thenReturn(site.toString());
-		lenient().when(siteProperties.getLinks()).thenReturn(List.of());
 		lenient().when(seasonRepository.findByActiveTrue()).thenReturn(Optional.empty());
 		lenient().when(seasonRepository.findAll()).thenReturn(List.of());
 		lenient().when(standingsService.calculateAlltimeStandings(anyList())).thenReturn(List.of());
@@ -79,7 +78,7 @@ class SiteGeneratorPublishTest {
 				mock(MatchdaysPageGenerator.class), mock(TeamProfilePageGenerator.class),
 				mock(DriverProfilePageGenerator.class), mock(CareerProfilePageGenerator.class), publication, incidents,
 				mock(InfoPageGenerator.class), calendarGenerator, signup, mock(StatisticsPageGenerator.class),
-				mock(org.ctc.domain.service.PngConverter.class));
+				mock(org.ctc.domain.service.PngConverter.class), mock(org.ctc.domain.service.CommunityLinkService.class));
 	}
 
 	@Test

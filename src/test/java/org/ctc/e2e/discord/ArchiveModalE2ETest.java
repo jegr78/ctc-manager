@@ -173,6 +173,10 @@ class ArchiveModalE2ETest extends PlaywrightConfig {
 
 		// then
 		assertThat(page.locator("[data-testid='archive-all-full-banner']")).isVisible();
+		var help = page.locator("[data-testid='archive-all-full-banner'] a");
+		assertThat(help).hasAttribute("href", "https://github.com/jegr78/ctc-manager/blob/master/docs/operations/discord-integration.md#creating-an-archive-category");
+		assertThat(help).hasAttribute("target", "_blank");
+		assertThat(help).hasAttribute("rel", "noopener noreferrer");
 		assertThat(page.locator("[data-testid='archive-confirm']")).isDisabled();
 	}
 

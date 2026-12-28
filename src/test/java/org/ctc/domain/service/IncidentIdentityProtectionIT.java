@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.ctc.dataimport.CsvImportService;
+import org.ctc.dataimport.ImportCalls;
 import org.ctc.dataimport.exception.ImportRejectedException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Race;
@@ -92,7 +93,7 @@ class IncidentIdentityProtectionIT extends IncidentIntegrationFixture {
     void resultsOnlyImportReusesTheExactIncidentRaceAndRetainsWithdrawnHistory() throws Exception {
         var receipt = submit(); reports.withdraw(receipt.reportId(), 1, 1, UUID.randomUUID(), actor);
         var preview = preview(false);
-        assertThatCode(() -> assertThat(imports.executeImport(preview, Map.of(), Set.of(firstPsn, secondPsn), true).hasErrors()).isFalse())
+        assertThatCode(() -> assertThat(ImportCalls.execute(imports, List.of(preview), Map.of(), Set.of(firstPsn, secondPsn), true).hasErrors()).isFalse())
                 .doesNotThrowAnyException();
         assertHistory(receipt.reportId(), 2);
         tx.executeWithoutResult(status -> {
@@ -111,7 +112,7 @@ class IncidentIdentityProtectionIT extends IncidentIntegrationFixture {
         });
         var preview = preview(false);
         org.mockito.Mockito.clearInvocations(drivers);
-        assertThatThrownBy(() -> imports.executeMultiRaceImport(List.of(preview, preview), Map.of(), Set.of(firstPsn, secondPsn), true))
+        assertThatThrownBy(() -> ImportCalls.execute(imports, List.of(preview, preview), Map.of(), Set.of(firstPsn, secondPsn), true))
                 .isInstanceOf(ImportRejectedException.class).hasMessageContaining("ambiguous");
         org.mockito.Mockito.verify(drivers, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
         assertThat(drivers.findByPsnId(firstPsn)).isEmpty(); assertThat(drivers.findByPsnId(secondPsn)).isEmpty();
@@ -189,7 +190,7 @@ class IncidentIdentityProtectionIT extends IncidentIntegrationFixture {
                     new CsvImportService.ImportMetadata(fixture.season().getId(), null, null, null, target.get(0), target.get(1))); }
             catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
         });
-        assertThatCode(() -> imports.executeImport(preview, Map.of(), Set.of(firstPsn, secondPsn), true)).doesNotThrowAnyException();
+        assertThatCode(() -> ImportCalls.execute(imports, List.of(preview), Map.of(), Set.of(firstPsn, secondPsn), true)).doesNotThrowAnyException();
         tx.executeWithoutResult(status -> {
             assertThat(races.findByPlayoffMatchupId(target.get(0))).singleElement().satisfies(race -> {
                 assertThat(race.getId()).isEqualTo(target.get(2)); assertThat(race.getMatch()).isNull(); assertThat(race.getResults()).hasSize(2);

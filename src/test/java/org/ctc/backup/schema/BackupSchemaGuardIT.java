@@ -26,20 +26,20 @@ class BackupSchemaGuardIT {
     ObjectMapper backupObjectMapper;
 
     @Test
-    void givenBackupSchema_whenInspected_thenSchemaVersionIsFortyOne() {
+    void givenBackupSchema_whenInspected_thenSchemaVersionIsFortyTwo() {
         // when / then
         assertThat(BackupSchema.SCHEMA_VERSION)
-                .as("BackupSchema.SCHEMA_VERSION changed from 41; this is a wire contract bump")
-                .isEqualTo(41);
+                .as("BackupSchema.SCHEMA_VERSION changed from 42; this is a wire contract bump")
+                .isEqualTo(42);
     }
 
     @Test
-    void givenBackupSchema_whenInspected_thenExportOrderHasSixtyEntities() {
+    void givenBackupSchema_whenInspected_thenExportOrderHasSixtyOneEntities() {
         // when / then
         assertThat(backupSchema.getExportOrder().size())
-                .as("BackupSchema.EXPORT_ORDER size changed from 60; a new entity needs a SCHEMA_VERSION bump "
+                .as("BackupSchema.EXPORT_ORDER size changed from 61; a new entity needs a SCHEMA_VERSION bump "
                         + "and an entry in BackupImportService.TABLES_ABSENT_IN_SCHEMA for older versions")
-                .isEqualTo(60);
+                .isEqualTo(61);
     }
 
     @ParameterizedTest

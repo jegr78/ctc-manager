@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="block" class="webhook-create" th:attr="data-webhook=${target}">
+    <input type="hidden" th:name="|loadedWebhooks[${target}]|" th:value="${form.loadedWebhooks.get(target)}">
+    <label class="form-check" th:unless="${#strings.isEmpty(stored)}">
+        <input type="checkbox" name="replace" th:value="${target}">
+        <span>Replace the stored webhook. Messages sent through it can no longer be updated by the app.</span>
+    </label>
+    <button type="submit" class="btn btn-secondary" name="target" th:value="${target}"
+            th:formaction="@{/admin/discord-config/create-webhook}">Create webhook<span class="sr-only" th:text="| for ${label}|"></span></button>
+</div>
+</body>
+</html>

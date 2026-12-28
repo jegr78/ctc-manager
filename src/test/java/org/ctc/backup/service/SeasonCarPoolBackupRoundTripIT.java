@@ -205,8 +205,10 @@ class SeasonCarPoolBackupRoundTripIT {
             ZipEntry file;
             while ((file = input.getNextEntry()) != null) {
                 byte[] bytes = input.readAllBytes();
+                if (legacy && file.getName().equals(LegacyCommunityLinks.FILE)) continue;
                 if (file.getName().equals("manifest.json") && legacy) {
                     var manifest = (ObjectNode) JSON.readTree(bytes); manifest.put("schema_version", 17);
+                    LegacyCommunityLinks.removeCount(manifest);
                     bytes = JSON.writeValueAsBytes(manifest);
                 } else if (file.getName().equals("data/seasons.json")) {
                     var rows = (ArrayNode) JSON.readTree(bytes);

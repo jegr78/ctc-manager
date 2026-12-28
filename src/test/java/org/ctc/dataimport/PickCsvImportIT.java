@@ -95,7 +95,7 @@ class PickCsvImportIT {
         if (approved) reviews.approve(fixture.race().getId(), 1, 1, new ManagementPickActor("test-admin"), "Complete setup checked");
         var preview = preview(scorecard(fixture.awayTeam().getShortName(), secondDriver.getPsnId(), fixture.homeTeam().getShortName(), firstDriver.getPsnId()));
         // when / then
-        assertThatCode(() -> imports.executeMultiRaceImport(List.of(preview), Map.of(), Set.of(), true)).doesNotThrowAnyException();
+        assertThatCode(() -> ImportCalls.execute(imports, List.of(preview), Map.of(), Set.of(), true)).doesNotThrowAnyException();
         tx.executeWithoutResult(status -> {
             assertThat(races.findByMatchId(fixture.match().getId())).extracting(Race::getId).containsExactly(fixture.race().getId());
             var race = races.findById(fixture.race().getId()).orElseThrow();
@@ -122,7 +122,7 @@ class PickCsvImportIT {
         var preview = preview(scorecard(fixture.homeTeam().getShortName(), firstDriver.getPsnId(), fixture.awayTeam().getShortName(), secondDriver.getPsnId()));
 
         // when
-        imports.executeMultiRaceImport(List.of(preview), Map.of(), Set.of(), true);
+        ImportCalls.execute(imports, List.of(preview), Map.of(), Set.of(), true);
 
         // then
         tx.executeWithoutResult(status -> {
@@ -164,7 +164,7 @@ class PickCsvImportIT {
         var repeated = preview(scorecard(fixture.homeTeam().getShortName(), firstDriver.getPsnId(), fixture.awayTeam().getShortName(), secondDriver.getPsnId()));
         clearInvocations(races, drivers);
         // when / then
-        assertThatThrownBy(() -> imports.executeMultiRaceImport(List.of(earlier, repeated, repeated), Map.of(), Set.of(newPsn), true))
+        assertThatThrownBy(() -> ImportCalls.execute(imports, List.of(earlier, repeated, repeated), Map.of(), Set.of(newPsn), true))
                 .isInstanceOf(ImportRejectedException.class).hasMessageContaining("ambiguous");
         verify(races, never()).delete(argThat(race -> blank.equals(race.getId())));
         verify(drivers, never()).save(argThat(driver -> newPsn.equals(driver.getPsnId())));
