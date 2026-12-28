@@ -255,7 +255,7 @@ class SwissPairingServiceTest {
 		entityManager.clear();
 
 		// when
-		homeSideSwapService.swapMatch(played.getLast().getId());
+		homeSideSwapService.swapMatch(played.getLast().getId(), second);
 		var next = swissPairingService.generateNextRound(regularPhase.getId(), null);
 
 		// then

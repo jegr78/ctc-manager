@@ -9,6 +9,7 @@
     <div class="card">
         <form class="entity-editor-form" th:action="@{/admin/races/save}" th:object="${raceForm}" method="post" data-tyre-inputs>
             <input type="hidden" th:field="*{id}">
+            <input type="hidden" th:field="*{loadedHomeTeamId}">
             <input type="hidden" name="!carPoolEntryId" th:value="*{carPoolEntryId}" th:disabled="${!carSelection.category}" data-entry-default>
             <input type="hidden" name="!carId" th:value="*{carId}" data-car-default>
             <input type="hidden" name="!trackId" th:value="*{trackId}" data-track-default>

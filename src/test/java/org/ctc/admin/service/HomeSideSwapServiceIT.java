@@ -14,6 +14,7 @@ import org.ctc.TestHelper;
 import org.ctc.admin.dto.DataAuditFinding;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Car;
+import org.ctc.domain.model.LobbyRulesProfile;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.MatchdayPick;
 import org.ctc.domain.model.MatchdayPickDecision;
@@ -23,6 +24,9 @@ import org.ctc.domain.model.PickInitialFuel;
 import org.ctc.domain.model.PickPayload;
 import org.ctc.domain.model.PickTyre;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.RaceSlipstream;
+import org.ctc.domain.model.RaceStartType;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TimeProgressionMode;
 import org.ctc.domain.model.Track;
@@ -107,7 +111,7 @@ class HomeSideSwapServiceIT {
 		reload();
 
 		// when
-		var swapped = swaps.swapMatch(match.getId());
+		var swapped = swap(match.getId());
 		reload();
 
 		// then
@@ -122,7 +126,7 @@ class HomeSideSwapServiceIT {
 		assertThat(pairingFindings()).isEmpty();
 
 		// when
-		swaps.swapMatch(match.getId());
+		swap(match.getId());
 		reload();
 
 		// then
@@ -138,7 +142,7 @@ class HomeSideSwapServiceIT {
 		int pointsOfWinner = match().getOfficialAwayScore();
 
 		// when
-		swaps.swapMatch(fixture.match().getId());
+		swap(fixture.match().getId());
 		reload();
 
 		// then
@@ -156,7 +160,7 @@ class HomeSideSwapServiceIT {
 
 		// when / then
 		for (var match : List.of(bye, open)) {
-			assertThatThrownBy(() -> swaps.swapMatch(match.getId())).isInstanceOf(BusinessRuleException.class)
+			assertThatThrownBy(() -> swap(match.getId())).isInstanceOf(BusinessRuleException.class)
 					.hasMessage("Home and away can only be swapped between two teams");
 		}
 	}
@@ -171,8 +175,8 @@ class HomeSideSwapServiceIT {
 		reload();
 
 		// when / then
-		assertThatThrownBy(() -> swaps.swapMatch(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
-				.hasMessage(away.getShortName() + " has already used " + track.getName() + " this season");
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("%1$s cannot be at home in Race 1 with %2$s: %1$s has already used %2$s this season".formatted(away.getShortName(), track.getName()));
 
 		// given
 		reload();
@@ -184,13 +188,13 @@ class HomeSideSwapServiceIT {
 		reload();
 
 		// when / then
-		assertThatThrownBy(() -> swaps.swapMatch(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
-				.hasMessage(away.getShortName() + " has already used " + car.getDisplayName() + " this season");
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("%1$s cannot be at home in Race 1 with %2$s: %1$s has already used %2$s this season".formatted(away.getShortName(), car.getDisplayName()));
 
 		// when
 		reload();
 		match().getMatchday().getSeason().setHomeSelectionsOnce(false);
-		swaps.swapMatch(fixture.match().getId());
+		swap(fixture.match().getId());
 
 		// then
 		assertThat(race().getHomeTeam().getId()).isEqualTo(away.getId());
@@ -203,7 +207,7 @@ class HomeSideSwapServiceIT {
 		reload();
 
 		// when / then
-		assertThatThrownBy(() -> swaps.swapMatch(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
 				.hasMessage("Picks are open and %s can still pick for the race. Close the picks of %s first"
 						.formatted(home.getShortName(), fixture.matchday().getLabel()));
 
@@ -213,7 +217,7 @@ class HomeSideSwapServiceIT {
 		var pick = submittedPick();
 
 		// when / then
-		assertThatThrownBy(() -> swaps.swapMatch(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
 				.hasMessage("The pick of %s for the race is not approved yet. Approve it first".formatted(home.getShortName()));
 
 		// given
@@ -223,7 +227,7 @@ class HomeSideSwapServiceIT {
 		reload();
 
 		// when
-		swaps.swapMatch(fixture.match().getId());
+		swap(fixture.match().getId());
 		reload();
 
 		// then
@@ -249,7 +253,7 @@ class HomeSideSwapServiceIT {
 		reload();
 
 		// when
-		swaps.swapMatch(fixture.match().getId());
+		swap(fixture.match().getId());
 		reload();
 
 		// then
@@ -258,12 +262,165 @@ class HomeSideSwapServiceIT {
 	}
 
 	@Test
+	void givenThePickedCarOrTrackIsUsedElsewhereMeanwhile_whenSwappedBack_thenRefusedNamingThePickedItem() {
+		// given
+		submittedPick();
+		match().setHomeScore(10);
+		match().setAwayScore(20);
+		reload();
+		swap(fixture.match().getId());
+		reload();
+		var elsewhere = anotherHomeRace();
+		races.findById(elsewhere).orElseThrow().setCar(cars.findById(car.getId()).orElseThrow());
+		reload();
+
+		// when / then
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("The pick of %1$s for the race holds %2$s again once %1$s is at home: %1$s has already used %2$s this season"
+						.formatted(home.getShortName(), car.getDisplayName()));
+
+		// given
+		reload();
+		races.findById(elsewhere).orElseThrow().setCar(null);
+		races.findById(elsewhere).orElseThrow().setTrack(tracks.findById(track.getId()).orElseThrow());
+		reload();
+
+		// when / then
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+				.hasMessageContaining("The pick of " + home.getShortName()).hasMessageContaining(track.getName());
+
+		// when
+		reload();
+		races.findById(elsewhere).orElseThrow().setTrack(null);
+		reload();
+		swap(fixture.match().getId());
+		reload();
+
+		// then
+		assertThat(race().getHomeTeam().getId()).isEqualTo(home.getId());
+		assertThat(reservations.pending(fixture.season().getId(), false)).hasSize(1);
+	}
+
+	@Test
+	void givenAnUnapprovedPickOfTheAwayTeam_whenTheRaceIsOpenAgain_thenTheSidesCanSwapBack() {
+		// given
+		submittedPick();
+		match().setHomeScore(10);
+		match().setAwayScore(20);
+		reload();
+		swap(fixture.match().getId());
+		reload();
+		match().setHomeScore(null);
+		match().setAwayScore(null);
+		match().getMatchday().setPicksOpen(true);
+		reload();
+
+		// when
+		swap(fixture.match().getId());
+		reload();
+
+		// then
+		assertThat(race().getHomeTeam().getId()).isEqualTo(home.getId());
+
+		// when / then
+		match().getMatchday().setPicksOpen(false);
+		reload();
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("The pick of %s for the race is not approved yet. Approve it first".formatted(home.getShortName()));
+	}
+
+	@Test
+	void givenTheTrackAndCarLeftTheSeasonPool_whenSwapped_thenOnlyARaceWithResultsSwaps() {
+		// given
+		race().setTrack(tracks.findById(track.getId()).orElseThrow());
+		race().setCar(cars.findById(car.getId()).orElseThrow());
+		match().getMatchday().getSeason().getTracks().clear();
+		match().getMatchday().getSeason().getCars().clear();
+		reload();
+
+		// when / then
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("%s cannot be at home in the race with %s: Car is not in this season's pool".formatted(away.getShortName(), car.getDisplayName()));
+
+		// given
+		reload();
+		race().getResults().add(new RaceResult(race(), helper.createDriver("Test_swap_pool_" + home.getShortName(), "Test swap pool"), 1, 1, false));
+		reload();
+
+		// when
+		swap(fixture.match().getId());
+		reload();
+
+		// then
+		assertThat(race().getHomeTeam().getId()).isEqualTo(away.getId());
+
+		// given
+		races.findById(anotherHomeRace()).orElseThrow().setTrack(tracks.findById(track.getId()).orElseThrow());
+		reload();
+
+		// when / then
+		assertThatThrownBy(() -> swap(fixture.match().getId())).as("once per season still counts")
+				.isInstanceOf(BusinessRuleException.class).hasMessageContaining(home.getShortName() + " has already used " + track.getName());
+	}
+
+	@Test
+	void givenTheReversedRaceStartsFirst_whenSwapped_thenTheMessageNamesTheTeamAtHomeInThatRace() {
+		// given
+		var match = twoRaces();
+		for (var race : legs(match)) race.setDateTime(race.hasTeamOverrides() ? RACED : RACED.plusSeconds(3600));
+		reload();
+
+		// when
+		var swapped = swap(match.getId());
+
+		// then
+		assertThat(swapped.message()).startsWith(home.getShortName() + " is at home in race 1 now");
+		reload();
+		assertThat(matches.findById(match.getId()).orElseThrow().homeTeamOfFirstRace().getId()).isEqualTo(home.getId());
+	}
+
+	@Test
+	void givenARequestFromAnOlderPage_whenItArrivesAgain_thenTheSidesDoNotSwapBack() {
+		// given
+		swaps.swapMatch(fixture.match().getId(), home.getId());
+		reload();
+
+		// when / then
+		assertThatThrownBy(() -> swaps.swapMatch(fixture.match().getId(), home.getId())).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("Nothing was changed, because the sides have changed since this page was opened. %s is at home now".formatted(away.getShortName()));
+		assertThat(race().getHomeTeam().getId()).isEqualTo(away.getId());
+	}
+
+	@Test
+	void givenARaceFormOpenedBeforeASwap_whenSaved_thenTheOldSidesDoNotReturn() {
+		// given
+		swap(fixture.match().getId());
+		reload();
+
+		// when
+		var stale = saveForm(home, away, home);
+
+		// then
+		assertThat(stale.success()).isFalse();
+		assertThat(stale.message()).startsWith("Nothing was saved, because the sides have changed since this form was opened. " + away.getShortName() + " is at home now");
+		reload();
+		assertThat(race().getHomeTeam().getId()).isEqualTo(away.getId());
+
+		// when
+		var deliberate = saveForm(home, away, away);
+
+		// then
+		assertThat(deliberate.success()).as(deliberate.message()).isTrue();
+		assertThat(race().getHomeTeam().getId()).isEqualTo(home.getId());
+	}
+
+	@Test
 	void givenLiveTelemetryOfTheRace_whenSwapped_thenRefused() {
 		// given
 		telemetry.remember(fixture.race().getId(), Map.of(UUID.randomUUID(), 1), Set.of(), false, null);
 
 		// when / then
-		assertThatThrownBy(() -> swaps.swapMatch(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
 				.hasMessage("Live scoring of the race is running. Save its results first");
 	}
 
@@ -275,7 +432,7 @@ class HomeSideSwapServiceIT {
 		liveStates.saveAndFlush(state);
 
 		// when / then
-		assertThatThrownBy(() -> swaps.swapMatch(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
+		assertThatThrownBy(() -> swap(fixture.match().getId())).isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("Live scoring");
 
 		// given
@@ -285,7 +442,7 @@ class HomeSideSwapServiceIT {
 		reload();
 
 		// when
-		swaps.swapMatch(fixture.match().getId());
+		swap(fixture.match().getId());
 
 		// then
 		assertThat(race().getHomeTeam().getId()).isEqualTo(away.getId());
@@ -308,6 +465,21 @@ class HomeSideSwapServiceIT {
 		var day = helper.createMatchday(fixture.season(), "Test swap MD 2", 2);
 		day.getPhase().setLegs(2);
 		return matchService.createMatchWithLegs(day, home, away, false);
+	}
+
+	private RaceService.SaveResult saveForm(Team submittedHome, Team submittedAway, Team loadedHome) {
+		return raceService.saveRace(fixture.race().getId(), fixture.matchday().getId(), submittedHome.getId(), submittedAway.getId(),
+				null, null, null, null, null, null, null, null, null, TimeProgressionMode.MULTIPLIER, null, null, null, null, null, null,
+				LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL, loadedHome.getId());
+	}
+
+	private HomeSideSwapService.Swapped swap(UUID matchId) {
+		return swaps.swapMatch(matchId, matches.findById(matchId).orElseThrow().homeTeamOfFirstRace().getId());
+	}
+
+	private UUID anotherHomeRace() {
+		var day = helper.createMatchday(fixture.season(), "Test swap elsewhere", 3);
+		return helper.createRace(day, helper.createMatch(day, home, away)).getId();
 	}
 
 	private Match match() {

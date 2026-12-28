@@ -46,6 +46,8 @@ class PlayoffHomeSidesIT {
 	@Autowired private PlayoffService playoffService;
 	@Autowired private PlayoffSeedingService seeding;
 	@Autowired private org.ctc.admin.service.HomeSideSwapService swaps;
+	@Autowired private PlayoffCarSelectionService selections;
+	@Autowired private org.ctc.live.LiveTelemetryMemory telemetry;
 	@Autowired private RaceService raceService;
 	@Autowired private RaceFormDataService raceForms;
 	@Autowired private MatchService matchService;
@@ -461,7 +463,7 @@ class PlayoffHomeSidesIT {
 		seeds(1, 2, 3, 4);
 
 		// when
-		var swapped = swaps.swapMatchup(semi.getId());
+		var swapped = swap(semi);
 		addRace(semi);
 		addRace(semi);
 
@@ -488,7 +490,7 @@ class PlayoffHomeSidesIT {
 		int bravoPoints = before.getAwayScore();
 
 		// when
-		swaps.swapMatchup(semi.getId());
+		swap(semi);
 
 		// then
 		assertHomes(semi, bravo, alpha);
@@ -510,9 +512,9 @@ class PlayoffHomeSidesIT {
 		playoffService.setWinnerManually(otherSemi.getId(), delta.getId(), "Test adjudication");
 		addRace(finale);
 		addRace(finale);
-		swaps.swapMatchup(finale.getId());
-		swaps.swapMatchup(finale.getId());
-		swaps.swapMatchup(finale.getId());
+		swap(finale);
+		swap(finale);
+		swap(finale);
 		assertHomes(finale, delta, alpha);
 
 		// when
@@ -530,8 +532,8 @@ class PlayoffHomeSidesIT {
 		playoffService.setWinnerManually(semi.getId(), alpha.getId(), "Test adjudication");
 		playoffService.setWinnerManually(otherSemi.getId(), delta.getId(), "Test adjudication");
 		addRace(finale);
-		swaps.swapMatchup(finale.getId());
-		swaps.swapMatchup(finale.getId());
+		swap(finale);
+		swap(finale);
 
 		// when
 		playoffService.reopen(otherSemi.getId(), "Test correction");
@@ -546,7 +548,7 @@ class PlayoffHomeSidesIT {
 		// given
 		seeds(1, 2, 3, 4);
 		addRace(semi);
-		swaps.swapMatchup(semi.getId());
+		swap(semi);
 
 		// when / then
 		seeds(2, 1, 3, 4);
@@ -568,14 +570,14 @@ class PlayoffHomeSidesIT {
 		assertHomes(semi, alpha, bravo);
 
 		// when
-		swaps.swapMatchup(semi.getId());
+		swap(semi);
 
 		// then
 		assertHomes(semi, bravo, alpha);
 		assertThat(stored(imported).getMatch().getHomeScore()).isEqualTo(60);
 
 		// when
-		swaps.swapMatch(match.getId());
+		swaps.swapMatch(match.getId(), bravo.getId());
 
 		// then
 		assertHomes(semi, alpha, bravo);
@@ -589,8 +591,8 @@ class PlayoffHomeSidesIT {
 		assertThat(save(first, track, null, null).success()).isTrue();
 
 		// when / then
-		assertThatThrownBy(() -> swaps.swapMatchup(semi.getId())).isInstanceOf(BusinessRuleException.class)
-				.hasMessage(bravo.getShortName() + " has already used " + track.getName() + " this season");
+		assertThatThrownBy(() -> swap(semi)).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("%1$s cannot be at home in Race 1 with %2$s: %1$s has already used %2$s this season".formatted(bravo.getShortName(), track.getName()));
 		assertHome(first, alpha);
 		assertThat(stored(semi).getManualTeam2Home()).isNull();
 	}
@@ -598,12 +600,133 @@ class PlayoffHomeSidesIT {
 	@Test
 	void givenAMissingTeam_whenSwapped_thenRefused() {
 		// when / then
-		assertThatThrownBy(() -> swaps.swapMatchup(finale.getId())).isInstanceOf(BusinessRuleException.class)
+		assertThatThrownBy(() -> swap(finale)).isInstanceOf(BusinessRuleException.class)
 				.hasMessage("Home and away can only be swapped between two teams");
 	}
 
-	private void seeds(int ofAlpha, int ofBravo, int ofCharlie, int ofDelta) {
-		seeding.saveSeed(playoff.getId(), List.of(new PlayoffSeedingService.SeedEntry(semi.getId(), 1, alpha.getId(), ofAlpha),
+	@Test
+	void givenAPageOpenedBeforeASwap_whenSwappedFromItAgain_thenTheSidesDoNotSwapBack() {
+		// given
+		addRace(semi);
+		swap(semi);
+
+		// when / then
+		assertThatThrownBy(() -> swaps.swapMatchup(semi.getId(), alpha.getId())).isInstanceOf(BusinessRuleException.class)
+				.hasMessageContaining("sides have changed").hasMessageEndingWith(bravo.getShortName() + " is at home now");
+		assertThatThrownBy(() -> swaps.confirmMatchup(semi.getId(), alpha.getId())).isInstanceOf(BusinessRuleException.class);
+		assertHomes(semi, bravo);
+	}
+
+	@Test
+	void givenSidesConfirmedByHand_whenTheSeedNumbersChange_thenTheyStayAndTheSaveSaysSo() {
+		// given
+		seeds(1, 2, 3, 4);
+		addRace(semi);
+
+		// when
+		var message = swaps.confirmMatchup(semi.getId(), alpha.getId());
+
+		// then
+		assertThat(message).isEqualTo(alpha.getShortName() + " stays at home in race 1, whatever the seeds say");
+		assertThat(playoffService.getMatchupDetail(semi.getId()).homeSide().byHand()).isTrue();
+
+		// when
+		var changes = seeds(2, 1, 3, 4);
+
+		// then
+		assertHomes(semi, alpha);
+		assertThat(changes.turned()).isEmpty();
+		assertThat(changes.kept()).containsExactly(name(semi, alpha, bravo) + " (set by hand)");
+	}
+
+	@Test
+	void givenResultsAWalkoverAndAnOpenMatchup_whenTheNumbersChange_thenOnlyTheOpenOneTurns() {
+		// given
+		score(addRace(semi));
+		addRace(otherSemi);
+		playoffService.declareWalkover(otherSemi.getId(), charlie.getId(), null);
+		stored(finale).setTeam1(alpha);
+		stored(finale).setTeam2(delta);
+		addRace(finale);
+		addRace(finale);
+		assertHomes(finale, alpha, delta);
+
+		// when
+		var changes = selections.turnForSeeds(stored(semi).getRound().getPlayoff(), new PlayoffCarSelectionService.Seeds(
+				Map.of(alpha.getId(), 1, bravo.getId(), 2, charlie.getId(), 3, delta.getId(), 4),
+				Map.of(alpha.getId(), 4, bravo.getId(), 3, charlie.getId(), 2, delta.getId(), 1)));
+
+		// then
+		assertHomes(semi, alpha);
+		assertHomes(otherSemi, charlie);
+		assertHomes(finale, delta, alpha);
+		assertThat(changes.kept()).containsExactly(name(semi, alpha, bravo) + " (has results)", name(otherSemi, charlie, delta) + " (decided)");
+		assertThat(changes.turned()).containsExactly(name(finale, alpha, delta));
+		assertThat(changes.sentences()).startsWith(". Home and away turned: ").contains(". Home and away kept: ");
+	}
+
+	@Test
+	void givenAMatchupThatCannotTurn_whenTheNumbersChange_thenTheyAreSavedAndItKeepsItsSides() {
+		// given
+		seeds(1, 2, 3, 4);
+		regularHomeRace(bravo, track, null);
+		var blocked = addRace(semi);
+		assertThat(save(blocked, track, null, null).success()).isTrue();
+		var live = addRace(otherSemi);
+		telemetry.remember(live.getId(), Map.of(UUID.randomUUID(), 1), java.util.Set.of(), false, null);
+
+		// when
+		SideChanges changes;
+		try {
+			changes = seeds(2, 1, 4, 3);
+		} finally {
+			telemetry.forget(live.getId());
+		}
+
+		// then
+		assertHomes(semi, alpha);
+		assertHomes(otherSemi, charlie);
+		assertThat(changes.kept()).containsExactly(
+				name(semi, alpha, bravo) + " (%1$s cannot be at home in Race 1 with %2$s: %1$s has already used %2$s this season)".formatted(bravo.getShortName(), track.getName()),
+				name(otherSemi, charlie, delta) + " (Live scoring of Race 1 is running. Save its results first)");
+		assertThat(seeding.getSeedingData(playoff.getId()).seedNumbers()).containsEntry(bravo.getId(), 1).containsEntry(delta.getId(), 3);
+	}
+
+	@Test
+	void givenTwoMatchupsThatWouldGiveOneTeamATrackTwice_whenTheNumbersChange_thenOnlyTheFirstTurns() {
+		// given
+		var first = addRace(semi);
+		stored(finale).setTeam1(bravo);
+		stored(finale).setTeam2(charlie);
+		var last = addRace(finale);
+		last.seatPlayoffTeams(true);
+		raceRepository.saveAndFlush(last);
+		assertThat(save(first, track, null, null).success()).isTrue();
+		var saved = save(last, track, null, null);
+		assertThat(saved.success()).as(saved.message()).isTrue();
+
+		// when
+		var changes = selections.turnForSeeds(stored(semi).getRound().getPlayoff(), new PlayoffCarSelectionService.Seeds(
+				Map.of(alpha.getId(), 1, bravo.getId(), 3, charlie.getId(), 2), Map.of(alpha.getId(), 3, bravo.getId(), 1, charlie.getId(), 2)));
+
+		// then
+		assertHomes(semi, bravo);
+		assertHomes(finale, charlie);
+		assertThat(changes.turned()).hasSize(1);
+		assertThat(changes.kept()).singleElement().asString().contains(bravo.getShortName() + " has already used " + track.getName());
+	}
+
+	private static String name(PlayoffMatchup matchup, Team first, Team second) {
+		return "%s %s vs %s".formatted(matchup.getRound().getLabel(), first.getShortName(), second.getShortName());
+	}
+
+	private org.ctc.admin.service.HomeSideSwapService.Swapped swap(PlayoffMatchup matchup) {
+		var home = playoffService.getMatchupDetail(matchup.getId()).homeSide();
+		return swaps.swapMatchup(matchup.getId(), home == null ? UUID.randomUUID() : home.teamId());
+	}
+
+	private SideChanges seeds(int ofAlpha, int ofBravo, int ofCharlie, int ofDelta) {
+		return seeding.saveSeed(playoff.getId(), List.of(new PlayoffSeedingService.SeedEntry(semi.getId(), 1, alpha.getId(), ofAlpha),
 				new PlayoffSeedingService.SeedEntry(semi.getId(), 2, bravo.getId(), ofBravo),
 				new PlayoffSeedingService.SeedEntry(otherSemi.getId(), 1, charlie.getId(), ofCharlie),
 				new PlayoffSeedingService.SeedEntry(otherSemi.getId(), 2, delta.getId(), ofDelta)));

@@ -72,10 +72,18 @@ class PlayoffControllerTest {
         playoffSeedingService.seedTeam(matchup.getId(), season.getTeams().get(0).getId(), 1);
         playoffSeedingService.seedTeam(matchup.getId(), season.getTeams().get(1).getId(), 2);
         playoffService.addRaceToMatchup(matchup.getId(), null, null, null);
+        mockMvc.perform(get(url)).andExpect(content().string(containsString("keep-home")));
 
         // when
-        mockMvc.perform(post(url + "/swap-home")).andExpect(redirectedUrl(url))
+        var first = season.getTeams().get(0).getId().toString();
+        mockMvc.perform(post(url + "/keep-home").param("expectedHome", first)).andExpect(redirectedUrl(url))
+                .andExpect(flash().attribute("successMessage", "AA stays at home, whatever the seeds say"));
+        mockMvc.perform(get(url)).andExpect(content().string(containsString("AA is at home, set by hand.")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("keep-home"))));
+        mockMvc.perform(post(url + "/swap-home").param("expectedHome", first)).andExpect(redirectedUrl(url))
                 .andExpect(flash().attribute("successMessage", containsString("BB is at home now.")));
+        mockMvc.perform(post(url + "/swap-home").param("expectedHome", first)).andExpect(redirectedUrl(url))
+                .andExpect(flash().attribute("errorMessage", containsString("BB is at home now")));
 
         // then
         mockMvc.perform(get(url)).andExpect(content().string(containsString("BB is at home, set by hand.")))
@@ -89,7 +97,7 @@ class PlayoffControllerTest {
         var url = "/admin/playoffs/matchup/" + playoff.getRounds().getFirst().getMatchups().getFirst().getId();
 
         // when / then
-        mockMvc.perform(post(url + "/swap-home")).andExpect(redirectedUrl(url))
+        mockMvc.perform(post(url + "/swap-home").param("expectedHome", java.util.UUID.randomUUID().toString())).andExpect(redirectedUrl(url))
                 .andExpect(flash().attribute("errorMessage", "Home and away can only be swapped between two teams"));
     }
 

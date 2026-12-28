@@ -26,6 +26,8 @@ public class RaceForm {
 	private UUID matchdayId;
 	private UUID homeTeamId;
 	private UUID awayTeamId;
+	/** The home team when the form was opened, so that a swap in the meantime is not undone. */
+	private UUID loadedHomeTeamId;
 	private UUID trackId;
 	private UUID carId;
     private UUID carPoolEntryId;

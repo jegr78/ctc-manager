@@ -48,6 +48,7 @@ class IncidentBackupRoundTripIT extends IncidentIntegrationFixture {
         properties.add("ctc.site.output-dir", () -> ROOT.resolve("site").toString());
     }
     @Autowired BackupArchiveService archives;
+    @Autowired org.ctc.admin.service.HomeSideSwapService swaps;
     @Autowired org.ctc.domain.service.IncidentRulingService rulings;
     @Autowired org.ctc.domain.service.PickSessionEpoch epoch;
     @Autowired org.ctc.domain.repository.IncidentRulingRepository rulingRows;
@@ -135,6 +136,25 @@ class IncidentBackupRoundTripIT extends IncidentIntegrationFixture {
         });
         assertThat(reports.submit(windowId, fixture.race().getId(), 0, firstRequest, actor, null)).isEqualTo(firstReceipt);
         verifyNoInteractions(discord);
+    }
+
+    @Test
+    void givenSwappedSides_whenRestoring_thenTheCasesKeepTheirPartiesAndReportingGoesOn() throws Exception {
+        // given
+        swaps.swapMatch(fixture.match().getId(), fixture.homeTeam().getId());
+
+        // when
+        var preview = imports.stage(upload(export())); imports.execute(preview.stagingId());
+
+        // then
+        tx.executeWithoutResult(status -> {
+            var saved = reportRows.findById(activeReport).orElseThrow();
+            assertThat(saved.getParty()).isEqualTo(actor.party());
+            assertThat(saved.getOriginalHomeTeam().getId()).isEqualTo(fixture.homeTeam().getId());
+            assertThat(saved.getRace().getHomeTeam().getId()).isEqualTo(fixture.awayTeam().getId());
+        });
+        assertThat(reports.edit(activeReport, 1, 2, UUID.randomUUID(), actor,
+                new IncidentPayload("Test guest", "02:00", "Test correction after the restore", "")).reportId()).isEqualTo(activeReport);
     }
 
     @ParameterizedTest

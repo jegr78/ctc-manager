@@ -24,7 +24,7 @@ class IncidentHomeSideSwapIT extends IncidentIntegrationFixture {
         var report = reports.submit(windowId, fixture.race().getId(), 1, UUID.randomUUID(), actor, payload);
 
         // when
-        swaps.swapMatch(fixture.match().getId());
+        swaps.swapMatch(fixture.match().getId(), fixture.homeTeam().getId());
 
         // then
         reports.withdraw(report.reportId(), 1, 1, UUID.randomUUID(), actor);

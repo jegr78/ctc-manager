@@ -81,7 +81,7 @@ class HomeSideBackupIT extends RacePenaltyFixture {
         assertScores(0, 80);
 
         // when
-        swaps.swapMatch(matchId);
+        swaps.swapMatch(matchId, homeOf(raceId));
 
         // then
         assertScores(80, 0);
@@ -105,7 +105,7 @@ class HomeSideBackupIT extends RacePenaltyFixture {
                 .as("the old correction in the new order, then the new one").containsExactly("10:40", "25:0");
 
         // when
-        swaps.swapMatch(matchId);
+        swaps.swapMatch(matchId, homeOf(raceId));
 
         // then
         assertScores(0, 55);
@@ -113,7 +113,33 @@ class HomeSideBackupIT extends RacePenaltyFixture {
     }
 
     @Test
-    void givenOnlyRaceTwoWithTheFirstTeamAtHome_whenRestored_thenOnlyAnOlderArchiveTurnsIt() throws Exception {
+    void givenATieDecidedByTheWinnerOfRaceOne_whenSwappedAndRecalculated_thenPointsPenaltyAndWinnerStayWithTheirTeams() throws Exception {
+        // given
+        tx.executeWithoutResult(status -> matches.findById(matchId).orElseThrow().getMatchday().getPhase().setTieBreakRaceWinner(true));
+        penalty(homeId, awayId, 10, 0);
+        assertScores(70, 70);
+        assertTieBreakWinner(homeId);
+
+        // when
+        swaps.swapMatch(matchId, homeOf(raceId));
+        races.saveResults(raceId, results(false));
+
+        // then
+        assertScores(70, 70);
+        assertTieBreakWinner(homeId);
+        assertThat(penalties.view(raceId).totals().away().penalty()).isEqualTo(10);
+
+        // when
+        races.saveResults(raceId, results(true));
+
+        // then
+        assertScores(80, 60);
+        assertTieBreakWinner(null);
+        assertThat(auditFindings()).isEmpty();
+    }
+
+    @Test
+    void givenOnlyRaceTwoWithTheFirstTeamAtHome_whenRestored_thenOnlyAnArchiveBeforeSchema38TurnsIt() throws Exception {
         // given
         UUID matchupId = twoRacePlayoff();
         seeding.saveSeed(tx.execute(status -> matchups.findById(matchupId).orElseThrow().getRound().getPlayoff().getId()), List.of(
@@ -131,10 +157,16 @@ class HomeSideBackupIT extends RacePenaltyFixture {
         assertThat(homeOf(second)).isEqualTo(homeId);
 
         // when
-        restore(olderArchive(bytes));
+        restore(olderArchive(bytes, 38));
 
         // then
-        assertThat(homeOf(second)).as("an archive before the seeds decided is aligned by the race number").isEqualTo(awayId);
+        assertThat(homeOf(second)).as("schema 38 comes from an aligned database").isEqualTo(homeId);
+
+        // when
+        restore(olderArchive(bytes, 37));
+
+        // then
+        assertThat(homeOf(second)).as("an older archive is aligned by the race number").isEqualTo(awayId);
     }
 
     @Test
@@ -144,17 +176,25 @@ class HomeSideBackupIT extends RacePenaltyFixture {
         seeding.seedTeam(matchupId, homeId, 1);
         seeding.seedTeam(matchupId, awayId, 2);
         UUID race = playoffs.addRaceToMatchup(matchupId, null, null, null).getId();
-        swaps.swapMatchup(matchupId);
+        swaps.swapMatchup(matchupId, homeOf(race));
         var bytes = archive();
 
         // when
-        swaps.swapMatchup(matchupId);
+        swaps.swapMatchup(matchupId, homeOf(race));
         restore(bytes);
 
         // then
         assertThat(homeOf(race)).isEqualTo(awayId);
         Boolean byHand = tx.execute(status -> matchups.findById(matchupId).orElseThrow().getManualTeam2Home());
         assertThat(byHand).isTrue();
+    }
+
+    private void assertTieBreakWinner(UUID team) {
+        UUID stored = tx.execute(status -> {
+            var winner = matches.findById(matchId).orElseThrow().getTieBreakWinner();
+            return winner == null ? null : winner.getId();
+        });
+        assertThat(stored).isEqualTo(team);
     }
 
     private void assertPenalties() {
@@ -196,8 +236,17 @@ class HomeSideBackupIT extends RacePenaltyFixture {
 
     private List<DataAuditFinding> auditFindings() {
         return audit.audit().sections().stream().filter(section -> List.of(DataAuditFinding.Category.PAIRING,
-                        DataAuditFinding.Category.TEAM_PENALTIES, DataAuditFinding.Category.DRIVER_DISQUALIFICATIONS).contains(section.category()))
-                .flatMap(section -> section.findings().stream()).filter(finding -> !finding.subject().contains("matchup")).toList();
+                        DataAuditFinding.Category.TEAM_PENALTIES, DataAuditFinding.Category.DRIVER_DISQUALIFICATIONS,
+                        DataAuditFinding.Category.STALE_AGGREGATE).contains(section.category()))
+                .flatMap(section -> section.findings().stream()).filter(finding -> ownSubjects().stream().anyMatch(finding.subject()::contains)).toList();
+    }
+
+    private List<String> ownSubjects() {
+        return tx.execute(status -> {
+            var season = seasons.findById(seasonId).orElseThrow();
+            return java.util.stream.Stream.concat(java.util.stream.Stream.of(season.getName()),
+                    raceRows.findByMatchdaySeasonId(seasonId).stream().map(race -> race.getId().toString())).toList();
+        });
     }
 
     private byte[] archive() throws Exception {
@@ -210,14 +259,14 @@ class HomeSideBackupIT extends RacePenaltyFixture {
         backupImports.execute(backupImports.stage(new MockMultipartFile("file", "sides.zip", "application/zip", bytes)).stagingId());
     }
 
-    private static byte[] olderArchive(byte[] current) throws Exception {
+    private static byte[] olderArchive(byte[] current, int version) throws Exception {
         var files = new LinkedHashMap<String, byte[]>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(current))) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) files.put(entry.getName(), zip.readAllBytes());
         }
         var manifest = (ObjectNode) JSON.readTree(files.get("manifest.json"));
-        files.put("manifest.json", JSON.writeValueAsBytes(manifest.put("schema_version", 37)));
+        files.put("manifest.json", JSON.writeValueAsBytes(manifest.put("schema_version", version)));
         var rows = (ArrayNode) JSON.readTree(files.get("data/playoff-matchups.json"));
         rows.forEach(row -> ((ObjectNode) row).remove("manualTeam2Home"));
         files.put("data/playoff-matchups.json", JSON.writeValueAsBytes(rows));

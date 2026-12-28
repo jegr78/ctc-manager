@@ -137,9 +137,9 @@ public class MatchController {
 	}
 
 	@PostMapping("/{id}/swap-home")
-	public String swapHome(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+	public String swapHome(@PathVariable UUID id, @RequestParam UUID expectedHome, RedirectAttributes redirectAttributes) {
 		try {
-			redirectAttributes.addFlashAttribute("successMessage", homeSides.swapMatch(id).message());
+			redirectAttributes.addFlashAttribute("successMessage", homeSides.swapMatch(id, expectedHome).message());
 		} catch (BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}

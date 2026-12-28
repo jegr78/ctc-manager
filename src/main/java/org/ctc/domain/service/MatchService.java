@@ -117,7 +117,7 @@ public class MatchService {
 		model.put("legs", TieBreakRule.ordered(match.getRaces()));
 		model.put("raceLabels", RaceNumbering.labels(match.getRaces()));
         model.put("raceCarPresentations", RaceCarPresentation.forRaces(match.getRaces()));
-		model.put("homeSide", match.hasTwoTeams() ? new HomeSide(match.homeTeamOfFirstRace().getShortName(),
+		model.put("homeSide", match.hasTwoTeams() ? new HomeSide(match.homeTeamOfFirstRace(),
 				match.getRaces().stream().anyMatch(RaceNumbering::isNumbered), false) : null);
 		model.put("archiveCategories", data.archiveCategories());
 		model.put("defaultSelectionId", data.defaultSelectionId());

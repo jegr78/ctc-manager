@@ -87,10 +87,11 @@ public class PlayoffSeedingService {
 	/**
 	 * Saves the seeding form: every submitted slot takes its team, and an empty slot is cleared.
 	 * The seed numbers are replaced by the submitted ones, so an all-empty form removes them.
+	 * Matchups whose teams stay turn if their better seed changed and nothing speaks against it.
 	 * Throws IllegalArgumentException when a team would hold two slots of the first round or two teams one seed number.
 	 */
 	@Transactional
-	public void saveSeed(UUID playoffId, List<SeedEntry> seeds) {
+	public SideChanges saveSeed(UUID playoffId, List<SeedEntry> seeds) {
         var playoff = playoffRepository.findById(playoffId)
                 .orElseThrow(() -> new EntityNotFoundException("Playoff", playoffId));
         carSelections.lock(playoff);
@@ -117,17 +118,17 @@ public class PlayoffSeedingService {
 				teamSeeds.put(entry.teamId(), entry.seedNumber());
 			}
 		}
-        playoffMatchupRepository.findByRoundPlayoffId(playoffId).forEach(matchup -> planned.putIfAbsent(matchup.getId(),
-                new PlayoffCarSelectionService.Participants(matchup, matchup.getTeam1(), matchup.getTeam2())));
         var seedChange = new PlayoffCarSelectionService.Seeds(PlayoffHomeSides.seedNumbers(playoffSeedRepository.findByPlayoffId(playoffId)), teamSeeds);
         carSelections.requireValid(playoff, List.copyOf(planned.values()), seedChange);
         for (var change : planned.values()) {
             carSelections.seat(change, seedChange);
             playoffMatchupRepository.save(change.matchup());
         }
+        var sides = carSelections.turnForSeeds(playoff, seedChange);
 		saveSeedNumbers(playoffId, teamSeeds);
 
 		log.info("Seeding saved for playoff {}", playoffId);
+		return sides;
 	}
 
     private static void requireDistinctTeams(Playoff playoff, Map<UUID, PlayoffCarSelectionService.Participants> planned) {
@@ -180,7 +181,7 @@ public class PlayoffSeedingService {
 	 * <p>If neither source yields seeds, throws {@link IllegalStateException}.
 	 */
 	@Transactional
-	public void autoSeedBracket(UUID playoffId) {
+	public SideChanges autoSeedBracket(UUID playoffId) {
         playoffRepository.findById(playoffId).ifPresent(carSelections::lock);
 		requireSeedingOpen(playoffId);
 		var seeds = playoffSeedRepository.findByPlayoffId(playoffId);
@@ -249,7 +250,9 @@ public class PlayoffSeedingService {
             carSelections.seat(change, seedChange);
             playoffMatchupRepository.save(change.matchup());
         }
+        var sides = carSelections.turnForSeeds(playoff, seedChange);
 		log.info("Auto-seeded bracket for playoff {} ({} teams)", playoffId, seededTeamCount);
+		return sides;
 	}
 
     /** Reads Top-N regular standings without changing seeds, rosters or participants. */

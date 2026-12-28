@@ -5,9 +5,16 @@
     <h2>Home and away</h2>
     <p data-testid="home-side" th:text="${homeSide.sentence()}"></p>
     <p class="text-dim workflow-hint mb-md">Swapping turns every race of this match. Results, lineups, penalties and the decision stay with their teams. Track and car then count for the new home team.</p>
-    <form th:action="@{${swapHomeUrl}}" method="post">
-        <button type="submit" class="btn btn-secondary" data-testid="swap-home">Swap home and away</button>
-    </form>
+    <div class="actions">
+        <form th:action="@{${swapHomeUrl}}" method="post">
+            <input type="hidden" name="expectedHome" th:value="${homeSide.teamId}">
+            <button type="submit" class="btn btn-secondary" data-testid="swap-home">Swap home and away</button>
+        </form>
+        <form th:if="${keepHomeUrl != null and !homeSide.byHand}" th:action="@{${keepHomeUrl}}" method="post">
+            <input type="hidden" name="expectedHome" th:value="${homeSide.teamId}">
+            <button type="submit" class="btn btn-secondary" data-testid="keep-home" title="Changed seed numbers no longer turn this matchup">Keep these sides</button>
+        </form>
+    </div>
 </div>
 </body>
 </html>

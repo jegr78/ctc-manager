@@ -183,12 +183,27 @@ public class RaceService {
                                Integer timeProgressionMultiplier, String weather, String timeOfDay, String availableTyres,
                                String mandatoryTyres, UUID carPoolEntryId, LobbyRulesProfile capturedProfile,
                                RaceStartType startType, RaceSlipstream slipstream) {
+        return saveRace(id, matchdayId, homeTeamId, awayTeamId, trackId, carId, dateTime, numberOfLaps, tyreWearMultiplier,
+                fuelConsumptionMultiplier, refuelingSpeed, initialFuel, numberOfRequiredPitStops, timeProgressionMode,
+                timeProgressionMultiplier, weather, timeOfDay, availableTyres, mandatoryTyres, carPoolEntryId, capturedProfile,
+                startType, slipstream, null);
+    }
+
+    /** {@code loadedHomeTeamId} is the home team the form was opened with; another one now rejects the save. Null skips the check. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SaveResult saveRace(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
+                               UUID trackId, UUID carId, Instant dateTime, Integer numberOfLaps,
+                               Integer tyreWearMultiplier, Integer fuelConsumptionMultiplier, Integer refuelingSpeed,
+                               String initialFuel, Integer numberOfRequiredPitStops, TimeProgressionMode timeProgressionMode,
+                               Integer timeProgressionMultiplier, String weather, String timeOfDay, String availableTyres,
+                               String mandatoryTyres, UUID carPoolEntryId, LobbyRulesProfile capturedProfile,
+                               RaceStartType startType, RaceSlipstream slipstream, UUID loadedHomeTeamId) {
         String error = timeProgressionError(timeProgressionMode, timeProgressionMultiplier);
         if (error != null) return new SaveResult(false, error, id, matchdayId);
         return saveRaceInternal(id, matchdayId, homeTeamId, awayTeamId, trackId, carId, dateTime,
                 numberOfLaps, tyreWearMultiplier, fuelConsumptionMultiplier, refuelingSpeed, initialFuel,
                 numberOfRequiredPitStops, timeProgressionMode, timeProgressionMultiplier, weather, timeOfDay,
-                availableTyres, mandatoryTyres, carPoolEntryId, true, capturedProfile, startType, slipstream);
+                availableTyres, mandatoryTyres, carPoolEntryId, true, capturedProfile, startType, slipstream, loadedHomeTeamId);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -204,7 +219,7 @@ public class RaceService {
         return saveRaceInternal(id, matchdayId, homeTeamId, awayTeamId, trackId, carId, dateTime,
                 numberOfLaps, tyreWearMultiplier, fuelConsumptionMultiplier, refuelingSpeed,
                 initialFuel, numberOfRequiredPitStops, timeProgressionMode, timeProgressionMultiplier,
-                weather, timeOfDay, availableTyres, mandatoryTyres, carPoolEntryId, true, LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL);
+                weather, timeOfDay, availableTyres, mandatoryTyres, carPoolEntryId, true, LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL, null);
     }
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -220,7 +235,7 @@ public class RaceService {
         return saveRaceInternal(id, matchdayId, homeTeamId, awayTeamId, trackId, carId, dateTime,
                 numberOfLaps, tyreWearMultiplier, fuelConsumptionMultiplier, refuelingSpeed,
                 initialFuel, numberOfRequiredPitStops, timeProgressionMode,
-                timeProgressionMultiplier, weather, timeOfDay, availableTyres, mandatoryTyres, null, false, LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL);
+                timeProgressionMultiplier, weather, timeOfDay, availableTyres, mandatoryTyres, null, false, LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL, null);
     }
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -238,7 +253,7 @@ public class RaceService {
         return saveRaceInternal(id, matchdayId, homeTeamId, awayTeamId, trackId, carId, dateTime,
                 numberOfLaps, tyreWearMultiplier, fuelConsumptionMultiplier, refuelingSpeed,
                 initialFuel, numberOfRequiredPitStops, TimeProgressionMode.MULTIPLIER,
-                timeProgressionMultiplier, weather, timeOfDay, availableTyres, mandatoryTyres, null, false, LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL);
+                timeProgressionMultiplier, weather, timeOfDay, availableTyres, mandatoryTyres, null, false, LobbyRulesProfile.LEGACY, RaceStartType.GRID_FALSE_START, RaceSlipstream.REAL, null);
     }
 
 	private SaveResult saveRaceInternal(UUID id, UUID matchdayId, UUID homeTeamId, UUID awayTeamId,
@@ -248,13 +263,17 @@ public class RaceService {
 	                           String initialFuel, Integer numberOfRequiredPitStops,
 	                           TimeProgressionMode timeProgressionMode, Integer timeProgressionMultiplier, String weather,
 	                           String timeOfDay, String availableTyres, String mandatoryTyres, UUID carPoolEntryId, boolean nativeSelection,
-                               LobbyRulesProfile capturedProfile, RaceStartType startType, RaceSlipstream slipstream) {
+                               LobbyRulesProfile capturedProfile, RaceStartType startType, RaceSlipstream slipstream, UUID loadedHomeTeamId) {
         try {
             var matchday = matchdayRepository.findById(matchdayId).orElseThrow();
             Race race = id != null ? raceRepository.findById(id).orElseThrow() : new Race();
             var lockedSeason = lockSelectionContext(race, matchday);
             LobbyRulesPolicy.requireCurrent(lockedSeason, capturedProfile, startType, slipstream);
             if (id != null) race = raceRepository.findByIdForSelectionUpdate(id).orElseThrow();
+            if (loadedHomeTeamId != null && race.getHomeTeam() != null && !loadedHomeTeamId.equals(race.getHomeTeam().getId())) {
+                return new SaveResult(false, "Nothing was saved, because the sides have changed since this form was opened. "
+                        + race.getHomeTeam().getShortName() + " is at home now. Reload the page and enter your changes again", id, matchdayId);
+            }
             var homeTeam = teamRepository.findById(homeTeamId).orElseThrow();
             var awayTeam = awayTeamId != null ? teamRepository.findById(awayTeamId).orElseThrow() : null;
             boolean bye = race.isBye() || race.getPlayoffMatchup() != null && race.getPlayoffMatchup().isBye();

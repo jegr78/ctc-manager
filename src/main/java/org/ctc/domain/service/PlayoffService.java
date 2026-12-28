@@ -753,8 +753,7 @@ public class PlayoffService {
 
 	private HomeSide homeSide(PlayoffMatchup matchup, List<Race> legs) {
 		if (!matchup.isReady() || matchup.isBye()) return null;
-		boolean team2 = PlayoffHomeSides.startsWithTeam2(matchup, legs, seedNumbers(matchup));
-		return new HomeSide((team2 ? matchup.getTeam2() : matchup.getTeam1()).getShortName(), RaceNumbering.isNumbered(matchup),
+		return new HomeSide(PlayoffHomeSides.homeOfRace1(matchup, legs, seedNumbers(matchup)), RaceNumbering.isNumbered(matchup),
 				matchup.getManualTeam2Home() != null);
 	}
 

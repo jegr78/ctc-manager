@@ -14,6 +14,7 @@ import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.model.TieBreakRule;
 
 /**
  * Who is at home in the races of a playoff matchup. The better seeded team is at home in race 1, unless an admin decided
@@ -39,6 +40,12 @@ public final class PlayoffHomeSides {
 		return first != null && second != null && second < first;
 	}
 
+	/** The team at home in the race that pages call race 1, or in the first race to come. */
+	public static Team homeOfRace1(PlayoffMatchup matchup, List<Race> races, Map<UUID, Integer> seeds) {
+		if (!races.isEmpty()) return TieBreakRule.ordered(races).getFirst().getHomeTeam();
+		return due(matchup, matchup.getTeam1(), matchup.getTeam2(), seeds) ? matchup.getTeam2() : matchup.getTeam1();
+	}
+
 	/** Whether team 2 is at home in race 1, from the races if there are any, else from the decision by hand or the seeds. */
 	public static boolean startsWithTeam2(PlayoffMatchup matchup, List<Race> races, Map<UUID, Integer> seeds) {
 		return races.isEmpty() ? due(matchup, matchup.getTeam1(), matchup.getTeam2(), seeds) : startsWithTeam2(races);
@@ -54,7 +61,8 @@ public final class PlayoffHomeSides {
 
 	/**
 	 * The races in which these teams put team 2 at home, none while a team is missing. The side of race 1 is due by hand or
-	 * by the seeds, but races with results or beside an imported race keep their sides. The imported one follows its match.
+	 * by the seeds, but settled matchups and races with results or beside an imported race keep
+	 * their sides. The imported one follows its match.
 	 */
 	static Set<UUID> reversed(PlayoffMatchup matchup, Team team1, Team team2, List<Race> races, Map<UUID, Integer> seeds) {
 		if (team1 == null || team2 == null) return Set.of();
@@ -62,7 +70,7 @@ public final class PlayoffHomeSides {
 		var reversed = seated ? races.stream().filter(Race::hasTeamOverrides).map(Race::getId).collect(Collectors.toCollection(HashSet::new)) : planned(races);
 		var own = races.stream().filter(race -> race.getMatch() == null).toList();
 		reversed.retainAll(own.stream().map(Race::getId).toList());
-		boolean fixed = own.isEmpty() || own.size() < races.size() || own.stream().anyMatch(race -> !race.getResults().isEmpty());
+		boolean fixed = matchup.isSettled() || matchup.isBye() || own.isEmpty() || own.size() < races.size() || own.stream().anyMatch(race -> !race.getResults().isEmpty());
 		if (!fixed && due(matchup, team1, team2, seeds) != (seated && startsWithTeam2(own))) {
 			own.stream().map(Race::getId).filter(id -> !reversed.remove(id)).toList().forEach(reversed::add);
 		}
