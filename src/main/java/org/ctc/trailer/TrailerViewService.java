@@ -41,12 +41,12 @@ public class TrailerViewService {
                 plans.estimatedLength(plan), plan.ready() && !running);
     }
 
-    /** Trailer sections keyed by round ID, in round order, without rounds that lead to no match. */
+    /** Trailer sections keyed by round ID, in round order, without rounds that have no match. */
     public Map<UUID, TrailerView> forPlayoff(Playoff playoff) {
         var views = new LinkedHashMap<UUID, TrailerView>();
         var field = PlayoffField.of(playoff);
         for (var round : playoff.getRounds()) {
-            if (!field.isUsed(round)) continue;
+            if (!field.holdsMatch(round)) continue;
             views.put(round.getId(), view(new TrailerScope.PlayoffRoundScope(round.getId())));
         }
         return views;

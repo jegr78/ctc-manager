@@ -43,6 +43,7 @@ class PlacementBracketIT {
 	@Autowired private PlayoffRepository playoffRepository;
 	@Autowired private SeasonRepository seasonRepository;
 	@Autowired private TestHelper testHelper;
+	@Autowired private org.ctc.trailer.TrailerViewService trailerViews;
 	@Autowired private EntityManager entityManager;
 	@Autowired private PowerRankingService powerRankings;
 	@Autowired private org.ctc.domain.repository.PhaseTeamRepository phaseTeams;
@@ -293,7 +294,7 @@ class PlacementBracketIT {
 		assertThat(view.rounds()).extracting(PlayoffBracketViewService.RoundView::label)
 				.containsExactly("Places 9-13", "Places 9-12", "9th Place Match", "11th Place Match");
 		assertThat(view.sections()).extracting(PlayoffBracketViewService.SectionView::title).containsExactly(null, "Places 11-12");
-		assertThat(playoffService.getPlayoffDetailData(bracket.getId()).usedRounds()).hasSize(4);
+		assertThat(playoffService.getPlayoffDetailData(bracket.getId()).roundsWithMatch()).hasSize(4);
 		assertThat(view.places()).singleElement().satisfies(place -> {
 			assertThat(place.place()).isEqualTo(13);
 			assertThat(place.teamId()).isEqualTo(beaten.getId());
@@ -339,7 +340,7 @@ class PlacementBracketIT {
 	}
 
 	@Test
-	void givenSixTeamsInTheMainBracket_whenAllByesAreDeclared_thenMatchNumbersSkipThem() {
+	void givenSixTeamsInTheMainBracket_whenAllByesAreDeclared_thenQuarterfinalsKeepTheirNumberAndTheSiteHidesTheRoundOfByes() {
 		// given
 		var playoff = playoff(8, PlacementMatches.ALL);
 		seat(playoff, 0, null, 3, 4, 1, null, 2, 5);
@@ -356,9 +357,98 @@ class PlacementBracketIT {
 		assertThat(labels(playoff)).containsExactly("Quarterfinal", "Semifinal", "Final", "3rd Place Match", "Places 5-6", "5th Place Match", "7th Place Match");
 		var view = bracketViews.getBracketView(playoff.getId());
 		assertThat(view.rounds()).extracting(PlayoffBracketViewService.RoundView::label).as("byes are declared here").contains("Places 5-6");
+		assertThat(playoffService.getPlayoffDetailData(playoff.getId()).roundsWithMatch()).extracting(PlayoffRound::getLabel)
+				.as("no graphics without a match").containsExactly("Quarterfinal", "Semifinal", "Final", "3rd Place Match", "5th Place Match");
+		assertThat(trailerViews.forPlayoff(playoff)).as("no trailer without a match").hasSize(5)
+				.doesNotContainKey(matchup(playoff, "Places 5-6", 0).getRound().getId());
 		assertThat(view.withMatchesOnly().rounds()).extracting(PlayoffBracketViewService.RoundView::label).doesNotContain("Places 5-6").contains("5th Place Match");
 		assertThat(view.withMatchesOnly().sections()).extracting(PlayoffBracketViewService.SectionView::title).containsExactly(null, "Places 3-4", "Places 5-6");
 		assertThat(view.places()).as("both beaten teams still meet").isEmpty();
+	}
+
+	@ParameterizedTest
+	@CsvSource({"1, false", "1, true", "9, false", "9, true"})
+	void givenSixTeamsWithBothByesInOneHalf_whenTheLastMatchIsDecided_thenItsLoserTakesTheLastPlace(int bestPlace, boolean byeDeclared) {
+		// given
+		var bracket = bestPlace == 1 ? playoff(8, PlacementMatches.ALL) : placement(8, bestPlace);
+		seat(bracket, 0, null, 1, null, 2, 5, 3, 4);
+		var opening = bracket.getRounds().getFirst();
+		for (int position : new int[] {0, 1}) playoffService.declareBye(opening.getMatchups().get(position).getId());
+		for (int position : new int[] {2, 3}) win(opening.getMatchups().get(position), teams.get(position));
+		var last = matchup(bracket, PlayoffRaceNames.range(bestPlace + 4, bestPlace + 5), 1);
+
+		// when
+		win(last, teams.get(4));
+		if (byeDeclared) playoffService.declareBye(last.getLoserNextMatchup().getId());
+
+		// then
+		var beaten = teams.get(5);
+		int sixth = bestPlace + 5;
+		assertThat(PlayoffPlaces.decided(bracket)).contains(new PlayoffPlaces.Place(sixth, beaten), new PlayoffPlaces.Place(sixth - 1, teams.get(4)));
+		assertThat(TeamStatsService.playoffResult(bracket.getRounds(), beaten::equals)).isEqualTo(sixth + "th place");
+		assertThat(PlayoffPlaces.counted(season, List.of(bracket))).containsEntry(beaten.getId(), sixth);
+	}
+
+	@Test
+	void givenFourTeamsInEightSlots_whenAllByesAreDeclared_thenOnlyTheRoundWithMatchesHasGraphics() {
+		// given
+		var bracket = placement(8, 9);
+		seat(bracket, 0, null, 1, null, 2, null, 3, null);
+
+		// when
+		for (var matchup : bracket.getRounds().getFirst().getMatchups()) playoffService.declareBye(matchup.getId());
+
+		// then
+		assertThat(labels(bracket)).startsWith("Places 9-12", "Places 9-12");
+		assertThat(playoffService.getPlayoffDetailData(bracket.getId()).roundsWithMatch()).filteredOn(round -> round.getLabel().equals("Places 9-12"))
+				.containsExactly(bracket.getRounds().get(1));
+		assertThat(bracketViews.getBracketView(bracket.getId()).rounds()).extracting(PlayoffBracketViewService.RoundView::adminLabel)
+				.startsWith("Places 9-12 (byes only)", "Places 9-12", "9th Place Match");
+	}
+
+	@Test
+	void givenBothRacesOfAMatchOnOneMatchday_whenByesAreDeclared_thenItIsRenamedAndASharedDayStays() {
+		// given
+		var bracket = placement(8, 9);
+		seat(bracket, 0, null, 3, 4, 1, null, 2, 5);
+		var both = playoffService.addRaceToMatchup(matchup(bracket, "Places 9-16", 1).getId(), null, null, null);
+		playoffService.addRaceToMatchup(matchup(bracket, "Places 9-16", 1).getId(), null, null, null).setMatchday(both.getMatchday());
+		both.getMatchday().setLabel("Places 9-16 - Match 2");
+		var shared = new org.ctc.domain.model.Matchday(bracket.getPhase(), "Places 9-16 - Match 4", 900);
+		entityManager.persist(shared);
+		for (int position : new int[] {1, 3}) {
+			playoffService.setRoundLegs(bracket.getRounds().getFirst().getId(), 3);
+			playoffService.addRaceToMatchup(matchup(bracket, "Places 9-16", position).getId(), null, null, null).setMatchday(shared);
+		}
+		entityManager.flush();
+
+		// when
+		for (int position : new int[] {0, 2}) playoffService.declareBye(matchup(bracket, "Places 9-16", position).getId());
+
+		// then
+		assertThat(both.getMatchday().getLabel()).isEqualTo("Places 9-14 - Match 1");
+		assertThat(shared.getLabel()).as("races of two matchups").isEqualTo("Places 9-16 - Match 4");
+	}
+
+	@Test
+	void givenRaceInAMatchupWithoutAMatch_whenByesAreDeclared_thenItsMatchdayKeepsTheName() {
+		// given
+		var bracket = placement(8, 9);
+		seat(bracket, 0, null, 3, 4, 1, null, 2, 5);
+		var bye = matchup(bracket, "Places 9-16", 0);
+		playoffService.declareBye(bye.getId());
+		var old = new org.ctc.domain.model.Race();
+		old.setMatchday(new org.ctc.domain.model.Matchday(bracket.getPhase(), "Places 9-16 - Match 1", 900));
+		old.setPlayoffMatchup(bye);
+		entityManager.persist(old.getMatchday());
+		entityManager.persist(old);
+
+		// when
+		playoffService.declareBye(matchup(bracket, "Places 9-16", 2).getId());
+
+		// then
+		assertThat(old.getMatchday().getLabel()).isEqualTo("Places 9-16 - Match 1");
+		assertThat(PlayoffRaceNames.matchdayLabel(bye, 1)).isEqualTo("Places 9-14 - Race 1");
 	}
 
 	@Test

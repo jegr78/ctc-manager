@@ -714,12 +714,12 @@ public class PlayoffService {
 		return new PlayoffListData(playoff, playoff == null ? null : playoffBracketViewService.getBracketView(playoff.getId()),
 				allSeasons, seasonId, brackets, playoff == null ? List.of() : missingPlacementMatches(playoff),
 				brackets.stream().anyMatch(bracket -> bracket.getPhase().getPhaseType() == PhaseType.PLAYOFF),
-				playoff == null ? null : bracketSize(playoff), playoff == null ? List.of() : usedRounds(playoff));
+				playoff == null ? null : bracketSize(playoff), playoff == null ? List.of() : roundsWithMatch(playoff));
 	}
 
-	private static List<PlayoffRound> usedRounds(Playoff playoff) {
+	private static List<PlayoffRound> roundsWithMatch(Playoff playoff) {
 		var field = PlayoffField.of(playoff);
-		return playoff.getRounds().stream().filter(field::isUsed).toList();
+		return playoff.getRounds().stream().filter(field::holdsMatch).toList();
 	}
 
 	@Transactional
@@ -861,7 +861,7 @@ public class PlayoffService {
 	public record PlayoffListData(Playoff playoff, PlayoffBracketViewService.PlayoffBracketView bracketView,
 	                              List<Season> allSeasons, UUID selectedSeasonId, List<Playoff> brackets,
 	                              List<PlacementMatches> missingPlacementMatches, boolean hasPlayoff,
-	                              BracketSize bracketSize, List<PlayoffRound> usedRounds) {
+	                              BracketSize bracketSize, List<PlayoffRound> roundsWithMatch) {
 		/** The label of the match between the two semifinal losers of the shown bracket. */
 		public String semifinalLosersMatch() {
 			return PlayoffTreeBuilder.label(playoff.getBestPlace() + 2, 1);

@@ -39,12 +39,17 @@ public final class PlayoffField {
 	 * Whether the round has a match or leads to one. A round that only passes teams on stays, because its byes are declared by hand,
 	 * and so does every round on the way to the best place.
 	 */
-	public boolean isUsed(PlayoffRound round) {
-		return round.getBestPlace() == bestPlace || round.getMatchups().stream().anyMatch(this::leadsToMatch);
+	boolean isUsed(PlayoffRound round) {
+		return round.getBestPlace() == bestPlace || round.getMatchups().stream().anyMatch(this::leadsToMatch) || hasRaces(round);
 	}
 
-	boolean holdsMatch(PlayoffRound round) {
-		return round.getMatchups().stream().anyMatch(this::holdsMatch);
+	/** Whether the round has a match; races added before the teams changed count as one. */
+	public boolean holdsMatch(PlayoffRound round) {
+		return round.getMatchups().stream().anyMatch(this::holdsMatch) || hasRaces(round);
+	}
+
+	private static boolean hasRaces(PlayoffRound round) {
+		return round.getMatchups().stream().anyMatch(matchup -> !matchup.getRaces().isEmpty());
 	}
 
 	/** Whether two teams meet here or still can. */
@@ -58,6 +63,24 @@ public final class PlayoffField {
 		int teams = known ? (int) round.getMatchups().stream()
 				.mapToLong(matchup -> (teamExpected(matchup, true) ? 1 : 0) + (teamExpected(matchup, false) ? 1 : 0)).sum() : slots;
 		return round.getBestPlace() + (teams < 2 ? slots : teams) - 1;
+	}
+
+	/** The best place left for the teams of the round: beaten teams follow those that can win, and an empty matchup has no winner. */
+	int bestPlace(PlayoffRound round) {
+		if (!known) return round.getBestPlace();
+		for (var earlier : rounds) {
+			for (var feeder : earlier.getMatchups()) {
+				if (belongsTo(feeder.getNextMatchup(), round)) return bestPlace(earlier);
+				if (belongsTo(feeder.getLoserNextMatchup(), round)) return placeAfterLosing(earlier);
+			}
+		}
+		return round.getBestPlace();
+	}
+
+	/** The best place left for a team beaten in the round. */
+	int placeAfterLosing(PlayoffRound round) {
+		long winners = round.getMatchups().stream().filter(matchup -> !known || teamExpected(matchup, true) || teamExpected(matchup, false)).count();
+		return bestPlace(round) + (int) winners;
 	}
 
 	/** Matchups in unused rounds whose only team has its place, although the byes there were never declared. */
@@ -88,6 +111,10 @@ public final class PlayoffField {
 
 	private boolean leadsToMatch(PlayoffMatchup matchup) {
 		return matchup != null && (holdsMatch(matchup) || leadsToMatch(matchup.getNextMatchup()) || leadsToMatch(matchup.getLoserNextMatchup()));
+	}
+
+	private static boolean belongsTo(PlayoffMatchup matchup, PlayoffRound round) {
+		return matchup != null && round.getMatchups().stream().anyMatch(own -> same(own, matchup));
 	}
 
 	private static boolean same(PlayoffMatchup first, PlayoffMatchup second) {

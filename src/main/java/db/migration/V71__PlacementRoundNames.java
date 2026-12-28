@@ -1,6 +1,7 @@
 package db.migration;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -12,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
 
@@ -50,7 +52,7 @@ public class V71__PlacementRoundNames extends BaseJavaMigration {
         var rounds = rounds(connection);
         var names = new HashMap<String, String>();
         var labels = new LinkedHashMap<String, String>();
-        for (var bracket : rounds.stream().collect(java.util.stream.Collectors.groupingBy(Round::playoff)).values()) {
+        for (var bracket : rounds.stream().collect(Collectors.groupingBy(Round::playoff)).values()) {
             var field = new Field(bracket);
             for (var round : bracket) {
                 if (!round.isRange()) continue;
@@ -75,27 +77,39 @@ public class V71__PlacementRoundNames extends BaseJavaMigration {
         }
     }
 
-    /** A matchday with a single race, or an empty one that a deleted race left, takes the name of its matchup unless another one has it. */
+    /**
+     * A matchday with the races of one matchup, or an empty one that a deleted race left, takes the name of the matchup. An empty
+     * matchday that has this name takes the former one, any other keeps it.
+     */
     private static void renameMatchdays(Connection connection, Map<String, String> names) throws SQLException {
         var days = days(connection);
-        var taken = new HashSet<String>();
-        days.forEach(day -> taken.add(key(day.phase(), day.label())));
+        var holders = new HashMap<String, Day>();
+        days.forEach(day -> holders.putIfAbsent(key(day.phase(), day.label()), day));
         try (var update = connection.prepareStatement("UPDATE matchdays SET label = ? WHERE id = ?")) {
             for (var day : days) {
                 var former = FORMER_MATCHDAY.matcher(day.label());
-                if (!former.matches() || day.races() > 1 || day.races() == 0 && day.matches()) continue;
+                if (!former.matches() || day.matchups().size() > 1 || day.races() == 0 && day.matches()) continue;
                 String matchday = key(day.phase(), former.group(1) + " " + former.group(2)) + "/";
                 String name = names.entrySet().stream().filter(entry -> entry.getKey().startsWith(matchday))
                         .filter(entry -> day.races() == 0 || day.matchups().contains(entry.getKey().substring(matchday.length())))
                         .map(Map.Entry::getValue).findFirst().orElse(null);
                 if (name == null) continue;
                 String label = name + (former.group(3) == null ? "" : former.group(3));
-                if (!taken.add(key(day.phase(), label))) continue;
-                update.setString(1, label);
-                update.setString(2, day.id());
-                update.executeUpdate();
+                var holder = holders.putIfAbsent(key(day.phase(), label), day);
+                if (holder != null) {
+                    if (day.races() == 0 || holder.races() > 0 || holder.matches()) continue;
+                    setLabel(update, holder, day.label());
+                    holders.put(key(day.phase(), label), day);
+                }
+                setLabel(update, day, label);
             }
         }
+    }
+
+    private static void setLabel(PreparedStatement update, Day day, String label) throws SQLException {
+        update.setString(1, label);
+        update.setString(2, day.id());
+        update.executeUpdate();
     }
 
     private static String key(String phase, String label) {

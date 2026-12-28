@@ -25,17 +25,19 @@ public final class PlayoffPlaces {
 	/** The places settled so far, best first; the teams of a match that was not played share its better place. */
 	public static List<Place> decided(Playoff playoff) {
 		var places = new ArrayList<Place>(withoutMatch(playoff.getRounds()));
+		var field = PlayoffField.of(playoff);
 		for (var round : playoff.getRounds()) {
 			if (round.getMatchups().size() != 1) continue;
 			var match = round.getMatchups().getFirst();
+			int best = field.bestPlace(round);
 			if (match.isNotPlayed()) {
-				add(places, round.getBestPlace(), match.getTeam1());
-				add(places, round.getBestPlace(), match.getTeam2());
+				add(places, best, match.getTeam1());
+				add(places, best, match.getTeam2());
 			}
 			if (!match.isComplete()) continue;
 			boolean firstWon = match.getTeam1() != null && match.getTeam1().getId().equals(match.getWinner().getId());
-			add(places, round.getBestPlace(), firstWon ? match.getTeam1() : match.getTeam2());
-			add(places, round.getBestPlace() + 1, firstWon ? match.getTeam2() : match.getTeam1());
+			add(places, best, firstWon ? match.getTeam1() : match.getTeam2());
+			add(places, best + 1, firstWon ? match.getTeam2() : match.getTeam1());
 		}
 		places.sort(Comparator.comparingInt(Place::place));
 		return places;
@@ -43,8 +45,9 @@ public final class PlayoffPlaces {
 
 	/** The teams that nobody is left to play against take the best place of their round, without a declared bye. */
 	static List<Place> withoutMatch(List<PlayoffRound> rounds) {
-		return PlayoffField.of(rounds).settledWithoutMatch().stream()
-				.map(matchup -> new Place(matchup.getRound().getBestPlace(), matchup.getTeam1() != null ? matchup.getTeam1() : matchup.getTeam2())).toList();
+		var field = PlayoffField.of(rounds);
+		return field.settledWithoutMatch().stream()
+				.map(matchup -> new Place(field.bestPlace(matchup.getRound()), matchup.getTeam1() != null ? matchup.getTeam1() : matchup.getTeam2())).toList();
 	}
 
 	/**
@@ -59,13 +62,14 @@ public final class PlayoffPlaces {
 		var contenders = new HashSet<UUID>();
 		var beaten = new HashMap<UUID, Integer>();
 		for (var playoff : playoffs) {
+			var field = PlayoffField.of(playoff);
 			for (var round : playoff.getRounds()) {
 				for (var match : round.getMatchups()) {
 					var loser = match.getLoser();
 					if (loser == null) continue;
 					UUID team = season.activeTeam(loser).getId();
 					if (round.getBestPlace() == 1) contenders.add(team);
-					beaten.merge(team, bestPlaceAfterLosing(round), Math::max);
+					beaten.merge(team, field.placeAfterLosing(round), Math::max);
 				}
 			}
 		}
@@ -78,11 +82,6 @@ public final class PlayoffPlaces {
 		if (playoff.getBestPlace() != 1 || playoff.getRounds().isEmpty()) return false;
 		var last = playoff.getMainRounds().getLast();
 		return last.getMatchups().size() == 1 && last.getMatchups().getFirst().isComplete();
-	}
-
-	/** Every winner of the round ends ahead of its losers. */
-	private static int bestPlaceAfterLosing(PlayoffRound round) {
-		return round.getBestPlace() + round.getMatchups().size();
 	}
 
 	private static void add(List<Place> places, int place, Team team) {

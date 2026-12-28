@@ -174,6 +174,11 @@ public class PlayoffBracketViewService {
 	public record RoundView(String label, int roundIndex, List<MatchupView> matchups, int bestPlace, String anchor, int lastPlace,
 	                        boolean holdsMatch) {
 		public RoundView(String label, int roundIndex, List<MatchupView> matchups) {
+
+		/** Tells a round of byes from the next one, which can play for the same places. */
+		public String adminLabel() {
+			return holdsMatch ? label : label + " (byes only)";
+		}
 			this(label, roundIndex, matchups, 1, "round-" + roundIndex, matchups.size() * 2, true);
 		}
 	}

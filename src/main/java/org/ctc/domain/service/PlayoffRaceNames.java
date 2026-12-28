@@ -39,7 +39,7 @@ public final class PlayoffRaceNames {
 
 	/**
 	 * Brings the ranges of a bracket and the matchdays named after them in line with the teams that play. A matchday with a name given
-	 * by hand or with several races stays, and so does one whose new name another matchday with races has.
+	 * by hand or with races of several matchups stays, and so does one whose new name another matchday with races has.
 	 */
 	static void follow(Playoff playoff, RaceRepository races, MatchdayRepository matchdays) {
 		var field = PlayoffField.of(playoff);
@@ -51,7 +51,8 @@ public final class PlayoffRaceNames {
 		byMatchday.forEach((matchday, held) -> {
 			var matchup = held.getFirst().getPlayoffMatchup();
 			var name = RANGE_MATCHDAY.matcher(matchday.getLabel());
-			if (held.size() != 1 || !isRange(matchup.getRound(), matchup.getRound().getLabel())
+			boolean shared = held.stream().map(race -> race.getPlayoffMatchup().getId()).distinct().count() > 1;
+			if (shared || !field.holdsMatch(matchup) || !isRange(matchup.getRound(), matchup.getRound().getLabel())
 					|| !name.matches() || !isRange(matchup.getRound(), name.group(1))) return;
 			String label = pairingLabel(matchup) + (name.group(4) == null ? "" : name.group(4));
 			if (!label.equals(matchday.getLabel())) renamed.put(matchday, label);
@@ -153,7 +154,7 @@ public final class PlayoffRaceNames {
 		if (isRange(round, round.getLabel())) {
 			var field = PlayoffField.of(round.getPlayoff());
 			var matches = round.getMatchups().stream().filter(field::holdsMatch).map(PlayoffMatchup::getId).toList();
-			return round.getLabel() + (matches.size() > 1 ? " - Match " + (matches.indexOf(matchup.getId()) + 1) : "");
+			return round.getLabel() + (matches.size() > 1 && matches.contains(matchup.getId()) ? " - Match " + (matches.indexOf(matchup.getId()) + 1) : "");
 		}
 		String position = round.getMatchups().size() > 1 ? " " + (matchup.getBracketPosition() + 1) : "";
 		return round.getLabel() + position;

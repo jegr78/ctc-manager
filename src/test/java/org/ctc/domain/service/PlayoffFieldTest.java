@@ -3,11 +3,13 @@ package org.ctc.domain.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffRound;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +43,7 @@ class PlayoffFieldTest {
 		// when / then
 		for (int shift = 0; shift < rounds.size(); shift++) {
 			var order = new ArrayList<>(rounds);
-			java.util.Collections.rotate(order, shift);
+			Collections.rotate(order, shift);
 			var field = PlayoffField.of(order);
 			assertThat(field.slotExpected(beaten.getMatchups().getFirst(), true)).as("the undecided match, order %d", shift).isTrue();
 			assertThat(field.slotExpected(beaten.getMatchups().getFirst(), false)).as("the bye, order %d", shift).isFalse();
@@ -114,6 +116,59 @@ class PlayoffFieldTest {
 		// then
 		assertThat(List.of(field.lastPlace(first), field.lastPlace(beaten))).containsExactly(15, 15);
 		assertThat(rounds).filteredOn(round -> !field.isUsed(round)).containsExactly(fifteenth);
+	}
+
+	@Test
+	void givenSixTeamsWithBothByesInOneHalf_whenAsked_thenTheLastPlaceIsTheNumberOfTeams() {
+		// given
+		bye(first, 0);
+		bye(first, 1);
+		pair(first, 2);
+		pair(first, 3);
+
+		// when
+		var field = PlayoffField.of(rounds);
+
+		// then
+		assertThat(List.of(field.bestPlace(beaten), field.bestPlace(thirteenth), field.bestPlace(fifteenth))).containsExactly(13, 13, 14);
+		assertThat(List.of(field.bestPlace(first), field.bestPlace(finale), field.bestPlace(eleventh))).containsExactly(9, 9, 11);
+		assertThat(field.placeAfterLosing(beaten)).isEqualTo(14);
+	}
+
+	@Test
+	void givenOpenSlots_whenAskedForThePlaces_thenEveryRoundPlaysForItsOwn() {
+		// given
+		bye(first, 0);
+		bye(first, 1);
+		pair(first, 2);
+
+		// when
+		var field = PlayoffField.of(rounds);
+
+		// then
+		assertThat(field.bestPlace(fifteenth)).isEqualTo(15);
+		assertThat(field.placeAfterLosing(beaten)).isEqualTo(15);
+	}
+
+	@Test
+	void givenRaceInARoundNobodyReaches_whenAsked_thenTheRoundStaysVisibleAndItsPlaceOpen() {
+		// given
+		bye(first, 0);
+		pair(first, 1);
+		bye(first, 2);
+		bye(first, 3);
+		var left = thirteenth.getMatchups().getFirst();
+		left.setTeam1(team());
+		assertThat(PlayoffField.of(rounds).settledWithoutMatch()).containsExactly(left);
+
+		// when
+		left.getRaces().add(new Race());
+
+		// then
+		var field = PlayoffField.of(rounds);
+		assertThat(field.isUsed(thirteenth)).isTrue();
+		assertThat(field.holdsMatch(thirteenth)).isTrue();
+		assertThat(field.settledWithoutMatch()).isEmpty();
 	}
 
 	private PlayoffRound round(int bestPlace, int matchups) {

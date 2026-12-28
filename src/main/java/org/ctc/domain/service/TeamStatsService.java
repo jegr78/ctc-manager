@@ -247,10 +247,11 @@ public class TeamStatsService {
         var settled = PlayoffPlaces.withoutMatch(rounds).stream().filter(place -> own.test(place.team())).findFirst();
         if (settled.isPresent()) return ordinal(settled.get().place()) + " place";
         var round = last.getRound();
+        int best = PlayoffField.of(rounds).bestPlace(round);
         if (round.getBestPlace() > 1 && round.getMatchups().size() == 1 && last.getWinner() != null) {
-            return ordinal(own.test(last.getWinner()) ? round.getBestPlace() : round.getBestPlace() + 1) + " place";
+            return ordinal(own.test(last.getWinner()) ? best : best + 1) + " place";
         }
-        if (last.isNotPlayed()) return ordinal(round.getBestPlace()) + " place";
+        if (last.isNotPlayed()) return ordinal(best) + " place";
         if (lastOnMainPath == null) return round.getLabel();
         var reached = lastOnMainPath.getRound();
         int finalIndex = rounds.stream().filter(candidate -> candidate.getBestPlace() == bestPlace)
