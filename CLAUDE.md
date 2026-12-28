@@ -13,7 +13,7 @@ Feature invariants live in `.claude/rules/*.md`. A rule file loads when a file m
 * `backup.md`: walkover/pool backups and legacy backup fixtures
 * `discord.md`: Gateway, picks, pick windows and publication, lineups, `/stats`, incidents, match channels, `sim` profile
 * `racecast.md`: racecast league service and broadcast graphics
-* `live.md`: live scoring state, `/admin/races/{id}/live`, public `/live/{token}` page, live limiter, results editor prefill
+* `live.md`: live scoring state, `/admin/races/{id}/live`, public `/live/{token}` page, public `/signup` requests, limits per client, results editor prefill
 * `catalog-media.md`: GT7 sync and metadata, image downloads and galleries, music, cutouts, trailers, GT7 car shots, GT-Engine maps, lobby category
 * `site.md`: site generation, career profiles, share buttons and kit, info graphics, public templates, Pages publication, public incidents
 * `admin-ui.md`: admin editors, team signup review, imports, admin CSS and navigation
@@ -29,6 +29,7 @@ New feature invariants go into the matching rule file, not here.
 * Never create a new `storageGeneration`; it is a permanent volume prefix.
 * Run `deploy/setup-host.sh --apply` only from verified operator-owned source, never through a CTC-writable helper as host root.
 * Never mount credentials or the Docker socket into the app container.
+* Funnel publishes only `/live` and `/signup` on 443, opened by the operator; never the admin on 9443.
 * A merge or release never deploys; `ctc-manager deploy` runs only when the operator asks.
 
 ## Language
@@ -227,7 +228,8 @@ Deliberately enabled (`spring.jpa.open-in-view=true`). The Hibernate session rem
 * **Upload Dir:** `app.upload-dir` (default: `data/dev/uploads`)
 * **Public Site URL:** `ctc.site.public-base-url` (env `CTC_SITE_PUBLIC_BASE_URL`, `prod` default: the GitHub Pages URL) for links outside the site, such as `/stats` embeds; unset means no links.
 * **Public Calendar:** `ctc.site.calendar.ics-url` (env `CTC_SITE_CALENDAR_ICS_URL`) names the public ICS feed behind the site's `calendar.html`; an empty value or `ctc.site.calendar.enabled=false` disables the page and its navigation link.
-* **Live scoring:** `ctc.live.public-base-url` (env `CTC_LIVE_PUBLIC_BASE_URL`, the Funnel origin without port) builds shared `/live/<token>` links; unset uses the admin request origin. `ctc.live.trusted-proxies` (env `CTC_LIVE_TRUSTED_PROXIES`, default `127.0.0.1/32,::1/128`) names the peers whose `X-Forwarded-For` the live limiter trusts.
+* **Live scoring:** `ctc.live.public-base-url` (env `CTC_LIVE_PUBLIC_BASE_URL`, the Funnel origin without port) builds shared `/live/<token>` links; unset uses the admin request origin. `ctc.live.trusted-proxies` (env `CTC_LIVE_TRUSTED_PROXIES`, default `127.0.0.1/32,::1/128`) names the peers whose `X-Forwarded-For` the limits of `/live` and `/signup` trust.
+* **Team signups:** `ctc.signup.public-base-url` (env `CTC_SIGNUP_PUBLIC_BASE_URL`) is the public address through which the website reaches `/signup`, without it `signup.html` and its link do not exist; `ctc.signup.discord-invite-url` (env `CTC_SIGNUP_DISCORD_INVITE_URL`) is the invitation it shows. Browsers may call `/signup` only from the origin of `ctc.site.public-base-url`.
 * **Async timeout:** `spring.mvc.async.request-timeout` is 30 minutes in every profile, because the backup export (`StreamingResponseBody`, the only async endpoint) writes large archives for minutes; `BackupControllerIT` pins it.
 * **Backup Dirs:** `app.backup.staging-dir`, `app.backup.import-backups-dir` (default: `data/<profile>/…`)
 * **Backup size:** `app.backup.max-archive-size` (default 4 GB) caps every archive the app writes, receives or restores; multipart uploads stay at 100 MB.

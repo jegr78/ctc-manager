@@ -81,6 +81,13 @@ ctc:
   live:
     trusted-proxies: 127.0.0.1/32,::1/128
     public-base-url: ${CTC_LIVE_PUBLIC_BASE_URL:}
+  public:
+    # A body of 3 MB arrives within this time on a line of 0.4 Mbit/s.
+    body-time-limit: 60s
+  signup:
+    max-per-hour: 5
+    public-base-url: ${CTC_SIGNUP_PUBLIC_BASE_URL:}
+    discord-invite-url: ${CTC_SIGNUP_DISCORD_INVITE_URL:https://discord.gg/Wh56Z8eg93}
   site:
     output-dir: docs/site
     youtube-channel-url: "https://www.youtube.com/@CommunityTeamCup"

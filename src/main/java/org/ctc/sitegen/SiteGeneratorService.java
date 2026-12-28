@@ -62,6 +62,7 @@ public class SiteGeneratorService {
     private final IncidentPageGenerator incidentPageGenerator;
     private final InfoPageGenerator infoPageGenerator;
     private final CalendarPageGenerator calendarPageGenerator;
+    private final SignupPageGenerator signupPageGenerator;
     private static final String STAGING_INFIX = ".generating-";
 
     private final ReentrantLock generationLock = new ReentrantLock();
@@ -204,6 +205,7 @@ public class SiteGeneratorService {
             seasonProfiles.put(season, driverProfilePageGenerator.generate(ctx, result));
         }
         calendarPageGenerator.generate(outPath, generatedSeasons, activeSeasonId, activeSeasonName, result);
+        signupPageGenerator.generate(outPath, activeSeasonId, activeSeasonName, result);
 
         // Generate archive
         generateArchive(outPath, generatedSeasons, activeSeasonId, activeSeasonName, result);

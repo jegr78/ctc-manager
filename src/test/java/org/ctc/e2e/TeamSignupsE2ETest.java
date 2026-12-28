@@ -16,6 +16,7 @@ import com.microsoft.playwright.options.AriaRole;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -188,6 +189,69 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         // then
         assertThat(page.getByText("Signup deleted")).isVisible();
         assertThat(signups.existsById(id)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenSeveralOpenSignups_whenRejectingAllAfterAConfirmation_thenOnlyTheOneThatCameLaterStaysOpen(int width) {
+        // given
+        page.setViewportSize(width, 900);
+        signup("Test Flood A " + suffix, "A" + suffix, 1);
+        signup("Test Flood B " + suffix, "B" + suffix, 1);
+        page.navigate(url("/admin/signups?seasonId=" + season.getId()));
+        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve("reject-open-" + width + ".png")).setFullPage(true));
+        assertThat(page.evaluate("document.documentElement.scrollWidth <= innerWidth")).as("no horizontal scrolling").isEqualTo(true);
+        var late = signup("Test Late " + suffix, "L" + suffix, 1);
+
+        // when
+        page.onceDialog(Dialog::dismiss);
+        button("Reject all open (2)").click();
+
+        // then
+        assertThat(signups.countByStatus(SignupStatus.OPEN)).isEqualTo(3);
+
+        // when
+        page.getByLabel("Internal reason").fill("Flood");
+        page.onceDialog(Dialog::accept);
+        button("Reject all open (2)").click();
+
+        // then
+        assertThat(page.getByText("Rejected 2 signups")).isVisible();
+        assertThat(signups.findBySeasonIdAndStatus(season.getId(), SignupStatus.OPEN)).extracting(TeamSignup::getId).containsExactly(late);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenSeveralRejectedSignups_whenDeletingAllAfterAConfirmation_thenOnlyTheOneRejectedLaterStays(int width) {
+        // given
+        page.setViewportSize(width, 900);
+        decisions.reject(signup("Test Flood A " + suffix, "A" + suffix, 1), null);
+        decisions.reject(signup("Test Flood B " + suffix, "B" + suffix, 1), null);
+        page.navigate(url("/admin/signups?seasonId=" + season.getId()));
+        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve("delete-rejected-" + width + ".png")).setFullPage(true));
+        assertThat(page.evaluate("document.documentElement.scrollWidth <= innerWidth")).as("no horizontal scrolling").isEqualTo(true);
+        var late = signup("Test Late " + suffix, "L" + suffix, 1);
+        decisions.reject(late, null);
+        var questions = new ArrayList<String>();
+
+        // when
+        page.onceDialog(dialog -> {
+            questions.add(dialog.message());
+            dialog.dismiss();
+        });
+        button("Delete all rejected (2)").click();
+
+        // then
+        assertThat(questions).containsExactly("Delete 2 rejected signups with their people and logos? This cannot be undone.");
+        assertThat(signups.countBySeasonIdAndStatus(season.getId(), SignupStatus.REJECTED)).isEqualTo(3);
+
+        // when
+        page.onceDialog(Dialog::accept);
+        button("Delete all rejected (2)").click();
+
+        // then
+        assertThat(page.getByText("Deleted 2 signups")).isVisible();
+        assertThat(signups.findBySeasonId(season.getId())).extracting(TeamSignup::getId).containsExactly(late);
     }
 
     @Test

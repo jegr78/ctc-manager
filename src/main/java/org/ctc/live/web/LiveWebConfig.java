@@ -32,7 +32,7 @@ public class LiveWebConfig implements WebMvcConfigurer {
     /** Ahead of the security filters, so refused requests cost no further work. */
     @Bean
     FilterRegistrationBean<ClientRequestLimiter> liveRequestLimiter(Clock clock,
-            @Value("${ctc.live.trusted-proxies:127.0.0.1/32,::1/128}") List<String> trustedProxies) {
+            @Value("${ctc.live.trusted-proxies}") List<String> trustedProxies) {
         var registration = new FilterRegistrationBean<>(new ClientRequestLimiter(clock, trustedProxies, PER_MINUTE, Duration.ofMinutes(1)));
         registration.addUrlPatterns("/live/*");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);

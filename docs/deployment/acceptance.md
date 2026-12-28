@@ -6,7 +6,7 @@ Parent #294. Final operational issue #301. This records measured acceptance, not
 
 ## Installation and authority
 
-The CachyOS installation runs under the dedicated ctc-manager account and rootless Docker. Its private HTTPS endpoint is https://jegr-linux-box.taile09c97.ts.net:9443. Tailscale Serve forwards to loopback 9092. MariaDB publishes no host port. CTC has no Funnel route for 9443. Its only public route is `/live` on 443, which carries nothing else (see the host guide).
+The CachyOS installation runs under the dedicated ctc-manager account and rootless Docker. Its private HTTPS endpoint is https://jegr-linux-box.taile09c97.ts.net:9443. Tailscale Serve forwards to loopback 9092. MariaDB publishes no host port. CTC has no Funnel route for 9443. Its only public routes are `/live` and, once the operator opens it, `/signup` on 443, which carries nothing else (see the host guide).
 
 The Box is authoritative. The native Mac application remains stopped. A return requires a complete reverse migration of the latest Box state, including subsequent writes.
 
@@ -45,6 +45,16 @@ The dedicated unit now uses Type=notify, NotifyAccess=all, KillMode=mixed and Ti
 ## Failure boundaries
 
 The existing fixture suites inject missing/full storage, corrupt units, interrupted capture/update, stale owners, image/health failures, failed isolated proof and resource ownership changes. They assert refusal before unsafe mutation, no false successful backup, no pruning after failed proof and no old-image restart after possible migrations. Actual genuine update/recovery and scheduled backup qualifications are linked from #297, #298 and #299. Shared-host acceptance does not fill a live disk or force memory exhaustion.
+
+## Team signups
+
+Not yet performed. The operator checks this after following "Team signups" in the operations guide:
+
+- From outside the Tailnet `/signup/state` answers with the origin of the website allowed, `/signup` answers 403 to a GET, and `/admin`, `/racecast` and `/` answer 404 from Tailscale.
+- The app log names no untrusted peer after a request from outside.
+- The published page says closed, then shows the form after the season is opened.
+- A test signup with a logo from outside the Tailnet appears under "Signups" and, with a channel set, on Discord. It is approved, and its team is taken out of the season again together with the owner.
+- After the season is closed the page says closed. After the route is removed it says unavailable, and `/live` still answers.
 
 ## Publication and deferred integrations
 

@@ -16,7 +16,8 @@ Copy `config.example` to `/srv/ctc-manager/config/installation.json`, replace al
 and set its mode to 0600. All referenced secrets must be regular mode-0600 files under the
 installation in mode-0700 directories. The protected `secrets/app.env` supplies
 `SPRING_SECURITY_USER_NAME`, `SPRING_SECURITY_USER_PASSWORD`, `DATABASE_USERNAME=ctc`,
-`DATABASE_PASSWORD`, optional `DISCORD_BOT_TOKEN` and `GOOGLE_CALENDAR_ID`. Generate passwords,
+`DATABASE_PASSWORD`, optional `DISCORD_BOT_TOKEN` and `GOOGLE_CALENDAR_ID`. The settings of the public live page and the
+team signups belong there too, see [guides/operations.md](guides/operations.md#team-signups). Generate passwords,
 never use the example development credentials. The app database password must match
 `secrets/db-password`. Keep `secrets/db-root-password` separate. Mount the actual Google service
 account JSON as `secrets/google.json` without exposing it in logs or a public directory.

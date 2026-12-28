@@ -40,8 +40,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -394,6 +397,58 @@ class TeamSignupDecisionIT {
         assertThat(signups.existsById(id)).isFalse();
         assertThat(folder).doesNotExist();
         assertThatThrownBy(() -> service.delete(id)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void givenOpenSignupsTheOwnerSaw_whenRejectingThemTogether_thenLaterDecidedAndForeignOnesStay() {
+        // given
+        var first = signup(true);
+        var second = signup(false);
+        var late = signup(false);
+        var approved = signup(false);
+        service.approve(approved, form(approved, SignupReviewForm.NEW_TEAM));
+
+        // when
+        int rejected = service.rejectOpen(season.getId(), List.of(first, second, approved, UUID.randomUUID()), " flood ");
+
+        // then
+        assertThat(rejected).isEqualTo(2);
+        assertThat(List.of(first, second)).allSatisfy(id -> assertThat(signups.findById(id).orElseThrow())
+                .returns(SignupStatus.REJECTED, TeamSignup::getStatus).returns("flood", TeamSignup::getInternalReason)
+                .satisfies(signup -> assertThat(signup.getDecidedAt()).isNotNull()));
+        assertThat(signups.findById(late).orElseThrow().getStatus()).as("came after the page was opened").isEqualTo(SignupStatus.OPEN);
+        assertThat(signups.findById(approved).orElseThrow().getStatus()).isEqualTo(SignupStatus.APPROVED);
+        assertThat(service.rejectOpen(season.getId(), List.of(first, second), null)).as("a second click").isZero();
+        assertThatThrownBy(() -> service.rejectOpen(season.getId(), List.of(late), "r".repeat(501))).isInstanceOf(SignupRejectedException.class);
+        assertThatThrownBy(() -> service.rejectOpen(UUID.randomUUID(), List.of(late), null)).isInstanceOf(EntityNotFoundException.class);
+        assertThat(signups.findById(late).orElseThrow().getStatus()).isEqualTo(SignupStatus.OPEN);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void givenRejectedSignupsTheOwnerSaw_whenDeletingThemTogether_thenOnlyTheyAndTheirLogosAreGone(CapturedOutput output) {
+        // given
+        var first = signup(true);
+        var second = signup(true);
+        var late = signup(true);
+        var approved = signup(false);
+        var open = signup(true);
+        service.approve(approved, form(approved, SignupReviewForm.NEW_TEAM));
+        service.rejectOpen(season.getId(), List.of(first, second, late), null);
+        var folders = List.of(first, second).stream().map(id -> files.resolve(signups.findById(id).orElseThrow().getLogoUrl()).getParent()).toList();
+        var kept = List.of(late, open).stream().map(id -> files.resolve(signups.findById(id).orElseThrow().getLogoUrl())).toList();
+
+        // when
+        int deleted = service.deleteRejected(season.getId(), List.of(first, second, approved, open, UUID.randomUUID()));
+
+        // then
+        assertThat(deleted).isEqualTo(2);
+        assertThat(output).contains("Deleted team signup " + first, "Deleted team signup " + second).doesNotContain("Deleted team signup " + late);
+        assertThat(signups.findBySeasonId(season.getId())).extracting(TeamSignup::getId).containsExactlyInAnyOrder(late, approved, open);
+        assertThat(folders).allSatisfy(folder -> assertThat(folder).doesNotExist());
+        assertThat(kept).allSatisfy(logo -> assertThat(logo).isRegularFile());
+        assertThat(service.deleteRejected(season.getId(), List.of(first, second))).as("a second click").isZero();
+        assertThatThrownBy(() -> service.deleteRejected(UUID.randomUUID(), List.of(late))).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test

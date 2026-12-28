@@ -49,7 +49,7 @@ class CalendarPageGeneratorTest {
         engine.setTemplateResolver(resolver);
         properties.getCalendar().setIcsUrl(ICS);
         properties.getCalendar().setSubscribeUrl(GOOGLE);
-        generator = new CalendarPageGenerator(feeds, raceLinks, properties, new TemplateWriter(engine, null, properties),
+        generator = new CalendarPageGenerator(feeds, raceLinks, properties, new TemplateWriter(engine, null, properties, null),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         result = new SiteGeneratorService.GenerationResult();
         when(raceLinks.resolve(any())).thenReturn(List.of());

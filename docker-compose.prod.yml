@@ -14,6 +14,12 @@ services:
       # (no dev-seeder in the prod profile).
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
       GOOGLE_CALENDAR_ID: ${GOOGLE_CALENDAR_ID:-}
+      CTC_SIGNUP_PUBLIC_BASE_URL: ${CTC_SIGNUP_PUBLIC_BASE_URL:-}
+      # Passed on only when set, so the application keeps its defaults.
+      CTC_SIGNUP_DISCORD_INVITE_URL:
+      CTC_SITE_PUBLIC_BASE_URL:
+      CTC_LIVE_PUBLIC_BASE_URL:
+      CTC_LIVE_TRUSTED_PROXIES:
     ports:
       - "8080:8080"
     volumes:
