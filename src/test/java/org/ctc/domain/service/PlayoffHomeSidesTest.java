@@ -181,6 +181,26 @@ class PlayoffHomeSidesTest {
 		assertThat(PlayoffHomeSides.reversed(matchup, alpha, bravo, List.of(first), seeds(2, 1))).as("winner by hand or walkover").isEmpty();
 	}
 
+	@Test
+	void givenAnImportedRaceWithASubTeamOfTheSecondTeamAtHome_whenReadOrExtended_thenItCountsForTheSecondTeam() {
+		// given
+		var sub = team("BR2");
+		sub.setParentTeam(bravo);
+		var match = new Match();
+		match.setHomeTeam(sub);
+		match.setAwayTeam(alpha);
+		var imported = race("Final - Race 1", 1);
+		imported.setMatch(match);
+		var added = race("Final - Race 2", 2);
+
+		// when
+		PlayoffHomeSides.seatNew(added, List.of(imported), Map.of());
+
+		// then
+		assertThat(PlayoffHomeSides.startsWithTeam2(matchup, List.of(imported), Map.of())).isTrue();
+		assertThat(added.getHomeTeam()).isEqualTo(alpha);
+	}
+
 	private Map<UUID, Integer> seeds(int ofAlpha, int ofBravo) {
 		return Map.of(alpha.getId(), ofAlpha, bravo.getId(), ofBravo);
 	}

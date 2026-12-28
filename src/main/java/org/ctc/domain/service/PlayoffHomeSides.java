@@ -54,8 +54,8 @@ public final class PlayoffHomeSides {
 	/** Gives a new race to the team with fewer home races among {@code others}, on equal numbers to the one at home in race 1. */
 	public static void seatNew(Race race, List<Race> others, Map<UUID, Integer> seeds) {
 		var matchup = race.getPlayoffMatchup();
-		long ofTeam1 = others.stream().filter(other -> isAtHome(matchup.getTeam1(), other)).count();
-		long ofTeam2 = others.size() - ofTeam1;
+		long ofTeam2 = others.stream().filter(other -> matchup.isFromSecondSlot(other.getHomeTeam())).count();
+		long ofTeam1 = others.size() - ofTeam2;
 		race.seatPlayoffTeams(ofTeam1 == ofTeam2 ? startsWithTeam2(matchup, others, seeds) : ofTeam1 > ofTeam2);
 	}
 
@@ -84,11 +84,7 @@ public final class PlayoffHomeSides {
 	private static boolean startsWithTeam2(List<Race> races) {
 		var even = planned(races);
 		var first = races.stream().sorted(ADDED).filter(race -> !even.contains(race.getId())).findFirst().orElse(races.getFirst());
-		return isAtHome(first.getPlayoffMatchup().getTeam2(), first) != even.contains(first.getId());
-	}
-
-	private static boolean isAtHome(Team team, Race race) {
-		return team != null && race.getHomeTeam() != null && team.getId().equals(race.getHomeTeam().getId());
+		return first.getPlayoffMatchup().isFromSecondSlot(first.getHomeTeam()) != even.contains(first.getId());
 	}
 
 	/** The races with team 2 at home if both alternate from the stored side of race 1 on. */

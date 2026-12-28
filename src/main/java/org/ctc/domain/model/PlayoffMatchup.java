@@ -133,6 +133,12 @@ public class PlayoffMatchup extends BaseEntity {
 		return team1 != null && team2 != null;
 	}
 
+	/** Whether the team plays for the second slot; an imported race can name a sub-team of its slot. */
+	public boolean isFromSecondSlot(Team team) {
+		if (team == null || team2 == null || team1 != null && team1.getId().equals(team.getId())) return false;
+		return team2.getId().equals(team.getId()) || team2.getParentOrSelf().getId().equals(team.getParentOrSelf().getId());
+	}
+
     public Integer getOfficialHomeScore() {
         if (walkoverTeam == null) return homeScore;
         return WalkoverScoring.score(team1, team2, walkoverTeam, round.getPlayoff().getPhase().getRaceScoring()).home();
