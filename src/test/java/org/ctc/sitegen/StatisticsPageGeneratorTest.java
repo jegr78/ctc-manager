@@ -45,7 +45,7 @@ class StatisticsPageGeneratorTest {
 
         // then
         var page = page(null);
-        assertThat(page.select(".st-figures dd").eachText()).containsExactly("0", "0", "0", "0", "0");
+        assertThat(page.select(".st-figures dd").eachText()).containsExactly("0", "0", "0", "0");
         assertThat(page.text()).contains("No race has a result yet.");
         assertThat(page.select(".st-card")).isEmpty();
         assertThat(result.getPagesGenerated()).isEqualTo(1);
@@ -54,14 +54,14 @@ class StatisticsPageGeneratorTest {
     @Test
     void givenASingleRaceWithoutAnyDetail_whenGenerating_thenThePageStillCountsIt() throws IOException {
         // given
-        var bare = new RaceFact(UUID.randomUUID(), first.getId(), UUID.randomUUID(), "Test day", "T-A vs T-B", null, null, null, null, null, null, List.of(), List.of());
+        var bare = new RaceFact(UUID.randomUUID(), first.getId(), UUID.randomUUID(), "Test day", "T-A vs T-B", null, null, null, null, null, List.of(), List.of());
 
         // when
         generate(List.of(first), List.of(bare));
 
         // then
         for (var page : List.of(page(null), page(first))) {
-            assertThat(page.select(".st-figures dd").eachText()).containsExactly("1", "–", "0", "0", "0");
+            assertThat(page.select(".st-figures dd").eachText()).containsExactly("1", "0", "0", "0");
             assertThat(page.select(".st-leader, .st-heat, .st-mix, .st-donut, .st-best, .st-listing table")).isEmpty();
             assertThat(page.text()).contains("Not recorded for these races.").doesNotContain("NaN", "null", "Infinity");
         }
@@ -187,19 +187,16 @@ class StatisticsPageGeneratorTest {
     }
 
     @Test
-    void givenRacesWithoutLaps_whenGenerating_thenTheFigureSaysHowManyStateThem() throws IOException {
-        // given
-        var minutes = race(second, 1);
-        minutes = new RaceFact(minutes.raceId(), minutes.seasonId(), minutes.matchdayId(), minutes.matchday(), minutes.pairing(), minutes.car(), minutes.track(),
-                null, minutes.weather(), minutes.timeOfDay(), minutes.mandatoryTyres(), minutes.sides(), minutes.starts());
-
+    void givenACategoryWithFewRaces_whenGenerating_thenAverageAndTeamStayEmpty() throws IOException {
         // when
-        generate(List.of(first, second), List.of(race(first, 1), minutes));
+        generate(List.of(first, second), List.of(race(first, 1), race(first, 3), race(second, 1)));
 
         // then
-        assertThat(page(null).select(".st-figures dd").eachText()).containsExactly("2", "10 in 1 of 2 races", "1", "1", "1");
-        assertThat(page(first).select(".st-figures dd").eachText().get(1)).isEqualTo("10");
-        assertThat(page(second).select(".st-figures dd").eachText().get(1)).isEqualTo("–");
+        assertThat(page(second).text()).as("one race names nobody").doesNotContain("Best by category");
+        assertThat(page(first).select(".st-best tbody td").eachText()).satisfiesExactly(
+                wins -> assertThat(wins).contains("Test_1", "2 wins"),
+                average -> assertThat(average).isEqualTo("Best average – Nobody qualifies"),
+                team -> assertThat(team).isEqualTo("Best team – Nobody qualifies"));
     }
 
     @Test
@@ -265,12 +262,12 @@ class StatisticsPageGeneratorTest {
         boolean even = number % 2 == 0;
         return new RaceFact(UUID.randomUUID(), season.getId(), UUID.randomUUID(), "Test day", "T-A vs T-B",
                 new RaceFact.Car(id(name), name, "Test Maker %02d".formatted(number), CarCategory.GR_3, number + ".png"),
-                new RaceFact.Track(id("ring"), "Test Ring", "Testland", null), 10, even ? WeatherKind.CLOUDY : WeatherKind.SUNNY, "Dawn", "",
+                new RaceFact.Track(id("ring"), "Test Ring", "Testland", null), even ? WeatherKind.CLOUDY : WeatherKind.SUNNY, "Dawn", "",
                 List.of(side("T-A", !even), side("T-B", even)), List.of(new RaceFact.Start(id("Test_1"), "Test_1", true, true, false, 20)));
     }
 
     private static RaceFact wonBy(RaceFact race, String driver) {
-        return new RaceFact(race.raceId(), race.seasonId(), race.matchdayId(), race.matchday(), race.pairing(), race.car(), race.track(), race.laps(), race.weather(),
+        return new RaceFact(race.raceId(), race.seasonId(), race.matchdayId(), race.matchday(), race.pairing(), race.car(), race.track(), race.weather(),
                 race.timeOfDay(), race.mandatoryTyres(), race.sides(), List.of(new RaceFact.Start(id(driver), driver, true, true, false, 20)));
     }
 

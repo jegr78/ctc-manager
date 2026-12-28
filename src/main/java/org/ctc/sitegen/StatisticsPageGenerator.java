@@ -44,7 +44,6 @@ public class StatisticsPageGenerator {
     private static final double LABELLED_SEGMENT = .11;
     private static final double RING = 2 * Math.PI * 70;
     private static final String NOTHING = "–";
-    private static final String TOO_FEW = "Not enough races";
 
     private final TemplateWriter templateWriter;
     private final RaceStatisticsService statistics;
@@ -112,24 +111,16 @@ public class StatisticsPageGenerator {
                 List.of(top(figures, "Wins", "Race wins", RaceStatistics.Driver::wins, site, season),
                         top(figures, "Poles", "First place in qualifying", RaceStatistics.Driver::poles, site, season),
                         top(figures, "Fastest laps", "Fastest lap of the race", RaceStatistics.Driver::fastestLaps, site, season)),
-                figures.bestByCategory().stream().map(StatisticsPageGenerator::best).toList(), teams(figures), listings);
+                figures.bestByCategory().stream().filter(best -> !best.isEmpty()).map(StatisticsPageGenerator::best).toList(), teams(figures), listings);
     }
 
     private static List<StatisticsView.Figure> figures(RaceStatistics figures) {
-        return List.of(figure("Races", figures.races()), laps(figures), figure("Different cars", figures.cars().counts().size()),
+        return List.of(figure("Races", figures.races()), figure("Different cars", figures.cars().counts().size()),
                 figure("Different tracks", figures.tracks().counts().size()), figure("Drivers", figures.drivers()));
     }
 
-    /** Says how many races the laps come from when some state none. */
-    private static StatisticsView.Figure laps(RaceStatistics figures) {
-        int stated = figures.racesWithLaps();
-        if (stated == figures.races()) return figure("Race laps", figures.laps());
-        if (stated == 0) return new StatisticsView.Figure("Race laps", NOTHING, null);
-        return new StatisticsView.Figure("Race laps", figure("", figures.laps()).value(), "in " + stated + " of " + races(figures.races()));
-    }
-
     private static StatisticsView.Figure figure(String label, int value) {
-        return new StatisticsView.Figure(label, String.format(Locale.ENGLISH, "%,d", value), null);
+        return new StatisticsView.Figure(label, String.format(Locale.ENGLISH, "%,d", value));
     }
 
     private static List<StatisticsView.Leader> leaders(RaceStatistics figures, UnaryOperator<String> pictures) {
@@ -273,15 +264,15 @@ public class StatisticsPageGenerator {
 
     private static StatisticsView.Best best(RaceStatistics.CategoryBest best) {
         return new StatisticsView.Best(best.category().getLabel(),
-                entry(best.mostWins(), "No winner", RaceStatistics.Driver::psnId, driver -> driver.wins() + (driver.wins() == 1 ? " win" : " wins")),
-                entry(best.bestAverage(), TOO_FEW, RaceStatistics.Driver::psnId, driver -> String.format(Locale.ENGLISH, "%.1f points", driver.average())
+                entry(best.mostWins(), RaceStatistics.Driver::psnId, driver -> driver.wins() + " wins"),
+                entry(best.bestAverage(), RaceStatistics.Driver::psnId, driver -> String.format(Locale.ENGLISH, "%.1f points", driver.average())
                         + (best.bestAverage().size() > 1 ? "" : " in " + races(driver.races()))),
-                entry(best.strongestTeams(), TOO_FEW, RaceStatistics.Team::name, team -> team.in(best.category()).won() + " of "
+                entry(best.strongestTeams(), RaceStatistics.Team::name, team -> team.in(best.category()).won() + " of "
                         + team.in(best.category()).races() + " races won"));
     }
 
-    private static <T> StatisticsView.Entry entry(List<T> first, String nobody, Function<T, String> name, Function<T, String> detail) {
-        if (first.isEmpty()) return new StatisticsView.Entry(nobody, null);
+    private static <T> StatisticsView.Entry entry(List<T> first, Function<T, String> name, Function<T, String> detail) {
+        if (first.isEmpty()) return null;
         return new StatisticsView.Entry(names(first, name), detail.apply(first.getFirst()) + (first.size() > 1 ? " each" : ""));
     }
 

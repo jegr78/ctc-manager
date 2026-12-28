@@ -1801,16 +1801,15 @@ class SiteGeneratorFixtureIsolationIT {
         assertTrue(hasApiScript, "Index page must have onYouTubeIframeAPIReady script");
     }
 
-    // LAND-02: Index page has 5 tile cards
     @Test
-    void givenActiveSeason_whenGenerate_thenIndexHasFiveTiles() throws IOException {
+    void givenActiveSeason_whenGenerate_thenTilesLeadToEveryArea() throws IOException {
         // when
         siteGeneratorService.generate();
 
         // then
         var doc = Jsoup.parse(Files.readString(tempDir.resolve("index.html")));
-        var tiles = doc.select(".tile-card");
-        assertEquals(5, tiles.size(), "Index page must have 5 tile cards");
+        assertEquals(java.util.List.of("Seasons", "Current season", "Drivers", "Teams", "Statistics", "Links"),
+                doc.select(".tile-card .tile-card-label").eachText());
     }
 
     // LAND-03a: Index page has no standings table

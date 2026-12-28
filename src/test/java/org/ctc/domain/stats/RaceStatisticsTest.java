@@ -23,7 +23,7 @@ class RaceStatisticsTest {
         var figures = new RaceStatistics(List.of(), true);
 
         // then
-        assertThat(List.of(figures.races(), figures.laps(), figures.drivers(), figures.cars().total(), figures.cars().most())).containsOnly(0);
+        assertThat(List.of(figures.races(), figures.drivers(), figures.cars().total(), figures.cars().most())).containsOnly(0);
         assertThat(figures.cars().leaders()).isEmpty();
         assertThat(figures.teams()).isEmpty();
         assertThat(figures.bestByCategory()).isEmpty();
@@ -34,7 +34,7 @@ class RaceStatisticsTest {
     @Test
     void givenARaceWithoutCarTrackAndSettings_whenCounted_thenOnlyTheMissingValuesAreLeftOut() {
         // given
-        var bare = new RaceFact(UUID.randomUUID(), SEASON, UUID.randomUUID(), "Test day", "T-A vs T-B", null, null, null, null, null, null,
+        var bare = new RaceFact(UUID.randomUUID(), SEASON, UUID.randomUUID(), "Test day", "T-A vs T-B", null, null, null, null, null,
                 List.of(), List.of(start("Test_1", true, 20)));
 
         // when
@@ -42,8 +42,6 @@ class RaceStatisticsTest {
 
         // then
         assertThat(figures.races()).isEqualTo(2);
-        assertThat(figures.laps()).isEqualTo(12);
-        assertThat(figures.racesWithLaps()).isEqualTo(1);
         assertThat(figures.cars().total()).isEqualTo(1);
         assertThat(figures.tracks().total()).isEqualTo(1);
         assertThat(figures.manufacturers().total()).isEqualTo(1);
@@ -89,29 +87,29 @@ class RaceStatisticsTest {
     }
 
     @Test
-    void givenFewerThanFiveRaces_whenLookingForTheBestAverage_thenTheDriverDoesNotCount() {
+    void givenFewerThanThreeRaces_whenLookingForTheBestAverage_thenTheDriverDoesNotCount() {
         // given
-        var races = new ArrayList<>(repeat(4, race(GR3, start("Test_fast", true, 25))));
-        races.addAll(repeat(4, race(GR3, start("Test_steady", false, 10))));
+        var races = new ArrayList<>(repeat(2, race(GR3, start("Test_fast", true, 25))));
+        races.addAll(repeat(2, race(GR3, start("Test_steady", false, 10))));
 
         // when / then
         assertThat(best(races).bestAverage()).isEmpty();
         assertThat(best(races).mostWins()).extracting(RaceStatistics.Driver::psnId).containsExactly("Test_fast");
 
         // when
-        races.add(race(GR3, start("Test_steady", false, 15)));
+        races.add(race(GR3, start("Test_steady", false, 16)));
 
         // then
         assertThat(best(races).bestAverage()).singleElement().satisfies(driver -> {
             assertThat(driver.psnId()).isEqualTo("Test_steady");
-            assertThat(driver.average()).isEqualTo(11);
+            assertThat(driver.average()).isEqualTo(12);
         });
     }
 
     @Test
     void givenRacesOfAnotherCategory_whenLookingForTheBest_thenTheyDoNotCount() {
         // given
-        var races = new ArrayList<>(repeat(4, race(GR3, start("Test_1", true, 25), won("T-A"), lost("T-B"))));
+        var races = new ArrayList<>(repeat(2, race(GR3, start("Test_1", true, 25), won("T-A"), lost("T-B"))));
         races.add(race(GR4, start("Test_1", true, 25), won("T-A"), lost("T-B")));
 
         // when
@@ -120,23 +118,23 @@ class RaceStatisticsTest {
         // then
         assertThat(best.bestAverage()).isEmpty();
         assertThat(best.strongestTeams()).isEmpty();
-        assertThat(best.mostWins()).singleElement().extracting(RaceStatistics.Driver::wins).isEqualTo(4);
+        assertThat(best.mostWins()).singleElement().extracting(RaceStatistics.Driver::wins).isEqualTo(2);
     }
 
     @Test
     void givenATeamWithLessThanHalfOfItsRacesWon_whenLookingForTheStrongest_thenNobodyIsNamed() {
         // given
-        var races = new ArrayList<>(repeat(2, race(GR3, null, won("T-A"), lost("T-B"))));
-        races.addAll(repeat(3, race(GR3, null, lost("T-A"), won("T-C"))));
+        var races = new ArrayList<>(List.of(race(GR3, null, won("T-A"), lost("T-B"))));
+        races.addAll(repeat(2, race(GR3, null, lost("T-A"), won("T-C"))));
 
         // when / then
-        assertThat(best(races).strongestTeams()).as("2 of 5, and 3 of 3 are too few races").isEmpty();
+        assertThat(best(races).strongestTeams()).as("1 of 3, and 2 of 2 are too few races").isEmpty();
 
         // when
         races.add(race(GR3, null, won("T-A"), lost("T-B")));
 
         // then
-        assertThat(best(races).strongestTeams()).as("3 of 6 is half").extracting(RaceStatistics.Team::name).containsExactly("T-A");
+        assertThat(best(races).strongestTeams()).as("2 of 4 is half").extracting(RaceStatistics.Team::name).containsExactly("T-A");
     }
 
     @Test
@@ -209,7 +207,7 @@ class RaceStatisticsTest {
     }
 
     private static RaceFact race(RaceFact.Car car, RaceFact.Start start, RaceFact.Side... sides) {
-        return new RaceFact(UUID.randomUUID(), SEASON, UUID.randomUUID(), "Test day", "T-A vs T-B", car, RING, 12, WeatherKind.SUNNY, "Dawn", "RS",
+        return new RaceFact(UUID.randomUUID(), SEASON, UUID.randomUUID(), "Test day", "T-A vs T-B", car, RING, WeatherKind.SUNNY, "Dawn", "RS",
                 Arrays.asList(sides), start == null ? List.of() : List.of(start));
     }
 

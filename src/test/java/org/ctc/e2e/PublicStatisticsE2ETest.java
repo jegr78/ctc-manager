@@ -322,6 +322,8 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 			assertThat(page.locator(".st-season")).isHidden();
 
 			// when
+			assertThat(page.locator(".st-seasons a").first()).isHidden();
+			page.locator(".st-seasons summary").click();
 			page.locator(".st-seasons a", new Page.LocatorOptions().setHasText(fixture.later().title())).click();
 
 			// then

@@ -12,10 +12,10 @@
         <div class="st-season" hidden><label for="statistics-season">Season</label>
             <select id="statistics-season" autocomplete="off"><option th:each="season : ${view.seasons}" th:value="${rootPath + '/' + season.url}" th:selected="${season.current}" th:text="${season.title}"></option></select><button type="button">Show</button>
         </div>
-        <nav class="st-jump st-seasons" aria-label="Seasons"><a th:each="season : ${view.seasons}" th:href="${rootPath + '/' + season.url}" th:attr="aria-current=${season.current ? 'page' : null}" th:text="${season.title}"></a></nav>
+        <details class="st-seasons"><summary>Choose a season</summary><nav class="st-jump" aria-label="Seasons"><a th:each="season : ${view.seasons}" th:href="${rootPath + '/' + season.url}" th:attr="aria-current=${season.current ? 'page' : null}" th:text="${season.title}"></a></nav></details>
     </div>
     <dl class="st-figures">
-        <div th:each="figure : ${view.figures}"><dt th:text="${figure.label}"></dt><dd><span th:text="${figure.value}"></span> <small th:if="${figure.note != null}" th:text="${figure.note}"></small></dd></div>
+        <div th:each="figure : ${view.figures}"><dt th:text="${figure.label}"></dt><dd th:text="${figure.value}"></dd></div>
     </dl>
     <p th:if="${view.empty}" class="text-dim">No race has a result yet.</p>
     <th:block th:unless="${view.empty}">
@@ -81,10 +81,9 @@
     </div>
     <p class="st-all"><a th:href="${rootPath + '/drivers.html'}">All drivers</a></p>
     <div class="st-grid">
-        <div class="st-card st-wide"><h3>Best by category</h3><p class="st-note">Average and team need at least 5 races in the category, the team also half of them won. Of teams with the same share the one with more races is the strongest.</p>
-            <p th:if="${view.bests.empty}">Not recorded for these races.</p>
-            <table th:unless="${view.bests.empty}" class="st-best" role="table" aria-label="Best by category">
-                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Category</th><th scope="col" role="columnheader">Most wins</th><th scope="col" role="columnheader">Best average</th><th scope="col" role="columnheader">Strongest team</th></tr></thead>
+        <div th:unless="${view.bests.empty}" class="st-card st-wide"><h3>Best by category</h3><p class="st-note">Drivers count from 2 wins, averages from 3 races, teams from 3 races with at least half of them won.</p>
+            <table class="st-best" role="table" aria-label="Best by category">
+                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Category</th><th scope="col" role="columnheader">Most wins</th><th scope="col" role="columnheader">Best average</th><th scope="col" role="columnheader">Best team</th></tr></thead>
                 <tbody role="rowgroup"><tr th:each="best : ${view.bests}" role="row">
                     <th scope="row" role="rowheader"><span class="st-cell-label" aria-hidden="true">Category</span> <span th:text="${best.category}"></span></th>
                     <td role="cell"><span class="st-cell-label" aria-hidden="true">Most wins</span> <th:block th:with="entry=${best.wins}"><span th:replace="~{site/fragments/race-statistics :: entry}"></span></th:block></td>
@@ -97,7 +96,7 @@
             <p th:if="${view.teams.rows.empty}">Not recorded for these races.</p>
             <th:block th:unless="${view.teams.rows.empty}">
             <th:block th:with="chart=${view.teams}"><table th:replace="~{site/fragments/race-statistics :: heat}"></table></th:block>
-            <p class="st-scale">0% <b></b> 100% <i></i> best team of the column <span>Dark: fewer than 5 races</span></p>
+            <p class="st-scale">0% <b></b> 100% <i></i> best team of the column <span>Dark: fewer than 3 races</span></p>
             </th:block>
         </div>
     </div>
