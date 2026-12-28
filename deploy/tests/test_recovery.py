@@ -695,6 +695,27 @@ class ProbeCleanupFailureTest(unittest.TestCase):
         result = json.loads((probe.directory / 'result.json').read_text())
         self.assertEqual('failed', result['status'])
 
+    def test_a_failed_proof_names_its_reason(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        for error, reason in [(ValueError('restored record count differs: teams'), 'restored record count differs: teams'),
+                              (KeyError('private value'), 'KeyError')]:
+            with self.subTest(reason=reason):
+                # given
+                fixture = RecoveryUnitTest()
+                fixture.setUp()
+                self.addCleanup(fixture.temp.cleanup)
+                runtime = SimpleNamespace(root=fixture.unit.parent, docker=Mock(return_value=b''))
+                probe = recovery.Probe(runtime, fixture.unit, fixture.manifest, 'app', 'db')
+                probe.create_resources = Mock(side_effect=error)
+                probe.cleanup = Mock()
+                # when
+                with self.assertRaises(type(error)):
+                    probe.run()
+                # then
+                result = json.loads((probe.directory / 'result.json').read_text())
+                self.assertEqual(('failed', reason), (result['status'], result['reason']))
+
     def test_interrupted_cleanup_is_repeated(self):
         from unittest.mock import Mock
         # given
@@ -886,6 +907,28 @@ class ProbeRuntimeProofTest(unittest.TestCase):
                 probe.curl = curl
                 with self.subTest(failure=failure), self.assertRaisesRegex(ValueError, 'policy|authenticated|recovery read'):
                     probe.verify_application({})
+
+class ProbeGraphicTest(unittest.TestCase):
+    def test_the_card_page_names_the_season_of_the_team(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        # given
+        team, season = '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = SimpleNamespace(root=Path(directory).resolve(), docker=Mock(return_value=b''))
+            probe = recovery.Probe(runtime, runtime.root, {}, 'sha256:' + 'a' * 64, 'sha256:' + 'b' * 64)
+        probe.query = Mock(return_value=[team + ' ' + season])
+        pages = {'/admin/tools/team-cards?seasonId=' + season: (200, b'<input name="_csrf" value="token">'),
+                 '/admin/tools/team-cards/generate/' + team: (302, b''),
+                 '/admin/tools/team-cards/download/' + team: (200, b'\x89PNG\r\n\x1a\n' + b'x' * 200)}
+        probe.curl = Mock(side_effect=lambda path, *_, **__: pages.get(path, (200, b'<p>The active season has no teams</p>')))
+
+        # when
+        kind = probe.verify_graphic({})
+
+        # then
+        self.assertEqual('restored-season-team-card', kind, 'an active season without teams must not fail the proof')
+
 
 class ProbeCredentialProofTest(unittest.TestCase):
     def setUp(self):

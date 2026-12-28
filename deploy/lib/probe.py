@@ -222,7 +222,7 @@ class Probe:
     def verify_graphic(self, environment):
         from html.parser import HTMLParser
         from urllib.parse import urlencode
-        teams = self.query('SELECT CAST(id AS CHAR) FROM season_teams ORDER BY id LIMIT 1;')
+        teams = self.query("SELECT CONCAT(id, ' ', season_id) FROM season_teams ORDER BY id LIMIT 1;")
         if not teams:
             self.docker(['exec', self.prefix + '-app', 'java', '-cp', '/app/ctc-manager.jar',
                          '-Dloader.main=com.microsoft.playwright.CLI', 'org.springframework.boot.loader.launch.PropertiesLauncher',
@@ -230,8 +230,8 @@ class Probe:
             graphic = self.docker(['exec', self.prefix + '-app', 'cat', '/tmp/recovery-graphic.png'])
             kind = 'chromium-smoke-no-season-team'
         else:
-            team = str(uuid.UUID(teams[0]))
-            status, body = self.curl('/admin/tools/team-cards', environment)
+            team, season = (str(uuid.UUID(value)) for value in teams[0].split())
+            status, body = self.curl('/admin/tools/team-cards?seasonId=' + season, environment)
             class TokenParser(HTMLParser):
                 token = None
                 def handle_starttag(self, tag, attrs):
@@ -312,7 +312,7 @@ class Probe:
                       'manifestSha256': sha256(self.unit / 'manifest.json'), 'status': 'passed',
                       'graphic': graphic, 'credentialsVerified': True, 'outboundEnabled': False, 'hostPorts': [],
                       'appImageId': self.app_image, 'databaseImageId': self.database_image}
-        except Exception:
+        except Exception as error:
             for role in ['app', 'db']:
                 try:
                     logs = self.docker(['logs', '--tail', '200', self.prefix + '-' + role])
@@ -321,7 +321,9 @@ class Probe:
                         output.write(logs)
                 except ValueError:
                     pass
-            atomic_json(self.directory / 'result.json', {'format': 1, 'run': self.id, 'status': 'failed'})
+            # Only the messages of this tool are free of values from the restored data.
+            reason = str(error) if type(error) is ValueError else type(error).__name__
+            atomic_json(self.directory / 'result.json', {'format': 1, 'run': self.id, 'status': 'failed', 'reason': reason})
             raise
         finally:
             try:
