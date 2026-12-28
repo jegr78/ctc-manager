@@ -26,7 +26,8 @@
         </div>
     </div>
     <th:block th:if="${nextEvent != null}">
-    <a id="next-event" class="home-next" th:href="${rootPath + '/calendar.html'}" th:hidden="${nextEvent.ended}">
+    <section id="next-event" aria-label="Next event" th:hidden="${nextEvent.ended}">
+    <a class="home-next" th:href="${rootPath + '/calendar.html'}">
         <span class="home-next-date" aria-hidden="true">
             <span id="next-event-day" class="home-next-day" th:text="${nextEvent.shown.day}">31</span>
             <span id="next-event-month" class="home-next-month" th:text="${nextEvent.shown.month}">Jan</span>
@@ -42,6 +43,7 @@
             <span class="home-next-more">Full calendar →</span>
         </span>
     </a>
+    </section>
     <template id="next-event-list">
         <p th:each="event : ${nextEvent.events}" th:text="${event.title}"
            th:attr="data-all-day=${event.allDay ? 'true' : null},

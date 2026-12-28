@@ -1011,7 +1011,6 @@ tr:hover { background: var(--bg-hover); }
 .home-next-date { display: grid; justify-items: center; min-width: 84px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
 .home-next-day { font-size: 38px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .home-next-month { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.home-next-label { color: var(--brand); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .home-next-title { display: block; margin: 4px 0; font-size: 28px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .home-next-time { color: var(--text-dim); }
 .home-next-side { text-align: right; }
@@ -1061,7 +1060,7 @@ tr:hover { background: var(--bg-hover); }
     .landing-hero .hero-content { padding: 36px 16px; }
     .landing-hero.brand-stage::after { background-size: 400px; background-position: right -180px center; }
     .landing-hero .season-brand { font-size: 10px; }
-    .home-next { grid-template-columns: auto minmax(0, 1fr); gap: 16px; margin: 0 -16px; padding: 18px 16px; }
+    .home-next { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 16px; margin: 0 -16px; padding: 18px 16px; }
     .home-next-date { min-width: 64px; padding: 8px 10px; }
     .home-next-day { font-size: 28px; }
     .home-next-title { font-size: 20px; }
@@ -1407,7 +1406,7 @@ tr:hover { background: var(--bg-hover); }
 .public-calendar h3 { font-size: 16px; margin-bottom: 8px; }
 .calendar-unavailable, .calendar-empty, .calendar-day-list { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-card); }
 .calendar-next-card { padding: 16px 20px; border: 1px solid var(--border); border-left: 4px solid var(--brand); border-radius: var(--radius-md); background: var(--bg-card); }
-.calendar-next-label { color: var(--brand); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.calendar-next-label, .home-next-label { color: var(--brand); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .calendar-next-title { display: block; font-size: 24px; font-weight: 700; overflow-wrap: anywhere; }
 .calendar-next-location, .calendar-upcoming-location, .calendar-event-location { color: var(--text-dim); overflow-wrap: anywhere; }
 .calendar-countdown { margin-top: 8px; font-size: 18px; font-variant-numeric: tabular-nums; }

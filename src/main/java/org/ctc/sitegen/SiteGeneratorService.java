@@ -372,9 +372,6 @@ public class SiteGeneratorService {
         ctx.setVariable("videoId", videoId);
         ctx.setVariable("nextEvent", nextEvent);
 
-        // No standings, teamUrls, lastMatchday, or lastMatchdayRaces; activeSeasonId
-        // is passed to writeTemplate for the Standings tile conditional link.
-
         ctx.setVariable("currentPage", "home");
         ctx.setVariable("seasonName", null);
         ctx.setVariable("breadcrumbCurrent", null);

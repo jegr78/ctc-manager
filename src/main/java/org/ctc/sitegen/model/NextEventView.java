@@ -1,9 +1,8 @@
 package org.ctc.sitegen.model;
 
+import java.text.BreakIterator;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import org.ctc.sitegen.calendar.CalendarOccurrence;
@@ -16,10 +15,7 @@ import org.ctc.sitegen.calendar.CalendarOccurrence;
 public record NextEventView(Shown shown, boolean ended, List<Event> events) {
 
     private static final ZoneOffset LAST_ZONE = ZoneOffset.ofHours(-12);
-    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH);
-    private static final DateTimeFormatter TIMED = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm 'UTC'", Locale.ENGLISH);
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH);
-    private static final DateTimeFormatter RANGE_END = DateTimeFormatter.ofPattern("EEE d MMMM yyyy", Locale.ENGLISH);
+    private static final int MAX_TITLE = 200;
 
     public NextEventView {
         events = List.copyOf(events);
@@ -45,20 +41,21 @@ public record NextEventView(Shown shown, boolean ended, List<Event> events) {
     }
 
     private static Event event(CalendarOccurrence occurrence) {
-        return occurrence.allDay()
-                ? new Event(true, occurrence.startDate().toString(), occurrence.endDate().toString(), occurrence.shownTitle())
-                : new Event(false, occurrence.start().toString(), occurrence.end().toString(), occurrence.shownTitle());
+        return new Event(occurrence.allDay(), occurrence.isoStart(), occurrence.isoEnd(), title(occurrence));
     }
 
     private static Shown shown(CalendarOccurrence occurrence) {
         var start = occurrence.sortKey().atZone(ZoneOffset.UTC);
-        return new Shown(event(occurrence).start(), String.valueOf(start.getDayOfMonth()), MONTH.format(start), occurrence.shownTitle(),
-                occurrence.allDay() ? days(occurrence.startDate(), occurrence.endDate().minusDays(1)) : TIMED.format(start));
+        String time = occurrence.allDay() ? SiteTime.longText(occurrence.startDate(), occurrence.endDate().minusDays(1))
+                : SiteTime.longText(occurrence.start(), occurrence.end());
+        return new Shown(occurrence.isoStart(), String.valueOf(start.getDayOfMonth()), SiteTime.SHORT_MONTH.format(start), title(occurrence), time);
     }
 
-    private static String days(LocalDate first, LocalDate last) {
-        if (!last.isAfter(first)) return DAY.format(first);
-        String shared = first.getYear() != last.getYear() ? " MMMM yyyy" : first.getMonth() != last.getMonth() ? " MMMM" : "";
-        return DateTimeFormatter.ofPattern("EEE d" + shared, Locale.ENGLISH).format(first) + " – " + RANGE_END.format(last);
+    private static String title(CalendarOccurrence occurrence) {
+        String title = occurrence.shownTitle();
+        if (title.length() <= MAX_TITLE) return title;
+        var characters = BreakIterator.getCharacterInstance(Locale.ENGLISH);
+        characters.setText(title);
+        return title.substring(0, characters.preceding(MAX_TITLE)) + "…";
     }
 }

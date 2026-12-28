@@ -9,6 +9,7 @@ import org.ctc.sitegen.calendar.CalendarOccurrence;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class NextEventViewTest {
 
@@ -83,6 +84,46 @@ class NextEventViewTest {
         // then
         assertThat(view.shown().title()).isEqualTo("Untitled event");
         assertThat(view.events().getFirst().title()).isEqualTo("Untitled event");
+    }
+
+    @Test
+    void givenATimedEventEndingOnAnotherUtcDay_whenBuilding_thenItsTextNamesTheEnd() {
+        // when
+        var view = NextEventView.of(List.of(timed("Endurance", "2027-02-01T20:00:00Z", "2027-02-02T02:00:00Z"),
+                timed("Until midnight", "2027-02-03T20:00:00Z", "2027-02-04T00:00:00Z")), NOW);
+        var untilMidnight = NextEventView.of(List.of(timed("Until midnight", "2027-02-03T20:00:00Z", "2027-02-04T00:00:00Z")), NOW);
+
+        // then
+        assertThat(view.shown().time()).isEqualTo("Mon 1 February 2027, 20:00 – Tue 2 February 2027, 02:00 UTC");
+        assertThat(untilMidnight.shown().time()).as("midnight belongs to the first day").isEqualTo("Wednesday, 3 February 2027, 20:00 UTC");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"x", "\uD83C\uDFC1", "e\u0301", "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"})
+    void givenAHugeTitle_whenBuilding_thenItIsCutBetweenCharacters(String character) {
+        // given
+        var event = timed("A" + character.repeat(5000), "2027-02-01T20:30:00Z", "2027-02-01T22:00:00Z");
+
+        // when
+        var view = NextEventView.of(List.of(event), NOW);
+
+        // then
+        var title = view.shown().title();
+        assertThat(title).hasSizeBetween(190, 200).endsWith("…");
+        assertThat(title.substring(1, title.length() - 1).replace(character, "")).as("parts of a character").isEmpty();
+        assertThat(view.events().getFirst().title()).isEqualTo(title);
+    }
+
+    @Test
+    void givenATitleOfExactlyTheLimit_whenBuilding_thenItStays() {
+        // given
+        var title = "x".repeat(200);
+
+        // when
+        var view = NextEventView.of(List.of(timed(title, "2027-02-01T20:30:00Z", "2027-02-01T22:00:00Z")), NOW);
+
+        // then
+        assertThat(view.shown().title()).isEqualTo(title);
     }
 
     @Test

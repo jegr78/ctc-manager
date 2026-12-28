@@ -32,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class HomeNextEventIT {
 
     private static final String FEED = "/basic.ics";
+    private static final String SCRIPTS = "script[src*=local-times.js], script[src*=calendar-events.js], script[src*=next-event.js]";
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
 
     @RegisterExtension
@@ -79,17 +80,18 @@ class HomeNextEventIT {
         wm.verify(1, getRequestedFor(urlPathEqualTo(FEED)));
         assertThat(warnings).isEmpty();
         var home = page("index.html");
-        var strip = home.select("a.home-next");
-        assertThat(strip).as("strips").hasSize(1);
+        var section = home.select("section[aria-label=Next event]");
+        assertThat(section.hasAttr("hidden")).as("strip hidden").isFalse();
+        assertThat(section.first().previousElementSibling().hasClass("landing-hero")).as("directly below the hero").isTrue();
+        var strip = section.select("a.home-next");
         assertThat(strip.attr("href")).isEqualTo("./calendar.html");
-        assertThat(strip.hasAttr("hidden")).as("strip hidden").isFalse();
-        assertThat(strip.select("a")).as("links in the strip").hasSize(1);
         assertThat(strip.select(".home-next-title").text()).as("title is escaped").isEqualTo("Test <b>Next</b>");
         assertThat(strip.select("time").text()).as("time without JavaScript").endsWith(" UTC");
         assertThat(strip.select("#next-event-countdown").hasAttr("hidden")).as("countdown needs JavaScript").isTrue();
-        assertThat(strip.first().previousElementSibling().hasClass("landing-hero")).as("directly below the hero").isTrue();
         assertThat(home.select("template#next-event-list > p").eachText()).containsExactly("Test <b>Next</b>", "Test Later");
-        assertThat(home.select("script[src*=calendar-events.js], script[src*=next-event.js]")).as("scripts").hasSize(2);
+        assertThat(home.select(SCRIPTS)).as("scripts").hasSize(3);
+        home.select("template").remove();
+        assertThat(home.body().text()).as("visible text").containsOnlyOnce("Test <b>Next</b>").doesNotContain("Test Later", "Test Past");
         assertThat(page("calendar.html").select(".calendar-event-title").eachText()).contains("Test <b>Next</b>", "Test Later");
     }
 
@@ -138,7 +140,7 @@ class HomeNextEventIT {
     }
 
     private void assertNoStrip() throws IOException {
-        assertThat(page("index.html").select("[class^=home-next], [id^=next-event], script[src*=next-event.js]")).as("traces of the strip").isEmpty();
+        assertThat(page("index.html").select("[class^=home-next], [id^=next-event], [aria-label=Next event], " + SCRIPTS)).as("traces of the strip").isEmpty();
     }
 
     private List<String> generate() {

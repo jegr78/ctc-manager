@@ -16,6 +16,16 @@ public record CalendarOccurrence(String uid, Instant start, Instant end, LocalDa
         return allDay ? startDate.atStartOfDay(ZoneOffset.UTC).toInstant() : start;
     }
 
+    /** The start as an ISO instant, or as an ISO date for an all-day occurrence. */
+    public String isoStart() {
+        return allDay ? startDate.toString() : start.toString();
+    }
+
+    /** The end as an ISO instant, or as an exclusive ISO date for an all-day occurrence. */
+    public String isoEnd() {
+        return allDay ? endDate.toString() : end.toString();
+    }
+
     /** The title, or a placeholder without one. */
     public String shownTitle() {
         return title == null || title.isBlank() ? "Untitled event" : title;
