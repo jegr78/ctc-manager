@@ -484,6 +484,11 @@ class PlayoffControllerTest {
         mockMvc.perform(post("/admin/playoffs/matchup/" + matchup.getId() + "/bye"))
                 .andExpect(redirectedUrl("/admin/playoffs/matchup/" + matchup.getId()))
                 .andExpect(flash().attribute("successMessage", "Matchup decided as a bye"));
+        var bracket = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/playoffs/" + playoff.getId())).andReturn().getResponse().getContentAsString());
+        assertThat(bracket.selectFirst(".bracket-matchup").select(".bracket-team").eachText())
+                .as("a bye shows no score and does not wait for an opponent")
+                .containsExactly(season.getTeams().get(0).getShortName(), "Bye");
+        assertThat(bracket.select(".bracket-team-score")).as("no score before a result").isEmpty();
         mockMvc.perform(post("/admin/playoffs/matchup/" + matchup.getId() + "/bye"))
                 .andExpect(flash().attribute("errorMessage", "Error: The matchup is already decided. Reopen it first"));
     }

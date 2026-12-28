@@ -61,6 +61,7 @@ public class MatchdayController {
             model.addAttribute("selectedSeasonId", data.selectedSeasonId());
         }
         model.addAttribute("seasons", data.seasons());
+        model.addAttribute("knockoutRaces", data.knockoutRaces());
         return "admin/matchdays";
     }
 
@@ -69,6 +70,10 @@ public class MatchdayController {
         var data = matchdayService.getMatchdayDetail(id);
         var matchday = data.matchday();
         model.addAttribute("matchday", matchday);
+        var knockout = matchdayService.knockoutRaces(id);
+        model.addAttribute("knockout", knockout);
+        model.addAttribute("bracketDay", matchday.getPhase().isBracket());
+        model.addAttribute("overviewUrl", overviewUrl(matchday.getPhase().isBracket(), matchday.getSeason().getId()));
         model.addAttribute("deletionWarning", matchdayService.deletionWarnings(java.util.List.of(matchday)).get(id));
         model.addAttribute("lineupStatus", data.lineupStatus());
         model.addAttribute("raceCarPresentations", data.carPresentations());
@@ -186,6 +191,7 @@ public class MatchdayController {
             model.addAttribute("groups", matchdayService.getSelectableGroups(seasonId, null));
         }
         model.addAttribute("form", form);
+        model.addAttribute("returnUrl", returnUrl(form));
         model.addAttribute("seasons", matchdayService.getAllSeasons());
         return "admin/matchday-form";
     }
@@ -203,6 +209,7 @@ public class MatchdayController {
         model.addAttribute("groups", matchdayService.getSelectableGroups(form.getSeasonId(), id));
         model.addAttribute("form", form);
         model.addAttribute("season", matchday.getSeason());
+        model.addAttribute("returnUrl", returnUrl(form));
         model.addAttribute("seasons", matchdayService.getAllSeasons());
         return "admin/matchday-form";
     }
@@ -229,15 +236,22 @@ public class MatchdayController {
             result.rejectValue("sortIndex", "matchday.sort-order", rejected.getMessage());
             return rejectedForm(form, model);
         }
-        String redirectUrl = "/admin/matchdays";
-        if (form.getSeasonId() != null) {
-            redirectUrl += "?seasonId=" + form.getSeasonId();
-        }
-        return "redirect:" + redirectUrl;
+        return "redirect:" + returnUrl(form);
+    }
+
+    /** A knockout matchday is in no list, so its editor leads back to its own page. */
+    private String returnUrl(MatchdayForm form) {
+        if (form.getId() != null && matchdayService.isKnockout(form.getId())) return "/admin/matchdays/" + form.getId();
+        return form.getSeasonId() == null ? "/admin/matchdays" : overviewUrl(false, form.getSeasonId());
+    }
+
+    private static String overviewUrl(boolean knockout, UUID seasonId) {
+        return (knockout ? "/admin/playoffs" : "/admin/matchdays") + "?seasonId=" + seasonId;
     }
 
     private String rejectedForm(MatchdayForm form, Model model) {
         model.addAttribute("pageTitle", form.getId() != null ? "Edit Matchday" : "New Matchday");
+        model.addAttribute("returnUrl", returnUrl(form));
         model.addAttribute("seasons", matchdayService.getAllSeasons());
         if (form.getSeasonId() != null) {
             model.addAttribute("season", matchdayService.findSeasonById(form.getSeasonId()));
@@ -248,9 +262,10 @@ public class MatchdayController {
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+        boolean knockout = matchdayService.isKnockout(id);
         var seasonId = matchdayService.deleteMatchday(id);
         redirectAttributes.addFlashAttribute("successMessage", "Matchday deleted");
-        return "redirect:/admin/matchdays?seasonId=" + seasonId;
+        return "redirect:" + overviewUrl(knockout, seasonId);
     }
 
     @PostMapping("/{id}/download-overview")

@@ -123,7 +123,8 @@ public class PlayoffBracketViewService {
 				matchup.isComplete(),
 				legViews,
                 matchup.getWalkoverTeam() == null ? null : matchup.getWalkoverTeam().getId(),
-				matchup.isNotPlayed()
+				matchup.isNotPlayed(),
+				matchup.isBye()
 		);
 	}
 
@@ -185,19 +186,22 @@ public class PlayoffBracketViewService {
 	                          String team2ShortName, String team1LogoUrl, String team2LogoUrl, Integer team1Seed,
 	                          Integer team2Seed, int team1AggregatePoints, int team2AggregatePoints,
 	                          boolean team1IsWinner, boolean team2IsWinner, boolean complete, List<LegView> legs, UUID forfeitingTeamId,
-	                          boolean notPlayed) {
+	                          boolean notPlayed, boolean bye) {
         public MatchupView(UUID matchupId, int bracketPosition, UUID team1Id, UUID team2Id, String team1ShortName,
                           String team2ShortName, String team1LogoUrl, String team2LogoUrl, Integer team1Seed,
                           Integer team2Seed, int team1AggregatePoints, int team2AggregatePoints,
                           boolean team1IsWinner, boolean team2IsWinner, boolean complete, List<LegView> legs) {
             this(matchupId, bracketPosition, team1Id, team2Id, team1ShortName, team2ShortName, team1LogoUrl, team2LogoUrl,
-                    team1Seed, team2Seed, team1AggregatePoints, team2AggregatePoints, team1IsWinner, team2IsWinner, complete, legs, null, false);
+                    team1Seed, team2Seed, team1AggregatePoints, team2AggregatePoints, team1IsWinner, team2IsWinner, complete, legs, null, false, false);
         }
         /** The style class of a team's row: "winner", "beaten" or nothing. */
         public String team1Outcome() { return outcome(team1IsWinner, team2IsWinner); }
         public String team2Outcome() { return outcome(team2IsWinner, team1IsWinner); }
         private static String outcome(boolean won, boolean lost) { return won ? "winner" : lost ? "beaten" : ""; }
-        public String status() { return notPlayed ? "Not played" : complete ? "Complete" : "Pending"; }
+        public String status() { return notPlayed ? "Not played" : bye ? "Bye" : complete ? "Complete" : "Pending"; }
+        public String team1Name() { return name(team1ShortName); }
+        public String team2Name() { return name(team2ShortName); }
+        private String name(String team) { return team != null ? team : bye ? "Bye" : "TBD"; }
         public boolean isWalkover() { return forfeitingTeamId != null; }
         public boolean isScored() { return isWalkover() || legs.stream().anyMatch(LegView::hasResults); }
         public boolean isTeam1Forfeit() { return forfeitingTeamId != null && forfeitingTeamId.equals(team1Id); }

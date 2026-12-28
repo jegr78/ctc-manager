@@ -56,19 +56,22 @@ class MatchdayServiceTest {
     void givenSeasonId_whenGetMatchdayList_thenReturnsFilteredMatchdays() {
         // given
         var seasonId = UUID.randomUUID();
-        var matchday = new Matchday();
-        matchday.setLabel("MD1");
         var season = new Season();
         season.setId(seasonId);
+        var matchday = PhaseTestFixtures.matchdayInRegularPhase(season, "MD1", 1);
+        var semifinal = new Matchday(new SeasonPhase(season, PhaseType.PLAYOFF, PhaseLayout.BRACKET, 1), "Semifinal 1", 101);
+        var placement = new Matchday(new SeasonPhase(season, PhaseType.PLACEMENT, PhaseLayout.BRACKET, 2), "9th Place Match", 101);
+        var roundRobin = new Matchday(new SeasonPhase(season, PhaseType.PLACEMENT, PhaseLayout.LEAGUE, 3), "Placement MD 1", 201);
 
-        when(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(seasonId)).thenReturn(List.of(matchday));
+        when(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(seasonId)).thenReturn(List.of(matchday, semifinal, placement, roundRobin));
         when(seasonRepository.findAll()).thenReturn(List.of(season));
 
         // when
         var result = service.getMatchdayList(seasonId);
 
         // then
-        assertThat(result.matchdays()).containsExactly(matchday);
+        assertThat(result.matchdays()).as("only races of a bracket are listed under Playoffs").containsExactly(matchday, roundRobin);
+        assertThat(result.knockoutRaces()).isTrue();
         assertThat(result.selectedSeasonId()).isEqualTo(seasonId);
         assertThat(result.seasons()).containsExactly(season);
     }
@@ -79,7 +82,7 @@ class MatchdayServiceTest {
         var season = new Season();
         season.setId(UUID.randomUUID());
         season.setActive(true);
-        var matchday = new Matchday();
+        var matchday = PhaseTestFixtures.matchdayInRegularPhase(season, "MD1", 1);
 
         when(seasonRepository.findByActiveTrue()).thenReturn(Optional.of(season));
         when(matchdayRepository.findBySeasonIdOrderBySortIndexAsc(season.getId())).thenReturn(List.of(matchday));
@@ -96,7 +99,7 @@ class MatchdayServiceTest {
     @Test
     void givenNoSeasonIdAndNoActiveSeason_whenGetMatchdayList_thenReturnsAll() {
         // given
-        var matchday = new Matchday();
+        var matchday = PhaseTestFixtures.matchdayInRegularPhase(new Season(), "MD1", 1);
 
         when(seasonRepository.findByActiveTrue()).thenReturn(Optional.empty());
         when(matchdayRepository.findAll()).thenReturn(List.of(matchday));
@@ -108,8 +111,59 @@ class MatchdayServiceTest {
         // then
         assertThat(result.matchdays()).containsExactly(matchday);
         assertThat(result.selectedSeasonId()).isNull();
+        assertThat(result.knockoutRaces()).isFalse();
     }
 
+
+    @Test
+    void givenKnockoutRaces_whenRead_thenOnlyThoseWithResultsHaveAScore() {
+        // given
+        var matchdayId = UUID.randomUUID();
+        var raced = knockoutRace(java.time.Instant.parse("2031-01-01T19:00:00Z"));
+        raced.getResults().add(new RaceResult());
+        var open = knockoutRace(null);
+        when(raceRepository.findByMatchdayId(matchdayId)).thenReturn(List.of(open, new Race(), raced));
+        when(scoringService.calculateRaceTotals(raced, raced.getHomeTeam().getId())).thenReturn(RacePenaltyHistory.totals(raced, raced.getHomeTeam().getId(), 64, 52));
+
+        // when
+        var races = service.knockoutRaces(matchdayId);
+
+        // then
+        assertThat(races).extracting(MatchdayService.KnockoutRace::race).as("scheduled first, a regular race is none").containsExactly(raced, open);
+        assertThat(races.getFirst()).extracting("homeScore", "awayScore").containsExactly(64, 52);
+        assertThat(races.getFirst().homeOutcome()).isEqualTo("score-win");
+        assertThat(races.getLast().homeScore()).isNull();
+    }
+
+    @Test
+    void givenWalkoverWithoutResults_whenRead_thenTheForfeitingTeamIsMarkedAndTheScoreShown() {
+        // given
+        var matchdayId = UUID.randomUUID();
+        var race = knockoutRace(null);
+        race.getPlayoffMatchup().setWalkoverTeam(race.getHomeTeam());
+        when(raceRepository.findByMatchdayId(matchdayId)).thenReturn(List.of(race));
+        when(scoringService.calculateRaceTotals(race, race.getHomeTeam().getId())).thenReturn(RacePenaltyHistory.totals(new Race(), null, 0, 81));
+
+        // when
+        var entry = service.knockoutRaces(matchdayId).getFirst();
+
+        // then
+        assertThat(entry.isHomeForfeit()).isTrue();
+        assertThat(entry.isAwayForfeit()).isFalse();
+        assertThat(entry.awayScore()).isEqualTo(81);
+    }
+
+    private static Race knockoutRace(java.time.Instant start) {
+        var race = new Race();
+        race.setId(UUID.randomUUID());
+        race.setDateTime(start);
+        race.setPlayoffMatchup(new PlayoffMatchup());
+        var home = new Team("Test Home", "T-H");
+        home.setId(UUID.randomUUID());
+        race.setHomeTeamOverride(home);
+        race.setAwayTeamOverride(new Team("Test Away", "T-A"));
+        return race;
+    }
 
     @Test
     void givenNewMatchday_whenSaveMatchday_thenCreatesMatchday() {
