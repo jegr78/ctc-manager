@@ -30,6 +30,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.repository.TeamPickChannelBindingRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.testsupport.ConcurrentAttempts;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
@@ -245,7 +246,7 @@ class TeamParentServiceIT {
         var form = form(community);
 
         // when / then
-        assertThat(field(team).pastResults()).contains("TR" + id + " has results in ", season.getDisplayLabel());
+        assertThat(field(team).pastResults()).contains("TR" + id + " has results in ", StatsPeriod.StatsSeason.title(season));
         assertThatThrownBy(() -> service.save(form)).isInstanceOfSatisfying(TeamParentException.class,
                 refusal -> assertThat(refusal.getField()).isEqualTo(TeamParentException.CONFIRMATION));
         assertThat(parentId()).isNull();
@@ -267,7 +268,7 @@ class TeamParentServiceIT {
         seasonService.replaceTeam(season.getId(), community.getId(), team.getId(), null);
 
         // when / then
-        assertThat(field(team).pastResults()).contains(season.getDisplayLabel());
+        assertThat(field(team).pastResults()).contains(StatsPeriod.StatsSeason.title(season));
     }
 
     @Test
@@ -280,7 +281,7 @@ class TeamParentServiceIT {
 
         // when / then
         assertThat(points(race, community)).as("a team outside the race").isZero();
-        refused(form(community), "TR" + id + " has drivers in races of TC" + id + ": MD 1 (" + season.getDisplayLabel()
+        refused(form(community), "TR" + id + " has drivers in races of TC" + id + ": MD 1 (" + StatsPeriod.StatsSeason.title(season)
                 + "). Their points would count for another team. Correct the lineups of these races first.");
         tx.executeWithoutResult(status -> teams.findById(team.getId()).orElseThrow().setParentTeam(community));
         assertThat(points(race, community)).as("the points the refusal protects").isPositive();
@@ -337,11 +338,15 @@ class TeamParentServiceIT {
     void givenMatchOrMatchupAgainstTheCommunity_whenMakingItTheParent_thenItIsRefused() {
         // given
         var match = match(community, team);
+        var race = race(match);
+        row(race, driver("A"), team);
 
         // when / then
-        refusedFor(form(community), "TR" + id + " plays against TC" + id + " in " + season.getDisplayLabel());
+        refusedFor(form(community), "TR" + id + " plays against TC" + id + " in " + StatsPeriod.StatsSeason.title(season));
 
         // given
+        lineups.deleteAll(lineups.findByRaceId(race.getId()));
+        races.delete(race);
         matches.delete(match);
         var playoff = helper.createPlayoffInPhase(season, "Test Playoff " + id, 2);
         var matchup = matchups.findByRoundPlayoffId(playoff.getId()).getFirst();
@@ -350,7 +355,7 @@ class TeamParentServiceIT {
         matchups.save(matchup);
 
         // when / then
-        refusedFor(form(community), "TR" + id + " plays against TC" + id + " in " + season.getDisplayLabel());
+        refusedFor(form(community), "TR" + id + " plays against TC" + id + " in " + StatsPeriod.StatsSeason.title(season));
     }
 
     @Test
@@ -376,7 +381,7 @@ class TeamParentServiceIT {
 
         // when / then
         refused(form(community), "A driver may field for only one team of an organisation on a matchday, but Test_Parent_" + id
-                + "_A drove for TR" + id + " and TB" + id + " on MD 1 (" + season.getDisplayLabel() + ").");
+                + "_A drove for TR" + id + " and TB" + id + " on MD 1 (" + StatsPeriod.StatsSeason.title(season) + ").");
     }
 
     @Test

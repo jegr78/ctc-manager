@@ -2354,6 +2354,9 @@ input:not([type='checkbox']):not([type='radio']):not([type='color']), select { b
 .entity-editor .form-group > .badge-warning a:hover { color: var(--accent); }
 .entity-editor-form .form-group input { min-height: 44px; }
 .entity-editor-form .form-check input { min-height: 0; }
+.parent-results .form-check { align-items: start; margin-top: 12px; }
+.parent-results .form-check input[type='checkbox'] { width: 18px; height: 18px; flex: 0 0 18px; padding: 0; margin-top: 3px; }
+.parent-results .form-check label { margin: 0; }
 .entity-editor-actions { position: sticky; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid #686868; background: var(--bg-card); border-radius: var(--radius-sm); z-index: 5; }
 .entity-editor-actions > span { font-size: 13px; }
 .alias-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: end; margin-bottom: 16px; }

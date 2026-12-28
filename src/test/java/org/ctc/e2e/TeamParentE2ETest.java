@@ -49,7 +49,7 @@ class TeamParentE2ETest extends PlaywrightConfig {
         // then
         assertThat(page).hasURL(Pattern.compile("/admin/teams$"));
         page.navigate(url("/admin/teams/" + team.getId()));
-        assertThat(page.locator("main")).containsText("TC" + id);
+        assertThat(page.locator(".entity-facts")).containsText("Test Parent Community " + id);
 
         // when
         edit(community);

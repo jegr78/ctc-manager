@@ -28,6 +28,7 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.stats.StatsPeriod;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -110,13 +111,13 @@ public class TeamParentService {
     private void requireFree(Team team, Team parent) {
         String refusal = subTeamRefusal(team);
         if (refusal != null) throw new TeamParentException(refusal);
-        requireNoStarts(team, parent);
         var meetings = Stream.concat(matches.findSeasonsBetween(team.getId(), parent.getId()).stream(),
-                matchups.findSeasonsBetween(team.getId(), parent.getId()).stream()).map(Season::getDisplayLabel).distinct().sorted().toList();
+                matchups.findSeasonsBetween(team.getId(), parent.getId()).stream()).map(StatsPeriod.StatsSeason::title).distinct().sorted().toList();
         if (!meetings.isEmpty()) {
             throw new TeamParentException(team.getShortName() + " plays against " + parent.getShortName() + " in " + String.join(", ", meetings)
                     + ". A sub-team's points count for its parent team, so opponents cannot be parent and sub-team.");
         }
+        requireNoStarts(team, parent);
         var organisation = Stream.concat(Stream.of(parent), parent.getSubTeams().stream()).map(Team::getId).toList();
         var overlaps = lineups.findStartsOnSameMatchday(team.getId(), organisation);
         if (!overlaps.isEmpty()) {
@@ -142,7 +143,7 @@ public class TeamParentService {
     }
 
     private static String label(Matchday matchday) {
-        return matchday.getLabel() + " (" + matchday.getSeason().getDisplayLabel() + ")";
+        return matchday.getLabel() + " (" + StatsPeriod.StatsSeason.title(matchday.getSeason()) + ")";
     }
 
     private static String subTeamRefusal(Team team) {
@@ -165,7 +166,7 @@ public class TeamParentService {
     }
 
     private static String pastResults(Team team, List<Season> seasons) {
-        return team.getShortName() + " has results in " + seasons.stream().map(Season::getDisplayLabel).collect(Collectors.joining(", "))
+        return team.getShortName() + " has results in " + seasons.stream().map(StatsPeriod.StatsSeason::title).collect(Collectors.joining(", "))
                 + ". In the all-time standings, the statistics and the career pages they count for the parent team, or for "
                 + team.getShortName() + " itself without one. The standings of these seasons stay the same.";
     }
