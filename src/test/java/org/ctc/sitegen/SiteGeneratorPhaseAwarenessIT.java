@@ -45,7 +45,8 @@ import static org.mockito.BDDMockito.given;
  *       slug {@code 2024-3-season-2024-empty-phase} — covers D-22 empty-state banner.</li>
  * </ul>
  */
-@SpringBootTest
+// A class with another upload folder may have seeded the shared database, whose logo files would be missing here.
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:sitephases;DB_CLOSE_DELAY=-1")
 @ActiveProfiles("dev")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Tag("integration")
