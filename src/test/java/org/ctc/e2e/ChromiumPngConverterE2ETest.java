@@ -200,16 +200,12 @@ class ChromiumPngConverterE2ETest {
 	}
 
 	@Test
-	void givenPngWithASecondHeader_whenReencode_thenTheSecondSizeIsNeverUsed() throws IOException {
+	void givenPngWithASecondHeader_whenReencode_thenRejected() throws IOException {
 		// given
 		byte[] image = TestImages.pngWithSecondSize(halfYellow("png"), 16_000, 16_000);
 
 		// when / then
-		try {
-			assertThat(ImageContent.dimensions(converter.reencode(image, 4096, 1024))).isEqualTo(new ImageContent.Dimensions(64, 48));
-		} catch (BusinessRuleException refused) {
-			assertThat(refused).hasMessageContaining("damaged");
-		}
+		assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class).hasMessageContaining("damaged");
 	}
 
 	@Test
