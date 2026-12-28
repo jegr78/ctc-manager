@@ -10,35 +10,38 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-GROUPS = ('core', 'mariadb-1', 'mariadb-2', 'browser')
+CORE = ('core-1', 'core-2', 'core-3', 'core-4')
+DATABASE = ('mariadb-1', 'mariadb-2', 'mariadb-3')
+BROWSER = ('browser-1', 'browser-2')
+GROUPS = CORE + DATABASE + BROWSER
 
 
 def assign(roots, durations):
     result = {group: [] for group in GROUPS}
+    loads = {group: 0.0 for group in GROUPS}
     names = set()
-    database = []
+    balanced = []
     for root in roots:
         name = root['name']
         if name in names or not root['nodes']:
             raise ValueError('Duplicate or empty root: ' + name)
         names.add(name)
         if root['stage'] == 'browser':
-            result['browser'].append(root)
+            balanced.append((BROWSER, root))
         elif root['stage'] == 'unit':
-            result['core'].append(root)
+            # The Maven unit phase cannot be split, so the first core group runs all of it.
+            result[CORE[0]].append(root)
+            loads[CORE[0]] += durations.get(name, 1)
         elif root['stage'] == 'integration':
-            if root.get('database', 'MariaDb' in name):
-                database.append(root)
-            else:
-                result['core'].append(root)
+            balanced.append((DATABASE if root.get('database', 'MariaDb' in name) else CORE, root))
         else:
             raise ValueError('Unknown stage: ' + root['stage'])
-    loads = {'mariadb-1': 0.0, 'mariadb-2': 0.0}
-    for root in sorted(database, key=lambda r: (-durations.get(r['name'], 60), r['name'])):
-        group = min(loads, key=lambda key: (loads[key], key))
+    for groups, root in sorted(balanced, key=lambda item: (-durations.get(item[1]['name'], 60), item[1]['name'])):
+        group = min(groups, key=lambda key: (loads[key], key))
         result[group].append(root)
         loads[group] += durations.get(root['name'], 60)
-    if any(not roots for roots in result.values()):
+    # Without an integration class the include list is empty, and Maven would run all of them.
+    if any(all(root['stage'] == 'unit' for root in roots) for roots in result.values()):
         raise ValueError('Every expected partition must contain discovered tests')
     return result
 
@@ -106,7 +109,7 @@ def require_jobs(children):
         raise ValueError('Change detection failed or returned no decision')
     if change['outputs']['code'] == 'false':
         return False
-    for key in ['prepare-tests', 'test-core', 'test-mariadb-1', 'test-mariadb-2', 'test-browser']:
+    for key in ['prepare-tests', 'test-partition']:
         if children.get(key, {}).get('result') != 'success':
             raise ValueError('Required child did not succeed: ' + key)
     return True
@@ -127,8 +130,7 @@ def identity():
         raise ValueError('CI evidence requires clean committed source')
     return dict(source=subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
                 tree=subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], text=True).strip(),
-                classes=classes_hash(Path('target')), run=os.environ.get('GITHUB_RUN_ID', 'local'),
-                attempt=os.environ.get('GITHUB_RUN_ATTEMPT', 'local'))
+                classes=classes_hash(Path('target')), run=os.environ.get('GITHUB_RUN_ID', 'local'))
 
 
 def read_events(root):

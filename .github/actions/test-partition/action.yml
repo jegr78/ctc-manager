@@ -18,7 +18,7 @@ runs:
           scripts/ci/warm-maven-cache.sh
     - uses: actions/download-artifact@v8
       with:
-        name: compiled-test-source-${{ github.run_attempt }}
+        name: compiled-test-source
         path: target
     - name: Resolve browser dependency identity
       id: browser
@@ -68,7 +68,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: test-partition-${{ inputs.group }}-${{ github.run_attempt }}
+        name: test-partition-${{ inputs.group }}
         path: |
           target/receipt.json
           target/jacoco.exec
@@ -77,3 +77,4 @@ runs:
           target/test-perf/
         retention-days: 7
         if-no-files-found: error
+        overwrite: true
