@@ -1,6 +1,8 @@
 package org.ctc.publicweb;
 
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.tomcat.ConfigurableTomcatWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.web.firewall.HttpStatusRequestRejectedHandler;
@@ -8,6 +10,11 @@ import org.springframework.security.web.firewall.RequestRejectedHandler;
 
 @Configuration
 public class PublicWebConfig {
+
+    @Bean
+    WebServerFactoryCustomizer<ConfigurableTomcatWebServerFactory> publicRequestValve() {
+        return server -> server.addEngineValves(new PublicRequestValve());
+    }
 
     @Bean
     PublicErrorViewResolver publicErrorViewResolver() {

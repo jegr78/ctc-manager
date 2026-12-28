@@ -16,6 +16,8 @@ public final class BareResponse {
         var reason = HttpStatus.resolve(status);
         response.resetBuffer();
         response.setStatus(status);
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Cache-Control", "no-store");
         response.setContentType(MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8");
         var body = (reason == null ? "Error" : reason.getReasonPhrase()).getBytes(StandardCharsets.UTF_8);
         response.setContentLength(body.length);

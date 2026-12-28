@@ -2,8 +2,6 @@ package org.ctc.publicweb;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.ServletRequestWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -32,18 +30,16 @@ public class ClientRequestLimiter extends OncePerRequestFilter {
     private static final int MAX_REPORTED_PEERS = 100;
 
     private final List<IpAddressMatcher> trustedProxies;
-    private final Duration window;
     private final ClientWindows windows;
     private final Set<String> reportedPeers = ConcurrentHashMap.newKeySet();
 
     public ClientRequestLimiter(Clock clock, List<String> trustedProxies, int requests, Duration window) {
-        this(trustedProxies, window, new ClientWindows(clock, requests, window));
+        this(trustedProxies, new ClientWindows(clock, requests, window));
     }
 
-    ClientRequestLimiter(List<String> trustedProxies, Duration window, ClientWindows windows) {
+    ClientRequestLimiter(List<String> trustedProxies, ClientWindows windows) {
         this.trustedProxies = trustedProxies.stream().map(String::strip).filter(cidr -> !cidr.isEmpty())
                 .map(IpAddressMatcher::new).toList();
-        this.window = window;
         this.windows = windows;
     }
 
@@ -63,7 +59,9 @@ public class ClientRequestLimiter extends OncePerRequestFilter {
     /** Answers 429; the wait is the rest of the client's window. */
     protected void refuse(HttpServletResponse response, Duration wait) throws IOException {
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-        response.setHeader("Retry-After", String.valueOf(window.toSeconds()));
+        response.setHeader("Retry-After", String.valueOf(wait.plusMillis(999).toSeconds()));
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Cache-Control", "no-store");
         response.setContentType(MediaType.TEXT_PLAIN_VALUE);
         response.setCharacterEncoding("UTF-8");
         response.getWriter().write("Too many requests");
@@ -71,9 +69,9 @@ public class ClientRequestLimiter extends OncePerRequestFilter {
 
     /** Reads the socket peer and header from the unwrapped request, because a forwarded-header filter rewrites both. */
     protected final String client(HttpServletRequest request) {
-        var raw = unwrap(request);
+        var raw = RequestPath.innermost(request);
         var remote = raw.getRemoteAddr();
-        var forwarded = raw instanceof HttpServletRequest http ? lastLine(http) : null;
+        var forwarded = lastLine(raw);
         if (!trusted(remote)) {
             if (forwarded != null) reportUntrusted(remote);
             return key(remote);
@@ -101,12 +99,6 @@ public class ClientRequestLimiter extends OncePerRequestFilter {
 
     int trackedClients() {
         return windows.trackedClients();
-    }
-
-    private static ServletRequest unwrap(ServletRequest request) {
-        var current = request;
-        while (current instanceof ServletRequestWrapper wrapper) current = wrapper.getRequest();
-        return current;
     }
 
     /** IPv6 addresses count per /64, the block one subscriber usually holds. */

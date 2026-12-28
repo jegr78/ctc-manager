@@ -83,6 +83,18 @@ class ClientRequestLimiterTest {
     }
 
     @Test
+    void givenLimitReached_whenPartOfTheMinuteHasPassed_thenRetryAfterNamesTheRest() throws Exception {
+        // given
+        for (int i = 0; i < 120; i++) filter(request("203.0.113.7", null));
+
+        // when
+        clock.advance(Duration.ofMillis(42_500));
+
+        // then
+        assertThat(filter(request("203.0.113.7", null)).getHeader("Retry-After")).isEqualTo("18");
+    }
+
+    @Test
     void givenLimitReached_whenNextMinuteStarts_thenRequestsPassAgain() throws Exception {
         // given
         for (int i = 0; i < 121; i++) filter(request("203.0.113.7", null));
@@ -107,7 +119,7 @@ class ClientRequestLimiterTest {
 
         // then
         assertThat(refused.getStatus()).as("the sixth request in one hour is refused").isEqualTo(429);
-        assertThat(refused.getHeader("Retry-After")).isEqualTo("3600");
+        assertThat(refused.getHeader("Retry-After")).isEqualTo("60");
         assertThat(filter(hourly, request("203.0.113.7", null)).getStatus()).as("the next hour starts anew").isEqualTo(200);
     }
 
@@ -127,7 +139,7 @@ class ClientRequestLimiterTest {
     @Test
     void givenFullClientTable_whenNewClientArrives_thenOldestIsEvictedAndNewClientAllowed() throws Exception {
         // given
-        var small = new ClientRequestLimiter(List.of("127.0.0.1/32"), Duration.ofMinutes(1),
+        var small = new ClientRequestLimiter(List.of("127.0.0.1/32"),
                 new ClientWindows(clock, 120, Duration.ofMinutes(1), 3));
         for (int i = 0; i < 3; i++) {
             filter(small, request("203.0.113." + i, null));
