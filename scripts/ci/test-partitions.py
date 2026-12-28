@@ -40,7 +40,8 @@ def assign(roots, durations):
         group = min(groups, key=lambda key: (loads[key], key))
         result[group].append(root)
         loads[group] += durations.get(root['name'], 60)
-    if any(not roots for roots in result.values()):
+    # Without an integration class the include list is empty, and Maven would run all of them.
+    if any(all(root['stage'] == 'unit' for root in roots) for roots in result.values()):
         raise ValueError('Every expected partition must contain discovered tests')
     return result
 

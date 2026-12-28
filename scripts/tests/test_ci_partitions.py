@@ -39,9 +39,10 @@ class PartitionTests(unittest.TestCase):
 
     def test_unit_tests_stay_in_the_group_that_runs_the_unit_phase(self):
         units = [dict(name='Unit%dTest' % i, stage='unit', nodes=[dict(id='unit-%d' % i, container=False)]) for i in range(9)]
-        plan = self.module.assign(self.roots + units, dict(self.durations, **{unit['name']: 50 for unit in units}))
+        plan = self.module.assign(self.roots + units, dict(self.durations, **{unit['name']: 0.1 for unit in units}))
         self.assertEqual({group for group, roots in plan.items() if any(root['stage'] == 'unit' for root in roots)}, {'core-1'})
-        self.assertNotIn('Core4IT', [root['name'] for root in plan['core-1']])
+        with self.assertRaises(ValueError):
+            self.module.assign(self.roots + units, dict(self.durations, **{unit['name']: 50 for unit in units}))
 
     def test_evidence_of_another_attempt_of_the_same_run_fits(self):
         with tempfile.TemporaryDirectory() as directory:

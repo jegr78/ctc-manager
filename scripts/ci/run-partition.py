@@ -10,7 +10,7 @@ spec.loader.exec_module(module)
 group = sys.argv[1]
 if group not in module.GROUPS:
     raise SystemExit('Unknown partition')
-profile = 'ci-core' if group == module.CORE[0] else 'ci-browser,e2e' if group in module.BROWSER else 'ci-integration'
+profile = 'ci-unit-and-integration' if group == module.CORE[0] else 'ci-browser,e2e' if group in module.BROWSER else 'ci-integration'
 for folder in ['surefire-reports', 'failsafe-reports', 'test-perf']:
     if (Path('target') / folder).exists():
         raise SystemExit('A partition requires fresh test output')

@@ -69,6 +69,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -107,7 +108,7 @@ jobs:
     needs: [changes, prepare-tests]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # A group takes about ten minutes, a hanging one is stopped and can be repeated on its own.
+    # A hanging group is stopped and can be repeated on its own.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -123,6 +124,7 @@ jobs:
     needs: [changes, prepare-tests, test-partition]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Require a successful path check
         if: needs.changes.result != 'success'
@@ -241,6 +243,7 @@ jobs:
     needs: [changes, dockerfile-noble-pin-guard]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Require a successful path check

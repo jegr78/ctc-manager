@@ -644,7 +644,7 @@
 			</build>
 		</profile>
         <profile>
-            <id>ci-core</id>
+            <id>ci-unit-and-integration</id>
             <build><plugins><plugin>
                 <groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId>
                 <executions><execution><id>default-it</id><configuration>
