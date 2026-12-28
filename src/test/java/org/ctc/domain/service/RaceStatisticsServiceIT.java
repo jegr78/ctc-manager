@@ -91,6 +91,27 @@ class RaceStatisticsServiceIT {
 	}
 
 	@Test
+	void givenATeamReplacedDuringTheSeason_whenRead_thenItsRacesCountForTheSuccessor() {
+		// given
+		var successor = transactions.execute(status -> {
+			var team = helper.createTeam("Test Charlie " + fixture.id(), "T-C" + fixture.id());
+			var season = seasons.findById(fixture.later().getId()).orElseThrow();
+			season.addTeam(team);
+			var entries = seasons.saveAndFlush(season).getSeasonTeams();
+			var entry = entries.stream().filter(row -> row.getTeam().getId().equals(team.getId())).findFirst().orElseThrow();
+			entries.stream().filter(row -> row.getTeam().getId().equals(fixture.alpha().getId())).findFirst().orElseThrow().setSuccessor(entry);
+			return team;
+		});
+
+		// when
+		var teams = new RaceStatistics(races(), true).teams();
+
+		// then
+		assertThat(teams).extracting(team -> team.name() + " " + team.all().won() + "/" + team.all().races())
+				.containsExactly(successor.getShortName() + " 9/14", fixture.bravoParent().getShortName() + " 6/15", fixture.alpha().getShortName() + " 0/1");
+	}
+
+	@Test
 	void whenRead_thenDriversHaveTheFiguresOfTheirProfiles() {
 		// given
 		var all = List.of(fixture.earlier(), fixture.later());
