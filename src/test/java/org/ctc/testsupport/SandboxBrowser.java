@@ -14,6 +14,10 @@ public final class SandboxBrowser {
 	private SandboxBrowser() {
 	}
 
+	public static boolean isRunning() {
+		return browsers().anyMatch(ProcessHandle::isAlive);
+	}
+
 	/** Whether Chromium has started a process for a page. */
 	public static boolean opensPage() {
 		return browsers().flatMap(ProcessHandle::descendants).anyMatch(process -> commandLine(process).contains("--type=renderer"));

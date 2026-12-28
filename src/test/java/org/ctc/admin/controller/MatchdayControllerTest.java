@@ -7,6 +7,7 @@ import org.ctc.admin.service.MatchdayResultsGraphicService;
 import org.ctc.admin.service.MatchdayScheduleGraphicService;
 import org.ctc.admin.service.BroadcastGraphicStore;
 import org.ctc.admin.service.MatchdayPairingsGraphicService;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.MatchdayRepository;
@@ -392,6 +393,21 @@ class MatchdayControllerTest {
         mockMvc.perform(post("/admin/matchdays/" + matchday.getId() + "/download-overview"))
                 // then
                 .andExpect(status().isInternalServerError());
+    }
+
+    @Test
+    void givenBrowserThatDrawsNothing_whenGenerateOverviewGraphic_thenThePageShowsTheMessage() throws Exception {
+        // given
+        var season = testHelper.createSeason("MD OvNd Season");
+        var matchday = testHelper.createMatchdayInRegularPhase(season, "OvNd MD", 1);
+        when(overviewGraphicService.generateOverview(any(), any())).thenThrow(new GraphicRenderException("The browser could not draw the graphic. Try again.", null));
+
+        // when
+        mockMvc.perform(post("/admin/matchdays/" + matchday.getId() + "/download-overview"))
+                // then
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().string(containsString("Graphic not drawn")))
+                .andExpect(content().string(containsString("The browser could not draw the graphic. Try again.")));
     }
 
     @Test

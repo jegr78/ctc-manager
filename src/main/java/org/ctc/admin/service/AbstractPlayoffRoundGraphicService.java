@@ -137,13 +137,7 @@ public abstract class AbstractPlayoffRoundGraphicService extends AbstractGraphic
 	}
 
 	protected byte[] renderToBytes(String html) throws IOException {
-		Path tempFile = Files.createTempFile("playoff-round-graphic-", ".png");
-		try {
-			renderScreenshot(html, tempFile);
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		return landscapePng(html);
 	}
 
 	public String loadTemplate() throws IOException {

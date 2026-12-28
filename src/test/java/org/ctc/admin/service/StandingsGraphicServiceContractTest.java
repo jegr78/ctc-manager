@@ -51,12 +51,7 @@ class StandingsGraphicServiceContractTest {
 		service = spy(new StandingsGraphicService(templateEngine, standingsService, seasonTeamRepository,
 				tempUpload.toString()));
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
-		try {
-			org.mockito.Mockito.doNothing().when((AbstractGraphicService) service)
-					.renderScreenshot(anyString(), any(Path.class));
-		} catch (IOException e) {
-			throw new RuntimeException(e);
-		}
+		org.mockito.Mockito.doReturn(new byte[] {1}).when((AbstractGraphicService) service).landscapePng(anyString());
 		when(seasonTeamRepository.findBySeasonId(any(UUID.class))).thenReturn(List.of());
 	}
 

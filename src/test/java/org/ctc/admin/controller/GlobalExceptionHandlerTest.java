@@ -3,6 +3,7 @@ package org.ctc.admin.controller;
 import java.util.NoSuchElementException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.exception.ValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,6 +112,17 @@ class GlobalExceptionHandlerTest {
 		assertThat(mav.getModel().get("status")).isEqualTo(409);
 		assertThat(mav.getModel().get("error")).isEqualTo("Business Rule Violation");
 		assertThat(mav.getModel().get("message")).isEqualTo("Cannot delete active season");
+	}
+
+	@Test
+	void givenGraphicThatWasNotDrawn_whenHandled_thenReturns503WithItsMessage() {
+		// when
+		var mav = handler.handleGraphicNotDrawn(new GraphicRenderException("Try again.", null));
+
+		// then
+		assertThat(mav.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+		assertThat(mav.getViewName()).isEqualTo("admin/error");
+		assertThat(mav.getModel()).containsEntry("error", "Graphic not drawn").containsEntry("message", "Try again.");
 	}
 
 	@Test

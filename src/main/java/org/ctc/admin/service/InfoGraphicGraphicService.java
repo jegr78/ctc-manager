@@ -40,13 +40,7 @@ public class InfoGraphicGraphicService extends AbstractGraphicService implements
         String html = Files.exists(custom)
                 ? processStringTemplate(Files.readString(custom), ctx)
                 : templateEngine.process("admin/info-graphic-render", ctx);
-        Path temporary = Files.createTempFile("ctc-info-graphic-", ".png");
-        try {
-            renderScreenshot(html, temporary);
-            return Files.readAllBytes(temporary);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        return landscapePng(html);
     }
 
     @Override

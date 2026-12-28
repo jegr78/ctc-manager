@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.InfoGraphic;
@@ -36,8 +37,9 @@ public class InfoGraphicImageService {
 
     /** The stored PNG of the graphic's current content, rendered first when it is missing. */
     public Path png(InfoGraphic graphic) throws IOException {
+        var stored = stored(graphic);
+        if (stored.isPresent()) return stored.get();
         Path target = target(graphic);
-        if (Files.isRegularFile(target)) return target;
         Path folder = folder(graphic);
         byte[] png = renderer.render(graphic.getSeason().getYear(), graphic.content());
         Files.createDirectories(folder);
@@ -54,6 +56,12 @@ public class InfoGraphicImageService {
         }
         log.info("Rendered info graphic {}", graphic.getId());
         return target;
+    }
+
+    /** The stored PNG of the graphic's current content, without drawing it. */
+    public Optional<Path> stored(InfoGraphic graphic) throws IOException {
+        Path target = target(graphic);
+        return Files.isRegularFile(target) ? Optional.of(target) : Optional.empty();
     }
 
     Path target(InfoGraphic graphic) throws IOException {

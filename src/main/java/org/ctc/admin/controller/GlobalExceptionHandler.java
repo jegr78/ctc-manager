@@ -5,6 +5,7 @@ import static org.ctc.util.LogSanitizer.sanitize;
 import java.util.NoSuchElementException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.exception.ValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +54,12 @@ public class GlobalExceptionHandler {
 	public ModelAndView handleBusinessRule(BusinessRuleException ex) {
 		log.warn("Business rule violation: {}", sanitize(ex.getMessage()));
 		return buildErrorView(HttpStatus.CONFLICT, "Business Rule Violation", ex);
+	}
+
+	@ExceptionHandler(GraphicRenderException.class)
+	public ModelAndView handleGraphicNotDrawn(GraphicRenderException ex) {
+		log.warn("Graphic not drawn: {}", sanitize(ex.getMessage()));
+		return buildErrorView(HttpStatus.SERVICE_UNAVAILABLE, "Graphic not drawn", ex);
 	}
 
 	@ExceptionHandler(NoResourceFoundException.class)

@@ -21,6 +21,7 @@ import org.ctc.discord.web.DiscordErrorFlash;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.DuplicateMatchdayException;
 import org.ctc.domain.exception.DuplicateSortOrderException;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.service.MatchService;
@@ -269,11 +270,13 @@ public class MatchdayController {
     }
 
     @PostMapping("/{id}/download-overview")
-    public ResponseEntity<byte[]> downloadOverview(@PathVariable UUID id, @RequestParam(required = false) UUID groupId) {
+    public ResponseEntity<byte[]> downloadOverview(@PathVariable UUID id, @RequestParam(required = false) UUID groupId) throws GraphicRenderException {
         try {
             var matchday = matchdayService.getMatchdayDetail(id).matchday();
             byte[] png = overviewGraphicService.generateOverview(matchday, groupId);
             return buildPngResponse(png, graphicLabel(matchday, groupId), "overview");
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate overview graphic for matchday {}", id, e);
             return ResponseEntity.internalServerError().build();
@@ -281,25 +284,25 @@ public class MatchdayController {
     }
 
     @GetMapping("/{id}/social/pairings.png")
-    public ResponseEntity<byte[]> previewPairings(@PathVariable UUID id, @RequestParam String format) {
+    public ResponseEntity<byte[]> previewPairings(@PathVariable UUID id, @RequestParam String format) throws GraphicRenderException {
         return socialPng(format, true, "pairings", id, null, (matchday, f) -> socialGraphics.matchdayPairings(matchday, null, f, true));
     }
 
     @PostMapping("/{id}/download-pairings")
     public ResponseEntity<byte[]> downloadPairings(@PathVariable UUID id, @RequestParam String format,
-                                                   @RequestParam(required = false) UUID groupId) {
+                                                   @RequestParam(required = false) UUID groupId) throws GraphicRenderException {
         return socialPng(format, false, "pairings", id, groupId,
                 (matchday, f) -> socialGraphics.matchdayPairings(matchday, groupId, f, false));
     }
 
     @GetMapping("/{id}/social/results.png")
-    public ResponseEntity<byte[]> previewResults(@PathVariable UUID id, @RequestParam String format) {
+    public ResponseEntity<byte[]> previewResults(@PathVariable UUID id, @RequestParam String format) throws GraphicRenderException {
         return socialPng(format, true, "results", id, null, (matchday, f) -> socialGraphics.matchdayResults(matchday, null, f));
     }
 
     @GetMapping("/{matchdayId}/matches/{matchId}/social/match-results.png")
     public ResponseEntity<byte[]> previewMatchResults(@PathVariable UUID matchdayId, @PathVariable UUID matchId,
-                                                      @RequestParam String format) {
+                                                      @RequestParam String format) throws GraphicRenderException {
         return socialMatchPng(format, true, matchId);
     }
 
@@ -307,19 +310,21 @@ public class MatchdayController {
         byte[] render(Matchday matchday, SocialFormat format) throws IOException;
     }
 
-    private ResponseEntity<byte[]> socialPng(String formatName, boolean preview, String type, UUID id, UUID groupId, MatchdayRender render) {
+    private ResponseEntity<byte[]> socialPng(String formatName, boolean preview, String type, UUID id, UUID groupId, MatchdayRender render) throws GraphicRenderException {
         var format = SocialFormat.parse(formatName);
         if (format.isEmpty()) return ResponseEntity.badRequest().build();
         try {
             var matchday = matchdayService.getMatchdayDetail(id).matchday();
             return pngResponse(render.render(matchday, format.get()), preview, graphicLabel(matchday, groupId), type + format.get().fileSuffix());
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate {} graphic for matchday {}", type, id, e);
             return ResponseEntity.internalServerError().build();
         }
     }
 
-    private ResponseEntity<byte[]> socialMatchPng(String formatName, boolean preview, UUID matchId) {
+    private ResponseEntity<byte[]> socialMatchPng(String formatName, boolean preview, UUID matchId) throws GraphicRenderException {
         var format = SocialFormat.parse(formatName);
         if (format.isEmpty()) return ResponseEntity.badRequest().build();
         try {
@@ -327,6 +332,8 @@ public class MatchdayController {
             byte[] png = socialGraphics.matchResults(match, format.get());
             String label = match.getHomeTeam().getShortName() + "-vs-" + match.getAwayTeam().getShortName();
             return pngResponse(png, preview, label, "match-results" + format.get().fileSuffix());
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate match results graphic for match {}", matchId, e);
             return ResponseEntity.internalServerError().build();
@@ -341,11 +348,13 @@ public class MatchdayController {
     }
 
     @PostMapping("/{id}/download-schedule")
-    public ResponseEntity<byte[]> downloadSchedule(@PathVariable UUID id, @RequestParam(required = false) UUID groupId) {
+    public ResponseEntity<byte[]> downloadSchedule(@PathVariable UUID id, @RequestParam(required = false) UUID groupId) throws GraphicRenderException {
         try {
             var matchday = matchdayService.getMatchdayDetail(id).matchday();
             byte[] png = broadcastGraphics.matchdaySchedule(matchday, groupId);
             return buildPngResponse(png, graphicLabel(matchday, groupId), "schedule");
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate schedule graphic for matchday {}", id, e);
             return ResponseEntity.internalServerError().build();
@@ -355,7 +364,7 @@ public class MatchdayController {
     @PostMapping("/{id}/download-results")
     public ResponseEntity<byte[]> downloadResults(@PathVariable UUID id,
                                                   @RequestParam(defaultValue = "landscape") String format,
-                                                  @RequestParam(required = false) UUID groupId) {
+                                                  @RequestParam(required = false) UUID groupId) throws GraphicRenderException {
         return socialPng(format, false, "results", id, groupId,
                 (matchday, f) -> socialGraphics.matchdayResults(matchday, groupId, f));
     }
@@ -367,7 +376,7 @@ public class MatchdayController {
 
     @PostMapping("/{matchdayId}/matches/{matchId}/download-match-results")
     public ResponseEntity<byte[]> downloadMatchResults(@PathVariable UUID matchdayId, @PathVariable UUID matchId,
-                                                       @RequestParam(defaultValue = "landscape") String format) {
+                                                       @RequestParam(defaultValue = "landscape") String format) throws GraphicRenderException {
         return socialMatchPng(format, false, matchId);
     }
 

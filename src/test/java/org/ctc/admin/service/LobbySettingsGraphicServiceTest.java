@@ -42,8 +42,7 @@ class LobbySettingsGraphicServiceTest {
         // given
         var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = oneMakeRace(); race.getSettings().setAvailableTyres(available); race.getSettings().setMandatoryTyres(mandatory);
-        doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = service.renderPublication(race);
         var document = org.jsoup.Jsoup.parse(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8));
@@ -64,7 +63,7 @@ class LobbySettingsGraphicServiceTest {
         // when / then
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.renderPublication(race))
                 .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class);
-        verify(service, never()).renderScreenshot(anyString(), any(Path.class));
+        verify(service, never()).landscapePng(anyString());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -75,8 +74,7 @@ class LobbySettingsGraphicServiceTest {
         var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = oneMakeRace(); race.getCar().setCategory(category); race.getCar().setName("Test misleading Gr.1 name");
         race.getCarPoolEntry().setLabel("Test misleading Gr.B pool");
-        doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = service.renderPublication(race);
         var document = org.jsoup.Jsoup.parse(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8));
@@ -101,8 +99,7 @@ class LobbySettingsGraphicServiceTest {
     void givenLegacyRaceWithForbiddenStart_whenRendering_thenRejectBeforeProducingAGraphic() throws Exception {
         // given
         var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
-        doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), "Test graphic bytes"); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> new byte[] {1}).when(service).landscapePng(anyString());
         var race = readyRace(); race.getSettings().setStartType(RaceStartType.ROLLING);
         // when / then
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.renderPublication(race))
@@ -119,11 +116,7 @@ class LobbySettingsGraphicServiceTest {
         race.getSettings().setTimeProgressionMode(equal ? TimeProgressionMode.EQUAL_CONDITIONS : TimeProgressionMode.MULTIPLIER);
         race.getSettings().setTimeProgressionMultiplier(equal ? null : 0);
         if (equal) race.getMatchday().getSeason().setRaceDistanceUnit(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
-        var renderedPath = new java.util.concurrent.atomic.AtomicReference<Path>();
-        doAnswer(call -> {
-            String html = call.getArgument(0); Path output = call.getArgument(1);
-            java.nio.file.Files.writeString(output, html); renderedPath.set(output); return null;
-        }).when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> service.renderPublication(race));
         // then
@@ -142,7 +135,6 @@ class LobbySettingsGraphicServiceTest {
                 .containsEntry("Usable Tyre & Types", "RH").containsEntry("Required Tyre Type", "RH");
         byte[] copy = graphic.png(); java.util.Arrays.fill(copy, (byte) 0);
         org.assertj.core.api.Assertions.assertThat(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8)).contains("Test Track");
-        org.assertj.core.api.Assertions.assertThat(renderedPath.get()).doesNotExist();
         org.assertj.core.api.Assertions.assertThat(directory.resolve("races").resolve(race.getId().toString()).resolve("lobby-settings.png")).doesNotExist();
     }
 
@@ -152,8 +144,7 @@ class LobbySettingsGraphicServiceTest {
         var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = readyRace();
          service.saveTemplate("<html><p th:text='${v.weather}'></p></html>");
-        doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when / then
         var graphic = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> service.renderPublication(race));
         assertThat(graphic.fields()).isEmpty();
@@ -166,9 +157,7 @@ class LobbySettingsGraphicServiceTest {
         var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = readyRace();
         service.saveTemplate("<html><p>Test legacy custom output</p></html>");
-        doAnswer(call -> {
-            java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null;
-        }).when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> service.renderPublication(race));
         // then
@@ -209,8 +198,7 @@ class LobbySettingsGraphicServiceTest {
         var service = spy(new LobbySettingsGraphicService(mock(TemplateEngine.class), org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class), directory.toString()));
         var race = readyRace(); race.getMatchday().getSeason().setLobbyRulesProfile(profile);
         race.getSettings().setStartType(start); race.getSettings().setSlipstream(slipstream);
-        doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = service.renderPublication(race);
         var document = org.jsoup.Jsoup.parse(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8));

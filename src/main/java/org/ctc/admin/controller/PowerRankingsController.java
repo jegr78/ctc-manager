@@ -11,6 +11,7 @@ import org.ctc.admin.service.BroadcastGraphicService;
 import org.ctc.admin.service.SocialGraphicService;
 import org.ctc.admin.service.SocialGraphicService.SocialFormat;
 import org.ctc.admin.service.SocialShareService;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.PowerRankingService.Sheet;
@@ -66,7 +67,7 @@ public class PowerRankingsController {
     public ResponseEntity<byte[]> download(@RequestParam UUID seasonId, @RequestParam UUID stand,
                                            @RequestParam(defaultValue = "") String subtitle,
                                            @RequestParam("teamIds") List<UUID> teamIds,
-                                           @RequestParam(defaultValue = "") List<String> ratings) {
+                                           @RequestParam(defaultValue = "") List<String> ratings) throws GraphicRenderException {
         var sheet = store(seasonId, stand, subtitle, teamIds, ratings);
         try {
             byte[] png = broadcastGraphics.powerRankings(sheet);
@@ -74,6 +75,8 @@ public class PowerRankingsController {
                     .contentType(MediaType.IMAGE_PNG)
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"Power Rankings.png\"")
                     .body(png);
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate power rankings graphic", e);
             return ResponseEntity.internalServerError().build();
@@ -100,7 +103,7 @@ public class PowerRankingsController {
                                                 @RequestParam(required = false) UUID stand,
                                                 @RequestParam(defaultValue = "") String subtitle,
                                                 @RequestParam(name = "teamIds", required = false) List<UUID> teamIds,
-                                                @RequestParam(defaultValue = "") String format) {
+                                                @RequestParam(defaultValue = "") String format) throws GraphicRenderException {
         return social(seasonId, stand, subtitle, teamIds, format, true);
     }
 
@@ -109,7 +112,7 @@ public class PowerRankingsController {
                                                  @RequestParam(required = false) UUID stand,
                                                  @RequestParam(defaultValue = "") String subtitle,
                                                  @RequestParam(name = "teamIds", required = false) List<UUID> teamIds,
-                                                 @RequestParam(defaultValue = "") String format) {
+                                                 @RequestParam(defaultValue = "") String format) throws GraphicRenderException {
         return social(seasonId, stand, subtitle, teamIds, format, false);
     }
 
@@ -134,7 +137,7 @@ public class PowerRankingsController {
     }
 
     private ResponseEntity<byte[]> social(UUID seasonId, UUID stand, String subtitle, List<UUID> teamIds,
-                                          String formatName, boolean preview) {
+                                          String formatName, boolean preview) throws GraphicRenderException {
         var format = SocialFormat.parse(formatName);
         if (format.isEmpty() || seasonId == null || stand == null || teamIds == null || teamIds.isEmpty()) {
             return ResponseEntity.badRequest().build();
@@ -146,6 +149,8 @@ public class PowerRankingsController {
             return preview ? SocialResponses.preview(files)
                     : SocialResponses.download(files, "power rankings " + season.getYear() + " " + season.getNumber()
                             + " " + sheet.subtitle() + format.get().fileSuffix());
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate power rankings social graphic", e);
             return ResponseEntity.internalServerError().build();

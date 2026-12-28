@@ -701,6 +701,10 @@ public class SiteGeneratorService {
         private final java.util.List<String> errors = new java.util.ArrayList<>();
         private final java.util.List<String> warnings = new java.util.ArrayList<>();
 
+        private boolean browserFailed;
+
+        void setBrowserFailed() { browserFailed = true; }
+        boolean isBrowserFailed() { return browserFailed; }
         public void incrementPages() { pagesGenerated++; }
         public void addError(String error) { errors.add(error); }
         public int getPagesGenerated() { return pagesGenerated; }

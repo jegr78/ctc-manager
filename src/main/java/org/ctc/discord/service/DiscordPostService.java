@@ -218,7 +218,7 @@ public class DiscordPostService {
 				attachments.add(new NamedAttachment(RaceNumbering.isNumbered(races.get(i)) ? "race-" + (i + 1) + "-results.png" : "race-results.png", racePng));
 			}
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		return postOrEdit(
 				match.getDiscordChannelId(),
@@ -458,7 +458,7 @@ public class DiscordPostService {
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		String filename = "matchday-results-" + slug(matchday.getLabel()) + ".png";
 		NamedAttachment attachment = new NamedAttachment(filename, png);
@@ -517,7 +517,7 @@ public class DiscordPostService {
 		try {
 			png = broadcastGraphics.matchdayPairings(matchday);
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		String filename = "matchday-pairings-" + slug(matchday.getLabel()) + ".png";
 		NamedAttachment attachment = new NamedAttachment(filename, png);
@@ -565,7 +565,7 @@ public class DiscordPostService {
 		try {
 			png = broadcastGraphics.matchdaySchedule(matchday);
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		String filename = "matchday-schedule-" + slug(matchday.getLabel()) + ".png";
 		NamedAttachment attachment = new NamedAttachment(filename, png);
@@ -613,7 +613,7 @@ public class DiscordPostService {
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		String filename = "power-rankings-" + slug(matchday.getLabel()) + ".png";
 		NamedAttachment attachment = new NamedAttachment(filename, png);
@@ -655,7 +655,7 @@ public class DiscordPostService {
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		List<NamedAttachment> attachments = buildStandingsAttachments(phase, pngs);
 		return postOrEdit(
@@ -719,7 +719,7 @@ public class DiscordPostService {
 						readPng(lineupGraphicService.generateLineup(race))));
 			}
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		return attachments;
 	}
@@ -800,7 +800,7 @@ public class DiscordPostService {
 				attachments.add(new NamedAttachment(raceFilename("provisional", "-race-", race, raceNumber), png));
 			}
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		return postOrEdit(
 				match.getDiscordChannelId(),
@@ -977,7 +977,7 @@ public class DiscordPostService {
 				attachments.add(new NamedAttachment(raceFilename(filename, "-race-", races.get(i), i + 1), bytes));
 			}
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 		return postOrEdit(
 				match.getDiscordChannelId(),
@@ -1189,7 +1189,7 @@ public class DiscordPostService {
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 	}
 
@@ -1217,7 +1217,7 @@ public class DiscordPostService {
 		} catch (DiscordApiException e) {
 			throw e;
 		} catch (IOException e) {
-			throw new DiscordTransientException(DiscordApiExceptionMapper.TRANSIENT_MESSAGE, e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 	}
 
@@ -1229,15 +1229,14 @@ public class DiscordPostService {
 								+ " and team " + teamId));
 	}
 
-	private void ensureCardOnDisk(SeasonTeam seasonTeam) {
+	private void ensureCardOnDisk(SeasonTeam seasonTeam) throws DiscordApiException {
 		if (teamCardService.cardExists(seasonTeam)) {
 			return;
 		}
 		try {
 			teamCardService.generateCard(seasonTeam);
 		} catch (IOException e) {
-			throw new IllegalStateException(
-					"Failed to generate team card for SeasonTeam " + seasonTeam.getId(), e);
+			throw DiscordApiExceptionMapper.from(e);
 		}
 	}
 

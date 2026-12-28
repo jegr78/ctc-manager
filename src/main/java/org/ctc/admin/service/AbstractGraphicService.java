@@ -48,12 +48,8 @@ public abstract class AbstractGraphicService {
         boolean known = !Files.exists(custom);
         String source = known ? builtinSource : Files.readString(custom);
         String html = processStringTemplate(source, context);
-        Path temporary = Files.createTempFile("ctc-pick-publication-", ".png");
-        try {
-            renderScreenshot(html, temporary);
-            return new org.ctc.domain.picks.RenderedPickGraphic(Files.readAllBytes(temporary),
-                    org.ctc.domain.model.PickPublicationAttempt.manifestHash(source), known ? builtinFields : java.util.Set.of());
-        } finally { Files.deleteIfExists(temporary); }
+        return new org.ctc.domain.picks.RenderedPickGraphic(landscapePng(html),
+                org.ctc.domain.model.PickPublicationAttempt.manifestHash(source), known ? builtinFields : java.util.Set.of());
     }
 
 	private static final Pattern NUMBERED_LABEL = Pattern.compile("(.*?)\\s*- (?:Race|Leg) (\\d{1,3})");
@@ -99,9 +95,13 @@ public abstract class AbstractGraphicService {
 		SandboxedHtmlRenderer.screenshot(html, 1920, 1080, false, outputFile);
 	}
 
+	protected byte[] landscapePng(String html) throws IOException {
+		return SandboxedHtmlRenderer.png(html, 1920, 1080, false);
+	}
+
 	/** Renders a 1080×1350 (4:5) social media portrait. */
-	protected void renderPortraitScreenshot(String html, Path outputFile) throws IOException {
-		SandboxedHtmlRenderer.screenshot(html, 1080, 1350, false, outputFile);
+	protected byte[] portraitPng(String html) throws IOException {
+		return SandboxedHtmlRenderer.png(html, 1080, 1350, false);
 	}
 
 	protected void renderScreenshotTransparent(String html, Path outputFile) throws IOException {

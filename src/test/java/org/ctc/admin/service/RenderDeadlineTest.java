@@ -8,7 +8,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
-class ConversionDeadlineTest {
+class RenderDeadlineTest {
 
 	@Test
 	void givenWorkThatWaitsForever_whenTheLimitHasPassed_thenEachOfItsWaitsEndsAndTheThreadIsFreeAgain() {
@@ -16,7 +16,7 @@ class ConversionDeadlineTest {
 		var never = new CountDownLatch(1);
 
 		// when
-		try (var deadline = ConversionDeadline.after(Duration.ofMillis(50))) {
+		try (var deadline = RenderDeadline.after(Duration.ofMillis(50))) {
 			assertThat(deadline).isNotNull();
 			assertThatThrownBy(() -> waitFor(never)).as("the page").isInstanceOf(InterruptedException.class);
 			assertThatThrownBy(() -> waitFor(never)).as("the close after it").isInstanceOf(InterruptedException.class);
@@ -29,7 +29,7 @@ class ConversionDeadlineTest {
 	@Test
 	void givenWorkWithinTheLimit_whenItIsDone_thenNothingInterruptsTheThreadLater() throws InterruptedException {
 		// when
-		try (var deadline = ConversionDeadline.after(Duration.ofMillis(100))) {
+		try (var deadline = RenderDeadline.after(Duration.ofMillis(100))) {
 			assertThat(deadline).isNotNull();
 		}
 
@@ -40,7 +40,7 @@ class ConversionDeadlineTest {
 	@Test
 	void givenThreadThatSomebodyElseInterrupted_whenTheWorkEndsInTime_thenItStaysInterrupted() {
 		// when
-		try (var deadline = ConversionDeadline.after(Duration.ofSeconds(30))) {
+		try (var deadline = RenderDeadline.after(Duration.ofSeconds(30))) {
 			assertThat(deadline).isNotNull();
 			Thread.currentThread().interrupt();
 		}

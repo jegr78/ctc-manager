@@ -4,12 +4,17 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
@@ -241,6 +246,36 @@ class TeamCardServiceTest {
 	}
 
 	@Test
+	void givenAnotherCardStillBeingDrawn_whenReadingAFinishedOne_thenItDoesNotWait() throws Exception {
+		// given
+		var fixture = new MatchdayCards();
+		fixture.service.cardsBefore(fixture.race());
+		var drawing = new CountDownLatch(1);
+		var finish = new CountDownLatch(1);
+		fixture.whileDrawing = () -> {
+			drawing.countDown();
+			assertThat(finish.await(20, TimeUnit.SECONDS)).isTrue();
+			return null;
+		};
+		var other = new SeasonTeam(fixture.matchday.getPhase().getSeason(), MatchdayCards.team("Other", "OTH"));
+		try (var requests = Executors.newVirtualThreadPerTaskExecutor()) {
+			var slow = requests.submit(() -> fixture.service.cardBefore(other, fixture.matchday));
+			try {
+				assertThat(drawing.await(5, TimeUnit.SECONDS)).as("the other card is being drawn").isTrue();
+
+				// when
+				var finished = requests.submit(() -> fixture.service.cardsBefore(fixture.race()));
+
+				// then
+				assertThat(finished).succeedsWithin(Duration.ofSeconds(5));
+			} finally {
+				finish.countDown();
+			}
+			assertThat(slow).succeedsWithin(Duration.ofSeconds(5));
+		}
+	}
+
+	@Test
 	void givenCardsRenderedAhead_whenReadingThem_thenNothingIsRenderedAgain() throws Exception {
 		// given
 		var fixture = new MatchdayCards();
@@ -368,6 +403,7 @@ class TeamCardServiceTest {
 		final List<Object> shownRatings = new ArrayList<>();
 		final List<Object> logos = new ArrayList<>();
 		final TeamCardService service;
+		Callable<Void> whileDrawing = () -> null;
 
 		MatchdayCards() throws IOException {
 			var season = new Season("Test", 2026, 1);
@@ -391,6 +427,7 @@ class TeamCardServiceTest {
 			when(renderer.render(anyString())).thenAnswer(call -> {
 				String html = call.getArgument(0);
 				rendered.add(html);
+				whileDrawing.call();
 				return html.getBytes(StandardCharsets.UTF_8);
 			});
 			service = new TeamCardService(templates, standings, phases, seasonTeams, races, matches, renderer, ratings,

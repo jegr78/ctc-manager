@@ -15,6 +15,7 @@ import org.ctc.admin.service.PlayoffRoundResultsGraphicService;
 import org.ctc.admin.service.SeedGraphicsService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.service.PlayoffSeedingService;
@@ -382,11 +383,13 @@ public class PlayoffController {
     }
 
     @PostMapping("/round/{roundId}/download-overview")
-    public ResponseEntity<byte[]> downloadRoundOverview(@PathVariable UUID roundId) {
+    public ResponseEntity<byte[]> downloadRoundOverview(@PathVariable UUID roundId) throws GraphicRenderException {
         try {
             PlayoffRound round = playoffService.findRoundById(roundId);
             byte[] png = broadcastGraphics.roundOverview(round);
             return buildPngResponse(png, round.getLabel(), "overview");
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate overview graphic for playoff round {}", roundId, e);
             return ResponseEntity.internalServerError().build();
@@ -394,11 +397,13 @@ public class PlayoffController {
     }
 
     @PostMapping("/round/{roundId}/download-schedule")
-    public ResponseEntity<byte[]> downloadRoundSchedule(@PathVariable UUID roundId) {
+    public ResponseEntity<byte[]> downloadRoundSchedule(@PathVariable UUID roundId) throws GraphicRenderException {
         try {
             PlayoffRound round = playoffService.findRoundById(roundId);
             byte[] png = broadcastGraphics.roundSchedule(round);
             return buildPngResponse(png, round.getLabel(), "schedule");
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate schedule graphic for playoff round {}", roundId, e);
             return ResponseEntity.internalServerError().build();
@@ -406,11 +411,13 @@ public class PlayoffController {
     }
 
     @PostMapping("/round/{roundId}/download-results")
-    public ResponseEntity<byte[]> downloadRoundResults(@PathVariable UUID roundId) {
+    public ResponseEntity<byte[]> downloadRoundResults(@PathVariable UUID roundId) throws GraphicRenderException {
         try {
             PlayoffRound round = playoffService.findRoundById(roundId);
             byte[] png = roundResultsGraphicService.generateResults(round);
             return buildPngResponse(png, round.getLabel(), "results");
+        } catch (GraphicRenderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to generate results graphic for playoff round {}", roundId, e);
             return ResponseEntity.internalServerError().build();

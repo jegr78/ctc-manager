@@ -3,12 +3,24 @@ package org.ctc.admin.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
+import com.microsoft.playwright.TimeoutError;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionUnavailableException;
@@ -250,5 +262,39 @@ class ChromiumPngConverterTest {
 					.hasMessageContaining("plain AVIF").hasMessageContaining("Save it");
 			playwright.verifyNoInteractions();
 		}
+	}
+
+	@Test
+	void givenSlowImageAndBrowserThatClosesEvenLater_whenReencode_thenTheImageIsStillNamedAsTheCause() {
+		// given
+		var driver = mock(Playwright.class);
+		var type = mock(BrowserType.class);
+		var browser = mock(Browser.class);
+		var context = mock(BrowserContext.class);
+		var page = mock(Page.class);
+		when(driver.chromium()).thenReturn(type);
+		when(type.launch(any())).thenReturn(browser);
+		when(browser.newContext(any())).thenReturn(context);
+		when(context.newPage()).thenReturn(page);
+		when(page.waitForFunction(any(), any(), any())).thenThrow(new TimeoutError("Timeout exceeded"));
+		var interrupted = new AtomicBoolean();
+		doAnswer(call -> {
+			try {
+				new CountDownLatch(1).await(5, TimeUnit.SECONDS);
+				return null;
+			} catch (InterruptedException stopped) {
+				interrupted.set(true);
+				throw new PlaywrightException("Failed to read message", stopped);
+			}
+		}).when(browser).close();
+		var converter = PngConverterFixtures.decodingWith("() => 1", Duration.ofMillis(200));
+		try (var playwright = mockStatic(Playwright.class)) {
+			playwright.when(() -> Playwright.create(any())).thenReturn(driver);
+
+			// when / then
+			assertThatThrownBy(() -> converter.reencode(TestImages.fixture("opaque.webp"), 4096, 1024))
+					.isExactlyInstanceOf(BusinessRuleException.class).hasMessageContaining("took too long");
+		}
+		assertThat(interrupted).as("the guard ended the close").isTrue();
 	}
 }

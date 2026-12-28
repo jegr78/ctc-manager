@@ -10,23 +10,23 @@ import java.util.concurrent.locks.ReentrantLock;
  * Playwright opens a page without a timeout and waits forever when the browser dies meanwhile; every wait it adds while
  * it closes the dead browser needs an interrupt of its own.
  */
-final class ConversionDeadline implements AutoCloseable {
+final class RenderDeadline implements AutoCloseable {
 
 	private static final long PAUSE = TimeUnit.SECONDS.toNanos(1);
 
-	private final Thread conversion = Thread.currentThread();
+	private final Thread rendering = Thread.currentThread();
 	private final ReentrantLock lock = new ReentrantLock();
 	private final Condition closing = lock.newCondition();
 	private boolean closed;
 	private boolean passed;
 
-	private ConversionDeadline() {
+	private RenderDeadline() {
 	}
 
-	static ConversionDeadline after(Duration limit) {
-		var deadline = new ConversionDeadline();
+	static RenderDeadline after(Duration limit) {
+		var deadline = new RenderDeadline();
 		long end = System.nanoTime() + limit.toNanos();
-		Thread.ofPlatform().daemon().name("conversion-deadline").start(() -> deadline.watch(end));
+		Thread.ofPlatform().daemon().name("render-deadline").start(() -> deadline.watch(end));
 		return deadline;
 	}
 
@@ -39,7 +39,7 @@ final class ConversionDeadline implements AutoCloseable {
 					left = closing.awaitNanos(left);
 				} else {
 					passed = true;
-					conversion.interrupt();
+					rendering.interrupt();
 					left = PAUSE;
 				}
 			}

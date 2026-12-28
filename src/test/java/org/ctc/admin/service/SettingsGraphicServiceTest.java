@@ -26,8 +26,7 @@ class SettingsGraphicServiceTest {
         // given
         var race = createReadyRace(false); race.getSettings().setSlipstream(RaceSlipstream.WEAK);
         service = spy(service);
-        doAnswer(call -> { Files.writeString(call.getArgument(1), "Test graphic bytes"); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> new byte[] {1}).when(service).landscapePng(anyString());
         // when / then
         assertThatThrownBy(() -> service.renderPublication(race)).isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class)
                 .hasMessageContaining("season rules");
@@ -60,11 +59,7 @@ class SettingsGraphicServiceTest {
         race.getSettings().setTimeProgressionMode(equal ? TimeProgressionMode.EQUAL_CONDITIONS : TimeProgressionMode.MULTIPLIER);
         race.getSettings().setTimeProgressionMultiplier(equal ? null : 0);
         if (equal) race.getMatchday().getSeason().setRaceDistanceUnit(org.ctc.domain.model.RaceDistanceUnit.MINUTES);
-        var renderedPath = new java.util.concurrent.atomic.AtomicReference<Path>();
-        doAnswer(call -> {
-            String html = call.getArgument(0); Path output = call.getArgument(1);
-            java.nio.file.Files.writeString(output, html); renderedPath.set(output); return null;
-        }).when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> service.renderPublication(race));
         // then
@@ -78,7 +73,6 @@ class SettingsGraphicServiceTest {
                 equal ? "Nurburgring (5 min)" : "Nurburgring (5 Laps)", "2x / 2x / 1", "Full / 1 l/s", "Day / " + (equal ? "Equal Conditions" : "0x"), "Clear", "All / Medium");
         byte[] copy = graphic.png(); java.util.Arrays.fill(copy, (byte) 0);
         org.assertj.core.api.Assertions.assertThat(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8)).contains("Toyota");
-        org.assertj.core.api.Assertions.assertThat(renderedPath.get()).doesNotExist();
         org.assertj.core.api.Assertions.assertThat(tempDir.resolve("races").resolve(race.getId().toString()).resolve("settings.png")).doesNotExist();
     }
 
@@ -88,8 +82,7 @@ class SettingsGraphicServiceTest {
         service = spy(service);
         var race = createReadyRace(false);
          service.saveTemplate("<html><p th:text='${weather}'></p></html>");
-        doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when / then
         var graphic = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> service.renderPublication(race));
         org.assertj.core.api.Assertions.assertThat(graphic.fields()).isEmpty();
@@ -102,9 +95,7 @@ class SettingsGraphicServiceTest {
         service = spy(service);
         var race = createReadyRace(false);
         service.saveTemplate("<html><p>Test legacy custom output</p></html>");
-        doAnswer(call -> {
-            java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null;
-        }).when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> service.renderPublication(race));
         // then
@@ -121,8 +112,7 @@ class SettingsGraphicServiceTest {
         service = spy(service); var race = createReadyRace(false);
         race.getMatchday().getSeason().setLobbyRulesProfile(profile);
         race.getSettings().setStartType(start); race.getSettings().setSlipstream(slipstream);
-        doAnswer(call -> { java.nio.file.Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = service.renderPublication(race);
         var document = org.jsoup.Jsoup.parse(new String(graphic.png(), java.nio.charset.StandardCharsets.UTF_8));
@@ -270,8 +260,7 @@ class SettingsGraphicServiceTest {
         service = spy(service);
         var race = createReadyRace(false);
         when(standingsService.groupNameOf(race)).thenReturn("Test Group 1");
-        doAnswer(call -> { Files.writeString(call.getArgument(1), call.getArgument(0)); return null; })
-                .when(service).renderScreenshot(anyString(), any(Path.class));
+        doAnswer(call -> call.<String>getArgument(0).getBytes(java.nio.charset.StandardCharsets.UTF_8)).when(service).landscapePng(anyString());
         // when
         var graphic = service.renderPublication(race);
         // then

@@ -20,6 +20,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.TeamCardService;
 import org.ctc.discord.repository.DiscordPostRepository;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Season;
@@ -32,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -171,5 +174,37 @@ class MatchControllerTeamCardsRefreshIT {
 		} finally {
 			java.nio.file.Files.deleteIfExists(file);
 		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenBrowserThatDrawsNoCard_whenPost_thenTheMessageNamesTheGraphic(boolean storedCard) throws Exception {
+		// given
+		var notDrawn = new GraphicRenderException("The browser could not draw the graphic. Try again.", null);
+		when(teamCardService.cardExists(any(SeasonTeam.class))).thenReturn(storedCard);
+		when(teamCardService.generateCard(any(SeasonTeam.class))).thenThrow(notDrawn);
+		when(teamCardService.cardBeforeMatch(any(), any())).thenThrow(notDrawn);
+		Match match = seedMatch(storedCard ? "R4" : "R5", wm.baseUrl() + "/webhooks/603/tok-r4");
+
+		// when / then
+		mockMvc.perform(MockMvcRequestBuilders.post("/admin/matches/" + match.getId() + "/post-team-cards").with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", "The browser could not draw the graphic. Try again."))
+				.andExpect(flash().attribute("errorCategory", "transient"));
+		assertThat(discordPostRepository.findAll()).isEmpty();
+	}
+
+	@Test
+	void givenBrowserThatDrawsNoCard_whenRefresh_thenTheMessageNamesTheGraphic() throws Exception {
+		// given
+		when(teamCardService.generateCard(any(SeasonTeam.class)))
+				.thenThrow(new GraphicRenderException("The browser could not draw the graphic. Try again.", null));
+		Match match = seedMatch("R6", wm.baseUrl() + "/webhooks/604/tok-r6");
+
+		// when / then
+		mockMvc.perform(MockMvcRequestBuilders.post("/admin/matches/" + match.getId() + "/refresh-team-cards").with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(flash().attribute("errorMessage", "The browser could not draw the graphic. Try again."))
+				.andExpect(flash().attribute("errorCategory", "transient"));
 	}
 }

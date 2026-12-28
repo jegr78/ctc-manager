@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import java.io.IOException;
+import org.ctc.domain.exception.GraphicRenderException;
 import org.ctc.integration.ExternalIntegrationDisabledException;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -59,6 +60,9 @@ public final class DiscordApiExceptionMapper {
 	public static DiscordApiException from(IOException e) {
 		if (e instanceof DiscordApiException dae) {
 			return dae;
+		}
+		if (e instanceof GraphicRenderException) {
+			return new DiscordTransientException(e.getMessage(), e);
 		}
 		return new DiscordTransientException(TRANSIENT_MESSAGE, e);
 	}

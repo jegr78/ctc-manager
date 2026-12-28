@@ -99,17 +99,7 @@ public class PowerRankingsGraphicService extends AbstractGraphicService implemen
 	}
 
 	private byte[] renderToBytes(String html, boolean portrait) throws IOException {
-		Path tempFile = Files.createTempFile("power-rankings-", ".png");
-		try {
-			if (portrait) {
-				renderPortraitScreenshot(html, tempFile);
-			} else {
-				renderScreenshot(html, tempFile);
-			}
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		return portrait ? portraitPng(html) : landscapePng(html);
 	}
 
 	public String loadTemplate() throws IOException {

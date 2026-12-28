@@ -46,26 +46,15 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 	public byte[] generateMatchResults(Match match) throws IOException {
 		String html = buildHtml(match);
 
-		Path tempFile = Files.createTempFile("match-results-", ".png");
-		try {
-			renderScreenshot(html, tempFile);
-			log.info("Generated match results graphic for match {}", match.getId());
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		byte[] png = landscapePng(html);
+		log.info("Generated match results graphic for match {}", match.getId());
+		return png;
 	}
 
 	/** The match result as a 1080×1350 social media portrait, always from the bundled portrait template. */
 	public byte[] generateMatchResultsPortrait(Match match) throws IOException {
 		String html = buildPortraitHtml(match);
-		Path tempFile = Files.createTempFile("match-results-portrait-", ".png");
-		try {
-			renderPortraitScreenshot(html, tempFile);
-			return Files.readAllBytes(tempFile);
-		} finally {
-			Files.deleteIfExists(tempFile);
-		}
+		return portraitPng(html);
 	}
 
 	String buildPortraitHtml(Match match) throws IOException {
