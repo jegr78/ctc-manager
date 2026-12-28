@@ -11,6 +11,8 @@ public record SignupPageProperties(String publicBaseUrl, String discordInviteUrl
     public String endpoint() {
         var address = webAddress(publicBaseUrl);
         if (address == null || address.getUserInfo() != null || address.getQuery() != null || address.getFragment() != null) return null;
+        // Either would end the address in the content policy of the page.
+        if (address.toString().contains(";") || address.toString().contains(",")) return null;
         return address.toString().replaceAll("/+$", "") + "/signup";
     }
 

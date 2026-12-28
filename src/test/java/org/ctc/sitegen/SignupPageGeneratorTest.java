@@ -54,7 +54,7 @@ class SignupPageGeneratorTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"app.example.test", "ftp://app.example.test", "https://", "https://app.example.test/?a=b", "https://app.example.test/#a",
-            "https://user@app.example.test", "https://app example"})
+            "https://user@app.example.test", "https://app.example.test/a;b", "https://app.example.test/a,b", "https://app example"})
     void givenUnusableAddress_whenGenerating_thenThereIsNoPageButAWarning(String address) throws Exception {
         // when / then
         assertThat(generate(address, INVITATION)).isNull();
@@ -140,7 +140,7 @@ class SignupPageGeneratorTest {
         // then
         var policy = head.selectFirst("meta[http-equiv=Content-Security-Policy]");
         assertThat(policy.elementSiblingIndex()).as("position after the character set").isEqualTo(1);
-        assertThat(policy.attr("content")).isEqualTo("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; "
+        assertThat(policy.attr("content")).isEqualTo("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; "
                 + "connect-src https://app.example.test/signup https://app.example.test/signup/state; form-action 'none'; base-uri 'none'");
     }
 

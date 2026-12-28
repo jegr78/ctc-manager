@@ -34,7 +34,9 @@ import org.ctc.domain.repository.TeamSignupRepository;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.SeasonManagementService;
+import org.ctc.sitegen.publication.SitePublicationService;
 import org.ctc.testsupport.SignupWebsite;
+import org.ctc.testsupport.SitegenTestDir;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -58,10 +60,12 @@ class SignupPageE2ETest extends PlaywrightConfig {
 
     private static final Path SCREENSHOTS = Path.of(".screenshots/signups");
     private static final SignupWebsite WEBSITE = new SignupWebsite();
+    private static final Path SNAPSHOTS = SitegenTestDir.create("signup-snapshots");
     private static final String UNAVAILABLE = "Signups are currently unavailable. Please try again later.";
     private static final String BERLIN = "Europe/Berlin";
 
     @Autowired TemplateEngine templates;
+    @Autowired SitePublicationService publication;
     @Autowired SeasonManagementService seasonService;
     @Autowired SeasonRepository seasons;
     @Autowired TeamSignupRepository signups;
@@ -76,6 +80,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
     @DynamicPropertySource
     static void origin(DynamicPropertyRegistry registry) {
         registry.add("ctc.site.public-base-url", WEBSITE::address);
+        registry.add("ctc.site.publication.directory", SNAPSHOTS::toString);
     }
 
     @BeforeEach
@@ -213,13 +218,17 @@ class SignupPageE2ETest extends PlaywrightConfig {
     }
 
     @Test
-    void givenPreviewOfTheWebsiteInTheAdmin_whenItBlocksConnections_thenSignupsAreUnavailable() {
+    void givenPreviewOfTheWebsiteInTheAdmin_whenItBlocksConnections_thenSignupsAreUnavailableButTheFontsLoad() throws IOException {
+        // given
+        var snapshot = publication.capture(WEBSITE.directory());
+
         // when
-        page.navigate(WEBSITE.origin("localhost") + "/preview/signup.html");
+        page.navigate(url("/admin/site-preview/" + snapshot.id() + "/signup.html"));
 
         // then
         assertThat(page.locator("#signup-state")).containsText(UNAVAILABLE);
         assertThat(console).as("blocked by the policy of the preview").anyMatch(line -> line.contains("/signup/state") && line.contains("connect-src 'none'"));
+        assertThat(page.evaluate("document.fonts.ready.then(fonts => [...fonts].map(font => font.status).join())")).as("fonts the preview embeds").isEqualTo("loaded");
     }
 
     @ParameterizedTest
@@ -535,6 +544,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         assertThat(page.locator("#signup-errors")).isFocused();
         assertThat(page.locator("#signup-errors")).containsText("Signups are closed.");
         assertThat(page.locator("#signup-closes")).hasText("Signups are closed.");
+        assertThat(page.locator("#signup-state")).hasText("Signups are closed.");
         assertThat(page.locator("#team-name")).hasValue("Test Late " + suffix);
         screenshot("form-closed-meanwhile", width);
     }
@@ -816,7 +826,32 @@ class SignupPageE2ETest extends PlaywrightConfig {
         assertThat(page.locator("#signup-fields")).hasJSProperty("inert", true);
 
         // when
-        page.evaluate("window.releaseFiles()");
+        page.evaluate("window.releaseNextFile()");
+
+        // then
+        assertThat(page.locator("#signup-done")).isVisible();
+        assertThat(stored().getLogoUrl()).isNotNull();
+    }
+
+    @Test
+    void givenAnotherLogoChosenWhileTheFirstIsBeingRead_whenSending_thenTheFormWaitsForTheSecond() {
+        // given
+        holdFileReading();
+        visit();
+        fill("Test Two Logos " + suffix, "J" + suffix);
+        page.locator("#team-logo").setInputFiles(logo("first.webp", "image/webp", TestImages.fixture("opaque.webp")));
+        button("Sign up").click();
+        page.locator("#team-logo").setInputFiles(logo("second.webp", "image/webp", TestImages.fixture("alpha.webp")));
+
+        // when
+        page.evaluate("async () => { window.releaseNextFile(); await new Promise(resolve => setTimeout(resolve, 300)); }");
+
+        // then
+        assertThat(page.locator("#signup-progress")).hasText("Sending your signup…");
+        assertThat(signups.findBySeasonId(season.getId())).as("sent without the second logo").isEmpty();
+
+        // when
+        page.evaluate("window.releaseNextFile()");
 
         // then
         assertThat(page.locator("#signup-done")).isVisible();
@@ -832,7 +867,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         button("Sign up").click();
 
         // when
-        page.evaluate("window.releaseFiles()");
+        page.evaluate("window.releaseNextFile()");
 
         // then
         assertThat(page.locator("#team-name")).isFocused();
@@ -984,8 +1019,9 @@ class SignupPageE2ETest extends PlaywrightConfig {
     private void holdFileReading() {
         page.addInitScript("""
                 const read = Blob.prototype.arrayBuffer;
-                const released = new Promise(resolve => { window.releaseFiles = resolve; });
-                Blob.prototype.arrayBuffer = async function () { await released; return read.call(this); };""");
+                const waiting = [];
+                window.releaseNextFile = () => waiting.shift()();
+                Blob.prototype.arrayBuffer = async function () { await new Promise(resolve => waiting.push(resolve)); return read.call(this); };""");
     }
 
     private void open(boolean open, Instant closesAt) {
