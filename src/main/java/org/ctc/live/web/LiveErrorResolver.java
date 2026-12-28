@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.publicweb.BareResponse;
+import org.ctc.publicweb.PublicArea;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -16,12 +18,12 @@ public class LiveErrorResolver implements HandlerExceptionResolver {
     @Override
     public ModelAndView resolveException(HttpServletRequest request, HttpServletResponse response, Object handler,
                                          Exception e) {
-        if (!LiveBareResponse.isLive(request)) return null;
+        if (!PublicArea.LIVE.covers(request)) return null;
         var status = e instanceof ErrorResponse known ? known.getStatusCode().value()
                 : HttpStatus.INTERNAL_SERVER_ERROR.value();
         if (status >= 500) log.error("Public live request failed", e);
         try {
-            LiveBareResponse.write(response, status);
+            BareResponse.write(response, status);
         } catch (IOException | IllegalStateException written) {
             log.warn("Public live error answer could not be written: {}", written.getClass().getSimpleName());
         }

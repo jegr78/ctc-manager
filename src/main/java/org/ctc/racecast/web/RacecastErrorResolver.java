@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.publicweb.RequestPath;
 import org.ctc.racecast.InvalidRacecastRequestException;
 import org.ctc.racecast.UnknownReferenceException;
 import org.ctc.racecast.api.ApiError;
@@ -27,15 +28,14 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RequiredArgsConstructor
 public class RacecastErrorResolver implements HandlerExceptionResolver {
 
-    static final String PREFIX = "/racecast/";
+    private static final String ROOT = "/racecast";
 
     private final ObjectMapper json;
 
     @Override
     public ModelAndView resolveException(HttpServletRequest request, HttpServletResponse response, Object handler,
                                          Exception e) {
-        var path = request.getRequestURI().substring(request.getContextPath().length());
-        if (!path.startsWith(PREFIX)) return null;
+        if (!RequestPath.leadsTo(ROOT, request)) return null;
         var answer = answer(e);
         if (answer.status().is5xxServerError()) log.error("racecast request failed", e);
         try {

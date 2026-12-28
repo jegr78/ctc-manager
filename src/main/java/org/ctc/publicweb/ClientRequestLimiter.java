@@ -1,9 +1,7 @@
-package org.ctc.live.web;
+package org.ctc.publicweb;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.ServletRequestWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -11,9 +9,7 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,60 +20,58 @@ import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Allows each client a fixed number of requests per minute and answers 429 beyond it. The client is the rightmost
+ * Allows each client a fixed number of requests per window and answers 429 beyond it. The client is the rightmost
  * {@code X-Forwarded-For} entry when the socket peer is a trusted proxy, else the peer; IPv6 clients count per /64.
- * A full table evicts the client whose window started first, so a flood of addresses never locks others out.
  */
 @Slf4j
-public class LiveRequestLimiter extends OncePerRequestFilter {
+public class ClientRequestLimiter extends OncePerRequestFilter {
 
-    static final int PER_MINUTE = 120;
-    static final int MAX_CLIENTS = 10_000;
-    private static final Duration WINDOW = Duration.ofMinutes(1);
     private static final int MAX_CLIENT_LENGTH = 64;
     private static final int MAX_REPORTED_PEERS = 100;
 
-    private final Clock clock;
     private final List<IpAddressMatcher> trustedProxies;
-    private final int perMinute;
-    private final int maxClients;
-    /** Ordered by window start, oldest first: a reset window moves to the end. */
-    private final LinkedHashMap<String, Window> windows = new LinkedHashMap<>();
+    private final ClientWindows windows;
     private final Set<String> reportedPeers = ConcurrentHashMap.newKeySet();
 
-    private record Window(Instant start, int count) { }
-
-    public LiveRequestLimiter(Clock clock, List<String> trustedProxies) {
-        this(clock, trustedProxies, PER_MINUTE, MAX_CLIENTS);
+    public ClientRequestLimiter(Clock clock, List<String> trustedProxies, int requests, Duration window) {
+        this(trustedProxies, new ClientWindows(clock, requests, window));
     }
 
-    LiveRequestLimiter(Clock clock, List<String> trustedProxies, int perMinute, int maxClients) {
-        this.clock = clock;
+    ClientRequestLimiter(List<String> trustedProxies, ClientWindows windows) {
         this.trustedProxies = trustedProxies.stream().map(String::strip).filter(cidr -> !cidr.isEmpty())
                 .map(IpAddressMatcher::new).toList();
-        this.perMinute = perMinute;
-        this.maxClients = maxClients;
+        this.windows = windows;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (admit(client(request))) {
-            chain.doFilter(request, response);
-            return;
-        }
+        var entry = windows.enter(client(request));
+        if (entry.admitted()) admitted(request, response, chain);
+        else refuse(response, entry.remaining());
+    }
+
+    /** Goes on with a request within the limit. */
+    protected void admitted(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+        chain.doFilter(request, response);
+    }
+
+    /** Answers 429; the wait is the rest of the client's window. */
+    protected void refuse(HttpServletResponse response, Duration wait) throws IOException {
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-        response.setHeader("Retry-After", String.valueOf(WINDOW.toSeconds()));
+        response.setHeader("Retry-After", String.valueOf(wait.plusMillis(999).toSeconds()));
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Cache-Control", "no-store");
         response.setContentType(MediaType.TEXT_PLAIN_VALUE);
         response.setCharacterEncoding("UTF-8");
         response.getWriter().write("Too many requests");
     }
 
     /** Reads the socket peer and header from the unwrapped request, because a forwarded-header filter rewrites both. */
-    String client(HttpServletRequest request) {
-        var raw = unwrap(request);
+    protected final String client(HttpServletRequest request) {
+        var raw = RequestPath.innermost(request);
         var remote = raw.getRemoteAddr();
-        var forwarded = raw instanceof HttpServletRequest http ? lastLine(http) : null;
+        var forwarded = lastLine(raw);
         if (!trusted(remote)) {
             if (forwarded != null) reportUntrusted(remote);
             return key(remote);
@@ -103,14 +97,8 @@ public class LiveRequestLimiter extends OncePerRequestFilter {
         log.info("Ignoring X-Forwarded-For from untrusted peer {}", peer);
     }
 
-    synchronized int trackedClients() {
-        return windows.size();
-    }
-
-    private static ServletRequest unwrap(ServletRequest request) {
-        var current = request;
-        while (current instanceof ServletRequestWrapper wrapper) current = wrapper.getRequest();
-        return current;
+    int trackedClients() {
+        return windows.trackedClients();
     }
 
     /** IPv6 addresses count per /64, the block one subscriber usually holds. */
@@ -129,32 +117,5 @@ public class LiveRequestLimiter extends OncePerRequestFilter {
 
     private boolean trusted(String remote) {
         return remote != null && trustedProxies.stream().anyMatch(matcher -> matcher.matches(remote));
-    }
-
-    private synchronized boolean admit(String client) {
-        var now = clock.instant();
-        dropExpired(now);
-        var current = windows.get(client);
-        if (current != null && !expired(current, now)) {
-            var next = new Window(current.start(), current.count() + 1);
-            windows.put(client, next);
-            return next.count() <= perMinute;
-        }
-        windows.remove(client);
-        while (windows.size() >= maxClients) windows.pollFirstEntry();
-        windows.put(client, new Window(now, 1));
-        return true;
-    }
-
-    private void dropExpired(Instant now) {
-        var oldest = windows.firstEntry();
-        while (oldest != null && expired(oldest.getValue(), now)) {
-            windows.pollFirstEntry();
-            oldest = windows.firstEntry();
-        }
-    }
-
-    private static boolean expired(Window window, Instant now) {
-        return !now.isBefore(window.start().plus(WINDOW));
     }
 }

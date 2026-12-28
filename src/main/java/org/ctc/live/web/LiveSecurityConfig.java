@@ -2,6 +2,7 @@ package org.ctc.live.web;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.ctc.publicweb.BareResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -42,6 +43,6 @@ public class LiveSecurityConfig {
 
     /** Written directly, because {@code sendError} would dispatch to the admin error page. */
     private static void forbidden(HttpServletResponse response) throws IOException {
-        LiveBareResponse.write(response, HttpServletResponse.SC_FORBIDDEN);
+        BareResponse.write(response, HttpServletResponse.SC_FORBIDDEN);
     }
 }

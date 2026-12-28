@@ -1,4 +1,4 @@
-package org.ctc.live.web;
+package org.ctc.publicweb;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,12 +21,12 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.filter.ForwardedHeaderFilter;
 
-class LiveRequestLimiterTest {
+class ClientRequestLimiterTest {
 
     private static final Instant START = Instant.parse("2026-12-20T20:00:00Z");
 
     private final MutableClock clock = new MutableClock(START);
-    private final LiveRequestLimiter limiter = new LiveRequestLimiter(clock, List.of("127.0.0.1/32", "::1/128"));
+    private final ClientRequestLimiter limiter = new ClientRequestLimiter(clock, List.of("127.0.0.1/32", "::1/128"), 120, Duration.ofMinutes(1));
 
     @Test
     void givenUntrustedRemoteWithForwardedHeader_whenCounting_thenRemoteAddressIsTheClient() {
@@ -83,6 +83,18 @@ class LiveRequestLimiterTest {
     }
 
     @Test
+    void givenLimitReached_whenPartOfTheMinuteHasPassed_thenRetryAfterNamesTheRest() throws Exception {
+        // given
+        for (int i = 0; i < 120; i++) filter(request("203.0.113.7", null));
+
+        // when
+        clock.advance(Duration.ofMillis(42_500));
+
+        // then
+        assertThat(filter(request("203.0.113.7", null)).getHeader("Retry-After")).isEqualTo("18");
+    }
+
+    @Test
     void givenLimitReached_whenNextMinuteStarts_thenRequestsPassAgain() throws Exception {
         // given
         for (int i = 0; i < 121; i++) filter(request("203.0.113.7", null));
@@ -92,6 +104,23 @@ class LiveRequestLimiterTest {
 
         // then
         assertThat(filter(request("203.0.113.7", null)).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void givenLimitPerHour_whenFiltering_thenTheWindowLastsAnHour() throws Exception {
+        // given
+        var hourly = new ClientRequestLimiter(clock, List.of(), 5, Duration.ofHours(1));
+        for (int i = 0; i < 5; i++) assertThat(filter(hourly, request("203.0.113.7", null)).getStatus()).isEqualTo(200);
+
+        // when
+        clock.advance(Duration.ofMinutes(59));
+        var refused = filter(hourly, request("203.0.113.7", null));
+        clock.advance(Duration.ofMinutes(1));
+
+        // then
+        assertThat(refused.getStatus()).as("the sixth request in one hour is refused").isEqualTo(429);
+        assertThat(refused.getHeader("Retry-After")).isEqualTo("60");
+        assertThat(filter(hourly, request("203.0.113.7", null)).getStatus()).as("the next hour starts anew").isEqualTo(200);
     }
 
     @Test
@@ -110,7 +139,8 @@ class LiveRequestLimiterTest {
     @Test
     void givenFullClientTable_whenNewClientArrives_thenOldestIsEvictedAndNewClientAllowed() throws Exception {
         // given
-        var small = new LiveRequestLimiter(clock, List.of("127.0.0.1/32"), 120, 3);
+        var small = new ClientRequestLimiter(List.of("127.0.0.1/32"),
+                new ClientWindows(clock, 120, Duration.ofMinutes(1), 3));
         for (int i = 0; i < 3; i++) {
             filter(small, request("203.0.113." + i, null));
             clock.advance(Duration.ofSeconds(1));
@@ -176,7 +206,7 @@ class LiveRequestLimiterTest {
     @Test
     void givenUntrustedPeerSendingForwardedHeader_whenCountingRepeatedly_thenPeerIsLoggedOnce() {
         // given
-        var logger = (Logger) LoggerFactory.getLogger(LiveRequestLimiter.class);
+        var logger = (Logger) LoggerFactory.getLogger(ClientRequestLimiter.class);
         var appender = new ListAppender<ILoggingEvent>();
         var level = logger.getLevel();
         logger.setLevel(Level.INFO);
@@ -201,7 +231,7 @@ class LiveRequestLimiterTest {
         return filter(limiter, request);
     }
 
-    private static MockHttpServletResponse filter(LiveRequestLimiter target, MockHttpServletRequest request)
+    private static MockHttpServletResponse filter(ClientRequestLimiter target, MockHttpServletRequest request)
             throws Exception {
         var response = new MockHttpServletResponse();
         target.doFilter(request, response, new MockFilterChain());
