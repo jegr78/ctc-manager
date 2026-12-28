@@ -78,7 +78,7 @@ class SiteGeneratorPublishTest {
 				mock(StandingsPageGenerator.class), mock(DriverRankingPageGenerator.class),
 				mock(MatchdaysPageGenerator.class), mock(TeamProfilePageGenerator.class),
 				mock(DriverProfilePageGenerator.class), mock(CareerProfilePageGenerator.class), publication, incidents,
-				mock(InfoPageGenerator.class), calendarGenerator, signup);
+				mock(InfoPageGenerator.class), calendarGenerator, signup, mock(StatisticsPageGenerator.class));
 	}
 
 	@Test

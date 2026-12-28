@@ -15,6 +15,7 @@ public final class SiteAddresses {
     public static final String STANDINGS = "standings";
     public static final String MATCHDAYS = "matchdays";
     public static final String DRIVER_RANKING = "driver-ranking";
+    public static final String STATISTICS = "statistics.html";
     public static final String PLAYOFF = "playoff.html";
 
     private SiteAddresses() {
@@ -81,6 +82,11 @@ public final class SiteAddresses {
     /** Below the season directory. */
     public static String playoffRound(PlayoffRound round) {
         return PLAYOFF + "#" + PlayoffBracketViewService.anchor(round);
+    }
+
+    /** The race on the page of its matchday, for regular and playoff races alike. */
+    public static String race(UUID seasonId, UUID matchdayId, UUID raceId) {
+        return inSeason(seasonId, matchday(matchdayId)) + "#" + raceAnchor(raceId);
     }
 
     public static String raceAnchor(UUID raceId) {

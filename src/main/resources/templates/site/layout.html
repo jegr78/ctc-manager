@@ -58,6 +58,9 @@
                 <a th:href="${rootPath + '/alltime-driver-ranking.html'}"
                    th:class="${currentPage == 'alltime-driver-ranking'} ? 'nav-link-active' : ''"
                    th:attr="aria-current=${currentPage == 'alltime-driver-ranking' ? 'page' : null}">Driver Ranking</a>
+                <a th:href="${rootPath + '/statistics.html'}"
+                   th:class="${currentPage == 'statistics'} ? 'nav-link-active' : ''"
+                   th:attr="aria-current=${currentPage == 'statistics' ? 'page' : null}">Statistics</a>
                 <a th:href="${rootPath + '/archive.html'}"
                    th:class="${currentPage == 'archive'} ? 'nav-link-active' : ''"
                    th:attr="aria-current=${currentPage == 'archive' ? 'page' : null}">Archive</a>

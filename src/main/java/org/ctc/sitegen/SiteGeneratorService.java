@@ -70,6 +70,7 @@ public class SiteGeneratorService {
     private final InfoPageGenerator infoPageGenerator;
     private final CalendarPageGenerator calendarPageGenerator;
     private final SignupPageGenerator signupPageGenerator;
+    private final StatisticsPageGenerator statisticsPageGenerator;
     private static final String STAGING_INFIX = ".generating-";
 
     private final ReentrantLock generationLock = new ReentrantLock();
@@ -240,6 +241,9 @@ public class SiteGeneratorService {
         // Generate alltime pages (filtered to seasons with pages only)
         generateAlltimeStandings(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams.keySet(), currentLooks, result);
         generateAlltimeDriverRanking(outPath, generatedSeasons, driverRanking, activeSeasonId, activeSeasonName, careerDrivers, result);
+
+        statisticsPageGenerator.generate(outPath, chronological, careerDrivers, url -> SitePictures.copy(uploadDir, url, outPath),
+                activeSeasonId, activeSeasonName, result);
 
         // Copy static assets
         copyAssets(outPath, result);
