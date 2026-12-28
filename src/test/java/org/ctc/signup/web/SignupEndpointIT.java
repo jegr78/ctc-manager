@@ -235,7 +235,9 @@ class SignupEndpointIT {
     void givenAnyOtherRequestBelowSignup_whenSending_thenRefusedWithoutAdminPageOrCookie() {
         for (var request : List.of("GET /signup", "HEAD /signup", "PUT /signup", "DELETE /signup", "PATCH /signup", "GET /signup/", "GET /signup/other",
                 "GET /signup/state/", "GET /signup/state/x", "HEAD /signup/state", "DELETE /signup/state", "GET /signup/state;a=b", "GET /signup;x",
-                "GET /signup//state", "GET /signup/%2e%2e/admin", "GET /signup/%2Fadmin", "TRACE /signup")) {
+                "GET /signup//state", "GET /%73ignup", "GET /%73ignup/other", "PUT /%73ignup", "GET /signup%2Fstate", "GET //signup", "GET //%73ignup/state",
+                "GET /%73ignup;x=1", "GET /signup/%zz", "GET /signup/%", "GET /%73ignup/%c3%28", "GET /%6Cive", "GET /%6Cive/unknown/path", "POST /%6Cive/x",
+                "GET //live/x", "GET /%6Cive;x=1", "GET /live%2Fx", "GET /live/%zz", "GET /signup/%2e%2e/admin", "GET /signup/%2Fadmin", "TRACE /signup")) {
             // when
             var answer = raw(request, "", new byte[0]);
 
@@ -248,8 +250,73 @@ class SignupEndpointIT {
     }
 
     @Test
+    void givenEncodedAddress_whenTheHandlerRefusesOrFails_thenTheAnswerIsTheSameAsForThePlainOne() {
+        // given
+        converter.conversion = image -> {
+            throw new IllegalStateException(PERSON);
+        };
+
+        // when
+        var unreadable = submitTo("/%73ignup", "{", null);
+        var invalid = submitTo("/sign%75p", json(" ", "TT"), null);
+        var broken = submitTo("/%73%69gnup", json("Test Team", "TT"), TestImages.png(64, 48));
+
+        // then
+        assertThat(unreadable.status()).isEqualTo(400);
+        assertThat(unreadable.body()).isEqualTo("{\"message\":\"The signup could not be read.\"}");
+        assertThat(invalid.body()).isEqualTo("{\"field\":\"name\",\"message\":\"Team name is required.\"}");
+        assertThat(broken.status()).isEqualTo(500);
+        assertThat(broken.body()).isEqualTo("{\"message\":\"The signup could not be processed. Please try again later.\"}");
+        window(new SignupWindow(false, null));
+        assertThat(submitTo("/%73ignup", json("Test Team", "TT"), null).body()).isEqualTo("{\"message\":\"Signups are closed.\"}");
+    }
+
+    @Test
+    void givenEncodedAddress_whenSubmitting_thenLengthAndCountAreCheckedToo() {
+        // when / then
+        String head = "Content-Type: multipart/form-data; boundary=x\r\n";
+        assertThat(status(raw("POST /%73ignup", head + "Transfer-Encoding: chunked\r\n", new byte[0]))).isEqualTo(411);
+        assertThat(status(raw("POST /%73ignup", head + "Content-Length: " + (THREE_MEGABYTES + 1) + "\r\n", new byte[0]))).isEqualTo(413);
+        for (int i = 0; i < 5; i++) assertThat(submitTo("/%73ignup", json("Test Team " + i, "T" + i), null).status()).isEqualTo(201);
+        assertThat(submit(json("Test Team 5", "T5"), null).status()).as("counted together with the plain address").isEqualTo(429);
+        assertThat(submitTo("/signu%70", json("Test Team 5", "T5"), null).status()).isEqualTo(429);
+    }
+
+    @Test
+    void givenEncodedAddress_whenReadingTheStateOrTheLivePage_thenTheirLimitsCountIt() {
+        // given
+        for (int i = 0; i < 60; i++) {
+            assertThat(send(HttpMethod.GET, "/%73ignup/state", WEBSITE).status()).isEqualTo(200);
+            assertThat(send(HttpMethod.GET, "/signup/st%61te", WEBSITE).status()).isEqualTo(200);
+            assertThat(send(HttpMethod.GET, "/%6Cive/live.css", null).status()).isEqualTo(200);
+            assertThat(send(HttpMethod.GET, "/live/live.css", null).status()).isEqualTo(200);
+        }
+
+        // when / then
+        assertThat(send(HttpMethod.GET, "/%73ignup/state", WEBSITE).status()).isEqualTo(429);
+        assertThat(send(HttpMethod.GET, "/%6Cive/live.css", null).status()).isEqualTo(429);
+    }
+
+    @Test
+    void givenEncodedAddress_whenTheLogoIsConverted_thenNoSessionIsOpen() {
+        // given
+        var open = new ArrayList<Boolean>();
+        converter.conversion = image -> {
+            open.add(TransactionSynchronizationManager.hasResource(entityManagers));
+            return image;
+        };
+
+        // when
+        submitTo("/%73ignup", json("Test Team", "TT"), TestImages.png(64, 48));
+
+        // then
+        assertThat(open).containsExactly(false);
+    }
+
+    @Test
     void givenNoCredentials_whenCallingTheRestOfTheApplication_thenItStaysLocked() {
-        for (var path : List.of("/admin/signups", "/admin/seasons", "/signups", "/uploads/signups/x/logo.png", "/racecast/v1/events")) {
+        for (var path : List.of("/admin/signups", "/admin/seasons", "/signups", "/uploads/signups/x/logo.png", "/racecast/v1/events",
+                "/%61dmin/signups", "/uploads/%73ignups/x/logo.png")) {
             // when / then
             assertThat(send(HttpMethod.GET, path, WEBSITE).status()).as(path).isEqualTo(401);
         }
@@ -542,8 +609,16 @@ class SignupEndpointIT {
         return submitBody(multipart(json, logo), from, origin);
     }
 
+    private Answer submitTo(String path, String json, byte[] logo) {
+        return submitBody(path, multipart(json, logo), client, WEBSITE);
+    }
+
     private Answer submitBody(byte[] body, String from, String origin) {
-        return RestClient.create().post().uri(uri("/signup"))
+        return submitBody("/signup", body, from, origin);
+    }
+
+    private Answer submitBody(String path, byte[] body, String from, String origin) {
+        return RestClient.create().post().uri(uri(path))
                 .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=x").header(HttpHeaders.ORIGIN, origin).header("X-Forwarded-For", from)
                 .body(body).exchange((request, response) -> new Answer(response.getStatusCode().value(),
                         new String(response.getBody().readAllBytes(), UTF_8), response.getHeaders()));

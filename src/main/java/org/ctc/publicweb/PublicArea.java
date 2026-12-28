@@ -1,10 +1,17 @@
 package org.ctc.publicweb;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.util.StringUtils;
 
 /** The parts of the application that strangers reach without a login; their failures never show an admin page. */
 public enum PublicArea {
     LIVE("/live"), SIGNUP("/signup");
+
+    private static final Pattern PATH_PARAMETERS = Pattern.compile(";[^/]*");
+    private static final Pattern ESCAPE = Pattern.compile("%([0-9a-fA-F]{2})");
+    private static final Pattern SLASHES = Pattern.compile("/{2,}");
 
     private final String root;
 

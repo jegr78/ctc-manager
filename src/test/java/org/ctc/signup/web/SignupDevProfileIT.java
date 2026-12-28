@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.Tag;
@@ -27,10 +28,10 @@ class SignupDevProfileIT {
     @Autowired SeasonRepository seasons;
 
     @ParameterizedTest
-    @CsvSource({"GET,/signup,405", "PUT,/signup/state,405", "GET,/signup/other,404", "GET,/signup/,404"})
+    @CsvSource({"GET,/signup,405", "PUT,/signup/state,405", "GET,/signup/other,404", "GET,/signup/,404", "GET,/%73ignup,405", "GET,/%73ignup/other,404"})
     void givenOtherRequestBelowSignup_whenSending_thenJsonInsteadOfTheAdminPage(String method, String path, int status) throws Exception {
         // when
-        var response = mvc.perform(request(HttpMethod.valueOf(method), path).accept(MediaType.TEXT_HTML, MediaType.ALL)).andReturn().getResponse();
+        var response = mvc.perform(request(HttpMethod.valueOf(method), URI.create(path)).accept(MediaType.TEXT_HTML, MediaType.ALL)).andReturn().getResponse();
 
         // then
         assertThat(response.getStatus()).isEqualTo(status);
