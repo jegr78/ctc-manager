@@ -12,6 +12,7 @@ public final class RequestPath {
 
     private static final Pattern PATH_PARAMETERS = Pattern.compile(";[^/]*");
     private static final Pattern ESCAPE = Pattern.compile("%([0-9a-fA-F]{2})");
+    private static final Pattern PARENTS = Pattern.compile("^(?:/\\.\\.)+(?=/|$)");
     private static final Pattern SLASHES = Pattern.compile("/{2,}");
 
     private RequestPath() {
@@ -33,10 +34,23 @@ public final class RequestPath {
      */
     static boolean leadsTo(String root, HttpServletRequest request, String uri) {
         if (uri == null) return false;
+        return isWithin(root, withoutContext(request, uri)) || isWithin(root, resolved(request, uri));
+    }
+
+    private static String withoutContext(HttpServletRequest request, String uri) {
         String path = decoded(uri);
         String contextPath = innermost(request).getContextPath();
-        if (contextPath != null && path.startsWith(contextPath)) path = path.substring(contextPath.length());
-        return isWithin(root, path) || isWithin(root, StringUtils.cleanPath(path));
+        return contextPath != null && path.startsWith(contextPath) ? path.substring(contextPath.length()) : path;
+    }
+
+    /** The path without dot segments; like the server, it ignores those that lead above the top. */
+    private static String resolved(HttpServletRequest request, String uri) {
+        return PARENTS.matcher(StringUtils.cleanPath(withoutContext(request, uri))).replaceFirst("");
+    }
+
+    /** Whether the address the client sent is the root itself. */
+    static boolean isExactly(String root, HttpServletRequest request) {
+        return resolved(request, innermost(request).getRequestURI()).equals(root);
     }
 
     /** The request as the server received it, because a forwarded-header filter takes a prefix from the client. */
