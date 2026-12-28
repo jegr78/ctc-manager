@@ -208,7 +208,7 @@ class OverlayGraphicServiceTest {
 		race.setId(UUID.randomUUID());
 		race.setMatchday(new Matchday(playoff, "Final - Race 1", 0));
 		race.setPlayoffMatchup(matchup);
-		when(bracketSeeds.seedOf(race.getMatchday(), home)).thenReturn(java.util.Optional.of(10));
+		when(bracketSeeds.of(race.getMatchday())).thenReturn(java.util.Map.of(home.getId(), 10));
 
 		// when
 		service.generateOverlay(race);
@@ -264,7 +264,8 @@ class OverlayGraphicServiceTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"MD 1,,large", "Quarterfinal 4,,alone", "MD 1,Race 2,''", "Places 9-12 - Match 2,,alone counted", "Places 5-8 - Match 2,Race 2,counted", "Test-Season Relegation Matchday 10 · Group 1,Race 2,long"})
+	@CsvSource({"MD 1,,large", "Quarterfinal 4,,alone", "MD 1,Race 2,''", "Places 9-12 - Match 2,,alone counted", "Places 5-8 - Match 2,Race 2,counted", "Test-Season Relegation Matchday 10 · Group 1,Race 2,long",
+			"Test-Season Relegation Playoff - Match 10 · Group 1,Race 2,long", "Night - Match 2,Race 2,''"})
 	void givenHeader_whenTitleClass_thenTheSizeFollowsLengthAndNumber(String matchday, String race, String expected) {
 		// given
 		var header = new AbstractGraphicService.RaceHeader(matchday, race);

@@ -61,10 +61,11 @@ public class LineupGraphicService extends AbstractGraphicService implements Temp
 		}
 		var pairings = buildPairings(lineups, homeTeam, awayTeam, teamDrivers(race));
 
-		var cards = teamCardService.cardsBefore(race.getMatchday(), homeTeam, awayTeam);
+		var cards = teamCardService.cardsBefore(race);
 
-		var homePosition = position(race, homeTeam, standingsService, bracketSeeds);
-		var awayPosition = position(race, awayTeam, standingsService, bracketSeeds);
+		var seeds = bracketSeeds.of(race.getMatchday());
+		var homePosition = position(race, homeTeam, standingsService, seeds);
+		var awayPosition = position(race, awayTeam, standingsService, seeds);
 
 		String seasonName = race.getPlayoffMatchup() != null
 				? race.getPlayoffMatchup().getRound().getPlayoff().getName()

@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
@@ -28,6 +29,7 @@ import org.thymeleaf.context.Context;
 @Service
 public class OverlayGraphicService extends AbstractGraphicService implements TemplateManageable {
 
+	private static final Pattern COUNTED_MATCH = Pattern.compile("Places \\d{1,3}-\\d{1,3} - Match \\d{1,3}");
 	private static final String DEFAULT_TEMPLATE = "templates/admin/overlay-render.html";
 	private static final String CUSTOM_TEMPLATE_FILE = "overlay-template.html";
 	private static final String COMMENTATOR_CLASSPATH = "static/admin/img/commentator.png";
@@ -64,6 +66,7 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 
 		var matchday = race.getMatchday();
 		boolean bracket = matchday.getPhase().isBracket();
+		var seeds = bracketSeeds.of(matchday);
 		var records = bracket ? Map.<UUID, String>of() : recordLines(matchday);
 		var homeSt = seasonTeamMap.get(homeTeam.getId());
 		var awaySt = seasonTeamMap.get(awayTeam.getId());
@@ -75,14 +78,14 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 		ctx.setVariable("homeLogoBase64", encodeLogoBase64(homeTeam, homeSt));
 		ctx.setVariable("homePrimaryColor", homeSt != null ? homeSt.getEffectivePrimaryColor() : homeTeam.getPrimaryColor());
 		ctx.setVariable("homeSecondaryColor", homeSt != null ? homeSt.getEffectiveSecondaryColor() : homeTeam.getSecondaryColor());
-		ctx.setVariable("homeTeamLine", bracket ? seedLine(matchday, homeTeam) : records.get(season.activeTeam(homeTeam).getId()));
+		ctx.setVariable("homeTeamLine", bracket ? seedLine(seeds.get(homeTeam.getId())) : records.get(season.activeTeam(homeTeam).getId()));
 		ctx.setVariable("awayTeamName", awayTeam.getName());
 		ctx.setVariable("awayTeamNameHtml", formatTeamNameHtml(awayTeam.getName()));
 		ctx.setVariable("awayTeamShortName", awayTeam.getShortName());
 		ctx.setVariable("awayLogoBase64", encodeLogoBase64(awayTeam, awaySt));
 		ctx.setVariable("awayPrimaryColor", awaySt != null ? awaySt.getEffectivePrimaryColor() : awayTeam.getPrimaryColor());
 		ctx.setVariable("awaySecondaryColor", awaySt != null ? awaySt.getEffectiveSecondaryColor() : awayTeam.getSecondaryColor());
-		ctx.setVariable("awayTeamLine", bracket ? seedLine(matchday, awayTeam) : records.get(season.activeTeam(awayTeam).getId()));
+		ctx.setVariable("awayTeamLine", bracket ? seedLine(seeds.get(awayTeam.getId())) : records.get(season.activeTeam(awayTeam).getId()));
 		// Saved custom templates still read the former names.
 		ctx.setVariable("homeRecord", ctx.getVariable("homeTeamLine"));
 		ctx.setVariable("awayRecord", ctx.getVariable("awayTeamLine"));
@@ -117,8 +120,8 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 	}
 
 	/** "Seed 2", null without a stored seed. */
-	private String seedLine(Matchday matchday, Team team) {
-		return bracketSeeds.seedOf(matchday, team).map(seed -> "Seed " + seed).orElse(null);
+	private static String seedLine(Integer seed) {
+		return seed == null ? null : "Seed " + seed;
 	}
 
 	private String encodeLogoBase64(Team team, SeasonTeam seasonTeam) {
@@ -135,7 +138,7 @@ public class OverlayGraphicService extends AbstractGraphicService implements Tem
 
 	/** The size of the matchday in its panel: large for a short one without race number, small for a very long one or to keep a counted match on one line. */
 	static String titleClass(RaceHeader header) {
-		if (header.matchday().contains(" - Match ")) return header.race() == null ? "alone counted" : "counted";
+		if (COUNTED_MATCH.matcher(header.matchday()).matches()) return header.race() == null ? "alone counted" : "counted";
 		if (header.matchday().length() > 36) return "long";
 		if (header.race() != null) return "";
 		return header.matchday().length() <= 8 ? "large" : "alone";

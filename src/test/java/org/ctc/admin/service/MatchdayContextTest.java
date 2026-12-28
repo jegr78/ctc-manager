@@ -90,13 +90,14 @@ class MatchdayContextTest {
     void givenTableOrBracket_whenPosition_thenOnlyASeedIsWrittenWithANumberSign() {
         // given
         var standings = org.mockito.Mockito.mock(org.ctc.domain.service.StandingsService.class);
-        var seeds = org.mockito.Mockito.mock(org.ctc.domain.service.BracketSeeds.class);
         var regular = leg(null);
         var bracket = playoffLeg("Final", 1);
         var phase = PhaseTestFixtures.playoffPhase(new Season("Test", 2026, 1), "Test Playoffs", null, null);
         bracket.setMatchday(new Matchday(phase, "Final", 1));
         org.mockito.Mockito.when(standings.positionBefore(regular, match.getHomeTeam())).thenReturn(9);
-        org.mockito.Mockito.when(seeds.seedOf(bracket.getMatchday(), match.getHomeTeam())).thenReturn(java.util.Optional.of(13));
+        match.getHomeTeam().setId(java.util.UUID.randomUUID());
+        match.getAwayTeam().setId(java.util.UUID.randomUUID());
+        var seeds = java.util.Map.of(match.getHomeTeam().getId(), 13);
 
         // when / then
         assertThat(AbstractGraphicService.position(regular, match.getHomeTeam(), standings, seeds).label()).isEqualTo("P9");

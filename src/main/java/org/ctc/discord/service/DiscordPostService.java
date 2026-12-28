@@ -1204,9 +1204,9 @@ public class DiscordPostService {
 		ensureCardOnDisk(away);
 		try {
 			NamedAttachment homeAtt = new NamedAttachment(
-					"team-card-home.png", teamCardService.cardBefore(home, match.getMatchday()));
+					"team-card-home.png", teamCardService.cardBeforeMatch(home, match));
 			NamedAttachment awayAtt = new NamedAttachment(
-					"team-card-away.png", teamCardService.cardBefore(away, match.getMatchday()));
+					"team-card-away.png", teamCardService.cardBeforeMatch(away, match));
 			return postOrEdit(
 					match.getDiscordChannelId(),
 					match.getDiscordChannelWebhookUrl(),

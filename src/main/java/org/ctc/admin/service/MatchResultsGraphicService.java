@@ -93,7 +93,7 @@ public class MatchResultsGraphicService extends AbstractGraphicService implement
 
 		var raceRows = buildRaceRows(match);
 
-		var cards = teamCardService.cardsAfter(match.getMatchday(), homeTeam, awayTeam);
+		var cards = teamCardService.cardsAfterMatch(match);
 
 		boolean scored = !raceRows.isEmpty() || match.getHomeScore() != null && match.getAwayScore() != null;
 		int homeTotal = 0;

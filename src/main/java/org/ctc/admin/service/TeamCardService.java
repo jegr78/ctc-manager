@@ -15,13 +15,17 @@ import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
@@ -29,7 +33,7 @@ import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.ImageContent;
-import org.ctc.domain.service.BracketSeeds;
+import org.ctc.domain.service.MatchdayFigures;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
@@ -65,7 +69,7 @@ public class TeamCardService implements TemplateManageable {
 	private final MatchRepository matches;
 	private final TeamCardRenderer renderer;
 	private final PowerRankingService powerRankings;
-	private final BracketSeeds bracketSeeds;
+	private final MatchdayFigures matchdayFigures;
 	private final TransactionTemplate readOnly;
 	private final Path uploadDir;
 	private final RenderedCards renderedCards = new RenderedCards();
@@ -79,7 +83,7 @@ public class TeamCardService implements TemplateManageable {
 	                       MatchRepository matches,
 	                       TeamCardRenderer renderer,
 	                       PowerRankingService powerRankings,
-	                       BracketSeeds bracketSeeds,
+	                       MatchdayFigures matchdayFigures,
 	                       PlatformTransactionManager transactions,
 	                       @Value("${app.upload-dir:uploads}") String uploadDir) {
 		this.templateEngine = templateEngine;
@@ -90,7 +94,7 @@ public class TeamCardService implements TemplateManageable {
 		this.matches = matches;
 		this.renderer = renderer;
 		this.powerRankings = powerRankings;
-		this.bracketSeeds = bracketSeeds;
+		this.matchdayFigures = matchdayFigures;
 		this.readOnly = new TransactionTemplate(transactions);
 		this.readOnly.setReadOnly(true);
 		this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
@@ -100,35 +104,56 @@ public class TeamCardService implements TemplateManageable {
 	public record CardPair(String home, String away) {}
 
 	/** Both cards with the figures the teams had when the matchday started. */
-	public CardPair cardsBefore(Matchday matchday, Team home, Team away) throws IOException {
-		return new CardPair(cardImage(matchday, home, false), cardImage(matchday, away, false));
+	public CardPair cardsBefore(Race race) throws IOException {
+		return cards(race.getMatchday(), race.getPlayoffMatchup(), race.getHomeTeam(), race.getAwayTeam(), false);
 	}
 
 	/** Both cards with the figures including the matchday. */
-	public CardPair cardsAfter(Matchday matchday, Team home, Team away) throws IOException {
-		return new CardPair(cardImage(matchday, home, true), cardImage(matchday, away, true));
+	public CardPair cardsAfter(Race race) throws IOException {
+		return cards(race.getMatchday(), race.getPlayoffMatchup(), race.getHomeTeam(), race.getAwayTeam(), true);
 	}
 
-	private String cardImage(Matchday matchday, Team team, boolean includingMatchday) throws IOException {
-		return "data:image/png;base64," + Base64.getEncoder().encodeToString(rendered(matchdayCardHtml(matchday, team, includingMatchday)));
+	/** Like {@link #cardsAfter(Race)} for a whole match. */
+	public CardPair cardsAfterMatch(Match match) throws IOException {
+		return cards(match.getMatchday(), matchup(match), match.getHomeTeam(), match.getAwayTeam(), true);
 	}
 
-	private String matchdayCardHtml(Matchday matchday, Team team, boolean includingMatchday) throws IOException {
+	private CardPair cards(Matchday matchday, PlayoffMatchup matchup, Team home, Team away, boolean includingMatchday) throws IOException {
+		var figures = matchdayFigures.at(matchday, matchup, includingMatchday);
+		return new CardPair(cardImage(matchday, home, figures), cardImage(matchday, away, figures));
+	}
+
+	/** The matchup of an imported match, whose races carry both links. */
+	private static PlayoffMatchup matchup(Match match) {
+		return match.getRaces().stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).findFirst().orElse(null);
+	}
+
+	private String cardImage(Matchday matchday, Team team, MatchdayFigures.Figures figures) throws IOException {
+		return "data:image/png;base64," + Base64.getEncoder().encodeToString(rendered(matchdayCardHtml(matchday, team, figures)));
+	}
+
+	private String matchdayCardHtml(Matchday matchday, Team team, MatchdayFigures.Figures figures) throws IOException {
 		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(matchday.getSeason().getId(), team.getId())
 				.filter(this::cardExists)
 				.orElseThrow(() -> new IllegalStateException("Team card not found for " + team.getShortName()));
-		return matchdayCardHtml(seasonTeam, matchday, includingMatchday);
+		return matchdayCardHtml(seasonTeam, matchday, figures);
 	}
 
 	/** Points, record and rating are always those of the same moment; in a bracket the stored seed takes the place of the points. */
-	private String matchdayCardHtml(SeasonTeam seasonTeam, Matchday matchday, boolean includingMatchday) throws IOException {
-		return cardHtml(seasonTeam, standingsService.standingAt(matchday, seasonTeam.getTeam(), includingMatchday).orElse(null),
-				powerRankings.ratingAt(seasonTeam, matchday, includingMatchday), matchday.getPhase().isBracket(), bracketSeeds.seedOf(matchday, seasonTeam.getTeam()).orElse(null));
+	private String matchdayCardHtml(SeasonTeam seasonTeam, Matchday matchday, MatchdayFigures.Figures figures) throws IOException {
+		var team = seasonTeam.getTeam();
+		return cardHtml(seasonTeam, figures.standing(team).orElse(null), powerRankings.ratingAt(seasonTeam, matchday, figures.including()),
+				figures.bracket(), figures.seed(team));
 	}
 
 	/** The card with the figures the team had when the matchday started; nothing is stored. */
 	public byte[] cardBefore(SeasonTeam seasonTeam, Matchday matchday) throws IOException {
-		return rendered(matchdayCardHtml(seasonTeam, matchday, false));
+		return rendered(matchdayCardHtml(seasonTeam, matchday, matchdayFigures.at(matchday, null, false)));
+	}
+
+	/** Like {@link #cardBefore} for one match of the matchday. */
+	public byte[] cardBeforeMatch(SeasonTeam seasonTeam, Match match) throws IOException {
+		return rendered(matchdayCardHtml(seasonTeam, match.getMatchday(), matchdayFigures.at(match.getMatchday(), matchup(match), false)));
 	}
 
 	/** Renders one card at a time, because every rendering starts a browser of its own. */
@@ -154,8 +179,9 @@ public class TeamCardService implements TemplateManageable {
 			for (var id : raceIds) {
 				var race = races.findById(id).orElse(null);
 				if (race == null || race.getHomeTeam() == null || race.getAwayTeam() == null) continue;
+				var figures = matchdayFigures.at(race.getMatchday(), race.getPlayoffMatchup(), includingMatchday);
 				for (var team : List.of(race.getHomeTeam(), race.getAwayTeam())) {
-					cards.add(matchdayCardHtml(race.getMatchday(), team, includingMatchday));
+					cards.add(matchdayCardHtml(race.getMatchday(), team, figures));
 				}
 			}
 			return cards;
@@ -169,10 +195,11 @@ public class TeamCardService implements TemplateManageable {
 			var match = matches.findById(matchId).orElse(null);
 			if (match == null || !match.hasTwoTeams()) return cards;
 			var matchday = match.getMatchday();
+			var figures = matchdayFigures.at(matchday, matchup(match), false);
 			for (var team : List.of(match.getHomeTeam(), match.getAwayTeam())) {
 				var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(matchday.getSeason().getId(), team.getId()).orElse(null);
 				if (seasonTeam == null) continue;
-				cards.add(matchdayCardHtml(seasonTeam, matchday, false));
+				cards.add(matchdayCardHtml(seasonTeam, matchday, figures));
 				if (!cardExists(seasonTeam)) cards.add(currentCardHtml(seasonTeam));
 			}
 			return cards;

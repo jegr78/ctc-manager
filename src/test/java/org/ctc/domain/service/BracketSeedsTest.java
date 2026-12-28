@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.ctc.domain.model.Matchday;
@@ -34,9 +35,25 @@ class BracketSeedsTest {
 		var matchday = new Matchday(phase, "Final", 1);
 
 		// when / then
-		assertThat(seeds.seedOf(matchday, teams.get(0))).contains(10);
-		assertThat(seeds.seedOf(matchday, teams.get(1))).contains(10);
-		assertThat(seeds.seedOf(matchday, teams.get(2))).as("no stored seed").isEmpty();
+		assertThat(seeds.of(matchday)).as("the third team has no stored seed").isEqualTo(Map.of(teams.get(0).getId(), 10, teams.get(1).getId(), 10));
+	}
+
+	@Test
+	void givenSeedsOfATeamAndItsSuccessors_whenAsked_thenTheOwnOneComesFirstInAnyOrder() {
+		// given
+		teams.forEach(season::addTeam);
+		season.getSeasonTeams().get(0).setSuccessor(season.getSeasonTeams().get(1));
+		season.getSeasonTeams().get(1).setSuccessor(season.getSeasonTeams().get(2));
+		var bracket = new Playoff();
+		var old = new PlayoffSeed(bracket, teams.get(0), 12);
+		var middle = new PlayoffSeed(bracket, teams.get(1), 11);
+		var active = new PlayoffSeed(bracket, teams.get(2), 13);
+
+		// when / then
+		assertThat(BracketSeeds.numbers(season, List.of(old, middle, active))).isEqualTo(BracketSeeds.numbers(season, List.of(active, middle, old)))
+				.isEqualTo(Map.of(teams.get(0).getId(), 12, teams.get(1).getId(), 11, teams.get(2).getId(), 13));
+		assertThat(BracketSeeds.numbers(season, List.of(old, active)).get(teams.get(1).getId())).as("the active team").isEqualTo(13);
+		assertThat(BracketSeeds.numbers(season, List.of(old, middle)).get(teams.get(2).getId())).as("the lowest one").isEqualTo(11);
 	}
 
 	@Test
@@ -45,7 +62,7 @@ class BracketSeedsTest {
 		var matchday = PhaseTestFixtures.matchdayInRegularPhase(season, "MD 1", 1);
 
 		// when / then
-		assertThat(seeds.seedOf(matchday, teams.getFirst())).isEmpty();
+		assertThat(seeds.of(matchday)).isEmpty();
 	}
 
 	private SeasonPhase known(SeasonPhase phase) {

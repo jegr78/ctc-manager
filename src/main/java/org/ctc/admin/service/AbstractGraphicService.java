@@ -5,6 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
+import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Match;
@@ -74,9 +76,9 @@ public abstract class AbstractGraphicService {
 	record Position(int number, String label) {
 	}
 
-	static Position position(Race race, Team team, StandingsService standings, BracketSeeds seeds) {
+	static Position position(Race race, Team team, StandingsService standings, Map<UUID, Integer> seeds) {
 		if (race.getMatchday().getPhase().isBracket()) {
-			int seed = seeds.seedOf(race.getMatchday(), team).orElse(0);
+			int seed = seeds.getOrDefault(team.getId(), 0);
 			return new Position(seed, BracketSeeds.label(seed));
 		}
 		int place = standings.positionBefore(race, team);

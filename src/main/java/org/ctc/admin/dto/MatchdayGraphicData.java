@@ -1,6 +1,7 @@
 package org.ctc.admin.dto;
 
 import java.util.List;
+import org.ctc.domain.service.BracketSeeds;
 
 public record MatchdayGraphicData(
 		String matchdayLabel,
@@ -44,11 +45,11 @@ public record MatchdayGraphicData(
 	) {
 		/** The seed "#3" of a team in a bracket, empty without one. */
 		public String homeSeedLabel() {
-			return org.ctc.domain.service.BracketSeeds.label(homeSeed);
+			return BracketSeeds.label(homeSeed);
 		}
 
 		public String awaySeedLabel() {
-			return org.ctc.domain.service.BracketSeeds.label(awaySeed);
+			return BracketSeeds.label(awaySeed);
 		}
 
 		/** The start time, or why there is none. */

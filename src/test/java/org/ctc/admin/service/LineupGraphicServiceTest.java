@@ -365,7 +365,7 @@ class LineupGraphicServiceTest {
 		// then
 		verify(standingsService).positionBefore(race, race.getHomeTeam());
 		verify(standingsService).positionBefore(race, race.getAwayTeam());
-		verify(cards).cardsBefore(race.getMatchday(), home, away);
+		verify(cards).cardsBefore(race);
 	}
 
 	@Test

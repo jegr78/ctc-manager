@@ -44,9 +44,7 @@ public class PlayoffBracketViewService {
 				.collect(Collectors.groupingBy(r -> r.getPlayoffMatchup().getId()));
 
 		// Load seed numbers for bracket display
-		Map<UUID, Integer> seedsByTeamId = playoffSeedRepository.findByPlayoffId(playoffId)
-				.stream()
-				.collect(Collectors.toMap(s -> s.getTeam().getId(), PlayoffSeed::getSeed));
+		var seedsByTeamId = BracketSeeds.numbers(playoff.getSeason(), playoffSeedRepository.findByPlayoffId(playoffId));
 
 		var field = PlayoffField.of(playoff);
 		List<RoundView> roundViews = new ArrayList<>();
@@ -174,12 +172,12 @@ public class PlayoffBracketViewService {
 	public record RoundView(String label, int roundIndex, List<MatchupView> matchups, int bestPlace, String anchor, int lastPlace,
 	                        boolean holdsMatch) {
 		public RoundView(String label, int roundIndex, List<MatchupView> matchups) {
+			this(label, roundIndex, matchups, 1, "round-" + roundIndex, matchups.size() * 2, true);
+		}
 
 		/** Tells a round of byes from the next one, which can play for the same places. */
 		public String adminLabel() {
 			return holdsMatch ? label : label + " (byes only)";
-		}
-			this(label, roundIndex, matchups, 1, "round-" + roundIndex, matchups.size() * 2, true);
 		}
 	}
 

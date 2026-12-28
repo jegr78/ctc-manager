@@ -162,7 +162,7 @@ class SettingsGraphicServiceTest {
 		// then
 		verify(standingsService).positionBefore(race, race.getHomeTeam());
 		verify(standingsService).positionBefore(race, race.getAwayTeam());
-		verify(cards).cardsBefore(race.getMatchday(), race.getHomeTeam(), race.getAwayTeam());
+		verify(cards).cardsBefore(race);
 	}
 
     @Test

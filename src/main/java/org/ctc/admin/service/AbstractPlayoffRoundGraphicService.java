@@ -14,6 +14,7 @@ import org.ctc.admin.dto.MatchdayGraphicData.MatchGraphicRow;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.springframework.core.io.ClassPathResource;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -45,10 +46,7 @@ public abstract class AbstractPlayoffRoundGraphicService extends AbstractGraphic
 		var playoff = round.getPlayoff();
 		var season = playoff.getSeason();
 
-		Map<UUID, Integer> seedMap = new HashMap<>();
-		for (var seed : playoffSeedRepository.findByPlayoffId(playoff.getId())) {
-			seedMap.put(seed.getTeam().getId(), seed.getSeed());
-		}
+		var seedMap = BracketSeeds.numbers(season, playoffSeedRepository.findByPlayoffId(playoff.getId()));
 
 		Map<UUID, SeasonTeam> seasonTeamMap = new HashMap<>();
 		for (var st : seasonTeamRepository.findBySeasonId(season.getId())) {

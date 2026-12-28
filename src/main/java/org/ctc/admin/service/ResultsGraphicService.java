@@ -89,7 +89,7 @@ public class ResultsGraphicService extends AbstractGraphicService implements Tem
 
 		var resultRows = buildResultRows(race);
 
-		var cards = teamCardService.cardsAfter(race.getMatchday(), homeTeam, awayTeam);
+		var cards = teamCardService.cardsAfter(race);
 
 		var penaltyTotals = scoringService.calculateRaceTotals(race, homeTeam.getId());
         int homeTotal = penaltyTotals.home().official();

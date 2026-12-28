@@ -79,10 +79,11 @@ public class SettingsGraphicService extends AbstractGraphicService implements Te
         org.ctc.domain.service.LobbyRulesPolicy.requireCurrent(season, profile, settings.getStartType(), settings.getSlipstream());
         org.ctc.domain.service.RaceTyrePolicy.require(season, race.getCarPoolEntry(), race.getCar(), org.ctc.domain.model.RaceSettingsValues.from(settings));
 
-		var cards = teamCardService.cardsBefore(race.getMatchday(), homeTeam, awayTeam);
+		var cards = teamCardService.cardsBefore(race);
 
-		var homePosition = position(race, homeTeam, standingsService, bracketSeeds);
-		var awayPosition = position(race, awayTeam, standingsService, bracketSeeds);
+		var seeds = bracketSeeds.of(race.getMatchday());
+		var homePosition = position(race, homeTeam, standingsService, seeds);
+		var awayPosition = position(race, awayTeam, standingsService, seeds);
 
 		var ctx = new Context();
 		ctx.setVariable("seasonYear", String.valueOf(season.getYear()));

@@ -1,13 +1,23 @@
 package org.ctc.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.ctc.TestHelper;
+import org.ctc.admin.service.TeamCardRenderer;
+import org.ctc.admin.service.TeamCardService;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlacementMatches;
@@ -16,13 +26,20 @@ import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.thymeleaf.TemplateEngine;
 
 /** Five teams from place 9 on: the first three have a bye, the last two meet in the first round. Each lost its regular match but the first. */
 @CtcDevSpringBootContext
@@ -31,11 +48,18 @@ import org.springframework.transaction.annotation.Transactional;
 class BracketRecordIT {
 
 	@Autowired private StandingsService standings;
+	@Autowired private MatchdayFigures figures;
 	@Autowired private PlayoffService playoffs;
 	@Autowired private SeasonPhaseService phases;
 	@Autowired private SeasonRepository seasons;
 	@Autowired private TestHelper helper;
 	@Autowired private EntityManager entities;
+	@Autowired private TemplateEngine templates;
+	@Autowired private SeasonTeamRepository seasonTeams;
+	@Autowired private RaceRepository races;
+	@Autowired private MatchRepository matches;
+	@Autowired private PowerRankingService ratings;
+	@Autowired private PlatformTransactionManager transactions;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
 	private final List<Team> teams = new ArrayList<>();
@@ -90,7 +114,7 @@ class BracketRecordIT {
 		assertThat(record(earlier, 3, false)).as("the match itself").isEqualTo("0 - 1 - 0");
 		assertThat(record(earlier, 3, true)).isEqualTo("1 - 1 - 0");
 		assertThat(record(earlier, 4, true)).isEqualTo("0 - 2 - 0");
-		assertThat(standings.standingAt(next.getMatchday(), teams.getFirst(), false).orElseThrow().getPoints()).as("points stay those of the table")
+		assertThat(figures.at(next.getMatchday(), null, false).standing(teams.getFirst()).orElseThrow().getPoints()).as("points stay those of the table")
 				.isEqualTo(standings.officialStandings(phases.findRegularPhase(season.getId()).getId(), null).getFirst().getPoints());
 	}
 
@@ -155,13 +179,85 @@ class BracketRecordIT {
 		finale.setTeam2(teams.get(5));
 		decide(finale, 5);
 
+		var placementRace = race(opening, null);
+		var mainRace = race(finale, null);
+
 		// when / then
-		assertThat(record(race(opening, null), 3, false)).isEqualTo("0 - 2 - 0");
-		assertThat(record(race(finale, null), 3, false)).as("placement matches come later").isEqualTo("0 - 1 - 0");
+		assertThat(record(placementRace, 3, false)).isEqualTo("0 - 2 - 0");
+		assertThat(record(mainRace, 3, false)).as("placement matches come later").isEqualTo("0 - 1 - 0");
+
+		// when
+		bracket.getPhase().setSortIndex(main.getPhase().getSortIndex());
+		entities.flush();
+
+		// then
+		assertThat(List.of(record(placementRace, 3, false), record(mainRace, 3, false))).as("on equal sort orders the main playoffs come first")
+				.containsExactly("0 - 2 - 0", "0 - 1 - 0");
+	}
+
+	@Test
+	void givenSemifinalAndFinalOnOneMatchday_whenReadingTheFinal_thenTheSemifinalCounts() {
+		// given
+		var semifinal = bracket.getRounds().get(1).getMatchups().get(1);
+		var first = race(semifinal, null);
+		decide(opening, 3);
+		decide(bracket.getRounds().get(1).getMatchups().getFirst(), 0);
+		decide(semifinal, 1);
+		var last = race(bracket.getRounds().get(2).getMatchups().getFirst(), null);
+		last.setMatchday(first.getMatchday());
+		entities.flush();
+
+		// when / then
+		assertThat(record(first, 1, false)).isEqualTo("0 - 1 - 0");
+		assertThat(record(last, 1, false)).isEqualTo("1 - 1 - 0");
+	}
+
+	@Test
+	void givenRecordsOfTheRegularSeason_whenTheMatchIsDecided_thenTheCardsShowItAfterwards(@TempDir Path uploads) throws Exception {
+		// given
+		regularMatches(3, 4, 3);
+		regularMatches(4, 1, 6);
+		var race = race(opening, null);
+		var cards = cards(uploads);
+		assertThat(shown(cards.cardsBefore(race))).containsExactly("4 - 4 - 0", "1 - 7 - 0");
+
+		// when
+		decide(opening, 4);
+
+		// then
+		assertThat(shown(cards.cardsBefore(race))).as("the figures before the match stay").containsExactly("4 - 4 - 0", "1 - 7 - 0");
+		assertThat(shown(cards.cardsAfter(race))).containsExactly("4 - 5 - 0", "2 - 7 - 0");
+	}
+
+	private void regularMatches(int team, int wins, int losses) {
+		for (int i = 0; i < wins + losses; i++) {
+			var day = helper.createMatchdayInRegularPhase(season, "MD " + (2 + i) + "." + team, 10 * team + i);
+			var match = helper.createMatch(day, teams.get(team), teams.get(5));
+			match.setHomeScore(i < wins ? 100 : 50);
+			match.setAwayScore(i < wins ? 50 : 100);
+		}
+		entities.flush();
+	}
+
+	/** Team cards whose picture is the HTML it would be rendered from. */
+	private TeamCardService cards(Path uploads) throws Exception {
+		var renderer = mock(TeamCardRenderer.class);
+		when(renderer.render(anyString())).thenAnswer(call -> call.<String>getArgument(0).getBytes(StandardCharsets.UTF_8));
+		for (var seasonTeam : season.getSeasonTeams()) {
+			var file = uploads.resolve("team-cards").resolve(season.getId().toString()).resolve(TeamCardService.fileName(seasonTeam) + ".png");
+			Files.createDirectories(file.getParent());
+			Files.createFile(file);
+		}
+		return new TeamCardService(templates, standings, phases, seasonTeams, races, matches, renderer, ratings, figures, transactions, uploads.toString());
+	}
+
+	private static List<String> shown(TeamCardService.CardPair cards) {
+		return Stream.of(cards.home(), cards.away()).map(card -> new String(Base64.getDecoder().decode(card.substring(card.indexOf(',') + 1)), StandardCharsets.UTF_8))
+				.map(html -> Jsoup.parse(html).select(".rec").text()).toList();
 	}
 
 	private String record(Race race, int team, boolean including) {
-		return standings.standingAt(race.getMatchday(), teams.get(team), including).orElseThrow().getMatchRecord();
+		return figures.at(race.getMatchday(), race.getPlayoffMatchup(), including).standing(teams.get(team)).orElseThrow().getMatchRecord();
 	}
 
 	private void decide(PlayoffMatchup matchup, int winner) {

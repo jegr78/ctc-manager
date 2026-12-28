@@ -1,37 +1,56 @@
 package org.ctc.domain.service;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Matchday;
-import org.ctc.domain.model.Team;
+import org.ctc.domain.model.PlayoffSeed;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The stored seeds graphics show on a matchday of a bracket phase. */
+/** The stored seeds of a bracket and how graphics show them. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class BracketSeeds {
+
+	private final PlayoffSeedRepository seeds;
+	private final SeasonPhaseService phases;
 
 	/** "#9", the way graphics tell a seed from the table position "P9"; empty for 0. */
 	public static String label(int seed) {
 		return seed == 0 ? "" : "#" + seed;
 	}
 
-	private final PlayoffSeedRepository seeds;
-	private final SeasonPhaseService phases;
+	/**
+	 * The seed of every team by team ID. A replaced team and its successors share a number: the own one of a team comes first, then
+	 * that of the active team, then the lowest of the others.
+	 */
+	public static Map<UUID, Integer> numbers(Season season, Collection<PlayoffSeed> stored) {
+		var own = new HashMap<UUID, Integer>();
+		var shared = new HashMap<UUID, Integer>();
+		for (var seed : stored) {
+			own.put(seed.getTeam().getId(), seed.getSeed());
+			shared.merge(season.activeTeam(seed.getTeam()).getId(), seed.getSeed(), Math::min);
+		}
+		var numbers = new HashMap<UUID, Integer>();
+		for (var team : season.getTeams()) {
+			var active = season.activeTeam(team).getId();
+			var number = own.getOrDefault(active, shared.get(active));
+			if (number != null) numbers.put(team.getId(), number);
+		}
+		numbers.putAll(own);
+		return numbers;
+	}
 
-	/** The seed of the team in the bracket of the matchday; empty in every other phase. A replaced team shares it with its successor. */
-	public Optional<Integer> seedOf(Matchday matchday, Team team) {
-		if (!matchday.getPhase().isBracket()) return Optional.empty();
-		var season = phases.findById(matchday.getPhase().getId()).getSeason();
-		Map<UUID, Integer> byActiveTeam = new HashMap<>();
-		seeds.findByPlayoffPhaseId(matchday.getPhase().getId())
-				.forEach(seed -> byActiveTeam.put(season.activeTeam(seed.getTeam()).getId(), seed.getSeed()));
-		return Optional.ofNullable(byActiveTeam.get(season.activeTeam(team).getId()));
+	/** The seeds in the bracket of the matchday, see {@link #numbers}; empty in every other phase. */
+	public Map<UUID, Integer> of(Matchday matchday) {
+		if (!matchday.getPhase().isBracket()) return Map.of();
+		var phase = phases.findById(matchday.getPhase().getId());
+		return numbers(phase.getSeason(), seeds.findByPlayoffPhaseId(phase.getId()));
 	}
 }
