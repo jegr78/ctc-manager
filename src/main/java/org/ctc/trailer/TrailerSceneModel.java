@@ -1,7 +1,6 @@
 package org.ctc.trailer;
 
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -176,7 +175,7 @@ public class TrailerSceneModel {
         try {
             byte[] stored = Files.readAllBytes(files.resolve(url));
             ImagePixels.requireAllowed(stored);
-            var image = ImageIO.read(new ByteArrayInputStream(converter.toPng(stored)));
+            var image = ImagePixels.decode(converter.toPng(stored));
             if (image == null || !isDark(image)) return upload(url);
             var png = new java.io.ByteArrayOutputStream();
             ImageIO.write(brighten(image), "png", png);

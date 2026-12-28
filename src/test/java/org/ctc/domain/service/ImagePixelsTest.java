@@ -32,9 +32,18 @@ class ImagePixelsTest {
                 Named.of("lossy WebP", TestImages.webpLossy(16_000, 16_000)),
                 Named.of("lossless WebP", TestImages.webpLossless(16_000, 16_000)),
                 Named.of("WebP picture behind a small canvas", TestImages.webpWithCanvas(TestImages.webpLossy(16_000, 16_000), 64, 48)),
-                Named.of("WebP animation frame", TestImages.webpAnimation(64, 60_000, 60_000, 64, 48)),
-                Named.of("WebP picture of an animation frame", TestImages.webpAnimation(64, 64, 48, 16_000, 16_000)),
+                Named.of("WebP animation frame", TestImages.webpAnimation(64, 60_000, 60_000, 64, 48, 0)),
+                Named.of("WebP picture of an animation frame", TestImages.webpAnimation(64, 64, 48, 16_000, 16_000, 0)),
                 Named.of("AVIF", TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(60_000, 60_000))),
+                Named.of("PNG header behind the pixels", TestImages.concat(TestImages.pngWithoutPixels(64, 48),
+                        TestImages.chunk("IHDR", Arrays.copyOfRange(TestImages.png(60_000, 60_000), 16, 29)))),
+                Named.of("JPEG with a second frame header", TestImages.concat(TestImages.jpeg(64, 48), new byte[5], frameHeader(60_000))),
+                Named.of("JPEG behind an image of tables", TestImages.concat(new byte[] {-1, (byte) 0xD8, -1, (byte) 0xDB, 0, 3, 0, -1, (byte) 0xD9}, TestImages.jpeg(60_000, 60_000))),
+                Named.of("second WebP frame behind padding", TestImages.concat(TestImages.webpAnimation(64, 64, 48, 64, 48, 6), animationFrame(60_000))),
+                Named.of("AVIF with several size boxes", TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(64, 48), TestImages.ispe(60_000, 60_000), TestImages.ispe(32, 24))),
+                Named.of("AVIF size box with a 64-bit length", TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(64, 48), longSizeBox(60_000))),
+                Named.of("AVIF frame larger than stated", TestImages.avifWithHiddenSize(8000, 5001)),
+                Named.of("GIF frame behind zero bytes", splice(TestImages.gif(1, 1, 1, 1), new byte[] {0, 0}, frame(60_000))),
                 Named.of("GIF screen", TestImages.gif(60_000, 60_000, 1, 1)),
                 Named.of("GIF screen without a frame", Arrays.copyOf(TestImages.gif(60_000, 60_000), 13)),
                 Named.of("GIF frame", TestImages.gif(1, 1, 60_000, 60_000)),
@@ -44,8 +53,86 @@ class ImagePixelsTest {
     @ParameterizedTest
     @MethodSource("tooLarge")
     void givenAHeaderThatClaimsAHugePicture_whenChecked_thenRefused(byte[] image) {
-        assertThat(ImagePixels.isTooLarge(image)).isTrue();
         assertThatThrownBy(() -> ImagePixels.requireAllowed(image)).isInstanceOf(BusinessRuleException.class).hasMessage("The image is larger than 40 megapixels");
+    }
+
+    static Stream<Named<byte[]>> hidingAFrame() {
+        byte[] gif = TestImages.gif(1, 1, 1, 1);
+        byte[] huge = frame(60_000);
+        return Stream.of(Named.of("unknown block", splice(gif, new byte[] {0x55}, huge)),
+                Named.of("graphic control without its length", splice(gif, new byte[] {0x21, (byte) 0xF9, 0}, new byte[] {0, 0, 0, 0, 0}, huge)),
+                Named.of("graphic control with a longer block", splice(gif, new byte[] {0x21, (byte) 0xF9, 4, 0, 0, 0, 0, 20}, huge, new byte[30])),
+                Named.of("plain text with a short block", splice(gif, new byte[] {0x21, 1, 1, 0, 0}, huge)),
+                Named.of("application without its length", splice(gif, new byte[] {0x21, (byte) 0xFF, 0, 20}, huge, new byte[30])),
+                Named.of("no frame at all", new byte[] {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0, 0x3B}),
+                Named.of("only a signature", "GIF89a".getBytes()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("hidingAFrame")
+    void givenAGifWhoseBlocksCannotBeFollowed_whenChecked_thenRefused(byte[] image) {
+        assertThat(ImagePixels.problem(image)).isIn("The image is damaged and its size cannot be checked", "The image is larger than 40 megapixels");
+    }
+
+    @Test
+    void givenAnAvifWithAnotherSizeThanItStates_whenChecked_thenRefused() {
+        // given
+        byte[] image = TestImages.fixture("opaque.avif");
+        int box = new String(image, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("ispe");
+        image[box + 11] = 32;
+
+        // when / then
+        assertThat(ImagePixels.problem(image)).isEqualTo("The image is damaged and its size cannot be checked");
+    }
+
+    static Stream<Named<byte[]>> shownByBrowsers() throws IOException {
+        byte[] gif = real("gif");
+        byte[] withoutTrailer = Arrays.copyOf(gif, gif.length - 1);
+        byte[] control = {0x21, (byte) 0xF9, 4, 0, 0, 0, 0, 0};
+        byte[] looping = TestImages.concat(new byte[] {0x21, (byte) 0xFF, 11}, "NETSCAPE2.0".getBytes(), new byte[] {3, 1, 0, 0, 0});
+        byte[] text = TestImages.concat(new byte[] {0x21, 1, 12}, new byte[12], new byte[] {1, 'a', 0});
+        byte[] photo = real("jpg");
+        byte[] thumbnail = TestImages.concat(new byte[] {-1, (byte) 0xE1, 0, 33}, "Exif\0\0".getBytes(), new byte[] {-1, (byte) 0xD8}, frameHeader(40), new byte[9]);
+        return Stream.of(Named.of("GIF", gif), Named.of("GIF without a trailer", withoutTrailer),
+                Named.of("GIF with bytes behind the trailer", TestImages.concat(gif, "more <html>".getBytes())),
+                Named.of("GIF padded with zeros instead of a trailer", TestImages.concat(withoutTrailer, new byte[20])),
+                Named.of("GIF cut in its pixels", Arrays.copyOf(gif, gif.length - 5)),
+                Named.of("GIF with every extension", splice(gif, looping, control, text, control, frame(3))),
+                Named.of("JPEG", photo), Named.of("JPEG with bytes behind its end", TestImages.concat(photo, frameHeader(60_000))),
+                Named.of("JPEG with a thumbnail", TestImages.concat(Arrays.copyOf(photo, 2), thumbnail, Arrays.copyOfRange(photo, 2, photo.length))),
+                Named.of("PNG", real("png")), Named.of("animated PNG", TestImages.animated(real("png"))),
+                Named.of("WebP", TestImages.fixture("opaque.webp")), Named.of("animated WebP", TestImages.fixture("animated.webp")),
+                Named.of("AVIF", TestImages.fixture("alpha.avif")), Named.of("animated AVIF", TestImages.fixture("animated.avif")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("shownByBrowsers")
+    void givenARealFileWithHarmlessOddities_whenChecked_thenAllowed(byte[] image) {
+        assertThat(ImagePixels.problem(image)).isNull();
+        assertThat(ImagePixels.stated(image)).hasValue(64 * 48);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"png", "jpg", "gif"})
+    void givenARealImage_whenDecoded_thenItIsTheSameAsBefore(String format) throws IOException {
+        // given
+        byte[] image = real(format);
+
+        // when
+        var decoded = ImagePixels.decode(image);
+
+        // then
+        var before = ImageIO.read(new java.io.ByteArrayInputStream(image));
+        assertThat(decoded.getType()).isEqualTo(before.getType());
+        assertThat(decoded.getRGB(0, 0, 64, 48, null, 0, 64)).isEqualTo(before.getRGB(0, 0, 64, 48, null, 0, 64));
+        assertThat(ImagePixels.decode(TestImages.fixture("opaque.webp"))).as("no reader").isNull();
+    }
+
+    @Test
+    void givenAnImageWithTooManyPixels_whenDecoded_thenRefused() {
+        for (byte[] image : new byte[][] {TestImages.pngWithoutPixels(8000, 5001), TestImages.gif(1, 1, 8000, 5001)}) {
+            assertThatThrownBy(() -> ImagePixels.decode(image)).isInstanceOf(BusinessRuleException.class).hasMessage("The image is larger than 40 megapixels");
+        }
     }
 
     @ParameterizedTest
@@ -57,7 +144,7 @@ class ImagePixelsTest {
             assertThat(ImagePixels.stated(image)).hasValue((long) width * height);
             assertThatCode(() -> ImagePixels.requireAllowed(image)).doesNotThrowAnyException();
         }
-        assertThat(ImagePixels.isTooLarge(TestImages.png(8000, 5001))).isTrue();
+        assertThat(ImagePixels.problem(TestImages.png(8000, 5001))).isEqualTo("The image is larger than 40 megapixels");
     }
 
     @ParameterizedTest
@@ -83,18 +170,44 @@ class ImagePixelsTest {
             for (int length = 0; length < Math.min(sample.length, 400); length++) {
                 // when / then
                 byte[] cut = Arrays.copyOf(sample, length);
-                assertThatCode(() -> ImagePixels.stated(cut)).as("first " + length + " bytes").doesNotThrowAnyException();
+                assertThatCode(() -> ImagePixels.problem(cut)).as("first " + length + " bytes").doesNotThrowAnyException();
             }
             for (int round = 0; round < 200; round++) {
                 byte[] changed = sample.clone();
                 for (int i = 0; i < 4; i++) changed[random.nextInt(changed.length)] = (byte) random.nextInt();
-                assertThatCode(() -> ImagePixels.stated(changed)).doesNotThrowAnyException();
+                assertThatCode(() -> ImagePixels.problem(changed)).doesNotThrowAnyException();
             }
         }
         assertThat(ImagePixels.stated(new byte[0])).isEmpty();
         assertThat(ImagePixels.stated("GIF89a".getBytes())).isEmpty();
         assertThat(ImagePixels.stated("%PDF-1.7".getBytes())).isEmpty();
-        assertThat(ImagePixels.stated(null)).isEmpty();
+        assertThat(ImagePixels.problem(null)).isNull();
+        assertThat(ImagePixels.problem("%PDF-1.7".getBytes())).as("no image").isNull();
+    }
+
+    /** The GIF with blocks in place of its trailer, which moves behind them. */
+    private static byte[] splice(byte[] gif, byte[]... blocks) {
+        return TestImages.concat(Arrays.copyOf(gif, gif.length - 1), TestImages.concat(blocks), new byte[] {0x3B});
+    }
+
+    private static byte[] frame(int side) {
+        byte[] gif = TestImages.gif(1, 1, side, side);
+        return Arrays.copyOfRange(gif, gif.length - 15, gif.length - 1);
+    }
+
+    private static byte[] frameHeader(int side) {
+        byte[] jpeg = TestImages.jpeg(side, side);
+        return Arrays.copyOfRange(jpeg, 8, jpeg.length);
+    }
+
+    private static byte[] animationFrame(int side) {
+        byte[] animation = TestImages.webpAnimation(64, side, side, 64, 48, 0);
+        return Arrays.copyOfRange(animation, 30, animation.length);
+    }
+
+    private static byte[] longSizeBox(int side) {
+        byte[] box = TestImages.ispe(side, side);
+        return TestImages.concat(new byte[] {0, 0, 0, 1, 'i', 's', 'p', 'e', 0, 0, 0, 0, 0, 0, 0, 28}, Arrays.copyOfRange(box, 8, 20));
     }
 
     private static byte[] real(String format) throws IOException {

@@ -46,19 +46,19 @@ public final class TestImages {
         return out.toByteArray();
     }
 
-    /** An animated WebP with a canvas and one frame that states the size of its lossy picture. */
-    public static byte[] webpAnimation(int canvas, int frameWidth, int frameHeight, int pictureWidth, int pictureHeight) {
+    /** An animated WebP with a canvas and one frame that states the size of its lossy picture, with unused bytes behind it. */
+    public static byte[] webpAnimation(int canvas, int frameWidth, int frameHeight, int pictureWidth, int pictureHeight, int unused) {
         byte[] picture = Arrays.copyOfRange(webpLossy(pictureWidth, pictureHeight), 12, 30);
         picture[4] = 10;
         byte[] frame = new byte[24];
         System.arraycopy(ascii("ANMF"), 0, frame, 0, 4);
-        frame[4] = (byte) (16 + picture.length);
+        frame[4] = (byte) (16 + picture.length + unused);
         put24le(frame, 14, frameWidth - 1);
         put24le(frame, 17, frameHeight - 1);
         byte[] header = webpExtended(canvas, canvas);
         header[16] = 10;
         header[20] = 2;
-        return concat(header, frame, picture);
+        return concat(header, frame, picture, new byte[unused]);
     }
 
     private static byte[] int16le(int value) {
