@@ -24,9 +24,9 @@ public final class AvifGuard {
 
     private static final Set<String> METADATA_TYPES = Set.of("Exif", "mime");
     private static final Set<String> META_BOXES = Set.of("hdlr", "pitm", "iloc", "iinf", "iref", "iprp", "idat", "dinf", "free", "skip");
-    /** Layered images have other properties (a1op, a1lx, lsel), which are missing here on purpose. */
     private static final Set<String> PROPERTIES = Set.of("ispe", "av1C", "colr", "pixi", "pasp", "clap", "irot", "imir", "auxC",
             "clli", "mdcv", "cclv", "amve", "udes", "free", "skip");
+    private static final Set<String> LAYER_PROPERTIES = Set.of("a1op", "a1lx", "lsel");
 
     /**
      * @param widest the largest width of all pictures in the file, thumbnails and transparency included
@@ -118,7 +118,7 @@ public final class AvifGuard {
         type.content().skip(8);
         var brands = type.content();
         while (!brands.isEmpty()) {
-            if ("avis".equals(name(brands))) throw new UncheckableAvifException("animated AVIF images are not supported");
+            if ("avis".equals(name(brands))) throw new UncheckableAvifException("animated AVIF images are not supported", hasMovie());
         }
         while (true) {
             var box = box(file, true);
@@ -131,6 +131,13 @@ public final class AvifGuard {
                 default -> throw new UncheckableAvifException("the file has an unknown part");
             }
         }
+    }
+
+    private boolean hasMovie() {
+        while (!file.isEmpty()) {
+            if ("moov".equals(box(file, true).type())) return true;
+        }
+        return false;
     }
 
     private static Box box(ByteWindow parent, boolean topLevel) {
@@ -279,6 +286,7 @@ public final class AvifGuard {
     private static Map<String, ByteWindow> propertiesOf(long item, Map<Long, List<Box>> properties) {
         var own = new HashMap<String, ByteWindow>();
         for (var property : properties.getOrDefault(item, List.of())) {
+            if (LAYER_PROPERTIES.contains(property.type())) throw new UncheckableAvifException("the image has several layers", true);
             if (!PROPERTIES.contains(property.type())) throw new UncheckableAvifException("a picture has an unknown property");
             boolean decisive = "ispe".equals(property.type()) || "av1C".equals(property.type());
             // Several items can share a property, so each reads it from its start.

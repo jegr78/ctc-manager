@@ -3,39 +3,37 @@ package org.ctc.domain.service;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.OptionalLong;
 import javax.imageio.ImageIO;
 import org.ctc.domain.exception.BusinessRuleException;
 
 /**
  * Limits how many pixels an image may state, read from its headers without decoding it, because a small file can state
  * a picture that fills the memory. The largest size stated anywhere counts, since decoders differ in the header they
- * follow, and a file whose pictures cannot all be found is refused.
+ * follow, and an image that cannot be read is refused.
  */
 public final class ImagePixels {
 
     /** Above an 8K picture with 33 million; at 4 bytes a pixel one decoded image needs at most 160 MB. */
     public static final long MAX_PIXELS = 40_000_000;
     private static final String TOO_LARGE = "The image is larger than " + MAX_PIXELS / 1_000_000 + " megapixels";
-    private static final String DAMAGED = "The image is damaged and its size cannot be checked";
+    private static final String DAMAGED = "The image is damaged or of a kind that cannot be checked; save it again as PNG, JPEG or WebP";
 
     private long largest;
-    /** Whether a decoder could find a picture that was not seen here. */
-    private boolean incomplete;
+    private boolean unreadable;
 
     private ImagePixels() { }
 
-    /** The pixels of the largest picture the file states; empty for other files and without a readable size. */
-    public static OptionalLong stated(byte[] data) {
-        long largest = inspect(data).largest;
-        return largest > 0 ? OptionalLong.of(largest) : OptionalLong.empty();
-    }
-
-    /** Why the file must not be decoded, null when it may. Other files than images pass. */
+    /** Why the image must not be decoded, null when it may. Files of other kinds pass. */
     public static String problem(byte[] data) {
-        var pixels = inspect(data);
+        var pixels = new ImagePixels();
+        try {
+            pixels.read(data);
+        } catch (IndexOutOfBoundsException | IllegalArgumentException end) {
+            // The file ends inside a header, so no decoder finds more in it.
+            pixels.unreadable |= pixels.largest == 0;
+        }
         if (pixels.largest > MAX_PIXELS) return TOO_LARGE;
-        return pixels.incomplete ? DAMAGED : null;
+        return pixels.unreadable ? DAMAGED : null;
     }
 
     /** @throws BusinessRuleException with the {@link #problem} of the file */
@@ -66,16 +64,6 @@ public final class ImagePixels {
         }
     }
 
-    private static ImagePixels inspect(byte[] data) {
-        var pixels = new ImagePixels();
-        try {
-            pixels.read(data);
-        } catch (IndexOutOfBoundsException | IllegalArgumentException end) {
-            // The file ends inside a header, so no decoder finds more in it.
-        }
-        return pixels;
-    }
-
     private void read(byte[] data) {
         if (ImageContent.isGif(data)) {
             readGif(data);
@@ -86,9 +74,10 @@ public final class ImagePixels {
         switch (format) {
             case PNG -> readPng(data);
             case JPEG -> readJpeg(data);
-            case WEBP -> readWebp(data, 12, data.length);
+            case WEBP -> readWebp(data);
             case AVIF -> readAvif(data);
         }
+        unreadable |= largest == 0;
     }
 
     /** Clamped, so that two sides of 32 bits never overflow a long. */
@@ -131,12 +120,20 @@ public final class ImagePixels {
         add(simple.width(), simple.height());
     }
 
-    private void readWebp(byte[] data, long from, long end) {
-        long chunk = from;
-        while (chunk + 8 <= end) {
+    /** Walks the chunks of the file and, one level deep, those of its animation frames. */
+    private void readWebp(byte[] data) {
+        long chunk = 12;
+        long frameEnd = 0;
+        while (true) {
+            if (frameEnd > 0 && chunk + 8 > frameEnd) {
+                chunk = frameEnd;
+                frameEnd = 0;
+            }
+            if (chunk + 8 > data.length) return;
             int start = (int) chunk;
             int content = start + 8;
-            long next = content + littleEndian32(data, start + 4);
+            long size = littleEndian32(data, start + 4);
+            chunk = content + size + (size & 1);
             if (ImageContent.startsWith(data, start, 'V', 'P', '8', 'X')) {
                 add(1L + ImageContent.uint24le(data, content + 4), 1L + ImageContent.uint24le(data, content + 7));
             } else if (ImageContent.startsWith(data, start, 'V', 'P', '8', ' ')) {
@@ -145,27 +142,34 @@ public final class ImagePixels {
                 long bits = littleEndian32(data, content + 1);
                 add(1 + (bits & 0x3FFF), 1 + (bits >> 14 & 0x3FFF));
             } else if (ImageContent.startsWith(data, start, 'A', 'N', 'M', 'F')) {
+                if (frameEnd > 0) {
+                    unreadable = true;
+                    return;
+                }
                 add(1L + ImageContent.uint24le(data, content + 6), 1L + ImageContent.uint24le(data, content + 9));
-                readWebp(data, content + 16L, Math.min(next, end));
+                frameEnd = chunk;
+                chunk = content + 16L;
             }
-            chunk = next + (next - content & 1);
         }
     }
 
-    /** Every size box counts, also one whose length is written in another form than {@link ImageContent} expects. */
+    /** Animated and layered files pass with the sizes their boxes state, because {@link AvifGuard} reads only plain ones. */
     private void readAvif(byte[] data) {
         for (int box = 4; box + 16 <= data.length; box++) {
-            if (!ImageContent.startsWith(data, box, 'i', 's', 'p', 'e')) continue;
-            long length = uint32(data, box - 4);
-            if (length == 20 || length == 0) add(uint32(data, box + 8), uint32(data, box + 12));
-            if (length == 1 && box + 24 <= data.length) add(uint32(data, box + 16), uint32(data, box + 20));
+            if (ImageContent.startsWith(data, box, 'i', 's', 'p', 'e')) {
+                long length = uint32(data, box - 4);
+                if (length == 20 || length == 0) add(uint32(data, box + 8), uint32(data, box + 12));
+                if (length == 1 && box + 24 <= data.length) add(uint32(data, box + 16), uint32(data, box + 20));
+            } else if (ImageContent.startsWith(data, box, 's', 't', 's', 'd') && box + 48 <= data.length) {
+                add(ImageContent.uint16(data, box + 44), ImageContent.uint16(data, box + 46));
+            }
         }
         try {
             add(AvifGuard.inspect(data).largestArea(), 1);
         } catch (UncheckableAvifException unknown) {
-            // Animated and layered images are valid files.
+            unreadable = !unknown.isAnimatedOrLayered();
         } catch (BusinessRuleException otherSize) {
-            incomplete = true;
+            unreadable = true;
         }
     }
 
@@ -174,7 +178,7 @@ public final class ImagePixels {
      * because browsers show such files as well.
      */
     private void readGif(byte[] data) {
-        incomplete = true;
+        unreadable = true;
         add(ImageContent.uint16le(data, 6), ImageContent.uint16le(data, 8));
         int position = 13 + colorTable(data[10]);
         while (position < data.length) {
@@ -182,11 +186,11 @@ public final class ImagePixels {
             if (block == 0x3B) return;
             if (block == 0x2C) {
                 add(ImageContent.uint16le(data, position + 5), ImageContent.uint16le(data, position + 7));
-                incomplete = false;
+                unreadable = false;
                 position = afterSubBlocks(data, position + 11 + colorTable(data[position + 9]));
             } else if (block == 0x21) {
                 if (!hasExpectedLength(data, position)) {
-                    incomplete = true;
+                    unreadable = true;
                     return;
                 }
                 position = afterSubBlocks(data, position + 2);
@@ -194,7 +198,7 @@ public final class ImagePixels {
                 // Padding that some decoders skip.
                 position++;
             } else {
-                incomplete = true;
+                unreadable = true;
                 return;
             }
         }

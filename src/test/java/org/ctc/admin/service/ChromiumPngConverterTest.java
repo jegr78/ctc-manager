@@ -264,6 +264,18 @@ class ChromiumPngConverterTest {
 		}
 	}
 
+	@ParameterizedTest
+	@MethodSource("avifThatCannotBeChecked")
+	void givenAvifThatCannotBeChecked_whenToPng_thenRejectedWithoutBrowser(byte[] image) {
+		// given
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.toPng(image)).isInstanceOf(BusinessRuleException.class);
+			playwright.verifyNoInteractions();
+		}
+	}
+
 	@Test
 	void givenSlowImageAndBrowserThatClosesEvenLater_whenReencode_thenTheImageIsStillNamedAsTheCause() {
 		// given

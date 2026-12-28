@@ -8,10 +8,12 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.testsupport.TestAvif;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ImagePixelsTest {
+
+    private static final String DAMAGED = "The image is damaged or of a kind that cannot be checked; save it again as PNG, JPEG or WebP";
 
     static Stream<Named<byte[]>> tooLarge() throws IOException {
         return Stream.of(Named.of("PNG", TestImages.png(60_000, 60_000)),
@@ -71,7 +75,7 @@ class ImagePixelsTest {
     @ParameterizedTest
     @MethodSource("hidingAFrame")
     void givenAGifWhoseBlocksCannotBeFollowed_whenChecked_thenRefused(byte[] image) {
-        assertThat(ImagePixels.problem(image)).isIn("The image is damaged and its size cannot be checked", "The image is larger than 40 megapixels");
+        assertThat(ImagePixels.problem(image)).isIn(DAMAGED, "The image is larger than 40 megapixels");
     }
 
     @Test
@@ -82,7 +86,60 @@ class ImagePixelsTest {
         image[box + 11] = 32;
 
         // when / then
-        assertThat(ImagePixels.problem(image)).isEqualTo("The image is damaged and its size cannot be checked");
+        assertThat(ImagePixels.problem(image)).isEqualTo(DAMAGED);
+    }
+
+    @Test
+    void givenThousandsOfNestedWebpFrames_whenChecked_thenRefused() {
+        // given
+        byte[] image = Arrays.copyOf(TestImages.webpAnimation(64, 64, 48, 64, 48, 0), 30 + 400_000 * 24);
+        for (int chunk = 30; chunk < image.length; chunk += 24) {
+            int size = image.length - chunk - 8;
+            System.arraycopy(new byte[] {'A', 'N', 'M', 'F', (byte) size, (byte) (size >> 8), (byte) (size >> 16), 0}, 0, image, chunk, 8);
+            System.arraycopy(new byte[] {63, 0, 0, 47, 0, 0}, 0, image, chunk + 14, 6);
+        }
+
+        // when / then
+        assertThat(ImagePixels.problem(image)).isEqualTo(DAMAGED);
+    }
+
+    static Stream<Named<byte[]>> avifThatCannotBeRead() {
+        byte[] hidden = TestAvif.still(16_000, 16_000);
+        return Stream.of(Named.of("unknown box", TestAvif.with(TestAvif.picture(64, 48, hidden)).beforeMeta(TestAvif.box("test")).build()),
+                Named.of("unknown property", TestAvif.with(new TestAvif.Item("av01", hidden,
+                        List.of(TestImages.ispe(64, 48), TestAvif.configuration(), TestAvif.box("test")))).build()),
+                Named.of("animation without a movie", TestAvif.with(TestAvif.picture(64, 48, hidden)).brands("avifavis").build()),
+                Named.of("tone map", TestAvif.with(TestAvif.picture(64, 48, 64, 48), new TestAvif.Item("tmap", new byte[8], List.of(TestImages.ispe(64, 48)))).build()),
+                Named.of("only a size", TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(64, 48))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("avifThatCannotBeRead")
+    void givenAnAvifThatCannotBeRead_whenChecked_thenRefused(byte[] image) {
+        assertThat(ImagePixels.problem(image)).isEqualTo(DAMAGED);
+    }
+
+    @Test
+    void givenALayeredOrAnimatedAvif_whenChecked_thenItsLargestStatedSizeCounts() {
+        // given
+        byte[] movie = TestImages.fixture("animated.avif");
+        int entry = new String(movie, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("stsd") + 16;
+        byte[] hugeMovie = movie.clone();
+        System.arraycopy(new byte[] {(byte) 0xEA, 0x60, (byte) 0xEA, 0x60}, 0, hugeMovie, entry + 28, 4);
+
+        // when / then
+        assertThat(ImagePixels.problem(layered(7680, 4320))).isNull();
+        assertThat(ImagePixels.problem(layered(8000, 5001))).isEqualTo("The image is larger than 40 megapixels");
+        assertThat(ImagePixels.problem(movie)).isNull();
+        assertThat(ImagePixels.problem(hugeMovie)).isEqualTo("The image is larger than 40 megapixels");
+    }
+
+    @Test
+    void givenAnImageWithoutAReadableSize_whenChecked_thenRefused() {
+        for (byte[] image : new byte[][] {Arrays.copyOf(TestImages.png(64, 48), 20), Arrays.copyOf(TestImages.jpeg(64, 48), 8),
+                Arrays.copyOf(TestImages.webpLossy(64, 48), 16)}) {
+            assertThat(ImagePixels.problem(image)).isEqualTo(DAMAGED);
+        }
     }
 
     static Stream<Named<byte[]>> shownByBrowsers() throws IOException {
@@ -109,7 +166,6 @@ class ImagePixelsTest {
     @MethodSource("shownByBrowsers")
     void givenARealFileWithHarmlessOddities_whenChecked_thenAllowed(byte[] image) {
         assertThat(ImagePixels.problem(image)).isNull();
-        assertThat(ImagePixels.stated(image)).hasValue(64 * 48);
     }
 
     @ParameterizedTest
@@ -140,23 +196,22 @@ class ImagePixelsTest {
     void givenAScreenshotOrPhotoUpToTheLimit_whenChecked_thenAllowedInEveryFormat(int width, int height) {
         for (byte[] image : new byte[][] {TestImages.png(width, height), TestImages.jpeg(width, height), TestImages.webpExtended(width, height),
                 TestImages.webpLossy(width, height), TestImages.webpLossless(width, height), TestImages.gif(width, height, width, height),
-                TestImages.concat(TestImages.ftyp("avif"), TestImages.ispe(width, height))}) {
-            assertThat(ImagePixels.stated(image)).hasValue((long) width * height);
-            assertThatCode(() -> ImagePixels.requireAllowed(image)).doesNotThrowAnyException();
+                TestAvif.with(TestAvif.picture(width, height, width, height)).build()}) {
+            assertThat(ImagePixels.problem(image)).isNull();
         }
         assertThat(ImagePixels.problem(TestImages.png(8000, 5001))).isEqualTo("The image is larger than 40 megapixels");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"opaque.webp", "alpha.webp", "animated.webp", "opaque.avif", "alpha.avif", "animated.avif"})
-    void givenARealModernImage_whenChecked_thenItsSizeIsRead(String fixture) {
-        assertThat(ImagePixels.stated(TestImages.fixture(fixture))).hasValue(64 * 48);
+    void givenARealModernImage_whenChecked_thenAllowed(String fixture) {
+        assertThat(ImagePixels.problem(TestImages.fixture(fixture))).isNull();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"png", "jpg", "gif"})
-    void givenARealImage_whenChecked_thenItsSizeIsRead(String format) throws IOException {
-        assertThat(ImagePixels.stated(real(format))).hasValue(64 * 48);
+    void givenARealImage_whenChecked_thenAllowed(String format) throws IOException {
+        assertThat(ImagePixels.problem(real(format))).isNull();
     }
 
     @Test
@@ -178,9 +233,6 @@ class ImagePixelsTest {
                 assertThatCode(() -> ImagePixels.problem(changed)).doesNotThrowAnyException();
             }
         }
-        assertThat(ImagePixels.stated(new byte[0])).isEmpty();
-        assertThat(ImagePixels.stated("GIF89a".getBytes())).isEmpty();
-        assertThat(ImagePixels.stated("%PDF-1.7".getBytes())).isEmpty();
         assertThat(ImagePixels.problem(null)).isNull();
         assertThat(ImagePixels.problem("%PDF-1.7".getBytes())).as("no image").isNull();
     }
@@ -188,6 +240,11 @@ class ImagePixelsTest {
     /** The GIF with blocks in place of its trailer, which moves behind them. */
     private static byte[] splice(byte[] gif, byte[]... blocks) {
         return TestImages.concat(Arrays.copyOf(gif, gif.length - 1), TestImages.concat(blocks), new byte[] {0x3B});
+    }
+
+    private static byte[] layered(int width, int height) {
+        return TestAvif.with(new TestAvif.Item("av01", TestAvif.still(width, height),
+                List.of(TestImages.ispe(width, height), TestAvif.configuration(), TestAvif.box("a1lx", new byte[7])))).build();
     }
 
     private static byte[] frame(int side) {

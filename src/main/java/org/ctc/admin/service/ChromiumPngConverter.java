@@ -78,7 +78,7 @@ public class ChromiumPngConverter implements PngConverter {
 		if (format == ImageContent.Format.PNG || format == ImageContent.Format.JPEG) return image;
 		if (ImageContent.isAnimated(image)) throw new BusinessRuleException("Animated WebP and AVIF images cannot be converted");
 		requireAllowedSize(declaredSize(image), MAX_SIDE);
-		if (format == ImageContent.Format.AVIF) AvifGuard.requireStatedSize(image);
+		if (format == ImageContent.Format.AVIF) requireAllowedPictures(image, MAX_SIDE);
 		var browserStarted = new AtomicBoolean();
 		try {
 			return render(image, format, MAX_SIDE, MAX_SIDE, deadline, browserStarted);
