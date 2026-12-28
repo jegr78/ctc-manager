@@ -10,6 +10,7 @@ import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -90,7 +91,7 @@ public class PlayoffSeedingService {
 	 * Matchups whose teams stay turn if their better seed changed and nothing speaks against it.
 	 * Throws IllegalArgumentException when a team would hold two slots of the first round or two teams one seed number.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public SideChanges saveSeed(UUID playoffId, List<SeedEntry> seeds) {
         var playoff = playoffRepository.findById(playoffId)
                 .orElseThrow(() -> new EntityNotFoundException("Playoff", playoffId));
@@ -180,7 +181,7 @@ public class PlayoffSeedingService {
 	 *
 	 * <p>If neither source yields seeds, throws {@link IllegalStateException}.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public SideChanges autoSeedBracket(UUID playoffId) {
         playoffRepository.findById(playoffId).ifPresent(carSelections::lock);
 		requireSeedingOpen(playoffId);
