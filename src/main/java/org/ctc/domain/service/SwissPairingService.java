@@ -144,6 +144,21 @@ public class SwissPairingService {
 		return allPairingsDecided(lastRaces);
 	}
 
+	/** The state of a schedule all teams share; groups advance on their own, so a phase with groups has none. */
+	public Optional<Progress> progress(UUID phaseId) {
+		var phase = seasonPhaseService.findById(phaseId);
+		if (phase.getLayout() == PhaseLayout.GROUPS) {
+			return Optional.empty();
+		}
+		int round = getCurrentRound(phaseId, null);
+		var planned = phase.getTotalRounds();
+		return Optional.of(new Progress(round, planned,
+				(planned == null || round < planned) && isCurrentRoundComplete(phaseId, null)));
+	}
+
+	public record Progress(int currentRound, Integer totalRounds, boolean canGenerateNext) {
+	}
+
 	private static boolean allPairingsDecided(List<Race> races) {
 		var legsByMatch = races.stream()
 				.filter(race -> race.getMatch() != null)
