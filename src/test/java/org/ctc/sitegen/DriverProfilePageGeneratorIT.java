@@ -66,6 +66,8 @@ class DriverProfilePageGeneratorIT {
     @Autowired private TestDataService testDataService;
     @Autowired private DataSource dataSource;
     @Autowired private DriverProfilePageGenerator driverProfilePageGenerator;
+    @Autowired private DriverRankingPageGenerator rankings;
+    @Autowired private MatchdaysPageGenerator matchdayPages;
     @Autowired private SeasonRepository seasonRepository;
     @Autowired private DriverRepository driverRepository;
     @Autowired private RaceLineupRepository raceLineupRepository;
@@ -359,6 +361,43 @@ class DriverProfilePageGeneratorIT {
         // then
         assertThat(Files.readString(drivers.resolve(SiteAddresses.file(driver.getId()))))
                 .as("the playoff lineup stays private").doesNotContain("Playoff Results");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = org.ctc.domain.model.RaceOutcome.class, names = {"FINISHED", "DNS"})
+    @Transactional
+    void givenResultWithoutRegistrationAndLineup_whenGenerate_thenEveryDriverLinkOfTheSeasonLeadsToAPage(org.ctc.domain.model.RaceOutcome outcome) throws IOException {
+        // given
+        var season = seasonRepository.findByYearAndNumber(2026, 4).getFirst();
+        var driver = testHelper.createDriver("Test_Result_Only", "Test Result Only");
+        var race = raceResults.findByRaceMatchdaySeasonId(season.getId()).getFirst().getRace();
+        var raceResult = new org.ctc.domain.model.RaceResult(race, driver, 0, 0, false);
+        raceResult.setOutcome(outcome);
+        race.getResults().add(raceResults.saveAndFlush(raceResult));
+        var output = SitegenTestDir.create("result-only-driver-" + outcome);
+        var context = new GenerationContext(output, season, "", season.getName(), false);
+
+        // when
+        var written = new SiteGeneratorService.GenerationResult();
+        driverProfilePageGenerator.generate(context, written);
+        rankings.generate(context, written);
+        matchdayPages.generateDetails(context, written);
+
+        // then
+        var links = new java.util.TreeSet<Path>();
+        for (var folder : List.of(context.directory(), context.directory().resolve("matchday"))) {
+            try (var pages = Files.newDirectoryStream(folder, "*.html")) {
+                for (var page : pages) {
+                    Jsoup.parse(Files.readString(page)).select("main a[href*=driver/]").eachAttr("href")
+                            .forEach(href -> links.add(folder.resolve(href).normalize()));
+                }
+            }
+        }
+        var profile = context.directory().resolve("driver").resolve(SiteAddresses.file(driver.getId()));
+        assertThat(links).as("links to the driver").contains(profile).as("pages behind the links").allMatch(Files::exists);
+        assertThat(Jsoup.parse(Files.readString(profile)).select(".history-opponent").eachText()).as("his side is unknown")
+                .containsExactlyElementsOf(outcome == org.ctc.domain.model.RaceOutcome.DNS ? List.of()
+                        : List.of(race.getHomeTeam().getShortName() + " vs " + race.getAwayTeam().getShortName()));
     }
 
     private void fieldForUpcomingRace(org.ctc.domain.model.Matchday matchday, org.ctc.domain.model.Driver driver) {

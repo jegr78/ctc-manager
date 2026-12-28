@@ -61,7 +61,8 @@ public class DriverProfilePageGenerator {
         // Season lineups (team eager-loaded via @EntityGraph) are fetched once and reused for both
         // the guest team resolution and the per-race fielding team lookup (no per-result query).
         // Lineups of races without a result stay private.
-        var playedRaces = raceResultRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
+        var seasonResults = raceResultRepository.findByRaceMatchdaySeasonId(season.getId());
+        var playedRaces = seasonResults.stream()
                 .filter(org.ctc.domain.model.WalkoverScoring::countsForDriverStatistics)
                 .map(r -> r.getRace().getId()).collect(Collectors.toSet());
         var seasonLineups = raceLineupRepository.findByRaceMatchdaySeasonId(season.getId()).stream()
@@ -98,6 +99,14 @@ public class DriverProfilePageGenerator {
             writeDriverProfile(ctx, season, driver, team, seasonHasMultiplePhases, lineupLookup, result);
         }
 
+        // Matchday pages and rankings link every driver with a result, also one without registration and lineup row.
+        for (var raceResult : seasonResults) {
+            var driver = raceResult.getDriver();
+            if (org.ctc.domain.model.WalkoverScoring.isWalkover(raceResult.getRace()) || !generatedDriverIds.add(driver.getId())) {
+                continue;
+            }
+            writeDriverProfile(ctx, season, driver, null, seasonHasMultiplePhases, lineupLookup, result);
+        }
     }
 
     private void writeDriverProfile(GenerationContext ctx, Season season, Driver driver, Team team,
@@ -177,12 +186,13 @@ public class DriverProfilePageGenerator {
                 titles.matchdayTitle(result.getRace().getMatchday()), matchdayUrl, trackName);
     }
 
-    /** The side the driver did not race for; both sides when his team cannot be told from them. */
+    /** The side the driver did not race for; both sides when his team is unknown or cannot be told from them. */
     private static String opponent(Race race, Team own) {
         Team home = race.getHomeTeam();
         Team away = race.getAwayTeam();
         if (away == null) return "Bye";
         if (home == null) return away.getShortName();
+        if (own == null) return home.getShortName() + " vs " + away.getShortName();
         if (same(home, own)) return away.getShortName();
         if (same(away, own)) return home.getShortName();
         boolean homeOrganisation = same(home.getParentOrSelf(), own.getParentOrSelf());
