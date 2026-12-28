@@ -19,7 +19,7 @@
             </header>
             <div class="public-incident-report">
                 <h4>Incident report</h4>
-                <dl class="public-incident-meta">
+                <dl class="public-incident-meta" th:if="${item.hasFacts()}">
                     <div th:if="${item.reportingParty != null}"><dt>Reporting team</dt><dd th:text="${item.reportingParty}"></dd></div>
                     <div th:if="${item.involvedDrivers != null}"><dt>Involved drivers</dt><dd class="incident-public-text" th:text="${item.involvedDrivers}"></dd></div>
                     <div th:if="${item.place != null}"><dt th:text="${item.placeLabel}"></dt><dd th:text="${item.place}"></dd></div>

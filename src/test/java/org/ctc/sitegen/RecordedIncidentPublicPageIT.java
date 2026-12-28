@@ -75,6 +75,7 @@ class RecordedIncidentPublicPageIT {
         var link = cases.first().select(".public-incident-links a");
         assertThat(link.attr("href")).isEqualTo("https://example.test/clip?a=1&b=2");
         assertThat(link.attr("rel")).contains("noopener", "noreferrer");
+        assertThat(cases.last().select("dl")).as("no empty list").isEmpty();
         assertThat(cases.last().select("dt, time, h5").eachText()).as("absent values leave no label").containsExactly("Description");
     }
 

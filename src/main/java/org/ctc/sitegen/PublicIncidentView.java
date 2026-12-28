@@ -38,6 +38,11 @@ public record PublicIncidentView(UUID id, PairingKey match, Integer number, UUID
 				date == null ? null : date.toString());
 	}
 
+	/** Whether the report names a team, a driver or a place. */
+	public boolean hasFacts() {
+		return reportingParty != null || involvedDrivers != null || place != null;
+	}
+
 	@Override
 	public String toString() {
 		return "PublicIncidentView[" + id + "]";

@@ -81,6 +81,26 @@ class IncidentPageGeneratorTest {
         assertThat(rendered.getValue().getVariable("caseCount")).isEqualTo(4);
     }
 
+    @Test
+    void givenMatchdaysWithOneSortIndex_whenGenerating_thenTheirNamesDecideBeforeTheTeams() throws Exception {
+        // given
+        var season = new Season();season.setId(UUID.randomUUID());season.setName("Test order");season.setYear(2027);season.setNumber(1);
+        var second = item(UUID.randomUUID(), "Semifinal 2 - Race 1", 101);
+        var first = item(UUID.randomUUID(), "Semifinal 1 - Race 1", 101);
+        when(reads.forSeason(season.getId())).thenReturn(List.of(second, first));
+        when(recorded.matchesOfReports(any())).thenReturn(java.util.Map.of(second.id(), new org.ctc.domain.incidents.PairingKey(UUID.randomUUID(), "T-ALF vs T-BRV"),
+                first.id(), new org.ctc.domain.incidents.PairingKey(UUID.randomUUID(), "T-DEL vs T-ECH")));
+
+        // when
+        generator.generate(new GenerationContext(out, season, "", "", false), new SiteGeneratorService.GenerationResult());
+
+        // then
+        var rendered = ArgumentCaptor.forClass(Context.class);
+        verify(writer).write(eq("site/incidents"), rendered.capture(), any(), any(), any(), any());
+        assertThat((List<IncidentPageGenerator.MatchdayCases>) rendered.getValue().getVariable("incidentGroups"))
+                .extracting(IncidentPageGenerator.MatchdayCases::label).containsExactly("Semifinal 1 - Race 1", "Semifinal 2 - Race 1");
+    }
+
     private static org.ctc.domain.incidents.PublicRecordedIncident recorded(UUID day, org.ctc.domain.incidents.PairingKey match, int number) {
         return new org.ctc.domain.incidents.PublicRecordedIncident(UUID.randomUUID(), number, match, day, "Round 1", 1, match.name(), null, null, null, null,
                 "Report", null, "Verdict", null, List.of());

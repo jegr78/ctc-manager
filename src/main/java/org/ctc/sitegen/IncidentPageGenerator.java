@@ -20,9 +20,9 @@ import org.thymeleaf.context.Context;
 @Service
 @RequiredArgsConstructor
 public class IncidentPageGenerator {
-    /** By matchday and match; within a match the recorded incidents by number, then the Discord cases. */
+    /** By matchday, whose name decides between equal positions, and match; within a match the recorded incidents by number, then the Discord cases. */
     private static final Comparator<PublicIncidentView> ORDER = Comparator.comparingInt(PublicIncidentView::matchdayOrder)
-            .thenComparing(item -> item.match().name()).thenComparing(item -> item.match().id())
+            .thenComparing(PublicIncidentView::matchdayLabel).thenComparing(item -> item.match().name()).thenComparing(item -> item.match().id())
             .thenComparing(PublicIncidentView::number, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(PublicIncidentView::reference);
 
     private final IncidentPublicReadService incidents;
