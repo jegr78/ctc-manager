@@ -347,8 +347,7 @@ public class CsvImportService {
             rejectOverwriteTarget(previous, metadata);
             if (previous.stream().anyMatch(disqualificationGuard::protects))
                 throw new ImportRejectedException(List.of("Results-only imports cannot replace permanent DSQ history; correct driver results in the native editor"));
-            var reused = mapProtectedLegs(season, matchday, previous, rows);
-            if (reused.isEmpty()) reused = mapLegsByHome(season, matchday, metadata, previous, rows);
+            var reused = mapRaces(season, matchday, metadata, previous, rows);
             plans.add(new PairingPlan(match, home, away, rows, reused, reused.isEmpty() ? previous : List.of()));
         }
         rejectIfAny(errors);
@@ -373,57 +372,81 @@ public class CsvImportService {
         }
     }
 
-    private Map<Integer, Race> mapProtectedLegs(Season season, Matchday matchday, List<Race> previous,
-                                                        Map<Integer, List<ImportRow>> incoming) {
+    /**
+     * The stored race of every scorecard, by home team. A stored race keeps its sides and its setup, whichever team its
+     * scorecard lists first. Empty when there is no race yet or when the races hold nothing but results, so that the
+     * import can replace them; everything else that is not certain is rejected.
+     */
+    private Map<Integer, Race> mapRaces(Season season, Matchday matchday, ImportMetadata metadata, List<Race> previous,
+                                        Map<Integer, List<ImportRow>> incoming) {
+        if (previous.isEmpty()) return Map.of();
         boolean configured = previous.stream().anyMatch(race -> race.getCarPoolEntry() != null
                 || season.getCarPoolMode() == CarPoolMode.CATEGORY_POOL && race.getCar() != null);
-        boolean managed = previous.stream().anyMatch(pickGuard::protects);
-        if (!configured && !managed && previous.stream().noneMatch(this::protectsHistory)) return Map.of();
         if (configured && (season.getCarPoolMode() != CarPoolMode.CATEGORY_POOL || previous.stream()
                 .anyMatch(race -> (race.getCar() == null) != (race.getCarPoolEntry() == null)))) {
             throw new ImportRejectedException(List.of("Cannot overwrite an incomplete category pool selection. Configure or clear it in race setup first."));
         }
-        var ids = new HashSet<UUID>();
-        if (previous.size() != incoming.size() || previous.stream().anyMatch(race -> race.getId() == null
-                || !ids.add(race.getId()) || race.getMatchday() == null || !race.getMatchday().getId().equals(matchday.getId())
-                || race.getHomeTeam() == null)) {
-            throw ambiguousCategoryOverwrite();
+        boolean kept = configured || previous.stream().anyMatch(race -> pickGuard.protects(race) || protectsHistory(race));
+        boolean comparable = previous.size() == incoming.size() && previous.stream().allMatch(race -> race.getHomeTeam() != null
+                && race.getMatchday() != null && race.getMatchday().getId().equals(matchday.getId())
+                && (kept || Objects.equals(race.getPlayoffMatchup() == null ? null : race.getPlayoffMatchup().getId(), metadata.playoffMatchupId())));
+        if (comparable && previous.size() == 1) return Map.of(incoming.keySet().iterator().next(), previous.getFirst());
+        comparable &= startsDiffer(previous) || previous.stream().allMatch(race -> race.getMatch() != null);
+        var mapped = comparable ? mapByHome(season, previous, incoming) : Map.<Integer, Race>of();
+        if (mapped.isEmpty()) {
+            if (kept) throw ambiguousCategoryOverwrite();
+            if (previous.stream().anyMatch(CsvImportService::hasSetup)) throw new ImportRejectedException(List.of(
+                    "The scorecards of %s cannot be matched to its races with certainty, and replacing the races would lose their track, car, settings, start time or attachments. Import one scorecard per race, each with a different home team, or enter the results in the race editor."
+                            .formatted(pairing(previous))));
+            return Map.of();
         }
-        if (previous.size() == 1) return Map.of(incoming.keySet().iterator().next(), previous.getFirst());
-        var byHome = new HashMap<UUID, Race>();
-        for (var race : previous) {
-            if (byHome.putIfAbsent(race.getHomeTeam().getId(), race) != null) throw ambiguousCategoryOverwrite();
-        }
-        var reused = new HashMap<Integer, Race>();
-        var matchedHomes = new HashSet<UUID>();
-        for (var leg : incoming.entrySet()) {
-            var home = leg.getValue().isEmpty() ? null : findTeamFlexible(leg.getValue().getFirst().teamShortName(), season.getTeams());
-            if (home == null || !matchedHomes.add(home.getId()) || !byHome.containsKey(home.getId())) {
-                throw ambiguousCategoryOverwrite();
-            }
-            reused.put(leg.getKey(), byHome.get(home.getId()));
-        }
-        return reused;
+        requireRaceOrder(previous, mapped);
+        return mapped;
     }
 
-    /** Keeps scheduled legs and their setup when every incoming leg maps to a distinct existing leg by home team. */
-    private Map<Integer, Race> mapLegsByHome(Season season, Matchday matchday, ImportMetadata metadata, List<Race> previous,
-                                             Map<Integer, List<ImportRow>> incoming) {
-        if (previous.isEmpty() || previous.size() != incoming.size()) return Map.of();
+    private Map<Integer, Race> mapByHome(Season season, List<Race> previous, Map<Integer, List<ImportRow>> incoming) {
         var byHome = new HashMap<UUID, Race>();
         for (var race : previous) {
-            var matchup = race.getPlayoffMatchup() == null ? null : race.getPlayoffMatchup().getId();
-            if (race.getHomeTeam() == null || race.getMatchday() == null || !race.getMatchday().getId().equals(matchday.getId())
-                    || !Objects.equals(matchup, metadata.playoffMatchupId()) || byHome.putIfAbsent(race.getHomeTeam().getId(), race) != null) return Map.of();
+            if (byHome.putIfAbsent(race.getHomeTeam().getId(), race) != null) return Map.of();
         }
-        var reused = new HashMap<Integer, Race>();
+        var mapped = new HashMap<Integer, Race>();
         for (var leg : incoming.entrySet()) {
             var home = leg.getValue().isEmpty() ? null : findTeamFlexible(leg.getValue().getFirst().teamShortName(), season.getTeams());
             var race = home == null ? null : byHome.remove(home.getId());
             if (race == null) return Map.of();
-            reused.put(leg.getKey(), race);
+            mapped.put(leg.getKey(), race);
         }
-        return reused;
+        return mapped;
+    }
+
+    /** After a swap by hand the scorecard of race 1 names the home team of another race, so home teams and race order must agree. */
+    private static void requireRaceOrder(List<Race> previous, Map<Integer, Race> mapped) {
+        var stored = inRaceOrder(previous);
+        var scorecards = mapped.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue).toList();
+        if (stored.equals(scorecards)) return;
+        throw new ImportRejectedException(List.of(
+                "%s: %s is at home in race 1, but the first scorecard has %s at home. If the sides were swapped by hand, swap them back, import and swap again. Otherwise upload the scorecards in race order."
+                        .formatted(pairing(previous), stored.getFirst().getHomeTeam().getShortName(), scorecards.getFirst().getHomeTeam().getShortName())));
+    }
+
+    /** Without different start times the race with the sides of its match is race 1, because the match is created from it. */
+    private static List<Race> inRaceOrder(List<Race> races) {
+        return startsDiffer(races) ? TieBreakRule.ordered(races) : races.stream().sorted(Comparator.comparing(Race::hasTeamOverrides)).toList();
+    }
+
+    private static boolean startsDiffer(List<Race> races) {
+        return races.stream().map(Race::getDateTime).distinct().count() == races.size();
+    }
+
+    private static boolean hasSetup(Race race) {
+        return race.getTrack() != null || race.getCar() != null || race.getSettings() != null || race.getDateTime() != null
+                || race.getCalendarEventId() != null || !race.getAttachments().isEmpty();
+    }
+
+    private static String pairing(List<Race> races) {
+        var first = races.getFirst();
+        return first.getHomeTeam() == null || first.getAwayTeam() == null ? "this match"
+                : first.getHomeTeam().getShortName() + " vs " + first.getAwayTeam().getShortName();
     }
 
     private static ImportRejectedException ambiguousCategoryOverwrite() {

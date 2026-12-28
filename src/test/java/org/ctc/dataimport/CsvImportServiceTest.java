@@ -11,6 +11,8 @@ import org.ctc.domain.repository.*;
 import org.ctc.domain.service.ScoringService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -141,8 +143,8 @@ class CsvImportServiceTest {
 		when(seasonDriverRepository.findBySeasonIdAndDriverId(any(), any())).thenReturn(Optional.empty());
 	}
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void givenWalkoverMatch_whenImportingResults_thenRejectBeforeDeletingHistoryOrCreatingDrivers(boolean noLegs) {
         var existing = categoryRace(false); existing.getMatch().setWalkoverTeam(standaloneTeam2);
         setupCategoryOverwrite(existing);
@@ -374,7 +376,7 @@ class CsvImportServiceTest {
     }
 
     @Test
-    void givenDistinctEffectiveHomesAndUnorderedSavedLegs_whenImportingReturnFirst_thenMapByHomeAndKeepBothSelections() {
+    void givenDistinctEffectiveHomesAndUnorderedSavedLegs_whenImportingInRaceOrder_thenMapByHomeAndKeepBothSelections() {
         // given
         var first = categoryRace(false);
         var reverse = categoryRace(true);
@@ -383,7 +385,7 @@ class CsvImportServiceTest {
         setupCategoryOverwrite(reverse, first);
         // when
         var result = org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
-                csvImportService.executeMultiRaceImport(List.of(categoryPreview(true), categoryPreview(false)),
+                csvImportService.executeMultiRaceImport(List.of(categoryPreview(false), categoryPreview(true)),
                         Map.of(), Set.of(), true));
         // then
         assertThat(result.getImportedRaces()).hasSize(2);
@@ -396,6 +398,26 @@ class CsvImportServiceTest {
         assertThat(first.getCar()).isNotSameAs(reverse.getCar());
         assertThat(first.getResults()).hasSize(2);
         assertThat(reverse.getResults()).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void givenDistinctEffectiveHomes_whenImportingTheReturnRaceFirst_thenRejectBecauseItLooksLikeSwappedSides(boolean started) {
+        // given
+        var first = categoryRace(false);
+        var reverse = categoryRace(true);
+        reverse.setMatch(first.getMatch());
+        if (started) {
+            first.setDateTime(Instant.parse("2031-02-03T20:00:00Z"));
+            reverse.setDateTime(Instant.parse("2031-02-03T21:00:00Z"));
+        }
+        setupCategoryOverwrite(reverse, first);
+        // when / then
+        assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(categoryPreview(true), categoryPreview(false)),
+                Map.of(), Set.of(), true)).isInstanceOf(ImportRejectedException.class)
+                .hasMessageContaining("BRV is at home in race 1").hasMessageContaining("race order");
+        verify(raceRepository, never()).delete(any());
+        verify(raceRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -418,8 +440,8 @@ class CsvImportServiceTest {
         verify(driverRepository, never()).save(any());
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"fixed-entry", "car-only", "count-mismatch", "repeated-incoming-home", "foreign-matchday"})
+    @ParameterizedTest
+    @ValueSource(strings = {"fixed-entry", "car-only", "count-mismatch", "repeated-incoming-home", "foreign-matchday"})
     void givenIncompleteOrUnidentifiableConfiguredHistory_whenOverwriting_thenRejectWholeImportBeforeMutation(String kind) {
         // given
         var first = categoryRace(false);
@@ -1221,8 +1243,8 @@ class CsvImportServiceTest {
 		assertThat(lineups.getAllValues()).noneSatisfy(rl -> assertThat(rl.isGuest()).isTrue());
 	}
 
-	@org.junit.jupiter.params.ParameterizedTest
-	@org.junit.jupiter.params.provider.ValueSource(strings = {"single", "three", "duplicatePosition", "duplicateQuali", "duplicateDriver", "outOfRange", "twoFastestLaps"})
+	@ParameterizedTest
+	@ValueSource(strings = {"single", "three", "duplicatePosition", "duplicateQuali", "duplicateDriver", "outOfRange", "twoFastestLaps"})
 	void givenInvalidScorecard_whenImporting_thenRejectBeforeAnyWrite(String kind) {
 		// given
 		when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));

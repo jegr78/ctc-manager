@@ -3,26 +3,37 @@ package org.ctc.dataimport;
 import jakarta.persistence.EntityManager;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.admin.service.HomeSideSwapService;
 import org.ctc.dataimport.exception.ImportRejectedException;
+import org.ctc.domain.model.AttachmentType;
+import org.ctc.domain.model.Car;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.RaceAttachment;
+import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.model.Track;
+import org.ctc.domain.repository.CarRepository;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.repository.TrackRepository;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,9 +56,17 @@ class CsvImportReversedBlocksIT {
 	@Autowired RaceRepository raceRepository;
 	@Autowired EntityManager entityManager;
 
+	@Autowired HomeSideSwapService swaps;
+	@Autowired TrackRepository tracks;
+	@Autowired CarRepository cars;
+
+	private static final Instant RACED = Instant.parse("2031-02-03T20:00:00Z");
+
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
 	private Season season;
 	private Matchday matchday;
+	private Track track;
+	private Car car;
 	private Team alpha;
 	private Team bravo;
 	private Driver alphaDriver;
@@ -60,6 +79,11 @@ class CsvImportReversedBlocksIT {
 		bravo = testHelper.createTeam("Test Reversed Bravo " + id, "Test_RVB_" + id);
 		season.addTeam(alpha);
 		season.addTeam(bravo);
+		seasonRepository.save(season);
+		track = tracks.save(new Track("Test reversed track " + id));
+		car = cars.save(new Car("Test reversed", "Car " + id));
+		season.getTracks().add(track);
+		season.getCars().add(car);
 		seasonRepository.save(season);
 		matchday = testHelper.createMatchdayInRegularPhase(season, "Test_Reversed MD " + id, 1);
 		alphaDriver = testHelper.createDriver("Test_Reversed_" + id + "_A", "Test Reversed Alpha Driver");
@@ -100,9 +124,10 @@ class CsvImportReversedBlocksIT {
 	}
 
 	@Test
-	void givenImportedPairing_whenOverwrittenWithReversedBlocks_thenThePairingStaysAndTheLegIsReversed() throws Exception {
+	void givenImportedPairing_whenOverwrittenWithReversedBlocks_thenTheRaceAndItsSidesStay() throws Exception {
 		// given
 		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		var race = legsOf(singleMatch()).getFirst().getId();
 
 		// when
 		csvImportService.executeImport(preview(bravo, alpha), Map.of(), Set.of(), true);
@@ -111,8 +136,82 @@ class CsvImportReversedBlocksIT {
 		var match = singleMatch();
 		assertThat(match.getHomeTeam().getId()).as("canonical pairing home").isEqualTo(alpha.getId());
 		var legs = legsOf(match);
-		assertThat(legs).as("the overwrite replaces the leg").hasSize(1);
-		assertThat(legs.getFirst().getHomeTeam().getId()).as("the new leg keeps its block order").isEqualTo(bravo.getId());
+		assertThat(legs).as("the overwrite keeps the race").extracting(Race::getId).containsExactly(race);
+		assertThat(legs.getFirst().getHomeTeam().getId()).as("a scorecard never turns a stored race").isEqualTo(alpha.getId());
+		assertThat(match.getHomeScore()).as("alpha finished second").isEqualTo(19);
+		assertThat(match.getAwayScore()).isEqualTo(25);
+	}
+
+	@Test
+	void givenARaceWithItsSetup_whenSwappedAndOverwritten_thenTheSetupAndTheSwappedSidesStay() throws Exception {
+		// given
+		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		var race = legsOf(singleMatch()).getFirst();
+		setUp(race, RACED);
+		swap(race.getMatch().getId());
+
+		// when
+		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), true);
+
+		// then
+		var match = singleMatch();
+		assertThat(legsOf(match)).singleElement().satisfies(kept -> {
+			assertThat(kept.getId()).isEqualTo(race.getId());
+			assertThat(kept.getHomeTeam().getId()).as("the side set by hand").isEqualTo(bravo.getId());
+			assertSetup(kept, RACED);
+			assertThat(kept.getResults()).hasSize(2);
+		});
+		assertThat(match.getHomeScore()).as("bravo finished second").isEqualTo(19);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenTwoRaces_whenSwappedAndOverwritten_thenRejectedUntilTheSidesAreSwappedBack(boolean started) throws Exception {
+		// given
+		var files = List.of(preview(alpha, bravo, 1, 2), preview(bravo, alpha, 3, 4));
+		csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), false);
+		var races = legsOf(singleMatch()).stream().map(Race::getId).toList();
+		legsOf(singleMatch()).forEach(race -> setUp(race, !started ? null
+				: race.getId().equals(races.getFirst()) ? RACED : RACED.plusSeconds(3600)));
+		var matchId = singleMatch().getId();
+		swap(matchId);
+		entityManager.flush();
+		entityManager.clear();
+
+		// when / then
+		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
+				.isInstanceOf(ImportRejectedException.class)
+				.hasMessageContaining(bravo.getShortName() + " is at home in race 1")
+				.hasMessageContaining("swap them back");
+		assertThat(positionsOf(races.getFirst())).as("nothing was written").containsExactly(1, 2);
+
+		// when
+		swap(matchId);
+		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo, 5, 6), preview(bravo, alpha, 7, 8)), Map.of(), Set.of(), true);
+
+		// then
+		assertThat(positionsOf(races.getFirst())).containsExactly(5, 6);
+		assertThat(positionsOf(races.getLast())).containsExactly(7, 8);
+		for (var race : races) assertSetup(raceRepository.findById(race).orElseThrow(), !started ? null
+				: race.equals(races.getFirst()) ? RACED : RACED.plusSeconds(3600));
+	}
+
+	@Test
+	void givenRacesWithTheirSetup_whenTheScorecardsDoNotTellThemApart_thenRejectedInsteadOfReplaced() throws Exception {
+		// given
+		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(bravo, alpha)), Map.of(), Set.of(), false);
+		var races = legsOf(singleMatch());
+		setUp(races.getFirst(), null);
+		entityManager.flush();
+
+		for (var files : List.of(List.of(preview(alpha, bravo)), List.of(preview(alpha, bravo), preview(alpha, bravo)))) {
+			// when / then
+			assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
+					.isInstanceOf(ImportRejectedException.class)
+					.hasMessageContaining(alpha.getShortName() + " vs " + bravo.getShortName())
+					.hasMessageContaining("track, car").hasMessageContaining("race editor");
+		}
+		assertThat(legsOf(singleMatch())).extracting(Race::getId).containsExactlyElementsOf(races.stream().map(Race::getId).toList());
 	}
 
 	@Test
@@ -138,6 +237,38 @@ class CsvImportReversedBlocksIT {
 		assertThat(match.getAwayTeam().getId()).as("away is the spaced team, not a self-match").isEqualTo(spaced.getId());
 	}
 
+	private void setUp(Race race, Instant start) {
+		race.setTrack(track);
+		race.setCar(car);
+		race.setDateTime(start);
+		race.setSettings(testHelper.completeRaceSettings(race));
+		race.getAttachments().add(new RaceAttachment(race, AttachmentType.LINK, "Test replay", "https://example.org/replay"));
+		raceRepository.saveAndFlush(race);
+	}
+
+	private void assertSetup(Race race, Instant start) {
+		assertThat(race.getTrack().getId()).isEqualTo(track.getId());
+		assertThat(race.getCar().getId()).isEqualTo(car.getId());
+		assertThat(race.getDateTime()).isEqualTo(start);
+		assertThat(race.getSettings().getNumberOfLaps()).isEqualTo(5);
+		assertThat(race.getAttachments()).extracting(RaceAttachment::getName).containsExactly("Test replay");
+	}
+
+	private void swap(UUID matchId) {
+		swaps.swapMatch(matchId, matchRepository.findById(matchId).orElseThrow().homeTeamOfFirstRace().getId());
+	}
+
+	private List<Integer> positionsOf(UUID race) {
+		entityManager.flush();
+		entityManager.clear();
+		return raceRepository.findById(race).orElseThrow().getResults().stream().map(RaceResult::getPosition).sorted().toList();
+	}
+
+	private CsvImportService.ImportPreview preview(Team first, Team second, int firstPosition, int secondPosition) throws Exception {
+		return preview(first, second, first.equals(alpha) ? alphaDriver : bravoDriver, first.equals(alpha) ? bravoDriver : alphaDriver,
+				firstPosition, secondPosition);
+	}
+
 	private CsvImportService.ImportPreview preview(Team first, Team second) throws Exception {
 		return first.equals(alpha)
 				? preview(first, second, alphaDriver, bravoDriver)
@@ -146,11 +277,16 @@ class CsvImportReversedBlocksIT {
 
 	private CsvImportService.ImportPreview preview(Team first, Team second, Driver firstDriver, Driver secondDriver)
 			throws Exception {
+		return preview(first, second, firstDriver, secondDriver, 1, 2);
+	}
+
+	private CsvImportService.ImportPreview preview(Team first, Team second, Driver firstDriver, Driver secondDriver,
+			int firstPosition, int secondPosition) throws Exception {
 		String csv = """
 				Team,PSN ID,Position,Quali,FL
-				%s,%s,1,1,true
-				%s,%s,2,2,false
-				""".formatted(first.getShortName(), firstDriver.getPsnId(), second.getShortName(), secondDriver.getPsnId());
+				%s,%s,%d,1,true
+				%s,%s,%d,2,false
+				""".formatted(first.getShortName(), firstDriver.getPsnId(), firstPosition, second.getShortName(), secondDriver.getPsnId(), secondPosition);
 		return csvImportService.parseAndPreview(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)),
 				new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId()));
 	}
