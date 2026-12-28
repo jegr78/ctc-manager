@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -47,8 +46,8 @@ public class DiscordGlobalConfigRestorer implements EntityRestorer {
             setNullableString(ps, 9, row, "botApplicationId");
             ps.setString(10, requireText(row, "currentMatchCategoryId"));
             setNullableString(ps, 11, row, "matchdayPairingsTemplate");
-            ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.parse(requireText(row, "createdAt"))));
-            ps.setTimestamp(13, Timestamp.valueOf(LocalDateTime.parse(requireText(row, "updatedAt"))));
+            ps.setObject(12, LocalDateTime.parse(requireText(row, "createdAt")));
+            ps.setObject(13, LocalDateTime.parse(requireText(row, "updatedAt")));
             ps.setString(14, row.path("stewardsChannelId").asText(""));
             ps.setString(15, row.path("incidentStaffRoleIds").asText(""));
             ps.setString(16, row.path("stewardsForumTagIds").asText(""));

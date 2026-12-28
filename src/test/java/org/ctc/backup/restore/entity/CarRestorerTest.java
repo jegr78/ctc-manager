@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -116,8 +115,8 @@ class CarRestorerTest {
         verify(ps).setString(3, "GR Yaris");
         verify(ps).setString(4, "GT7-123");
         verify(ps).setString(5, "http://example.com/yaris.png");
-        verify(ps).setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse("2024-01-15T10:30:00")));
-        verify(ps).setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse("2024-02-20T11:45:00")));
+        verify(ps).setObject(6, LocalDateTime.parse("2024-01-15T10:30:00"));
+        verify(ps).setObject(7, LocalDateTime.parse("2024-02-20T11:45:00"));
         verify(ps).setString(8, "GR_3");
         verify(ps).setString(9, "FOUR_WD");
         verify(ps).setInt(10, 2020);

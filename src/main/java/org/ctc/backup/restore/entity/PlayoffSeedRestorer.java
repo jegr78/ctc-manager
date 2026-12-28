@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -52,8 +51,8 @@ public class PlayoffSeedRestorer implements EntityRestorer {
             ps.setObject(2, UUID.fromString(row.get("playoff").asText()));
             ps.setObject(3, UUID.fromString(row.get("team").asText()));
             ps.setInt(4, row.get("seed").asInt());
-            ps.setTimestamp(5, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(5, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(6, LocalDateTime.parse(row.get("updatedAt").asText()));
         });
         log.debug("PlayoffSeedRestorer: inserted {} playoff_seed rows", rows.size());
     }

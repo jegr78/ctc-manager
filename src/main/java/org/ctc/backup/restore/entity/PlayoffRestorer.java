@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -67,8 +66,8 @@ public class PlayoffRestorer implements EntityRestorer {
             nullableDate(ps, 4, row, "startDate");
             nullableDate(ps, 5, row, "endDate");
             nullableInt(ps, 6, row, "eventDurationMinutes");
-            ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(8, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(7, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(8, LocalDateTime.parse(row.get("updatedAt").asText()));
         });
         log.debug("PlayoffRestorer: inserted {} playoff rows", rows.size());
     }

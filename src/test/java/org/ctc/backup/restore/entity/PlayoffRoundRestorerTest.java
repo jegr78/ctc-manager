@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -81,8 +80,8 @@ class PlayoffRoundRestorerTest {
         verify(ps).setString(3, "Semifinal");
         verify(ps).setInt(4, 1);
         verify(ps).setInt(5, 3);
-        verify(ps).setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse("2024-01-15T10:30:00")));
-        verify(ps).setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse("2024-02-20T11:45:00")));
+        verify(ps).setObject(6, LocalDateTime.parse("2024-01-15T10:30:00"));
+        verify(ps).setObject(7, LocalDateTime.parse("2024-02-20T11:45:00"));
         verify(ps).setInt(8, 1);
     }
 

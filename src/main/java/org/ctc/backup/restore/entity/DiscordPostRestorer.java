@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -63,10 +62,10 @@ public class DiscordPostRestorer implements EntityRestorer {
             setNullableUuid(ps, 9, row, "raceId");
             setNullableUuid(ps, 10, row, "seasonId");
             setNullableUuid(ps, 11, row, "phaseId");
-            ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.parse(requireText(row, "postedAt"))));
+            ps.setObject(12, LocalDateTime.parse(requireText(row, "postedAt")));
             setNullableTimestamp(ps, 13, row, "attachmentsReplacedAt");
-            ps.setTimestamp(14, Timestamp.valueOf(LocalDateTime.parse(requireText(row, "createdAt"))));
-            ps.setTimestamp(15, Timestamp.valueOf(LocalDateTime.parse(requireText(row, "updatedAt"))));
+            ps.setObject(14, LocalDateTime.parse(requireText(row, "createdAt")));
+            ps.setObject(15, LocalDateTime.parse(requireText(row, "updatedAt")));
             setNullableUuid(ps, 16, row, "infoGraphicId");
         });
         log.debug("DiscordPostRestorer: restored {} rows", rows.size());
@@ -97,7 +96,7 @@ public class DiscordPostRestorer implements EntityRestorer {
         if (n == null || n.isNull()) {
             ps.setNull(idx, Types.TIMESTAMP);
         } else {
-            ps.setTimestamp(idx, Timestamp.valueOf(LocalDateTime.parse(n.asText())));
+            ps.setObject(idx, LocalDateTime.parse(n.asText()));
         }
     }
 }

@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -38,8 +37,8 @@ public class RaceLineupRestorer implements EntityRestorer {
             ps.setObject(3, UUID.fromString(row.get("driver").asText()));
             ps.setObject(4, UUID.fromString(row.get("team").asText()));
             ps.setBoolean(5, row.path("guest").asBoolean(false));
-            ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(6, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(7, LocalDateTime.parse(row.get("updatedAt").asText()));
             ps.setString(8, row.hasNonNull("psnId") ? row.get("psnId").asText() : null);
         });
         log.debug("RaceLineupRestorer: restored {} rows", rows.size());

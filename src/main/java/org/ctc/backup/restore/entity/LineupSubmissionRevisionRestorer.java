@@ -23,8 +23,8 @@ public class LineupSubmissionRevisionRestorer implements EntityRestorer {
             ps.setString(8, row.hasNonNull("reason") ? row.get("reason").asText() : null);
             ps.setObject(9, UUID.fromString(row.get("requestId").asText()));
             ps.setLong(10, row.get("aggregateVersion").longValue());
-            ps.setTimestamp(11, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(12, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(11, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(12, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

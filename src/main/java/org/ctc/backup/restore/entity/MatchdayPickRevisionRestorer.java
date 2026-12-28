@@ -22,8 +22,8 @@ public class MatchdayPickRevisionRestorer implements EntityRestorer {
             ps.setObject(6, UUID.fromString(row.get("requestId").asText()));
             ps.setLong(7, row.get("receiptVersion").longValue());
             PickRestoreSupport.payload(ps, 8, PickPayloadReader.read(row.get("payload")));
-            ps.setTimestamp(26, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(27, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(26, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(27, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

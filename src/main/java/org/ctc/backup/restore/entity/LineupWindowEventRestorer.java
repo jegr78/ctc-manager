@@ -20,8 +20,8 @@ public class LineupWindowEventRestorer implements EntityRestorer {
             ps.setString(5, row.get("reason").asText());
             ps.setString(6, row.get("actorId").asText());
             ps.setObject(7, PickRestoreSupport.instant(row, "occurredAt"));
-            ps.setTimestamp(8, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(9, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(8, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(9, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

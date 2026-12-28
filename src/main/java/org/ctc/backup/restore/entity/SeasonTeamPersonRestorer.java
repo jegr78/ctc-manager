@@ -22,8 +22,8 @@ public class SeasonTeamPersonRestorer implements EntityRestorer {
             ps.setInt(4, row.get("sortIndex").asInt());
             ps.setString(5, row.get("name").asText());
             ps.setString(6, row.hasNonNull("discordUserId") ? row.get("discordUserId").asText() : null);
-            ps.setTimestamp(7, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(8, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(7, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(8, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

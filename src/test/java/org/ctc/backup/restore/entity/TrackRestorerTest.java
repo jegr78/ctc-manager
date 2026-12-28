@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -85,8 +84,8 @@ class TrackRestorerTest {
         verify(ps).setString(2, "Nürburgring");
         verify(ps).setString(3, "Germany");
         verify(ps).setString(4, "http://example.com/nurburgring.png");
-        verify(ps).setTimestamp(5, Timestamp.valueOf(LocalDateTime.parse("2024-01-15T10:30:00")));
-        verify(ps).setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse("2024-02-20T11:45:00")));
+        verify(ps).setObject(5, LocalDateTime.parse("2024-01-15T10:30:00"));
+        verify(ps).setObject(6, LocalDateTime.parse("2024-02-20T11:45:00"));
         verify(ps).setString(7, "Night\nSunrise");
         verify(ps).setString(8, "RAIN");
         verify(ps).setLong(9, 3L);

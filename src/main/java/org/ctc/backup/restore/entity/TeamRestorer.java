@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -63,8 +62,8 @@ public class TeamRestorer implements EntityRestorer {
                     ps.setString(6, nullableString(row, "secondaryColor"));
                     ps.setString(7, nullableString(row, "accentColor"));
                     ps.setString(8, nullableString(row, "discordRoleId"));
-                    ps.setTimestamp(9, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-                    ps.setTimestamp(10, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+                    ps.setObject(9, LocalDateTime.parse(row.get("createdAt").asText()));
+                    ps.setObject(10, LocalDateTime.parse(row.get("updatedAt").asText()));
                 });
         log.debug("TeamRestorer: rows={}", rows.size());
     }

@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -49,8 +48,8 @@ public class PhaseTeamRestorer implements EntityRestorer {
                     ps.setObject(2, UUID.fromString(row.get("phase").asText()));
                     ps.setObject(3, UUID.fromString(row.get("team").asText()));
                     ps.setObject(4, nullableUuid(row, "group"));
-                    ps.setTimestamp(5, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-                    ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+                    ps.setObject(5, LocalDateTime.parse(row.get("createdAt").asText()));
+                    ps.setObject(6, LocalDateTime.parse(row.get("updatedAt").asText()));
                 });
         log.debug("PhaseTeamRestorer: restored {} rows", rows.size());
     }

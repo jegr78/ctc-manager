@@ -16,7 +16,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.TimeZone;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -28,6 +30,7 @@ import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -55,6 +58,7 @@ class RaceStartBackupIT extends RacePenaltyFixture {
     @Autowired BackupArchiveService archives;
     @MockitoSpyBean BackupImportService backupImports;
     @Autowired RaceRepository raceRows;
+    @Autowired JdbcTemplate jdbc;
 
     @Test
     void givenRaceStart_whenExportingAndRestoring_thenWriteAndKeepTheUtcInstant() throws Exception {
@@ -66,6 +70,29 @@ class RaceStartBackupIT extends RacePenaltyFixture {
         // then
         assertThat(raceRow(files).get("dateTime").asText()).isEqualTo("2026-07-01T19:30:00Z");
         assertThat(start()).isEqualTo(START);
+    }
+
+    @Test
+    void givenTimesInTheHourBerlinSkips_whenExportingAndRestoring_thenEveryColumnKeepsThem() throws Exception {
+        // given
+        var skipped = Instant.parse("2026-03-29T02:30:00Z");
+        var created = LocalDateTime.parse("2026-03-29T02:30:00");
+        var original = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"));
+        try {
+            setStart(skipped);
+            tx.executeWithoutResult(status -> jdbc.update("UPDATE races SET created_at = ? WHERE id = ?", created, raceId));
+            var files = unzip(archive());
+            setStart(START);
+            // when
+            restore(files);
+            // then
+            assertThat(raceRow(files).get("dateTime").asText()).isEqualTo("2026-03-29T02:30:00Z");
+            assertThat(start()).isEqualTo(skipped);
+            assertThat(raceRows.findById(raceId).orElseThrow().getCreatedAt()).as("row time").isEqualTo(created);
+        } finally {
+            TimeZone.setDefault(original);
+        }
     }
 
     @Test

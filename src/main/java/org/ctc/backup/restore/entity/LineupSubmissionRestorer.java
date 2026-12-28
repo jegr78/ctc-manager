@@ -22,8 +22,8 @@ public class LineupSubmissionRestorer implements EntityRestorer {
             ps.setObject(6, row.hasNonNull("appliedAt") ? PickRestoreSupport.instant(row, "appliedAt") : null);
             ps.setString(7, row.hasNonNull("appliedBy") ? row.get("appliedBy").asText() : null);
             ps.setLong(8, row.get("version").longValue());
-            ps.setTimestamp(9, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(10, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(9, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(10, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

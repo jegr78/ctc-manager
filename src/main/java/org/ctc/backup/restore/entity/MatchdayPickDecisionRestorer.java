@@ -23,8 +23,8 @@ public class MatchdayPickDecisionRestorer implements EntityRestorer {
             ps.setString(7, row.get("reason").asText());
             ps.setObject(8, PickRestoreSupport.instant(row, "decidedAt"));
             PickRestoreSupport.payload(ps, 9, row.hasNonNull("correctionPayload") ? PickPayloadReader.read(row.get("correctionPayload")) : null);
-            ps.setTimestamp(27, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(28, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(27, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(28, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

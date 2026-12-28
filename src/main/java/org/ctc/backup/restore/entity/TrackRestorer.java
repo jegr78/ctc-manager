@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -56,8 +55,8 @@ public class TrackRestorer implements EntityRestorer {
             ps.setString(2, row.get("name").asText());
             nullableString(ps, 3, row, "country");
             nullableString(ps, 4, row, "imageUrl");
-            ps.setTimestamp(5, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(5, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(6, LocalDateTime.parse(row.get("updatedAt").asText()));
             var times = new java.util.ArrayList<String>();
             row.path("timeOfDayOptions").forEach(value -> times.add(value.textValue()));
             ps.setString(7, new org.ctc.domain.model.TrackTimeOptionsConverter().convertToDatabaseColumn(times));

@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -43,8 +42,8 @@ public class SiteSlugRestorer implements EntityRestorer {
                     ps.setString(3, slug(row, "slug"));
                     ps.setString(4, slug(row, "baseSlug"));
                     ps.setObject(5, entityId == null || entityId.isNull() ? null : UUID.fromString(entityId.asText()));
-                    ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-                    ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+                    ps.setObject(6, LocalDateTime.parse(row.get("createdAt").asText()));
+                    ps.setObject(7, LocalDateTime.parse(row.get("updatedAt").asText()));
                 });
         log.debug("SiteSlugRestorer: restored {} rows", rows.size());
     }

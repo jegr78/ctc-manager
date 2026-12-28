@@ -1,13 +1,18 @@
 package org.ctc.domain.service;
 
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MariaDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 @ActiveProfiles({"local", "dev"})
 @Testcontainers
@@ -24,5 +29,11 @@ class UtcTimeStorageMariaDbIT extends UtcTimeStorageIT {
         properties.add("spring.datasource.username", database::getUsername);
         properties.add("spring.datasource.password", database::getPassword);
         properties.add("spring.datasource.driver-class-name", () -> "org.mariadb.jdbc.Driver");
+    }
+
+    @Test
+    void givenTheDatabase_whenAskingForItsZone_thenTheSessionRunsInUtcLikeProduction(@Autowired JdbcTemplate jdbc) {
+        // when / then
+        assertThat(jdbc.queryForObject("SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW())", Integer.class)).isZero();
     }
 }

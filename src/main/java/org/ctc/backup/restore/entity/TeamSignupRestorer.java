@@ -30,8 +30,8 @@ public class TeamSignupRestorer implements EntityRestorer {
             ps.setString(12, nullable(row, "internalReason"));
             String seasonTeam = nullable(row, "seasonTeam");
             ps.setObject(13, seasonTeam == null ? null : UUID.fromString(seasonTeam));
-            ps.setTimestamp(14, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(15, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(14, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(15, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 

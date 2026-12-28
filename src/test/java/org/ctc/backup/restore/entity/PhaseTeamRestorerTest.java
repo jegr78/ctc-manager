@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -94,10 +93,10 @@ class PhaseTeamRestorerTest {
         verify(preparedStatement).setObject(2, UUID.fromString("aaaaaaaa-1111-1111-1111-111111111111"));
         verify(preparedStatement).setObject(3, UUID.fromString("bbbbbbbb-2222-2222-2222-222222222222"));
         verify(preparedStatement).setObject(4, UUID.fromString("cccccccc-3333-3333-3333-333333333333"));
-        verify(preparedStatement).setTimestamp(5,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
-        verify(preparedStatement).setTimestamp(6,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
+        verify(preparedStatement).setObject(5,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(preparedStatement).setObject(6,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
     }
 
     @Test

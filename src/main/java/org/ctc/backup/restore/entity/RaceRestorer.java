@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -41,8 +40,8 @@ public class RaceRestorer implements EntityRestorer {
             setNullableUuid(ps, 8, row, "awayTeamOverride");
             setNullableInstant(ps, 9, row, "dateTime");
             setNullableString(ps, 10, row, "calendarEventId");
-            ps.setTimestamp(11, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(11, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(12, LocalDateTime.parse(row.get("updatedAt").asText()));
             setNullableUuid(ps, 13, row, "carPoolEntry");
         });
         log.debug("RaceRestorer: restored {} rows", rows.size());

@@ -2,7 +2,6 @@ package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.Date;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -78,8 +77,8 @@ public class SeasonPhaseRestorer implements EntityRestorer {
                     ps.setObject(12, nullableInt(row, "eventDurationMinutes"), Types.INTEGER);
                     ps.setObject(13, nullableUuid(row, "raceScoring"));
                     ps.setObject(14, nullableUuid(row, "matchScoring"));
-                    ps.setTimestamp(15, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-                    ps.setTimestamp(16, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+                    ps.setObject(15, LocalDateTime.parse(row.get("createdAt").asText()));
+                    ps.setObject(16, LocalDateTime.parse(row.get("updatedAt").asText()));
                     ps.setBoolean(17, row.path("tieBreakRaceWinner").asBoolean(false));
                 });
         log.debug("SeasonPhaseRestorer: restored {} rows", rows.size());

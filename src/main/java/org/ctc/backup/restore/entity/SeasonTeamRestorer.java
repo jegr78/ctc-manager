@@ -2,7 +2,6 @@ package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.Date;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -69,8 +68,8 @@ public class SeasonTeamRestorer implements EntityRestorer {
                     ps.setString(7, nullableString(row, "accentColor"));
                     ps.setString(8, nullableString(row, "logoUrl"));
                     ps.setDate(9, nullableDate(row, "replacedAt"));
-                    ps.setTimestamp(10, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-                    ps.setTimestamp(11, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+                    ps.setObject(10, LocalDateTime.parse(row.get("createdAt").asText()));
+                    ps.setObject(11, LocalDateTime.parse(row.get("updatedAt").asText()));
                 });
         log.debug("SeasonTeamRestorer: rows={}", rows.size());
     }

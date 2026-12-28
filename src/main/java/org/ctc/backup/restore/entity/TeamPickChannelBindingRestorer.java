@@ -18,8 +18,8 @@ public class TeamPickChannelBindingRestorer implements EntityRestorer {
             ps.setObject(3, UUID.fromString(row.get("team").asText()));
             ps.setString(4, row.get("guildId").asText());
             ps.setString(5, row.get("channelId").asText());
-            ps.setTimestamp(6, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(7, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(6, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(7, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

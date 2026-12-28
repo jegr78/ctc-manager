@@ -22,7 +22,7 @@ public class RaceDisqualificationRevisionRestorer implements EntityRestorer {
             ps.setInt(15, row.get("recordedPosition").intValue());
             ps.setString(16, row.get("reason").textValue()); ps.setString(17, row.get("actorId").textValue());
             ps.setString(18, row.get("resultFingerprint").textValue());
-            ps.setTimestamp(19, PickRestoreSupport.auditTime(row, "createdAt")); ps.setTimestamp(20, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(19, PickRestoreSupport.auditTime(row, "createdAt")); ps.setObject(20, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

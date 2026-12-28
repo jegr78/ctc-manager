@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -97,9 +96,9 @@ class SeasonDriverRestorerTest {
         verify(preparedStatement).setObject(2, UUID.fromString("aaaaaaaa-5555-5555-5555-aaaaaaaaaaaa"));
         verify(preparedStatement).setObject(3, UUID.fromString("bbbbbbbb-5555-5555-5555-bbbbbbbbbbbb"));
         verify(preparedStatement).setObject(4, UUID.fromString("cccccccc-5555-5555-5555-cccccccccccc"));
-        verify(preparedStatement).setTimestamp(5,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
-        verify(preparedStatement).setTimestamp(6,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
+        verify(preparedStatement).setObject(5,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(preparedStatement).setObject(6,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
     }
 }

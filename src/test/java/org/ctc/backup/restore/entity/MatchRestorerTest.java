@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -64,8 +63,8 @@ class MatchRestorerTest {
         verify(ps).setInt(5, 3);
         verify(ps).setInt(6, 1);
         verify(ps).setBoolean(7, false);
-        verify(ps).setTimestamp(8, Timestamp.valueOf("2025-01-15 10:00:00"));
-        verify(ps).setTimestamp(9, Timestamp.valueOf("2025-01-16 11:30:00"));
+        verify(ps).setObject(8, java.time.LocalDateTime.parse("2025-01-15T10:00:00"));
+        verify(ps).setObject(9, java.time.LocalDateTime.parse("2025-01-16T11:30:00"));
     }
 
     @Test

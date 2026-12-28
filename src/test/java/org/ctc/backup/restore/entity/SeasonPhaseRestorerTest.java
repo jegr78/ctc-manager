@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Date;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -118,10 +117,10 @@ class SeasonPhaseRestorerTest {
         verify(preparedStatement).setObject(12, 90, java.sql.Types.INTEGER);
         verify(preparedStatement).setObject(13, UUID.fromString("cccccccc-1111-1111-1111-111111111111"));
         verify(preparedStatement).setObject(14, UUID.fromString("dddddddd-1111-1111-1111-111111111111"));
-        verify(preparedStatement).setTimestamp(15,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
-        verify(preparedStatement).setTimestamp(16,
-                Timestamp.valueOf(LocalDateTime.parse("2024-06-01T12:30:45")));
+        verify(preparedStatement).setObject(15,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(preparedStatement).setObject(16,
+                LocalDateTime.parse("2024-06-01T12:30:45"));
     }
 
     @Test

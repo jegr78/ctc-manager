@@ -25,8 +25,8 @@ public class RacePenaltyRevisionRestorer implements EntityRestorer {
             ps.setString(15, row.get("reason").asText());
             ps.setString(16, row.get("actorId").asText());
             ps.setString(17, row.get("resultFingerprint").asText());
-            ps.setTimestamp(18, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(19, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(18, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(19, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

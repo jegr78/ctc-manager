@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -55,8 +54,8 @@ public class RaceResultRestorer implements EntityRestorer {
             ps.setInt(8, row.get("pointsQuali").asInt());
             ps.setInt(9, row.get("pointsFl").asInt());
             ps.setInt(10, row.get("pointsTotal").asInt());
-            ps.setTimestamp(11, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(11, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(12, LocalDateTime.parse(row.get("updatedAt").asText()));
             ps.setBoolean(13, row.get("disqualified").booleanValue());
             ps.setString(14, row.get("outcome").textValue());
             ps.setBoolean(15, row.get("dnfWithoutPoints").booleanValue());

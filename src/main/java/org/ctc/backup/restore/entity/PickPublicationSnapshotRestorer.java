@@ -16,8 +16,8 @@ public class PickPublicationSnapshotRestorer implements EntityRestorer {
             ps.setObject(1, UUID.fromString(row.get("id").asText()));
             ps.setObject(2, UUID.fromString(row.get("attempt").asText()));
             ps.setObject(3, PickRestoreSupport.instant(row, "confirmedAt"));
-            ps.setTimestamp(4, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(5, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(4, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(5, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

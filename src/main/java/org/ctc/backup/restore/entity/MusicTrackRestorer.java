@@ -22,8 +22,8 @@ public class MusicTrackRestorer implements EntityRestorer {
             ps.setString(4, credit == null || credit.isNull() ? null : credit.asText());
             ps.setString(5, row.get("filePath").asText());
             ps.setInt(6, row.get("durationSeconds").intValue());
-            ps.setTimestamp(7, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(8, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(7, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(8, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

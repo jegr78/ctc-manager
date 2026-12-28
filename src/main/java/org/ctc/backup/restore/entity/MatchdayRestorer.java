@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -51,8 +50,8 @@ public class MatchdayRestorer implements EntityRestorer {
             setNullableUuid(ps, 3, row, "group");
             ps.setString(4, row.get("label").asText());
             ps.setInt(5, row.get("sortIndex").asInt());
-            ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(6, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(7, LocalDateTime.parse(row.get("updatedAt").asText()));
             setNullableTimestamp(ps, 8, row, "pickDeadline");
             ps.setString(9, nullableString(row, "scheduledWeekend"));
             ps.setBoolean(10, row.path("picksOpen").asBoolean(false));
@@ -77,7 +76,7 @@ public class MatchdayRestorer implements EntityRestorer {
         if (n == null || n.isNull()) {
             ps.setNull(idx, Types.TIMESTAMP);
         } else {
-            ps.setTimestamp(idx, Timestamp.valueOf(LocalDateTime.parse(n.asText())));
+            ps.setObject(idx, LocalDateTime.parse(n.asText()));
         }
     }
 

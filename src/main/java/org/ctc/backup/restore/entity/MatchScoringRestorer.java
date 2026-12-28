@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -44,8 +43,8 @@ public class MatchScoringRestorer implements EntityRestorer {
             ps.setInt(3, row.get("pointsWin").asInt());
             ps.setInt(4, row.get("pointsDraw").asInt());
             ps.setInt(5, row.get("pointsLoss").asInt());
-            ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(6, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(7, LocalDateTime.parse(row.get("updatedAt").asText()));
         });
         log.debug("MatchScoringRestorer: restored {} rows", rows.size());
     }

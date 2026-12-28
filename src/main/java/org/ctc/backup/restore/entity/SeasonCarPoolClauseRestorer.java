@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -25,8 +24,8 @@ public class SeasonCarPoolClauseRestorer implements EntityRestorer {
             if (row.hasNonNull("modelYear")) ps.setInt(5, row.get("modelYear").intValue());
             else ps.setNull(5, Types.INTEGER);
             ps.setInt(6, row.get("sortIndex").intValue());
-            ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(8, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(7, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(8, LocalDateTime.parse(row.get("updatedAt").asText()));
         });
     }
 }
