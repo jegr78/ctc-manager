@@ -62,6 +62,15 @@ public class TeamSignupController {
         return "redirect:/admin/signups";
     }
 
+    @PostMapping("/delete-rejected")
+    public String deleteRejected(@RequestParam UUID seasonId, @RequestParam(defaultValue = "") Set<UUID> signupIds,
+                                 RedirectAttributes redirectAttributes) {
+        int deleted = decisions.deleteRejected(seasonId, signupIds);
+        redirectAttributes.addFlashAttribute("successMessage", "Deleted " + deleted + (deleted == 1 ? " signup" : " signups"));
+        redirectAttributes.addAttribute("seasonId", seasonId);
+        return "redirect:/admin/signups";
+    }
+
     @GetMapping("/{id}")
     public String review(@PathVariable UUID id, Model model) {
         var signup = decisions.find(id);

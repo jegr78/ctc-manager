@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.SignupReviewForm;
@@ -46,21 +47,39 @@ public class TeamSignupDecisionService {
     private final FileStorageService files;
     private final Clock clock;
 
+    /** What can be done with all signups of a group at once. */
+    public enum GroupAction { NONE, REJECT, DELETE }
+
     /**
      * The signups with one status, the open ones in the order they came and decided ones with the latest first; the open
-     * ones of a single season can be rejected together.
+     * and the rejected ones of a single season can be handled together.
      */
-    public record SignupGroup(String title, List<TeamSignup> signups, boolean rejectable) {}
+    public record SignupGroup(String title, List<TeamSignup> signups, GroupAction action) {
+
+        private static SignupGroup of(String title, List<TeamSignup> signups, GroupAction action) {
+            return new SignupGroup(title, signups, signups.isEmpty() ? GroupAction.NONE : action);
+        }
+
+        /** All in one parameter, because the server limits their number. */
+        public String ids() {
+            return signups.stream().map(signup -> signup.getId().toString()).collect(Collectors.joining(","));
+        }
+
+        public String deletionWarning() {
+            return "Delete " + signups.size() + (signups.size() == 1 ? " rejected signup with its people and logo?" : " rejected signups with their people and logos?")
+                    + " This cannot be undone.";
+        }
+    }
 
     /** The signups of one season, or of all seasons for null. */
     @Transactional(readOnly = true)
     public List<SignupGroup> groups(UUID seasonId) {
         var all = seasonId == null ? signups.findAllByOrderBySubmittedAtAscIdAsc() : signups.findBySeasonIdOrderBySubmittedAtAscIdAsc(seasonId);
         var latestDecision = Comparator.comparing(TeamSignup::getDecidedAt, Comparator.nullsFirst(Comparator.naturalOrder())).reversed();
-        var open = withStatus(all, SignupStatus.OPEN);
-        return List.of(new SignupGroup("Open", open, seasonId != null && !open.isEmpty()),
-                new SignupGroup("Approved", withStatus(all, SignupStatus.APPROVED).stream().sorted(latestDecision).toList(), false),
-                new SignupGroup("Rejected", withStatus(all, SignupStatus.REJECTED).stream().sorted(latestDecision).toList(), false));
+        boolean oneSeason = seasonId != null;
+        return List.of(SignupGroup.of("Open", withStatus(all, SignupStatus.OPEN), oneSeason ? GroupAction.REJECT : GroupAction.NONE),
+                SignupGroup.of("Approved", withStatus(all, SignupStatus.APPROVED).stream().sorted(latestDecision).toList(), GroupAction.NONE),
+                SignupGroup.of("Rejected", withStatus(all, SignupStatus.REJECTED).stream().sorted(latestDecision).toList(), oneSeason ? GroupAction.DELETE : GroupAction.NONE));
     }
 
     private static List<TeamSignup> withStatus(List<TeamSignup> all, SignupStatus status) {
@@ -155,10 +174,28 @@ public class TeamSignupDecisionService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public int rejectOpen(UUID seasonId, Collection<UUID> shown, String reason) {
-        seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
-        var open = signups.findBySeasonIdAndStatus(seasonId, SignupStatus.OPEN).stream().filter(signup -> shown.contains(signup.getId())).toList();
+        var open = shownForUpdate(seasonId, shown, SignupStatus.OPEN);
         open.forEach(signup -> reject(signup, reason));
         return open.size();
+    }
+
+    /**
+     * Removes those of the given signups that are still rejected in the season, with their people and logos.
+     *
+     * @param shown the signups the owner saw, so that one that was rejected meanwhile stays
+     * @return the number of removed signups
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public int deleteRejected(UUID seasonId, Collection<UUID> shown) {
+        var rejected = shownForUpdate(seasonId, shown, SignupStatus.REJECTED);
+        signups.deleteAll(rejected);
+        log.info("Deleted {} rejected team signups of season {}", rejected.size(), seasonId);
+        return rejected.size();
+    }
+
+    private List<TeamSignup> shownForUpdate(UUID seasonId, Collection<UUID> shown, SignupStatus status) {
+        seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
+        return signups.findBySeasonIdAndStatus(seasonId, status).stream().filter(signup -> shown.contains(signup.getId())).toList();
     }
 
     /** Sets a rejected signup back to open, unless the same team has signed up again meanwhile. */

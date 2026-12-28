@@ -422,6 +422,31 @@ class TeamSignupDecisionIT {
     }
 
     @Test
+    void givenRejectedSignupsTheOwnerSaw_whenDeletingThemTogether_thenOnlyTheyAndTheirLogosAreGone() {
+        // given
+        var first = signup(true);
+        var second = signup(true);
+        var late = signup(true);
+        var approved = signup(false);
+        var open = signup(true);
+        service.approve(approved, form(approved, SignupReviewForm.NEW_TEAM));
+        service.rejectOpen(season.getId(), List.of(first, second, late), null);
+        var folders = List.of(first, second).stream().map(id -> files.resolve(signups.findById(id).orElseThrow().getLogoUrl()).getParent()).toList();
+        var kept = List.of(late, open).stream().map(id -> files.resolve(signups.findById(id).orElseThrow().getLogoUrl())).toList();
+
+        // when
+        int deleted = service.deleteRejected(season.getId(), List.of(first, second, approved, open, UUID.randomUUID()));
+
+        // then
+        assertThat(deleted).isEqualTo(2);
+        assertThat(signups.findBySeasonId(season.getId())).extracting(TeamSignup::getId).containsExactlyInAnyOrder(late, approved, open);
+        assertThat(folders).allSatisfy(folder -> assertThat(folder).doesNotExist());
+        assertThat(kept).allSatisfy(logo -> assertThat(logo).isRegularFile());
+        assertThat(service.deleteRejected(season.getId(), List.of(first, second))).as("a second click").isZero();
+        assertThatThrownBy(() -> service.deleteRejected(UUID.randomUUID(), List.of(late))).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
     void givenNewerOpenSignupOfTheSameTeam_whenReopeningTheRejectedOne_thenItStaysRejected() {
         // given
         var rejected = signup(false);

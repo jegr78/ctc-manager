@@ -113,12 +113,12 @@ class TeamSignupControllerIT {
         // then
         assertThat(all.select(".signup-reject-open")).as("offered for one season only").isEmpty();
         var form = own.select("form.signup-reject-open");
-        assertThat(form.select("[name=signupIds]").eachAttr("value")).containsExactlyInAnyOrder(first.toString(), second.toString());
+        assertThat(form.select("[name=signupIds]").val().split(",")).containsExactlyInAnyOrder(first.toString(), second.toString());
         assertThat(form.select("button").text()).isEqualTo("Reject all open (2)");
 
         // when
         mvc.perform(post(form.attr("action")).param("seasonId", form.select("[name=seasonId]").val())
-                        .param("signupIds", first.toString(), second.toString()).param("reason", "flood"))
+                        .param("signupIds", form.select("[name=signupIds]").val()).param("reason", "flood"))
                 .andExpect(redirectedUrl("/admin/signups?seasonId=" + season.getId())).andExpect(flash().attribute("successMessage", "Rejected 2 signups"));
 
         // then
@@ -126,6 +126,37 @@ class TeamSignupControllerIT {
         assertThat(page(get("/admin/signups").param("seasonId", season.getId().toString())).select(".signup-reject-open")).isEmpty();
         mvc.perform(post("/admin/signups/reject-open").param("seasonId", season.getId().toString()))
                 .andExpect(flash().attribute("successMessage", "Rejected 0 signups"));
+    }
+
+    @Test
+    void givenRejectedSignupsOfOneSeason_whenDeletingAll_thenOnlyTheShownOnesAreDeletedAfterAWarning() throws Exception {
+        // given
+        var first = signup("First");
+        var second = signup("Second");
+        var open = signup("Open");
+        decisions.reject(first, null);
+        decisions.reject(second, null);
+
+        // when
+        var all = page(get("/admin/signups"));
+        var form = page(get("/admin/signups").param("seasonId", season.getId().toString())).select("form.signup-delete-rejected");
+
+        // then
+        assertThat(all.select(".signup-delete-rejected")).as("offered for one season only").isEmpty();
+        assertThat(form.select("[name=signupIds]")).as("one parameter, because the server limits their number").hasSize(1);
+        assertThat(form.select("button").text()).isEqualTo("Delete all rejected (2)");
+        assertThat(form.attr("data-confirm")).isEqualTo("Delete 2 rejected signups with their people and logos? This cannot be undone.");
+
+        // when
+        mvc.perform(post(form.attr("action")).param("seasonId", form.select("[name=seasonId]").val())
+                        .param("signupIds", form.select("[name=signupIds]").val()))
+                .andExpect(redirectedUrl("/admin/signups?seasonId=" + season.getId())).andExpect(flash().attribute("successMessage", "Deleted 2 signups"));
+
+        // then
+        assertThat(signups.findBySeasonId(season.getId())).extracting(TeamSignup::getId).containsExactly(open);
+        assertThat(page(get("/admin/signups").param("seasonId", season.getId().toString())).select(".signup-delete-rejected")).isEmpty();
+        mvc.perform(post("/admin/signups/delete-rejected").param("seasonId", season.getId().toString()))
+                .andExpect(flash().attribute("successMessage", "Deleted 0 signups"));
     }
 
     @Test
