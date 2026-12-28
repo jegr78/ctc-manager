@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="assets/img/ctc-logo-white.png?v=d975912c24">
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/img/ctc-logo-white.png?v=d975912c24">
+    <title>CTC - Calendar</title>
+    <link rel="stylesheet" href="assets/css/style.css?v=1b85a6b1d1">
+    <script defer src="assets/js/navigation.js?v=c51fec1140"></script>
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Community Team Cup">
+    <meta property="og:title" content="CTC - Calendar">
+    <meta property="og:description" content="Community Team Cup, a Gran Turismo 7 team league.">
+    <meta property="og:url" content="https://jegr78.github.io/ctc-manager/calendar.html">
+    <meta property="og:image" content="https://jegr78.github.io/ctc-manager/assets/img/ctc-share.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Community Team Cup logo">
+    <meta name="twitter:card" content="summary_large_image">
+    <script defer src="assets/js/share.js?v=c25d97a543"></script>
+    
+</head>
+<body>
+<a href="#main-content" class="skip-link">Skip to main content</a>
+    <nav class="nav" aria-label="Main navigation">
+        <div class="nav-inner">
+            <a href="./index.html" class="nav-brand">
+                <img src="assets/img/ctc-logo-white.png?v=d975912c24" alt="CTC" class="nav-logo">
+                <span class="nav-brand-name">COMMUNITY<small>TEAM CUP</small></span>
+            </a>
+            <details class="site-menu">
+                <summary aria-label="Main menu"><svg class="icon icon-line" data-icon="menu" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</summary>
+                <div class="nav-links">
+                <a href="./index.html">Home</a>
+                <a href="./season/d05a6bd9-55c3-4f17-8ef4-1bf8381988f0/standings.html">Current season</a>
+                <a href="./calendar.html"
+                   class="nav-link-active" aria-current="page">Calendar</a><a href="./signup.html">Team signup</a>
+                <a href="./teams.html">Teams</a>
+                <a href="./drivers.html">Drivers</a>
+                <a href="./alltime-standings.html">Standings</a>
+                <a href="./alltime-driver-ranking.html">Driver Ranking</a>
+                <a href="./statistics.html">Statistics</a>
+                <a href="./archive.html">Archive</a>
+                <a href="./links.html">Links</a>
+                </div>
+            </details>
+        </div>
+    </nav>
+    
+    <nav class="breadcrumb" aria-label="breadcrumb">
+        <a class="breadcrumb-link" href="./index.html">Home</a>
+        
+        <span class="breadcrumb-sep" aria-hidden="true"> &gt; </span>
+        <span class="breadcrumb-current" aria-current="page">Calendar</span>
+    </nav>
+    <main class="main" id="main-content" tabindex="-1">
+        <section class="public-calendar">
+    <header class="standings-heading brand-stage">
+        <p class="season-brand">COMMUNITY TEAM CUP</p>
+        <h1>Calendar</h1>
+        <p id="calendar-timezone" class="text-dim" data-timezone-note>Times are shown in UTC.</p>
+    </header>
+    
+    
+    <section id="calendar-next" class="calendar-next" aria-label="Next event"></section>
+    <section class="calendar-upcoming" aria-labelledby="calendar-upcoming-heading">
+        <h2 id="calendar-upcoming-heading">Upcoming</h2>
+        <ol id="calendar-upcoming" class="calendar-upcoming-list"></ol>
+        <p id="calendar-empty" class="calendar-empty" hidden="hidden">No upcoming events.</p>
+    </section>
+    <section class="calendar-month-view" aria-label="Month view">
+        <div class="calendar-month-nav">
+            <button id="calendar-month-prev" type="button" aria-label="Previous month" hidden>&#9664;</button>
+            <h2 id="calendar-month-title"></h2>
+            <button id="calendar-month-next" type="button" aria-label="Next month" hidden>&#9654;</button>
+        </div>
+        <div id="calendar-month"></div>
+    </section>
+    
+    <p class="calendar-subscribe-links">
+        <a id="calendar-subscribe" class="calendar-subscribe" href="webcal://calendar.google.com/calendar/ical/communityteamcup%40gmail.com/public/basic.ics"><svg class="icon icon-line" data-icon="calendar" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Subscribe to calendar</a>
+        <a id="calendar-google" class="calendar-subscribe" href="https://calendar.google.com/calendar/u/0?cid=Y29tbXVuaXR5dGVhbWN1cEBnbWFpbC5jb20"
+           target="_blank" rel="noopener noreferrer"><svg class="icon icon-brand" data-icon="googlecalendar" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M18.316 5.684H24v12.632h-5.684V5.684zM5.684 24h12.632v-5.684H5.684V24zM18.316 5.684V0H1.895A1.894 1.894 0 0 0 0 1.895v16.421h5.684V5.684h12.632zm-7.207 6.25v-.065c.272-.144.5-.349.687-.617s.279-.595.279-.982c0-.379-.099-.72-.3-1.025a2.05 2.05 0 0 0-.832-.714 2.703 2.703 0 0 0-1.197-.257c-.6 0-1.094.156-1.481.467-.386.311-.65.671-.793 1.078l1.085.452c.086-.249.224-.461.413-.633.189-.172.445-.257.767-.257.33 0 .602.088.816.264a.86.86 0 0 1 .322.703c0 .33-.12.589-.36.778-.24.19-.535.284-.886.284h-.567v1.085h.633c.407 0 .748.109 1.02.327.272.218.407.499.407.843 0 .336-.129.614-.387.832s-.565.327-.924.327c-.351 0-.651-.103-.897-.311-.248-.208-.422-.502-.521-.881l-1.096.452c.178.616.505 1.082.977 1.401.472.319.984.478 1.538.477a2.84 2.84 0 0 0 1.293-.291c.382-.193.684-.458.902-.794.218-.336.327-.72.327-1.149 0-.429-.115-.797-.344-1.105a2.067 2.067 0 0 0-.881-.689zm2.093-1.931l.602.913L15 10.045v5.744h1.187V8.446h-.827l-2.158 1.557zM22.105 0h-3.289v5.184H24V1.895A1.894 1.894 0 0 0 22.105 0zm-3.289 23.5l4.684-4.684h-4.684V23.5zM0 22.105C0 23.152.848 24 1.895 24h3.289v-5.184H0v3.289z"/></svg>Add to Google Calendar<span class="sr-only"> (opens in a new tab)</span></a>
+    </p>
+    <section class="calendar-all" aria-labelledby="calendar-all-heading">
+        <h2 id="calendar-all-heading">All events</h2>
+        <div id="calendar-events">
+            <section class="calendar-month-group">
+                <h3>November 2026</h3>
+                <article class="calendar-event" data-start="2026-11-01T19:00:00Z" data-end="2026-11-01T20:30:00Z">
+                    <time datetime="2026-11-01T19:00:00Z">Sun 1 Nov 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>KO1 - TNR A vs. CLR 1</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-06T21:00:00Z" data-end="2026-11-06T22:30:00Z">
+                    <time datetime="2026-11-06T21:00:00Z">Fri 6 Nov 2026, 21:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Deadline KO RD2 Home Team Picks</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-17T19:00:00Z" data-end="2026-11-17T20:30:00Z">
+                    <time datetime="2026-11-17T19:00:00Z">Tue 17 Nov 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>KO2 - ART  vs. TNR C</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-20T19:00:00Z" data-end="2026-11-20T23:00:00Z">
+                    <time datetime="2026-11-20T19:00:00Z">Fri 20 Nov 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>SF &amp; PM Races</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-20T19:45:00Z" data-end="2026-11-20T21:15:00Z">
+                    <time datetime="2026-11-20T19:45:00Z">Fri 20 Nov 2026, 19:45 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>KO2 - DTR  vs. MRL</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-21T19:00:00Z" data-end="2026-11-21T23:00:00Z">
+                    <time datetime="2026-11-21T19:00:00Z">Sat 21 Nov 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>SF &amp; PM Races</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-21T19:00:00Z" data-end="2026-11-21T20:30:00Z">
+                    <time datetime="2026-11-21T19:00:00Z">Sat 21 Nov 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>KO2 - TCR  vs. TNR B</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-22T19:00:00Z" data-end="2026-11-22T23:00:00Z">
+                    <time datetime="2026-11-22T19:00:00Z">Sun 22 Nov 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>SF &amp; PM Races</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-22T19:30:00Z" data-end="2026-11-22T21:00:00Z">
+                    <time datetime="2026-11-22T19:30:00Z">Sun 22 Nov 2026, 19:30 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>KO2 - TNR A  vs. AHR 2</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-25T20:00:00Z" data-end="2026-11-25T21:30:00Z">
+                    <time datetime="2026-11-25T20:00:00Z">Wed 25 Nov 2026, 20:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>KO2 - AHR 1  vs. CLR 2</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-11-26T20:30:00Z" data-end="2026-11-26T22:00:00Z">
+                    <time datetime="2026-11-26T20:30:00Z">Thu 26 Nov 2026, 20:30 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>KO2 - P1R  vs. CLR 1</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>December 2026</h3>
+                <article class="calendar-event" data-start="2026-12-05T20:00:00Z" data-end="2026-12-05T22:00:00Z">
+                    <time datetime="2026-12-05T20:00:00Z">Sat 5 Dec 2026, 20:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Allstars Event</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-11T18:30:00Z" data-end="2026-12-11T20:00:00Z">
+                    <time datetime="2026-12-11T18:30:00Z">Fri 11 Dec 2026, 18:30 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>7th Place Final - TNR A  vs. TNR B</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-11T19:00:00Z" data-end="2026-12-11T23:00:00Z">
+                    <time datetime="2026-12-11T19:00:00Z">Fri 11 Dec 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Final &amp; PM Races</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-11T20:15:00Z" data-end="2026-12-11T22:15:00Z">
+                    <time datetime="2026-12-11T20:15:00Z">Fri 11 Dec 2026, 20:15 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Grand Final - P1R  vs. AHR 1</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-12T19:00:00Z" data-end="2026-12-12T23:00:00Z">
+                    <time datetime="2026-12-12T19:00:00Z">Sat 12 Dec 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Final &amp; PM Races</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-12T20:30:00Z" data-end="2026-12-12T22:00:00Z">
+                    <time datetime="2026-12-12T20:30:00Z">Sat 12 Dec 2026, 20:30 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>5th Place Final - TCR  vs. AHR 2</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-13T19:00:00Z" data-end="2026-12-13T23:00:00Z">
+                    <time datetime="2026-12-13T19:00:00Z">Sun 13 Dec 2026, 19:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Final &amp; PM Races</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-13T20:00:00Z" data-end="2026-12-13T21:30:00Z">
+                    <time datetime="2026-12-13T20:00:00Z">Sun 13 Dec 2026, 20:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>11th Place Final - ART  vs. MRL</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-13T20:00:00Z" data-end="2026-12-13T21:30:00Z">
+                    <time datetime="2026-12-13T20:00:00Z">Sun 13 Dec 2026, 20:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>3rd Place Final - CLR 2  vs. CLR 1</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-start="2026-12-16T18:45:00Z" data-end="2026-12-16T20:15:00Z">
+                    <time datetime="2026-12-16T18:45:00Z">Wed 16 Dec 2026, 18:45 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>9th Place Final - DTR  vs. TNR C</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>January 2027</h3>
+                <article class="calendar-event" data-start="2027-01-31T22:00:00Z" data-end="2027-01-31T23:30:00Z">
+                    <time datetime="2027-01-31T22:00:00Z">Sun 31 Jan 2027, 22:00 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Teams Signup Deadline</span>
+                    </h4>
+                    
+                    <details class="calendar-event-details">
+                        <summary>Details</summary>
+                        <div><a href="https://forms.gle/UV3YELNMpmbVhSuh6" rel="noopener noreferrer" target="_blank">https://forms.gle/UV3YELNMpmbVhSuh6</a></div>
+                    </details>
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>February 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-02-01" data-end-date="2027-02-02">
+                    <time datetime="2027-02-01">Mon 1 Feb 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Preseason Start</span>
+                    </h4>
+                    
+                    
+                </article>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-02-28" data-end-date="2027-03-01">
+                    <time datetime="2027-02-28">Sun 28 Feb 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Preseason End</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>March 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-03-19" data-end-date="2027-03-22">
+                    <time datetime="2027-03-19">Fri 19 Mar 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Match Day 1</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>April 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-04-16" data-end-date="2027-04-19">
+                    <time datetime="2027-04-16">Fri 16 Apr 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Match Day 2</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>May 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-05-14" data-end-date="2027-05-17">
+                    <time datetime="2027-05-14">Fri 14 May 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Match Day 3</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>June 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-06-18" data-end-date="2027-06-21">
+                    <time datetime="2027-06-18">Fri 18 Jun 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Match Day 4</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>August 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-08-20" data-end-date="2027-08-23">
+                    <time datetime="2027-08-20">Fri 20 Aug 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Match Day 5</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>September 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-09-17" data-end-date="2027-09-20">
+                    <time datetime="2027-09-17">Fri 17 Sep 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Match Day 6</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>October 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-10-22" data-end-date="2027-10-25">
+                    <time datetime="2027-10-22">Fri 22 Oct 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Match Day 7</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>November 2027</h3>
+                <article class="calendar-event" data-all-day="true" data-start-date="2027-11-19" data-end-date="2027-11-22">
+                    <time datetime="2027-11-19">Fri 19 Nov 2027</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Match Day 8</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+            <section class="calendar-month-group">
+                <h3>December 2027</h3>
+                <article class="calendar-event" data-start="2027-12-11T20:30:00Z" data-end="2027-12-11T22:30:00Z">
+                    <time datetime="2027-12-11T20:30:00Z">Sat 11 Dec 2027, 20:30 UTC</time>
+                    <h4 class="calendar-event-title">
+                        
+                        <span>Grand Final</span>
+                    </h4>
+                    
+                    
+                </article>
+            </section>
+        </div>
+    </section>
+    <p class="text-dim calendar-generated">Calendar as of 28 Dec 2026, 22:55 UTC</p>
+    <script defer src="assets/js/local-times.js?v=8ab2fcbacd"></script>
+    <script defer src="assets/js/calendar-events.js?v=a93896ba54"></script>
+    <script defer src="assets/js/calendar.js?v=46a31b49da"></script>
+</section><aside class="share-bar" aria-labelledby="share-heading">
+            <h2 class="share-heading" id="share-heading">Share this page</h2>
+            <ul class="share-links">
+                <li><a href="https://x.com/intent/post?url=https://jegr78.github.io/ctc-manager/calendar.html&amp;text=CTC%20-%20Calendar"
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on X (opens in a new tab)"><svg class="icon icon-brand" data-icon="x" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"/></svg>X</a></li>
+                <li><a href="https://www.facebook.com/sharer/sharer.php?u=https://jegr78.github.io/ctc-manager/calendar.html"
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook (opens in a new tab)"><svg class="icon icon-brand" data-icon="facebook" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg>Facebook</a></li>
+                <li><a href="https://wa.me/?text=CTC%20-%20Calendar%20https://jegr78.github.io/ctc-manager/calendar.html"
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp (opens in a new tab)"><svg class="icon icon-brand" data-icon="whatsapp" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>WhatsApp</a></li>
+                <li><a href="https://www.reddit.com/submit?url=https://jegr78.github.io/ctc-manager/calendar.html&amp;title=CTC%20-%20Calendar"
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on Reddit (opens in a new tab)"><svg class="icon icon-brand" data-icon="reddit" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 0C5.373 0 0 5.373 0 12c0 3.314 1.343 6.314 3.515 8.485l-2.286 2.286C.775 23.225 1.097 24 1.738 24H12c6.627 0 12-5.373 12-12S18.627 0 12 0Zm4.388 3.199c1.104 0 1.999.895 1.999 1.999 0 1.105-.895 2-1.999 2-.946 0-1.739-.657-1.947-1.539v.002c-1.147.162-2.032 1.15-2.032 2.341v.007c1.776.067 3.4.567 4.686 1.363.473-.363 1.064-.58 1.707-.58 1.547 0 2.802 1.254 2.802 2.802 0 1.117-.655 2.081-1.601 2.531-.088 3.256-3.637 5.876-7.997 5.876-4.361 0-7.905-2.617-7.998-5.87-.954-.447-1.614-1.415-1.614-2.538 0-1.548 1.255-2.802 2.803-2.802.645 0 1.239.218 1.712.585 1.275-.79 2.881-1.291 4.64-1.365v-.01c0-1.663 1.263-3.034 2.88-3.207.188-.911.993-1.595 1.959-1.595Zm-8.085 8.376c-.784 0-1.459.78-1.506 1.797-.047 1.016.64 1.429 1.426 1.429.786 0 1.371-.369 1.418-1.385.047-1.017-.553-1.841-1.338-1.841Zm7.406 0c-.786 0-1.385.824-1.338 1.841.047 1.017.634 1.385 1.418 1.385.785 0 1.473-.413 1.426-1.429-.046-1.017-.721-1.797-1.506-1.797Zm-3.703 4.013c-.974 0-1.907.048-2.77.135-.147.015-.241.168-.183.305.483 1.154 1.622 1.964 2.953 1.964 1.33 0 2.47-.81 2.953-1.964.057-.137-.037-.29-.184-.305-.863-.087-1.795-.135-2.769-.135Z"/></svg>Reddit</a></li>
+                <li><a href="https://bsky.app/intent/compose?text=CTC%20-%20Calendar%20https://jegr78.github.io/ctc-manager/calendar.html"
+                       target="_blank" rel="noopener noreferrer" aria-label="Share on Bluesky (opens in a new tab)"><svg class="icon icon-brand" data-icon="bluesky" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M5.202 2.857C7.954 4.922 10.913 9.11 12 11.358c1.087-2.247 4.046-6.436 6.798-8.501C20.783 1.366 24 .213 24 3.883c0 .732-.42 6.156-.667 7.037-.856 3.061-3.978 3.842-6.755 3.37 4.854.826 6.089 3.562 3.422 6.299-5.065 5.196-7.28-1.304-7.847-2.97-.104-.305-.152-.448-.153-.327 0-.121-.05.022-.153.327-.568 1.666-2.782 8.166-7.847 2.97-2.667-2.737-1.432-5.473 3.422-6.3-2.777.473-5.899-.308-6.755-3.369C.42 10.04 0 4.615 0 3.883c0-3.67 3.217-2.517 5.202-1.026"/></svg>Bluesky</a></li>
+                <li><button type="button" class="share-native" hidden data-share-url="https://jegr78.github.io/ctc-manager/calendar.html" data-share-title="CTC - Calendar"><svg class="icon icon-line" data-icon="share" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.1M8.6 13.4l6.8 4.1"/></svg>Share</button></li>
+                <li><button type="button" class="share-copy" hidden data-share-url="https://jegr78.github.io/ctc-manager/calendar.html"><span class="copy-icon"><svg class="icon icon-line" data-icon="link" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3.6-3.6a4 4 0 0 0-5.7-5.7L12 6.3"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.6 3.6a4 4 0 0 0 5.7 5.7l1.6-1.6"/></svg></span><span class="copied-icon"><svg class="icon icon-line" data-icon="check" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 12.5l5.5 5.5L20 7"/></svg></span>Copy link</button></li>
+            </ul>
+            <p class="share-status" role="status" aria-live="polite"></p>
+        </aside>
+    </main>
+    <footer class="footer">
+        <div class="footer-links">
+            <a href="#" class="footer-link">Top</a>
+            <span class="footer-sep" aria-hidden="true">&middot;</span>
+            <a href="./archive.html" class="footer-link">Archive</a>
+            <span class="footer-sep" aria-hidden="true">&middot;</span>
+            <a href="./season/d05a6bd9-55c3-4f17-8ef4-1bf8381988f0/standings.html"
+               class="footer-link">Season 5 - 2027</a>
+        </div>
+        <p>Community Team Cup &mdash; <a href="https://www.youtube.com/@CommunityTeamCup"
+           class="footer-link"
+           target="_blank"
+           rel="noopener"><svg class="icon icon-brand" data-icon="youtube" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>YouTube</a></p>
+    </footer>
+</body>
+</html>
