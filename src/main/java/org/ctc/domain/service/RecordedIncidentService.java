@@ -36,31 +36,40 @@ public class RecordedIncidentService {
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public RecordedIncident create(UUID raceId, UUID reportingTeamId, RecordedIncidentValues values) {
 		locks.lockRace(raceId);
-		return store(new RecordedIncident(), race(raceId), reportingTeamId, values);
+		return store(new RecordedIncident(), race(raceId), reportingTeamId, null, values);
 	}
 
-	/** Changes an incident; it can move to another race of the same match. */
+	/** Records an incident for a race of the match that {@code anchorId} belongs to; without a number it takes the next one. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public RecordedIncident create(UUID anchorId, UUID raceId, UUID reportingTeamId, Integer number, RecordedIncidentValues values) {
+		locks.lockRace(anchorId);
+		return store(new RecordedIncident(), raceOfPairing(race(anchorId), raceId), reportingTeamId, number, values);
+	}
+
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public RecordedIncident update(UUID id, UUID raceId, UUID reportingTeamId, RecordedIncidentValues values) {
+		return update(id, raceId, reportingTeamId, null, values);
+	}
+
+	/** Changes an incident; it can move to another race of the same match, and without a number it keeps its own. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public RecordedIncident update(UUID id, UUID raceId, UUID reportingTeamId, Integer number, RecordedIncidentValues values) {
 		var incident = get(id);
 		locks.lockRace(incident.getRace().getId());
-		var race = racesOfPairing(incident.getRace()).stream().filter(other -> other.getId().equals(raceId)).findFirst()
-				.orElseThrow(() -> new RecordedIncidentException(Map.of("raceId", "Choose a race of this match.")));
-		return store(incident, race, reportingTeamId, values);
+		return store(incident, raceOfPairing(incident.getRace(), raceId), reportingTeamId, number, values);
 	}
 
 	/** Stores an incident for a caller that already holds the lock of the race's season. */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public RecordedIncident store(RecordedIncident incident, Race race, UUID reportingTeamId, RecordedIncidentValues values) {
+	public RecordedIncident store(RecordedIncident incident, Race race, UUID reportingTeamId, Integer number, RecordedIncidentValues values) {
 		var team = reportingTeam(race, reportingTeamId);
-		var previous = incident.getRace();
-		if (previous == null || !PairingKey.of(previous).id().equals(PairingKey.of(race).id())) {
-			incident.setCaseNumber(1 + incidents.findHighestNumber(racesOfPairing(race).stream().map(Race::getId).toList()));
-		}
+		incident.setCaseNumber(number(incident, race, number));
 		incident.setRace(race);
 		incident.setReportingTeam(team);
 		incident.setLocation(values.location());
-		incident.setInvolvedDrivers(values.involvedDrivers());
+		if (!RecordedIncidentValues.sameDrivers(incident.getInvolvedDrivers(), values.involvedDrivers())) {
+			incident.setInvolvedDrivers(values.involvedDrivers());
+		}
 		incident.setDescription(values.description());
 		incident.setAnalysis(values.analysis());
 		incident.setDecision(values.decision());
@@ -70,6 +79,41 @@ public class RecordedIncidentService {
 		var stored = incidents.saveAndFlush(incident);
 		log.info("Stored recorded incident {} of race {}", stored.getId(), race.getId());
 		return stored;
+	}
+
+	/** Takes the numbers from incidents that are about to get another one, so that they can swap. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void releaseNumbers(List<RecordedIncident> renumbered) {
+		for (int index = 0; index < renumbered.size(); index++) renumbered.get(index).setCaseNumber(-1 - index);
+		incidents.saveAllAndFlush(renumbered);
+	}
+
+	/** The number a new incident of the match gets. */
+	@Transactional(readOnly = true)
+	public int nextNumber(Race race) {
+		return 1 + incidents.findHighestNumber(idsOfPairing(race));
+	}
+
+	private int number(RecordedIncident incident, Race race, Integer number) {
+		var previous = incident.getRace();
+		boolean stays = previous != null && PairingKey.of(previous).id().equals(PairingKey.of(race).id());
+		if (number == null) return stays ? incident.getCaseNumber() : nextNumber(race);
+		if (number < 1 || number > RecordedIncidentValues.MAX_NUMBER) {
+			throw new RecordedIncidentException(Map.of("number", "Enter a number from 1 to " + RecordedIncidentValues.MAX_NUMBER + "."));
+		}
+		boolean taken = incidents.findByRaceIdInOrderByCaseNumberAscIdAsc(idsOfPairing(race)).stream()
+				.anyMatch(other -> other.getCaseNumber() == number && !other.getId().equals(incident.getId()));
+		if (taken) throw new RecordedIncidentException(Map.of("number", "Another incident of this match has the number " + number + "."));
+		return number;
+	}
+
+	private List<UUID> idsOfPairing(Race race) {
+		return racesOfPairing(race).stream().map(Race::getId).toList();
+	}
+
+	private Race raceOfPairing(Race anchor, UUID raceId) {
+		return racesOfPairing(anchor).stream().filter(race -> race.getId().equals(raceId)).findFirst()
+				.orElseThrow(() -> new RecordedIncidentException(Map.of("raceId", "Choose a race of this match.")));
 	}
 
 	@Transactional(readOnly = true)

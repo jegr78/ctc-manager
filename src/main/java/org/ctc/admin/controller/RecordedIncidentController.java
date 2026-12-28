@@ -27,8 +27,10 @@ public class RecordedIncidentController {
     private final RecordedIncidentAdminService pages;
 
     @GetMapping("/admin/races/{raceId}/recorded-incidents/new")
-    public String create(@PathVariable UUID raceId, Model model) {
-        return render(pages.newPage(raceId), model);
+    public String create(@PathVariable UUID raceId, @RequestParam(required = false) UUID reportingTeamId, Model model) {
+        var page = pages.newPage(raceId);
+        model.addAttribute("recordedIncidentForm", pages.form(page, reportingTeamId));
+        return render(page, model);
     }
 
     @PostMapping("/admin/races/{raceId}/recorded-incidents")
@@ -36,10 +38,12 @@ public class RecordedIncidentController {
                         @RequestParam(defaultValue = "false") boolean another, Model model, RedirectAttributes redirect) {
         if (!result.hasErrors()) {
             try {
-                var stored = incidents.create(form.getRaceId() == null ? raceId : form.getRaceId(), form.getReportingTeamId(), form.values());
+                var stored = incidents.create(raceId, form.getRaceId() == null ? raceId : form.getRaceId(), form.getReportingTeamId(),
+                        form.chosenNumber(), form.values());
                 redirect.addFlashAttribute("successMessage", "Incident " + stored.getCaseNumber() + " saved");
-                return another ? "redirect:/admin/races/" + stored.getRace().getId() + "/recorded-incidents/new"
-                        : "redirect:" + pages.pathOf(stored.getRace()) + SECTION;
+                if (!another) return "redirect:" + pages.pathOf(stored.getRace()) + SECTION;
+                if (stored.getReportingTeam() != null) redirect.addAttribute("reportingTeamId", stored.getReportingTeam().getId());
+                return "redirect:/admin/races/" + stored.getRace().getId() + "/recorded-incidents/new";
             } catch (BusinessRuleException refused) {
                 refuse(refused, result);
             }
@@ -57,7 +61,7 @@ public class RecordedIncidentController {
                          Model model, RedirectAttributes redirect) {
         if (!result.hasErrors()) {
             try {
-                var stored = incidents.update(id, form.getRaceId(), form.getReportingTeamId(), form.values());
+                var stored = incidents.update(id, form.getRaceId(), form.getReportingTeamId(), form.getNumber(), form.values());
                 redirect.addFlashAttribute("successMessage", "Incident " + stored.getCaseNumber() + " saved");
                 return "redirect:" + pages.pathOf(stored.getRace()) + SECTION;
             } catch (BusinessRuleException refused) {
@@ -85,7 +89,8 @@ public class RecordedIncidentController {
     private String render(RecordedIncidentAdminService.FormPage page, Model model) {
         model.addAttribute("page", page);
         model.addAttribute("race", page.race());
-        if (!model.containsAttribute("recordedIncidentForm")) model.addAttribute("recordedIncidentForm", pages.form(page));
+        if (model.getAttribute("recordedIncidentForm") instanceof RecordedIncidentForm submitted) submitted.keepUnlisted(page.drivers());
+        else model.addAttribute("recordedIncidentForm", pages.form(page));
         return "admin/recorded-incident-form";
     }
 }

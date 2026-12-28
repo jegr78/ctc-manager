@@ -3188,7 +3188,7 @@ table.race-summary-table { min-width: 1040px; }
 .recorded-incident-editor textarea, .recorded-incident-editor select { width: 100%; font-family: inherit; }
 .recorded-incident-editor select { min-height: 44px; }
 .recorded-incident-editor .form-row > .form-group { min-width: 0; }
-.recorded-incident-date { max-width: 260px; }
+.recorded-incident-short { max-width: 260px; }
 .recorded-incident-editor .entity-editor-actions { position: static; }
 .incident-import-rows { margin: 0; padding: 0; list-style: none; }
 .incident-import-rows > li { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }

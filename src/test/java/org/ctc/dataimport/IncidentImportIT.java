@@ -13,9 +13,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RecordedIncident;
 import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RecordedIncidentRepository;
 import org.ctc.domain.repository.SeasonRepository;
@@ -48,6 +50,7 @@ class IncidentImportIT {
     @Autowired RecordedIncidentRepository incidents;
     @Autowired RaceRepository races;
     @Autowired MatchRepository matches;
+    @Autowired MatchdayRepository matchdays;
     @Autowired SeasonRepository seasons;
     @Autowired TeamRepository teams;
 
@@ -122,7 +125,8 @@ class IncidentImportIT {
     @CsvSource(delimiter = '|', value = {
             "season | Unknown | No season", "matchday | Unknown | no matchday", "match | AAA vs BBB | No such match", "match | AAA | No such match",
             "race | 3 | no race 3", "race | | has 2 races", "race | x | number from 1", "description | | description", "decisionDate | 2025-02-30 | decisionDate",
-            "sourceLink | javascript:alert(1) | sourceLink", "sourceLink | | reference", "reportingTeam | Other | reporting team", "verdict | x | Unknown field"})
+            "sourceLink | javascript:alert(1) | sourceLink", "sourceLink | | reference", "reportingTeam | Other | reporting team", "verdict | x | Unknown field",
+            "number | 0 | number", "number | x | number"})
     void givenOneWrongEntry_whenPreviewing_thenItIsNamedAndNothingCanBeStored(String field, String value, String problem) throws Exception {
         // given
         var wrong = entry(2);
@@ -172,6 +176,182 @@ class IncidentImportIT {
         // when / then
         assertThat(rows(preview(file(entry(1), entry(2).put("sourceLink", source + 1)))).getLast()).contains("same reference");
         assertThat(rows(preview(file(entry(1), entry(2).put("sourceLink", source + 1).put("reference", source + "own"))))).allMatch(row -> row.contains("New"));
+    }
+
+    @Test
+    void givenNumbersInTheFile_whenImporting_thenTheyArePreviewedKeptAndMayBeSwapped() throws Exception {
+        // given
+        String first = file(entry(1).put("number", 2), entry(2).put("number", 1), entry(1).put("sourceLink", source + "third"));
+        var preview = preview(first);
+        assertThat(rows(preview)).satisfiesExactly(row -> assertThat(row).contains("Incident 2"), row -> assertThat(row).contains("Incident 1"), row -> assertThat(row).contains("Incident 3"));
+        save(first, preview);
+        assertThat(stored()).extracting(RecordedIncident::getSourceUrl).containsExactly(source + 2, source + 1, source + "third");
+
+        // when
+        String swapped = file(entry(1).put("number", 1), entry(2).put("number", 2));
+        var again = preview(swapped);
+        save(swapped, again);
+
+        // then
+        assertThat(rows(again)).allSatisfy(row -> assertThat(row).contains("Update", "Number"));
+        assertThat(stored()).extracting(RecordedIncident::getSourceUrl).containsExactly(source + 1, source + 2, source + "third");
+        assertThat(rows(preview(file(entry(1), entry(2))))).as("an entry without a number keeps the stored one").allMatch(row -> row.contains("Unchanged"));
+    }
+
+    @Test
+    void givenNumberThatAnotherIncidentHas_whenPreviewing_thenItIsAProblem() throws Exception {
+        // given
+        String stored = file(entry(1).put("number", 4));
+        save(stored, preview(stored));
+
+        // when / then
+        assertThat(rows(preview(file(entry(2).put("number", 4))))).as("a stored incident").singleElement().asString().contains("Problem", "number 4");
+        assertThat(rows(preview(file(entry(2).put("number", 5), entry(2).put("number", 5).put("sourceLink", source + "x")))).getLast()).as("another entry").contains("Problem", "number 5");
+        assertThat(rows(preview(file(entry(1), entry(2).put("number", 4)))).getLast()).as("an entry that keeps its number").contains("Problem", "number 4");
+    }
+
+    @Test
+    void givenIncidentImportedByItsSource_whenAReferenceIsAdded_thenItIsUpdatedAndAForeignOneIsAProblem() throws Exception {
+        // given
+        String bySource = file(entry(1));
+        save(bySource, preview(bySource));
+        String byReference = file(entry(1).put("reference", "Test-1"));
+
+        // when
+        var preview = preview(byReference);
+        save(byReference, preview);
+
+        // then
+        assertThat(rows(preview)).singleElement().asString().contains("Update", "Reference");
+        assertThat(stored()).hasSize(1);
+        assertThat(rows(preview(file(entry(1).put("reference", "Test-2"))))).singleElement().asString().contains("Problem", "Test-1");
+        assertThat(rows(preview(bySource))).as("back to the source link alone").singleElement().asString().contains("Problem", "Test-1");
+    }
+
+    @Test
+    void givenTextChangedSinceThePreview_whenSaving_thenItIsNotOverwrittenUnseen() throws Exception {
+        // given
+        String first = file(entry(1).put("decision", "First"));
+        save(first, preview(first));
+        String second = file(entry(1).put("decision", "Second"));
+        String fingerprint = preview(second).select("input[name=fingerprint]").val();
+        tx.executeWithoutResult(status -> incidents.findById(stored().getFirst().getId()).orElseThrow().setDecision("Edited meanwhile"));
+
+        // when
+        mvc.perform(multipart("/admin/import/incidents/save").param("json", second).param("fingerprint", fingerprint)).andExpect(status().isOk());
+
+        // then
+        assertThat(stored().getFirst().getDecision()).isEqualTo("Edited meanwhile");
+    }
+
+    @Test
+    void givenEntry_whenPreviewing_thenRaceDriversLocationAndDecisionCanBeChecked() throws Exception {
+        // when
+        String row = rows(preview(file(entry(1).put("location", "Lap 9").put("decision", "Test verdict")))).getFirst();
+
+        // then
+        assertThat(row).contains("Race 1", "01 Jan 2035 19:00 UTC", "Test Driver · T-ALF", "Lap 9", "Test verdict", "Test report 1");
+    }
+
+    @Test
+    void givenFileWithByteOrderMarkOrOtherEncoding_whenPreviewing_thenTheFirstIsReadAndTheSecondRefused() throws Exception {
+        // when / then
+        assertThat(rows(preview("\uFEFF" + file(entry(1))))).hasSize(1);
+        var file = new MockMultipartFile("file", "incidents.json", "application/json", file(entry(1).put("description", "\u00FC")).getBytes(StandardCharsets.ISO_8859_1));
+        var refused = Jsoup.parse(mvc.perform(multipart("/admin/import/incidents/preview").file(file)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(refused.select(".alert-error").text()).contains("UTF-8");
+    }
+
+    @Test
+    void givenSecondSeasonWithTheName_whenPreviewing_thenTheLabelIsAskedFor() throws Exception {
+        // given
+        var second = helper.createSeason(fixture.season().getName(), 2027, 2);
+        try {
+            // when / then
+            assertThat(rows(preview(file(entry(1))))).singleElement().asString().contains("Several seasons");
+            assertThat(rows(preview(file(entry(1).put("season", fixture.season().getDisplayLabel()))))).singleElement().asString().contains("New");
+        } finally {
+            tx.executeWithoutResult(status -> helper.deleteSeasonCascade(seasons.findById(second.getId()).orElseThrow()));
+        }
+    }
+
+    @Test
+    void givenParentOfOneTeam_whenPreviewing_thenItsTeamReported() throws Exception {
+        // given
+        var parent = helper.createTeam("Test parent " + fixture.season().getName(), "P" + fixture.season().getName());
+        try {
+            tx.executeWithoutResult(status -> teams.findById(fixture.awayTeam().getId()).orElseThrow().setParentTeam(teams.findById(parent.getId()).orElseThrow()));
+            String file = file(entry(1).put("reportingTeam", parent.getName()));
+
+            // when
+            save(file, preview(file));
+
+            // then
+            tx.executeWithoutResult(status -> assertThat(stored().getFirst().getReportingTeam().getId()).isEqualTo(fixture.awayTeam().getId()));
+        } finally {
+            tx.executeWithoutResult(status -> teams.findById(fixture.awayTeam().getId()).orElseThrow().setParentTeam(null));
+            tx.executeWithoutResult(status -> incidents.deleteAll(incidents.findByRaceMatchdayPhaseSeasonId(fixture.season().getId())));
+            teams.deleteById(parent.getId());
+        }
+    }
+
+    @Test
+    void givenPlayoffOfTwoRaces_whenImporting_thenTheRoundOrTheMatchdayNamesTheRace() throws Exception {
+        // given
+        var final2 = tx.execute(status -> {
+            var playoff = helper.createPlayoffInPhase(seasons.findById(fixture.season().getId()).orElseThrow(), "Test cup", 2);
+            var round = playoff.getRounds().getFirst();
+            round.setLabel("Test Final");
+            round.setBestOfLegs(2);
+            var matchup = round.getMatchups().getFirst();
+            matchup.setTeam1(fixture.homeTeam());
+            matchup.setTeam2(fixture.awayTeam());
+            UUID last = null;
+            for (int number = 1; number <= 2; number++) {
+                var race = new Race();
+                race.setMatchday(matchdays.save(new Matchday(playoff.getPhase(), "Test Final - Race " + number, 100 + number)));
+                race.setPlayoffMatchup(matchup);
+                last = races.save(race).getId();
+            }
+            return last;
+        });
+        String byRound = file(entry(2).put("matchday", "test final"));
+
+        // when
+        var preview = preview(byRound);
+        save(byRound, preview);
+
+        // then
+        assertThat(rows(preview)).singleElement().asString().contains("Test Final - Race 2");
+        assertThat(incidents.existsByRaceId(final2)).isTrue();
+        var byDay = entry(2).put("matchday", "Test Final - Race 2");
+        byDay.remove("race");
+        assertThat(rows(preview(file(byDay)))).singleElement().asString().contains("Unchanged");
+        assertThat(rows(preview(file(entry(1).put("matchday", "Test Final - Race 2"))))).singleElement().asString().contains("no race 1");
+    }
+
+    @Test
+    void givenEntryMappedToAnotherMatch_whenImportingAgain_thenTheIncidentMovesWithANumberOfThatMatch() throws Exception {
+        // given
+        String first = file(entry(1), entry(2));
+        save(first, preview(first));
+        var other = tx.execute(status -> {
+            var day = helper.createMatchday(fixture.season(), "Test other day", 2);
+            return helper.createRace(day, helper.createMatch(day, fixture.homeTeam(), fixture.awayTeam())).getId();
+        });
+        var moved = entry(2).put("matchday", "Test other day");
+        moved.remove("race");
+        String second = file(entry(1), moved);
+
+        // when
+        var preview = preview(second);
+        save(second, preview);
+
+        // then
+        assertThat(rows(preview).getLast()).contains("Update", "Race", "Incident 1");
+        assertThat(incidents.findByRaceIdInOrderByCaseNumberAscIdAsc(List.of(other))).singleElement()
+                .satisfies(incident -> assertThat(incident.getCaseNumber()).isEqualTo(1));
+        assertThat(stored()).hasSize(1);
     }
 
     @ParameterizedTest

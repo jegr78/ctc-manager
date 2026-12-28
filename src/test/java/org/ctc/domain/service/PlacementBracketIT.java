@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class PlacementBracketIT {
 
+	@Autowired private org.ctc.domain.service.RecordedIncidentService recordedIncidents;
 	@Autowired private PlayoffService playoffService;
 	@Autowired private PlayoffSeedingService seedingService;
 	@Autowired private PlayoffBracketViewService bracketViews;
@@ -361,6 +362,20 @@ class PlacementBracketIT {
 			assertThat(round.getBestOfLegs()).isEqualTo(2);
 			assertThat(round.getRoundIndex()).isZero();
 		});
+	}
+
+	@Test
+	void givenRecordedIncidentInAnUnplayedBracket_whenResizing_thenItsRoundStaysAndOnlyThePlacementMatchesChange() {
+		// given
+		var playoff = playoff(8, PlacementMatches.ALL);
+		seat(playoff, 0, 7, 3, 4, 1, 6, 2, 5);
+		var race = playoffService.addRaceToMatchup(matchup(playoff, "Quarterfinal", 0).getId(), null, null, null);
+		var incident = recordedIncidents.create(race.getId(), null, org.ctc.domain.incidents.RecordedIncidentValues.of(null, null, "Test report", null, null, null, null, null));
+
+		// when / then
+		assertThatThrownBy(() -> playoffService.resize(playoff.getId(), 4, PlacementMatches.ALL)).isInstanceOf(BusinessRuleException.class).hasMessageContaining("Delete the races");
+		playoffService.resize(playoff.getId(), 8, PlacementMatches.NONE);
+		assertThat(recordedIncidents.get(incident.getId()).getRace().getId()).isEqualTo(race.getId());
 	}
 
 	@Test

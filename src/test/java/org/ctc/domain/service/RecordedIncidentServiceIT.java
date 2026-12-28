@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
@@ -21,6 +20,7 @@ import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.RecordedIncidentRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.testsupport.ConcurrentAttempts;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,13 +95,14 @@ class RecordedIncidentServiceIT {
     }
 
     @Test
-    void givenParallelEntries_whenRecording_thenEveryIncidentHasItsOwnNumber() {
+    void givenParallelEntries_whenRecording_thenTheSecondWaitsAndTakesTheNextNumber() throws Exception {
         // when
-        var numbers = IntStream.range(0, 4).parallel().mapToObj(index -> record(index % 2 == 0 ? fixture.race().getId() : secondRaceId))
-                .map(RecordedIncident::getCaseNumber).toList();
+        var failure = ConcurrentAttempts.second(tx, () -> record(fixture.race().getId()), () -> record(secondRaceId));
 
         // then
-        assertThat(numbers).containsExactlyInAnyOrder(1, 2, 3, 4);
+        assertThat(failure).isNull();
+        assertThat(incidents.findByRaceIdInOrderByCaseNumberAscIdAsc(List.of(fixture.race().getId(), secondRaceId)))
+                .extracting(RecordedIncident::getCaseNumber).containsExactly(1, 2);
     }
 
     @Test
@@ -186,6 +187,22 @@ class RecordedIncidentServiceIT {
 
         // then
         tx.executeWithoutResult(status -> assertThat(incidents.findById(id).orElseThrow().getRace().getMatchday().getId()).isEqualTo(target.getId()));
+    }
+
+    @Test
+    void givenRecordedIncident_whenSavingTheSameDriversInAnotherOrder_thenTheirOrderStays() {
+        // given
+        var id = service.create(fixture.race().getId(), null, drivers("Guest\nAlpha 1 · T-ALF")).getId();
+
+        // when
+        service.update(id, fixture.race().getId(), null, drivers("Alpha 1 · T-ALF\nGuest"));
+
+        // then
+        assertThat(incidents.findById(id).orElseThrow().getInvolvedDrivers()).isEqualTo("Guest\nAlpha 1 · T-ALF");
+    }
+
+    private static RecordedIncidentValues drivers(String drivers) {
+        return RecordedIncidentValues.of(null, drivers, "Test report", null, null, null, null, null);
     }
 
     private RecordedIncident record(UUID raceId) {

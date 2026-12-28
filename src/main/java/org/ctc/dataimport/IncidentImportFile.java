@@ -5,6 +5,8 @@ import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -25,18 +27,30 @@ final class IncidentImportFile {
 
     private static final Set<String> TEXTS = Set.of("season", "matchday", "match", "reportingTeam", "location", "description", "analysis",
             "decision", "decisionDate", "sourceLink", "reference");
+    private static final Set<String> NUMBERS = Set.of("race", "number");
     private static final Set<String> LISTS = Set.of("involvedDrivers", "evidenceLinks");
     private static final Map<String, String> FILE_FIELDS = Map.of("sourceUrl", "sourceLink");
     private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
 
     /** One entry; {@code race} is null when the file names no number, {@code values} when they are refused. */
-    record Entry(String season, String matchday, String match, Integer race, String reportingTeam, String reference,
+    record Entry(String season, String matchday, String match, Integer race, Integer number, String reportingTeam, String reference,
                  RecordedIncidentValues values, List<String> problems) {
         Entry { problems = List.copyOf(problems); }
+        @Override public String toString() { return "Entry[" + reference + "]"; }
     }
 
     private IncidentImportFile() {
+    }
+
+    /** The text of an uploaded file, which must be UTF-8. */
+    static String text(byte[] content) {
+        try {
+            String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(content)).toString();
+            return text.startsWith("\uFEFF") ? text.substring(1) : text;
+        } catch (CharacterCodingException unreadable) {
+            throw new BusinessRuleException("The file is not saved as UTF-8");
+        }
     }
 
     static List<Entry> read(String json) {
@@ -72,8 +86,8 @@ final class IncidentImportFile {
         while (fields.hasNext()) {
             String field = fields.next();
             var value = node.get(field);
-            if (field.equals("race")) {
-                if (!value.isNull() && (!value.isInt() || value.intValue() < 1)) problems.add("\"race\" must be a number from 1");
+            if (NUMBERS.contains(field)) {
+                if (!value.isNull() && number(node, field) == null) problems.add("\"" + field + "\" must be a number from 1 to " + RecordedIncidentValues.MAX_NUMBER);
             } else if (TEXTS.contains(field)) {
                 if (value.isTextual()) texts.put(field, value.textValue());
                 else if (!value.isNull()) problems.add("\"" + field + "\" must be a text");
@@ -92,9 +106,13 @@ final class IncidentImportFile {
         } else if (!RecordedIncidentValues.isReference(reference.strip())) {
             problems.add("The reference must have at most " + RecordedIncidentValues.MAX_LINK + " plain characters without spaces");
         }
-        var race = node.get("race");
-        return new Entry(texts.get("season"), texts.get("matchday"), texts.get("match"), race != null && race.isInt() ? race.intValue() : null,
+        return new Entry(texts.get("season"), texts.get("matchday"), texts.get("match"), number(node, "race"), number(node, "number"),
                 texts.get("reportingTeam"), blank(reference) ? null : reference.strip(), values(texts, problems), problems);
+    }
+
+    private static Integer number(JsonNode node, String field) {
+        var value = node.get(field);
+        return value != null && value.isInt() && value.intValue() >= 1 && value.intValue() <= RecordedIncidentValues.MAX_NUMBER ? value.intValue() : null;
     }
 
     private static void list(String field, JsonNode value, Map<String, String> texts, List<String> problems) {

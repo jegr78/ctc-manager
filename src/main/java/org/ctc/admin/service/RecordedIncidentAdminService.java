@@ -40,7 +40,8 @@ public class RecordedIncidentAdminService {
         public Row { drivers = List.copyOf(drivers); }
     }
 
-    public record DiscordCase(UUID id, String reference, String race, boolean active) { }
+    /** {@code detail} names the race, when the match has several, and the state. */
+    public record DiscordCase(UUID id, String reference, String detail) { }
 
     /** {@code addRaceId} is the race a new incident starts with, or null when no race has two teams. */
     public record Section(UUID addRaceId, List<Row> recorded, List<DiscordCase> discord) {
@@ -51,7 +52,7 @@ public class RecordedIncidentAdminService {
     public record Choice(UUID id, String label) { }
 
     public record FormPage(UUID incidentId, Integer number, Race race, String pairing, String matchday, String backPath, String backLabel,
-                           List<Choice> races, List<Choice> teams, List<String> drivers, int recorded) {
+                           List<Choice> races, List<Choice> teams, List<String> drivers, int recorded, int nextNumber) {
         public FormPage { races = List.copyOf(races); teams = List.copyOf(teams); drivers = List.copyOf(drivers); }
     }
 
@@ -84,13 +85,25 @@ public class RecordedIncidentAdminService {
         return page(incident.getRace(), incident);
     }
 
+    /** The form for the page; a new incident starts with the reporting team, when it belongs to the match. */
+    public RecordedIncidentForm form(FormPage page, UUID reportingTeamId) {
+        var form = form(page);
+        if (page.teams().stream().anyMatch(team -> team.id().equals(reportingTeamId))) form.setReportingTeamId(reportingTeamId);
+        return form;
+    }
+
     public RecordedIncidentForm form(FormPage page) {
         var form = new RecordedIncidentForm();
         form.setRaceId(page.race().getId());
-        if (page.incidentId() == null) return form;
+        if (page.incidentId() == null) {
+            form.setNumber(page.nextNumber());
+            form.setSuggestedNumber(page.nextNumber());
+            return form;
+        }
         var incident = service.get(page.incidentId());
         var drivers = RecordedIncidentValues.split(incident.getInvolvedDrivers());
         form.setReportingTeamId(incident.getReportingTeam() == null ? null : incident.getReportingTeam().getId());
+        form.setNumber(incident.getCaseNumber());
         form.setLocation(incident.getLocation());
         form.setDrivers(new ArrayList<>(drivers.stream().filter(page.drivers()::contains).toList()));
         form.setInvolvedDrivers(String.join("\n", drivers.stream().filter(driver -> !page.drivers().contains(driver)).toList()));
@@ -122,7 +135,7 @@ public class RecordedIncidentAdminService {
                 home + " vs " + race.awayLabel(), race.getMatchday().getLabel(), pathOf(race),
                 race.getPlayoffMatchup() == null && race.getMatch() == null ? "Back to Race" : "Back to Match",
                 legs.stream().map(leg -> new Choice(leg.getId(), raceName(leg))).toList(), teams, drivers,
-                incidents.findByRaceIdInOrderByCaseNumberAscIdAsc(ids).size());
+                incidents.findByRaceIdInOrderByCaseNumberAscIdAsc(ids).size(), service.nextNumber(race));
     }
 
     private static Row row(RecordedIncident incident) {
@@ -134,8 +147,9 @@ public class RecordedIncidentAdminService {
     }
 
     private static DiscordCase discordCase(IncidentReport report) {
-        return new DiscordCase(report.getId(), report.getCaseReference(), RaceNumbering.label(report.getRace()),
-                report.getState() == IncidentReportState.ACTIVE);
+        String race = RaceNumbering.label(report.getRace());
+        String state = report.getState() == IncidentReportState.ACTIVE ? "Active" : "Withdrawn";
+        return new DiscordCase(report.getId(), report.getCaseReference(), race == null ? state : race + " · " + state);
     }
 
     private static String raceName(Race race) {

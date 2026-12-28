@@ -24,7 +24,7 @@
         <ul class="recorded-incident-list">
             <li th:each="report : ${section.discord}">
                 <a class="detail-link" th:href="@{/admin/incidents/{id}(id=${report.id})}" th:text="${report.reference}"></a>
-                <span class="text-dim" th:text="${(report.race == null ? '' : report.race + ' · ') + (report.active ? 'Active' : 'Withdrawn')}"></span>
+                <span class="text-dim" th:text="${report.detail}"></span>
             </li>
         </ul>
     </th:block>

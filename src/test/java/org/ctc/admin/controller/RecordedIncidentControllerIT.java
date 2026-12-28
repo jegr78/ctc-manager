@@ -113,7 +113,7 @@ class RecordedIncidentControllerIT {
         mvc.perform(post(newPath()).param("raceId", secondRaceId.toString()).param("reportingTeamId", fixture.homeTeam().getId().toString())
                         .param("drivers[3]", driverLabel).param("involvedDrivers", "Test Guest\r\n").param("description", "First\r\nreport")
                         .param("decision", "Test verdict").param("decisionDate", "2025-03-30").param("another", "true"))
-                .andExpect(redirectedUrl("/admin/races/" + secondRaceId + "/recorded-incidents/new"));
+                .andExpect(redirectedUrl("/admin/races/" + secondRaceId + "/recorded-incidents/new?reportingTeamId=" + fixture.homeTeam().getId()));
         mvc.perform(post(newPath()).param("raceId", fixture.race().getId().toString()).param("description", "Second report"))
                 .andExpect(redirectedUrl("/admin/matches/" + fixture.match().getId() + "#incidents"));
 
@@ -172,6 +172,82 @@ class RecordedIncidentControllerIT {
         mvc.perform(post("/admin/recorded-incidents/" + id + "/delete")).andExpect(redirectedUrl("/admin/matches/" + fixture.match().getId() + "#incidents"));
         assertThat(stored()).isEmpty();
         mvc.perform(get("/admin/recorded-incidents/" + id + "/edit")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void givenNumberInTheForm_whenSaving_thenItIsUniqueInTheMatchAndTheNextOneFollows() throws Exception {
+        // given
+        assertThat(page(newPath() + "/new").select("#number").val()).isEqualTo("1");
+        mvc.perform(post(newPath()).param("number", "7").param("description", "Seven")).andExpect(status().is3xxRedirection());
+
+        // when / then
+        assertThat(page(newPath() + "/new").select("#number").val()).isEqualTo("8");
+        for (String number : List.of("7", "0", "10000", "x")) {
+            mvc.perform(post(newPath()).param("raceId", secondRaceId.toString()).param("number", number).param("description", "Refused"))
+                    .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("recordedIncidentForm", "number"));
+        }
+        mvc.perform(post(newPath()).param("raceId", secondRaceId.toString()).param("number", "2").param("description", "Two")).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/admin/recorded-incidents/" + stored().getFirst().getId()).param("raceId", secondRaceId.toString()).param("number", "3").param("description", "Two"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(stored()).extracting(RecordedIncident::getCaseNumber).containsExactly(3, 7);
+    }
+
+    @Test
+    void givenSuggestedNumberTakenMeanwhile_whenSavingWithoutChangingIt_thenTheNextFreeOneIsUsed() throws Exception {
+        // given
+        mvc.perform(post(newPath()).param("number", "1").param("suggestedNumber", "1").param("description", "First"));
+
+        // when
+        mvc.perform(post(newPath()).param("number", "1").param("suggestedNumber", "1").param("description", "Second")).andExpect(status().is3xxRedirection());
+
+        // then
+        assertThat(stored()).extracting(RecordedIncident::getCaseNumber).containsExactly(1, 2);
+    }
+
+    @Test
+    void givenRaceOfAnotherMatch_whenRecording_thenRefusedAtTheRace() throws Exception {
+        // given
+        UUID other = tx.execute(status -> helper.createRace(fixture.matchday(), helper.createMatch(fixture.matchday(), fixture.awayTeam(), fixture.homeTeam())).getId());
+
+        // when / then
+        mvc.perform(post(newPath()).param("raceId", other.toString()).param("description", "Test report"))
+                .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("recordedIncidentForm", "raceId"));
+        assertThat(incidents.existsByRaceId(other)).isFalse();
+    }
+
+    @Test
+    void givenByeRace_whenRecording_thenTheReasonIsShownWithoutPointingToAField() throws Exception {
+        // given
+        UUID bye = tx.execute(status -> helper.createRace(fixture.matchday(), helper.createMatch(fixture.matchday(), fixture.homeTeam(), null)).getId());
+
+        // when
+        var form = Jsoup.parse(mvc.perform(post("/admin/races/" + bye + "/recorded-incidents").param("description", "Test report"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(form.select("[role=alert]").text()).contains("two teams").doesNotContain("marked fields");
+    }
+
+    @Test
+    void givenTickedDriverWhoLeftTheLineup_whenTheSaveIsRefused_thenHeStaysAsOtherDriver() throws Exception {
+        // when
+        var form = Jsoup.parse(mvc.perform(post(newPath()).param("drivers[0]", "Test Gone · T-ALF").param("involvedDrivers", "Test Guest").param("description", " "))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(form.select("#involvedDrivers").val().lines().map(String::strip)).containsExactly("Test Guest", "Test Gone · T-ALF");
+    }
+
+    @Test
+    void givenForm_whenReadingItsHints_thenThePublicFieldsAreNamed() throws Exception {
+        // when
+        var form = page(newPath() + "/new");
+
+        // then
+        for (String field : List.of("description", "analysis", "evidenceLinks")) {
+            assertThat(form.select("#" + field + "-hint").text()).as(field).contains("website once the incident is decided");
+            assertThat(form.select("#" + field).attr("aria-describedby")).contains(field + "-hint");
+        }
     }
 
     @Test

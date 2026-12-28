@@ -1,7 +1,6 @@
 package org.ctc.dataimport;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.springframework.stereotype.Controller;
@@ -31,7 +30,7 @@ public class IncidentImportController {
     public String preview(@RequestParam("file") MultipartFile file, Model model) throws IOException {
         try {
             if (file.getSize() > IncidentImportFile.MAX_BYTES) throw new BusinessRuleException("The file is larger than 1 MB. Split it, for example by season");
-            String json = new String(file.getBytes(), StandardCharsets.UTF_8);
+            String json = IncidentImportFile.text(file.getBytes());
             return show(imports.preview(json), json, model);
         } catch (BusinessRuleException refused) {
             return refuse(refused, model);

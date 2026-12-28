@@ -14,7 +14,8 @@
     <div class="card">
         <form class="entity-editor-form" method="post" th:object="${recordedIncidentForm}"
               th:action="${page.incidentId == null} ? @{/admin/races/{id}/recorded-incidents(id=${page.race.id})} : @{/admin/recorded-incidents/{id}(id=${page.incidentId})}">
-            <div th:if="${#fields.hasErrors('*')}" class="alert alert-error" role="alert"><p>Nothing was saved. Check the marked fields.</p></div>
+            <div th:if="${#fields.hasErrors('*') and !#fields.hasGlobalErrors()}" class="alert alert-error" role="alert"><p>Nothing was saved. Check the marked fields.</p></div>
+            <input type="hidden" th:if="${page.incidentId == null}" th:field="*{suggestedNumber}">
             <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-error" role="alert"><p th:each="message : ${#fields.globalErrors()}" th:text="${message}"></p></div>
             <fieldset><legend>Report</legend>
                 <div class="form-row">
@@ -33,6 +34,12 @@
                         </select>
                         <p id="reportingTeamId-error" class="field-error" th:errors="*{reportingTeamId}"></p>
                     </div>
+                </div>
+                <div class="form-group recorded-incident-short">
+                    <label for="number">Number in the match</label>
+                    <input type="number" id="number" th:field="*{number}" min="1" max="9999" aria-describedby="number-hint number-error">
+                    <small id="number-hint" class="form-hint">The next free number is filled in. Change it to keep the number of the original case.</small>
+                    <p id="number-error" class="field-error" th:errors="*{number}"></p>
                 </div>
                 <div class="form-group">
                     <label for="location">Location (optional)</label>
@@ -53,21 +60,23 @@
                 </div>
                 <div class="form-group">
                     <label for="description">Description</label>
-                    <textarea id="description" th:field="*{description}" rows="7" maxlength="4000" required aria-describedby="description-error"></textarea>
+                    <textarea id="description" th:field="*{description}" rows="7" maxlength="4000" required aria-describedby="description-hint description-error"></textarea>
+                    <small id="description-hint" class="form-hint">It appears on the website once the incident is decided.</small>
                     <p id="description-error" class="field-error" th:errors="*{description}"></p>
                 </div>
                 <div class="form-group">
                     <label for="evidenceLinks">Evidence links (optional)</label>
                     <textarea id="evidenceLinks" th:field="*{evidenceLinks}" rows="2" aria-describedby="evidenceLinks-hint evidenceLinks-error"></textarea>
-                    <small id="evidenceLinks-hint" class="form-hint">One link per line.</small>
+                    <small id="evidenceLinks-hint" class="form-hint">One link per line. They appear on the website once the incident is decided, so leave private clips out.</small>
                     <p id="evidenceLinks-error" class="field-error" th:errors="*{evidenceLinks}"></p>
                 </div>
             </fieldset>
             <fieldset><legend>Stewards' ruling</legend>
-                <p class="form-hint mb-sm">Leave the decision empty while the stewards have not decided. Only decided incidents appear on the website.</p>
+                <p class="form-hint mb-sm">Leave the decision empty while the stewards have not decided. A decided incident appears on the website with everything above and below except the source link.</p>
                 <div class="form-group">
                     <label for="analysis">Analysis or findings (optional)</label>
-                    <textarea id="analysis" th:field="*{analysis}" rows="7" maxlength="4000" aria-describedby="analysis-error"></textarea>
+                    <textarea id="analysis" th:field="*{analysis}" rows="7" maxlength="4000" aria-describedby="analysis-hint analysis-error"></textarea>
+                    <small id="analysis-hint" class="form-hint">It appears on the website once the incident is decided.</small>
                     <p id="analysis-error" class="field-error" th:errors="*{analysis}"></p>
                 </div>
                 <div class="form-group">
@@ -75,7 +84,7 @@
                     <textarea id="decision" th:field="*{decision}" rows="5" maxlength="4000" aria-describedby="decision-error"></textarea>
                     <p id="decision-error" class="field-error" th:errors="*{decision}"></p>
                 </div>
-                <div class="form-group recorded-incident-date">
+                <div class="form-group recorded-incident-short">
                     <label for="decisionDate">Decision date (optional)</label>
                     <input type="date" id="decisionDate" th:field="*{decisionDate}" aria-describedby="decisionDate-error">
                     <p id="decisionDate-error" class="field-error" th:errors="*{decisionDate}"></p>
