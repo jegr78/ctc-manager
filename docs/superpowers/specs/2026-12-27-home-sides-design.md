@@ -57,7 +57,7 @@ Match pages and playoff matchup pages have a "Swap home and away" button. `HomeS
 
 Every refusal names the race and the team, and the car or track if one is the reason.
 
-The form sends the team that the page showed at home in race 1. If another team is at home by then, nothing changes and the message says who is. A double click or an old page therefore never swaps back. The race form does the same with the home team it was opened with; choosing other teams in a current form still works.
+The form sends the team that the page showed at home in race 1. If another team is at home by then, nothing changes and the message says who is. A double click or an old page therefore never swaps back. The quick score form sends the home team of its labels, because it posts the points by side. The race form and the lobby settings import do the same with the home team they started from; choosing other teams in a current form still works.
 
 Race 1 is the first race by start time, as in the labels, for pages, messages and this comparison.
 
@@ -82,8 +82,10 @@ Existing graphics, Discord posts and calendar events keep the old order until th
 One rule: a stored race keeps its sides and its setup, and a scorecard never turns it. Only a race that the import creates takes its sides from the file.
 
 - A single race is always reused, whichever team its scorecard lists first.
-- Several races are assigned by home team. After a swap by hand the first scorecard names the home team of another race, which looks exactly like scorecards uploaded in another order. The import therefore also compares the race order: by start time, or without different start times with the race first that has the sides of its match. If both agree, the assignment is certain. If not, the import is rejected and says so. The way out is to swap the sides back, import and swap again, or to upload the scorecards in race order.
-- If the number of races differs or two races have the same home team, races with a track, car, settings, start time, calendar event or attachments are not replaced. The import is rejected and points to the race editor. Races that hold nothing but results are replaced as before.
+- Several races are assigned in race order: by start time, or without different start times with the race first that has the sides of its match. The sequence of home teams must equal the one of the scorecards. After a swap by hand the first scorecard names the other team, which looks exactly like scorecards uploaded in another order, so the import is rejected and says so. The way out is to swap the sides back, import and swap again, or to upload the scorecards in race order.
+- Without such an order, for example three races without start times, races that hold nothing but results are replaced by as many races with the same home teams.
+- Everything else is rejected and points to the race editor: another number of races, other home teams, or races with a track, car, settings, start time, calendar event or attachments that cannot be assigned.
+- The first races of a matchup whose side was set by hand take that side. The scorecards then only decide how the races alternate.
 
 ## Backups
 
