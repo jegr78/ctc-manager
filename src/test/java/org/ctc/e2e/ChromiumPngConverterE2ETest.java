@@ -202,13 +202,14 @@ class ChromiumPngConverterE2ETest {
 				.isNotInstanceOf(ConversionUnavailableException.class);
 	}
 
-	@Test
-	void givenPngWithASecondHeader_whenReencode_thenRejected() throws IOException {
+	@ParameterizedTest
+	@CsvSource({"4000, damaged", "16000, larger than 40 megapixels"})
+	void givenPngWithASecondHeader_whenReencode_thenRejected(int side, String reason) throws IOException {
 		// given
-		byte[] image = TestImages.pngWithSecondSize(halfYellow("png"), 16_000, 16_000);
+		byte[] image = TestImages.pngWithSecondSize(halfYellow("png"), side, side);
 
 		// when / then
-		assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class).hasMessageContaining("damaged");
+		assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class).hasMessageContaining(reason);
 	}
 
 	/** The browser can die while Playwright opens the page, a call without a timeout. */
