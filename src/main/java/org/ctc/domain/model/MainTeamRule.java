@@ -2,7 +2,9 @@ package org.ctc.domain.model;
 
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.ctc.domain.exception.BusinessRuleException;
 
 /**
@@ -18,7 +20,30 @@ public final class MainTeamRule {
 
     /** Whether one team is the parent of the other. */
     public static boolean related(Team first, Team second) {
-        return isParent(first, second) || isParent(second, first);
+        return mainOf(first, second) != null;
+    }
+
+    /** The one of the two teams that is the parent of the other, or null. */
+    public static Team mainOf(Team first, Team second) {
+        return isParent(first, second) ? first : isParent(second, first) ? second : null;
+    }
+
+    /** The active sub-teams of a team in the season. */
+    public static List<Team> subTeams(Season season, Team team) {
+        return season.getActiveTeams().stream().filter(entered -> isParent(team, entered)).toList();
+    }
+
+    /** Whether sub-teams of the team take part in the season while it holds no phase place itself; a replaced team stays usable. */
+    public static boolean isOnlyRegistered(Season season, Team team, Collection<Team> holders) {
+        return !isReplaced(season, team) && holders.stream().noneMatch(holder -> holder.getId().equals(team.getId()))
+                && !subTeams(season, team).isEmpty();
+    }
+
+    /** Why the team cannot be named in a new pairing or seed, or null. */
+    public static String namingRejection(Season season, Team team, Collection<Team> holders) {
+        if (team == null || !isOnlyRegistered(season, team, holders)) return null;
+        return team.getShortName() + " cannot play in " + season.title() + ", because its community takes part with "
+                + subTeams(season, team).stream().map(Team::getShortName).collect(Collectors.joining(", ")) + ". " + EITHER_OR;
     }
 
     /** Why the two teams cannot play against each other, or null. A side counts with all teams of its replacement. */

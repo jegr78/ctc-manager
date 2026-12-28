@@ -11,11 +11,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.DataAuditFinding.Category;
@@ -34,6 +36,7 @@ import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonTeam;
@@ -201,6 +204,7 @@ public class DataAuditService {
 						"%s takes part without its parent team %s".formatted(entry.getTeam().getShortName(), entry.getTeam().getParentTeam().getShortName()),
 						"Add the parent team to the season; it is only registered there, without a place in a phase")));
 		auditMainTeamPlaces(phaseTeams, out);
+		auditNamedMainTeams(matches, matchups, phaseTeams, out);
 		matches.stream().filter(match -> MainTeamRule.isOpen(match)
 						&& MainTeamRule.pairingRejection(match.getMatchday().getSeason(), match.getHomeTeam(), match.getAwayTeam()) != null)
 				.forEach(match -> out.add(openFamilyPairing(describe(match))));
@@ -220,6 +224,28 @@ public class DataAuditService {
 									subs.stream().map(Team::getShortName).sorted().collect(Collectors.joining(", "))),
 							"Remove the place of the main team or of its sub-teams in the roster of the phase; the main team stays registered in the season")));
 		});
+	}
+
+	private static void auditNamedMainTeams(List<Match> matches, List<PlayoffMatchup> matchups, List<PhaseTeam> phaseTeams, List<DataAuditFinding> out) {
+		var named = new LinkedHashMap<Season, Map<Team, Integer>>();
+		matches.stream().filter(match -> match.playoffMatchup() == null)
+				.forEach(match -> countNamed(named, match.getMatchday().getSeason(), match.getHomeTeam(), match.getAwayTeam()));
+		matchups.forEach(matchup -> countNamed(named, matchup.getRound().getPlayoff().getSeason(), matchup.getTeam1(), matchup.getTeam2()));
+		named.forEach((season, counts) -> {
+			var holders = phaseTeams.stream().filter(place -> place.getPhase().getSeason().getId().equals(season.getId())).map(PhaseTeam::getTeam).toList();
+			counts.forEach((team, count) -> {
+				if (!MainTeamRule.isOnlyRegistered(season, team, holders)) return;
+				out.add(new DataAuditFinding(Category.TEAM_PARENTS, AMBIGUOUS, "Season " + season.getDisplayLabel() + " · " + season.getId(),
+						"%s is named in %d pairing%s without a place in a phase, beside its sub-teams %s".formatted(team.getShortName(), count, count == 1 ? "" : "s",
+								MainTeamRule.subTeams(season, team).stream().map(Team::getShortName).collect(Collectors.joining(", "))),
+						"Check which team took part. Name the sub-team in the pairing, or remove the sub-teams from the season"));
+			});
+		});
+	}
+
+	private static void countNamed(Map<Season, Map<Team, Integer>> named, Season season, Team first, Team second) {
+		var counts = named.computeIfAbsent(season, key -> new LinkedHashMap<>());
+		Stream.of(Optional.ofNullable(first), Optional.ofNullable(second)).flatMap(Optional::stream).forEach(team -> counts.merge(team, 1, Integer::sum));
 	}
 
 	private static DataAuditFinding openFamilyPairing(String subject) {

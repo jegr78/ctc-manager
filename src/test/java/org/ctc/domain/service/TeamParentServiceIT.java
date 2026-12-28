@@ -556,6 +556,20 @@ class TeamParentServiceIT {
     }
 
     @Test
+    void givenSeasonInWhichBothCompeted_whenMakingTheCommunityTheParent_thenItIsRefusedForGood() {
+        // given
+        enter(team);
+        enter(community);
+        enter(rival);
+        decided(team, rival);
+        decided(community, rival);
+
+        // when / then
+        refused(form(community), "TC" + id + " cannot be the parent team of TR" + id + ", because both competed in " + StatsPeriod.StatsSeason.title(season)
+                + ". In a season a community enters either its main team or only sub-teams.");
+    }
+
+    @Test
     void givenTeamReplacedInTheSeasonOfTheCommunity_whenMakingItTheParent_thenItDoesNotCountAsEntered() {
         // given
         enter(team);

@@ -9,10 +9,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.ctc.domain.model.MainTeamRule;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.Race;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
 import org.ctc.domain.model.SeasonTeam;
@@ -54,6 +56,19 @@ public class MatchGroupService {
         return of(matchday.getPhase()).rejection(matchday, home, away);
     }
 
+    /** Why the teams cannot form a new pairing in the season, or null; {@code away} is null for a bye. */
+    public String pairingRejection(Season season, Team home, Team away) {
+        var family = MainTeamRule.pairingRejection(season, home, away);
+        if (family != null) return family;
+        var holders = holders(season);
+        var rejection = MainTeamRule.namingRejection(season, home, holders);
+        return rejection != null ? rejection : MainTeamRule.namingRejection(season, away, holders);
+    }
+
+    private List<Team> holders(Season season) {
+        return phaseTeamRepository.findByPhaseSeasonId(season.getId()).stream().map(PhaseTeam::getTeam).toList();
+    }
+
     /** Group names by match ID; matches without a group are absent. */
     public Map<UUID, String> matchGroupNames(Collection<Match> matches) {
         var phases = new HashMap<UUID, PhaseGroups>();
@@ -82,14 +97,15 @@ public class MatchGroupService {
 
     /**
      * The teams with a place in the matchday's phase and those they replaced, by group and name. A phase without
-     * a roster offers every team of the season.
+     * a roster offers every team of the season, except a main team that is only registered.
      */
     public List<TeamChoice> teamChoices(Matchday matchday) {
         var phase = matchday.getPhase();
         var season = matchday.getSeason();
         var places = phaseTeamRepository.findByPhaseId(phase.getId());
         if (places.isEmpty()) {
-            return season.getTeams().stream().map(team -> TeamChoice.of(team, null)).toList();
+            var holders = holders(season);
+            return season.getTeams().stream().filter(team -> !MainTeamRule.isOnlyRegistered(season, team, holders)).map(team -> TeamChoice.of(team, null)).toList();
         }
         var groups = PhaseGroups.of(phase, places);
         var placed = new HashSet<UUID>();

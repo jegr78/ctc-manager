@@ -188,6 +188,11 @@ public class TeamParentService {
         var both = seasons.findBySeasonTeamsTeamId(team.getId()).stream().distinct()
                 .filter(season -> holdsPlace(season, team) && holdsPlace(season, parent)).sorted(Season.CHRONOLOGICAL).toList();
         if (both.isEmpty()) return;
+        var competed = both.stream().filter(season -> hasResults(season, team) && hasResults(season, parent)).toList();
+        if (!competed.isEmpty()) {
+            throw new TeamParentException(parent.getShortName() + " cannot be the parent team of " + team.getShortName() + ", because both competed in "
+                    + titles(competed) + ". " + MainTeamRule.EITHER_OR);
+        }
         throw new TeamParentException(parent.getShortName() + " takes part itself in " + titles(both) + ", like " + team.getShortName() + ". "
                 + MainTeamRule.EITHER_OR + " Take " + parent.getShortName() + " out of the phases of " + (both.size() == 1 ? "this season" : "these seasons") + " first.");
     }

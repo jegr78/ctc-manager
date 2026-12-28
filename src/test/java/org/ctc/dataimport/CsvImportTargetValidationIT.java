@@ -343,6 +343,50 @@ class CsvImportTargetValidationIT {
 		assertThat(csvImportService.getPlayoffMatchups()).extracting(offered -> offered.id()).doesNotContain(matchup.getId());
 	}
 
+	@Test
+	void givenMainTeamBesideItsSubTeam_whenImportingANewMatch_thenItIsRefusedAndAStoredMatchStaysUsable() throws Exception {
+		// given
+		var subTeam = testHelper.createSubTeam("Test Target Home Sub " + id, "Test_TGS_" + id, home);
+		season.addTeam(subTeam);
+		seasonRepository.save(season);
+		var matchday = testHelper.createMatchdayInRegularPhase(season, "Test_Target MD " + id, 1);
+		var target = metadata(null, null, matchday.getId());
+
+		// when
+		var rejection = rejectionOf(target);
+
+		// then
+		assertThat(rejection.getErrors()).containsExactly(home.getShortName() + " cannot play in " + season.title() + ", because its community takes part with "
+				+ subTeam.getShortName() + ". In a season a community enters either its main team or only sub-teams.");
+		assertThat(raceRepository.findByMatchdayId(matchday.getId())).isEmpty();
+
+		// given
+		var stored = testHelper.createMatch(matchday, home, away);
+
+		// when
+		importScorecard(target);
+
+		// then
+		assertThat(raceRepository.findByMatchId(stored.getId())).singleElement().satisfies(race -> assertThat(race.getResults()).hasSize(2));
+	}
+
+	@Test
+	void givenOpponentThatWasReplacedByASubTeam_whenImportingANewMatchAgainstTheMainTeam_thenItIsRefused() throws Exception {
+		// given
+		var subTeam = testHelper.createSubTeam("Test Target Home Sub " + id, "Test_TGS_" + id, home);
+		season.addTeam(subTeam);
+		seasonRepository.saveAndFlush(season);
+		season.findSeasonTeam(away).orElseThrow().setSuccessor(season.findSeasonTeam(subTeam).orElseThrow());
+		seasonRepository.saveAndFlush(season);
+		var matchday = testHelper.createMatchdayInRegularPhase(season, "Test_Target MD " + id, 1);
+
+		// when
+		var rejection = rejectionOf(metadata(null, null, matchday.getId()));
+
+		// then
+		assertThat(rejection.getErrors()).singleElement().asString().contains("cannot play against each other", subTeam.getShortName() + " is a sub-team of " + home.getShortName());
+	}
+
 	private PlayoffMatchup matchup(Season target, Team team1, Team team2) {
 		var playoff = playoffService.createPlayoff(target.getId(), "Test Target Playoff " + id, 2);
 		var matchup = playoffMatchupRepository.findByRoundPlayoffId(playoff.getId()).getFirst();

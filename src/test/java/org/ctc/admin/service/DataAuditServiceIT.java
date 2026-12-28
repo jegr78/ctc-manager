@@ -171,6 +171,20 @@ class DataAuditServiceIT {
     }
 
     @Test
+    void givenPairingsOfAMainTeamWithoutAPlaceBesideItsSubTeam_whenAuditing_thenReportItOnceForTheSeason() {
+        // given
+        bravo.setParentTeam(alpha);
+        testHelper.createMatch(matchday, alpha, charlie);
+        testHelper.createMatch(testHelper.createMatchdayInRegularPhase(season, "Test_Audit MD2 " + id, 2), charlie, alpha);
+        entityManager.createQuery("delete from PhaseTeam place where place.team.id = :team").setParameter("team", alpha.getId()).executeUpdate();
+        flushAndClear();
+        // when
+        var findings = findings(Category.TEAM_PARENTS, season.getId());
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains(alpha.getShortName() + " is named in 2 pairings", bravo.getShortName()));
+    }
+
+    @Test
     void givenPairingsOfParentAndSubTeam_whenAuditing_thenReportOnlyTheUndecidedOne() {
         // given
         bravo.setParentTeam(alpha);

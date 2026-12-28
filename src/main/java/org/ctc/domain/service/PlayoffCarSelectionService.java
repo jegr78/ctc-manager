@@ -13,7 +13,6 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
-import org.ctc.domain.model.MainTeamRule;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffRound;
@@ -85,8 +84,6 @@ public class PlayoffCarSelectionService {
             var tracks = new ArrayList<RaceTrackSelectionService.Assignment>();
             for (var change : changes) {
                 if (change.teamsStay()) continue;
-                var family = MainTeamRule.pairingRejection(playoff.getSeason(), change.team1(), change.team2());
-                if (family != null) throw new BusinessRuleException(family);
                 incidentGuard.requirePlayoffIdentity(change.matchup(), change.team1(), change.team2());
                 var legs = rows.stream().filter(race -> race.getPlayoffMatchup() != null
                         && race.getPlayoffMatchup().getId().equals(change.matchup().getId())).toList();
@@ -210,6 +207,11 @@ public class PlayoffCarSelectionService {
         /** Whether one of two known teams leaves; a swap of the slots is none. */
         boolean breaksPair() {
             return matchup.isReady() && Stream.of(matchup.getTeam1(), matchup.getTeam2()).anyMatch(team -> !same(team, team1) && !same(team, team2));
+        }
+
+        /** Whether the matchup gets another pair of teams, not only other slots for them. */
+        boolean isNewPair() {
+            return !(same(matchup.getTeam1(), team1) && same(matchup.getTeam2(), team2) || same(matchup.getTeam1(), team2) && same(matchup.getTeam2(), team1));
         }
 
         boolean teamsStay() {

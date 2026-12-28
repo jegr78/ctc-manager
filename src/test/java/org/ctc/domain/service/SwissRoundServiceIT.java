@@ -236,4 +236,17 @@ class SwissRoundServiceIT extends SwissRoundFixture {
             assertThat(set).isIn(Set.of(teamIds.get(0),teamIds.get(3)),Set.of(teamIds.get(1),teamIds.get(2)));
         });
     }
+
+    @Autowired org.ctc.domain.repository.TeamRepository storedTeams;
+    @Test void givenMainTeamAndItsSubTeam_whenPairingThemByHand_thenTheRowNamesTheReasonAndAStoredPairingStays() {
+        UUID stored=firstRound();
+        tx.executeWithoutResult(status -> storedTeams.findById(teamIds.get(1)).orElseThrow().setParentTeam(storedTeams.findById(teamIds.get(0)).orElseThrow()));
+        var next=newRound(); pairing(next,0,0,1); pairing(next,1,2,3);
+        assertThatThrownBy(() -> rounds.save(next)).isInstanceOfSatisfying(SwissRoundValidationException.class, refused -> assertThat(refused.issues()).singleElement()
+                .satisfies(issue -> { assertThat(issue.field()).isEqualTo("rows[0].awayTeamId"); assertThat(issue.message()).contains("cannot play against each other"); }));
+        var form=rounds.editor(phaseId,null,stored,null).form();
+        form.getRows().stream().filter(row -> teamIds.get(0).equals(row.getHomeTeamId())).forEach(row -> { row.setHomeTeamId(teamIds.get(1)); row.setAwayTeamId(teamIds.get(0)); });
+        rounds.save(form);
+        assertThat(pairs(stored)).contains(teamIds.get(1)+":"+teamIds.get(0));
+    }
 }
