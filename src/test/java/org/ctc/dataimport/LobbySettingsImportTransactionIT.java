@@ -139,4 +139,24 @@ class LobbySettingsImportTransactionIT {
         tx.executeWithoutResult(status -> assertThat(races.findById(fixture.race().getId()).orElseThrow().getHomeTeam().getId())
                 .isEqualTo(fixture.awayTeam().getId()));
     }
+
+    @Test
+    void givenConnectionProblemThatPasses_whenPreviewing_thenTheSheetIsReadAgainOutsideATransaction() throws Exception {
+        // given
+        var transactions = new java.util.ArrayList<Boolean>();
+        when(sheets.getSheetNames("two")).thenAnswer(call -> {
+            transactions.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            if (transactions.size() == 1) throw new org.ctc.dataimport.exception.TransientGoogleApiException("down", null);
+            return List.of("Race 1", "Race 2");
+        });
+
+        // when
+        var page = org.jsoup.Jsoup.parse(mvc.perform(post("/admin/import/lobby-settings/preview").param("seasonId", fixture.season().getId().toString())
+                .param("links", "two")).andReturn().getResponse().getContentAsString());
+
+        // then
+        assertThat(transactions).as("reads inside a transaction").containsExactly(false, false);
+        assertThat(page.select("[data-testid=lobby-entry]")).hasSize(2);
+        assertThat(page.select("[data-testid=lobby-problems]")).isEmpty();
+    }
 }

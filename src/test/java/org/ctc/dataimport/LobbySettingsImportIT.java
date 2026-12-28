@@ -257,6 +257,15 @@ class LobbySettingsImportIT {
         assertThat(only("one").raceId()).isEqualTo(first.getId());
     }
 
+    @Test
+    void givenUnknownWeatherMethod_whenPreviewing_thenTheSheetTextIsNamed() throws Exception {
+        // given
+        workbook("one", "Sheet1", "Weather Selection Method|Random Weather");
+
+        // when / then
+        assertThat(only("one").open()).contains("Weather: the sheet states the unknown selection method \"Random Weather\"");
+    }
+
     private org.ctc.domain.model.Playoff bracket(int legs) {
         return playoffs.createBracket(season.getId(), new org.ctc.domain.service.PlayoffService.BracketSetup(org.ctc.domain.model.PhaseType.PLAYOFF,
                 "Test Playoff", 8, 1, org.ctc.domain.model.PlacementMatches.ALL, legs, null, null, null, null, null, null, false));

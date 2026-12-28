@@ -111,6 +111,36 @@ class LobbySheetTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"Cusom Weather; --; All Random; Custom All Random", "Custm Wether; --; All Random; Custom All Random",
+            "Preset Wheather; S06; --; Preset S06"})
+    void givenMisspelledWeatherMethod_whenParsing_thenItIsRecognised(String method, String preset, String custom, String expected) {
+        // when
+        var sheet = LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Weather Selection Method|" + method,
+                "Preset Weather|" + preset, "Custom Weather|" + custom));
+
+        // then
+        assertThat(sheet.weather()).isEqualTo(expected);
+        assertThat(sheet.weatherProblem()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', nullValues = "null", value = {
+            "Random Weather; --; All Random; the sheet states the unknown selection method \"Random Weather\"",
+            "Custom Weather; S06; --; the sheet states \"Custom Weather\" without its value",
+            "--; S06; --; the sheet states \"S06\" without a selection method",
+            "--; --; All Random; the sheet states \"All Random\" without a selection method",
+            "--; --; --; null"})
+    void givenUnreadableWeather_whenParsing_thenSayWhy(String method, String preset, String custom, String problem) {
+        // when
+        var sheet = LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Weather Selection Method|" + method,
+                "Preset Weather|" + preset, "Custom Weather|" + custom));
+
+        // then
+        assertThat(sheet.weather()).isNull();
+        assertThat(sheet.weatherProblem()).isEqualTo(problem);
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
             "Tyre Wear Rate|Off; tyreWear",
             "Start Type|Flying; startType", "Preset Weather|--; weather", "Weather Selection Method|--; weather"})

@@ -98,11 +98,12 @@ public class LobbySettingsImportService {
         var entries = new ArrayList<Entry>();
         var problems = new ArrayList<String>();
         var read = new HashSet<String>();
+        var retry = new GoogleSheetRetry();
         for (String link : links(links)) {
             try {
                 String id = sheets.extractSpreadsheetId(link);
                 if (!read.add(id)) continue;
-                var tabs = read(id);
+                var tabs = retry.read(() -> read(id));
                 if (tabs.isEmpty()) problems.add(link + ": no lobby settings found");
                 for (var sheet : tabs) {
                     var resolved = resolve(season, sheet, tabs.size() == 1);
@@ -130,9 +131,10 @@ public class LobbySettingsImportService {
         }
         var read = new LinkedHashMap<String, List<LobbySheet>>();
         var failures = new LinkedHashMap<String, String>();
+        var retry = new GoogleSheetRetry();
         for (var id : chosen.stream().map(Selection::spreadsheetId).collect(Collectors.toCollection(LinkedHashSet::new))) {
             try {
-                read.put(id, read(id));
+                read.put(id, retry.read(() -> read(id)));
             } catch (GoogleApiException failure) {
                 failures.put(id, GoogleSheetError.of(failure, "lobby settings import").message());
             }
@@ -212,7 +214,7 @@ public class LobbySettingsImportService {
         add(fields, open, "Race distance", distance == null ? null : distance + (unit == RaceDistanceUnit.LAPS ? " laps" : " minutes"),
                 sheet.hasDistance() ? "the sheet states " + (sheet.laps() == null ? sheet.minutes() + " minutes" : sheet.laps() + " laps")
                         + ", this season races by " + (unit == RaceDistanceUnit.LAPS ? "laps" : "minutes") : null);
-        add(fields, open, "Weather", weather(sheet.weather()), null);
+        add(fields, open, "Weather", weather(sheet.weather()), sheet.weatherProblem());
         add(fields, open, "Time of day", sheet.timeOfDay(), null);
         add(fields, open, "Time progression", Boolean.TRUE.equals(sheet.equalConditions()) ? "Equal Conditions"
                 : times(sheet.timeMultiplier()), null);
