@@ -171,7 +171,7 @@ public class RaceController {
 
     private void populateForm(Model model, RaceService.RaceFormData data) {
         if (!model.containsAttribute("raceForm")) model.addAttribute("raceForm", toRaceForm(data.data()));
-        model.addAttribute("matchdays", MatchdayGroup.of(data.matchdays()));
+        model.addAttribute("matchdayGroups", MatchdayGroup.of(data.matchdays()));
         model.addAttribute("teams", data.teams());
         model.addAttribute("seasonCars", data.seasonCars());
         model.addAttribute("seasonTracks", data.seasonTracks());

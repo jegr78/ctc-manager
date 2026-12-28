@@ -14,7 +14,7 @@
             </div>
             <div class="form-group" th:if="${overview.seasonId != null}"><label for="lineup-matchday">Matchday</label>
                 <select id="lineup-matchday" name="matchdayId"><option value="">All matchdays</option>
-                    <optgroup th:each="group : ${overview.matchdays}" th:label="${group.label}">
+                    <optgroup th:each="group : ${overview.matchdayGroups}" th:label="${group.label}">
                         <option th:each="choice : ${group.matchdays}" th:value="${choice.id}" th:text="${choice.label}" th:selected="${choice.id == overview.matchdayId}"></option>
                     </optgroup>
                 </select>

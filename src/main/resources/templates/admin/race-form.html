@@ -22,10 +22,10 @@
                 <label for="matchdayId">Matchday</label>
                 <select id="matchdayId" th:field="*{matchdayId}" required th:attr="aria-invalid=${#fields.hasErrors('matchdayId')},aria-describedby=${#fields.hasErrors('matchdayId') ? 'matchdayId-error' : null}">
                     <option value="">-- Select matchday --</option>
-                    <optgroup th:each="group : ${matchdays}" th:label="${group.label}">
-                    <option th:each="md : ${group.matchdays}" th:value="${md.id}"
-                            th:attr="data-season-id=${md.season.id},data-distance-unit=${md.season.raceDistanceUnit},data-distance-label=${md.season.raceDistanceUnit.fieldLabel}"
-                            th:text="${md.label + (md.group != null ? ' (' + md.group.name + ')' : '')}"></option>
+                    <optgroup th:each="group : ${matchdayGroups}" th:label="${group.label}">
+                        <option th:each="choice : ${group.choices}" th:with="season=${choice.matchday.season}" th:value="${choice.matchday.id}"
+                                th:attr="data-season-id=${season.id},data-distance-unit=${season.raceDistanceUnit},data-distance-label=${season.raceDistanceUnit.fieldLabel}"
+                                th:text="${choice.label}"></option>
                     </optgroup>
                 </select>
                 <p id="matchdayId-error" class="field-error" th:if="${#fields.hasErrors('matchdayId')}" th:errors="*{matchdayId}"></p>

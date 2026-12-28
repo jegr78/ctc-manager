@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Matchday;
 import org.jsoup.Jsoup;
@@ -45,12 +46,20 @@ class MatchdayChoicesIT {
 
     @Test
     void givenKnockoutMatchday_whenFilteringThePicks_thenItHasItsOwnGroupAndStaysSelected() throws Exception {
-        assertGrouped(select("/admin/matchday-picks?matchdayId=" + semifinal.getId(), "#review-matchday"), semifinal);
+        // when
+        var select = select("/admin/matchday-picks?matchdayId=" + semifinal.getId(), "#review-matchday");
+
+        // then
+        assertGrouped(select, semifinal);
     }
 
     @Test
     void givenKnockoutMatchday_whenFilteringTheLineups_thenItHasItsOwnGroupAndStaysSelected() throws Exception {
-        assertGrouped(select("/admin/matchday-lineups?matchdayId=" + semifinal.getId(), "#lineup-matchday"), semifinal);
+        // when
+        var select = select("/admin/matchday-lineups?matchdayId=" + semifinal.getId(), "#lineup-matchday");
+
+        // then
+        assertGrouped(select, semifinal);
     }
 
     @Test
@@ -62,6 +71,22 @@ class MatchdayChoicesIT {
         assertGrouped(select, fixture.matchday());
         assertThat(select.select("option[selected]").attr("data-season-id")).as("season for the dependent fields")
                 .isEqualTo(fixture.season().getId().toString());
+    }
+
+    @Test
+    void givenSeveralSeasons_whenCreatingARaceWithoutAMatchday_thenEachChoiceNamesItsSeason() throws Exception {
+        // given
+        var other = helper.createFullSeasonFixture("T-MDO");
+
+        // when
+        var select = select("/admin/races/new", "#matchdayId");
+
+        // then
+        for (var each : List.of(fixture, other)) {
+            var option = select.selectFirst("optgroup option[value=" + each.matchday().getId() + "]");
+            assertThat(option.text()).as("closed select").startsWith(each.season().getDisplayLabel()).endsWith(each.matchday().getLabel());
+            assertThat(option.parent().attr("label")).as("group").startsWith(each.season().getDisplayLabel());
+        }
     }
 
     private Element select(String url, String selector) throws Exception {

@@ -55,7 +55,7 @@ public class MatchdayPickAdminService {
                 .map(season -> new Choice(season.getId(), season.getDisplayLabel())).toList();
         var days = seasonId == null ? matchdays.findAll() : matchdays.findBySeasonIdOrderBySortIndexAsc(seasonId);
         var dayChoices = MatchdayGroup.of(days).stream().map(group -> new DayGroup(group.label(),
-                group.matchdays().stream().map(day -> new Choice(day.getId(), day.getLabel())).toList())).toList();
+                group.choices().stream().map(choice -> new Choice(choice.matchday().getId(), choice.label())).toList())).toList();
         var candidates = seasonId == null ? races.findAll() : races.findByMatchdaySeasonId(seasonId);
         var listedRaces = candidates.stream().filter(race -> race.getMatchday() != null && race.getHomeTeam() != null)
                 .filter(race -> matchdayId == null || matchdayId.equals(race.getMatchday().getId())).toList();

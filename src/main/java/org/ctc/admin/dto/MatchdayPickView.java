@@ -17,8 +17,8 @@ public final class MatchdayPickView {
         public Row { actions = List.copyOf(actions); }
         public String stateLabel() { return submittedAfterApproval ? state + " after approval" : state.name(); }
     }
-    public record Overview(UUID seasonId, UUID matchdayId, PickState state, List<Choice> seasons, List<DayGroup> matchdays, List<Row> rows) {
-        public Overview { seasons = List.copyOf(seasons); matchdays = List.copyOf(matchdays); rows = List.copyOf(rows); }
+    public record Overview(UUID seasonId, UUID matchdayId, PickState state, List<Choice> seasons, List<DayGroup> matchdayGroups, List<Row> rows) {
+        public Overview { seasons = List.copyOf(seasons); matchdayGroups = List.copyOf(matchdayGroups); rows = List.copyOf(rows); }
     }
     public record Value(String label, String value) { }
     public record Comparison(String label, String existing, String submitted, boolean changed) { }
