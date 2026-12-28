@@ -24,6 +24,10 @@ import java.util.regex.Pattern;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +36,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.integration.OutboundPolicy;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
@@ -42,6 +47,7 @@ public class SitePublicationService {
     private static final Pattern FONT_URL = Pattern.compile("url\\(\\s*(['\"]?)([^()'\"?\\r\\n]+\\.(?:woff2?|ttf))(?:\\?v=[0-9a-f]{10})?\\1\\s*\\)", Pattern.CASE_INSENSITIVE);
     private static final Set<String> EXTENSIONS = Set.of("html", "css", "js", "json", "png", "jpg", "jpeg", "webp", "avif", "gif", "svg", "ico", "woff", "woff2", "ttf");
     private static final Set<String> FINISHED = Set.of("published", "no-change", "cancelled");
+    private static final Set<String> LIVE = Set.of("published", "no-change");
     private static final Set<String> STAGES = Set.of("preparing", "checking", "deploying", "published", "no-change", "cancelled", "failed");
     private static final long MAX_FILE = 32L * 1024 * 1024;
     private static final long MAX_SITE = 512L * 1024 * 1024;
@@ -131,30 +137,19 @@ public class SitePublicationService {
         }
     }
 
-    /** Keeps the three newest snapshots and the requested one; a failure never affects the finished capture. */
+    /** Keeps the three newest snapshots, the requested one and the published one; a failure never affects the finished capture. */
     private void pruneSnapshots(Path snapshots) {
         Request current;
+        String published;
         try {
             current = request();
+            published = publishedId();
         } catch (IOException | RuntimeException error) {
+            log.warn("Keeping all site snapshots, because the publication state is unreadable", error);
             return;
         }
-        var candidates = new java.util.ArrayList<Snapshot>();
-        try (var paths = Files.list(snapshots)) {
-            for (Path path : paths.filter(path -> !name(path).startsWith(".")).toList()) {
-                try {
-                    candidates.add(snapshot(name(path)));
-                } catch (IOException | RuntimeException unreadable) {
-                    log.warn("Skipping unreadable site snapshot {}", path, unreadable);
-                }
-            }
-        } catch (IOException | UncheckedIOException error) {
-            log.warn("Could not list site snapshots in {}", snapshots, error);
-            return;
-        }
-        candidates.sort(java.util.Comparator.comparing(Snapshot::createdAt).reversed());
-        for (Snapshot candidate : candidates.stream().skip(3).toList()) {
-            if (current != null && candidate.id().equals(current.snapshotId())) continue;
+        for (Snapshot candidate : stored(snapshots, Level.WARN).stream().skip(3).toList()) {
+            if (current != null && candidate.id().equals(current.snapshotId()) || candidate.id().equals(published)) continue;
             // The dot name marks a deletion as started, so an interrupted one is never read as a snapshot.
             Path deleted = snapshots.resolve(".deleted-" + candidate.id());
             try {
@@ -164,6 +159,74 @@ public class SitePublicationService {
                 continue;
             }
             deleteOrWarn(deleted);
+        }
+    }
+
+    /** The readable snapshots, newest first. */
+    private List<Snapshot> stored(Path snapshots, Level unreadableLevel) {
+        var stored = new java.util.ArrayList<Snapshot>();
+        try (var paths = Files.list(snapshots)) {
+            for (Path path : paths.filter(path -> !name(path).startsWith(".")).toList()) {
+                try {
+                    stored.add(snapshot(name(path)));
+                } catch (IOException | RuntimeException unreadable) {
+                    log.atLevel(unreadableLevel).setCause(unreadable).log("Skipping unreadable site snapshot {}", path);
+                }
+            }
+        } catch (IOException | UncheckedIOException error) {
+            log.warn("Could not list site snapshots in {}", snapshots, error);
+            return List.of();
+        }
+        stored.sort(java.util.Comparator.comparing((Snapshot snapshot) -> Instant.parse(snapshot.createdAt())).reversed());
+        return stored;
+    }
+
+    /**
+     * The stored snapshots and the one to review: the requested one, otherwise that of an unfinished publication,
+     * otherwise the newest. A requested snapshot that cannot be read is never replaced by another one.
+     */
+    public synchronized SnapshotSelection select(String requestedId) {
+        Path snapshots = root.resolve("snapshots");
+        var stored = Files.isDirectory(snapshots, LinkOption.NOFOLLOW_LINKS) ? stored(snapshots, Level.DEBUG) : List.<Snapshot>of();
+        String unfinished = unfinishedId();
+        String published = publishedIdOrNull();
+        var choices = stored.stream().map(snapshot -> new SnapshotChoice(snapshot.id(),
+                (snapshot.id().equals(published) ? "Published: " : snapshot.id().equals(unfinished) ? "Requested: " : "")
+                        + snapshot.createdLabel() + ", version " + snapshot.appVersion())).toList();
+        String wanted = requestedId != null && !requestedId.isBlank() ? requestedId : unfinished;
+        var shown = wanted == null ? stored.stream().findFirst() : stored.stream().filter(snapshot -> snapshot.id().equals(wanted)).findFirst();
+        String problem = wanted == null || shown.isPresent() ? null
+                : (wanted.equals(requestedId) ? "This snapshot" : "The snapshot of the unfinished publication") + " is no longer stored or cannot be read.";
+        return new SnapshotSelection(shown.orElse(null), choices, problem);
+    }
+
+    private String unfinishedId() {
+        try {
+            Publication current = publication();
+            return current.snapshotId() == null || FINISHED.contains(current.stage()) ? null : current.snapshotId();
+        } catch (IOException | RuntimeException error) {
+            return null;
+        }
+    }
+
+    /** The snapshot of the last completed publication; it stays public while a newer request runs or after it failed. */
+    private String publishedId() throws IOException {
+        Publication current = publication();
+        if (LIVE.contains(current.stage())) return current.snapshotId();
+        Path file = root.resolve("published.json");
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return null;
+        Published published = read(file, Published.class);
+        if (published.format() != 1) throw new IOException("Invalid published snapshot");
+        canonicalId(published.snapshotId());
+        return published.snapshotId();
+    }
+
+    private String publishedIdOrNull() {
+        try {
+            return publishedId();
+        } catch (IOException | RuntimeException error) {
+            log.debug("The published snapshot is unknown", error);
+            return null;
         }
     }
 
@@ -244,6 +307,7 @@ public class SitePublicationService {
         String createdAt = Instant.now().toString();
         if (current != null) {
             Publication state = publication();
+            if (LIVE.contains(state.stage())) write(root.resolve("published.json"), new Published(1, current.snapshotId()));
             boolean same = current.snapshotId().equals(id) && sameHash(current.manifestSha256(), expectedHash);
             if (!FINISHED.contains(state.stage())) {
                 if (!same) throw new IllegalStateException("The previous publication needs to finish or be reconciled first");
@@ -289,7 +353,7 @@ public class SitePublicationService {
 
     private static Publication suspended(Request request, Long pr, Long runId) {
         return new Publication("suspended", request.id(), request.snapshotId(), request.attempt(),
-                "Review this snapshot and approve again before continuing.", pr, runId);
+                "Review the requested snapshot and approve it again before continuing.", pr, runId);
     }
 
     private Publication acknowledged(Request request) throws IOException {
@@ -324,7 +388,11 @@ public class SitePublicationService {
         Manifest value = read(snapshotPath(id).resolve("manifest.json"), Manifest.class);
         if (value.format() != 1 || !id.equals(value.id()) || value.files() == null || value.files().isEmpty()
                 || value.files().size() > 100_000 || !value.files().containsKey("index.html")) throw new IOException("Invalid snapshot manifest");
-        Instant.parse(value.createdAt());
+        try {
+            Instant.parse(Objects.requireNonNullElse(value.createdAt(), ""));
+        } catch (DateTimeParseException invalid) {
+            throw new IOException("Invalid snapshot time", invalid);
+        }
         if (value.appVersion() == null || value.appVersion().length() > 128) throw new IOException("Invalid snapshot version");
         long total = 0;
         for (var entry : value.files().entrySet()) {
@@ -443,7 +511,21 @@ public class SitePublicationService {
     public record Manifest(int format, String id, String createdAt, String appVersion, Map<String, Artifact> files) {
         public Manifest { files = Map.copyOf(files); }
     }
-    public record Snapshot(String id, String manifestSha256, String createdAt, String appVersion, int fileCount, long bytes) { }
+    public record Snapshot(String id, String manifestSha256, String createdAt, String appVersion, int fileCount, long bytes) {
+        private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX").withZone(ZoneId.of("Europe/Berlin"));
+
+        public String createdLabel() {
+            return TIME.format(Instant.parse(createdAt));
+        }
+    }
+    public record SnapshotChoice(String id, String label) { }
+    /** {@code shown} is null when nothing is stored or the requested snapshot is gone; {@code problem} then names the reason. */
+    public record SnapshotSelection(Snapshot shown, List<SnapshotChoice> choices, String problem) {
+        public SnapshotSelection {
+            choices = List.copyOf(choices);
+        }
+    }
+    public record Published(int format, String snapshotId) { }
     public record Request(int format, String id, String snapshotId, String manifestSha256, int attempt, boolean approved, String createdAt, String approvedAt) { }
     public record Status(int format, String requestId, String snapshotId, String manifestSha256, int attempt, String stage, String detail, String branch, String headSha, Long pr, String mergeSha, Long runId, String updatedAt) { }
     public record Publication(String stage, String requestId, String snapshotId, int attempt, String detail, Long pr, Long runId) {

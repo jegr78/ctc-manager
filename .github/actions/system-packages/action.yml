@@ -1,0 +1,42 @@
+name: Install the system packages of the tests
+description: Installs ffmpeg and what Chromium needs from a cache, because the package mirror can be slow for minutes.
+inputs:
+  classpath-file:
+    required: true
+    description: File with the test classpath that holds the Playwright command line.
+runs:
+  using: composite
+  steps:
+    - name: Resolve the cache key
+      id: packages
+      shell: bash
+      env:
+        CLASSPATH_FILE: ${{ inputs.classpath-file }}
+      run: |
+        playwright=$(grep -oE 'driver-[0-9][0-9.]*\.jar' "$CLASSPATH_FILE" | head -1)
+        [ -n "$playwright" ] || { echo "No Playwright driver on the test classpath" >&2; exit 1; }
+        script=$(sha256sum scripts/ci/system-packages.sh | cut -c1-12)
+        echo "key=system-packages-${ImageOS:?}-${ImageVersion:?}-$playwright-$script" >> "$GITHUB_OUTPUT"
+    - name: Restore the packages
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/ctc-packages
+        key: ${{ steps.packages.outputs.key }}
+    - name: Download the packages
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CLASSPATH_FILE: ${{ inputs.classpath-file }}
+      run: scripts/ci/system-packages.sh download "$CLASSPATH_FILE" "$HOME/.cache/ctc-packages"
+    - name: Install the packages
+      shell: bash
+      run: |
+        scripts/ci/system-packages.sh install "$HOME/.cache/ctc-packages"
+        ffmpeg -hide_banner -version | head -1
+    - name: Save the packages
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/ctc-packages
+        key: ${{ steps.packages.outputs.key }}

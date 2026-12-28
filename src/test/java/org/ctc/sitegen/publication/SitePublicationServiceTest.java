@@ -324,6 +324,128 @@ class SitePublicationServiceTest {
         assertThat(retired).as("the next capture finishes the deletion").doesNotExist();
     }
 
+    @Test
+    void givenStoredSnapshots_whenNoneIsNamed_thenTheNewestIsShownAndUnreadableOnesAreLeftOut() throws Exception {
+        // given
+        assertThat(service.select(null)).as("nothing captured yet")
+                .isEqualTo(new SitePublicationService.SnapshotSelection(null, java.util.List.of(), null));
+        var first = service.capture(source);
+        var second = service.capture(source);
+        Files.createDirectories(directory.resolve("snapshots").resolve(java.util.UUID.randomUUID().toString()));
+
+        // when
+        var selection = service.select("");
+
+        // then
+        assertThat(selection.shown()).isEqualTo(second);
+        assertThat(selection.problem()).isNull();
+        assertThat(selection.choices()).extracting(SitePublicationService.SnapshotChoice::id).containsExactly(second.id(), first.id());
+        assertThat(selection.choices().getFirst().label()).isEqualTo(second.createdLabel() + ", version " + second.appVersion());
+        assertThat(service.select(first.id()).shown()).isEqualTo(first);
+    }
+
+    @Test
+    void givenDeletedOrBrokenSnapshot_whenNamed_thenNoOtherOneTakesItsPlace() throws Exception {
+        // given
+        var broken = service.capture(source);
+        var manifest = directory.resolve("snapshots").resolve(broken.id()).resolve("manifest.json");
+        Files.writeString(manifest, Files.readString(manifest).replace(broken.createdAt(), "yesterday"));
+        service.capture(source);
+
+        // when / then
+        for (String id : java.util.List.of(broken.id(), java.util.UUID.randomUUID().toString(), "../..")) {
+            var selection = service.select(id);
+            assertThat(selection.shown()).as(id).isNull();
+            assertThat(selection.problem()).contains("no longer stored");
+            assertThat(selection.choices()).hasSize(1);
+        }
+        assertThatThrownBy(() -> service.snapshot(broken.id())).isInstanceOf(java.io.IOException.class);
+    }
+
+    @Test
+    void givenUnfinishedPublication_whenNoneIsNamed_thenItsSnapshotIsShownAlthoughNewerOnesExist() throws Exception {
+        // given
+        var requested = service.capture(source);
+        service.submit(requested.id(), requested.manifestSha256());
+        for (int i = 0; i < 4; i++) service.capture(source);
+
+        // when
+        var selection = service.select(null);
+
+        // then
+        assertThat(selection.shown()).isEqualTo(requested);
+        assertThat(selection.choices()).hasSize(4).last().extracting(SitePublicationService.SnapshotChoice::label).asString().startsWith("Requested: ");
+        assertThat(selection.choices()).filteredOn(choice -> choice.label().startsWith("Published")).isEmpty();
+    }
+
+    @Test
+    void givenPublishedSnapshot_whenANewerOneIsRequested_thenItStaysMarkedAndStored() throws Exception {
+        // given
+        var published = service.capture(source);
+        finish(service.submit(published.id(), published.manifestSha256()));
+        var next = service.capture(source);
+        assertThat(service.select(null).shown()).as("a finished publication does not hold the page").isEqualTo(next);
+
+        // when
+        service.submit(next.id(), next.manifestSha256());
+        for (int i = 0; i < 4; i++) service.capture(source);
+
+        // then
+        assertThat(service.select(null).choices()).filteredOn(choice -> choice.label().startsWith("Published: "))
+                .extracting(SitePublicationService.SnapshotChoice::id).containsExactly(published.id());
+        assertThat(snapshotNames()).as("three newest, the requested and the published one").hasSize(5).contains(published.id(), next.id());
+    }
+
+    @Test
+    void givenUnreadablePublishedSnapshot_whenListedAndCaptured_thenThePageWorksAndNothingIsDeleted() throws Exception {
+        // given
+        var published = service.capture(source);
+        finish(service.submit(published.id(), published.manifestSha256()));
+        var next = service.capture(source);
+        service.submit(next.id(), next.manifestSha256());
+        Files.writeString(directory.resolve("published.json"), "{broken");
+
+        // when
+        for (int i = 0; i < 4; i++) service.capture(source);
+
+        // then
+        assertThat(snapshotNames()).hasSize(6).contains(published.id());
+        assertThat(service.select(null).shown()).isEqualTo(next);
+    }
+
+    @Test
+    void givenUnfinishedPublicationWithoutItsSnapshot_whenNoneIsNamed_thenTheMessageSaysWhichOneIsMissing() throws Exception {
+        // given
+        var requested = service.capture(source);
+        service.submit(requested.id(), requested.manifestSha256());
+        service.capture(source);
+        Files.move(directory.resolve("snapshots").resolve(requested.id()), directory.resolve("moved"));
+
+        // when
+        var selection = service.select(null);
+
+        // then
+        assertThat(selection.shown()).isNull();
+        assertThat(selection.problem()).startsWith("The snapshot of the unfinished publication");
+    }
+
+    @Test
+    void givenWinterAndSummer_whenShowingTheTime_thenItIsTheLocalOneWithItsOffset() {
+        // given
+        var winter = new SitePublicationService.Snapshot("a", "b", "2026-12-28T16:58:10Z", "1", 1, 1);
+        var summer = new SitePublicationService.Snapshot("a", "b", "2026-07-01T22:30:00Z", "1", 1, 1);
+
+        // when / then
+        assertThat(winter.createdLabel()).isEqualTo("2026-12-28 17:58:10 +01:00");
+        assertThat(summer.createdLabel()).isEqualTo("2026-07-02 00:30:00 +02:00");
+    }
+
+    private void finish(SitePublicationService.Request request) throws java.io.IOException {
+        Files.writeString(directory.resolve("status.json"), """
+                {"format":1,"requestId":"%s","snapshotId":"%s","manifestSha256":"%s","attempt":%d,"stage":"published"}
+                """.formatted(request.id(), request.snapshotId(), request.manifestSha256(), request.attempt()));
+    }
+
     private java.util.List<String> snapshotNames() throws java.io.IOException {
         try (var paths = Files.list(directory.resolve("snapshots"))) {
             return paths.map(path -> path.getFileName().toString()).toList();

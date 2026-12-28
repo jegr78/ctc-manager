@@ -38,10 +38,10 @@ public class SitePublicationController {
             if (!form.isConfirmed()) throw new IllegalArgumentException("Confirm publication of the reviewed snapshot.");
             service.submit(form.getSnapshotId(), form.getManifestSha256());
             redirect.addFlashAttribute("successMessage", "Publication requested. The host publisher reports checks and deployment here.");
-            redirect.addAttribute("snapshot", form.getSnapshotId());
         } catch (IOException | IllegalArgumentException | IllegalStateException error) {
             redirect.addFlashAttribute("errorMessage", "Publication was not requested. Review the snapshot and publication status before retrying.");
         }
+        if (form.getSnapshotId() != null) redirect.addAttribute("snapshot", form.getSnapshotId());
         return "redirect:/admin/generate";
     }
 }

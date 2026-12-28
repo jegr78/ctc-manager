@@ -26,23 +26,20 @@ runs:
       run: |
         timeout 300 ./mvnw org.apache.maven.plugins:maven-dependency-plugin:build-classpath -DincludeScope=test -Dmdep.outputFile="$RUNNER_TEMP/ctc-browser-classpath.txt"
         python3 scripts/ci/browser-cache.py --classpath-file "$RUNNER_TEMP/ctc-browser-classpath.txt" >> "$GITHUB_OUTPUT"
-    - name: Cache Playwright Browsers
+    - name: Cache Chromium
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
-        key: ${{ steps.browser.outputs.key }}-all
+        key: ${{ steps.browser.outputs.key }}-chromium
 
-    - name: Install Playwright Browsers
+    - uses: ./.github/actions/system-packages
+      with:
+        classpath-file: ${{ runner.temp }}/ctc-browser-classpath.txt
+
+    - name: Install Chromium
       shell: bash
       run: |
-        java -cp "$(cat "$RUNNER_TEMP/ctc-browser-classpath.txt")" com.microsoft.playwright.CLI install --with-deps
-
-    - name: Install ffmpeg
-      shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends ffmpeg
-        ffmpeg -hide_banner -version | head -1
+        scripts/ci/fetch.sh 180 java -cp "$(cat "$RUNNER_TEMP/ctc-browser-classpath.txt")" com.microsoft.playwright.CLI install chromium
 
     - name: Resolve cutout model identity
       id: cutout
@@ -58,6 +55,14 @@ runs:
       run: |
         ./scripts/fetch-cutout-model.sh "$HOME/.cache/ctc-models/cutout.onnx"
         echo "APP_TRAILER_CUTOUT_MODEL_PATH=$HOME/.cache/ctc-models/cutout.onnx" >> "$GITHUB_ENV"
+
+    - name: Load the database images
+      if: startsWith(inputs.group, 'mariadb-')
+      shell: bash
+      run: |
+        scripts/ci/fetch.sh 120 docker pull --quiet mariadb:11
+        scripts/ci/fetch.sh 120 docker pull --quiet mariadb:13
+        scripts/ci/fetch.sh 60 docker pull --quiet testcontainers/ryuk:0.14.0
 
     - name: Run the assigned tests
       shell: bash

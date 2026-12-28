@@ -99,6 +99,83 @@ class CiPartitionWorkflowTest {
             assertThat(uploads.split("actions/upload-artifact@", -1)).hasSameSizeAs(uploads.split("overwrite: true", -1));
     }
 
+    @Test
+    void givenAStalledDownload_whenPreparingAGroup_thenItIsStoppedAndRepeatedButTestsAreNot(@TempDir Path directory) throws Exception {
+        // given
+        String action = Files.readString(Path.of(".github/actions/test-partition/action.yml"));
+        Path calls = directory.resolve("calls");
+        String stallsOnce = "echo call >> '" + calls + "'; [ $(wc -l < '" + calls + "') -gt 1 ] || sleep 30";
+
+        // when
+        Process process = new ProcessBuilder("scripts/ci/fetch.sh", "1", "bash", "-c", stallsOnce).redirectErrorStream(true)
+                .redirectOutput(directory.resolve("log").toFile()).start();
+
+        // then
+        assertThat(process.waitFor(20, TimeUnit.SECONDS)).as("the stalled call is stopped").isTrue();
+        assertThat(process.exitValue()).isZero();
+        assertThat(Files.readAllLines(calls)).hasSize(2);
+        assertThat(action.lines().filter(line -> line.contains("docker pull") || line.contains("CLI install"))).hasSize(4)
+                .allMatch(line -> line.contains("scripts/ci/fetch.sh"));
+        assertThat(action).as("root processes outlive the limit of a normal user").doesNotContain("--with-deps", "apt-get");
+        assertThat(action.lines().filter(line -> line.contains("run-partition.py"))).isNotEmpty().noneMatch(line -> line.contains("fetch.sh"));
+    }
+
+    @Test
+    void givenPlaywrightsPackageList_whenReadingIt_thenOnlyPackageNamesAndFfmpegRemain(@TempDir Path directory) throws Exception {
+        // given
+        Path missing = Files.writeString(directory.resolve("missing"),
+                "Missing system dependencies (2):\n  libnss3\n  fonts-noto-color-emoji\n");
+        Path complete = Files.writeString(directory.resolve("complete"), "All system dependencies are installed.\n");
+        Path unknown = Files.writeString(directory.resolve("unknown"), "Failed to simulate dependency install\n");
+
+        // when / then
+        assertThat(systemPackages(directory, missing)).containsExactly("0", "ffmpeg", "fonts-noto-color-emoji", "libnss3");
+        assertThat(systemPackages(directory, complete)).containsExactly("0", "ffmpeg");
+        assertThat(systemPackages(directory, unknown)).as("an unknown report must not pass silently").containsExactly("1");
+    }
+
+    @Test
+    void givenCachedPackages_whenInstallingThem_thenAptHasNoSourceToLoadFrom() throws Exception {
+        // given
+        String script = Files.readString(Path.of("scripts/ci/system-packages.sh"));
+
+        // when
+        String install = script.substring(script.indexOf("  install)"));
+
+        // then
+        assertThat(install).contains("Dir::Etc::sourcelist=/dev/null", "Dir::Etc::sourceparts=/dev/null").doesNotContain("update", "Acquire");
+    }
+
+    @Test
+    void givenDatabaseImagesOfTheTests_whenLoadingThemBeforehand_thenTheTagsAreTheSame() throws Exception {
+        // given
+        String action = Files.readString(Path.of(".github/actions/test-partition/action.yml"));
+        var tags = java.util.regex.Pattern.compile("mariadb:[0-9.]+");
+        var used = new java.util.TreeSet<String>();
+        try (var sources = Files.walk(Path.of("src/test/java"))) {
+            for (Path source : sources.filter(path -> path.toString().endsWith("IT.java")).toList())
+                tags.matcher(Files.readString(source)).results().forEach(match -> used.add(match.group()));
+        }
+
+        // when / then
+        assertThat(tags.matcher(action).results().map(java.util.regex.MatchResult::group)).containsExactlyInAnyOrderElementsOf(used);
+        var ryuk = java.util.regex.Pattern.compile("testcontainers/ryuk:[0-9.]+");
+        try (var type = org.testcontainers.DockerClientFactory.class.getResourceAsStream("/org/testcontainers/utility/RyukContainer.class")) {
+            var matcher = ryuk.matcher(new String(type.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1));
+            assertThat(matcher.find()).isTrue();
+            assertThat(action).as("image of the current Testcontainers version").contains("docker pull --quiet " + matcher.group() + "\n");
+        }
+    }
+
+    private static List<String> systemPackages(Path directory, Path report) throws Exception {
+        Path output = directory.resolve("packages");
+        Process process = new ProcessBuilder("scripts/ci/system-packages.sh", "list", report.toString()).redirectOutput(output.toFile()).start();
+        assertThat(process.waitFor(20, TimeUnit.SECONDS)).isTrue();
+        var result = new java.util.ArrayList<>(List.of(String.valueOf(process.exitValue())));
+        result.addAll(Files.readAllLines(output));
+        return result;
+    }
+
     @SuppressWarnings("unchecked")
     private static String cacheInputs(List<Map<String, Object>> steps) {
         return steps.stream().filter(step -> String.valueOf(step.get("uses")).startsWith("actions/setup-java"))
