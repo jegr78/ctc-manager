@@ -2,25 +2,23 @@
     'use strict';
     var DAY_MS = 86400000;
     var UPCOMING_LIMIT = 10;
-    var TICK_MS = 60000;
 
+    var calendarEvents = window.ctcCalendarEvents;
+    var localDate = calendarEvents.localDate;
+    var addDays = calendarEvents.addDays;
     var dateTime = window.ctcLocalTimes.dateTimeThisYear;
     var timeOnly = window.ctcLocalTimes.timeOnly;
     var dateTimeYear = window.ctcLocalTimes.dateTime;
     var dateOnly = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'});
     var dateOnlyYear = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
     var monthTitle = new Intl.DateTimeFormat(undefined, {month: 'long', year: 'numeric'});
-    var longDay = new Intl.DateTimeFormat(undefined, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+    var longDay = window.ctcLocalTimes.longDay;
     var weekdayShort = new Intl.DateTimeFormat(undefined, {weekday: 'short', timeZone: 'UTC'});
     var weekdayLong = new Intl.DateTimeFormat(undefined, {weekday: 'long', timeZone: 'UTC'});
 
     function pad(n) { return String(n).padStart(2, '0'); }
     function dayKey(date) { return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()); }
-    function dateParts(text) { return text.split('-').map(Number); }
-    function localDate(text) { var p = dateParts(text); return new Date(p[0], p[1] - 1, p[2]); }
-    function utcDate(text) { var p = dateParts(text); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); }
-    function startOfDay(date) { return new Date(date.getFullYear(), date.getMonth(), date.getDate()); }
-    function addDays(date, days) { return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days); }
+    function utcDate(text) { return new Date(text); }
     function monthIndex(date) { return date.getFullYear() * 12 + date.getMonth(); }
 
     function element(tag, className, text) {
@@ -42,26 +40,20 @@
     }
 
     function readEvent(article) {
-        var event = {article: article, title: textOf(article, '.calendar-event-title'),
-            location: textOf(article, '.calendar-event-location'), link: article.querySelector('.calendar-event-title a'), nodes: []};
-        if (article.dataset.allDay === 'true') {
-            var first = localDate(article.dataset.startDate);
-            var end = localDate(article.dataset.endDate);
+        var event = calendarEvents.read(article);
+        event.article = article;
+        event.title = textOf(article, '.calendar-event-title');
+        event.location = textOf(article, '.calendar-event-location');
+        event.link = article.querySelector('.calendar-event-title a');
+        event.nodes = [];
+        if (event.allDay) {
             var utcFirst = utcDate(article.dataset.startDate);
             var utcLast = new Date(Math.max(utcFirst.getTime(), utcDate(article.dataset.endDate).getTime() - DAY_MS));
-            event.start = first.getTime();
-            event.end = end.getTime();
-            event.firstDay = first;
-            event.lastDay = new Date(Math.max(first.getTime(), addDays(end, -1).getTime()));
             event.year = utcFirst.getUTCFullYear();
             event.label = dateOnly.format(utcFirst) + (utcLast > utcFirst ? ' – ' + dateOnly.format(utcLast) : '');
             event.yearLabel = dateOnlyYear.format(utcFirst) + (utcLast > utcFirst ? ' – ' + dateOnlyYear.format(utcLast) : '');
         } else {
-            event.start = Date.parse(article.dataset.start);
-            event.end = Date.parse(article.dataset.end);
             var start = new Date(event.start);
-            event.firstDay = startOfDay(start);
-            event.lastDay = startOfDay(new Date(Math.max(event.start, event.end - 1)));
             var sameDay = event.lastDay.getTime() === event.firstDay.getTime();
             var endTime = new Date(event.end);
             event.year = start.getFullYear();
@@ -312,16 +304,11 @@
 
     function updateEventStates(cal, now) {
         var upcoming = 0;
-        var next = null;
+        var next = calendarEvents.next(cal.events, now);
         cal.events.forEach(function (event) {
-            event.past = event.end <= now;
-            event.live = !event.past && event.start <= now;
             event.article.hidden = event.past;
             event.item.hidden = event.past || upcoming >= UPCOMING_LIMIT;
-            if (!event.past) {
-                upcoming++;
-                if (!next) next = event;
-            }
+            if (!event.past) upcoming++;
             event.nodes.forEach(function (entry) { applyState(entry, event); });
         });
         cal.groups.forEach(function (group) {
@@ -380,7 +367,7 @@
         if (!cal.list || !cal.upcomingList || !cal.nextCard || !cal.month || !cal.title || !cal.previousButton || !cal.nextButton) return;
 
         cal.events = Array.from(cal.list.querySelectorAll('article.calendar-event')).map(readEvent);
-        cal.events.sort(function (a, b) { return a.start - b.start; });
+        calendarEvents.sort(cal.events);
         cal.groups = regroupByLocalMonth(cal.list, cal.events);
         cal.labelYear = new Date(Date.now()).getFullYear();
         showLocalTimes(cal);
@@ -400,11 +387,7 @@
             if (cal.shownMonth < cal.lastMonth) { cal.shownMonth++; renderMonth(cal); }
         });
 
-        update(cal);
-        setInterval(update.bind(null, cal), TICK_MS);
-        document.addEventListener('visibilitychange', function () {
-            if (document.visibilityState === 'visible') update(cal);
-        });
+        calendarEvents.follow(update.bind(null, cal));
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

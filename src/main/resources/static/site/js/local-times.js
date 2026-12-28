@@ -7,7 +7,8 @@
         timeOnly: formatter({hour: '2-digit', minute: '2-digit'}),
         dateTimeThisYear: formatter({weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}),
         dateTime: formatter({weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}),
-        day: formatter({weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'})
+        day: formatter({weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}),
+        longDay: formatter({weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})
     };
     window.ctcLocalTimes = formats;
 

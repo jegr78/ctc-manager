@@ -27,6 +27,7 @@ import org.ctc.sitegen.calendar.CalendarRaceLinks;
 import org.ctc.sitegen.calendar.CalendarWindow;
 import org.ctc.sitegen.calendar.RaceLink;
 import org.ctc.sitegen.model.CalendarPageView;
+import org.ctc.sitegen.model.NextEventView;
 import org.ctc.sitegen.model.SiteTime;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.context.Context;
@@ -45,12 +46,15 @@ public class CalendarPageGenerator {
     private final TemplateWriter writer;
     private final Clock clock;
 
-    /** Writes the page unless the calendar is inactive; links race events to pages of {@code generatedSeasons}. */
-    public void generate(Path outRoot, Collection<Season> generatedSeasons, String activeSeasonId, String activeSeasonName,
-                         SiteGeneratorService.GenerationResult result) throws IOException {
+    /**
+     * Writes the page unless the calendar is inactive; links race events to pages of {@code generatedSeasons}. Returns the
+     * next event of the same feed for the home page, or null without one.
+     */
+    public NextEventView generate(Path outRoot, Collection<Season> generatedSeasons, String activeSeasonId, String activeSeasonName,
+                                  SiteGeneratorService.GenerationResult result) throws IOException {
         var calendar = properties.getCalendar();
         if (!calendar.isActive()) {
-            return;
+            return null;
         }
         Instant now = clock.instant();
         CalendarFeed feed = feeds.load(now);
@@ -74,6 +78,7 @@ public class CalendarPageGenerator {
         context.setVariable("breadcrumbCurrent", "Calendar");
         writer.write("site/calendar", context, outRoot.resolve("calendar.html"), outRoot, activeSeasonId, activeSeasonName);
         result.incrementPages();
+        return NextEventView.of(feed.occurrences(), now);
     }
 
     private static void warnAboutMissingRaces(List<RaceLink> links, CalendarFeed feed, CalendarWindow window,
@@ -109,13 +114,8 @@ public class CalendarPageGenerator {
     }
 
     private static CalendarPageView.Event event(CalendarOccurrence occurrence, String href) {
-        String title = occurrence.title() == null || occurrence.title().isBlank() ? "Untitled event" : occurrence.title();
-        String description = CalendarDescription.sanitize(occurrence.description());
-        if (occurrence.allDay()) {
-            return new CalendarPageView.Event(true, occurrence.startDate().toString(), occurrence.endDate().toString(),
-                    SiteTime.DAY.format(occurrence.startDate()), title, href, occurrence.location(), description);
-        }
-        return new CalendarPageView.Event(false, occurrence.start().toString(), occurrence.end().toString(),
-                SiteTime.of(occurrence.start()).text(), title, href, occurrence.location(), description);
+        String utcText = occurrence.allDay() ? SiteTime.DAY.format(occurrence.startDate()) : SiteTime.of(occurrence.start()).text();
+        return new CalendarPageView.Event(occurrence.allDay(), occurrence.isoStart(), occurrence.isoEnd(), utcText,
+                occurrence.shownTitle(), href, occurrence.location(), CalendarDescription.sanitize(occurrence.description()));
     }
 }
