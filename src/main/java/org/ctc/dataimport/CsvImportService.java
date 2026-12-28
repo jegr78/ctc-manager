@@ -334,7 +334,9 @@ public class CsvImportService {
 		return plan.rows().keySet().stream().sorted().map(scorecard -> {
 			var listed = firstTeam(season, plan.rows().get(scorecard));
 			var selected = nextRace(plan, free, listed);
-			free.remove(selected);
+			// Tabs follow the order of the races, so the next tab can only be a later one.
+			int reached = selected == null ? Integer.MAX_VALUE : selected.number();
+			free.removeIf(option -> option == selected || option.isNumbered() && option.number() <= reached);
 			return new ImportTarget.RaceChoice(scorecard, plan.options().stream().map(option -> new ImportTarget.RaceOption(option.value(),
 					optionLabel(plan, option, listed), option.race().getResults().isEmpty() ? null : resultLine(option.race(), option.isNumbered()),
 					option == selected, option.blocked() != null)).toList());
@@ -556,7 +558,7 @@ public class CsvImportService {
 
 	/** Whether start times or matchdays give every race a fixed place; otherwise only the ID would. */
 	private static boolean haveOrder(List<Race> races) {
-		return races.stream().map(race -> Arrays.asList(race.getDateTime(), race.getMatchday().getSortIndex())).distinct().count() == races.size();
+		return startsDiffer(races) || matchdaysDiffer(races);
 	}
 
 	/** The races the phase plans for a regular match and that are not stored; the sides alternate as on the match page. */

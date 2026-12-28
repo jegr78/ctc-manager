@@ -329,6 +329,7 @@ class ImportPageIT {
 
 		// then
 		assertThat(preview.select("input[name=race_0][checked]")).as("no race without results, so no preselection").isEmpty();
+		assertThat(preview.select(".alert--warning-amber a").attr("href")).as("the list is hidden until a race is chosen").isEqualTo("#race-choice");
 		assertThat(execute(preview, true, corrected)).contains("nothing was imported", "Choose the race");
 
 		// when
@@ -437,8 +438,8 @@ class ImportPageIT {
 	}
 
 	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void givenTwoOpenRacesWithOneHomeTeam_whenPreviewed_thenOnlyStartTimesAllowAPreselection(boolean dated) throws Exception {
+	@ValueSource(ints = {0, 1, 2})
+	void givenTwoOpenRacesWithOneHomeTeam_whenPreviewed_thenOnlyStartTimesOfBothAllowAPreselection(int dated) throws Exception {
 		// given
 		var matchday = twoRacePhase(2);
 		var first = tx.execute(status -> {
@@ -447,19 +448,50 @@ class ImportPageIT {
 				race.setHomeTeamOverride(null);
 				race.setAwayTeamOverride(null);
 			});
-			if (dated) {
-				stored.get(0).setDateTime(java.time.Instant.parse("2031-02-03T21:00:00Z"));
-				stored.get(1).setDateTime(java.time.Instant.parse("2031-02-03T20:00:00Z"));
-			}
+			if (dated > 0) stored.get(1).setDateTime(java.time.Instant.parse("2031-02-03T20:00:00Z"));
+			if (dated > 1) stored.get(0).setDateTime(java.time.Instant.parse("2031-02-03T21:00:00Z"));
 			return stored.get(1).getId();
 		});
 
 		// when
-		var chosen = preview(false, new Target(matchday, null), new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2))
-				.select("input[name=race_0][checked]").eachAttr("value");
+		var preview = preview(false, new Target(matchday, null), new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2));
 
 		// then
-		assertThat(chosen).isEqualTo(dated ? List.of(first.toString()) : List.of());
+		assertThat(preview.select("input[name=race_0][checked]").eachAttr("value")).isEqualTo(dated == 2 ? List.of(first.toString()) : List.of());
+		assertThat(preview.select("#race-choice label").eachText()).allMatch(label -> label.startsWith("Race ") == (dated == 2));
+	}
+
+	@Test
+	void givenThreeRacesInOrder_whenASheetHoldsOnlyTheLastTwo_thenTheSecondTabIsPreselectedBehindTheFirst() throws Exception {
+		// given
+		var matchup = finale(3);
+		for (int race = 0; race < 3; race++) playoffs.addRaceToMatchup(matchup, null, null, null);
+		var planned = legs(matchup);
+		assertThat(planned).extracting(Leg::home).containsExactly(alpha.getId(), bravo.getId(), alpha.getId());
+
+		// when
+		var preview = preview(true, playoffTarget(matchup), new Card(bravo, bravoDriver, 1, alpha, alphaDriver, 2),
+				new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2));
+
+		// then
+		assertThat(preview.select("input[name=race_0][checked]").eachAttr("value")).containsExactly(planned.get(1).id().toString());
+		assertThat(preview.select("input[name=race_1][checked]").eachAttr("value")).containsExactly(planned.get(2).id().toString());
+	}
+
+	@Test
+	void givenTabWithoutACertainRace_whenPreviewed_thenTheFollowingTabsAreNotPreselectedEither() throws Exception {
+		// given
+		var matchup = finale(3);
+		for (int race = 0; race < 3; race++) playoffs.addRaceToMatchup(matchup, null, null, null);
+		var results = List.of(editorRow(bravoDriver, bravo, 1), editorRow(alphaDriver, alpha, 2));
+		raceService.saveResults(legs(matchup).get(1).id(), results);
+
+		// when
+		var preview = preview(true, playoffTarget(matchup), new Card(bravo, bravoDriver, 1, alpha, alphaDriver, 2),
+				new Card(alpha, alphaDriver, 1, bravo, bravoDriver, 2));
+
+		// then
+		assertThat(preview.select("#race-choice input[checked]")).as("race 2 has results, so the first tab has no free race with its side").isEmpty();
 	}
 
 	@Test

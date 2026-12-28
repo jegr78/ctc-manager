@@ -32,7 +32,8 @@
         <ul class="list-tight"><li th:each="reason : ${rejections}" th:text="${reason}"></li></ul>
     </div>
     <p th:if="${replacesResults}" class="alert alert--warning-amber">This import replaces stored results.
-        <a href="#replace-results">See what the import replaces</a> before you confirm it.</p>
+        <a th:if="${!importTarget.replacements.isEmpty()}" href="#replace-results">See what the import replaces</a>
+        <a th:if="${importTarget.replacements.isEmpty()}" href="#race-choice">Choose the race</a> before you confirm it.</p>
     <p id="assignment-hint" class="text-dim mb-md">Matched drivers are already recognized. Every suggested match needs a decision: confirm the suggested driver, or choose Create new driver for a separate person. A repeated PSN ID needs the same decision in every race.</p>
 
     <form id="import-execute-form" class="entity-editor-form" th:action="@{/admin/import/execute}" method="post" enctype="multipart/form-data">
