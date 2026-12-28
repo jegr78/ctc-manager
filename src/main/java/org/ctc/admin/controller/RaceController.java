@@ -302,10 +302,11 @@ public class RaceController {
 	public String quickScore(@PathVariable UUID id,
 	                         @RequestParam int homeScore,
 	                         @RequestParam int awayScore,
+	                         @RequestParam UUID expectedHome,
 	                         @RequestParam(required = false) String returnUrl,
 	                         RedirectAttributes redirectAttributes) {
 		try {
-			redirectAttributes.addFlashAttribute("successMessage", raceService.quickScore(id, homeScore, awayScore));
+			redirectAttributes.addFlashAttribute("successMessage", raceService.quickScore(id, homeScore, awayScore, expectedHome));
 		} catch (BusinessRuleException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}

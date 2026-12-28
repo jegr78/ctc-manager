@@ -22,6 +22,7 @@ import org.ctc.domain.repository.MatchdayPickRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.service.HomeSide;
 import org.ctc.domain.service.HomeSideChecks;
 import org.ctc.domain.service.PlayoffCarSelectionService;
 import org.ctc.domain.service.PlayoffHomeSides;
@@ -67,7 +68,7 @@ public class HomeSideSwapService {
 			throw new BusinessRuleException(TWO_TEAMS);
 		}
 		var legs = races.findByMatchId(matchId);
-		requireStillAtHome(match.homeTeamOfFirstRace(), expectedHome);
+		HomeSide.requireUnchanged(match.homeTeamOfFirstRace(), expectedHome);
 		var matchup = legs.stream().map(Race::getPlayoffMatchup).filter(Objects::nonNull).findFirst();
 		if (matchup.isPresent()) {
 			return swapLocked(matchup.get());
@@ -82,7 +83,7 @@ public class HomeSideSwapService {
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Swapped swapMatchup(UUID matchupId, UUID expectedHome) {
 		var matchup = locked(matchupId);
-		requireStillAtHome(homeOfRace1(matchup), expectedHome);
+		HomeSide.requireUnchanged(homeOfRace1(matchup), expectedHome);
 		return swapLocked(matchup);
 	}
 
@@ -91,7 +92,7 @@ public class HomeSideSwapService {
 	public String confirmMatchup(UUID matchupId, UUID expectedHome) {
 		var matchup = locked(matchupId);
 		var home = homeOfRace1(matchup);
-		requireStillAtHome(home, expectedHome);
+		HomeSide.requireUnchanged(home, expectedHome);
 		matchup.setManualTeam2Home(PlayoffHomeSides.startsWithTeam2(matchup, races.findByPlayoffMatchupId(matchupId), seedNumbers(matchup)));
 		log.info("Confirmed home and away of playoff matchup {}", matchupId);
 		return "%s stays at home%s, whatever the seeds say".formatted(home.getShortName(), RaceNumbering.isNumbered(matchup) ? " in race 1" : "");
@@ -127,13 +128,6 @@ public class HomeSideSwapService {
 
 	private Map<UUID, Integer> seedNumbers(PlayoffMatchup matchup) {
 		return PlayoffHomeSides.seedNumbers(seeds.findByPlayoffId(matchup.getRound().getPlayoff().getId()));
-	}
-
-	private static void requireStillAtHome(Team home, UUID expected) {
-		if (!home.getId().equals(expected)) {
-			throw new BusinessRuleException("Nothing was changed, because the sides have changed since this page was opened. %s is at home now"
-					.formatted(home.getShortName()));
-		}
 	}
 
 	private static void turn(Match match, List<Race> legs) {

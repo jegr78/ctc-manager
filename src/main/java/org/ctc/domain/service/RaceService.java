@@ -453,6 +453,12 @@ public class RaceService {
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public String quickScore(UUID raceId, int homeScore, int awayScore) {
+		return quickScore(raceId, homeScore, awayScore, null);
+	}
+
+	/** {@code expectedHome} is the team that the form labelled as home; another one now rejects the score. Null skips the check. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public String quickScore(UUID raceId, int homeScore, int awayScore, UUID expectedHome) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
 		if (race.getMatch() != null && race.getMatch().getWalkoverTeam() != null) {
@@ -462,6 +468,7 @@ public class RaceService {
 			throw new BusinessRuleException("A playoff race has no quick score. Enter its driver results");
 		}
 		requireBothTeams(race);
+		if (expectedHome != null) HomeSide.requireUnchanged(race.getHomeTeam(), expectedHome);
 		if (homeScore < 0 || awayScore < 0) {
 			throw new BusinessRuleException("Scores must be zero or more");
 		}

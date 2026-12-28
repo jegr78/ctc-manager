@@ -14,6 +14,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -184,8 +185,31 @@ class MatchControllerTest {
 		mockMvc.perform(post("/admin/races/" + race.getId() + "/results"))
 				.andExpect(redirectedUrl("/admin/races/" + race.getId() + "/results"))
 				.andExpect(flash().attribute("errorMessage", "Set both teams before entering a score"));
-		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score").param("homeScore", "10").param("awayScore", "5"))
+		mockMvc.perform(post("/admin/races/" + race.getId() + "/quick-score").param("expectedHome", fixture.homeTeam().getId().toString()).param("homeScore", "10").param("awayScore", "5"))
 				.andExpect(flash().attribute("errorMessage", "Set both teams before entering a score"));
+	}
+
+	@Test
+	void givenAQuickScoreFormOpenedBeforeASwap_whenSubmitted_thenNoPointsAreWritten() throws Exception {
+		// given
+		entityManager.flush();
+		entityManager.clear();
+		var form = page("/admin/seasons/" + fixture.season().getId() + "/swiss").selectFirst(".quick-score-form");
+		var shown = form.select("input[name=expectedHome]").val();
+		assertThat(shown).as("the form names the labelled home team").isEqualTo(fixture.homeTeam().getId().toString());
+		mockMvc.perform(post("/admin/matches/" + fixture.match().getId() + "/swap-home").param("expectedHome", shown));
+
+		// when
+		mockMvc.perform(post(form.attr("action")).param("expectedHome", shown).param("homeScore", "90").param("awayScore", "10"))
+				.andExpect(flash().attribute("errorMessage", "Nothing was changed, because the sides have changed since this page was opened. "
+						+ fixture.awayTeam().getShortName() + " is at home now"));
+
+		// then
+		entityManager.flush();
+		entityManager.clear();
+		var stored = entityManager.find(org.ctc.domain.model.Match.class, fixture.match().getId());
+		assertThat(stored.getHomeScore()).isNull();
+		assertThat(stored.getAwayScore()).isNull();
 	}
 
 	private org.jsoup.nodes.Document page(String path) throws Exception {
