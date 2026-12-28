@@ -63,15 +63,17 @@ class PublicRequestValve extends ValveBase {
         received.setInputBuffer(new TimedBody(body, bodyTimeLimit));
         // Announced, because a proxy would send its next request into a connection that ends unread.
         response.setHeader("Connection", "close");
+        boolean answered = false;
         try {
             getNext().invoke(request, response);
+            answered = !request.isAsync();
         } finally {
             received.setInputBuffer(body);
             var read = new AtomicBoolean();
             received.action(ActionCode.REQUEST_BODY_FULLY_READ, read);
             if (!read.get()) {
                 // Sent first, because the server turns an answer it has not sent into an error.
-                response.flushBuffer();
+                if (answered) response.flushBuffer();
                 leaveUnread(request);
             }
         }

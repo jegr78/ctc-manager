@@ -1,15 +1,18 @@
 package org.ctc.publicweb;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import jakarta.servlet.ServletException;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.catalina.connector.Connector;
 import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
+import org.apache.catalina.core.AsyncContextImpl;
 import org.apache.catalina.valves.ValveBase;
 import org.apache.coyote.ActionCode;
 import org.apache.coyote.ActionHook;
@@ -24,12 +27,16 @@ class PublicRequestValveTest {
     private final org.apache.coyote.Request received = new org.apache.coyote.Request();
     private final Request request = new Request(new Connector(), received);
     private final Response response;
+    private boolean async;
 
     PublicRequestValveTest() {
         var answer = new org.apache.coyote.Response();
         received.setResponse(answer);
         answer.setRequest(received);
-        ActionHook server = (code, parameter) -> actions.add(code);
+        ActionHook server = (code, parameter) -> {
+            actions.add(code);
+            if (code == ActionCode.ASYNC_IS_ASYNC) ((AtomicBoolean) parameter).set(async);
+        };
         ReflectionTestUtils.setField(received, "hook", server);
         ReflectionTestUtils.setField(answer, "hook", server);
         received.method().setString("POST");
@@ -61,5 +68,31 @@ class PublicRequestValveTest {
         // then
         assertThat(actions).containsSubsequence(ActionCode.COMMIT, ActionCode.DISABLE_SWALLOW_INPUT);
         assertThat(received.getResponse().getMimeHeaders().getHeader("Connection")).isEqualTo("close");
+    }
+
+    @Test
+    void givenUnreadBody_whenTheServletFails_thenNoEmptyAnswerIsSentForIt() {
+        for (var failure : List.of(new ServletException("test"), new IllegalStateException("test"))) {
+            // when / then
+            actions.clear();
+            assertThatThrownBy(() -> invoke(answer -> {
+                if (failure instanceof ServletException checked) throw checked;
+                throw (IllegalStateException) failure;
+            })).isSameAs(failure);
+            assertThat(actions).contains(ActionCode.DISABLE_SWALLOW_INPUT).doesNotContain(ActionCode.COMMIT);
+        }
+    }
+
+    @Test
+    void givenUnreadBody_whenTheRequestGoesOnAsynchronously_thenItsAnswerStaysOpen() throws Exception {
+        // given
+        async = true;
+        ReflectionTestUtils.setField(request, "asyncContext", new AsyncContextImpl(request));
+
+        // when
+        invoke(answer -> { });
+
+        // then
+        assertThat(actions).contains(ActionCode.DISABLE_SWALLOW_INPUT).doesNotContain(ActionCode.COMMIT);
     }
 }
