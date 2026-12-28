@@ -161,6 +161,26 @@ class PlayoffHomeSidesTest {
 		assertThat(PlayoffHomeSides.reversed(matchup, alpha, bravo, List.of(first, second), seeds(2, 1))).containsExactly(second.getId());
 	}
 
+	@Test
+	void givenASettledMatchup_whenTheSeedsSayOtherwise_thenTheSidesStay() {
+		// given
+		var first = race("Final - Race 1", 1);
+		assertThat(PlayoffHomeSides.reversed(matchup, alpha, bravo, List.of(first), seeds(2, 1))).as("an open matchup turns").containsExactly(first.getId());
+
+		// when
+		matchup.setNotPlayed(true);
+
+		// then
+		assertThat(PlayoffHomeSides.reversed(matchup, alpha, bravo, List.of(first), seeds(2, 1))).as("not played").isEmpty();
+
+		// when
+		matchup.setNotPlayed(false);
+		matchup.setWinner(alpha);
+
+		// then
+		assertThat(PlayoffHomeSides.reversed(matchup, alpha, bravo, List.of(first), seeds(2, 1))).as("winner by hand or walkover").isEmpty();
+	}
+
 	private Map<UUID, Integer> seeds(int ofAlpha, int ofBravo) {
 		return Map.of(alpha.getId(), ofAlpha, bravo.getId(), ofBravo);
 	}
