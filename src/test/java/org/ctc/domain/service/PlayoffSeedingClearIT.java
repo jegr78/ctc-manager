@@ -189,7 +189,7 @@ class PlayoffSeedingClearIT {
 	}
 
 	@Test
-	void givenStartedPlayoff_whenOnlyNumbersChange_thenTheyAreSavedAndNothingMoves() {
+	void givenDecidedMatchup_whenOnlyNumbersChange_thenTheyAreSavedAndItsSidesStay() {
 		// given
 		save(alpha.getId(), 1, bravo.getId(), 2);
 		var race = playoffService.addRaceToMatchup(finale.getId(), null, null, null);

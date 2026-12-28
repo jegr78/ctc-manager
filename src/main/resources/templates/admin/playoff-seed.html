@@ -7,7 +7,7 @@
     <h1 th:text="'Seeding — ' + ${playoff.name}"></h1>
     <p class="text-dim" th:text="|First round: ${firstRound.label}|"></p>
     <div th:if="${seedingFrozen}" class="alert alert-warning" data-testid="seeding-frozen" role="status">
-        The teams are frozen because a playoff matchup has results or a winner. Seed numbers can still be corrected; a new number never moves a team, a race, a result or a home side.
+        The teams are frozen because a playoff matchup has results or a winner. Seed numbers can still be corrected. A new number can turn home and away in matches that are undecided and have no results, unless the sides were set by hand. Teams, results and decided matches stay.
     </div>
     <nav class="entity-section-nav" aria-label="Seeding sections">
         <a href="#manual-seeding">Team assignments</a>

@@ -784,7 +784,8 @@ public class PlayoffService {
 	}
 
 	private Map<UUID, Integer> seedNumbers(PlayoffMatchup matchup) {
-		return PlayoffHomeSides.seedNumbers(playoffSeeds.findByPlayoffId(matchup.getRound().getPlayoff().getId()));
+		var playoff = matchup.getRound().getPlayoff();
+		return BracketSeeds.numbers(playoff.getSeason(), playoffSeeds.findByPlayoffId(playoff.getId()));
 	}
 
 	/** The first number no leg names; a leg whose label names none takes the first free one. */

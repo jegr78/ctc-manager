@@ -11,7 +11,6 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.ctc.domain.model.PlayoffMatchup;
-import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
@@ -27,10 +26,6 @@ public final class PlayoffHomeSides {
 			.thenComparing(Race::getDateTime, Comparator.nullsLast(Comparator.<Instant>naturalOrder())).thenComparing(Race::getId);
 
 	private PlayoffHomeSides() {
-	}
-
-	public static Map<UUID, Integer> seedNumbers(List<PlayoffSeed> seeds) {
-		return seeds.stream().collect(Collectors.toMap(seed -> seed.getTeam().getId(), PlayoffSeed::getSeed));
 	}
 
 	/** Whether team 2 is at home in race 1 by its lower seed number; team 1 is without two different numbers. */

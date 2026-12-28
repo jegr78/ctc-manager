@@ -150,7 +150,7 @@ public class PlayoffSeedingService {
 				teamSeeds.put(entry.teamId(), entry.seedNumber());
 			}
 		}
-        var seedChange = new PlayoffCarSelectionService.Seeds(PlayoffHomeSides.seedNumbers(playoffSeedRepository.findByPlayoffId(playoffId)), teamSeeds);
+        var seedChange = new PlayoffCarSelectionService.Seeds(BracketSeeds.numbers(playoff.getSeason(), playoffSeedRepository.findByPlayoffId(playoffId)), BracketSeeds.numbers(playoff.getSeason(), teamSeeds));
         carSelections.requireValid(playoff, List.copyOf(planned.values()), seedChange);
         for (var change : planned.values()) {
             carSelections.seat(change, seedChange);
@@ -298,7 +298,7 @@ public class PlayoffSeedingService {
             planned.add(new PlayoffCarSelectionService.Participants(matchups.get(i), sortedTeams.get(seedIdx),
                     sortedTeams.get(seededTeamCount - 1 - seedIdx)));
         }
-        var stored = PlayoffHomeSides.seedNumbers(seeds);
+        var stored = BracketSeeds.numbers(playoff.getSeason(), seeds);
         var seedChange = new PlayoffCarSelectionService.Seeds(stored, seeds.isEmpty() ? numbered(sortedTeams) : stored);
         carSelections.requireValid(playoff, planned, seedChange);
         if (seeds.isEmpty()) persistDerivedSeeds(playoff, sortedTeams);

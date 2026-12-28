@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PlayoffSeed;
@@ -26,16 +27,20 @@ public class BracketSeeds {
 		return seed == 0 ? "" : "#" + seed;
 	}
 
+	/** Like {@link #numbers(Season, Map)} for stored seeds. */
+	public static Map<UUID, Integer> numbers(Season season, Collection<PlayoffSeed> stored) {
+		return numbers(season, stored.stream().collect(Collectors.toMap(seed -> seed.getTeam().getId(), PlayoffSeed::getSeed)));
+	}
+
 	/**
-	 * The seed of every team by team ID. A replaced team and its successors share a number: the own one of a team comes first, then
+	 * The seed of every team by team ID, for graphics, pages and the home rule alike. A replaced team and its successors share a number: the own one of a team comes first, then
 	 * that of the active team, then the lowest of the others.
 	 */
-	public static Map<UUID, Integer> numbers(Season season, Collection<PlayoffSeed> stored) {
-		var own = new HashMap<UUID, Integer>();
+	public static Map<UUID, Integer> numbers(Season season, Map<UUID, Integer> own) {
 		var shared = new HashMap<UUID, Integer>();
-		for (var seed : stored) {
-			own.put(seed.getTeam().getId(), seed.getSeed());
-			shared.merge(season.activeTeam(seed.getTeam()).getId(), seed.getSeed(), Math::min);
+		for (var team : season.getTeams()) {
+			var number = own.get(team.getId());
+			if (number != null) shared.merge(season.activeTeam(team).getId(), number, Math::min);
 		}
 		var numbers = new HashMap<UUID, Integer>();
 		for (var team : season.getTeams()) {
