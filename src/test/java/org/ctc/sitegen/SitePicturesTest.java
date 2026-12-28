@@ -17,7 +17,6 @@ import javax.imageio.ImageIO;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
-import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.PngConverter;
 import org.ctc.testsupport.TestAvif;
 import org.ctc.testsupport.TestImages;
@@ -129,7 +128,6 @@ class SitePicturesTest {
         var picture = TestAvif.picture(64, 48, 64, 48);
         return List.of(Named.of("WebP EXIF", TestImages.concat(TestImages.fixture("opaque.webp"), exif)),
                 Named.of("WebP XMP", TestImages.concat(TestImages.fixture("opaque.webp"), xmp)),
-                Named.of("animated WebP", TestImages.concat(TestImages.fixture("animated.webp"), exif)),
                 Named.of("AVIF EXIF", TestAvif.with(picture, new TestAvif.Item("Exif", new byte[8], List.of())).build()),
                 Named.of("AVIF XMP", TestAvif.with(picture, new TestAvif.Item("mime", new byte[8], List.of())).build()));
     }
@@ -147,8 +145,39 @@ class SitePicturesTest {
 
         // then
         assertThat(withoutBrowser).isNull();
-        if (converted != null) assertThat(out.resolve(converted)).hasBinaryContent(larger);
-        assertThat(converted == null).as("only an animation has no converted picture").isEqualTo(ImageContent.isAnimated(image));
+        assertThat(out.resolve(converted)).hasBinaryContent(larger);
+    }
+
+    @Test
+    void givenAnAnimationWithMetadata_whenCopying_thenItIsLeftOut() throws IOException {
+        // given
+        byte[] image = TestImages.concat(TestImages.fixture("animated.webp"), "EXIF".getBytes(StandardCharsets.UTF_8), new byte[4]);
+
+        // when / then
+        assertThat(copy(write("cars/abc/moving.webp", image), converter(new byte[] {1}))).isNull();
+        assertThat(sides).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"png", "jpg"})
+    void givenATurnedPicture_whenCopying_thenASmallOneKeepsItsOrientationAndTheConverterAppliesThatOfAWideOne(String format) throws IOException {
+        // given
+        byte[] small = turned(encoded(picture(200, 100), format), format);
+        var wide = write("cars/abc/wide." + format, turned(encoded(picture(900, 500), format), format));
+
+        // when
+        var kept = copy(write("cars/abc/small." + format, small), NONE);
+        byte[] converted = Files.readAllBytes(out.resolve(copy(wide, converter(new byte[] {1}))));
+        var withoutBrowser = copy(wide, failing(new ConversionUnavailableException("Test without a browser")));
+
+        // then
+        assertThat(out.resolve(kept)).hasBinaryContent(small);
+        assertThat(converted).containsExactly(1);
+        assertThat(withoutBrowser).as("no picture instead of one that lies on its side").isNull();
+    }
+
+    private static byte[] turned(byte[] image, String format) {
+        return format.equals("jpg") ? TestImages.turned(image) : ImageMetadataTest.chunk(image, "eXIf", ImageMetadataTest.exif(6, ""));
     }
 
     @ParameterizedTest
@@ -263,7 +292,7 @@ class SitePicturesTest {
     @Test
     void givenAPhotoWithExif_whenItsConvertedPictureIsLargerOrMissing_thenTheOriginalIsNeverPublished() throws IOException {
         // given
-        store("cars/abc/plain.jpg", picture(200, 100), "jpg");
+        store("cars/abc/plain.jpg", picture(900, 500), "jpg");
         byte[] plain = Files.readAllBytes(uploads.resolve("cars/abc/plain.jpg"));
         byte[] photo = TestImages.turned(plain);
         byte[] comment = Arrays.copyOf(new byte[] {(byte) 0xFF, (byte) 0xFE, (byte) 0xFF, (byte) 0xFF}, 65_537);

@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Objects;
 import javax.imageio.ImageIO;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +16,7 @@ import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.ImagePixels;
 import org.ctc.domain.service.PngConverter;
+import org.ctc.util.LogSanitizer;
 
 /**
  * Brings car and track pictures from the upload directory into the site assets, small enough for a tile. No picture
@@ -35,7 +37,8 @@ final class SitePictures {
     /**
      * Copies the picture behind an {@code /uploads/} URL at most {@link #MAX_WIDTH} wide and returns its path below the
      * site root; null when {@link SiteLogos#source} finds none, or when it is unreadable or can be neither rewritten nor
-     * freed from its metadata. A wide GIF becomes a still PNG. Once the browser of the converter fails, the rest of the {@code run} goes on without it.
+     * freed from its metadata. A wide GIF becomes a still PNG. Once the browser of the converter fails, the rest of the
+     * {@code run} goes on without it.
      */
     static String copy(String uploadDir, String url, Path outPath, PngConverter converter, SiteGeneratorService.GenerationResult run) {
         try {
@@ -43,7 +46,7 @@ final class SitePictures {
             if (source == null) return null;
             var picture = prepared(Files.readAllBytes(source), converter, run);
             if (picture == null) {
-                log.warn("Leaving out a picture that is unreadable or cannot be scaled: {}", url);
+                log.warn("Leaving out a picture that is unreadable or cannot be scaled: {}", LogSanitizer.sanitize(url));
                 return null;
             }
             String stored = SiteLogos.below(uploadDir, source);
@@ -53,7 +56,7 @@ final class SitePictures {
             Files.write(target, picture.content());
             return page;
         } catch (IOException | RuntimeException e) {
-            log.warn("Failed to copy picture: {}", url, e);
+            log.warn("Failed to copy picture: {}", LogSanitizer.sanitize(url), e);
             return null;
         }
     }
@@ -62,7 +65,7 @@ final class SitePictures {
         try {
             return ImageContent.Format.ofFilename(name).extension().equals(extension);
         } catch (IllegalArgumentException other) {
-            return name.toLowerCase(java.util.Locale.ROOT).endsWith(extension);
+            return name.toLowerCase(Locale.ROOT).endsWith(extension);
         }
     }
 
@@ -76,15 +79,15 @@ final class SitePictures {
             boolean publishable = image.length <= MAX_UNSCALED_BYTES && ImageMetadata.removed(image) != null;
             return converted(image, publishable ? new Picture(image, format.extension()) : null, MAX_WIDTH, converter, run);
         }
-        // Only the converter applies the orientation of a photo.
-        if (jpeg && ImageMetadata.holds(image, "Exif\0\0")) return converted(image, null, MAX_WIDTH, converter, run);
+        byte[] cleaned = ImageMetadata.removed(image);
         try {
             var picture = ImagePixels.decode(image);
             if (picture == null) throw new IOException("No reader for the picture");
-            if (picture.getWidth() <= MAX_WIDTH && image.length <= MAX_UNSCALED_BYTES) {
-                byte[] cleaned = ImageMetadata.removed(image);
-                if (cleaned != null) return new Picture(cleaned, gif ? ".gif" : format.extension());
+            if (cleaned != null && picture.getWidth() <= MAX_WIDTH && image.length <= MAX_UNSCALED_BYTES) {
+                return new Picture(cleaned, gif ? ".gif" : format.extension());
             }
+            // Only the converter applies the orientation of a picture.
+            if (ImageMetadata.isTurned(cleaned == null ? image : cleaned)) return converted(image, null, MAX_WIDTH, converter, run);
             if (format == ImageContent.Format.PNG && ImageMetadata.holds(image, "iCCP")) {
                 // ImageIO ignores the colour profile of a PNG, so it only stands in for the converter.
                 var coloured = converted(image, null, MAX_WIDTH, converter, run);
@@ -97,7 +100,10 @@ final class SitePictures {
         }
     }
 
-    /** The picture of the converter with at most {@code maxResultSide} pixels per side, or the {@code original} when that is smaller or there is no browser. */
+    /**
+     * The picture of the converter with at most {@code maxResultSide} pixels per side, or the {@code original} when that
+     * is smaller or there is no browser.
+     */
     static Picture converted(byte[] image, Picture original, int maxResultSide, PngConverter converter, SiteGeneratorService.GenerationResult run) {
         if (run.isBrowserFailed() || ImageContent.isAnimated(image)) return original;
         try {

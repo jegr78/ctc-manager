@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiFunction;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 import org.ctc.domain.service.PngConverter;
 import org.ctc.testsupport.TestImages;
@@ -94,25 +95,25 @@ class SiteLogosTest {
     @Test
     void givenALogoThatNeedsNewPixels_whenCopying_thenTheConverterDrawsItInFullSizeAndTheAddressNamesItsFormat() throws IOException {
         // given
-        byte[] photo = TestImages.turned(ImageMetadataTest.encoded("jpg"));
+        byte[] photo = webpWithMetadata("opaque.webp");
         var sides = new ArrayList<Integer>();
 
         // when
-        var path = copy("logo.jpg", photo, converter((image, side) -> {
+        var path = copy("logo.webp", photo, converter((image, side) -> {
             sides.add(side);
             return new byte[] {1};
         }));
 
         // then
-        assertThat(path).isEqualTo("../assets/img/logos/teams/abc/logo.jpg.png");
+        assertThat(path).isEqualTo("../assets/img/logos/teams/abc/logo.webp.png");
         assertThat(published(path)).containsExactly(1);
         assertThat(sides).as("no scaling").containsExactly(SitePictures.MAX_SIDE);
         assertThat(run.getWarnings()).isEmpty();
     }
 
     static List<Named<byte[]>> uncleanable() throws IOException {
-        return List.of(Named.of("no browser", TestImages.turned(ImageMetadataTest.encoded("jpg"))),
-                Named.of("animation", TestImages.concat(TestImages.fixture("animated.webp"), "EXIF".getBytes(StandardCharsets.UTF_8), new byte[4])),
+        return List.of(Named.of("no browser", webpWithMetadata("opaque.webp")),
+                Named.of("animation", webpWithMetadata("animated.webp")),
                 Named.of("damaged file", Arrays.copyOf(ImageMetadataTest.encoded("png"), 60)),
                 Named.of("SVG", "<svg/>".getBytes(StandardCharsets.UTF_8)));
     }
@@ -132,12 +133,54 @@ class SiteLogosTest {
     }
 
     @Test
-    void givenAConvertedLogoThatIsTooLargeToPublish_whenCopying_thenTheOriginalStaysWithAWarning() throws IOException {
+    void givenALogoThatTheConverterRefuses_whenCopying_thenItStaysOnTheSiteWithAWarning() throws IOException {
         // given
-        byte[] photo = TestImages.turned(ImageMetadataTest.encoded("jpg"));
+        byte[] damaged = Arrays.copyOf(ImageMetadataTest.encoded("png"), 60);
 
         // when
-        var path = copy("logo.jpg", photo, converter((image, side) -> new byte[SiteLogos.MAX_CONVERTED_BYTES + 1]));
+        var path = copy("logo.png", damaged, converter((image, side) -> {
+            throw new BusinessRuleException("Test damage");
+        }));
+
+        // then
+        assertThat(published(path)).isEqualTo(damaged);
+        assertThat(run.getWarnings()).hasSize(1);
+        assertThat(run.isBrowserFailed()).isFalse();
+    }
+
+    @Test
+    void givenATurnedPhoto_whenCopyingWithoutABrowser_thenOnlyItsOrientationStays() throws IOException {
+        // given
+        byte[] plain = ImageMetadataTest.encoded("jpg");
+        run.setBrowserFailed();
+
+        // when
+        var path = copy("logo.jpg", ImageMetadataTest.exifSegment(plain, 6, ImageMetadataTest.PRIVATE), NONE);
+
+        // then
+        assertThat(path).endsWith("/logo.jpg");
+        assertThat(published(path)).isEqualTo(TestImages.turned(plain));
+        assertThat(run.getWarnings()).isEmpty();
+    }
+
+    @Test
+    void givenALogoWhosePngIsTooLarge_whenCopying_thenItIsConvertedAgainWithASmallerSide() throws IOException {
+        // when
+        var path = copy("logo.webp", webpWithMetadata("opaque.webp"),
+                converter((image, side) -> new byte[side > 1024 ? SiteLogos.MAX_CONVERTED_BYTES + 1 : 1]));
+
+        // then
+        assertThat(published(path)).hasSize(1);
+        assertThat(run.getWarnings()).isEmpty();
+    }
+
+    @Test
+    void givenAConvertedLogoThatIsTooLargeToPublish_whenCopying_thenTheOriginalStaysWithAWarning() throws IOException {
+        // given
+        byte[] photo = webpWithMetadata("opaque.webp");
+
+        // when
+        var path = copy("logo.webp", photo, converter((image, side) -> new byte[SiteLogos.MAX_CONVERTED_BYTES + 1]));
 
         // then
         assertThat(published(path)).isEqualTo(photo);
@@ -147,6 +190,10 @@ class SiteLogosTest {
     @Test
     void givenAnAddressThatIsNoPath_whenCopying_thenTheGenerationGoesOn() {
         assertThat(SiteLogos.copy(uploads.toString(), "/uploads/teams/\0.png", out, "../assets", NONE, run)).isNull();
+    }
+
+    private static byte[] webpWithMetadata(String fixture) {
+        return TestImages.concat(TestImages.fixture(fixture), "EXIF".getBytes(StandardCharsets.UTF_8), new byte[4]);
     }
 
     private String copy(String name, byte[] logo, PngConverter converter) throws IOException {
