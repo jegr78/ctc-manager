@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Serializes indirect selection ownership changes through the owning season and seats the teams of a matchup. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -131,7 +133,10 @@ public class PlayoffCarSelectionService {
         matchup.setTeam1(change.team1());
         matchup.setTeam2(change.team2());
         legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
-        if (formerPair.isPresent()) broadcasts.change(matchup, null, null);
+        if (formerPair.isPresent()) {
+            broadcasts.change(matchup, null, null);
+            log.info("Cleared the broadcast of matchup {}, because a team left it", matchup.getId());
+        }
         return formerPair;
     }
 
