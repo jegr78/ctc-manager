@@ -60,8 +60,8 @@ import static org.springframework.util.StringUtils.hasText;
 @RequiredArgsConstructor
 public class DiscordChannelService {
 
-	private static final String WEBHOOK_NAME = "CTC Manager";
-	private static final String WEBHOOK_AVATAR = loadWebhookAvatar();
+	static final String WEBHOOK_NAME = "CTC Manager";
+	static final String WEBHOOK_AVATAR = loadWebhookAvatar();
 	private static final int CHANNEL_TYPE_TEXT = 0;
 	private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}");
 	private static final Pattern NON_SLUG_CHARS = Pattern.compile("[^a-z0-9]");

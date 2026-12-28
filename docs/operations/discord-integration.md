@@ -19,7 +19,7 @@ Open **OAuth2 → URL Generator**. Choose the scopes `bot` and `applications.com
 |---|---|
 | View Channels, Send Messages, Embed Links, Attach Files, Read Message History | Match channels, notices, incident threads |
 | Manage Channels | Create, archive and clean up match channels |
-| Manage Webhooks | The webhook of each match channel |
+| Manage Webhooks | The webhook of each match channel, and **Create webhook** in **Discord Config** |
 | Create Public Threads, Send Messages in Threads | Incident threads |
 | Manage Threads | Reopen archived threads |
 | Manage Roles | Give stewards access to a match channel after the reporting deadline |
@@ -52,14 +52,12 @@ The app reads the token only from the environment variable `DISCORD_BOT_TOKEN`, 
 
 The two Compose files in the repository root pass on `DISCORD_BOT_TOKEN`, but not the switches for the slash commands and incident reports. Add those to `environment` of the `app` service.
 
-## Copy IDs and webhooks
+## Copy IDs
 
 1. In Discord, open **User Settings → Advanced** and switch **Developer Mode** on. If the menu entries below are missing, restart Discord.
 2. Server: right-click its icon and choose **Copy Server ID**.
 3. Channel, category or role: right-click it and choose **Copy Channel ID** or **Copy Role ID**.
-4. Webhook: **Edit Channel → Integrations → Webhooks → New Webhook**, then **Copy Webhook URL**. The app accepts only webhook addresses of Discord.
-
-IDs have 17 to 20 digits.
+IDs have 17 to 20 digits. You need no webhook addresses, because the bot [creates the webhooks](#create-the-webhooks).
 
 ## Discord Config
 
@@ -82,15 +80,33 @@ Enter the values under **Discord Config** and save before you use the buttons.
 | Button | Result |
 |---|---|
 | Test Connection | "Connected as" and the name of the bot. Checks only the token, not the server |
+| Create webhook | Creates the webhook of one field, see [Create the webhooks](#create-the-webhooks) |
 | Test Announcement Webhook | Sends a test message to the announcement channel |
 | Refresh Server Roles | Loads the roles for the team editor |
 | Refresh Emoji Cache | Loads the emojis. Only needed right after you added or renamed one |
+
+### Create the webhooks
+
+Announcements, race results, standings and info graphics each need a webhook. The bot creates it for you:
+
+1. Save the **Guild ID**, and for the two forums their channel ID.
+2. For announcements and info graphics, enter the channel ID beside the button. It is used once and not saved.
+3. Choose **Create webhook** below the field.
+
+The app checks that the channel belongs to the server. Results and standings need a forum channel, the other two a text or announcement channel. The bot needs **View Channel** and **Manage Webhooks** there. No message is posted.
+
+- If the bot already has a webhook named "CTC Manager" in the channel, the app uses it. It never touches webhooks of other people or apps and deletes none.
+- Only this one webhook is stored. Other input stays on the page until you choose **Save**.
+- To replace a stored webhook, tick **Replace the stored webhook** first. The old webhook stays in Discord. The app can no longer update messages sent through it.
+- If somebody else changed a webhook after you loaded the page, **Save** keeps their value unless you edited the same field. In that case it asks you to save again.
+
+You can still enter an address by hand: **Edit Channel → Integrations → Webhooks → New Webhook**, then **Copy Webhook URL**. The app accepts only webhook addresses of Discord.
 
 ### Forum threads
 
 Race results and standings go into one forum post per season.
 
-1. Create the two forum channels and a webhook in each. Enter webhook URL and channel ID in **Discord Config**.
+1. Create the two forum channels, save their channel IDs in **Discord Config** and use **Create webhook** for both.
 2. Create a post for the season in each forum.
 3. Edit the season. Under **Discord Integration**, choose **Link existing Thread...**, select the post and confirm.
 
@@ -126,6 +142,11 @@ The bot posts the team, the season and the number of open signups to the **Signu
 | "Discord may have accepted this." | Look into the channel first. If the post or channel exists and the app does not know it, delete it, then try again |
 | "Discord rejected the request" | Check the content, for example its length |
 | "Discord resource not found" | An ID or webhook is wrong, the bot is not on the server, or a linked thread was deleted. Link a new thread in the season, then post again |
+| "The bot is missing the "Manage Webhooks" permission" | Grant it to the bot role, also in the permissions of the channel or its category |
+| "The bot cannot see this channel." | Check the channel ID and give the bot role **View Channel** in the channel |
+| "Discord does not know this channel ID." | Copy the channel ID again. The channel may have been deleted |
+| "The channel has reached Discord's limit of 15 webhooks." | Delete one under **Edit Channel → Integrations → Webhooks** |
+| "Discord did not confirm the new webhook." or "could not be stored" | Choose **Create webhook** again. The app uses the webhook if it exists |
 | "The Discord category is full (50 channels)." | Archive match channels or choose another category |
 | "The Discord server has reached its limit of 500 channels." | Delete channels. Another category does not help |
 
@@ -151,6 +172,6 @@ Rotate the token when somebody with access leaves and at once when it may have l
 A backup contains the webhook addresses of all posts and match channels, and private incident reports. Anyone who holds the file can post into your channels.
 
 - Store backups where only the operator has access. Never send them by email or put them into a repository.
-- If a backup leaked, delete the webhooks in Discord, create new ones and enter them in **Discord Config**. Match channels have a webhook of their own.
+- If a backup leaked, delete the webhooks in Discord first, because **Create webhook** would use an existing one again. Then create new ones in **Discord Config** with **Replace the stored webhook**. Match channels have a webhook of their own.
 
 All IDs belong to one server. If you restore into an installation for another server, set up **Discord Config**, the team roles, the threads and the team channels again. Matches keep their old channel. The app has no button to remove it, and **Create Discord Channel** does nothing for such a match. Clear `discord_channel_id` and `discord_channel_webhook_url` of these matches in the database, then create the channels.

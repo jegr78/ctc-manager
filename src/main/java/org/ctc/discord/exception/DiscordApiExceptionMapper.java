@@ -33,6 +33,11 @@ public final class DiscordApiExceptionMapper {
 	public static final String SERVER_FULL_MESSAGE =
 			"The Discord server has reached its limit of 500 channels. Delete channels you no longer need.";
 
+	public static final String WEBHOOK_LIMIT_MESSAGE =
+			"The channel has reached Discord's limit of 15 webhooks. Delete one you no longer need in the channel settings.";
+
+	private static final int WEBHOOK_LIMIT_CODE = 30007;
+	private static final int MISSING_ACCESS_CODE = 50001;
 	private static final int SERVER_FULL_CODE = 30013;
 	private static final String CATEGORY_FULL_ERROR = "CHANNEL_PARENT_MAX_CHANNELS";
 	private static final int MISSING_PERMISSIONS_CODE = 50013;
@@ -83,7 +88,7 @@ public final class DiscordApiExceptionMapper {
 		if (code != null && code == MISSING_PERMISSIONS_CODE) {
 			return new DiscordMissingPermissionsException(MISSING_PERMISSIONS_MESSAGE, e);
 		}
-		return new DiscordAuthException(AUTH_MESSAGE, e);
+		return new DiscordAuthException(AUTH_MESSAGE, e, code != null && code == MISSING_ACCESS_CODE);
 	}
 
 	private static DiscordApiException from400(RestClientResponseException e) {
@@ -93,6 +98,9 @@ public final class DiscordApiExceptionMapper {
 		}
 		if (body.path("code").asInt() == SERVER_FULL_CODE) {
 			return new DiscordTransientException(SERVER_FULL_MESSAGE, e, true);
+		}
+		if (body.path("code").asInt() == WEBHOOK_LIMIT_CODE) {
+			return new DiscordTransientException(WEBHOOK_LIMIT_MESSAGE, e, true);
 		}
 		return new DiscordTransientException(REJECTED_MESSAGE, e, true);
 	}
