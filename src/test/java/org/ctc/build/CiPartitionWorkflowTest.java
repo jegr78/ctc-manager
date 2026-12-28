@@ -41,19 +41,20 @@ class CiPartitionWorkflowTest {
         var jobs = (Map<String, Map<String, Object>>) workflow.get("jobs");
         var aggregate = jobs.get("build-and-test");
         // when / then
-        assertThat((List<String>) aggregate.get("needs")).containsExactlyInAnyOrder("changes", "prepare-tests",
-                "test-core", "test-mariadb-1", "test-mariadb-2", "test-browser");
+        assertThat((List<String>) aggregate.get("needs")).containsExactlyInAnyOrder("changes", "prepare-tests", "test-partition");
         assertThat(aggregate.get("if")).isEqualTo("${{ !cancelled() }}");
-        for (String group : List.of("core", "mariadb-1", "mariadb-2", "browser")) {
-            var worker = jobs.get("test-" + group);
-            assertThat((List<String>) worker.get("needs")).containsExactly("changes", "prepare-tests");
-            assertThat(worker.get("if")).isEqualTo("needs.changes.outputs.code == 'true'");
-            var steps = (List<Map<String, Object>>) worker.get("steps");
-            assertThat(steps).anySatisfy(step -> {
-                assertThat(step.get("uses")).isEqualTo("./.github/actions/test-partition");
-                assertThat((Map<String, String>) step.get("with")).containsEntry("group", group);
-            });
-        }
+        var worker = jobs.get("test-partition");
+        assertThat((List<String>) worker.get("needs")).containsExactly("changes", "prepare-tests");
+        assertThat(worker.get("if")).isEqualTo("needs.changes.outputs.code == 'true'");
+        assertThat(worker.get("timeout-minutes")).as("a hanging group ends").isEqualTo(25);
+        var strategy = (Map<String, Object>) worker.get("strategy");
+        assertThat(strategy.get("fail-fast")).as("one failure must not cancel the other groups").isEqualTo(false);
+        assertThat(((Map<String, List<String>>) strategy.get("matrix")).get("group")).as("the groups of test-partitions.py")
+                .containsExactly("core-1", "core-2", "core-3", "core-4", "mariadb-1", "mariadb-2", "browser-1", "browser-2");
+        assertThat((List<Map<String, Object>>) worker.get("steps")).anySatisfy(step -> {
+            assertThat(step.get("uses")).isEqualTo("./.github/actions/test-partition");
+            assertThat((Map<String, String>) step.get("with")).containsEntry("group", "${{ matrix.group }}");
+        });
         assertThat(Files.readString(Path.of(".github/workflows/release.yml")))
                 .contains(".github/workflows/ci.yml:build-and-test", ".github/workflows/ci.yml:docker-build",
                         ".github/workflows/codeql.yml:Analyze (java-kotlin)");
@@ -84,6 +85,18 @@ class CiPartitionWorkflowTest {
             assertThat(step.get("run")).isEqualTo("bash scripts/ci/warm-maven-cache.sh");
             assertThat(step.get("if")).isEqualTo("steps.java.outputs.cache-hit != 'true'");
         });
+    }
+
+    @Test
+    void givenARepeatedGroup_whenNamingItsEvidence_thenItReplacesTheOldOneAndFindsTheOtherGroups() throws Exception {
+        // given
+        String workflow = Files.readString(Path.of(".github/workflows/ci.yml"));
+        String action = Files.readString(Path.of(".github/actions/test-partition/action.yml"));
+
+        // when / then
+        assertThat(workflow + action).as("names of another attempt cannot be found").doesNotContain("run_attempt");
+        for (String uploads : List.of(workflow, action))
+            assertThat(uploads.split("actions/upload-artifact@", -1)).hasSameSizeAs(uploads.split("overwrite: true", -1));
     }
 
     @SuppressWarnings("unchecked")

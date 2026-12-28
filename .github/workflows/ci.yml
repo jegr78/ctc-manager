@@ -91,7 +91,7 @@ jobs:
           python3 scripts/ci/test-partitions.py plan
       - uses: actions/upload-artifact@v7
         with:
-          name: compiled-test-source-${{ github.run_attempt }}
+          name: compiled-test-source
           path: |
             target/classes/
             target/test-classes/
@@ -101,49 +101,26 @@ jobs:
             target/ci-plan/
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
 
-  test-core:
+  test-partition:
     needs: [changes, prepare-tests]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    # A group takes about ten minutes, a hanging one is stopped and can be repeated on its own.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core-1, core-2, core-3, core-4, mariadb-1, mariadb-2, browser-1, browser-2]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/test-partition
         with:
-          group: core
-
-  test-mariadb-1:
-    needs: [changes, prepare-tests]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/test-partition
-        with:
-          group: mariadb-1
-
-  test-mariadb-2:
-    needs: [changes, prepare-tests]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/test-partition
-        with:
-          group: mariadb-2
-
-  test-browser:
-    needs: [changes, prepare-tests]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/test-partition
-        with:
-          group: browser
+          group: ${{ matrix.group }}
 
   build-and-test:
-    needs: [changes, prepare-tests, test-core, test-mariadb-1, test-mariadb-2, test-browser]
+    needs: [changes, prepare-tests, test-partition]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -170,28 +147,13 @@ jobs:
       - uses: actions/download-artifact@v8
         if: needs.changes.outputs.code == 'true'
         with:
-          name: compiled-test-source-${{ github.run_attempt }}
+          name: compiled-test-source
           path: target
       - uses: actions/download-artifact@v8
         if: needs.changes.outputs.code == 'true'
         with:
-          name: test-partition-core-${{ github.run_attempt }}
-          path: target/ci-results/test-partition-core
-      - uses: actions/download-artifact@v8
-        if: needs.changes.outputs.code == 'true'
-        with:
-          name: test-partition-mariadb-1-${{ github.run_attempt }}
-          path: target/ci-results/test-partition-mariadb-1
-      - uses: actions/download-artifact@v8
-        if: needs.changes.outputs.code == 'true'
-        with:
-          name: test-partition-mariadb-2-${{ github.run_attempt }}
-          path: target/ci-results/test-partition-mariadb-2
-      - uses: actions/download-artifact@v8
-        if: needs.changes.outputs.code == 'true'
-        with:
-          name: test-partition-browser-${{ github.run_attempt }}
-          path: target/ci-results/test-partition-browser
+          pattern: test-partition-*
+          path: target/ci-results
       - name: Verify inventory and merge coverage through the normal verification lifecycle
         if: needs.changes.outputs.code == 'true'
         run: |
@@ -212,13 +174,14 @@ jobs:
         if: always() && needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-report-${{ github.run_attempt }}
+          name: coverage-report
           path: |
             target/site/jacoco/
             target/ci-plan/
             target/spotbugsXml.xml
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
 
   dockerfile-noble-pin-guard:
     # Structural guard for the eclipse-temurin -noble suffix pin in Dockerfile.
