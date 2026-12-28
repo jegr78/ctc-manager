@@ -8,7 +8,7 @@
     const CLOSED = 'Signups are closed.';
     const ARRIVED = 'Your earlier attempt may have arrived although no answer came back. Ask on the CTC Discord server if you are unsure.';
     const STATE_LIMIT = 15000;
-    // The application takes up to 60 seconds for the upload and 25 for the logo.
+    // The application takes up to 60 seconds for the upload and 29 for the logo.
     const SEND_LIMIT = 120000;
     const LOGO_BYTES = 2 * 1024 * 1024;
     const LOGO_SIDE = 4096;
@@ -463,7 +463,10 @@
             : unanswered.length > 0;
         // The hint that this browser cannot show the image would contradict the refusal.
         if (mistakes[0].control === logoInput) part('team-logo-status').textContent = '';
-        if (answer.status === 409 && !field) closes.textContent = CLOSED;
+        if (answer.status === 409 && !field) {
+            closes.textContent = CLOSED;
+            showState(CLOSED, true);
+        }
         if (mayHaveArrived) mistakes.push({control: null, message: ARRIVED});
         showMistakes(mistakes[0].control ? 'Please check your signup' : 'Your signup was not accepted', mistakes);
     }
@@ -480,7 +483,11 @@
         event.preventDefault();
         if (sending) return;
         setSending(true);
-        await logoReady;
+        let read;
+        do {
+            read = logoReady;
+            await read;
+        } while (read !== logoReady);
         const rows = filledRows();
         const mistakes = findMistakes(rows);
         if (mistakes.length) {
