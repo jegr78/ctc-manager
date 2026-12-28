@@ -4,9 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.IntFunction;
 import javax.imageio.ImageIO;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionUnavailableException;
+import org.ctc.domain.service.PngConverter;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +26,8 @@ class SitePicturesTest {
 
     @TempDir Path uploads;
     @TempDir Path out;
+    private static final PngConverter NONE = failing(new AssertionError("The converter is not needed"));
+    private final List<Integer> sides = new ArrayList<>();
 
     @ParameterizedTest
     @ValueSource(strings = {"png", "jpg"})
@@ -26,7 +36,7 @@ class SitePicturesTest {
         store("cars/abc/car." + format, picture(1600, 900), format);
 
         // when
-        var path = SitePictures.copy(uploads.toString(), "/uploads/cars/abc/car." + format, out);
+        var path = SitePictures.copy(uploads.toString(), "/uploads/cars/abc/car." + format, out, NONE);
 
         // then
         assertThat(path).isEqualTo("assets/img/pictures/cars/abc/car." + format);
@@ -37,19 +47,101 @@ class SitePicturesTest {
     }
 
     @Test
-    void givenASmallPictureOrAnotherFormat_whenCopying_thenItStaysAsItIs() throws IOException {
+    void givenASmallPicture_whenCopying_thenItStaysAsItIs() throws IOException {
         // given
         store("cars/abc/small.png", picture(200, 100), "png");
-        Files.write(uploads.resolve("cars/abc/car.webp"), TestImages.fixture("opaque.webp"));
-        Files.writeString(uploads.resolve("cars/abc/broken.png"), "no picture");
 
-        for (var name : new String[] {"small.png", "car.webp", "broken.png"}) {
-            // when
-            var path = SitePictures.copy(uploads.toString(), "/uploads/cars/abc/" + name, out);
+        // when
+        var path = SitePictures.copy(uploads.toString(), "/uploads/cars/abc/small.png", out, NONE);
 
-            // then
-            assertThat(out.resolve(path)).hasSameBinaryContentAs(uploads.resolve("cars/abc/" + name));
+        // then
+        assertThat(out.resolve(path)).hasSameBinaryContentAs(uploads.resolve("cars/abc/small.png"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"opaque.webp", "opaque.avif"})
+    void givenWebpOrAvif_whenCopying_thenTheConverterScalesItUnlessTheOriginalIsSmaller(String fixture) throws IOException {
+        // given
+        byte[] original = TestImages.fixture(fixture);
+        var upload = write("cars/abc/" + fixture, original);
+
+        // when
+        var scaled = SitePictures.copy(uploads.toString(), upload, out, converter(new byte[] {1}));
+        var kept = SitePictures.copy(uploads.toString(), upload, out, converter(new byte[original.length + 1]));
+
+        // then
+        assertThat(scaled).isEqualTo("assets/img/pictures/cars/abc/" + fixture + ".png");
+        assertThat(out.resolve(scaled)).hasBinaryContent(new byte[] {1});
+        assertThat(kept).isEqualTo("assets/img/pictures/cars/abc/" + fixture);
+        assertThat(out.resolve(kept)).hasBinaryContent(original);
+        assertThat(sides).containsOnly(SitePictures.MAX_WIDTH);
+    }
+
+    @Test
+    void givenNoBrowser_whenCopying_thenOnlyPicturesUpToOneMegabyteStayUnscaled() throws IOException {
+        // given
+        byte[] small = TestImages.fixture("opaque.webp");
+        var little = write("cars/abc/little.webp", small);
+        var large = write("cars/abc/large.webp", Arrays.copyOf(small, SitePictures.MAX_UNSCALED_BYTES + 1));
+        var broken = failing(new ConversionUnavailableException("Test without a browser"));
+
+        // when / then
+        assertThat(SitePictures.copy(uploads.toString(), little, out, broken)).endsWith("little.webp");
+        assertThat(SitePictures.copy(uploads.toString(), large, out, broken)).isNull();
+        assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/moving.webp", TestImages.fixture("animated.webp")), out, NONE)).endsWith("moving.webp");
+    }
+
+    @Test
+    void givenAnUnreadablePicture_whenCopying_thenItIsLeftOut() throws IOException {
+        // given
+        store("cars/abc/whole.png", picture(900, 500), "png");
+        byte[] whole = Files.readAllBytes(uploads.resolve("cars/abc/whole.png"));
+        var refusing = failing(new BusinessRuleException("Test damage"));
+
+        // when / then
+        for (var content : new byte[][] {"no picture".getBytes(StandardCharsets.UTF_8), new byte[0], Arrays.copyOf(whole, 60), "GIF89a".getBytes(StandardCharsets.UTF_8)}) {
+            assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/broken.png", content), out, refusing)).isNull();
         }
+        assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/failing.webp", TestImages.fixture("opaque.webp")), out,
+                failing(new IllegalStateException("Test failure")))).as("no failure ends the generation").isNull();
+        assertThat(out).isEmptyDirectory();
+    }
+
+    @Test
+    void givenAWebpNamedPng_whenCopying_thenItsContentDecides() throws IOException {
+        // given
+        byte[] webp = TestImages.fixture("opaque.webp");
+
+        // when
+        var path = SitePictures.copy(uploads.toString(), write("cars/abc/car.png", webp), out, converter(new byte[webp.length + 1]));
+
+        // then
+        assertThat(path).isEqualTo("assets/img/pictures/cars/abc/car.png.webp");
+    }
+
+    @Test
+    void givenAPhotoWithExif_whenCopying_thenTheConverterAppliesItsOrientation() throws IOException {
+        // given
+        store("cars/abc/plain.jpg", picture(900, 500), "jpg");
+        byte[] turned = TestImages.turned(Files.readAllBytes(uploads.resolve("cars/abc/plain.jpg")));
+
+        // when
+        var path = SitePictures.copy(uploads.toString(), write("cars/abc/turned.jpg", turned), out, converter(new byte[] {1}));
+
+        // then
+        assertThat(path).isEqualTo("assets/img/pictures/cars/abc/turned.jpg.png");
+        assertThat(sides).hasSize(1);
+    }
+
+    @Test
+    void givenAnAddressWithDetours_whenCopying_thenTheTargetStaysBelowThePictures() throws IOException {
+        // given
+        store("cars/abc/small.png", picture(200, 100), "png");
+        String url = "/uploads/../" + uploads.getFileName() + "/cars/abc/small.png";
+
+        // when / then
+        assertThat(SitePictures.copy(uploads.toString(), url, out, NONE)).isEqualTo("assets/img/pictures/cars/abc/small.png");
+        assertThat(SiteLogos.copy(uploads.toString(), url, out, "assets")).isEqualTo("assets/img/logos/cars/abc/small.png");
     }
 
     @ParameterizedTest
@@ -60,8 +152,36 @@ class SitePicturesTest {
         store("races/abc/settings.png", picture(10, 10), "png");
 
         // when / then
-        assertThat(SitePictures.copy(uploads.toString(), url, out)).isNull();
+        assertThat(SitePictures.copy(uploads.toString(), url, out, NONE)).isNull();
         assertThat(out).isEmptyDirectory();
+    }
+
+    private String write(String name, byte[] content) throws IOException {
+        Files.createDirectories(uploads.resolve(name).getParent());
+        Files.write(uploads.resolve(name), content);
+        return "/uploads/" + name;
+    }
+
+    private PngConverter converter(byte[] png) {
+        return new Converter(side -> {
+            sides.add(side);
+            return png;
+        });
+    }
+
+    private static PngConverter failing(Throwable failure) {
+        return new Converter(side -> {
+            if (failure instanceof Error error) throw error;
+            throw (RuntimeException) failure;
+        });
+    }
+
+    private record Converter(IntFunction<byte[]> result) implements PngConverter {
+        @Override
+        public byte[] toPng(byte[] image) { throw new UnsupportedOperationException("Pictures use reencode"); }
+
+        @Override
+        public byte[] reencode(byte[] image, int maxSide, int maxResultSide) { return result.apply(maxResultSide); }
     }
 
     private void store(String name, BufferedImage picture, String format) throws IOException {

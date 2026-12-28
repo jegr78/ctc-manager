@@ -15,7 +15,8 @@ public record StatisticsView(List<SeasonLink> seasons, List<Figure> figures, Lis
 
     public record SeasonLink(String url, String title, boolean current) { }
 
-    public record Figure(String label, String value) { }
+    /** {@code note} is null unless the value leaves races out. */
+    public record Figure(String label, String value, String note) { }
 
     /** The most used car or track; {@code others} names the ones that share the first place, null for a single one. */
     public record Leader(String label, String name, String races, String others, List<Picture> pictures, boolean track) {
@@ -56,7 +57,8 @@ public record StatisticsView(List<SeasonLink> seasons, List<Figure> figures, Lis
     /** {@code dash} and {@code offset} draw the slice on the ring. */
     public record Slice(String label, String css, int races, String share, String dash, String offset, String tip) { }
 
-    public record Top(String title, String note, List<TopRow> rows) { }
+    /** {@code more} counts the drivers left out with the last figure, null without any. */
+    public record Top(String title, String note, List<TopRow> rows, String more) { }
 
     public record TopRow(int rank, String name, String url, int value) { }
 

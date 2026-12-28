@@ -25,7 +25,7 @@ final class SiteLogos {
         if (logoFile == null) return null;
         try {
             // The UUID-prefixed subdirectory keeps equal file names of different teams apart.
-            String relativePart = logoUrl.substring("/uploads/".length());
+            String relativePart = below(uploadDir, logoFile);
             Path target = outPath.resolve("assets").resolve("img").resolve("logos").resolve(relativePart);
             Files.createDirectories(target.getParent());
             Files.copy(logoFile, target, StandardCopyOption.REPLACE_EXISTING);
@@ -35,6 +35,11 @@ final class SiteLogos {
             log.warn("Failed to copy logo: {}", logoUrl, e);
             return null;
         }
+    }
+
+    /** The path of a {@link #source} below the upload directory, which cannot lead out of the directory it is copied to. */
+    static String below(String uploadDir, Path source) {
+        return Path.of(uploadDir).toAbsolutePath().normalize().relativize(source).toString().replace('\\', '/');
     }
 
     /** The image file behind an {@code /uploads/} URL, null under the conditions of {@link #copy}. */

@@ -203,9 +203,18 @@ class SiteGeneratorE2ETest {
                 && !href.startsWith("data:");
     }
 
+    private static java.util.Set<String> idsOf(Path page) {
+        try {
+            return java.util.Set.copyOf(Jsoup.parse(Files.readString(page)).select("[id]").eachAttr("id"));
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
     @Test
     void whenSiteGenerated_thenAllInternalLinksResolve() throws IOException {
         var brokenLinks = new ArrayList<String>();
+        var ids = new java.util.HashMap<Path, java.util.Set<String>>();
 
         try (var htmlFiles = Files.walk(tempDir)
                 .filter(p -> p.toString().endsWith(".html"))) {
@@ -218,7 +227,7 @@ class SiteGeneratorE2ETest {
                         if (isInternal(href)) {
                             var resolved = htmlFile.getParent().resolve(href.replaceFirst("#.*", "")).normalize();
                             boolean found = Files.exists(resolved) && (!href.contains("#")
-                                    || Jsoup.parse(Files.readString(resolved)).getElementById(href.substring(href.indexOf('#') + 1)) != null);
+                                    || ids.computeIfAbsent(resolved, SiteGeneratorE2ETest::idsOf).contains(href.substring(href.indexOf('#') + 1)));
                             if (!found) {
                                 var relativePath = tempDir.relativize(htmlFile);
                                 brokenLinks.add(relativePath + " -> " + href);

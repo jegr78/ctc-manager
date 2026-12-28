@@ -14,6 +14,7 @@ import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceDistanceUnit;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceOutcome;
 import org.ctc.domain.model.RacePenaltyRevision;
 import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.RaceSettings;
@@ -105,6 +106,38 @@ public class StatisticsFixture {
 			return new Fixture(id, earlier, later, empty, alpha, bravoParent, bravo, drivers, garage, circuits, penalised, last,
 					List.of("Test Maker " + id + " Forfeited", "Test Maker " + id + " Private"));
 		});
+	}
+
+	/**
+	 * Adds two races to the earlier season. In the first the winner, driver 1, is disqualified, so driver 3 moves up; driver
+	 * 2 retires with the fastest lap and driver 4, first in qualifying, does not start. The second has the sides swapped and
+	 * is won by Alpha.
+	 */
+	public void addIncidentsAndSwappedSides(Fixture fixture) {
+		transactions.executeWithoutResult(status -> {
+			var season = seasons.findById(fixture.earlier().getId()).orElseThrow();
+			var car = fixture.cars().get(2);
+			var track = fixture.tracks().get(2);
+			var incidents = race(season, 2, fixture.alpha(), fixture.bravo(), car, track);
+			result(incidents, fixture.alpha(), fixture.drivers().getFirst(), 1, 2, 0).setDisqualified(true);
+			result(incidents, fixture.bravo(), fixture.drivers().get(2), 2, 3, 20);
+			var retired = result(incidents, fixture.alpha(), fixture.drivers().get(1), 3, 4, 2);
+			retired.setOutcome(RaceOutcome.DNF);
+			retired.setFastestLap(true);
+			result(incidents, fixture.bravo(), fixture.drivers().getLast(), 0, 1, 3).setOutcome(RaceOutcome.DNS);
+			var swapped = race(season, 3, fixture.alpha(), fixture.bravo(), car, track);
+			swapped.setHomeTeamOverride(fixture.bravo());
+			swapped.setAwayTeamOverride(fixture.alpha());
+			settle(swapped, fixture.alpha(), fixture.bravo(), fixture.drivers(), true);
+		});
+	}
+
+	private RaceResult result(Race race, Team team, Driver driver, int position, int qualifying, int points) {
+		lineups.save(new RaceLineup(race, driver, team));
+		var result = new RaceResult(race, driver, position, qualifying, false);
+		result.setPointsTotal(points);
+		race.getResults().add(results.save(result));
+		return result;
 	}
 
 	private Season season(String name, int year, Team alpha, Team bravo, List<Driver> drivers) {

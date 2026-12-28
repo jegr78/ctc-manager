@@ -7,11 +7,16 @@
         function showCurrent() {
             Array.from(select.options).forEach(function (option) { option.selected = option.defaultSelected; });
         }
-        select.addEventListener('change', function () { window.location.assign(select.value); });
+        choice.querySelector('button').addEventListener('click', function () { window.location.assign(select.value); });
         // Coming back restores the season that was chosen to leave the page.
         window.addEventListener('pageshow', showCurrent);
         document.querySelector('.st-seasons').hidden = true;
         choice.hidden = false;
+    }
+
+    /** Finds "Mégane" for "megane", whatever the language of the browser. */
+    function plain(text) {
+        return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     }
 
     function pageListing(listing) {
@@ -23,12 +28,16 @@
         var nothing = listing.querySelector('.st-nothing');
         var pager = listing.querySelector('.directory-pager');
         var rows = Array.from(listing.querySelectorAll('.st-item'));
+        var words = new Map(rows.map(function (row) { return [row, plain(row.dataset.search)]; }));
+        var name = listing.dataset.list;
         var page = 1;
+        var applied = '';
 
         function update() {
-            var query = search.value.trim().toLocaleLowerCase();
-            var found = rows.filter(function (row) { return row.dataset.search.includes(query); });
+            var query = plain(search.value.trim());
+            var found = rows.filter(function (row) { return words.get(row).includes(query); });
             var pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
+            page = Math.min(Math.max(page, 1), pages);
             var first = (page - 1) * PAGE_SIZE;
             var shown = found.slice(first, first + PAGE_SIZE);
             rows.forEach(function (row) { row.hidden = !shown.includes(row); });
@@ -36,7 +45,9 @@
                 + found.length + ' ' + (found.length === 1 ? listing.dataset.unit : listing.dataset.plural);
             table.hidden = found.length === 0;
             nothing.hidden = found.length > 0;
+            applied = search.value;
             showPager(pages);
+            remember();
         }
 
         function showPager(pages) {
@@ -60,8 +71,7 @@
             control.addEventListener('click', function () {
                 page = target;
                 update();
-                table.focus({ preventScroll: true });
-                tools.scrollIntoView();
+                pager.querySelector('[aria-current]').focus();
             });
             return control;
         }
@@ -80,13 +90,37 @@
             return dots;
         }
 
+        function remember() {
+            var address = new URL(window.location.href);
+            put(address, name, search.value.trim());
+            put(address, name + '-page', page > 1 ? String(page) : '');
+            try {
+                window.history.replaceState(window.history.state, '', address);
+            } catch (refused) {
+                // The sandboxed preview may not change its address.
+            }
+        }
+
+        function put(address, key, value) {
+            if (value) address.searchParams.set(key, value);
+            else address.searchParams.delete(key);
+        }
+
+        function restore() {
+            var state = new URL(window.location.href).searchParams;
+            search.value = state.get(name) || '';
+            page = /^\d+$/.test(state.get(name + '-page')) ? Number(state.get(name + '-page')) : 1;
+            update();
+        }
+
         search.addEventListener('input', function () {
             page = 1;
             update();
         });
+        // Some browsers fill the search again after the scripts ran.
+        window.addEventListener('pageshow', function () { if (search.value !== applied) restore(); });
         tools.hidden = false;
-        table.tabIndex = -1;
-        update();
+        restore();
     }
 
     var tip = document.getElementById('statistics-tip');
@@ -103,7 +137,8 @@
             hideTip();
             tipped = target;
             tip.textContent = target.dataset.tip;
-            target.setAttribute('aria-describedby', tip.id);
+            // A label already says what the tooltip shows.
+            if (!target.hasAttribute('aria-label')) target.setAttribute('aria-describedby', tip.id);
             tip.hidden = false;
         }
         tip.style.left = Math.max(8, Math.min(x, document.documentElement.clientWidth - tip.offsetWidth - 8)) + 'px';
@@ -145,11 +180,20 @@
         });
     }
 
+    /** Paging shortens the lists above a jump target after the browser went there. */
+    function returnToJumpTarget() {
+        var arrival = window.performance.getEntriesByType('navigation')[0];
+        var target = document.getElementById(window.location.hash.slice(1));
+        if (target && arrival && arrival.type === 'navigate') target.scrollIntoView({ behavior: 'instant' });
+    }
+
     chooseSeason();
     document.querySelectorAll('.st-listing').forEach(pageListing);
+    returnToJumpTarget();
     document.querySelectorAll('[data-tips]').forEach(focusByKeyboard);
     document.addEventListener('pointermove', followPointer);
     document.addEventListener('pointerdown', followPointer);
+    document.documentElement.addEventListener('pointerleave', function () { if (!focused()) hideTip(); });
     document.addEventListener('keydown', function (event) { if (event.key === 'Escape') hideTip(); });
     // Moving the focus can scroll the page.
     window.addEventListener('scroll', function () {

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -27,6 +28,7 @@ import org.ctc.domain.stats.RaceFact;
 import org.ctc.domain.stats.RaceStatistics;
 import org.ctc.domain.stats.WeatherKind;
 import org.ctc.gt7sync.environment.GtPlanetEnvironmentSource;
+import org.ctc.sitegen.model.HeatGrey;
 import org.ctc.sitegen.model.StatisticsView;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
@@ -56,9 +58,9 @@ public class StatisticsPageGenerator {
                          String activeSeasonId, String activeSeasonName, SiteGeneratorService.GenerationResult result) throws IOException {
         var times = GtPlanetEnvironmentSource.timesOfDay();
         var races = statistics.races(seasons, titles::matchdayTitle, times);
-        var copied = new HashMap<String, String>();
+        var copied = new HashMap<String, Optional<String>>();
         var site = new Site(seasons, labels(seasons), races, times, playoffSeasons, careerDrivers,
-                url -> url == null ? null : copied.computeIfAbsent(url, pictures));
+                url -> url == null ? null : copied.computeIfAbsent(url, key -> Optional.ofNullable(pictures.apply(key))).orElse(null));
         write(site, null, outPath, activeSeasonId, activeSeasonName, result);
         for (var season : seasons) write(site, season, outPath, activeSeasonId, activeSeasonName, result);
     }
@@ -114,14 +116,20 @@ public class StatisticsPageGenerator {
     }
 
     private static List<StatisticsView.Figure> figures(RaceStatistics figures) {
-        boolean lapsUnknown = figures.races() > 0 && figures.laps() == 0;
-        return List.of(figure("Races", figures.races()), lapsUnknown ? new StatisticsView.Figure("Race laps", NOTHING) : figure("Race laps", figures.laps()),
-                figure("Different cars", figures.cars().counts().size()), figure("Different tracks", figures.tracks().counts().size()),
-                figure("Drivers", figures.drivers()));
+        return List.of(figure("Races", figures.races()), laps(figures), figure("Different cars", figures.cars().counts().size()),
+                figure("Different tracks", figures.tracks().counts().size()), figure("Drivers", figures.drivers()));
+    }
+
+    /** Says how many races the laps come from when some state none. */
+    private static StatisticsView.Figure laps(RaceStatistics figures) {
+        int stated = figures.racesWithLaps();
+        if (stated == figures.races()) return figure("Race laps", figures.laps());
+        if (stated == 0) return new StatisticsView.Figure("Race laps", NOTHING, null);
+        return new StatisticsView.Figure("Race laps", figure("", figures.laps()).value(), "in " + stated + " of " + races(figures.races()));
     }
 
     private static StatisticsView.Figure figure(String label, int value) {
-        return new StatisticsView.Figure(label, String.format(Locale.ENGLISH, "%,d", value));
+        return new StatisticsView.Figure(label, String.format(Locale.ENGLISH, "%,d", value), null);
     }
 
     private static List<StatisticsView.Leader> leaders(RaceStatistics figures, UnaryOperator<String> pictures) {
@@ -231,8 +239,8 @@ public class StatisticsPageGenerator {
     /** {@code intensity} from 0 to 1 becomes a grey from dark to light, with text that contrasts. */
     private static StatisticsView.Cell cell(String value, String detail, boolean top, double intensity, String tip) {
         if (top) return new StatisticsView.Cell(value, detail, "st-top-value", null, tip);
-        int grey = (int) Math.round(42 + intensity * 188);
-        return new StatisticsView.Cell(value, detail, grey > 120 ? "st-light" : "st-dark", "--shade:rgb(" + grey + "," + grey + "," + grey + ")", tip);
+        var grey = HeatGrey.of(intensity);
+        return new StatisticsView.Cell(value, detail, grey.getCss(), grey.getStyle(), tip);
     }
 
     private static StatisticsView.Donut donut(Distribution<WeatherKind> weather) {
@@ -250,8 +258,11 @@ public class StatisticsPageGenerator {
     }
 
     private static StatisticsView.Top top(RaceStatistics figures, String title, String note, ToIntFunction<RaceStatistics.Driver> figure, Site site, Season season) {
-        return new StatisticsView.Top(title, note, figures.top(figure).stream().map(entry ->
-                new StatisticsView.TopRow(entry.rank(), entry.driver().psnId(), driver(entry.driver().id(), site, season), entry.value())).toList());
+        var top = figures.top(figure);
+        int more = figures.leftOutOfTop(figure);
+        return new StatisticsView.Top(title, note, top.stream().map(entry ->
+                new StatisticsView.TopRow(entry.rank(), entry.driver().psnId(), driver(entry.driver().id(), site, season), entry.value())).toList(),
+                more == 0 ? null : "+" + more + " more with " + top.getLast().value());
     }
 
     /** The career page over all seasons, the season's profile on its page; null for a driver without a career page. */
@@ -305,7 +316,12 @@ public class StatisticsPageGenerator {
 
     private static String races(int number) { return number == 1 ? "1 race" : number + " races"; }
 
-    private static String percent(int part, int total) { return total == 0 ? "0%" : Math.round(100.0 * part / total) + "%"; }
+    /** Rounded, but never 0% for a share above nothing and never 100% for one below everything. */
+    private static String percent(int part, int total) {
+        long rounded = total == 0 ? 0 : Math.round(100.0 * part / total);
+        if (part > 0 && rounded == 0) return "<1%";
+        return part < total && rounded == 100 ? ">99%" : rounded + "%";
+    }
 
     private static String decimal(double value) { return String.format(Locale.ROOT, "%.2f", value); }
 }

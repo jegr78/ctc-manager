@@ -90,7 +90,7 @@ class StatisticsPagesIT {
 		// then
 		assertThat(page.title()).contains("Statistics", "2098");
 		assertThat(figure(page, "Races")).isEqualTo("14");
-		assertThat(figure(page, "Race laps")).as("the playoff race states none").isEqualTo("130");
+		assertThat(figure(page, "Race laps")).as("the playoff race states none").isEqualTo("130 in 13 of 14 races");
 		assertThat(figure(page, "Different cars")).isEqualTo("12");
 		assertThat(figure(page, "Drivers")).isEqualTo("4");
 		var leader = page.selectFirst(".st-leader");
@@ -138,6 +138,14 @@ class StatisticsPagesIT {
 
 	@Test
 	void whenGenerated_thenTheNavigationMarksTheStatisticsAndASeasonWithoutRacesSaysSo() throws IOException {
+		// given
+		var directory = site.resolve("season/" + fixture.later().getId());
+		for (var name : List.of("standings.html", "playoff.html", "driver/" + fixture.drivers().getFirst().getId() + ".html")) {
+			var link = Jsoup.parse(Files.readString(directory.resolve(name))).select(".subnav a").last();
+			assertThat(link.text()).isEqualTo("Statistics");
+			assertThat(directory.resolve(name).resolveSibling(link.attr("href")).normalize()).as(name).isEqualTo(directory.resolve("statistics.html")).exists();
+		}
+
 		// when
 		var empty = page(season(fixture.empty().getId()));
 

@@ -308,6 +308,18 @@ class ChromiumPngConverterE2ETest {
 		assertThat(output.getAll()).doesNotContain("\tat org.ctc");
 	}
 
+	@Test
+	void givenPhotoWithAnOrientation_whenReencode_thenThePictureStandsUpright() throws Exception {
+		// when
+		var upright = ImageIO.read(new ByteArrayInputStream(converter.reencode(TestImages.turned(halfYellow("jpg")), 4096, 1024)));
+
+		// then
+		assertThat(upright.getWidth()).isEqualTo(48);
+		assertThat(upright.getHeight()).isEqualTo(64);
+		assertThat(new Color(upright.getRGB(24, 60)).getRed()).as("the yellow right half is below").isGreaterThan(200);
+		assertThat(new Color(upright.getRGB(24, 4)).getRed()).isLessThan(60);
+	}
+
 	private static List<String> converterLines(CapturedOutput output) {
 		return output.getAll().lines().filter(line -> line.contains("ChromiumPngConverter")).toList();
 	}

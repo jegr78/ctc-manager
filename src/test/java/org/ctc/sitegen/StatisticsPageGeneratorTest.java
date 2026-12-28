@@ -32,6 +32,8 @@ class StatisticsPageGeneratorTest {
 
     private final RaceStatisticsService statistics = mock(RaceStatisticsService.class);
     private final SiteGeneratorService.GenerationResult result = new SiteGeneratorService.GenerationResult();
+    private final List<String> asked = new ArrayList<>();
+    private boolean missing;
     private final Season first = season("Test 2094", 2094, 1);
     private final Season second = season("Test 2095", 2095, 1);
     private final Season third = season("Test 2095 B", 2095, 2);
@@ -152,6 +154,69 @@ class StatisticsPageGeneratorTest {
     }
 
     @Test
+    void givenSharesCloseToNothingOrEverything_whenGenerating_thenTheyDoNotReadAsNoneOrAll() throws IOException {
+        // given
+        var races = new ArrayList<>(IntStream.rangeClosed(1, 265).mapToObj(number -> race(first, 1)).toList());
+        races.add(race(first, 2));
+
+        // when
+        generate(List.of(first), races);
+
+        // then
+        var page = page(first);
+        assertThat(page.select("#cars + .st-listing .st-item").stream().map(row -> row.child(3).text())).containsExactly(">99%", "<1%");
+        assertThat(page.select(".st-donut li").eachText()).containsExactly("Sunny 265 >99%", "Cloudy 1 <1%", "Rain 0 0%", "Changing 0 0%");
+        assertThat(page.select(".st-heat-teams tbody tr").eachText()).containsExactly("T-A >99% 265/266 >99% 265/266", "T-B <1% 1/266 <1% 1/266");
+        assertThat(page.select("[data-tip]").eachAttr("data-tip")).contains("Test Maker 02: 1 race, <1%");
+    }
+
+    @Test
+    void givenMoreDriversWithTheLastFigure_whenGenerating_thenTheListSaysHowMany() throws IOException {
+        // given
+        var races = IntStream.rangeClosed(1, 7).mapToObj(number -> wonBy(race(first, number), "Test_" + number)).toList();
+
+        // when
+        generate(List.of(first), races);
+
+        // then
+        var wins = page(first).select(".st-tops .st-card").first();
+        assertThat(wins.select("li")).hasSize(5);
+        assertThat(wins.select(".st-rest").text()).isEqualTo("+2 more with 1");
+        assertThat(page(first).select(".st-tops .st-card").last().select(".st-rest")).as("nobody drove a fastest lap").isEmpty();
+        assertThat(page(first).select(".st-all a").attr("href")).isEqualTo("../../drivers.html");
+    }
+
+    @Test
+    void givenRacesWithoutLaps_whenGenerating_thenTheFigureSaysHowManyStateThem() throws IOException {
+        // given
+        var minutes = race(second, 1);
+        minutes = new RaceFact(minutes.raceId(), minutes.seasonId(), minutes.matchdayId(), minutes.matchday(), minutes.pairing(), minutes.car(), minutes.track(),
+                null, minutes.weather(), minutes.timeOfDay(), minutes.mandatoryTyres(), minutes.sides(), minutes.starts());
+
+        // when
+        generate(List.of(first, second), List.of(race(first, 1), minutes));
+
+        // then
+        assertThat(page(null).select(".st-figures dd").eachText()).containsExactly("2", "10 in 1 of 2 races", "1", "1", "1");
+        assertThat(page(first).select(".st-figures dd").eachText().get(1)).isEqualTo("10");
+        assertThat(page(second).select(".st-figures dd").eachText().get(1)).isEqualTo("–");
+    }
+
+    @Test
+    void givenAPictureThatCannotBeCopied_whenGenerating_thenItIsTriedOnceAndTheTileHasNone() throws IOException {
+        // given
+        missing = true;
+
+        // when
+        generate(List.of(first), List.of(race(first, 1)));
+
+        // then
+        assertThat(asked).containsExactly("1.png");
+        assertThat(page(first).select(".st-leader").first().classNames()).contains("st-plain");
+        assertThat(page(first).select(".st-leader img")).isEmpty();
+    }
+
+    @Test
     void givenADriverWithoutACareerPage_whenGenerating_thenOnlyTheSeasonPageLinksHim() throws IOException {
         // when
         generate(List.of(first), List.of(race(first, 1)));
@@ -169,8 +234,9 @@ class StatisticsPageGeneratorTest {
 
         // then
         assertThat(page(third).select(".nav-links a[aria-current], .nav-links .nav-link-active").eachText()).containsExactly("Statistics");
-        assertThat(page(third).select(".subnav a").eachText()).contains("Standings", "Matchdays").doesNotContain("Playoff");
-        assertThat(page(second).select(".subnav a").eachText()).contains("Playoff");
+        assertThat(page(third).select(".subnav a").eachText()).contains("Standings", "Matchdays").endsWith("Statistics").doesNotContain("Playoff");
+        assertThat(page(third).select(".subnav a[aria-current=page]").text()).isEqualTo("Statistics");
+        assertThat(page(second).select(".subnav a").eachText()).endsWith("Playoff", "Statistics");
         assertThat(page(third).select(".breadcrumb").text()).isEqualTo("Home > " + third.title() + " > Statistics");
         assertThat(page(null).select(".subnav")).isEmpty();
     }
@@ -183,7 +249,10 @@ class StatisticsPageGeneratorTest {
         var engine = new SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
         new StatisticsPageGenerator(new TemplateWriter(engine), statistics, new MatchdayTitles())
-                .generate(root, seasons, Set.of(second.getId()), Set.of(), url -> "pictures/" + url, third.getId().toString(), third.title(), result);
+                .generate(root, seasons, Set.of(second.getId()), Set.of(), url -> {
+                    asked.add(url);
+                    return missing ? null : "pictures/" + url;
+                }, third.getId().toString(), third.title(), result);
     }
 
     private Document page(Season season) throws IOException {
@@ -198,6 +267,11 @@ class StatisticsPageGeneratorTest {
                 new RaceFact.Car(id(name), name, "Test Maker %02d".formatted(number), CarCategory.GR_3, number + ".png"),
                 new RaceFact.Track(id("ring"), "Test Ring", "Testland", null), 10, even ? WeatherKind.CLOUDY : WeatherKind.SUNNY, "Dawn", "",
                 List.of(side("T-A", !even), side("T-B", even)), List.of(new RaceFact.Start(id("Test_1"), "Test_1", true, true, false, 20)));
+    }
+
+    private static RaceFact wonBy(RaceFact race, String driver) {
+        return new RaceFact(race.raceId(), race.seasonId(), race.matchdayId(), race.matchday(), race.pairing(), race.car(), race.track(), race.laps(), race.weather(),
+                race.timeOfDay(), race.mandatoryTyres(), race.sides(), List.of(new RaceFact.Start(id(driver), driver, true, true, false, 20)));
     }
 
     private static RaceFact.Side side(String team, boolean won) { return new RaceFact.Side(id(team), team, id(team), team, won); }

@@ -87,7 +87,8 @@ class SiteGeneratorServiceIT {
                 org.mockito.Mockito.mock(InfoPageGenerator.class),
                 org.mockito.Mockito.mock(CalendarPageGenerator.class),
                 org.mockito.Mockito.mock(SignupPageGenerator.class),
-                org.mockito.Mockito.mock(StatisticsPageGenerator.class));
+                org.mockito.Mockito.mock(StatisticsPageGenerator.class),
+                org.mockito.Mockito.mock(org.ctc.domain.service.PngConverter.class));
     }
 
     @Test

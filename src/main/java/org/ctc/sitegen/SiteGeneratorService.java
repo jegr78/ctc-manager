@@ -23,6 +23,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.service.DriverRankingService;
 import org.ctc.domain.service.DriverStatsService;
+import org.ctc.domain.service.PngConverter;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.TeamStatsService;
@@ -71,6 +72,7 @@ public class SiteGeneratorService {
     private final CalendarPageGenerator calendarPageGenerator;
     private final SignupPageGenerator signupPageGenerator;
     private final StatisticsPageGenerator statisticsPageGenerator;
+    private final PngConverter pngConverter;
     private static final String STAGING_INFIX = ".generating-";
 
     private final ReentrantLock generationLock = new ReentrantLock();
@@ -244,7 +246,7 @@ public class SiteGeneratorService {
         generateAlltimeStandings(outPath, generatedSeasons, activeSeasonId, activeSeasonName, careerTeams.keySet(), currentLooks, result);
         generateAlltimeDriverRanking(outPath, generatedSeasons, driverRanking, activeSeasonId, activeSeasonName, careerDrivers, result);
 
-        statisticsPageGenerator.generate(outPath, chronological, playoffSeasons, careerDrivers, url -> SitePictures.copy(uploadDir, url, outPath),
+        statisticsPageGenerator.generate(outPath, chronological, playoffSeasons, careerDrivers, url -> SitePictures.copy(uploadDir, url, outPath, pngConverter),
                 activeSeasonId, activeSeasonName, result);
 
         // Copy static assets

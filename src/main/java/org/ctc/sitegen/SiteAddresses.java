@@ -22,13 +22,14 @@ public final class SiteAddresses {
     }
 
     /** The pages every season has, for navigation. */
-    public record SeasonPages(String standings, String matchdays, String incidents, String driverRanking, String info, String playoff) {
+    public record SeasonPages(String standings, String matchdays, String incidents, String driverRanking, String info, String playoff,
+                              String statistics) {
     }
 
     public static SeasonPages season(String seasonId) {
         String directory = seasonDirectory(seasonId) + "/";
         return new SeasonPages(directory + page(STANDINGS), directory + page(MATCHDAYS), directory + "incidents.html",
-                directory + page(DRIVER_RANKING), directory + "info.html", directory + PLAYOFF);
+                directory + page(DRIVER_RANKING), directory + "info.html", directory + PLAYOFF, directory + STATISTICS);
     }
 
     public static SeasonPages season(UUID seasonId) {

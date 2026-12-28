@@ -49,6 +49,13 @@ public final class TestImages {
                 (byte) 0xFF, (byte) 0xC0, 0, 17, 8, (byte) (height >> 8), (byte) height, (byte) (width >> 8), (byte) width, 3, 0, 0, 0, 0};
     }
 
+    /** The JPEG with an EXIF orientation that turns it by 90 degrees. */
+    public static byte[] turned(byte[] jpeg) {
+        byte[] orientation = {'E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0};
+        return concat(Arrays.copyOf(jpeg, 2), new byte[] {(byte) 0xFF, (byte) 0xE1, 0, (byte) (orientation.length + 2)}, orientation,
+                Arrays.copyOfRange(jpeg, 2, jpeg.length));
+    }
+
     /** A JPEG header followed by scans that hold a stuffed byte and a restart marker each. */
     public static byte[] jpegWithScans(int scans) {
         byte[] frame = {(byte) 0xFF, (byte) 0xC0, 0, 11, 8, 0, 48, 0, 64, 1, 1, 0x11, 0};

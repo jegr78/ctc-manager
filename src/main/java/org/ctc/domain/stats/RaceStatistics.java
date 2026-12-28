@@ -90,6 +90,8 @@ public final class RaceStatistics {
 
     public int races() { return races.size(); }
 
+    public int racesWithLaps() { return (int) races.stream().filter(race -> race.laps() != null).count(); }
+
     /** The laps of all races that state them. */
     public int laps() { return races.stream().map(RaceFact::laps).filter(Objects::nonNull).mapToInt(Integer::intValue).sum(); }
 
@@ -144,6 +146,14 @@ public final class RaceStatistics {
             ranked.add(new Ranked(shared ? ranked.getLast().rank() : index + 1, best.get(index), value));
         }
         return ranked;
+    }
+
+    /** The drivers {@link #top} leaves out although they share the last figure it lists. */
+    public int leftOutOfTop(ToIntFunction<Driver> figure) {
+        var top = top(figure);
+        if (top.size() < TOP_DRIVERS) return 0;
+        int last = top.getLast().value();
+        return (int) (drivers.stream().filter(driver -> figure.applyAsInt(driver) == last).count() - top.stream().filter(entry -> entry.value() == last).count());
     }
 
     public List<CategoryBest> bestByCategory() {

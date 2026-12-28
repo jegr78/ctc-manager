@@ -77,6 +77,12 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 		choice.selectOption(new com.microsoft.playwright.options.SelectOption().setLabel(fixture.later().title()));
 
 		// then
+		assertThat(page).hasURL(site("statistics.html"));
+
+		// when
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Show").setExact(true)).click();
+
+		// then
 		assertThat(page).hasURL(site(later()));
 		assertThat(page.locator(".st-figures dd").first()).hasText("14");
 		assertThat(choice.locator("option:checked")).hasText(fixture.later().title());
@@ -104,7 +110,8 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 		// then
 		assertThat(status(cars)).hasText("11 to 12 of 12 cars");
 		assertThat(rows(cars)).hasCount(2);
-		assertThat(cars.locator("table")).isFocused();
+		assertThat(cars.locator(".directory-pager [aria-current=page]")).isFocused();
+		assertThat(cars.locator(".directory-pager [aria-current=page]")).isInViewport();
 		assertThat(control(cars, "Next")).isDisabled();
 		assertThat(cars.locator(".directory-pager [aria-current=page]")).hasText("2");
 		assertThat(status(tracks)).hasText("1 to 10 of 12 tracks");
@@ -164,6 +171,7 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 		// then
 		assertThat(tip()).hasText("Early Dawn, Sunny: 0 races");
 		assertThat(heat.locator("td").first()).hasAttribute("aria-describedby", "statistics-tip");
+		assertThat(tip()).hasAttribute("role", "tooltip");
 
 		// when
 		page.keyboard().press("ArrowDown");
@@ -184,6 +192,7 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 
 		// then
 		assertThat(tip()).containsText("Sunny: ");
+		assertThat(page.locator(".st-donut circle").first()).not().hasAttribute("aria-describedby", "statistics-tip");
 	}
 
 	@Test
@@ -206,6 +215,80 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 			// then
 			assertThat(tip()).hasText("Gr.3: 8 races, 62%");
 		}
+	}
+
+	@Test
+	void givenAFilteredList_whenReturningFromAMatch_thenSearchAndPageOfBothListsAreBack() {
+		// given
+		setupPage();
+		page.navigate(site(later()));
+		control(listing("tracks"), "Next").click();
+		listing("cars").getByRole(AriaRole.SEARCHBOX).fill("CAR");
+		control(listing("cars"), "Next").click();
+
+		// when
+		rows(listing("cars")).last().locator("summary").click();
+		rows(listing("cars")).last().locator("details a").first().click();
+		assertThat(page.locator(".statistics")).hasCount(0);
+		page.goBack();
+
+		// then
+		assertThat(listing("cars").getByRole(AriaRole.SEARCHBOX)).hasValue("CAR");
+		assertThat(status(listing("cars"))).hasText("11 to 12 of 12 cars");
+		assertThat(status(listing("tracks"))).hasText("11 to 12 of 12 tracks");
+
+		// when
+		page.navigate(site(later() + "?cars-page=99&tracks-page=-1"));
+
+		// then
+		assertThat(status(listing("cars"))).hasText("11 to 12 of 12 cars");
+		assertThat(status(listing("tracks"))).hasText("1 to 10 of 12 tracks");
+	}
+
+	@Test
+	void givenATurkishBrowserAndAccents_whenSearching_thenTheRowIsFound() {
+		try (var visitor = browser.newContext(new Browser.NewContextOptions().setLocale("tr-TR"))) {
+			// given
+			page = visitor.newPage();
+			page.navigate(site(later()));
+
+			for (var query : new String[] {"TEST RING", "tést ríng"}) {
+				// when
+				listing("tracks").getByRole(AriaRole.SEARCHBOX).fill(query);
+
+				// then
+				assertThat(status(listing("tracks"))).hasText("1 to 10 of 12 tracks");
+			}
+		}
+	}
+
+	@Test
+	void givenAnAddressWithASection_whenOpened_thenTheSectionIsAtTheTop() {
+		// given
+		setupPage();
+		page.setViewportSize(1440, 500);
+
+		// when
+		page.navigate(site(later() + "#tracks"));
+
+		// then
+		assertThat(status(listing("tracks"))).hasText("1 to 10 of 12 tracks");
+		page.waitForFunction("Math.abs(document.getElementById('tracks').getBoundingClientRect().top - 20) < 3");
+	}
+
+	@Test
+	void givenAnOpenTooltip_whenThePointerLeavesThePage_thenItIsHidden() {
+		// given
+		setupPage();
+		page.navigate(site(later()));
+		page.locator(".st-bars li").first().hover();
+		assertThat(tip()).isVisible();
+
+		// when
+		page.locator("html").dispatchEvent("pointerleave");
+
+		// then
+		assertThat(tip()).isHidden();
 	}
 
 	@Test
@@ -246,6 +329,7 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 
 		// when
 		page.locator(".st-season select").selectOption(new com.microsoft.playwright.options.SelectOption().setLabel("All seasons"));
+		page.locator(".st-season button").click();
 
 		// then
 		assertThat(page).hasURL(url("/admin/site-preview/" + snapshot + "/statistics.html"));
@@ -266,7 +350,7 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 			// then
 			assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= innerWidth")).as("no overflow of " + name).isTrue();
 			assertThat(page.locator("""
-					.statistics select, .statistics input, .statistics button, .statistics summary, .st-jump a""" + (width == 390 ? ", .st-tops a, .st-item a" : ""))
+					.statistics select, .statistics input, .statistics button, .statistics summary, .st-jump a""" + (width == 390 ? ", .st-tops a, .st-item a, .st-all a" : ""))
 					.locator("visible=true").evaluateAll("controls => controls.filter(control => control.getBoundingClientRect().height < 44).map(control => control.outerHTML)"))
 					.as("touch targets of " + name).isEqualTo(java.util.List.of());
 			page.screenshot(new Page.ScreenshotOptions().setPath(EVIDENCE.resolve(name.replace('/', '-') + "-" + width + ".png")).setFullPage(true));

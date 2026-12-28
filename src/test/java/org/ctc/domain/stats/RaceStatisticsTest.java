@@ -43,6 +43,7 @@ class RaceStatisticsTest {
         // then
         assertThat(figures.races()).isEqualTo(2);
         assertThat(figures.laps()).isEqualTo(12);
+        assertThat(figures.racesWithLaps()).isEqualTo(1);
         assertThat(figures.cars().total()).isEqualTo(1);
         assertThat(figures.tracks().total()).isEqualTo(1);
         assertThat(figures.manufacturers().total()).isEqualTo(1);
@@ -82,6 +83,9 @@ class RaceStatisticsTest {
         // then
         assertThat(top).extracting(entry -> entry.rank() + " " + entry.driver().psnId() + " " + entry.value())
                 .containsExactly("1 Test_A 2", "1 Test_b 2", "3 Test_c 1", "3 Test_d 1", "3 Test_e 1");
+        assertThat(new RaceStatistics(races, true).leftOutOfTop(RaceStatistics.Driver::wins)).as("Test_f shares the last figure").isEqualTo(1);
+        assertThat(new RaceStatistics(races.subList(0, 7), true).leftOutOfTop(RaceStatistics.Driver::wins)).isZero();
+        assertThat(new RaceStatistics(races.subList(0, 2), true).leftOutOfTop(RaceStatistics.Driver::wins)).isZero();
     }
 
     @Test

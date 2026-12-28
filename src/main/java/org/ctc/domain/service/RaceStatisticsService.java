@@ -119,7 +119,7 @@ public class RaceStatisticsService {
     /** "RS + RM", empty for none, null for a blank text; an unknown spelling stays as stored. */
     static String tyres(String stored) {
         if (stored.isBlank()) return null;
-        return known(stored).map(tyres -> tyres.stream().sorted().map(Enum::name).collect(Collectors.joining(" + "))).orElse(stored.strip());
+        return known(stored.strip()).map(tyres -> tyres.stream().sorted().map(Enum::name).collect(Collectors.joining(" + "))).orElse(stored.strip());
     }
 
     private static Optional<Set<PickTyre>> known(String stored) {
