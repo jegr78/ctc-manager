@@ -169,14 +169,19 @@ public final class ImagePixels {
     /** Animated and layered files pass with the sizes their boxes state, because {@link AvifGuard} reads only plain ones. */
     private void readAvif(byte[] data) {
         for (int box = 4; box + 16 <= data.length; box++) {
-            if (ImageContent.startsWith(data, box, 'i', 's', 'p', 'e')) {
-                long length = uint32(data, box - 4);
-                boolean plain = length == 0 || length >= 20 && box - 4 + length <= data.length && data[box + 4] == 0;
-                if (plain) add(uint32(data, box + 8), uint32(data, box + 12));
-                if (length == 1 && box + 24 <= data.length) add(uint32(data, box + 16), uint32(data, box + 20));
-            } else if (ImageContent.startsWith(data, box, 's', 't', 's', 'd') && box + 48 <= data.length
-                    && ImageContent.startsWith(data, box + 16, 'a', 'v', '0', '1')) {
-                add(ImageContent.uint16(data, box + 44), ImageContent.uint16(data, box + 46));
+            if (data[box] != 'i' && data[box] != 's' && data[box] != 't') continue;
+            long length = uint32(data, box - 4);
+            // Image data can hold the name of a box by chance, but hardly with a length that fits into the file.
+            if (length > 1 && box - 4 + length > data.length) continue;
+            int content = length == 1 ? box + 12 : box + 4;
+            int version = data[content];
+            if (ImageContent.startsWith(data, box, 'i', 's', 'p', 'e') && version == 0) {
+                addSides(data, content + 4, 0);
+            } else if (ImageContent.startsWith(data, box, 't', 'k', 'h', 'd') && (version == 0 || version == 1)) {
+                addSides(data, content + (version == 0 ? 76 : 88), 16);
+            } else if (ImageContent.startsWith(data, box, 's', 't', 's', 'd') && ImageContent.startsWith(data, content + 12, 'a', 'v', '0', '1')
+                    && content + 44 <= data.length) {
+                add(ImageContent.uint16(data, content + 40), ImageContent.uint16(data, content + 42));
             }
         }
         try {
@@ -190,8 +195,7 @@ public final class ImagePixels {
 
     /**
      * A GIF states a size for its screen and one for every frame; browsers enlarge the screen to hold the first frame
-     * where it lies. Only the end of the file may cut the blocks short,
-     * because browsers show such files as well.
+     * where it lies. Only the end of the file may cut the blocks short, because browsers show such files as well.
      */
     private void readGif(byte[] data) {
         damage = DAMAGED;
@@ -239,6 +243,11 @@ public final class ImagePixels {
         int next = position;
         while (data[next] != 0) next += 1 + (data[next] & 0xFF);
         return next + 1;
+    }
+
+    /** Adds a width and the height behind it, without the binary fraction digits. */
+    private void addSides(byte[] data, int offset, int fraction) {
+        if (offset + 8 <= data.length) add(uint32(data, offset) >> fraction, uint32(data, offset + 4) >> fraction);
     }
 
     private static long uint32(byte[] data, int offset) { return Integer.toUnsignedLong(ImageContent.int32(data, offset)); }

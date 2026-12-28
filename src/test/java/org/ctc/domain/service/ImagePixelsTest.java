@@ -132,7 +132,12 @@ class ImagePixelsTest {
         byte[] hugeMovie = movie.clone();
         System.arraycopy(new byte[] {(byte) 0xEA, 0x60, (byte) 0xEA, 0x60}, 0, hugeMovie, entry + 28, 4);
 
+        byte[] hugeTrack = movie.clone();
+        int track = new String(movie, StandardCharsets.ISO_8859_1).indexOf("tkhd");
+        System.arraycopy(new byte[] {0x3E, (byte) 0x80, 0, 0, 0x3E, (byte) 0x80, 0, 0}, 0, hugeTrack, track + 80, 8);
+
         // when / then
+        assertThat(ImagePixels.problem(hugeTrack)).as("track header").isEqualTo(TOO_LARGE);
         assertThat(ImagePixels.problem(layered(7680, 4320))).isNull();
         assertThat(ImagePixels.problem(layered(8000, 5001))).isEqualTo(TOO_LARGE);
         assertThat(ImagePixels.problem(movie)).isNull();
@@ -159,7 +164,7 @@ class ImagePixelsTest {
                 Named.of("GIF with bytes behind the trailer", TestImages.concat(gif, "more <html>".getBytes())),
                 Named.of("GIF padded with zeros instead of a trailer", TestImages.concat(withoutTrailer, new byte[20])),
                 Named.of("GIF cut in its pixels", Arrays.copyOf(gif, gif.length - 5)),
-                Named.of("GIF whose frames lie inside the screen", splice(gif, frameAt(63, 47))),
+                Named.of("GIF whose frames lie inside the screen", splice(TestImages.gif(7680, 4320), frameAt(7679, 4319))),
                 Named.of("GIF with every extension", splice(gif, looping, control, text, control, frame(3))),
                 Named.of("JPEG", photo), Named.of("JPEG with bytes behind its end", TestImages.concat(photo, frameHeader(60_000))),
                 Named.of("JPEG with a thumbnail", TestImages.concat(Arrays.copyOf(photo, 2), thumbnail, Arrays.copyOfRange(photo, 2, photo.length))),
@@ -209,7 +214,7 @@ class ImagePixelsTest {
         byte[] noise = new byte[60];
         Arrays.fill(noise, (byte) 0x7F);
         byte[] entry = TestImages.concat("stsd".getBytes(), noise);
-        byte[] size = TestImages.concat(noise, "ispe".getBytes(), noise);
+        byte[] size = TestImages.concat(noise, "ispe".getBytes(), noise, "tkhd".getBytes(), noise, noise);
 
         // when / then
         assertThat(ImagePixels.problem(TestImages.concat(TestImages.fixture("opaque.avif"), TestAvif.box("free", entry, size)))).isNull();

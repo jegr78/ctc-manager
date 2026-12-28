@@ -90,6 +90,19 @@ class ChromiumPngConverterTest {
 		}
 	}
 
+	@Test
+	void givenWebpWithAHugePictureBehindASmallCanvas_whenReencode_thenRejectedWithoutBrowser() {
+		// given
+		byte[] image = TestImages.webpWithCanvas(TestImages.webpLossy(16_000, 16_000), 64, 48);
+		try (var playwright = mockStatic(Playwright.class)) {
+
+			// when / then
+			assertThatThrownBy(() -> converter.reencode(image, 4096, 1024)).isInstanceOf(BusinessRuleException.class)
+					.hasMessage("The image is larger than 40 megapixels; make it smaller");
+			playwright.verifyNoInteractions();
+		}
+	}
+
 	static Stream<byte[]> unreadable() {
 		return Stream.of(new byte[0], "not an image".getBytes(StandardCharsets.US_ASCII), TestImages.ftyp("avif"));
 	}

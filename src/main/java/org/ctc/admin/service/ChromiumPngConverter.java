@@ -101,7 +101,10 @@ public class ChromiumPngConverter implements PngConverter {
 		try {
 			requireAllowedScans(image);
 			if (format == ImageContent.Format.AVIF) requireAllowedPictures(image, inputSide);
-			else requireAllowedSize(declaredSize(image), inputSide);
+			else {
+				requireAllowedSize(declaredSize(image), inputSide);
+				ImagePixels.requireAllowed(image);
+			}
 			return render(image, format, inputSide, maxResultSide, reencodeDeadline, browserStarted);
 		} catch (BusinessRuleException rejected) {
 			log.info("Refused a {} image: {}", format, rejected.getMessage());
