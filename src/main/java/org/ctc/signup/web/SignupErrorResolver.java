@@ -3,12 +3,10 @@ package org.ctc.signup.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.publicweb.PublicArea;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
@@ -23,10 +21,13 @@ import org.springframework.web.servlet.ModelAndView;
  * exceptions reach neither the applicant nor the log, because they can quote the name of a person.
  */
 @Slf4j
-public class SignupErrorResolver implements HandlerExceptionResolver {
+@RequiredArgsConstructor
+class SignupErrorResolver implements HandlerExceptionResolver {
 
     private static final String UNREADABLE = "The signup could not be read.";
     private static final String FAILED = "The signup could not be processed. Please try again later.";
+
+    private final SignupFailureLog failures;
 
     private record Refusal(HttpStatus status, SignupAnswer answer) {
         Refusal(HttpStatus status, String message) {
@@ -38,7 +39,7 @@ public class SignupErrorResolver implements HandlerExceptionResolver {
     public ModelAndView resolveException(HttpServletRequest request, HttpServletResponse response, Object handler, Exception e) {
         if (!PublicArea.SIGNUP.covers(request)) return null;
         var refusal = refusal(e);
-        if (refusal.status() == HttpStatus.INTERNAL_SERVER_ERROR) log.error("A signup request failed", withoutMessages(e));
+        if (refusal.status() == HttpStatus.INTERNAL_SERVER_ERROR) failures.report(e);
         try {
             SignupAnswer.write(response, refusal.status().value(), refusal.answer());
         } catch (IOException | IllegalStateException written) {
@@ -72,14 +73,5 @@ public class SignupErrorResolver implements HandlerExceptionResolver {
             case CLOSED, DUPLICATE, OVERLOOKED_MATCH -> HttpStatus.CONFLICT;
             case FULL, BUSY -> HttpStatus.SERVICE_UNAVAILABLE;
         };
-    }
-
-    /** The types of the failure and its causes with the stack of the innermost one. */
-    private static Throwable withoutMessages(Exception failure) {
-        String types = Stream.iterate((Throwable) failure, cause -> cause != null, Throwable::getCause).limit(10)
-                .map(cause -> cause.getClass().getName()).collect(Collectors.joining(", caused by "));
-        var anonymous = new IllegalStateException(types);
-        anonymous.setStackTrace(NestedExceptionUtils.getMostSpecificCause(failure).getStackTrace());
-        return anonymous;
     }
 }

@@ -1,14 +1,20 @@
 package org.ctc.signup.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.ctc.domain.service.SignupRequest.Person;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,9 +37,16 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @ExtendWith(OutputCaptureExtension.class)
 class SignupErrorResolverTest {
 
+    private static final Instant START = Instant.parse("2026-12-28T20:00:00Z");
     private static final String PERSON = "Private Name";
 
-    private final SignupErrorResolver resolver = new SignupErrorResolver();
+    private final Clock clock = mock(Clock.class);
+    private final SignupErrorResolver resolver = new SignupErrorResolver(new SignupFailureLog(clock));
+
+    @BeforeEach
+    void startClock() {
+        when(clock.instant()).thenReturn(START);
+    }
 
     @ParameterizedTest
     @CsvSource({"INVALID,400", "CLOSED,409", "DUPLICATE,409", "OVERLOOKED_MATCH,409", "FULL,503", "BUSY,503"})
@@ -88,6 +101,24 @@ class SignupErrorResolverTest {
         assertThat(output.getAll()).as("the operator sees the types and the place")
                 .contains(failure.getClass().getName(), failure.getCause().getClass().getName(), "at org.ctc.signup.web.SignupErrorResolverTest")
                 .doesNotContain(PERSON);
+    }
+
+    @Test
+    void givenRepeatedFailure_whenResolving_thenItsKindIsLoggedOnceInTenMinutesWithTheNumberOfTheOthers(CapturedOutput output) {
+        // when
+        for (int i = 0; i < 50; i++) resolve("/signup", new IllegalStateException("disk " + i));
+        resolve("/signup", new IllegalArgumentException("other"));
+
+        // then
+        assertThat(output.getAll()).containsOnlyOnce("java.lang.IllegalStateException: java.lang.IllegalStateException")
+                .containsOnlyOnce("java.lang.IllegalStateException: java.lang.IllegalArgumentException").doesNotContain("49 failures");
+
+        // when
+        when(clock.instant()).thenReturn(START.plus(Duration.ofMinutes(10)));
+        resolve("/signup", new IllegalStateException("disk"));
+
+        // then
+        assertThat(output.getAll()).contains("49 failures of this kind were left out before");
     }
 
     @Test

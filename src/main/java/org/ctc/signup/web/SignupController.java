@@ -2,7 +2,6 @@ package org.ctc.signup.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.service.TeamSignupService;
@@ -42,8 +41,8 @@ public class SignupController {
                                     HttpServletRequest request) throws IOException {
         String team;
         if (form.comesFromABot()) {
+            team = signups.check(form.toRequest());
             log.info("Ignored a team signup with a filled hidden field");
-            team = Objects.requireNonNullElse(form.name(), "");
         } else {
             team = signups.submit(form.toRequest(), logo == null ? null : logo.getBytes()).getName();
         }

@@ -87,6 +87,22 @@ class TeamSignupServiceTest {
     }
 
     @Test
+    void givenSignupToCheckOnly_whenChecking_thenItIsRefusedLikeARealOneAndNeverStored() {
+        // given
+        var spaced = new SignupRequest(" Test   Team ", "TST", null, null, null, REQUEST.people());
+        var endless = new SignupRequest("n".repeat(101), "TST", null, null, null, REQUEST.people());
+
+        // when / then
+        assertThat(service.check(spaced)).isEqualTo("Test Team");
+        assertThatThrownBy(() -> service.check(endless)).isInstanceOfSatisfying(SignupRejectedException.class,
+                rejected -> assertThat(rejected.getField()).isEqualTo("name"));
+        season.setSignupOpen(false);
+        assertThatThrownBy(() -> service.check(endless)).as("the season is checked first").isInstanceOfSatisfying(SignupRejectedException.class,
+                rejected -> assertThat(rejected.getReason()).isEqualTo(Reason.CLOSED));
+        verifyNoInteractions(signups, logos, transactions);
+    }
+
+    @Test
     void givenBackupImport_whenSubmitting_thenItIsBusyWithoutReadingTheDatabase() {
         // given
         assertThat(imports.tryLock()).isTrue();

@@ -10,7 +10,10 @@ import org.ctc.domain.exception.SignupRejectedException.Reason;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/** Draws the logos of strangers anew, one at a time, because a small file can need much memory and time. */
+/**
+ * Draws the logos of strangers anew, one at a time, because a small file can need much memory and time. Only a few
+ * requests may wait for their turn, because each of them holds a thread and its logo.
+ */
 @Component
 public class SignupLogoConverter {
 
@@ -18,9 +21,12 @@ public class SignupLogoConverter {
     private static final int MAX_SIDE = 4096;
     private static final int MAX_RESULT_SIDE = 1024;
 
+    private static final int MAX_WAITING = 5;
+
     private final PngConverter converter;
     private final Duration wait;
     private final Semaphore turn = new Semaphore(1);
+    private final Semaphore places = new Semaphore(1 + MAX_WAITING);
 
     @Autowired
     public SignupLogoConverter(PngConverter converter) {
@@ -39,6 +45,15 @@ public class SignupLogoConverter {
      */
     public byte[] convert(byte[] logo) {
         if (logo.length > MAX_BYTES) throw refused("The logo is larger than 2 MB.");
+        if (!places.tryAcquire()) throw busy();
+        try {
+            return convertInTurn(logo);
+        } finally {
+            places.release();
+        }
+    }
+
+    private byte[] convertInTurn(byte[] logo) {
         if (!takeTurn()) throw busy();
         try {
             return converter.reencode(logo, MAX_SIDE, MAX_RESULT_SIDE);
@@ -49,6 +64,10 @@ public class SignupLogoConverter {
         } finally {
             turn.release();
         }
+    }
+
+    int freePlaces() {
+        return places.availablePermits();
     }
 
     private boolean takeTurn() {

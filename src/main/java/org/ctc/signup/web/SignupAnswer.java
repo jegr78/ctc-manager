@@ -33,6 +33,8 @@ record SignupAnswer(String field, String message) {
         byte[] body = JSON.writeValueAsBytes(answer);
         response.resetBuffer();
         response.setStatus(status);
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setContentLength(body.length);
         response.getOutputStream().write(body);

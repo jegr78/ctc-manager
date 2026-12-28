@@ -5,6 +5,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
+import lombok.RequiredArgsConstructor;
 import org.ctc.sitegen.SiteProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -19,14 +20,17 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /** The filters of the signup requests run ahead of the security filters: origin, size, then the number of requests. */
 @Configuration
+@RequiredArgsConstructor
 public class SignupWebConfig implements WebMvcConfigurer {
 
     private static final int FIRST = Ordered.HIGHEST_PRECEDENCE + 1;
-    private static final String TRUSTED_PROXIES = "${ctc.live.trusted-proxies:127.0.0.1/32,::1/128}";
+    private static final String TRUSTED_PROXIES = "${ctc.live.trusted-proxies}";
+
+    private final Clock clock;
 
     @Override
     public void extendHandlerExceptionResolvers(List<HandlerExceptionResolver> resolvers) {
-        resolvers.addFirst(new SignupErrorResolver());
+        resolvers.addFirst(new SignupErrorResolver(new SignupFailureLog(clock)));
     }
 
     /** First, because the page can read a refusal of the later filters only with this permission. */
@@ -45,12 +49,13 @@ public class SignupWebConfig implements WebMvcConfigurer {
     }
 
     @Bean
-    FilterRegistrationBean<SignupPostLimiter> signupPostLimiter(Clock clock, @Value(TRUSTED_PROXIES) List<String> trustedProxies) {
-        return registration(new SignupPostLimiter(clock, trustedProxies), FIRST + 2);
+    FilterRegistrationBean<SignupPostLimiter> signupPostLimiter(@Value(TRUSTED_PROXIES) List<String> trustedProxies,
+                                                                 @Value("${ctc.signup.max-per-hour}") int maxPerHour) {
+        return registration(new SignupPostLimiter(clock, trustedProxies, maxPerHour), FIRST + 2);
     }
 
     @Bean
-    FilterRegistrationBean<SignupStateLimiter> signupStateLimiter(Clock clock, @Value(TRUSTED_PROXIES) List<String> trustedProxies) {
+    FilterRegistrationBean<SignupStateLimiter> signupStateLimiter(@Value(TRUSTED_PROXIES) List<String> trustedProxies) {
         return registration(new SignupStateLimiter(clock, trustedProxies), FIRST + 2);
     }
 
@@ -65,6 +70,7 @@ public class SignupWebConfig implements WebMvcConfigurer {
         var permission = new CorsConfiguration();
         permission.setAllowedOrigins(origins);
         permission.setAllowedMethods(List.of(method));
+        permission.setExposedHeaders(List.of("Retry-After"));
         permission.setAllowedHeaders(List.of("Content-Type"));
         return permission;
     }

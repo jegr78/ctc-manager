@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.Socket;
 import java.net.URI;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,6 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import org.ctc.TestHelper;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.domain.exception.ConversionUnavailableException;
@@ -51,6 +53,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -80,6 +83,7 @@ class SignupEndpointIT {
     @Autowired TeamSignupRepository signups;
     @Autowired TransactionTemplate tx;
     @Autowired TestHelper helper;
+    @Autowired JdbcTemplate jdbc;
     @Autowired ImportLockService imports;
     @Autowired ObservedConverter converter;
     @Autowired HikariDataSource database;
@@ -336,12 +340,12 @@ class SignupEndpointIT {
     }
 
     @Test
-    void givenTwoStatedLengths_whenSubmitting_thenTheBodyIsNeverReadPastTheLimit() {
+    void givenLengthAndChunksTogether_whenSubmitting_thenTheChunksCountAndTheLengthIsMissing() {
         // when
         var answer = raw("POST /signup", "Content-Type: multipart/form-data; boundary=x\r\nContent-Length: 10\r\nTransfer-Encoding: chunked\r\n", new byte[0]);
 
         // then
-        assertThat(status(answer)).isIn(400, 411);
+        assertThat(status(answer)).isEqualTo(411);
     }
 
     @Test
@@ -367,6 +371,9 @@ class SignupEndpointIT {
         assertThat(sixth.status()).isEqualTo(429);
         assertThat(sixth.body()).matches("\\{\"message\":\"Too many signups were sent from your connection\\. Please try again in (59|60) minutes\\.\"}");
         assertThat(sixth.headers().getAccessControlAllowOrigin()).as("the page can read the refusal").isEqualTo(WEBSITE);
+        assertThat(sixth.headers().getAccessControlExposeHeaders()).containsExactly("Retry-After");
+        assertThat(sixth.headers().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(sixth.headers().getCacheControl()).isEqualTo("no-store");
         assertThat(Integer.parseInt(sixth.headers().getFirst(HttpHeaders.RETRY_AFTER))).isBetween(3500, 3600);
         assertThat(converter.calls).as("conversions").hasValue(0);
         assertThat(send(HttpMethod.GET, "/signup/state", WEBSITE).status()).as("the state has its own count").isEqualTo(200);
@@ -400,7 +407,7 @@ class SignupEndpointIT {
     @Test
     void givenFiveFilledHiddenFields_whenAnotherSignupComes_thenTheyCountLikeStoredOnes() {
         // given
-        String bot = json("Test Bot", "TB").replaceFirst("\\{", "{\"homepage\":\"https://spam.example\",");
+        String bot = json("Test Bot", "TB").replaceFirst("\\{", "{\"ctcNote\":\"https://spam.example\",");
         for (int i = 0; i < 5; i++) assertThat(submit(bot, null).status()).isEqualTo(201);
 
         // when / then
@@ -431,12 +438,40 @@ class SignupEndpointIT {
     @Test
     void givenFilledHiddenField_whenSubmitting_thenItLooksStoredButIsNot() {
         // when
-        var answer = submit(json("Test Bot", "TB").replaceFirst("\\{", "{\"homepage\":\"https://spam.example\","), TestImages.png(64, 48));
+        var answer = submit(json("Test Bot", "TB").replaceFirst("\\{", "{\"ctcNote\":\"https://spam.example\","), TestImages.png(64, 48));
 
         // then
         assertThat(answer.status()).isEqualTo(201);
         assertThat(answer.body()).isEqualTo("{\"team\":\"Test Bot\"}");
         assertThat(signups.findBySeasonId(season.getId())).isEmpty();
+        assertThat(converter.calls).hasValue(0);
+    }
+
+    @Test
+    void givenFilledHiddenField_whenSignupsAreClosedOrTheFormIsWrong_thenItIsRefusedLikeAnyOther() {
+        // given
+        String bot = "{\"ctcNote\":\"x\",";
+
+        // when / then
+        assertThat(submit(json("Test   Bot", "TB").replaceFirst("\\{", bot), null).body()).isEqualTo("{\"team\":\"Test Bot\"}");
+        assertThat(submit(json("n".repeat(200), "TB").replaceFirst("\\{", bot), null).status()).isEqualTo(400);
+        window(new SignupWindow(false, null));
+        assertThat(submit(json("Test Bot", "TB").replaceFirst("\\{", bot), null).status()).isEqualTo(409);
+    }
+
+    @Test
+    void givenTwoHundredOpenSignups_whenAnotherComes_thenItIsUnavailableAndSaysSo() {
+        // given
+        var now = Timestamp.from(Instant.now());
+        jdbc.batchUpdate("insert into team_signups(id,season_id,name,short_name,submitted_at,created_at,updated_at) values(?,?,?,?,?,?,?)",
+                IntStream.range(0, 200).mapToObj(i -> new Object[] {UUID.randomUUID(), season.getId(), "Seed " + i, "S" + i, now, now, now}).toList());
+
+        // when
+        var answer = submit(json("Test Team", "TT"), TestImages.png(64, 48));
+
+        // then
+        assertThat(answer.status()).isEqualTo(503);
+        assertThat(answer.body()).isEqualTo("{\"message\":\"No more signups can be taken at the moment. Please try again later.\"}");
         assertThat(converter.calls).hasValue(0);
     }
 
@@ -553,6 +588,8 @@ class SignupEndpointIT {
             answers.add(submit(json("Test Team", "TT"), null));
             answers.add(submit(json("Test Other", "TO").replace("\"STEWARD\"", "\"" + PERSON + "\""), null));
             answers.add(submit(json("Test Other", "TO").replace("\"}]", "\"}"), null));
+            answers.add(submitWithPrefix("/a%20b", "{\"people\":[{\"role\":\"" + PERSON + "\"}]}"));
+            answers.add(submitWithPrefix("/admin%20x", "{\"" + PERSON));
             converter.conversion = image -> {
                 throw new IllegalStateException(PERSON);
             };
@@ -564,8 +601,8 @@ class SignupEndpointIT {
         }
 
         // then
-        assertThat(answers).extracting(Answer::status).containsExactly(201, 409, 400, 400, 500);
-        assertThat(answers).extracting(Answer::body).noneMatch(body -> body.contains(PERSON));
+        assertThat(answers).extracting(Answer::status).containsExactly(201, 409, 400, 400, 400, 400, 500);
+        assertThat(answers).extracting(Answer::body).noneMatch(body -> body.contains(PERSON) || body.contains("admin"));
         var lines = List.copyOf(log.list).stream()
                 .map(event -> event.getFormattedMessage() + (event.getThrowableProxy() == null ? "" : ThrowableProxyUtil.asString(event.getThrowableProxy())))
                 .toList();
@@ -611,6 +648,13 @@ class SignupEndpointIT {
 
     private Answer submitTo(String path, String json, byte[] logo) {
         return submitBody(path, multipart(json, logo), client, WEBSITE);
+    }
+
+    private Answer submitWithPrefix(String prefix, String json) {
+        return RestClient.create().post().uri(uri("/signup")).header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=x")
+                .header("X-Forwarded-For", client).header("X-Forwarded-Prefix", prefix).body(multipart(json, null))
+                .exchange((request, response) -> new Answer(response.getStatusCode().value(),
+                        new String(response.getBody().readAllBytes(), UTF_8), response.getHeaders()));
     }
 
     private Answer submitBody(byte[] body, String from, String origin) {

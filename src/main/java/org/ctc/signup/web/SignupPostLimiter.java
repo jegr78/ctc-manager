@@ -13,7 +13,7 @@ import org.ctc.publicweb.ClientRequestLimiter;
 import org.ctc.publicweb.ClientWindows;
 
 /**
- * Allows each client 30 posts per hour, of which 5 may be accepted. A post takes one of the 5 places before it goes on,
+ * Allows each client a number of accepted signups per hour and six times as many posts. A post takes one of the places before it goes on,
  * so parallel ones cannot pass the limit, and gives it back when it is refused. While a post is under way, further ones
  * are asked to come back soon instead of in the next hour.
  */
@@ -28,9 +28,9 @@ class SignupPostLimiter extends ClientRequestLimiter {
     private final ClientWindows accepted;
     private final ConcurrentHashMap<String, Integer> underWay = new ConcurrentHashMap<>();
 
-    SignupPostLimiter(Clock clock, List<String> trustedProxies) {
-        super(clock, trustedProxies, 30, HOUR);
-        this.accepted = new ClientWindows(clock, 5, HOUR);
+    SignupPostLimiter(Clock clock, List<String> trustedProxies, int maxPerHour) {
+        super(clock, trustedProxies, 6 * maxPerHour, HOUR);
+        this.accepted = new ClientWindows(clock, maxPerHour, HOUR);
     }
 
     /** Lets the request keep its place, whatever happens to the answer. */

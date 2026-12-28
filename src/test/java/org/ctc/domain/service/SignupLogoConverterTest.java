@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
@@ -13,6 +14,7 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.ConversionUnavailableException;
@@ -105,6 +107,34 @@ class SignupLogoConverterTest {
             }
         }
         assertThat(logos.convert(LOGO)).as("the turn is free again").isEqualTo(PNG);
+    }
+
+    @Test
+    void givenFiveWaitingLogos_whenAnotherComes_thenItIsBusyAtOnce() throws Exception {
+        // given
+        var patient = new SignupLogoConverter(png, Duration.ofSeconds(20));
+        var release = new CountDownLatch(1);
+        when(png.reencode(any(), anyInt(), anyInt())).thenAnswer(call -> {
+            assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+            return PNG;
+        });
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                var accepted = IntStream.range(0, 6).mapToObj(i -> workers.submit(() -> patient.convert(LOGO))).toList();
+                await().atMost(Duration.ofSeconds(10)).until(() -> patient.freePlaces() == 0);
+                long start = System.nanoTime();
+
+                // when / then
+                assertThatThrownBy(() -> patient.convert(LOGO)).isInstanceOfSatisfying(SignupRejectedException.class,
+                        rejected -> assertThat(rejected.getReason()).isEqualTo(Reason.BUSY));
+                assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+                release.countDown();
+                for (var logo : accepted) assertThat(logo.get(15, TimeUnit.SECONDS)).isEqualTo(PNG);
+            } finally {
+                release.countDown();
+            }
+        }
+        assertThat(patient.freePlaces()).as("every place is free again").isEqualTo(6);
     }
 
     @Test

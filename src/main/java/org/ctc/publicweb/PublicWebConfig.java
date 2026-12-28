@@ -1,6 +1,8 @@
 package org.ctc.publicweb;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.tomcat.ConfigurableTomcatWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -12,8 +14,9 @@ import org.springframework.security.web.firewall.RequestRejectedHandler;
 public class PublicWebConfig {
 
     @Bean
-    WebServerFactoryCustomizer<ConfigurableTomcatWebServerFactory> publicRequestValve() {
-        return server -> server.addEngineValves(new PublicRequestValve());
+    WebServerFactoryCustomizer<ConfigurableTomcatWebServerFactory> publicRequestValve(
+            @Value("${ctc.public.body-time-limit}") Duration bodyTimeLimit) {
+        return server -> server.addEngineValves(new PublicRequestValve(bodyTimeLimit));
     }
 
     @Bean

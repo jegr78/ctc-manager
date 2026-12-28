@@ -55,6 +55,16 @@ public class TeamSignupService {
     }
 
     /**
+     * Refuses a signup like {@link #submit} would for its form or a closed season, but stores nothing.
+     *
+     * @return the name of the team in the form that would be stored
+     */
+    public String check(SignupRequest request) {
+        requireSeason();
+        return validated(request).getName();
+    }
+
+    /**
      * Stores a signup and publishes {@link TeamSignupReceived} in the same transaction.
      *
      * @param logo the uploaded image as it came from the sender; null or empty means no logo
@@ -62,7 +72,7 @@ public class TeamSignupService {
      */
     public TeamSignup submit(SignupRequest request, byte[] logo) {
         var signup = validated(request);
-        UUID seasonId = openSeason().map(Season::getId).orElseThrow(TeamSignupService::closed);
+        UUID seasonId = requireSeason();
         requireAccepted(signup, seasonId);
         // The conversion takes seconds, so it runs before the season is locked; the checks repeat under the lock.
         byte[] png = logo == null || logo.length == 0 ? new byte[0] : logos.convert(logo);
@@ -76,6 +86,10 @@ public class TeamSignupService {
         } finally {
             imports.exitWriter();
         }
+    }
+
+    private UUID requireSeason() {
+        return openSeason().map(Season::getId).orElseThrow(TeamSignupService::closed);
     }
 
     private TeamSignup store(TeamSignup signup, UUID seasonId, byte[] png) {

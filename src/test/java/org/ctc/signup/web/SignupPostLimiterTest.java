@@ -28,7 +28,7 @@ class SignupPostLimiterTest {
     private static final FilterChain REFUSE = (request, response) -> ((MockHttpServletResponse) response).setStatus(400);
 
     private final Clock clock = mock(Clock.class);
-    private final SignupPostLimiter limiter = new SignupPostLimiter(clock, List.of());
+    private final SignupPostLimiter limiter = new SignupPostLimiter(clock, List.of(), 5);
 
     @BeforeEach
     void startClock() {
