@@ -66,6 +66,9 @@ class CommunityLinkBackupValidatorTest {
                 invalid("repeats an address", row -> row.put("url", "https://EXAMPLE.test/1")),
                 invalid("sortIndex", row -> row.put("sortIndex", "1")),
                 invalid("sortIndex", row -> row.remove("sortIndex")),
+                invalid("sortIndex", row -> row.put("sortIndex", -1)),
+                invalid("sortIndex", row -> row.put("sortIndex", 100_001)),
+                invalid("name", row -> row.put("name", "\u200B")),
                 invalid("createdAt", row -> row.remove("createdAt")),
                 invalid("updatedAt", row -> row.put("updatedAt", "Private")));
     }

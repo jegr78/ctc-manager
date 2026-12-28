@@ -129,12 +129,14 @@ class DataAuditServiceIT {
         var nameless = communityLink(" ", "https://example.test/nameless-" + id);
         var spaced = communityLink("Test_Audit  spaced", "https://example.test/spaced-" + id);
         var repeated = communityLink("Test_Audit repeated", "https://EXAMPLE.test/" + id);
+        var misplaced = communityLink("Test_Audit misplaced", "https://example.test/misplaced-" + id);
+        entityManager.find(org.ctc.domain.model.CommunityLink.class, misplaced).setSortIndex(-1);
         flushAndClear();
         // when
         var findings = dataAuditService.audit().findings(Category.COMMUNITY_LINKS);
         // then
         assertThat(findings).extracting(DataAuditFinding::subject).containsExactlyInAnyOrder("Community link " + script, "Community link " + login,
-                "Community link " + nameless, "Community link " + spaced, "Community link " + repeated).doesNotContain("Community link " + valid);
+                "Community link " + nameless, "Community link " + spaced, "Community link " + repeated, "Community link " + misplaced).doesNotContain("Community link " + valid);
         assertThat(findings).noneMatch(finding -> finding.evidence().contains("secret"));
         assertThat(entityManager.find(org.ctc.domain.model.CommunityLink.class, spaced).getName()).as("the audit changes nothing").isEqualTo("Test_Audit  spaced");
     }

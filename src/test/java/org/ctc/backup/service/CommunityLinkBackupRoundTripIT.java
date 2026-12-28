@@ -65,7 +65,7 @@ class CommunityLinkBackupRoundTripIT {
         repository.deleteAllInBatch();
         service.save(null, "Test \uD83C\uDFC1 A", "https://example.test/" + "a".repeat(479));
         var moved = service.save(null, "Test B", "http://example.test/b?x=1#y");
-        service.move(moved.getId(), true);
+        service.move(moved.getId(), CommunityLinkService.Direction.UP, 2);
     }
 
     @Test

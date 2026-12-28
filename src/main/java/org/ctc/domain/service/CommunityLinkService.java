@@ -20,8 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CommunityLinkService {
 
-    /** Where a link stands after a move, counted from 1. */
-    public record Position(String name, int number, int total) {
+    public enum Direction { UP, DOWN }
+
+    /** Where a link stands, counted from 1; {@code current} is false when it was elsewhere than the request said, so nothing changed. */
+    public record Position(String name, int number, int total, boolean current) {
     }
 
     private final CommunityLinkRepository repository;
@@ -45,7 +47,8 @@ public class CommunityLinkService {
         String key = CommunityLinkValues.key(values.url());
         links.stream().filter(other -> other != link && CommunityLinkValues.key(other.getUrl()).equals(key)).findFirst()
                 .ifPresent(other -> { throw duplicate("\"" + other.getName() + "\" already has this address."); });
-        if (id == null) link.setSortIndex(links.stream().mapToInt(CommunityLink::getSortIndex).max().orElse(-1) + 1);
+        number(links);
+        if (id == null) link.setSortIndex(links.size());
         link.setName(values.name());
         link.setUrl(values.url());
         CommunityLink saved;
@@ -58,24 +61,29 @@ public class CommunityLinkService {
         return saved;
     }
 
-    /** Swaps the link with its neighbour above ({@code up}) or below; at either end nothing changes. */
+    /** Swaps the link with its neighbour above ({@code UP}) or below; at either end nothing changes. {@code shown} is its number on the page. */
     @Transactional
-    public Position move(UUID id, boolean up) {
+    public Position move(UUID id, Direction direction, int shown) {
         var links = repository.findAllForUpdate();
         var link = find(links, id);
         int index = links.indexOf(link);
-        int target = Math.clamp(up ? index - 1 : index + 1, 0, links.size() - 1);
+        if (index + 1 != shown) return new Position(link.getName(), index + 1, links.size(), false);
+        int target = Math.clamp(direction == Direction.UP ? index - 1 : index + 1, 0, links.size() - 1);
         links.add(target, links.remove(index));
-        for (int i = 0; i < links.size(); i++) links.get(i).setSortIndex(i);
+        number(links);
         repository.saveAll(links);
         log.info("Moved community link {} to position {}", id, target + 1);
-        return new Position(link.getName(), target + 1, links.size());
+        return new Position(link.getName(), target + 1, links.size(), true);
     }
 
     @Transactional
     public void delete(UUID id) {
         repository.delete(find(repository.findAllForUpdate(), id));
         log.info("Deleted community link {}", id);
+    }
+
+    private static void number(List<CommunityLink> links) {
+        for (int i = 0; i < links.size(); i++) links.get(i).setSortIndex(i);
     }
 
     private static CommunityLink find(List<CommunityLink> links, UUID id) {

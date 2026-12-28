@@ -11,7 +11,9 @@ import java.util.concurrent.Executors;
 import org.ctc.domain.exception.CommunityLinkException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.CommunityLink;
+import org.ctc.domain.model.CommunityLinkValues;
 import org.ctc.domain.repository.CommunityLinkRepository;
+import org.ctc.domain.service.CommunityLinkService.Direction;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,12 +70,39 @@ class CommunityLinkServiceIT {
     @Test
     void givenLinks_whenMoving_thenNeighboursSwapAndTheEndsStay() {
         // when / then
-        assertThat(service.move(third.getId(), true)).isEqualTo(new CommunityLinkService.Position("Test C", 2, 3));
+        assertThat(service.move(third.getId(), Direction.UP, 3)).isEqualTo(new CommunityLinkService.Position("Test C", 2, 3, true));
         assertThat(names()).containsExactly("Test A", "Test C", "Test B");
-        assertThat(service.move(first.getId(), false)).isEqualTo(new CommunityLinkService.Position("Test A", 2, 3));
-        assertThat(service.move(third.getId(), true).number()).isEqualTo(1);
-        assertThat(service.move(second.getId(), false).number()).isEqualTo(3);
+        assertThat(service.move(first.getId(), Direction.DOWN, 1).number()).isEqualTo(2);
+        assertThat(service.move(third.getId(), Direction.UP, 1).number()).isEqualTo(1);
+        assertThat(service.move(second.getId(), Direction.DOWN, 3).number()).isEqualTo(3);
         assertThat(names()).containsExactly("Test C", "Test A", "Test B");
+    }
+
+    @Test
+    void givenMovedLink_whenTheSameMoveArrivesAgain_thenNothingChanges() {
+        // given
+        service.move(third.getId(), Direction.UP, 3);
+
+        // when
+        var answer = service.move(third.getId(), Direction.UP, 3);
+
+        // then
+        assertThat(answer).isEqualTo(new CommunityLinkService.Position("Test C", 2, 3, false));
+        assertThat(names()).containsExactly("Test A", "Test C", "Test B");
+    }
+
+    @Test
+    void givenHighestStoredPosition_whenAddingALink_thenThePositionsStayWithinTheLimit() {
+        // given
+        third.setSortIndex(CommunityLinkValues.MAX_SORT_INDEX);
+        repository.saveAndFlush(third);
+
+        // when
+        service.save(null, "Test D", "https://example.test/d");
+
+        // then
+        assertThat(service.list()).extracting(CommunityLink::getSortIndex).containsExactly(0, 1, 2, 3);
+        assertThat(names()).containsExactly("Test A", "Test B", "Test C", "Test D");
     }
 
     @Test
@@ -83,7 +112,7 @@ class CommunityLinkServiceIT {
 
         // then
         assertThatThrownBy(() -> service.delete(second.getId())).isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> service.move(second.getId(), true)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> service.move(second.getId(), Direction.UP, 2)).isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> service.save(second.getId(), "Test", "https://example.test/new")).isInstanceOf(EntityNotFoundException.class);
         assertThat(names()).containsExactly("Test A", "Test C");
     }

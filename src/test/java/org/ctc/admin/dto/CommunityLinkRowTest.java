@@ -30,6 +30,16 @@ class CommunityLinkRowTest {
         assertThat(rows).noneMatch(row -> row.focusUp() || row.focusDown());
     }
 
+    @Test
+    void givenStoredTextThatIsNoWebAddress_whenListing_thenItIsNotPublished() {
+        // given
+        links.get(0).setUrl("https://example.test/");
+        links.get(1).setUrl("javascript:alert(1)");
+
+        // when / then
+        assertThat(CommunityLinkRow.of(links, null, false)).extracting(CommunityLinkRow::published).containsExactly(true, false, false);
+    }
+
     @ParameterizedTest
     @CsvSource({"0,true,false", "1,true,true", "1,false,false", "2,false,true"})
     void givenMovedLink_whenListing_thenTheFocusIsOnAnEnabledButtonOfThatLink(int position, boolean movedUp, boolean focusUp) {

@@ -31,7 +31,7 @@ public final class CommunityLinkBackupValidator {
         values(id, row);
         if (!addresses.add(CommunityLinkValues.key(text(row, "url")))) throw invalid(id, "repeats an address");
         var position = row.get("sortIndex");
-        if (position == null || !position.isInt()) throw invalid(id, "has an invalid sortIndex");
+        if (position == null || !position.isInt() || !CommunityLinkValues.isSortIndex(position.intValue())) throw invalid(id, "has an invalid sortIndex");
         time(id, row, "createdAt");
         time(id, row, "updatedAt");
     }

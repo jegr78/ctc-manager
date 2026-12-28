@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -103,6 +104,24 @@ class CommunityLinksE2ETest extends PlaywrightConfig {
         assertThat(generator.generate().getErrors()).isEmpty();
         page.navigate(SITE.resolve("links.html").toUri().toString());
         assertThat(page.locator(".link-card-name")).hasText(new String[]{"Test A2", "Test D", "Test C"});
+        assertFits();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {320, 360})
+    void givenSmallPhone_whenOpeningListAndForm_thenNothingOverflowsAndEveryButtonIsInItsRow(int width) {
+        // given
+        page.setViewportSize(width, 640);
+
+        // when
+        page.navigate(url("/admin/community-links"));
+
+        // then
+        assertFits();
+        assertThat((Boolean) page.evaluate("""
+                Array.from(document.querySelectorAll('.ranking-item')).every(row => Array.from(row.querySelectorAll('a, button'))
+                    .every(control => control.getBoundingClientRect().right <= row.getBoundingClientRect().right))""")).as("controls stay inside their row").isTrue();
+        page.navigate(url("/admin/community-links/new"));
         assertFits();
     }
 

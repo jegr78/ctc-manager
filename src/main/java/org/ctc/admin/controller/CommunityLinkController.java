@@ -6,6 +6,8 @@ import org.ctc.admin.dto.CommunityLinkForm;
 import org.ctc.admin.dto.CommunityLinkRow;
 import org.ctc.domain.exception.CommunityLinkException;
 import org.ctc.domain.service.CommunityLinkService;
+import org.ctc.domain.service.CommunityLinkService.Direction;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -22,7 +24,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequiredArgsConstructor
 public class CommunityLinkController {
 
+    private static final String FORM = "admin/community-link-form";
+    private static final String EDIT = "Edit community link";
     private static final String LIST = "redirect:/admin/community-links";
+
+    private static final String CONFLICT = "Someone else changed the links at the same moment. Nothing was saved, try again.";
 
     private final CommunityLinkService links;
 
@@ -45,7 +51,12 @@ public class CommunityLinkController {
 
     @PostMapping("/save")
     public String save(@ModelAttribute("communityLinkForm") CommunityLinkForm form, BindingResult binding, Model model, RedirectAttributes redirect) {
-        if (binding.hasErrors()) return form(form, model);
+        if (binding.hasErrors()) {
+            model.addAttribute("errorMessage", "This link cannot be identified. Go back to the list and open it again.");
+            form(form, model);
+            model.addAttribute("pageTitle", EDIT);
+            return FORM;
+        }
         try {
             var saved = links.save(form.getId(), form.getName(), form.getUrl());
             redirect.addFlashAttribute("successMessage", "Saved \"" + saved.getName() + "\".");
@@ -53,29 +64,43 @@ public class CommunityLinkController {
         } catch (CommunityLinkException refused) {
             refused.getErrors().forEach((field, message) -> binding.rejectValue(field, "communityLink", message));
             return form(form, model);
+        } catch (ConcurrencyFailureException conflict) {
+            model.addAttribute("errorMessage", CONFLICT);
+            return form(form, model);
         }
     }
 
     @PostMapping("/{id}/move")
-    public String move(@PathVariable UUID id, @RequestParam String direction, RedirectAttributes redirect) {
-        boolean up = "up".equals(direction);
-        var position = links.move(id, up);
-        redirect.addFlashAttribute("successMessage", "\"" + position.name() + "\" is now number " + position.number() + " of " + position.total() + ".");
-        redirect.addFlashAttribute("movedId", id);
-        redirect.addFlashAttribute("movedUp", up);
+    public String move(@PathVariable UUID id, @RequestParam Direction direction, @RequestParam int position, RedirectAttributes redirect) {
+        try {
+            var moved = links.move(id, direction, position);
+            if (moved.current()) {
+                redirect.addFlashAttribute("successMessage", "\"" + moved.name() + "\" is now number " + moved.number() + " of " + moved.total() + ".");
+                redirect.addFlashAttribute("movedId", id);
+                redirect.addFlashAttribute("movedUp", direction == Direction.UP);
+            } else {
+                redirect.addFlashAttribute("warningMessage", "The order has changed in the meantime. Check the list and move the link again.");
+            }
+        } catch (ConcurrencyFailureException conflict) {
+            redirect.addFlashAttribute("errorMessage", CONFLICT);
+        }
         return LIST;
     }
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        links.delete(id);
-        redirect.addFlashAttribute("successMessage", "Community link deleted.");
+        try {
+            links.delete(id);
+            redirect.addFlashAttribute("successMessage", "Community link deleted.");
+        } catch (ConcurrencyFailureException conflict) {
+            redirect.addFlashAttribute("errorMessage", CONFLICT);
+        }
         return LIST;
     }
 
     private static String form(CommunityLinkForm form, Model model) {
         model.addAttribute("communityLinkForm", form);
-        model.addAttribute("pageTitle", form.getId() == null ? "New community link" : "Edit community link");
-        return "admin/community-link-form";
+        model.addAttribute("pageTitle", form.getId() == null ? "New community link" : EDIT);
+        return FORM;
     }
 }

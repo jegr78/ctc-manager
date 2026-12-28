@@ -14,25 +14,30 @@
         <ol th:unless="${links.isEmpty()}" class="ranking-list" role="list" aria-label="Community links in display order">
             <li th:each="link : ${links}" class="ranking-item" data-testid="community-link">
                 <span class="ranking-rank" th:text="${link.position}"></span>
-                <span class="ranking-team-name"><strong th:text="${link.name}"></strong><a th:href="${link.url}" target="_blank" rel="noopener noreferrer" th:text="${link.url}"></a></span>
-                <div class="ranking-move-actions">
-                    <form th:action="@{/admin/community-links/{id}/move(id=${link.id})}" method="post">
-                        <input type="hidden" name="direction" value="up">
-                        <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${link.first}" th:autofocus="${link.focusUp}"
-                                th:attr="aria-label=|Move ${link.name} up|">&#8593;</button>
-                    </form>
-                    <form th:action="@{/admin/community-links/{id}/move(id=${link.id})}" method="post">
-                        <input type="hidden" name="direction" value="down">
-                        <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${link.last}" th:autofocus="${link.focusDown}"
-                                th:attr="aria-label=|Move ${link.name} down|">&#8595;</button>
-                    </form>
-                </div>
-                <div class="actions">
-                    <a th:href="@{/admin/community-links/{id}/edit(id=${link.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Edit ${link.name}|">Edit</a>
-                    <form th:action="@{/admin/community-links/{id}/delete(id=${link.id})}" method="post"
-                          th:attr="data-confirm=|Delete the link &quot;${link.name}&quot;?|" onsubmit="return confirm(this.dataset.confirm)">
-                        <button type="submit" class="btn btn-danger btn-sm" th:attr="aria-label=|Delete ${link.name}|">Delete</button>
-                    </form>
+                <span class="ranking-team-name"><strong th:text="${link.name}"></strong><a th:if="${link.published}" th:href="${link.url}" target="_blank" rel="noopener noreferrer" th:text="${link.url}"></a>
+                    <span th:unless="${link.published}"><span th:text="${link.url}"></span> <span class="badge badge-warning">not published</span></span></span>
+                <div class="community-link-actions">
+                    <div class="ranking-move-actions">
+                        <form th:action="@{/admin/community-links/{id}/move(id=${link.id})}" method="post">
+                            <input type="hidden" name="direction" value="UP">
+                            <input type="hidden" name="position" th:value="${link.position}">
+                            <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${link.first}" th:autofocus="${link.focusUp}"
+                                    th:attr="aria-label=|Move ${link.name} up|">&#8593;</button>
+                        </form>
+                        <form th:action="@{/admin/community-links/{id}/move(id=${link.id})}" method="post">
+                            <input type="hidden" name="direction" value="DOWN">
+                            <input type="hidden" name="position" th:value="${link.position}">
+                            <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${link.last}" th:autofocus="${link.focusDown}"
+                                    th:attr="aria-label=|Move ${link.name} down|">&#8595;</button>
+                        </form>
+                    </div>
+                    <div class="actions">
+                        <a th:href="@{/admin/community-links/{id}/edit(id=${link.id})}" class="btn btn-secondary btn-sm" th:attr="aria-label=|Edit ${link.name}|">Edit</a>
+                        <form th:action="@{/admin/community-links/{id}/delete(id=${link.id})}" method="post"
+                              th:attr="data-confirm=|Delete the link &quot;${link.name}&quot;?|" onsubmit="return confirm(this.dataset.confirm)">
+                            <button type="submit" class="btn btn-danger btn-sm" th:attr="aria-label=|Delete ${link.name}|">Delete</button>
+                        </form>
+                    </div>
                 </div>
             </li>
         </ol>

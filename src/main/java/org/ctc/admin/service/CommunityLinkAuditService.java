@@ -30,6 +30,7 @@ public class CommunityLinkAuditService {
             if (!addresses.add(CommunityLinkValues.key(link.getUrl()))) {
                 findings.add(finding(link, "Another community link has the same address."));
             }
+            if (!CommunityLinkValues.isSortIndex(link.getSortIndex())) findings.add(finding(link, "The position is out of range."));
             try {
                 if (!CommunityLinkValues.of(link.getName(), link.getUrl()).equals(new CommunityLinkValues(link.getName(), link.getUrl()))) {
                     findings.add(finding(link, "The name or the address is not in the form the app stores."));

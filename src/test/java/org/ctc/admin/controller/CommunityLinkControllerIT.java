@@ -17,6 +17,8 @@ import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
@@ -109,7 +111,7 @@ class CommunityLinkControllerIT {
     @Test
     void givenTwoLinks_whenMovingOneUp_thenTheOrderChangesAndTheFocusStaysOnTheLink() throws Exception {
         // when
-        var moved = mvc.perform(post(LIST + "/" + second.getId() + "/move").param("direction", "up"))
+        var moved = mvc.perform(post(LIST + "/" + second.getId() + "/move").param("direction", "UP").param("position", "2"))
                 .andExpect(redirectedUrl(LIST)).andExpect(flash().attribute("successMessage", "\"Test B\" is now number 1 of 2.")).andReturn();
 
         // then
@@ -125,6 +127,54 @@ class CommunityLinkControllerIT {
                 .andExpect(flash().attribute("successMessage", "Community link deleted."));
         assertThat(names()).containsExactly("Test B");
         mvc.perform(post(LIST + "/" + first.getId() + "/delete")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void givenMovedLink_whenAStalePageMovesItAgain_thenNothingChangesAndAMessageSaysWhy() throws Exception {
+        // given
+        String move = LIST + "/" + second.getId() + "/move";
+        mvc.perform(post(move).param("direction", "UP").param("position", "2"));
+
+        // when
+        mvc.perform(post(move).param("direction", "UP").param("position", "2")).andExpect(redirectedUrl(LIST))
+                .andExpect(flash().attributeCount(1)).andExpect(flash().attribute("warningMessage", "The order has changed in the meantime. Check the list and move the link again."));
+
+        // then
+        assertThat(names()).containsExactly("Test B", "Test <A>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"direction=left&position=2", "direction=&position=2", "position=2", "direction=UP", "direction=UP&position=x"})
+    void givenUnknownDirectionOrPosition_whenMoving_thenRefusedAndNothingChanges(String query) throws Exception {
+        // when / then
+        mvc.perform(post(LIST + "/" + second.getId() + "/move?" + query)).andExpect(status().isBadRequest());
+        assertThat(names()).containsExactly("Test <A>", "Test B");
+    }
+
+    @Test
+    void givenStoredTextThatIsNoWebAddress_whenOpeningThePage_thenItIsPlainTextAndMarked() throws Exception {
+        // given
+        second.setUrl("javascript:alert(1)");
+        repository.saveAndFlush(second);
+
+        // when
+        var row = page(LIST).select("[data-testid=community-link]").last();
+
+        // then
+        assertThat(row.select("a[target=_blank]")).isEmpty();
+        assertThat(row.select(".ranking-team-name").text()).contains("javascript:alert(1)", "not published");
+    }
+
+    @Test
+    void givenMalformedId_whenSaving_thenAnErrorIsShownAndNothingIsStored() throws Exception {
+        // when
+        var form = submit("/save", "id", "no-id", "name", "Test C", "url", "https://example.test/c");
+
+        // then
+        assertThat(form.select(".alert-error").text()).isEqualTo("This link cannot be identified. Go back to the list and open it again.");
+        assertThat(form.select("h1").text()).isEqualTo("Edit community link");
+        assertThat(form.select("#link-name").attr("value")).isEqualTo("Test C");
+        assertThat(names()).hasSize(2);
     }
 
     private List<String> names() {

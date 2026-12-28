@@ -45,9 +45,18 @@ class CommunityLinkValuesTest {
     }
 
     @Test
-    void givenBlankName_whenChecking_thenTheNameIsRefused() {
+    void givenNameWithDirectionMarks_whenChecking_thenTheyAreRemovedAndAJoinedEmojiStays() {
         // when / then
-        assertThatThrownBy(() -> CommunityLinkValues.of(" \u0001 ", "https://example.test/")).isInstanceOfSatisfying(CommunityLinkException.class,
+        assertThat(CommunityLinkValues.of("\u202ETest\u2066 \u200FRacing\u2069\u061C\u202C", "https://example.test/").name()).isEqualTo("Test Racing");
+        String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67";
+        assertThat(CommunityLinkValues.of(family, "https://example.test/").name()).isEqualTo(family);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" \u0001 ", "\u200B", "\u200D", "\u202E\u202C", "\u00A0", "\u3164", "\u2800", "\uFEFF\u2060", "\uFE0F"})
+    void givenNameWithoutAVisibleCharacter_whenChecking_thenTheNameIsRefused(String name) {
+        // when / then
+        assertThatThrownBy(() -> CommunityLinkValues.of(name, "https://example.test/")).isInstanceOfSatisfying(CommunityLinkException.class,
                 refused -> assertThat(refused.getErrors()).containsOnlyKeys("name"));
     }
 }
