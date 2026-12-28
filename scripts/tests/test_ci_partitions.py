@@ -21,19 +21,20 @@ class PartitionTests(unittest.TestCase):
                       dict(name='H2IT', stage='integration', nodes=[dict(id='h2', container=False)]),
                       dict(name='FirstMariaDbIT', stage='integration', nodes=[dict(id='db1', container=False)]),
                       dict(name='SecondMariaDbIT', stage='integration', nodes=[dict(id='db2', container=False)]),
+                      dict(name='ThirdMariaDbIT', stage='integration', nodes=[dict(id='db3', container=False)]),
                       dict(name='WebE2ETest', stage='browser', nodes=[dict(id='web', container=False)]),
                       dict(name='PhoneE2ETest', stage='browser', nodes=[dict(id='phone', container=False)])]
         self.roots += [dict(name='Core%dIT' % i, stage='integration', nodes=[dict(id='h2-%d' % i, container=False)]) for i in (2, 3, 4)]
-        self.durations = {'CoreTest': 5, 'H2IT': 20, 'Core2IT': 10, 'Core3IT': 9, 'Core4IT': 2, 'FirstMariaDbIT': 8, 'SecondMariaDbIT': 3, 'WebE2ETest': 4}
+        self.durations = {'CoreTest': 5, 'H2IT': 20, 'Core2IT': 10, 'Core3IT': 9, 'Core4IT': 2, 'FirstMariaDbIT': 8, 'SecondMariaDbIT': 3, 'ThirdMariaDbIT': 2, 'WebE2ETest': 4}
         self.plan = self.module.assign(self.roots, self.durations)
 
     def test_complete_balanced_assignment(self):
-        self.assertEqual(set(self.plan), {'core-1', 'core-2', 'core-3', 'core-4', 'mariadb-1', 'mariadb-2', 'browser-1', 'browser-2'})
+        self.assertEqual(set(self.plan), {'core-1', 'core-2', 'core-3', 'core-4', 'mariadb-1', 'mariadb-2', 'mariadb-3', 'browser-1', 'browser-2'})
         names = [root['name'] for roots in self.plan.values() for root in roots]
         self.assertEqual(sorted(names), sorted(root['name'] for root in self.roots))
         self.assertEqual({group: [root['name'] for root in roots] for group, roots in self.plan.items()}, {
             'core-1': ['CoreTest', 'Core4IT'], 'core-2': ['H2IT'], 'core-3': ['Core2IT'], 'core-4': ['Core3IT'],
-            'mariadb-1': ['FirstMariaDbIT'], 'mariadb-2': ['SecondMariaDbIT'],
+            'mariadb-1': ['FirstMariaDbIT'], 'mariadb-2': ['SecondMariaDbIT'], 'mariadb-3': ['ThirdMariaDbIT'],
             'browser-1': ['PhoneE2ETest'], 'browser-2': ['WebE2ETest']})
 
     def test_unit_tests_stay_in_the_group_that_runs_the_unit_phase(self):
@@ -231,7 +232,7 @@ class PartitionTests(unittest.TestCase):
                         passed=True, tests=len(members), xmlTests=len(members), coverageSha256=hashlib.sha256(coverage).hexdigest())))
                 artifacts = root / 'ci-results'
                 with contextlib.redirect_stdout(None): self.module.aggregate(artifacts)
-                self.assertEqual(len(list((root / 'ci-coverage').glob('*.exec'))), 8)
+                self.assertEqual(len(list((root / 'ci-coverage').glob('*.exec'))), 9)
                 artifact = artifacts / 'test-partition-browser-1'
                 for name, replacement in [('jacoco.exec', b'corrupt'), ('test-perf/ci-events-1.tsv', b''),
                                           ('surefire-reports/TEST-Example.xml', b'<testsuite tests="5"><testcase name="case0"/></testsuite>'),

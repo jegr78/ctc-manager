@@ -112,7 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core-1, core-2, core-3, core-4, mariadb-1, mariadb-2, browser-1, browser-2]
+        group: [core-1, core-2, core-3, core-4, mariadb-1, mariadb-2, mariadb-3, browser-1, browser-2]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/test-partition

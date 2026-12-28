@@ -11,7 +11,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 CORE = ('core-1', 'core-2', 'core-3', 'core-4')
-DATABASE = ('mariadb-1', 'mariadb-2')
+DATABASE = ('mariadb-1', 'mariadb-2', 'mariadb-3')
 BROWSER = ('browser-1', 'browser-2')
 GROUPS = CORE + DATABASE + BROWSER
 

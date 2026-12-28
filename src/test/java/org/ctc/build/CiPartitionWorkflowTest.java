@@ -50,7 +50,7 @@ class CiPartitionWorkflowTest {
         var strategy = (Map<String, Object>) worker.get("strategy");
         assertThat(strategy.get("fail-fast")).as("one failure must not cancel the other groups").isEqualTo(false);
         assertThat(((Map<String, List<String>>) strategy.get("matrix")).get("group")).as("the groups of test-partitions.py")
-                .containsExactly("core-1", "core-2", "core-3", "core-4", "mariadb-1", "mariadb-2", "browser-1", "browser-2");
+                .containsExactly("core-1", "core-2", "core-3", "core-4", "mariadb-1", "mariadb-2", "mariadb-3", "browser-1", "browser-2");
         assertThat((List<Map<String, Object>>) worker.get("steps")).anySatisfy(step -> {
             assertThat(step.get("uses")).isEqualTo("./.github/actions/test-partition");
             assertThat((Map<String, String>) step.get("with")).containsEntry("group", "${{ matrix.group }}");
