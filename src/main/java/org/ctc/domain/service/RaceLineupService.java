@@ -12,6 +12,7 @@ import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
@@ -65,13 +66,14 @@ public class RaceLineupService {
 				// A driver index may name only the parent team; a parent that races itself lists its own drivers.
 				boolean parentRaces = raceTeams.stream().anyMatch(side -> side.getId().equals(parent.getId()));
 				var drivers = Stream.concat(subTeams.stream(), parentRaces ? Stream.empty() : Stream.of(parent))
-						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream())
-						.toList();
+						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream());
 				var racing = raceTeams.stream().filter(side -> side.getParentOrSelf().getId().equals(parent.getId()))
 						.sorted(Comparator.comparing(Team::getShortName)).toList();
-				teamEntries.add(new LineupTeamEntry(parent, offered(race, parent, drivers, rows), racing, true));
+				var registered = Stream.concat(drivers, racing.stream().flatMap(side -> successorDrivers(season, side, raceTeams))).toList();
+				teamEntries.add(new LineupTeamEntry(parent, offered(race, parent, registered, rows), racing, true));
 			} else {
-				var drivers = seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), team.getId());
+				var drivers = Stream.concat(seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), team.getId()).stream(),
+						successorDrivers(season, team, raceTeams)).toList();
 				teamEntries.add(new LineupTeamEntry(team, offered(race, team, drivers, rows), List.of(), false));
 			}
 		}
@@ -82,6 +84,21 @@ public class RaceLineupService {
 		var registeredTeams = seasonDriverRepository.findBySeasonId(season.getId()).stream()
 				.collect(Collectors.toMap(row -> row.getDriver().getId(), row -> row.getTeam().getShortName()));
 		return new LineupData(race, homeEntry, awayEntry, foreignRows, registeredTeams);
+	}
+
+	/**
+	 * The drivers registered for the team that replaced {@code team}, and for the parent of a successor that is a sub-team.
+	 * They are fielded for the replaced team, whose results the successor holds. None when the successor's organisation is the opponent.
+	 */
+	private Stream<SeasonDriver> successorDrivers(Season season, Team team, List<Team> raceTeams) {
+		var successor = season.activeTeam(team);
+		boolean opponent = raceTeams.stream().anyMatch(side -> LineupTargetRules.sameOrganisation(side, successor)
+				&& !LineupTargetRules.sameOrganisation(side, team));
+		if (successor.getId().equals(team.getId()) || opponent) {
+			return Stream.empty();
+		}
+		return Stream.of(successor, successor.getParentOrSelf()).distinct()
+				.flatMap(side -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), side.getId()).stream());
 	}
 
 	/** A row, guests included, that attributes a result to a team outside the race; without a result it is a leftover. */

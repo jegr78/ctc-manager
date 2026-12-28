@@ -45,6 +45,7 @@ class LineupTeamScopeIT {
 	@Autowired private TestHelper helper;
 	@Autowired private RaceLineupService lineupService;
 	@Autowired private RaceService raceService;
+	@Autowired private SeasonManagementService seasonManagement;
 	@Autowired private SeasonRepository seasons;
 	@Autowired private MatchRepository matches;
 	@Autowired private RaceLineupRepository lineups;
@@ -161,6 +162,71 @@ class LineupTeamScopeIT {
 
 		// then
 		assertThat(storedTeam()).as("a sub-team scores for its parent").isEqualTo(sister.getId());
+	}
+
+	@Test
+	void givenAReplacedTeam_whenTheEditorOpens_thenItOffersTheSuccessorsDriversForTheTeamOfTheRace() throws Exception {
+		// given
+		lineupService.saveLineup(race.getId(), Map.of(rivalDriver.getId(), rival.getId()));
+		var successor = helper.createTeam("Test Scope Successor " + id, "Test_SN_" + id);
+		var joined = replace(rival, successor);
+
+		// when
+		var choice = editor().selectFirst("input[name=driver_" + joined.getId() + "]");
+
+		// then
+		assertThat(choice).as("driver of the successor").isNotNull();
+		assertThat(choice.val()).as("rows name the team of the race").isEqualTo(rival.getId().toString());
+		assertThat(choice.hasAttr("checked")).isFalse();
+		assertThat(editor().select("input[name=driver_" + rivalDriver.getId() + "][checked]").eachAttr("value"))
+				.as("stored row").containsExactly(rival.getId().toString());
+
+		// when
+		lineupService.saveLineup(race.getId(), Map.of(rivalDriver.getId(), rival.getId(), joined.getId(), UUID.fromString(choice.val())));
+
+		// then
+		assertThat(lineups.findByRaceId(race.getId())).extracting(row -> row.getTeam().getId()).containsExactly(rival.getId(), rival.getId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void givenAReplacedSubTeam_whenTheEditorOpens_thenItOffersTheSuccessorsDriversForTheRacingSubTeam(boolean registeredForParent) throws Exception {
+		// given
+		var organisation = helper.createTeam("Test Scope New Org " + id, "Test_SNO_" + id);
+		var successor = helper.createSubTeam("Test Scope New Sub " + id, "Test_SNS_" + id, organisation);
+		var joined = replace(racing, successor, registeredForParent ? organisation : successor);
+
+		// when
+		var choices = editor().select("select[name=driver_" + joined.getId() + "] option[value~=.+]").eachAttr("value");
+
+		// then
+		assertThat(choices).containsExactly(racing.getId().toString());
+	}
+
+	@Test
+	void givenTheSuccessorAsOpponent_whenTheEditorOpens_thenItsDriversAppearOnlyThere() throws Exception {
+		// given
+		var successor = helper.createTeam("Test Scope Successor " + id, "Test_SN_" + id);
+		race = helper.createRace(matchday, helper.createMatch(matchday, rival, successor));
+		var joined = replace(rival, successor);
+
+		// when
+		var choices = editor().select("input[name=driver_" + joined.getId() + "]").eachAttr("value");
+
+		// then
+		assertThat(choices).containsExactly(successor.getId().toString());
+	}
+
+	private Driver replace(Team replaced, Team successor) {
+		return replace(replaced, successor, successor);
+	}
+
+	private Driver replace(Team replaced, Team successor, Team registered) {
+		var driver = helper.createDriver("Test_Scope_" + id + "_N", "Test Scope New");
+		seasonManagement.replaceTeam(season.getId(), replaced.getId(), successor.getId(), java.time.LocalDate.of(2026, 1, 1));
+		helper.createSeasonDriver(season, driver, registered);
+		reload();
+		return driver;
 	}
 
 	private Race reloadedRace() {
