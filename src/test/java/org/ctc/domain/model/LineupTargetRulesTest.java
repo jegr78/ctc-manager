@@ -78,6 +78,26 @@ class LineupTargetRulesTest {
                 .as("a sister team row belongs to the fielding side while the home slot is empty").isTrue();
     }
 
+    @Test
+    void givenReplacedSubTeamAgainstItsSister_whenAskingForSuccessors_thenTheSharedParentIsLeftOut() {
+        // given
+        var third = team("P3", parent);
+        var sisters = race(first, third);
+        var foreign = race(first, other);
+        for (var race : java.util.List.of(sisters, foreign)) replace(race.getMatchday().getSeason(), first, second);
+
+        // when / then
+        assertThat(LineupTargetRules.successorTeams(sisters, first)).as("the parent's drivers may race for either side").containsExactly(second);
+        assertThat(LineupTargetRules.successorTeams(foreign, first)).containsExactly(second, parent);
+    }
+
+    private static void replace(Season season, Team replaced, Team successor) {
+        var before = new SeasonTeam(season, replaced);
+        var after = new SeasonTeam(season, successor);
+        before.setSuccessor(after);
+        season.getSeasonTeams().addAll(java.util.List.of(before, after));
+    }
+
     private static Team team(String name, Team parent) {
         var team = new Team(name, name, parent);
         team.setId(UUID.randomUUID());

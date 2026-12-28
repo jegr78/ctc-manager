@@ -1,5 +1,6 @@
 package org.ctc.domain.model;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -39,19 +40,21 @@ public final class LineupTargetRules {
 
     /**
      * The teams whose registered drivers a replaced side may field besides its own: every successor, with its parent when it is a
-     * sub-team. Their rows name the side, whose results the last successor holds. Teams of the opponent are left out.
+     * sub-team. Their rows name the side, whose results the last successor holds. Left out are teams of the opponent and a parent
+     * whose organisation the opponent belongs to.
      */
     public static List<Team> successorTeams(Race race, Team side) {
         if (race.getMatchday() == null || race.getMatchday().getSeason() == null) return List.of();
-        return race.getMatchday().getSeason().successors(side).stream().flatMap(team -> Stream.of(team, team.getParentOrSelf()))
-                .filter(team -> !team.getId().equals(side.getId()))
-                .filter(team -> Stream.of(race.getHomeTeam(), race.getAwayTeam())
-                        .noneMatch(opponent -> opponent != null && !opponent.getId().equals(side.getId()) && isOf(opponent, team, side)))
-                .distinct().toList();
-    }
-
-    private static boolean isOf(Team opponent, Team team, Team side) {
-        return opponent.getId().equals(team.getId()) || sameOrganisation(opponent, team) && !sameOrganisation(opponent, side);
+        var opponents = Stream.of(race.getHomeTeam(), race.getAwayTeam())
+                .filter(team -> team != null && !team.getId().equals(side.getId())).toList();
+        var teams = new LinkedHashSet<Team>();
+        for (var successor : race.getMatchday().getSeason().successors(side)) {
+            var parent = successor.getParentOrSelf();
+            if (opponents.stream().noneMatch(opponent -> opponent.getId().equals(successor.getId())
+                    || sameOrganisation(opponent, successor) && !sameOrganisation(opponent, side))) teams.add(successor);
+            if (!parent.getId().equals(side.getId()) && opponents.stream().noneMatch(opponent -> sameOrganisation(opponent, parent))) teams.add(parent);
+        }
+        return List.copyOf(teams);
     }
 
     /** The side a driver registered for {@code registered} is fielded for: that team itself, or the side it replaced. */

@@ -271,11 +271,12 @@ class LineupTeamScopeIT {
 				tuple(rivalDriver.getId(), rival.getShortName()), tuple(joined.getId(), rival.getShortName()), tuple(opponentDriver.getId(), opponent.getShortName()));
 
 		// when
-		raceService.saveResults(race.getId(), List.of(new RaceService.RaceResultData(joined.getId(), joined.getPsnId(), null, 1, 1, true),
+		var message = raceService.saveResults(race.getId(), List.of(new RaceService.RaceResultData(joined.getId(), joined.getPsnId(), null, 1, 1, true),
 				new RaceService.RaceResultData(opponentDriver.getId(), opponentDriver.getPsnId(), null, 2, 2, false)));
 		reload();
 
 		// then
+		assertThat(message).contains("The lineup now lists").contains(joined.getPsnId()).contains(opponentDriver.getPsnId());
 		var match = matches.findById(race.getMatch().getId()).orElseThrow();
 		assertThat(List.of(match.getHomeScore(), match.getAwayScore())).as("match score").isEqualTo(List.of(25, 19));
 		assertThat(lineups.findByRaceId(race.getId())).extracting(row -> row.getDriver().getId(), row -> row.getTeam().getId())
