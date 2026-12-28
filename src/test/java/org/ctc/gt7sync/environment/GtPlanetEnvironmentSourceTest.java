@@ -103,4 +103,15 @@ class GtPlanetEnvironmentSourceTest {
                 + WeatherPreset.available(rain ? TrackRainCapability.RAIN : TrackRainCapability.DRY_ONLY).stream().map(p -> "<li>" + p.name() + " | " + p.getDescription() + "</li>").collect(Collectors.joining()) + "</ul>";
         return "<div class='bbCodeSpoiler'><button><span class='bbCodeSpoiler-button-title'>" + name + "</span></button><div class='bbCodeBlock-content'>" + sections + nested + "</div></div>";
     }
+
+    @org.junit.jupiter.api.Test
+    void whenReadingTheTimesOfDay_thenEveryLayoutListsItsOwnInTheSameOrder() throws Exception {
+        // when
+        var times = GtPlanetEnvironmentSource.timesOfDay();
+
+        // then
+        org.assertj.core.api.Assertions.assertThat(times).startsWith("Early Dawn", "Dawn", "Sunrise").endsWith("Night", "Midnight").hasSize(11);
+        org.assertj.core.api.Assertions.assertThat(GtPlanetEnvironmentSource.bundled().profiles()).allSatisfy(profile ->
+                org.assertj.core.api.Assertions.assertThat(times).containsSubsequence(profile.timeOfDay()));
+    }
 }

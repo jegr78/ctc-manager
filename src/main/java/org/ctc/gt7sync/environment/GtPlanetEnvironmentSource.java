@@ -46,6 +46,10 @@ public class GtPlanetEnvironmentSource {
             return JSON.readValue(bytes, Snapshot.class);
         }
     }
+    /** Every time of day in its order over the day, from the layout that offers all of them. */
+    public static List<String> timesOfDay() throws IOException {
+        return bundled().profiles().stream().map(Profile::timeOfDay).max(Comparator.comparingInt(List::size)).orElseThrow();
+    }
     public static Snapshot parse(String html, Instant retrieved) throws IOException {
         if (html == null || html.length() >= MAX) throw new IOException("GTPlanet reference exceeds its size limit");
         try {

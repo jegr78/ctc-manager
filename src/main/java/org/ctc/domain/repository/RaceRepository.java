@@ -27,6 +27,13 @@ public interface RaceRepository extends JpaRepository<Race, UUID>, RaceSelection
 	@EntityGraph(attributePaths = {"penaltyRevisions", "settings"})
 	List<Race> findWithPenaltyRevisionsByIdIn(Collection<UUID> raceIds);
 
+	/** The races of the seasons that have a result, with the results and everything a statistic reads of them. */
+	@EntityGraph(attributePaths = {"matchday.phase.season", "matchday.group", "match.homeTeam.parentTeam", "match.awayTeam.parentTeam",
+			"playoffMatchup.team1.parentTeam", "playoffMatchup.team2.parentTeam", "homeTeamOverride.parentTeam", "awayTeamOverride.parentTeam",
+			"track", "car", "settings", "results.driver"})
+	@Query("SELECT r FROM Race r WHERE r.matchday.phase.season.id IN :seasonIds AND r.results IS NOT EMPTY")
+	List<Race> findWithResultsBySeasonIdIn(Collection<UUID> seasonIds);
+
 	/** The given races whose match, or else playoff matchup, has a leg with results. */
 	@Query("SELECT r.id FROM Race r WHERE r.id IN :raceIds AND EXISTS (SELECT leg.id FROM Race leg "
 			+ "WHERE leg.results IS NOT EMPTY AND (leg.match = r.match OR r.match IS NULL AND leg.playoffMatchup = r.playoffMatchup))")

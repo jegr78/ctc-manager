@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.ConversionTimeoutException;
 import org.ctc.domain.exception.ConversionUnavailableException;
 
 /** Turns images into PNG without {@code ImageIO}. */
@@ -20,6 +21,7 @@ public interface PngConverter {
      * @param maxSide the largest width and height in pixels the image may have
      * @param maxResultSide the largest width and height of the PNG; larger images shrink in proportion
      * @throws ConversionUnavailableException when the converter cannot start or crashes
+     * @throws ConversionTimeoutException when the conversion takes too long
      * @throws BusinessRuleException when the image has another format or is unreadable, animated or too large
      */
     byte[] reencode(byte[] image, int maxSide, int maxResultSide);

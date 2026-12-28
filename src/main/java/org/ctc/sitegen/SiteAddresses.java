@@ -15,19 +15,21 @@ public final class SiteAddresses {
     public static final String STANDINGS = "standings";
     public static final String MATCHDAYS = "matchdays";
     public static final String DRIVER_RANKING = "driver-ranking";
+    public static final String STATISTICS = "statistics.html";
     public static final String PLAYOFF = "playoff.html";
 
     private SiteAddresses() {
     }
 
     /** The pages every season has, for navigation. */
-    public record SeasonPages(String standings, String matchdays, String incidents, String driverRanking, String info, String playoff) {
+    public record SeasonPages(String standings, String matchdays, String incidents, String driverRanking, String info, String playoff,
+                              String statistics) {
     }
 
     public static SeasonPages season(String seasonId) {
         String directory = seasonDirectory(seasonId) + "/";
         return new SeasonPages(directory + page(STANDINGS), directory + page(MATCHDAYS), directory + "incidents.html",
-                directory + page(DRIVER_RANKING), directory + "info.html", directory + PLAYOFF);
+                directory + page(DRIVER_RANKING), directory + "info.html", directory + PLAYOFF, directory + STATISTICS);
     }
 
     public static SeasonPages season(UUID seasonId) {
@@ -81,6 +83,11 @@ public final class SiteAddresses {
     /** Below the season directory. */
     public static String playoffRound(PlayoffRound round) {
         return PLAYOFF + "#" + PlayoffBracketViewService.anchor(round);
+    }
+
+    /** The race on the page of its matchday, for regular and playoff races alike. */
+    public static String race(UUID seasonId, UUID matchdayId, UUID raceId) {
+        return inSeason(seasonId, matchday(matchdayId)) + "#" + raceAnchor(raceId);
     }
 
     public static String raceAnchor(UUID raceId) {
