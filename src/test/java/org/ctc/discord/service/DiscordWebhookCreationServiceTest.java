@@ -14,16 +14,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import org.ctc.discord.DiscordBotIdentityCache;
 import org.ctc.discord.DiscordHostValidator;
+import org.ctc.discord.DiscordRateLimitInterceptor;
 import org.ctc.discord.DiscordRestClient;
 import org.ctc.discord.DiscordRestClient.AccessChannel;
 import org.ctc.discord.dto.DiscordConfigForm;
 import org.ctc.discord.dto.Webhook;
 import org.ctc.discord.exception.DiscordApiException;
+import org.ctc.discord.exception.DiscordApiExceptionMapper;
 import org.ctc.discord.exception.DiscordAuthException;
+import org.ctc.discord.exception.DiscordDisabledException;
 import org.ctc.discord.exception.DiscordMissingPermissionsException;
 import org.ctc.discord.exception.DiscordNotFoundException;
 import org.ctc.discord.exception.DiscordTransientException;
@@ -31,12 +35,16 @@ import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.model.DiscordWebhookTarget;
 import org.ctc.discord.service.DiscordWebhookCreationService.Outcome;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.integration.OutboundPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 class DiscordWebhookCreationServiceTest {
 
@@ -340,6 +348,22 @@ class DiscordWebhookCreationServiceTest {
 			assertThat(failure()).isInstanceOf(DiscordTransientException.class).hasMessageContaining("did not confirm")
 					.hasMessageNotContaining(TOKEN);
 		}
+		assertThat(config.getAnnouncementWebhookUrl()).isEmpty();
+	}
+
+	@Test
+	void givenPausedIntegrations_whenCreate_thenNoRequestLeavesTheAppAndNothingIsStored() {
+		// given
+		var paused = new DiscordRateLimitInterceptor(Clock.systemUTC(), "0", "", 0, new OutboundPolicy(false, new MockEnvironment()));
+		var builder = RestClient.builder().baseUrl("https://discord.com/api/v10");
+		var server = MockRestServiceServer.bindTo(builder).build();
+		var client = new DiscordRestClient(builder.requestInterceptor(paused).build());
+		var pausedService = new DiscordWebhookCreationService(configs, client, bot, new DiscordHostValidator("discord.com"));
+
+		// when / then
+		assertThatThrownBy(() -> pausedService.create(DiscordWebhookTarget.ANNOUNCEMENT, form(), false))
+				.isInstanceOf(DiscordDisabledException.class).hasMessage(DiscordApiExceptionMapper.DISABLED_MESSAGE);
+		server.verify();
 		assertThat(config.getAnnouncementWebhookUrl()).isEmpty();
 	}
 
