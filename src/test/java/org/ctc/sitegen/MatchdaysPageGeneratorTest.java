@@ -290,10 +290,16 @@ class MatchdaysPageGeneratorTest {
                 UUID.randomUUID(), null, "Charlie", null, null, null, 3, null,
                 0, 0, false, false, false,
                 List.of(new PlayoffBracketViewService.LegView(UUID.randomUUID(), "Race 1", 0, 0, false)));
+        var bye = new PlayoffBracketViewService.MatchupView(UUID.randomUUID(), 3,
+                UUID.randomUUID(), null, "Delta", null, null, null, 4, null,
+                0, 0, true, false, true, List.of(), null, false, true);
+        var byeOfTheFirstSlot = new PlayoffBracketViewService.MatchupView(UUID.randomUUID(), 4,
+                null, UUID.randomUUID(), null, "Echo", null, null, null, 5,
+                0, 0, false, true, true, List.of(), null, false, true);
         var context = new Context();
         context.setVariable("brackets", List.of(new PlayoffBracketViewService.PlayoffBracketView(UUID.randomUUID(),
                 "Fixture playoffs", List.of(new PlayoffBracketViewService.RoundView("Final", 1,
-                        List.of(completed, pending))), List.of())));
+                        List.of(completed, pending, bye, byeOfTheFirstSlot))), List.of())));
         context.setVariable("season", new Season("Fixture season", 2026, 98));
         context.setVariable("pageTitle", "Fixture playoffs");
         context.setVariable("currentPage", "playoff");
@@ -310,6 +316,9 @@ class MatchdaysPageGeneratorTest {
         assertThat(matches.get(1).select(".matchup-status").text()).isEqualTo("Pending");
         assertThat(matches.get(1).select(".bracket-team").last().text()).isEqualTo("TBD");
         assertThat(matches.get(1).select(".playoff-legs tbody td").eachText()).containsExactly("-", "-");
+        assertThat(matches.get(2).select(".matchup-status").text()).isEqualTo("Bye");
+        assertThat(matches.get(2).select(".bracket-team").eachText()).as("a bye has no score and no opponent to come").containsExactly("(4)Delta", "Bye");
+        assertThat(matches.get(3).select(".bracket-team").eachText()).containsExactly("Bye", "(5)Echo");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
