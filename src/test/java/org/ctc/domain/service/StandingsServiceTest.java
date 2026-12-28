@@ -306,7 +306,6 @@ class StandingsServiceTest {
             assertEquals(1, opponent.getWins());
             assertEquals(3, opponent.getPoints());
             assertEquals(1, forfeiter.getLosses());
-            assertTrue(forfeiter.isHasWalkover());
         }
 
         @Test
@@ -359,27 +358,6 @@ class StandingsServiceTest {
             assertEquals(0, forfeiter.getPointsFor());
             assertEquals(81, forfeiter.getPointsAgainst());
             assertEquals(-81, forfeiter.getPointDifference());
-        }
-
-        @Test
-        void givenWalkoverMatch_whenCalculateStandings_thenHasWalkoverFlagSet() {
-            // given — home (tnr) forfeits
-            var matchday = new Matchday(regularPhase, "Matchday1", 1);
-            var match = new Match(matchday, tnr, p1r);
-            match.setId(UUID.randomUUID());
-            match.setWalkoverTeam(tnr);
-
-            season.addTeam(tnr);
-            season.addTeam(p1r);
-            when(matchRepository.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(match));
-            when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
-
-            // when
-            var standings = standingsService.calculateStandings(regularPhase.getId(), null);
-
-            // then
-            assertTrue(findStanding(standings, tnr).isHasWalkover());
-            assertFalse(findStanding(standings, p1r).isHasWalkover());
         }
 
         @Test

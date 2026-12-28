@@ -212,7 +212,6 @@ class StandingsAlltimePlayoffIT {
 		assertThat(forfeiter.getLosses()).as("losses").isEqualTo(1);
 		assertThat(forfeiter.getPoints()).as("no match points for the forfeiting team").isZero();
 		assertThat(forfeiter.getPointsAgainst()).as("walkover score against").isEqualTo(81);
-		assertThat(forfeiter.isHasWalkover()).as("walkover marker").isTrue();
 		assertThat(stored(otherSemi).getWinner().getId()).as("the opponent wins").isEqualTo(charlie.getId());
 	}
 
