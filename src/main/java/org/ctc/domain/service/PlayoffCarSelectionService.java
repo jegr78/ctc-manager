@@ -4,13 +4,12 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Playoff;
@@ -40,6 +39,7 @@ public class PlayoffCarSelectionService {
     private final RacePenaltyLifecycleGuard penaltyGuard;
     private final RaceDisqualificationLifecycleGuard disqualificationGuard;
     private final HomeSideChecks homeSides;
+    private final MatchupBroadcasts broadcasts;
 
     public void lock(Playoff playoff) {
         try {
@@ -114,27 +114,25 @@ public class PlayoffCarSelectionService {
         }
     }
 
-    public void seat(Participants change) {
-        seat(change, storedSeeds(change.matchup().getRound().getPlayoff()));
+    public Optional<String> seat(Participants change) {
+        return seat(change, storedSeeds(change.matchup().getRound().getPlayoff()));
     }
 
     /**
-     * Changes the teams of the matchup and the sides of its races; without both teams none of them is reversed. Another pair
-     * of two known teams drops the broadcast of the former one; the result names the matchup when that happened.
+     * Changes the teams of the matchup and the sides of its races; without both teams none of them is reversed. A team
+     * that leaves a full matchup takes stream link and streamer with it; the result then names the former pair.
      */
     public Optional<String> seat(Participants change, Seeds seeds) {
         if (change.teamsStay()) return Optional.empty();
-        boolean dropsBroadcast = change.isAnotherPair() && change.matchup().hasBroadcast();
         var matchup = change.matchup();
+        var formerPair = change.breaksPair() && matchup.hasBroadcast() ? Optional.of(name(matchup)) : Optional.<String>empty();
         var legs = races.findByPlayoffMatchupId(matchup.getId());
         var reversed = PlayoffHomeSides.reversed(matchup, change.team1(), change.team2(), legs, seeds.after());
         matchup.setTeam1(change.team1());
         matchup.setTeam2(change.team2());
         legs.stream().filter(race -> race.getMatch() == null).forEach(race -> race.seatPlayoffTeams(reversed.contains(race.getId())));
-        if (!dropsBroadcast) return Optional.empty();
-        matchup.setStreamLink(null);
-        matchup.setStreamer(null);
-        return Optional.of(name(matchup));
+        if (formerPair.isPresent()) broadcasts.change(matchup, null, null);
+        return formerPair;
     }
 
     /**
@@ -201,13 +199,9 @@ public class PlayoffCarSelectionService {
     }
 
     public record Participants(PlayoffMatchup matchup, Team team1, Team team2) {
-        /** Whether two known teams give way to two known teams of which at least one is new. */
-        boolean isAnotherPair() {
-            return matchup.isReady() && team1 != null && team2 != null && !pair(matchup.getTeam1(), matchup.getTeam2()).equals(pair(team1, team2));
-        }
-
-        private static Set<UUID> pair(Team first, Team second) {
-            return new HashSet<>(List.of(first.getId(), second.getId()));
+        /** Whether one of two known teams leaves; a swap of the slots is none. */
+        boolean breaksPair() {
+            return matchup.isReady() && Stream.of(matchup.getTeam1(), matchup.getTeam2()).anyMatch(team -> !same(team, team1) && !same(team, team2));
         }
 
         boolean teamsStay() {

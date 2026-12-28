@@ -22,6 +22,7 @@ import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
+import org.ctc.domain.service.SideChanges;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -285,7 +286,7 @@ public class PlayoffController {
     public String saveBroadcast(@PathVariable UUID matchupId, @Valid @ModelAttribute("broadcastForm") BroadcastForm form,
                                 BindingResult result, Model model, RedirectAttributes redirectAttributes) {
         if (!result.hasFieldErrors("streamLink") && !playoffService.acceptsStreamLink(matchupId, form.getStreamLink())) {
-            result.rejectValue("streamLink", "invalid", Broadcast.INVALID_LINK);
+            result.rejectValue("streamLink", "invalid", Broadcast.rejection(form.getStreamLink()));
         }
         if (result.hasErrors()) {
             return matchupPage(matchupId, playoffService.getMatchupDetail(matchupId), model);
@@ -398,8 +399,8 @@ public class PlayoffController {
     public String reopen(@PathVariable UUID matchupId, @RequestParam(required = false) String reason,
                          RedirectAttributes redirectAttributes) {
         try {
-            playoffService.reopen(matchupId, reason);
-            redirectAttributes.addFlashAttribute("successMessage", "Matchup reopened for a new decision");
+            var withoutBroadcast = playoffService.reopen(matchupId, reason);
+            redirectAttributes.addFlashAttribute("successMessage", "Matchup reopened for a new decision" + SideChanges.withoutBroadcast(withoutBroadcast));
         } catch (EntityNotFoundException | IllegalStateException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", "Error: " + e.getMessage());
         }

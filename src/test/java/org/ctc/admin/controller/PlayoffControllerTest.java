@@ -112,6 +112,17 @@ class PlayoffControllerTest {
         assertNull(stored(matchup).getStreamer());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"https://stra\u00DFe.example/a", "https://\u03C3\u03BF\u03C6\u03CC\u03C2.example/a"})
+    void givenAHostThatBrowsersReadDifferently_whenABroadcastIsSaved_thenTheMessageNamesTheAsciiForm(String link) throws Exception {
+        // given
+        var matchup = knockoutMatch(PhaseType.PLAYOFF);
+
+        // when / then
+        mockMvc.perform(post(broadcastUrl(matchup)).param("streamLink", link)).andExpect(content().string(containsString("form that starts with xn--")));
+        assertNull(stored(matchup).getStreamLink());
+    }
+
     @Test
     void givenAnUnusableStoredLink_whenOnlyTheStreamerChanges_thenBothAreKept() throws Exception {
         // given
@@ -802,10 +813,15 @@ class PlayoffControllerTest {
         var placeMatch = playoff.getRounds().get(2).getMatchups().getFirst().getId();
         playoffService.addRaceToMatchup(placeMatch, null, null, null);
 
+        playoffService.updateBroadcast(placeMatch, "https://example.test/place", null);
+
         // when
-        playoffService.reopen(semifinals.get(0).getId(), "Wrong winner");
+        mockMvc.perform(post("/admin/playoffs/matchup/" + semifinals.get(0).getId() + "/reopen").param("reason", "Wrong winner"))
+                .andExpect(flash().attribute("successMessage", "Matchup reopened for a new decision. Stream link and streamer of the former teams removed: "
+                        + playoff.getRounds().get(2).getLabel() + " " + fixture.awayTeam().getShortName() + " vs T-ROF"));
 
         // then
+        assertNull(stored(playoff.getRounds().get(2).getMatchups().getFirst()).getStreamLink());
         var page = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/playoffs/matchup/" + placeMatch))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         org.assertj.core.api.Assertions.assertThat(page.select("button[name=winnerTeamId]")).isEmpty();

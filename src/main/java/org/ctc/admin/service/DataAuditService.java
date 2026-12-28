@@ -142,6 +142,11 @@ public class DataAuditService {
 		auditPlayoffTieBreaks(matchups, findings.get(PLAYOFF));
 		matches.stream().filter(match -> !Broadcast.isValidLink(match.getStreamLink()) && match.playoffMatchup() == null)
 				.forEach(match -> findings.get(Category.BROADCASTS).add(invalidStreamLink(describe(match), "match edit page")));
+		matches.stream().filter(match -> match.playoffMatchup() != null && Broadcast.clean(match.getStreamLink()) != null
+						&& Broadcast.clean(match.playoffMatchup().getStreamLink()) == null)
+				.forEach(match -> findings.get(Category.BROADCASTS).add(new DataAuditFinding(Category.BROADCASTS, AMBIGUOUS, describe(match),
+						"The match has a stored stream link, but its playoff matchup has none, so neither the website nor Discord posts show it",
+						"Enter the link on the matchup page")));
 		matchups.stream().filter(matchup -> !Broadcast.isValidLink(matchup.getStreamLink()))
 				.forEach(matchup -> findings.get(Category.BROADCASTS).add(invalidStreamLink(describe(matchup), "matchup page")));
 		auditSeedNumbers(playoffSeedRepository.findAllForBackup(), findings.get(PLAYOFF));
@@ -417,7 +422,7 @@ public class DataAuditService {
 
 	private static DataAuditFinding invalidStreamLink(String subject, String page) {
 		return new DataAuditFinding(Category.BROADCASTS, AMBIGUOUS, subject,
-				"The stored stream link is no http or https address, so the website does not show it",
+				"The stored stream link is no http or https address, so neither the website nor Discord posts show it",
 				"Enter the full address on the " + page + " or clear the field");
 	}
 

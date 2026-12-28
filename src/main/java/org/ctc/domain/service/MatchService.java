@@ -199,7 +199,7 @@ public class MatchService {
 		Match match = findById(id);
 		boolean ownBroadcast = match.playoffMatchup() == null;
 		if (ownBroadcast && !Broadcast.accepts(form.getStreamLink(), match.getStreamLink())) {
-			throw new BusinessRuleException(Broadcast.INVALID_LINK);
+			throw new BusinessRuleException(Broadcast.rejection(form.getStreamLink()));
 		}
 		String streamLink = ownBroadcast ? Broadcast.clean(form.getStreamLink()) : match.getStreamLink();
 		String streamer = ownBroadcast ? Broadcast.clean(form.getStreamer()) : match.getStreamer();

@@ -47,7 +47,8 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 		String links = links(errors, evidenceLinks);
 		String source = sourceUrl == null || sourceUrl.isBlank() ? null : WebAddress.parse(sourceUrl.strip(), WebAddress.HTTPS).orElse(null);
 		if (source == null && sourceUrl != null && !sourceUrl.isBlank()) {
-			errors.put("sourceUrl", "This is not a valid web address. Enter one https link with at most " + MAX_LINK + " characters.");
+			errors.put("sourceUrl", "This is not a valid web address. " + (WebAddress.hasAmbiguousHost(sourceUrl) ? WebAddress.AMBIGUOUS_HOST
+					: "Enter one https link with at most " + MAX_LINK + " characters."));
 		}
 		if (!errors.isEmpty()) throw new RecordedIncidentException(errors);
 		return new RecordedIncidentValues(place, drivers, report, findings, ruling, decisionDate, links, source);
@@ -71,7 +72,8 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 		for (String line : value.lines().map(String::strip).filter(line -> !line.isEmpty()).toList()) {
 			String link = WebAddress.parse(line, WebAddress.HTTP_OR_HTTPS).orElse(null);
 			if (link == null) {
-				errors.put("evidenceLinks", "A line is not a valid web address. Enter one http or https link per line, each with at most " + MAX_LINK + " characters.");
+				errors.put("evidenceLinks", "A line is not a valid web address. " + (WebAddress.hasAmbiguousHost(line) ? WebAddress.AMBIGUOUS_HOST
+						: "Enter one http or https link per line, each with at most " + MAX_LINK + " characters."));
 				return null;
 			}
 			links.add(link);

@@ -183,7 +183,7 @@ public class MatchController {
 	                       Model model,
 	                       RedirectAttributes redirectAttributes) {
 		if (!result.hasFieldErrors("streamLink") && !matchService.acceptsStreamLink(id, form.getStreamLink())) {
-			result.rejectValue("streamLink", "invalid", Broadcast.INVALID_LINK);
+			result.rejectValue("streamLink", "invalid", Broadcast.rejection(form.getStreamLink()));
 		}
 		if (result.hasErrors()) {
 			addEditContext(model, matchService.findById(id));

@@ -14,7 +14,8 @@ class BroadcastTest {
 	@CsvSource({"https://youtu.be/a?t=1&b=2, https://youtu.be/a?t=1&b=2", "' HTTP://example.test/live ', HTTP://example.test/live",
 			"https://example.test/größe, https://example.test/gr%C3%B6%C3%9Fe", "https://müller.example:8443/a?b=ü, https://xn--mller-kva.example:8443/a?b=%C3%BC",
 			"https://my_host.example/a, https://my_host.example/a", "https://example.test/a[1]|b, https://example.test/a%5B1%5D%7Cb",
-			"https://example.test/a?b=[1], https://example.test/a?b=[1]"})
+			"https://example.test/a?b=[1], https://example.test/a?b=[1]", "https://example.test/stra\u00DFe, https://example.test/stra%C3%9Fe",
+			"https://xn--strae-oqa.example/a, https://xn--strae-oqa.example/a"})
 	void givenAWebAddress_whenReadingTheBroadcastOfAMatchup_thenItIsALink(String stored, String url) {
 		// given
 		var matchup = new PlayoffMatchup();
@@ -30,7 +31,8 @@ class BroadcastTest {
 	@NullSource
 	@ValueSource(strings = {"", " ", "see Discord", "youtu.be/a", "//example.test/a", "javascript:alert(1)", "data:text/html,a", "ftp://example.test/a",
 			"https://user@example.test/a", "https://user:secret@example.test/a", "https:///a", "https:example.test", "https://example.test/a b", "https://example.test\\@other.test",
-			"https://exa mple_x.test/", "https://user@my_host.test/", "https://my_host..test/", "https://\uFF0Fexample.test/", "https://my_host.test:port/"})
+			"https://exa mple_x.test/", "https://user@my_host.test/", "https://my_host..test/", "https://\uFF0Fexample.test/", "https://my_host.test:port/",
+			"https://stra\u00DFe.example/a", "https://stra\u1E9Ee.example/a", "https://\u03C3\u03BF\u03C6\u03CC\u03C2.example/a", "https://a\u200Db.example/a", "https://a\u200Cb.example/a"})
 	void givenAnyOtherText_whenReadingTheBroadcastOfAMatch_thenThereIsNone(String stored) {
 		// given
 		var match = new Match();

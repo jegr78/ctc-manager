@@ -36,8 +36,9 @@ public class PlayoffSeedingService {
 	private final RaceRepository raceRepository;
     private final PlayoffCarSelectionService carSelections;
 
+	/** Fills or empties one slot; the result names the former pair when its stream link and streamer went. */
 	@Transactional
-	public void seedTeam(UUID matchupId, UUID teamId, int slot) {
+	public Optional<String> seedTeam(UUID matchupId, UUID teamId, int slot) {
 		PlayoffMatchup matchup = playoffMatchupRepository.findById(matchupId)
 				.orElseThrow(() -> new EntityNotFoundException("PlayoffMatchup", matchupId));
         var playoff = matchup.getRound().getPlayoff();
@@ -48,8 +49,9 @@ public class PlayoffSeedingService {
         var change = new PlayoffCarSelectionService.Participants(matchup,
                 slot == 1 ? team : matchup.getTeam1(), slot == 2 ? team : matchup.getTeam2());
         carSelections.requireValid(playoff, List.of(change));
-        carSelections.seat(change);
+        var withoutBroadcast = carSelections.seat(change);
 		playoffMatchupRepository.save(matchup);
+		return withoutBroadcast;
 	}
 
 	@Transactional(readOnly = true)
