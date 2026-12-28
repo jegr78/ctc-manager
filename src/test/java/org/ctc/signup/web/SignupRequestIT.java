@@ -65,7 +65,7 @@ class SignupRequestIT {
                 String answer = connection.everything();
 
                 // then
-                assertThat(answer).as(headers).matches("(?s)HTTP/1\\.1 4(03|11|13) .*").containsOnlyOnce("HTTP/1.1 ");
+                assertThat(answer).as(headers).matches("(?s)HTTP/1\\.1 4(03|11|13) .*").containsOnlyOnce("HTTP/1.1 ").contains("\r\nConnection: close\r\n");
             }
         }
     }
@@ -84,23 +84,21 @@ class SignupRequestIT {
         // when
         try (var connection = send("POST /signup", client + MULTIPART + "Content-Length: 3000000\r\n", "")) {
             // then
-            assertThat(connection.everything()).startsWith("HTTP/1.1 429 ").contains("Too many attempts from your connection.");
+            assertThat(connection.everything()).startsWith("HTTP/1.1 429 ")
+                    .contains("Too many attempts from your connection.", "\r\nConnection: close\r\n");
         }
     }
 
     @Test
-    void givenCompleteSignup_whenItIsAnswered_thenTheConnectionServesTheNextRequest() throws IOException {
+    void givenCompleteSignup_whenItIsAnswered_thenTheEndOfTheConnectionIsAnnounced() throws IOException {
         // given
         String body = START + "{\"name\":\"Test\",\"shortName\":\"T\",\"people\":[{\"role\":\"MANAGER\",\"name\":\"Test\",\"discordName\":\"t\"},"
                 + "{\"role\":\"STEWARD\",\"name\":\"Test\"}]}\r\n--x--\r\n";
 
         // when
         try (var connection = send("POST /signup", client() + MULTIPART + "Content-Length: " + body.length() + "\r\n", body)) {
-            assertThat(connection.start()).startsWith("HTTP/1.1 409 ");
-            connection.send("GET /signup/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
-
             // then
-            assertThat(connection.start()).startsWith("HTTP/1.1 200 ");
+            assertThat(connection.everything()).startsWith("HTTP/1.1 409 ").contains("\r\nConnection: close\r\n");
         }
     }
 

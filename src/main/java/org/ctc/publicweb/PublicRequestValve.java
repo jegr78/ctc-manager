@@ -61,6 +61,8 @@ class PublicRequestValve extends ValveBase {
         var received = request.getCoyoteRequest();
         var body = received.getInputBuffer();
         received.setInputBuffer(new TimedBody(body, bodyTimeLimit));
+        // Announced, because a proxy would send its next request into a connection that ends unread.
+        response.setHeader("Connection", "close");
         try {
             getNext().invoke(request, response);
         } finally {
