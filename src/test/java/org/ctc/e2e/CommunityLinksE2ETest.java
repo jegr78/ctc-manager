@@ -143,6 +143,20 @@ class CommunityLinksE2ETest extends PlaywrightConfig {
         assertThat(button("Move Test A up")).isFocused();
     }
 
+    @Test
+    void whenDoubleClickingAnArrow_thenTheLinkMovesOnceWithoutAnError() {
+        // given
+        page.navigate(url("/admin/community-links"));
+
+        // when
+        button("Move Test A down").dblclick();
+
+        // then
+        assertThat(page.locator(".alert-success")).hasText("\"Test A\" is now number 2 of 3.");
+        assertThat(page.locator(".alert-error")).hasCount(0);
+        assertThat(names()).hasText(new String[]{"Test B", "Test A", "Test C"});
+    }
+
     private Locator names() {
         return page.locator("[data-testid=community-link] strong");
     }
