@@ -86,6 +86,7 @@ class TeamSignupDecisionIT {
             teams.flush();
             teams.deleteAll(own.stream().filter(team -> !team.isSubTeam()).toList());
         });
+        helper.deleteCreated();
     }
 
     @Test
