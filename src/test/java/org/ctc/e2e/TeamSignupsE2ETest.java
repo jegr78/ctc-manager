@@ -510,6 +510,38 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
                 .extracting(TeamSignup::getSubmittedAt).as("18:45 in Berlin").containsExactly(Instant.parse("2026-11-03T17:45:00Z"));
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenRefusedLogo_whenSaving_thenNothingIsStoredUntilTheFileIsRemoved(int width) {
+        // given
+        page.setViewportSize(width, 1000);
+        page.navigate(url("/admin/signups/new?seasonId=" + season.getId()));
+        field("Name").fill("Test Entered " + suffix);
+        field("Short name").fill("E" + suffix);
+        field("Logo").setInputFiles(new FilePayload("large.png", "image/png", new byte[2 * 1024 * 1024 + 1]));
+        fits();
+
+        // when
+        button("Add signup").click();
+
+        // then
+        assertThat(field("Logo")).isFocused();
+        assertThat(button("Add signup")).isEnabled();
+        assertThat(page.getByAltText("Chosen logo")).isHidden();
+        page.screenshot(entryShot("logo-refused-" + width + ".png"));
+        assertThat(signups.findBySeasonId(season.getId())).isEmpty();
+
+        // when
+        button("Remove logo").click();
+        assertThat(page.locator("#logo-error")).isEmpty();
+        assertThat((String) button("Add signup").evaluate("button => { button.click(); return button.disabled ? document.getElementById('entry-status')?.textContent : 'not locked'; }"))
+                .as("the reason for the locked button").isEqualTo("Saving…");
+
+        // then
+        assertThat(page.getByText("Signup added: E" + suffix)).isVisible();
+        assertThat(signups.findBySeasonId(season.getId())).hasSize(1);
+    }
+
     private Locator field(String label) {
         return page.getByLabel(label, new Page.GetByLabelOptions().setExact(true));
     }

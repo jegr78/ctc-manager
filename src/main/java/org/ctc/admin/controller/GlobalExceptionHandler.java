@@ -92,7 +92,12 @@ public class GlobalExceptionHandler {
 			return status != null && status.is4xxClientError() ? status : null;
 		}
 		return ex instanceof MethodArgumentTypeMismatchException || ex instanceof BindException
-				|| ex instanceof HttpMessageNotReadableException || ex instanceof InvalidPropertyException ? HttpStatus.BAD_REQUEST : null;
+				|| ex instanceof HttpMessageNotReadableException || isPositionBeyondList(ex) ? HttpStatus.BAD_REQUEST : null;
+	}
+
+	/** Any other invalid property is a wrong field name in the application. */
+	private static boolean isPositionBeyondList(Exception ex) {
+		return ex instanceof InvalidPropertyException && ex.getCause() instanceof IndexOutOfBoundsException;
 	}
 
 	private ModelAndView buildErrorView(HttpStatus status, String title, Exception ex) {

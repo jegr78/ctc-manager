@@ -66,18 +66,29 @@
     var maxBytes = 2 * 1024 * 1024;
     var choice = document.querySelector('[data-logo-choice]');
     var submit = file.form.querySelector('button[type="submit"]');
+    var progress = document.getElementById('entry-status');
     var latest = 0;
 
+    /** Locks the button and says why, or releases it without a text. */
+    function lock(reason) {
+        submit.disabled = !!reason;
+        progress.textContent = reason;
+    }
+
     function show(dataUrl) {
+        var image = choice.querySelector('img');
         logo.value = dataUrl;
-        choice.hidden = !dataUrl;
-        if (dataUrl) choice.querySelector('img').src = dataUrl;
-        else choice.querySelector('img').removeAttribute('src');
+        choice.hidden = !dataUrl && !file.validationMessage;
+        image.hidden = !dataUrl;
+        if (dataUrl) image.src = dataUrl;
+        else image.removeAttribute('src');
     }
 
     function refuse(message) {
         mistake.textContent = message;
         file.setAttribute('aria-invalid', String(!!message));
+        // Without this the form would go out without the logo, although the input still names the file.
+        file.setCustomValidity(message);
     }
 
     function refusal(chosen) {
@@ -88,16 +99,17 @@
     file.addEventListener('change', function () {
         var ticket = ++latest;
         var chosen = file.files[0];
-        show('');
         refuse(chosen ? refusal(chosen) : '');
-        submit.disabled = !!chosen && !mistake.textContent;
-        if (!submit.disabled) return;
+        show('');
+        var readable = chosen && !mistake.textContent;
+        lock(readable ? 'Reading the logo…' : '');
+        if (!readable) return;
         var reader = new FileReader();
         reader.addEventListener('loadend', function () {
             if (ticket !== latest) return;
-            submit.disabled = false;
+            lock('');
             if (reader.error) refuse('The logo could not be read. Choose it again.');
-            else show(reader.result);
+            show(reader.error ? '' : reader.result);
         });
         reader.readAsDataURL(chosen);
     });
@@ -105,14 +117,15 @@
     choice.querySelector('button').addEventListener('click', function () {
         latest++;
         file.value = '';
+        lock('');
         refuse('');
         show('');
         file.focus();
     });
 
     // A second click would be refused as a duplicate of the first, although that one is stored.
-    file.form.addEventListener('submit', function () { submit.disabled = true; });
-    window.addEventListener('pageshow', function () { submit.disabled = false; });
+    file.form.addEventListener('submit', function () { lock('Saving…'); });
+    window.addEventListener('pageshow', function () { lock(''); });
 
     show(logo.value);
     file.disabled = false;

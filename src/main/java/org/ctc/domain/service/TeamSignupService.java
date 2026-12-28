@@ -163,7 +163,7 @@ public class TeamSignupService {
     private TeamSignup inTransaction(Supplier<TeamSignup> work) {
         var transaction = new TransactionTemplate(transactions);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        // An import waits for writers, so the conversion must not count as one.
+        // An import waits for writers, so a public signup counts as one only now; an admin request does from its start.
         if (!imports.tryEnterWriter()) throw busy();
         try {
             return transaction.execute(status -> work.get());

@@ -58,6 +58,7 @@
             <div class="entity-editor-actions"><span class="text-dim">The next page shows the signup for review.</span><div class="actions">
                 <a th:href="@{/admin/signups(seasonId=${entryForm.seasonId})}" class="btn btn-secondary">Cancel</a>
                 <button type="submit" class="btn btn-primary">Add signup</button>
+                <span id="entry-status" class="text-dim" role="status"></span>
             </div></div>
         </form>
         <script th:src="@{/admin/js/signup-review.js}" defer></script>
