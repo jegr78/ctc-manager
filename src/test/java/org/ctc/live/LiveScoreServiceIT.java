@@ -141,6 +141,40 @@ class LiveScoreServiceIT {
     }
 
     @Test
+    void givenAPlayoffMatchupWhoseSecondTeamStarts_whenReadingTheBoards_thenItComesFirstInEveryRaceAndTheTotal() {
+        // given
+        var stored = races.findById(first.getId()).orElseThrow();
+        var playoff = helper.createPlayoffInPhase(stored.getMatchday().getSeason(), "Test_LiveScore Cup", 2);
+        var matchup = playoff.getRounds().getFirst().getMatchups().getFirst();
+        matchup.setTeam1(stored.getAwayTeam());
+        matchup.setTeam2(stored.getHomeTeam());
+        for (var race : List.of(stored, races.findById(second.getId()).orElseThrow())) {
+            race.setMatch(null);
+            race.setPlayoffMatchup(matchup);
+            race.seatPlayoffTeams(race.getId().equals(first.getId()));
+        }
+        raceService.saveResults(first.getId(), List.of(
+                new RaceService.RaceResultData(home1.getId(), home1.getPsnId(), null, 1, 1, true),
+                new RaceService.RaceResultData(away1.getId(), away1.getPsnId(), null, 2, 2, false)));
+        entityManager.flush();
+        entityManager.clear();
+        telemetry.remember(second.getId(), Map.of(home1.getId(), 1, away1.getId(), 2), Set.of(), null);
+
+        // when
+        var playoffReference = RacecastReference.playoff(matchup.getId());
+        var board = live.board(playoffReference).orElseThrow();
+        var shown = publicBoards.board(playoffReference).orElseThrow();
+
+        // then
+        assertThat(List.of(board.first().id(), board.second().id())).containsExactly(homeId, awayId);
+        assertThat(board.legs()).extracting(leg -> leg.legPoints()[0] > leg.legPoints()[1])
+                .as("the team of the winner comes first in the saved and in the live race").containsExactly(true, true);
+        assertThat(board.total()[0]).isEqualTo(board.legs().getFirst().legPoints()[0] + board.legs().getLast().legPoints()[0]);
+        assertThat(board.title()).endsWith(homeShort + " vs " + awayShort);
+        assertThat(List.of(shown.first().shortName(), shown.second().shortName())).containsExactly(homeShort, awayShort);
+    }
+
+    @Test
     void givenOnlyQualifyingPositions_whenReadingLeg_thenQualifyingPointsCount() {
         // given
         qualifying.remember(reference.value(), first.getId(),

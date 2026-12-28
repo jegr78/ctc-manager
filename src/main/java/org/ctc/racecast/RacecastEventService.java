@@ -165,7 +165,18 @@ public class RacecastEventService {
 
     private static Optional<Pairing> pairing(RacecastReference reference, PlayoffMatchup matchup) {
         if (!matchup.isReady() || matchup.getWalkoverTeam() != null) return Optional.empty();
-        return pairing(reference, matchup.getRound().getLabel(), matchup.getTeam1(), matchup.getTeam2(), matchup.getRaces());
+        boolean team2First = startsWithTeam2(matchup);
+        return pairing(reference, matchup.getRound().getLabel(), team2First ? matchup.getTeam2() : matchup.getTeam1(),
+                team2First ? matchup.getTeam1() : matchup.getTeam2(), matchup.getRaces());
+    }
+
+    /** The home team of race 1 comes first, like on the graphics; an imported race can name a sub-team of its slot. */
+    private static boolean startsWithTeam2(PlayoffMatchup matchup) {
+        if (matchup.getRaces().isEmpty()) return false;
+        var home = TieBreakRule.ordered(matchup.getRaces()).getFirst().getHomeTeam();
+        if (home == null || home.getId().equals(matchup.getTeam1().getId())) return false;
+        return home.getId().equals(matchup.getTeam2().getId())
+                || home.getParentOrSelf().getId().equals(matchup.getTeam2().getParentOrSelf().getId());
     }
 
     private static Optional<Pairing> pairing(RacecastReference reference, String stage, Team first, Team second, List<Race> legs) {

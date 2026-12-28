@@ -444,7 +444,7 @@ class RacecastLiveServiceIT {
     }
 
     @Test
-    void givenPlayoffPairingWhoseTeam1IsTheLegsAwayTeam_whenScoringLive_thenTeam1ComesFirst() {
+    void givenPlayoffPairingWhoseTeam2IsAtHomeInRace1_whenScoringLive_thenTeam2ComesFirst() {
         // given
         var fixture = helper.createFullSeasonFixture("Test_RcLivePo");
         var playoff = helper.createPlayoffInPhase(fixture.season(), "Test_RcLivePo Cup", 2);
@@ -469,8 +469,8 @@ class RacecastLiveServiceIT {
 
         // then
         assertThat(score(answer.widgets().get("live-score")))
-                .as("team1 first although it drives away in this race: away 17 for P2, home 20 for P1")
-                .containsExactly("Test_RcLivePo_AWY=17", "Test_RcLivePo_HOM=20");
+                .as("the home team of race 1 first although it holds the second slot: 20 for P1, 17 for P2")
+                .containsExactly("Test_RcLivePo_HOM=20", "Test_RcLivePo_AWY=17");
     }
 
     @Test
