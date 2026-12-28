@@ -10,6 +10,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.service.MusicLibraryService;
+import org.ctc.domain.service.PlayoffField;
 import org.ctc.domain.service.PlayoffService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,10 +41,12 @@ public class TrailerViewService {
                 plans.estimatedLength(plan), plan.ready() && !running);
     }
 
-    /** Trailer sections keyed by round ID, in round order. */
+    /** Trailer sections keyed by round ID, in round order, without rounds that have no match. */
     public Map<UUID, TrailerView> forPlayoff(Playoff playoff) {
         var views = new LinkedHashMap<UUID, TrailerView>();
+        var field = PlayoffField.of(playoff);
         for (var round : playoff.getRounds()) {
+            if (!field.holdsMatch(round)) continue;
             views.put(round.getId(), view(new TrailerScope.PlayoffRoundScope(round.getId())));
         }
         return views;

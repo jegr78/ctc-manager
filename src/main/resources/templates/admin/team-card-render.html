@@ -84,6 +84,8 @@
         .stat-v { font-size: 84px; font-weight: 600; line-height: 1; }
         .stat-v.pts { color: var(--primary-vis); }
         .stat-v.rec { font-size: 60px; letter-spacing: 2px; }
+        /* The same height for both values keeps their labels on one line. */
+        .bracket .stat-v { height: 84px; line-height: 84px; }
         .vline { width: 3px; height: 104px; background: color-mix(in srgb, var(--accent-vis) 50%, transparent); }
         .brk { position: absolute; width: 38px; height: 108px;
             border-top: 4px solid var(--accent-vis); border-bottom: 4px solid var(--accent-vis); }
@@ -120,13 +122,17 @@
             </div>
         </div>
 
-        <div class="stats">
+        <div class="stats" th:classappend="${bracket ? 'bracket' : null}">
             <span class="brk brk-l"></span>
-            <div class="stat">
+            <div class="stat" th:unless="${bracket}">
                 <div class="stat-l">POINTS</div>
                 <div class="stat-v pts" th:text="${points}"></div>
             </div>
-            <div class="vline"></div>
+            <div class="stat" th:if="${seed != null}">
+                <div class="stat-l">SEED</div>
+                <div class="stat-v pts" th:text="${seed}"></div>
+            </div>
+            <div class="vline" th:if="${!bracket or seed != null}"></div>
             <div class="stat">
                 <div class="stat-l">RECORD</div>
                 <div class="stat-v rec" th:text="${record}"></div>

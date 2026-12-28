@@ -54,6 +54,7 @@
   .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 8px; border-radius: 4px; }
   .row:nth-child(even) { background: rgba(255,255,255,.022); }
   .set-label { flex: 1 1 auto; font-family: 'Conthrax', sans-serif; font-size: 10.5px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: #82828e; }
+  .set-value.room-name { max-width: 70%; }
   .set-value { flex: 0 0 auto; max-width: 58%; text-align: right; font-size: 15px; font-weight: 500; color: #ecedf2; line-height: 1.2; }
 
   .footer {
@@ -91,7 +92,7 @@
         <div class="sec-rows">
           <div class="row"><span class="set-label">Room Mode</span><span class="set-value" th:text="${v.roomMode} ?: 'Practice / Qualifier / Race'">Practice / Qualifier / Race</span></div>
           <div class="row"><span class="set-label">Room Privacy</span><span class="set-value">Private</span></div>
-          <div class="row"><span class="set-label">Room Name</span><span class="set-value" th:text="${v.roomName} ?: 'CTC – 2026 – MD4 – P1R vs. VEZ'">CTC – 2026 – MD4 – P1R vs. VEZ</span></div>
+          <div class="row"><span class="set-label">Room Name</span><span class="set-value room-name" th:text="${v.roomName} ?: 'CTC – 2026 – MD4 – P1R vs. VEZ'">CTC – 2026 – MD4 – P1R vs. VEZ</span></div>
           <div class="row"><span class="set-label">Race Type</span><span class="set-value">Race for Real</span></div>
           <div class="row"><span class="set-label">Max. Number of Participants</span><span class="set-value">16</span></div>
           <div class="row"><span class="set-label">Auto-Start</span><span class="set-value">Off</span></div>

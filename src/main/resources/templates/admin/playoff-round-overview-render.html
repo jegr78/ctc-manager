@@ -32,6 +32,7 @@
         .matches { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 18px 64px 30px; gap: 12px; }
         .match-row { display: flex; align-items: center; gap: 16px; flex: 1; max-height: 120px; }
         .seed { width: 80px; flex: 0 0 80px; text-align: center; font-size: 34px; font-weight: 900; color: #f5c542; }
+        .seed.long { font-size: 24px; }
 
         .team-bar {
             --cv: oklch(from var(--c, #5a5a64) max(l, 0.5) c h);
@@ -70,7 +71,7 @@
 
     <div class="matches">
         <div class="match-row" th:each="m : ${data.matches}">
-            <span class="seed" th:text="${m.homeSeed > 0 ? m.homeSeed : ''}"></span>
+            <span class="seed" th:classappend="${m.homeSeed > 99 ? 'long' : null}" th:text="${m.homeSeedLabel()}"></span>
             <div class="team-bar home" th:style="'--c: ' + ${m.homePrimaryColor ?: '#5a5a64'} + ';'">
                 <div class="chip"><img th:if="${m.homeLogoBase64 != null}" th:src="${m.homeLogoBase64}" alt=""></div>
                 <div class="team-info home">
@@ -84,7 +85,7 @@
                 </div>
                 <div class="chip"><img th:if="${m.awayLogoBase64 != null}" th:src="${m.awayLogoBase64}" alt=""></div>
             </div>
-            <span class="seed" th:text="${m.awaySeed > 0 ? m.awaySeed : ''}"></span>
+            <span class="seed" th:classappend="${m.awaySeed > 99 ? 'long' : null}" th:text="${m.awaySeedLabel()}"></span>
         </div>
     </div>
 </body>

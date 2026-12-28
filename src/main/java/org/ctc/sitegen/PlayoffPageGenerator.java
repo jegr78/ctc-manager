@@ -40,7 +40,7 @@ public class PlayoffPageGenerator {
         if (playoffs.isEmpty()) {
             return;
         }
-        var brackets = playoffs.stream().map(playoff -> bracketViews.getBracketView(playoff.getId())).toList();
+        var brackets = playoffs.stream().map(playoff -> bracketViews.getBracketView(playoff.getId()).withMatchesOnly()).toList();
 
         var context = new Context(Locale.ENGLISH);
         context.setVariable("season", season);

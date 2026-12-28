@@ -1382,6 +1382,26 @@ class DataAuditServiceIT {
 	}
 
 	@Test
+	void givenSeedNumbersOutOfRange_whenAudited_thenEachIsReportedWithoutRepair() {
+		// given
+		var playoff = bracket().getFirst().getRound().getPlayoff();
+		var zero = new org.ctc.domain.model.PlayoffSeed(playoff, alpha, 0);
+		var high = new org.ctc.domain.model.PlayoffSeed(playoff, bravo, 200);
+		var highest = new org.ctc.domain.model.PlayoffSeed(playoff, charlie, 199);
+		for (var seed : List.of(zero, high, highest)) entityManager.persist(seed);
+		flushAndClear();
+
+		// when / then
+		assertThat(findings(PLAYOFF, zero.getId())).singleElement().satisfies(finding -> {
+			assertThat(finding.resolution()).isEqualTo(AMBIGUOUS);
+			assertThat(finding.evidence()).isEqualTo("The seed number is 0, not between 1 and 199");
+		});
+		assertThat(findings(PLAYOFF, high.getId())).hasSize(1);
+		assertThat(findings(PLAYOFF, highest.getId())).isEmpty();
+		assertThat(entityManager.find(org.ctc.domain.model.PlayoffSeed.class, zero.getId()).getSeed()).isZero();
+	}
+
+	@Test
 	void givenOneTeamInTwoFirstRoundSlots_whenAudited_thenAmbiguousNamingTheOtherMatchup() {
 		// given
 		List<PlayoffMatchup> bracket = bracket();

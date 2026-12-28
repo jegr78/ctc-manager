@@ -349,21 +349,15 @@ public class StandingsService {
 	}
 
 	/**
-	 * The figures of a team in the regular phase with which the matchday started, or including the matchday. A
-	 * matchday of another phase comes after the whole regular phase. A replaced team has those of its successor.
+	 * The table of the regular phase with which the matchday started, or including the matchday. A matchday of another phase comes
+	 * after the whole regular phase.
 	 */
 	@Transactional(readOnly = true)
-	public Optional<TeamStanding> standingAt(Matchday matchday, Team team, boolean includingMatchday) {
+	public List<TeamStanding> tableAt(Matchday matchday, boolean includingMatchday) {
 		var season = seasonPhaseService.findById(matchday.getPhase().getId()).getSeason();
 		var regular = seasonPhaseService.findRegularPhase(season.getId());
-		List<TeamStanding> table;
-		if (!regular.getId().equals(matchday.getPhase().getId())) {
-			table = standingsSoFar(regular.getId(), null);
-		} else {
-			table = includingMatchday ? standingsThrough(matchday, null) : standingsBefore(matchday, null);
-		}
-		var teamId = season.activeTeam(team).getId();
-		return table.stream().filter(standing -> standing.getTeam().getId().equals(teamId)).findFirst();
+		if (!regular.getId().equals(matchday.getPhase().getId())) return standingsSoFar(regular.getId(), null);
+		return includingMatchday ? standingsThrough(matchday, null) : standingsBefore(matchday, null);
 	}
 
 	private List<TeamStanding> standingsAfterFirstResult(UUID phaseId, UUID groupId, Predicate<Matchday> counted) {

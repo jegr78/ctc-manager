@@ -155,6 +155,7 @@ public class PlayoffService {
 			throw new BusinessRuleException("The bracket already has these placement matches");
 		}
 		int added = treeBuilder.addPlacementRounds(playoff, placementMatches);
+		followNames(playoff);
 		log.info("Added {} placement rounds to playoff {}", added, playoffId);
 		return playoff;
 	}
@@ -381,6 +382,7 @@ public class PlayoffService {
 		if (previousWinner == null) {
 			throw new IllegalStateException("The matchup is not decided");
 		}
+		reopenUnusedByes(matchup, reopenReason);
 		if (laterMatchups(matchup).stream().anyMatch(PlayoffMatchup::isNotPlayed)) {
 			throw new IllegalStateException("A later match is marked as not played. Reopen it first");
 		}
@@ -399,7 +401,15 @@ public class PlayoffService {
 		matchup.setWalkoverTeam(null);
 		playoffMatchupRepository.save(matchup);
 		revoked.forEach(this::revoke);
+		followNames(matchup.getRound().getPlayoff());
 		log.info("Matchup {} reopened, previous winner {}", matchupId, previousWinner.getShortName());
+	}
+
+	/** The bracket hides rounds without a match, so their byes open together with the matchup that sent the team, the last one first. */
+	private void reopenUnusedByes(PlayoffMatchup matchup, String reason) {
+		var field = PlayoffField.of(matchup.getRound().getPlayoff());
+		var byes = laterMatchups(matchup).stream().filter(later -> later.isBye() && later.isComplete() && !field.isUsed(later.getRound())).toList();
+		byes.reversed().forEach(bye -> reopen(bye.getId(), reason));
 	}
 
 	/**
@@ -478,32 +488,7 @@ public class PlayoffService {
 		if (!legs.isEmpty()) {
 			return "A matchup with races cannot be a bye";
 		}
-		var bracket = playoffMatchupRepository.findByRoundPlayoffId(matchup.getRound().getPlayoff().getId());
-		return slotExpected(bracket, matchup, matchup.getTeam1() == null) ? "The open slot waits for a team of an earlier matchup" : null;
-	}
-
-	/** Whether the slot holds a team or can still get one; a bye beats nobody, so it leaves its placement slot open. */
-	static boolean slotExpected(List<PlayoffMatchup> bracket, PlayoffMatchup matchup, boolean firstSlot) {
-		if (matchup.getSlot(firstSlot) != null) {
-			return true;
-		}
-		for (var feeder : bracket) {
-			boolean sendsLoser = same(feeder.getLoserNextMatchup(), matchup);
-			if (feeder.feedsFirstSlot() != firstSlot || feeder.isComplete()
-					|| !sendsLoser && !same(feeder.getNextMatchup(), matchup)) continue;
-			boolean first = teamExpected(bracket, feeder, true);
-			boolean second = teamExpected(bracket, feeder, false);
-			if (sendsLoser ? first && second : first || second) return true;
-		}
-		return false;
-	}
-
-	private static boolean teamExpected(List<PlayoffMatchup> bracket, PlayoffMatchup matchup, boolean firstSlot) {
-		return matchup.getRound().getRoundIndex() == 0 || slotExpected(bracket, matchup, firstSlot);
-	}
-
-	private static boolean same(PlayoffMatchup first, PlayoffMatchup second) {
-		return first != null && first.getId().equals(second.getId());
+		return PlayoffField.of(matchup.getRound().getPlayoff()).slotExpected(matchup, matchup.getTeam1() == null) ? "The open slot waits for a team of an earlier matchup" : null;
 	}
 
 	private static String walkoverRejection(PlayoffMatchup matchup, List<Race> legs) {
@@ -641,6 +626,11 @@ public class PlayoffService {
 			carSelections.seat(advancement.participants());
 			playoffMatchupRepository.save(advancement.target());
 		}
+		followNames(matchup.getRound().getPlayoff());
+	}
+
+	private void followNames(Playoff playoff) {
+		PlayoffRaceNames.follow(playoff, raceRepository, matchdayRepository);
 	}
 
 	private void revoke(Advancement advancement) {
@@ -724,7 +714,12 @@ public class PlayoffService {
 		return new PlayoffListData(playoff, playoff == null ? null : playoffBracketViewService.getBracketView(playoff.getId()),
 				allSeasons, seasonId, brackets, playoff == null ? List.of() : missingPlacementMatches(playoff),
 				brackets.stream().anyMatch(bracket -> bracket.getPhase().getPhaseType() == PhaseType.PLAYOFF),
-				playoff == null ? null : bracketSize(playoff));
+				playoff == null ? null : bracketSize(playoff), playoff == null ? List.of() : roundsWithMatch(playoff));
+	}
+
+	private static List<PlayoffRound> roundsWithMatch(Playoff playoff) {
+		var field = PlayoffField.of(playoff);
+		return playoff.getRounds().stream().filter(field::holdsMatch).toList();
 	}
 
 	@Transactional
@@ -789,7 +784,8 @@ public class PlayoffService {
 	}
 
 	private Map<UUID, Integer> seedNumbers(PlayoffMatchup matchup) {
-		return PlayoffHomeSides.seedNumbers(playoffSeeds.findByPlayoffId(matchup.getRound().getPlayoff().getId()));
+		var playoff = matchup.getRound().getPlayoff();
+		return BracketSeeds.numbers(playoff.getSeason(), playoffSeeds.findByPlayoffId(playoff.getId()));
 	}
 
 	/** The first number no leg names; a leg whose label names none takes the first free one. */
@@ -866,7 +862,7 @@ public class PlayoffService {
 	public record PlayoffListData(Playoff playoff, PlayoffBracketViewService.PlayoffBracketView bracketView,
 	                              List<Season> allSeasons, UUID selectedSeasonId, List<Playoff> brackets,
 	                              List<PlacementMatches> missingPlacementMatches, boolean hasPlayoff,
-	                              BracketSize bracketSize) {
+	                              BracketSize bracketSize, List<PlayoffRound> roundsWithMatch) {
 		/** The label of the match between the two semifinal losers of the shown bracket. */
 		public String semifinalLosersMatch() {
 			return PlayoffTreeBuilder.label(playoff.getBestPlace() + 2, 1);

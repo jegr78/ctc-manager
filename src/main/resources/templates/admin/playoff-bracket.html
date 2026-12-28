@@ -27,7 +27,7 @@
             <th:block th:each="round, roundStat : ${section.rounds}">
             <div th:if="${!roundStat.first}" class="bracket-connector"></div>
             <div class="bracket-round">
-                <div class="bracket-round-label" th:text="${round.label}"></div>
+                <div class="bracket-round-label" th:text="${round.adminLabel()}"></div>
                 <div th:each="matchup : ${round.matchups}" class="bracket-matchup">
                     <a th:href="@{/admin/playoffs/matchup/{id}(id=${matchup.matchupId})}" class="bracket-matchup-link">
                         <div th:if="${matchup.notPlayed}" class="bracket-status text-dim" th:text="${matchup.status}"></div>
@@ -106,7 +106,7 @@
             <table>
                 <thead><tr><th>Round</th><th>Races</th><th></th><th>Graphics</th></tr></thead>
                 <tbody>
-                    <tr th:each="round : ${playoff.rounds}">
+                    <tr th:each="round : ${rounds}">
                         <td th:text="${round.label}"></td>
                         <td>
                             <form th:action="@{/admin/playoffs/round/{id}/set-legs(id=${round.id})}" method="post"
@@ -140,7 +140,7 @@
                 </tbody>
             </table>
             <div th:if="${roundTrailers != null}" class="mt-md">
-                <details th:each="round : ${playoff.rounds}" th:if="${roundTrailers.containsKey(round.id)}" class="trailer-round"
+                <details th:each="round : ${rounds}" th:if="${roundTrailers.containsKey(round.id)}" class="trailer-round"
                          th:id="|round-trailer-${round.id}|">
                     <summary th:text="|Trailer: ${round.label}|">Trailer</summary>
                     <th:block th:with="view=${roundTrailers.get(round.id)}, key=${'round-trailer-' + round.id}">

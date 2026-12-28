@@ -13,6 +13,9 @@ public interface PlayoffSeedRepository extends JpaRepository<PlayoffSeed, UUID> 
 	@EntityGraph(attributePaths = {"team"})
 	List<PlayoffSeed> findByPlayoffId(UUID playoffId);
 
+	@EntityGraph(attributePaths = {"team"})
+	List<PlayoffSeed> findByPlayoffPhaseId(UUID phaseId);
+
 	Optional<PlayoffSeed> findByPlayoffIdAndTeamId(UUID playoffId, UUID teamId);
 
 	void deleteByPlayoffId(UUID playoffId);

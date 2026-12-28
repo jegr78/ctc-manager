@@ -22,6 +22,7 @@ import org.ctc.domain.repository.MatchdayPickRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.PlayoffSeedRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.HomeSide;
 import org.ctc.domain.service.HomeSideChecks;
 import org.ctc.domain.service.PlayoffCarSelectionService;
@@ -127,7 +128,8 @@ public class HomeSideSwapService {
 	}
 
 	private Map<UUID, Integer> seedNumbers(PlayoffMatchup matchup) {
-		return PlayoffHomeSides.seedNumbers(seeds.findByPlayoffId(matchup.getRound().getPlayoff().getId()));
+		var playoff = matchup.getRound().getPlayoff();
+		return BracketSeeds.numbers(playoff.getSeason(), seeds.findByPlayoffId(playoff.getId()));
 	}
 
 	private static void turn(Match match, List<Race> legs) {

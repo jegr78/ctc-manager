@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.PhaseTestFixtures;
 import org.ctc.domain.service.StandingsService;
 import org.junit.jupiter.api.Test;
@@ -24,14 +25,16 @@ class OverlayGraphicServiceTest {
 	@TempDir
 	Path tempDir;
 
+	private final BracketSeeds bracketSeeds = mock(BracketSeeds.class);
+
 	private OverlayGraphicService createService() {
-		return new OverlayGraphicService(null, null, null, tempDir.toString());
+		return new OverlayGraphicService(null, null, null, null, tempDir.toString());
 	}
 
 	private OverlayGraphicService createServiceWithoutBrowser(TemplateEngine templateEngine,
 	                                                          StandingsService standingsService,
 	                                                          SeasonTeamRepository seasonTeamRepository) {
-		return new OverlayGraphicService(templateEngine, standingsService, seasonTeamRepository, tempDir.toString()) {
+		return new OverlayGraphicService(templateEngine, standingsService, seasonTeamRepository, bracketSeeds, tempDir.toString()) {
 			@Override
 			protected void renderScreenshotTransparent(String html, Path outputFile) {
 			}
@@ -175,12 +178,13 @@ class OverlayGraphicServiceTest {
 		// then
 		var context = org.mockito.ArgumentCaptor.forClass(Context.class);
 		verify(templateEngine).process(anyString(), context.capture());
-		assertThat(context.getValue().getVariable("homeRecord")).as("record of the successor").isEqualTo("1-0-0");
-		assertThat(context.getValue().getVariable("awayRecord")).as("team without a result").isNull();
+		assertThat(context.getValue().getVariable("homeTeamLine")).as("record of the successor").isEqualTo("1-0-0");
+		assertThat(context.getValue().getVariable("homeRecord")).as("saved custom templates").isEqualTo("1-0-0");
+		assertThat(context.getValue().getVariable("awayTeamLine")).as("team without a result").isNull();
 	}
 
 	@Test
-	void givenPlayoffRace_whenGenerateOverlay_thenRegularSeasonRecordsAreShown() throws Exception {
+	void givenBracketRace_whenGenerateOverlay_thenTheStoredSeedIsShownAndNeverARecord() throws Exception {
 		// given
 		var standingsService = mock(StandingsService.class);
 		var seasonTeamRepository = mock(SeasonTeamRepository.class);
@@ -204,13 +208,7 @@ class OverlayGraphicServiceTest {
 		race.setId(UUID.randomUUID());
 		race.setMatchday(new Matchday(playoff, "Final - Race 1", 0));
 		race.setPlayoffMatchup(matchup);
-		var homeRecord = new StandingsService.TeamStanding(home);
-		homeRecord.addWin();
-		homeRecord.addWin();
-		homeRecord.addLoss();
-		var awayRecord = new StandingsService.TeamStanding(away);
-		awayRecord.addDraw();
-		when(standingsService.calculateStandings(regular.getId(), null)).thenReturn(List.of(homeRecord, awayRecord));
+		when(bracketSeeds.of(race.getMatchday())).thenReturn(java.util.Map.of(home.getId(), 10));
 
 		// when
 		service.generateOverlay(race);
@@ -218,8 +216,10 @@ class OverlayGraphicServiceTest {
 		// then
 		var context = org.mockito.ArgumentCaptor.forClass(Context.class);
 		verify(templateEngine).process(anyString(), context.capture());
-		assertThat(context.getValue().getVariable("homeRecord")).as("regular season record").isEqualTo("2-1-0");
-		assertThat(context.getValue().getVariable("awayRecord")).as("regular season record").isEqualTo("0-0-1");
+		assertThat(context.getValue().getVariable("homeTeamLine")).as("stored seed").isEqualTo("Seed 10");
+		assertThat(context.getValue().getVariable("awayTeamLine")).as("team without a stored seed").isNull();
+		verify(standingsService, never()).standingsBefore(any(), any());
+		verify(standingsService, never()).calculateStandings(any(), any());
 		assertThat(context.getValue().getVariable("matchdayTitle")).isEqualTo("Final");
 		assertThat(context.getValue().getVariable("raceNumber")).isEqualTo("Race 1");
 	}
@@ -264,7 +264,8 @@ class OverlayGraphicServiceTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"MD 1,,large", "Quarterfinal 4,,alone", "MD 1,Race 2,''", "Test-Season Relegation Matchday 10 · Group 1,Race 2,long"})
+	@CsvSource({"MD 1,,large", "Quarterfinal 4,,alone", "MD 1,Race 2,''", "Places 9-12 - Match 2,,alone counted", "Places 5-8 - Match 2,Race 2,counted", "Test-Season Relegation Matchday 10 · Group 1,Race 2,long",
+			"Test-Season Relegation Playoff - Match 10 · Group 1,Race 2,long", "Night - Match 2,Race 2,''"})
 	void givenHeader_whenTitleClass_thenTheSizeFollowsLengthAndNumber(String matchday, String race, String expected) {
 		// given
 		var header = new AbstractGraphicService.RaceHeader(matchday, race);

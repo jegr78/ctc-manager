@@ -45,9 +45,10 @@ public class TemplatePreviewService {
     private volatile String cachedCommentatorBase64;
     private volatile String cachedVsBadgeBase64;
 
-    public String renderPreview(String templateType, String templateContent) {
+    /** Renders sample data; {@code bracket} shows a team card in the playoffs or a placement round. */
+    public String renderPreview(String templateType, String templateContent, boolean bracket) {
         var ctx = switch (templateType) {
-            case "team-cards" -> buildTeamCardContext();
+            case "team-cards" -> buildTeamCardContext(bracket);
             case "lineup" -> buildLineupContext();
             case "settings" -> buildSettingsContext();
             case "race-results" -> buildRaceResultsContext();
@@ -64,13 +65,15 @@ public class TemplatePreviewService {
         return processTemplate(templateContent, ctx);
     }
 
-    private Context buildTeamCardContext() {
+    private Context buildTeamCardContext(boolean bracket) {
         var ctx = new Context();
         ctx.setVariable("teamName", "Team Alpha");
         ctx.setVariable("shortName", "ALF");
         ctx.setVariable("rating", 85);
         ctx.setVariable("points", 42);
         ctx.setVariable("record", "3 - 1 - 0");
+        ctx.setVariable("bracket", bracket);
+        ctx.setVariable("seed", bracket ? 9 : null);
         ctx.setVariable("primaryColor", "#E63946");
         ctx.setVariable("secondaryColor", "#1D3557");
         ctx.setVariable("accentColor", "#457B9D");
@@ -221,6 +224,7 @@ public class TemplatePreviewService {
         ctx.setVariable("homeLogoBase64", match.homeLogoBase64());
         ctx.setVariable("homePrimaryColor", match.homePrimaryColor());
         ctx.setVariable("homeSecondaryColor", match.homeSecondaryColor());
+        ctx.setVariable("homeTeamLine", match.homeRecord());
         ctx.setVariable("homeRecord", match.homeRecord());
         ctx.setVariable("awayTeamName", match.awayTeamName());
         ctx.setVariable("awayTeamNameHtml", OverlayGraphicService.formatTeamNameHtml(match.awayTeamName()));
@@ -228,6 +232,7 @@ public class TemplatePreviewService {
         ctx.setVariable("awayLogoBase64", match.awayLogoBase64());
         ctx.setVariable("awayPrimaryColor", match.awayPrimaryColor());
         ctx.setVariable("awaySecondaryColor", match.awaySecondaryColor());
+        ctx.setVariable("awayTeamLine", match.awayRecord());
         ctx.setVariable("awayRecord", match.awayRecord());
         ctx.setVariable("seasonYear", data.seasonYear());
         ctx.setVariable("matchdayName", data.matchdayLabel());
@@ -294,6 +299,8 @@ public class TemplatePreviewService {
         ctx.setVariable("awayCardBase64", buildPlaceholderCard("#1D3557", "BRV"));
         ctx.setVariable("homePosition", 1);
         ctx.setVariable("awayPosition", 2);
+        ctx.setVariable("homePositionLabel", "P1");
+        ctx.setVariable("awayPositionLabel", "P2");
         ctx.setVariable("ctcLogoBase64", getLogoBase64());
         ctx.setVariable("fontBase64", getFontBase64());
         return ctx;

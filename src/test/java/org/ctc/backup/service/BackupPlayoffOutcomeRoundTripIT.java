@@ -8,13 +8,19 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.admin.TestDataService;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
+import org.ctc.domain.repository.PlayoffRoundRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.service.PlayoffService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -61,6 +67,10 @@ class BackupPlayoffOutcomeRoundTripIT {
     @Autowired private MatchdayRepository matchdayRepository;
     @Autowired private RaceRepository raceRepository;
     @Autowired private TransactionTemplate transactionTemplate;
+    @Autowired private PlayoffRoundRepository playoffRoundRepository;
+    @Autowired private TeamRepository teamRepository;
+    @Autowired private PlayoffService playoffService;
+    @Autowired private TestHelper testHelper;
 
     @BeforeEach
     void seedFixture() {
@@ -184,6 +194,40 @@ class BackupPlayoffOutcomeRoundTripIT {
                 raceRepository.flush();
                 matchdayRepository.deleteAllById(races.stream().map(race -> race.getMatchday().getId()).toList());
                 playoffMatchupRepository.deleteById(added[0]);
+            });
+        }
+    }
+
+    @Test
+    void givenArchiveWithFormerPlacementNames_whenImported_thenRoundAndMatchdayAreRenamed() throws Exception {
+        // given
+        var season = testHelper.createSeason("Test Former Names " + UUID.randomUUID());
+        try {
+            var ids = transactionTemplate.execute(status -> {
+                var bracket = playoffService.createBracket(season.getId(), new PlayoffService.BracketSetup(PhaseType.PLACEMENT, "Test Placement", 8, 9,
+                        PlacementMatches.ALL, 1, null, null, null, null, null, null, false));
+                var opening = bracket.getRounds().getFirst();
+                for (int i = 0; i < 5; i++) {
+                    var team = testHelper.createTeam("Test Former Name " + i, "T-FN" + i);
+                    opening.getMatchups().get(i % 4).setSlot(i < 4, team);
+                }
+                var race = playoffService.addRaceToMatchup(opening.getMatchups().getFirst().getId(), null, null, null);
+                for (int position = 1; position < 4; position++) playoffService.declareBye(opening.getMatchups().get(position).getId());
+                opening.setLabel("Places 9-16");
+                race.getMatchday().setLabel("Places 9-16 1");
+                return new UUID[] {opening.getId(), race.getMatchday().getId()};
+            });
+
+            // when
+            runFullBackupRoundTrip();
+
+            // then
+            assertThat(playoffRoundRepository.findById(ids[0]).orElseThrow().getLabel()).isEqualTo("Places 9-13");
+            assertThat(matchdayRepository.findById(ids[1]).orElseThrow().getLabel()).as("the only match has no number").isEqualTo("Places 9-13");
+        } finally {
+            transactionTemplate.executeWithoutResult(status -> {
+                testHelper.deleteSeasonCascade(season);
+                teamRepository.deleteAll(teamRepository.findAll().stream().filter(team -> team.getShortName().startsWith("T-FN")).toList());
             });
         }
     }

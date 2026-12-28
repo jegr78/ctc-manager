@@ -7,16 +7,23 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.Playoff;
+import org.ctc.domain.model.PlayoffMatchup;
+import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.MatchRepository;
+import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonTeamRepository;
+import org.ctc.domain.service.BracketSeeds;
+import org.ctc.domain.service.MatchdayFigures;
 import org.ctc.domain.service.PhaseTestFixtures;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
@@ -44,7 +51,7 @@ class TeamCardServiceTest {
 	@TempDir
 	Path tempDir;
 
-	private final TeamCardService service = new TeamCardService(null, null, null, null, null, null, null, null, null, "uploads");
+	private final TeamCardService service = new TeamCardService(null, null, null, null, null, null, null, null, null, null, "uploads");
 
 	@ParameterizedTest
 	@CsvSource({
@@ -67,7 +74,7 @@ class TeamCardServiceTest {
 		season.setId(UUID.randomUUID());
 		when(phases.findRegularPhase(season.getId())).thenReturn(PhaseTestFixtures.regularPhase(season, null, null));
 		var cards = new TeamCardService(templates, mock(StandingsService.class), phases, null, null, null, renderer,
-				mock(PowerRankingService.class), null, tempDir.toString());
+				mock(PowerRankingService.class), mock(MatchdayFigures.class), null, tempDir.toString());
 		var team = new Team(name, shortName);
 		team.setId(UUID.randomUUID());
 		team.setPrimaryColor("#ff8000");
@@ -163,7 +170,7 @@ class TeamCardServiceTest {
 		var renderer = mock(TeamCardRenderer.class);
 		when(renderer.render("<html></html>")).thenReturn(new byte[]{1});
 		when(templateEngine.process(anyString(), any(Context.class))).thenReturn("<html></html>");
-		var testService = new TeamCardService(templateEngine, standingsService, seasonPhaseService, null, null, null, renderer, mock(PowerRankingService.class), null, tempDir.toString());
+		var testService = new TeamCardService(templateEngine, standingsService, seasonPhaseService, null, null, null, renderer, mock(PowerRankingService.class), mock(MatchdayFigures.class), null, tempDir.toString());
 
 		var season = new Season("Test", 2026, 1);
 		season.setId(UUID.randomUUID());
@@ -192,13 +199,11 @@ class TeamCardServiceTest {
 		var after = new TeamStanding(fixture.home);
 		after.addWin();
 		after.addMatchPoints(3);
-		when(fixture.standings.standingAt(fixture.matchday, fixture.home, false)).thenReturn(Optional.empty());
-		when(fixture.standings.standingAt(fixture.matchday, fixture.home, true)).thenReturn(Optional.of(after));
-		when(fixture.standings.standingAt(eq(fixture.matchday), eq(fixture.away), anyBoolean())).thenReturn(Optional.empty());
+		when(fixture.standings.tableAt(fixture.matchday, true)).thenReturn(List.of(after));
 
 		// when
-		var before = fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
-		var including = fixture.service.cardsAfter(fixture.matchday, fixture.home, fixture.away);
+		var before = fixture.service.cardsBefore(fixture.race());
+		var including = fixture.service.cardsAfter(fixture.race());
 
 		// then
 		assertThat(decoded(before.home())).as("card before the matchday").isEqualTo("Home 0 0 - 0 - 0");
@@ -216,7 +221,7 @@ class TeamCardServiceTest {
 		fixture.home.setLogoUrl("/uploads/teams/" + stored);
 
 		// when
-		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
+		fixture.service.cardsBefore(fixture.race());
 
 		// then
 		assertThat(fixture.logos.getFirst()).isEqualTo("data:" + type + ";base64," + Base64.getEncoder().encodeToString(logo));
@@ -226,11 +231,10 @@ class TeamCardServiceTest {
 	void givenTheSameTable_whenReadingCardsAgain_thenTheyAreNotRenderedTwice() throws Exception {
 		// given
 		var fixture = new MatchdayCards();
-		when(fixture.standings.standingAt(any(), any(), anyBoolean())).thenReturn(Optional.empty());
 
 		// when
-		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
-		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
+		fixture.service.cardsBefore(fixture.race());
+		fixture.service.cardsBefore(fixture.race());
 
 		// then
 		assertThat(fixture.rendered).as("rendered cards").containsExactly("Home 0 0 - 0 - 0", "Away 0 0 - 0 - 0");
@@ -240,18 +244,13 @@ class TeamCardServiceTest {
 	void givenCardsRenderedAhead_whenReadingThem_thenNothingIsRenderedAgain() throws Exception {
 		// given
 		var fixture = new MatchdayCards();
-		when(fixture.standings.standingAt(any(), any(), anyBoolean())).thenReturn(Optional.empty());
-		var race = new Race();
-		race.setId(UUID.randomUUID());
-		race.setMatchday(fixture.matchday);
-		race.setHomeTeamOverride(fixture.home);
-		race.setAwayTeamOverride(fixture.away);
+		var race = fixture.race();
 		when(fixture.races.findById(race.getId())).thenReturn(Optional.of(race));
 
 		// when
 		fixture.service.renderAhead(List.of(race.getId()), false);
 		int ahead = fixture.rendered.size();
-		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
+		fixture.service.cardsBefore(fixture.race());
 
 		// then
 		assertThat(ahead).as("cards rendered ahead").isEqualTo(2);
@@ -262,7 +261,6 @@ class TeamCardServiceTest {
 	void givenMatchRenderedAhead_whenReadingBothCards_thenNothingIsRenderedAgain() throws Exception {
 		// given
 		var fixture = new MatchdayCards();
-		when(fixture.standings.standingAt(any(), any(), anyBoolean())).thenReturn(Optional.empty());
 		var match = new org.ctc.domain.model.Match(fixture.matchday, fixture.home, fixture.away);
 		match.setId(UUID.randomUUID());
 		when(fixture.matches.findById(match.getId())).thenReturn(Optional.of(match));
@@ -270,7 +268,7 @@ class TeamCardServiceTest {
 		// when
 		fixture.service.renderAheadForMatch(match.getId());
 		int ahead = fixture.rendered.size();
-		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
+		fixture.service.cardsBefore(fixture.race());
 
 		// then
 		assertThat(ahead).as("cards rendered ahead").isEqualTo(2);
@@ -291,10 +289,9 @@ class TeamCardServiceTest {
 		// given
 		var fixture = new MatchdayCards();
 		Files.delete(fixture.awayCard);
-		when(fixture.standings.standingAt(any(), any(), anyBoolean())).thenReturn(Optional.empty());
 
 		// when / then
-		assertThatThrownBy(() -> fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away))
+		assertThatThrownBy(() -> fixture.service.cardsBefore(fixture.race()))
 				.isInstanceOf(IllegalStateException.class).hasMessage("Team card not found for AWY");
 	}
 
@@ -306,11 +303,49 @@ class TeamCardServiceTest {
 		when(fixture.ratings.ratingAt(any(), eq(fixture.matchday), eq(true))).thenReturn(91);
 
 		// when
-		fixture.service.cardsBefore(fixture.matchday, fixture.home, fixture.away);
-		fixture.service.cardsAfter(fixture.matchday, fixture.home, fixture.away);
+		fixture.service.cardsBefore(fixture.race());
+		fixture.service.cardsAfter(fixture.race());
 
 		// then
 		assertThat(fixture.shownRatings).containsExactly(85, 85, 91, 91);
+	}
+
+	@Test
+	void givenBracketMatchday_whenCardsAreRenderedAhead_thenTheGraphicFindsThemAndOnlyTheSeededTeamShowsItsNumber() throws IOException {
+		// given
+		var fixture = new MatchdayCards();
+		var bracket = PhaseTestFixtures.playoffPhase(fixture.matchday.getPhase().getSeason(), "Test Playoffs", null, null);
+		bracket.setId(UUID.randomUUID());
+		when(fixture.phases.findById(bracket.getId())).thenReturn(bracket);
+		var matchday = new Matchday(bracket, "Final", 1);
+		when(fixture.seeds.of(matchday)).thenReturn(Map.of(fixture.home.getId(), 10));
+		var race = fixture.race();
+		race.setMatchday(matchday);
+		race.setPlayoffMatchup(new PlayoffMatchup(new PlayoffRound(new Playoff(bracket, "Test"), "Final", 0), 0));
+		race.getPlayoffMatchup().setId(UUID.randomUUID());
+		when(fixture.races.findById(race.getId())).thenReturn(Optional.of(race));
+
+		// when
+		fixture.service.renderAhead(List.of(race.getId()), false);
+		var before = fixture.service.cardsBefore(race);
+
+		// then
+		assertThat(decoded(before.home())).isEqualTo("Home 0 0 - 0 - 0 bracket seed 10");
+		assertThat(decoded(before.away())).as("no stored seed").isEqualTo("Away 0 0 - 0 - 0 bracket");
+		assertThat(fixture.rendered).as("each card is rendered once").hasSize(2);
+		verify(fixture.standings, times(2)).tableAt(matchday, false);
+		verify(fixture.seeds, times(2)).of(matchday);
+	}
+
+	@Test
+	void givenRegularMatchday_whenCardsAreRendered_thenTheyShowPointsWithoutASeed() throws IOException {
+		// given
+		var fixture = new MatchdayCards();
+		when(fixture.seeds.of(any())).thenReturn(Map.of(fixture.home.getId(), 10));
+
+		// when / then
+		assertThat(decoded(fixture.service.cardsAfter(fixture.race()).home())).isEqualTo("Home 0 0 - 0 - 0");
+		verify(fixture.seeds, never()).of(any());
 	}
 
 	private static String decoded(String dataUri) {
@@ -321,8 +356,10 @@ class TeamCardServiceTest {
 	private final class MatchdayCards {
 		final StandingsService standings = mock(StandingsService.class);
 		final PowerRankingService ratings = mock(PowerRankingService.class);
+		final BracketSeeds seeds = mock(BracketSeeds.class);
 		final RaceRepository races = mock(RaceRepository.class);
 		final MatchRepository matches = mock(MatchRepository.class);
+		final SeasonPhaseService phases = mock(SeasonPhaseService.class);
 		final Team home = team("Home", "HOM");
 		final Team away = team("Away", "AWY");
 		final Matchday matchday;
@@ -336,6 +373,8 @@ class TeamCardServiceTest {
 			var season = new Season("Test", 2026, 1);
 			season.setId(UUID.randomUUID());
 			matchday = PhaseTestFixtures.matchdayInRegularPhase(season, "MD 1", 1);
+			matchday.getPhase().setId(UUID.randomUUID());
+			when(phases.findById(matchday.getPhase().getId())).thenReturn(matchday.getPhase());
 			var seasonTeams = mock(SeasonTeamRepository.class);
 			for (var team : List.of(home, away)) {
 				when(seasonTeams.findBySeasonIdAndTeamId(season.getId(), team.getId())).thenReturn(Optional.of(new SeasonTeam(season, team)));
@@ -345,7 +384,8 @@ class TeamCardServiceTest {
 				Context context = call.getArgument(1);
 				shownRatings.add(context.getVariable("rating"));
 				logos.add(context.getVariable("logoBase64"));
-				return context.getVariable("teamName") + " " + context.getVariable("points") + " " + context.getVariable("record");
+				return context.getVariable("teamName") + " " + context.getVariable("points") + " " + context.getVariable("record") + (Boolean.TRUE.equals(context.getVariable("bracket")) ? " bracket" : "")
+						+ (context.getVariable("seed") == null ? "" : " seed " + context.getVariable("seed"));
 			});
 			var renderer = mock(TeamCardRenderer.class);
 			when(renderer.render(anyString())).thenAnswer(call -> {
@@ -353,11 +393,21 @@ class TeamCardServiceTest {
 				rendered.add(html);
 				return html.getBytes(StandardCharsets.UTF_8);
 			});
-			service = new TeamCardService(templates, standings, mock(SeasonPhaseService.class), seasonTeams, races, matches, renderer, ratings,
+			service = new TeamCardService(templates, standings, phases, seasonTeams, races, matches, renderer, ratings,
+					new MatchdayFigures(standings, phases, mock(PlayoffMatchupRepository.class), races, seeds),
 					mock(PlatformTransactionManager.class), tempDir.toString());
 			var directory = Files.createDirectories(tempDir.resolve("team-cards").resolve(season.getId().toString()));
 			Files.createFile(directory.resolve("HOM.png"));
 			awayCard = Files.createFile(directory.resolve("AWY.png"));
+		}
+
+		Race race() {
+			var race = new Race();
+			race.setId(UUID.randomUUID());
+			race.setMatchday(matchday);
+			race.setHomeTeamOverride(home);
+			race.setAwayTeamOverride(away);
+			return race;
 		}
 
 		private static Team team(String name, String shortName) {

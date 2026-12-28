@@ -44,18 +44,19 @@ public class PlayoffBracketViewService {
 				.collect(Collectors.groupingBy(r -> r.getPlayoffMatchup().getId()));
 
 		// Load seed numbers for bracket display
-		Map<UUID, Integer> seedsByTeamId = playoffSeedRepository.findByPlayoffId(playoffId)
-				.stream()
-				.collect(Collectors.toMap(s -> s.getTeam().getId(), PlayoffSeed::getSeed));
+		var seedsByTeamId = BracketSeeds.numbers(playoff.getSeason(), playoffSeedRepository.findByPlayoffId(playoffId));
 
+		var field = PlayoffField.of(playoff);
 		List<RoundView> roundViews = new ArrayList<>();
 		for (PlayoffRound round : playoff.getRounds()) {
+			if (!field.isUsed(round)) continue;
 			List<MatchupView> matchupViews = new ArrayList<>();
 			for (PlayoffMatchup matchup : round.getMatchups()) {
 				List<Race> legs = TieBreakRule.ordered(racesByMatchup.getOrDefault(matchup.getId(), List.of()));
 				matchupViews.add(buildMatchupView(matchup, legs, seedsByTeamId));
 			}
-			roundViews.add(new RoundView(round.getLabel(), round.getRoundIndex(), matchupViews, round.getBestPlace(), anchor(round)));
+			roundViews.add(new RoundView(round.getLabel(), round.getRoundIndex(), matchupViews, round.getBestPlace(), anchor(round),
+					field.lastPlace(round), field.holdsMatch(round)));
 		}
 
 		return new PlayoffBracketView(playoff.getId(), playoff.getName(), roundViews, PlayoffPlaces.decided(playoff).stream()
@@ -126,8 +127,13 @@ public class PlayoffBracketViewService {
 		);
 	}
 
-	/** {@code places} are the settled ones of {@link PlayoffPlaces#decided}. */
+	/** {@code rounds} are those that have a match or lead to one; {@code places} are the settled ones of {@link PlayoffPlaces#decided}. */
 	public record PlayoffBracketView(UUID playoffId, String name, List<RoundView> rounds, List<PlaceView> places) {
+
+		/** The bracket without the rounds in which every team has a bye. */
+		public PlayoffBracketView withMatchesOnly() {
+			return new PlayoffBracketView(playoffId, name, rounds.stream().filter(RoundView::holdsMatch).toList(), places);
+		}
 
 		/** The rounds on the way to the best place, then one section for each group of beaten teams that plays on. */
 		public List<SectionView> sections() {
@@ -141,14 +147,17 @@ public class PlayoffBracketViewService {
 				int last = first + round.matchups().size() - 1;
 				var played = rounds.stream().filter(candidate -> round.matchups().size() > 1
 						&& candidate.bestPlace() >= first && candidate.bestPlace() <= last).toList();
-				if (!played.isEmpty()) sections.add(new SectionView("Places %d-%d".formatted(first, last), played));
+				if (!played.isEmpty()) {
+					int lastPlayed = played.stream().mapToInt(RoundView::lastPlace).max().orElseThrow();
+					sections.add(new SectionView(PlayoffRaceNames.range(first, lastPlayed), played));
+				}
 			}
 			return sections;
 		}
 
 		/** Whether the bracket plays for more than the title. */
 		public boolean playsForPlaces() {
-			return !rounds.isEmpty() && (rounds.getFirst().bestPlace() > 1 || sections().size() > 1);
+			return !rounds.isEmpty() && (rounds.getFirst().bestPlace() > 1 || sections().size() > 1 || places.stream().anyMatch(place -> place.place() > 2));
 		}
 	}
 
@@ -159,9 +168,16 @@ public class PlayoffBracketViewService {
 	public record PlaceView(int place, UUID teamId, String teamShortName) {
 	}
 
-	public record RoundView(String label, int roundIndex, List<MatchupView> matchups, int bestPlace, String anchor) {
+	/** {@code holdsMatch} is false for a round in which every team has a bye. */
+	public record RoundView(String label, int roundIndex, List<MatchupView> matchups, int bestPlace, String anchor, int lastPlace,
+	                        boolean holdsMatch) {
 		public RoundView(String label, int roundIndex, List<MatchupView> matchups) {
-			this(label, roundIndex, matchups, 1, "round-" + roundIndex);
+			this(label, roundIndex, matchups, 1, "round-" + roundIndex, matchups.size() * 2, true);
+		}
+
+		/** Tells a round of byes from the next one, which can play for the same places. */
+		public String adminLabel() {
+			return holdsMatch ? label : label + " (byes only)";
 		}
 	}
 

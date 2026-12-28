@@ -19,8 +19,9 @@ public final class TestTeamCards {
     public static TeamCardService stub() {
         var cards = mock(TeamCardService.class);
         try {
-            when(cards.cardsBefore(any(), any(), any())).thenReturn(new CardPair(BEFORE, BEFORE));
-            when(cards.cardsAfter(any(), any(), any())).thenReturn(new CardPair(AFTER, AFTER));
+            when(cards.cardsBefore(any())).thenReturn(new CardPair(BEFORE, BEFORE));
+            when(cards.cardsAfter(any())).thenReturn(new CardPair(AFTER, AFTER));
+            when(cards.cardsAfterMatch(any())).thenReturn(new CardPair(AFTER, AFTER));
         } catch (IOException impossible) {
             throw new IllegalStateException(impossible);
         }

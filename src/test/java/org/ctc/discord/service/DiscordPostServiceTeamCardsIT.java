@@ -89,7 +89,7 @@ class DiscordPostServiceTeamCardsIT {
 	@BeforeEach
 	void resetWireMock() throws Exception {
 		wm.resetAll();
-		when(teamCardService.cardBefore(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(PNG_BYTES);
+		when(teamCardService.cardBeforeMatch(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(PNG_BYTES);
 	}
 
 	private Match seedMatchWithChannel(String suffix, String webhookUrl) {
@@ -136,8 +136,8 @@ class DiscordPostServiceTeamCardsIT {
 			DiscordPost saved = service.postTeamCards(match);
 
 			assertThat(saved.getMessageId()).isEqualTo("msg-tc-1");
-			verify(teamCardService, org.mockito.Mockito.times(2)).cardBefore(org.mockito.ArgumentMatchers.any(SeasonTeam.class),
-					org.mockito.ArgumentMatchers.argThat(matchday -> matchday.getId().equals(match.getMatchday().getId())));
+			verify(teamCardService, org.mockito.Mockito.times(2)).cardBeforeMatch(org.mockito.ArgumentMatchers.any(SeasonTeam.class),
+					org.mockito.ArgumentMatchers.argThat(other -> other.getId().equals(match.getId())));
 			assertThat(saved.getAttachmentsReplacedAt()).isNotNull();
 			verify(teamCardService, org.mockito.Mockito.never())
 					.generateCard(org.mockito.ArgumentMatchers.any(SeasonTeam.class));

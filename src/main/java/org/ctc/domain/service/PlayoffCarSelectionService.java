@@ -62,7 +62,7 @@ public class PlayoffCarSelectionService {
     }
 
     public Seeds storedSeeds(Playoff playoff) {
-        var stored = PlayoffHomeSides.seedNumbers(seedRepository.findByPlayoffId(playoff.getId()));
+        var stored = BracketSeeds.numbers(playoff.getSeason(), seedRepository.findByPlayoffId(playoff.getId()));
         return new Seeds(stored, stored);
     }
 

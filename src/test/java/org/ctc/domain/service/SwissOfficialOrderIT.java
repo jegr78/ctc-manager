@@ -55,6 +55,7 @@ class SwissOfficialOrderIT {
 	@Autowired private MatchRepository matchRepository;
 	@Autowired private PhaseTeamRepository phaseTeamRepository;
 	@Autowired private PlayoffSeedRepository playoffSeedRepository;
+	@Autowired private MatchdayFigures figures;
 	@Autowired private EntityManager entityManager;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
@@ -242,12 +243,12 @@ class SwissOfficialOrderIT {
 				null, null, SeasonFormat.LEAGUE, null, null, null, 1, null), "Test_SwissOrder PL " + id, 1);
 
 		// when / then
-		assertThat(standingsService.standingAt(first, delta, false)).as("before the first matchday").isEmpty();
-		assertThat(standingsService.standingAt(first, delta, true)).as("after the first matchday")
+		assertThat(figures.at(first, null, false).standing(delta)).as("before the first matchday").isEmpty();
+		assertThat(figures.at(first, null, true).standing(delta)).as("after the first matchday")
 				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("0 - 2 - 0"));
-		assertThat(standingsService.standingAt(second, delta, false)).as("before the second matchday")
+		assertThat(figures.at(second, null, false).standing(delta)).as("before the second matchday")
 				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("0 - 2 - 0"));
-		assertThat(standingsService.standingAt(playoffDay, delta, false)).as("another phase shows the regular season")
+		assertThat(figures.at(playoffDay, null, false).standing(delta)).as("another phase shows the regular season")
 				.hasValueSatisfying(standing -> assertThat(standing.getMatchRecord()).isEqualTo("1 - 2 - 0"));
 	}
 

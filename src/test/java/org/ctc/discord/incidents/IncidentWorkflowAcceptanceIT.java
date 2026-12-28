@@ -159,7 +159,7 @@ class IncidentWorkflowAcceptanceIT extends IncidentIntakeIntegrationFixture {
         assertPrivateAbsent(flow(OTHER, CHANNEL).command().click("My reports").message().content());
         roles.put(OTHER, java.util.Set.of("999999999999999999"));
         assertPrivateAbsent(flow(OTHER, CHANNEL).command().text());
-        String preview = previews.renderPreview("settings", "<p th:text='${carName}'></p>");
+        String preview = previews.renderPreview("settings", "<p th:text='${carName}'></p>", false);
         assertThat(preview).contains("Mazda RX-Vision GT3"); assertPrivateAbsent(preview);
         var generated = site.generate(); assertThat(generated.hasErrors()).isFalse();
         var artifacts = new ArrayList<Path>();

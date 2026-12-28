@@ -2506,8 +2506,6 @@ input:not([type='checkbox']):not([type='radio']):not([type='color']), select { b
 .playoff-configuration .seed-team-slot { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 12px; }
 .playoff-configuration .seed-team-slot .form-group { min-width: 0; margin-bottom: 0; }
 .playoff-configuration .seed-input { width: 100%; }
-.playoff-configuration fieldset:disabled input,
-.playoff-configuration fieldset:disabled select { opacity: .65; cursor: not-allowed; }
 @media (max-width: 1100px) {
     .playoff-configuration .seed-matchup-slots { grid-template-columns: 1fr; gap: 16px; }
 }

@@ -161,7 +161,7 @@ public class ProvisionalScoresGraphicService extends AbstractGraphicService impl
 		}
 
 		var season = race.getMatchday().getSeason();
-		var cards = teamCardService.cardsBefore(race.getMatchday(), homeTeam, awayTeam);
+		var cards = teamCardService.cardsBefore(race);
 
 		int homeOverallPtsRace = homeRows.stream().mapToInt(ProvisionalRow::ptsRace).sum();
 		int homeOverallPtsQuali = homeRows.stream().mapToInt(ProvisionalRow::ptsQuali).sum();

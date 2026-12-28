@@ -59,6 +59,26 @@ class TemplateEditorControllerTest {
     }
 
     @Test
+    void givenCustomTemplateWithoutTheSeed_whenGetTemplateEditors_thenThePageNamesTheMissingVariables() throws Exception {
+        // given
+        mockMvc.perform(post("/admin/tools/template-editors/settings/save")
+                .param("template", "<html>P[[${homePosition}]] [[${homePositionLabel}]] awayPositionLabel</html>"));
+
+        try {
+            // when / then
+            var note = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/tools/template-editors").param("tab", "settings"))
+                    .andReturn().getResponse().getContentAsString()).select("[data-testid=missing-seed-variables] code");
+            assertThat(note.eachText()).containsExactly("awayPositionLabel");
+            mockMvc.perform(get("/admin/tools/template-editors").param("tab", "overlay"))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("missing-seed-variables"))));
+        } finally {
+            mockMvc.perform(post("/admin/tools/template-editors/settings/reset"));
+        }
+        mockMvc.perform(get("/admin/tools/template-editors").param("tab", "settings"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("missing-seed-variables"))));
+    }
+
+    @Test
     void whenResetTeamCardTemplate_thenRedirectsWithSuccess() throws Exception {
         // when
         mockMvc.perform(post("/admin/tools/template-editors/team-cards/reset"))

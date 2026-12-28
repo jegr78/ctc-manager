@@ -5,12 +5,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
+import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceNumbering;
+import org.ctc.domain.model.Team;
+import org.ctc.domain.service.BracketSeeds;
 import org.ctc.domain.service.ImageContent;
+import org.ctc.domain.service.StandingsService;
 import org.springframework.core.io.ClassPathResource;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -65,6 +70,19 @@ public abstract class AbstractGraphicService {
 			return new RaceHeader(numbered.group(1), RaceNumbering.label(race, Integer.parseInt(numbered.group(2))));
 		}
 		return new RaceHeader(matchday.labelWithGroup(groupName), RaceNumbering.label(race));
+	}
+
+	/** The number of a team beside its card with its text: the seed "#9" in a bracket, else the table position "P9"; 0 and empty without one. */
+	record Position(int number, String label) {
+	}
+
+	static Position position(Race race, Team team, StandingsService standings, Map<UUID, Integer> seeds) {
+		if (race.getMatchday().getPhase().isBracket()) {
+			int seed = seeds.getOrDefault(team.getId(), 0);
+			return new Position(seed, BracketSeeds.label(seed));
+		}
+		int place = standings.positionBefore(race, team);
+		return new Position(place, place > 0 ? "P" + place : "");
 	}
 
 	/** "MD 1 · Group 1 · Race 2" */

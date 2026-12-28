@@ -190,4 +190,12 @@ class LobbySheetTest {
         assertThat(LobbySheet.parse("Race 1", List.of(List.of("Team", "PSN ID"), List.of(), List.of("A", "x")))).isNull();
         assertThat(LobbySheet.parse("Race 1", rows("Friday fun")).room()).isNull();
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"CTC – 2026 – Places 9-12 - Match 2 – T-A vs. T-B, Places 9-12 - Match 2",
+            "CTC – 2026 – Places 5-8 - Match 1 - Race 2 – T-A vs. T-B, Places 5-8 - Match 1 - Race 2", "CTC - 2026 - MD 1 - T-A vs T-B, MD 1"})
+    void givenMatchdayWithSeparators_whenParsing_thenTheRoomKeepsItsWholeName(String room, String matchday) {
+        // when / then
+        assertThat(LobbySheet.parse("Race 1", rows(room)).room()).isEqualTo(new LobbySheet.Room(2026, matchday, "T-A", "T-B"));
+    }
 }

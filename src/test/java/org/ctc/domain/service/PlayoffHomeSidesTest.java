@@ -60,6 +60,17 @@ class PlayoffHomeSidesTest {
 	}
 
 	@Test
+	void givenNamesThatCountTheMatch_whenPlanned_thenOnlyTheNumberOfTheRaceDecides() {
+		// given
+		var second = race("Places 5-8 - Match 1 - Race 2", 1);
+		var first = race("Places 5-8 - Match 1 - Race 1", 2);
+
+		// when / then
+		assertThat(PlayoffHomeSides.planned(List.of(second, first))).containsExactly(second.getId());
+		assertThat(PlayoffHomeSides.planned(List.of(race("Places 9-12 - Match 2", 1)))).as("the number of the match is none of a race").isEmpty();
+	}
+
+	@Test
 	void givenSidesSetByHand_whenATeamIsReplaced_thenTheySurviveUntilATeamIsMissing() {
 		// given
 		var first = race("Final - Race 1", 1);

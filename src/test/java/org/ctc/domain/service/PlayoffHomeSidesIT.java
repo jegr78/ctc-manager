@@ -666,6 +666,69 @@ class PlayoffHomeSidesIT {
 	}
 
 	@Test
+	void givenAStartedBracket_whenEveryBetterSeedChanges_thenOnlyTheOpenMatchupWithoutResultsTurns() {
+		// given
+		var teams = java.util.stream.IntStream.range(0, 8).mapToObj(i -> testHelper.createTeam("Test HomeSides Started " + i + " " + id, "Test_HS" + i + "_" + id)).toList();
+		var other = testHelper.createSeason("Test_HomeSidesStarted_" + id);
+		teams.forEach(other::addTeam);
+		seasonRepository.saveAndFlush(other);
+		var bracket = playoffService.createPlayoff(other.getId(), "Test HomeSides Started " + id, 8);
+		var quarterfinals = bracket.getRounds().getFirst().getMatchups();
+		assertThat(startedSeeds(bracket, quarterfinals, teams, 1, 5, 2, 6, 3, 7, 4, 8).turned()).isEmpty();
+		var decided = quarterfinals.get(0);
+		var walkover = quarterfinals.get(1);
+		var driven = quarterfinals.get(2);
+		var byHand = quarterfinals.get(3);
+		for (var matchup : List.of(decided, walkover, driven, byHand)) addRace(matchup);
+		playoffService.setWinnerManually(decided.getId(), teams.get(0).getId(), "Test");
+		playoffService.declareWalkover(walkover.getId(), teams.get(2).getId(), null);
+		var race = legs(driven).getFirst();
+		entityManager.persist(new org.ctc.domain.model.RaceResult(race, testHelper.createDriver("Test_HomeSides_S_" + id, "Test Started"), 1, 1, false));
+		swaps.confirmMatchup(byHand.getId(), teams.get(6).getId());
+		var open = stored(decided).getNextMatchup();
+		playoffService.setRoundLegs(open.getRound().getId(), 2);
+		addRace(open);
+		addRace(open);
+		assertHomes(open, teams.get(0), teams.get(3));
+
+		// when
+		var changes = startedSeeds(bracket, quarterfinals, teams, 5, 1, 6, 2, 7, 3, 8, 4);
+
+		// then
+		assertHomes(decided, teams.get(0));
+		assertHomes(walkover, teams.get(2));
+		assertHomes(driven, teams.get(4));
+		assertHomes(byHand, teams.get(6));
+		assertHomes(open, teams.get(3), teams.get(0));
+		assertThat(changes.turned()).containsExactly(name(stored(open), teams.get(0), teams.get(3)));
+		assertThat(changes.kept()).containsExactly(name(decided, teams.get(0), teams.get(1)) + " (decided)", name(walkover, teams.get(2), teams.get(3)) + " (decided)",
+				name(driven, teams.get(4), teams.get(5)) + " (has results)", name(byHand, teams.get(6), teams.get(7)) + " (set by hand)");
+		assertThat(seeding.getSeedingData(bracket.getId()).seedNumber(teams.get(1).getId())).isEqualTo(1);
+		assertThat(stored(race).getResults()).as("the result stays").hasSize(1);
+	}
+
+	@Test
+	void givenASeedStoredForAReplacedTeam_whenARaceIsAdded_thenTheSuccessorIsAtHomeByIt() {
+		// given
+		var successor = testHelper.createTeam("Test HomeSides Successor " + id, "Test_HSX_" + id);
+		season = seasonRepository.findById(season.getId()).orElseThrow();
+		season.addTeam(successor);
+		seasonRepository.saveAndFlush(season);
+		seeds(2, 1, 3, 4);
+		var places = season.getSeasonTeams();
+		places.stream().filter(place -> place.getTeam().getId().equals(bravo.getId())).findFirst().orElseThrow()
+				.setSuccessor(places.stream().filter(place -> place.getTeam().getId().equals(successor.getId())).findFirst().orElseThrow());
+		stored(semi).setTeam2(successor);
+		entityManager.flush();
+
+		// when
+		addRace(semi);
+
+		// then
+		assertHomes(semi, successor);
+	}
+
+	@Test
 	void givenAMatchupThatCannotTurn_whenTheNumbersChange_thenTheyAreSavedAndItKeepsItsSides() {
 		// given
 		seeds(1, 2, 3, 4);
@@ -723,6 +786,11 @@ class PlayoffHomeSidesIT {
 	private org.ctc.admin.service.HomeSideSwapService.Swapped swap(PlayoffMatchup matchup) {
 		var home = playoffService.getMatchupDetail(matchup.getId()).homeSide();
 		return swaps.swapMatchup(matchup.getId(), home == null ? UUID.randomUUID() : home.teamId());
+	}
+
+	private SideChanges startedSeeds(Playoff bracket, List<PlayoffMatchup> matchups, List<Team> teams, int... numbers) {
+		return seeding.saveSeed(bracket.getId(), java.util.stream.IntStream.range(0, numbers.length)
+				.mapToObj(i -> new PlayoffSeedingService.SeedEntry(matchups.get(i / 2).getId(), i % 2 + 1, teams.get(i).getId(), numbers[i])).toList());
 	}
 
 	private SideChanges seeds(int ofAlpha, int ofBravo, int ofCharlie, int ofDelta) {

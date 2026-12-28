@@ -5,6 +5,7 @@ import db.migration.V60__OneMatchdayPerPhase;
 import db.migration.V62__RacesInsteadOfLegs;
 import db.migration.V63__SingleRacesWithoutNumber;
 import db.migration.V68__PlayoffHomeRaces;
+import db.migration.V71__PlacementRoundNames;
 import static org.ctc.util.LogSanitizer.sanitize;
 
 import com.fasterxml.jackson.core.JsonParser;
@@ -876,6 +877,7 @@ public class BackupImportService {
             V62__RacesInsteadOfLegs.rename(connection);
             V63__SingleRacesWithoutNumber.shorten(connection);
             if (schemaVersion < org.ctc.backup.schema.HomeSideArchive.ALIGNED_RACES_VERSION) V68__PlayoffHomeRaces.align(connection);
+            V71__PlacementRoundNames.rename(connection);
             return null;
         });
         log.info("Restore completed: {} tables, total rows restored={}", restoredCounts.size(),
