@@ -62,8 +62,13 @@
             </div>
             <section id="matchdays" class="card mt-md">
                 <div class="section-header">
-                    <div><h3>Matchdays</h3><p class="text-dim">Open a matchday to manage pairings, races and results.</p></div>
-                    <a th:href="@{/admin/matchdays(seasonId=${season.id})}" class="btn btn-secondary btn-sm">Season matchdays</a>
+                    <div><h3>Matchdays</h3><p class="text-dim">Open a matchday to manage pairings, races and results.</p>
+                        <p th:if="${canGenerateMatchdays}" class="text-dim">The generator creates a round robin: one matchday per round with its matches and races.</p></div>
+                    <div class="actions">
+                        <a th:if="${canGenerateMatchdays}" th:href="@{/admin/seasons/{id}/generate(id=${season.id},groupId=${selectedGroupId})}"
+                           class="btn btn-secondary btn-sm" data-testid="generate-matchdays">Generate matchdays</a>
+                        <a th:href="@{/admin/matchdays(seasonId=${season.id})}" class="btn btn-secondary btn-sm">Season matchdays</a>
+                    </div>
                 </div>
                 <p th:if="${#lists.isEmpty(matchdays)}" class="text-dim">No matchdays in this phase yet.</p>
                 <div th:if="${!#lists.isEmpty(matchdays)}" class="chip-list season-matchday-list">

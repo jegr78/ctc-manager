@@ -3,6 +3,7 @@ package org.ctc.domain.service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,9 +71,7 @@ public class MatchdayGeneratorService {
 
 		var matchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId);
 		var groups = PhaseGroups.of(phase, phaseTeamRepository.findByPhaseId(phaseId));
-		boolean scheduled = groupId == null ? !matchdays.isEmpty()
-				: matchdays.stream().flatMap(matchday -> matchday.getMatches().stream()).anyMatch(match -> groups.contains(match, groupId));
-		if (scheduled) {
+		if (isScheduled(matchdays, groups, groupId)) {
 			throw new IllegalStateException(groupId == null ? "Phase already has matchdays — delete them first"
 					: "Group already has matches — delete them first");
 		}
@@ -103,6 +102,28 @@ public class MatchdayGeneratorService {
 		log.info("Generated {} matchdays for phase {} group {}", sortIndex - 1, phaseId, groupId);
 	}
 
+	private static boolean isScheduled(List<Matchday> matchdays, PhaseGroups groups, UUID groupId) {
+		return groupId == null ? !matchdays.isEmpty()
+				: matchdays.stream().flatMap(matchday -> matchday.getMatches().stream()).anyMatch(match -> groups.contains(match, groupId));
+	}
+
+	/**
+	 * Whether the generator page can create a schedule for this phase, or for the group if one is given. The page serves the
+	 * regular phase only.
+	 */
+	@Transactional(readOnly = true)
+	public boolean canGenerate(UUID phaseId, UUID groupId) {
+		var phase = seasonPhaseService.findById(phaseId);
+		if (phase.getPhaseType() != PhaseType.REGULAR || phase.getFormat() == SeasonFormat.SWISS) {
+			return false;
+		}
+		if (phase.getLayout() == PhaseLayout.GROUPS) {
+			return generatorGroups(phase).stream().anyMatch(group -> group.open() && (groupId == null || groupId.equals(group.id())));
+		}
+		return groupId == null && phaseTeamRepository.findByPhaseId(phaseId).size() >= 2
+				&& matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phaseId).isEmpty();
+	}
+
 	private Matchday matchday(SeasonPhase phase, List<Matchday> existing, int number) {
 		var label = "MD " + number;
 		return existing.stream().filter(matchday -> matchday.getLabel().strip().equalsIgnoreCase(label)).findFirst()
@@ -115,12 +136,18 @@ public class MatchdayGeneratorService {
 				.orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
 		var phase = seasonPhaseService.findRegularPhase(seasonId);
 		int n = phaseTeamRepository.findByPhaseId(phase.getId()).size();
-		var groups = seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId()).stream()
+		return new GeneratorFormData(season, phase, n, optimalRounds(n), generatorGroups(phase));
+	}
+
+	private List<GeneratorGroup> generatorGroups(SeasonPhase phase) {
+		var matchdays = matchdayRepository.findByPhaseIdOrderBySortIndexAsc(phase.getId());
+		var groups = PhaseGroups.of(phase, phaseTeamRepository.findByPhaseId(phase.getId()));
+		return seasonPhaseGroupRepository.findByPhaseIdOrderBySortIndex(phase.getId()).stream()
 				.map(group -> {
 					int count = phaseTeamRepository.findByPhaseIdAndGroupId(phase.getId(), group.getId()).size();
-					return new GeneratorGroup(group.getId(), group.getName(), count, optimalRounds(count));
+					return new GeneratorGroup(group.getId(), group.getName(), count, optimalRounds(count),
+							count >= 2 && !isScheduled(matchdays, groups, group.getId()));
 				}).toList();
-		return new GeneratorFormData(season, phase, n, optimalRounds(n), groups);
 	}
 
 	private int optimalRounds(int teamCount) {
@@ -193,8 +220,16 @@ public class MatchdayGeneratorService {
 	 */
 	public record GeneratorFormData(Season season, SeasonPhase phase, int teamCount, int optimalRounds,
 	                                List<GeneratorGroup> groups) {
+
+		/** The requested group, else the first that has no schedule yet. */
+		public Optional<GeneratorGroup> suggestedGroup(UUID requested) {
+			return groups.stream().filter(group -> group.id().equals(requested)).findFirst()
+					.or(() -> groups.stream().filter(GeneratorGroup::open).findFirst())
+					.or(() -> groups.stream().findFirst());
+		}
 	}
 
-	public record GeneratorGroup(UUID id, String name, int teamCount, int optimalRounds) {
+	/** {@code open} means that a schedule can be generated. */
+	public record GeneratorGroup(UUID id, String name, int teamCount, int optimalRounds, boolean open) {
 	}
 }

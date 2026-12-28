@@ -15,6 +15,7 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.service.MatchScoringService;
+import org.ctc.domain.service.MatchdayGeneratorService;
 import org.ctc.domain.service.MatchdayService;
 import org.ctc.domain.service.PlayoffService;
 import org.ctc.domain.service.RaceScoringService;
@@ -46,6 +47,7 @@ public class SeasonPhaseController {
     private final SeasonPhaseService seasonPhaseService;
     private final SeasonManagementService seasonManagementService;
     private final MatchdayService matchdayService;
+    private final MatchdayGeneratorService matchdayGeneratorService;
     private final RaceScoringService raceScoringService;
     private final MatchScoringService matchScoringService;
     private final PlayoffService playoffService;
@@ -70,6 +72,7 @@ public class SeasonPhaseController {
         model.addAttribute("phaseTeams", seasonPhaseService.findPhaseTeams(phaseId));
         model.addAttribute("rosterRows", seasonPhaseService.getRoster(phaseId, null));
         model.addAttribute("matchdays", matchdayService.findByPhaseId(phaseId));
+        model.addAttribute("canGenerateMatchdays", matchdayGeneratorService.canGenerate(phaseId, null));
         model.addAttribute("selectedGroupId", null);
         model.addAttribute("effectivePhaseLabel", effectiveLabel(phase));
         model.addAttribute("hasRegularPhase", true);
@@ -119,6 +122,7 @@ public class SeasonPhaseController {
         model.addAttribute("phaseTeams", seasonPhaseService.findPhaseTeams(phaseId, groupId));
         model.addAttribute("rosterRows", seasonPhaseService.getRoster(phaseId, groupId));
         model.addAttribute("matchdays", matchdayService.findByPhaseIdAndGroupId(phaseId, groupId));
+        model.addAttribute("canGenerateMatchdays", matchdayGeneratorService.canGenerate(phaseId, groupId));
         model.addAttribute("selectedGroupId", groupId);
         model.addAttribute("effectivePhaseLabel", effectiveLabel(phase));
         model.addAttribute("hasRegularPhase", true);
