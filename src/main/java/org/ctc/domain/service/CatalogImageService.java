@@ -279,9 +279,9 @@ public class CatalogImageService {
             if (format == null) throw new BusinessRuleException(name(file) + " is not a PNG, JPEG, WebP or AVIF image");
             ImageContent.requireMatchingExtension(name(file), format);
             if (format == ImageContent.Format.AVIF) AvifGuard.requireStatedSize(data);
+            if (cutouts) requireUsableCutout(name(file), format, data);
             String problem = ImagePixels.problem(data);
             if (problem != null) throw new BusinessRuleException(name(file) + ": " + problem);
-            if (cutouts) requireUsableCutout(name(file), format, data);
             ImageContent.Dimensions size;
             try {
                 size = ImageContent.dimensions(data);
