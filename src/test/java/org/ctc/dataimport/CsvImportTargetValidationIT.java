@@ -353,6 +353,39 @@ class CsvImportTargetValidationIT {
 	}
 
 	@Test
+	void givenAMatchupWithSidesSetByHand_whenItsFirstRacesAreImported_thenTheyTakeThoseSides() throws Exception {
+		// given
+		var matchup = matchup(season, home, away);
+		matchup.setManualTeam2Home(true);
+		var day = matchdayRepository.save(new Matchday(matchup.getRound().getPlayoff().getPhase(), "Test_Target Hand " + id, 150));
+		var target = metadata(null, matchup.getId(), day.getId());
+		var files = java.util.List.of(preview(scorecard(home.getShortName(), away.getShortName()), target), preview("""
+				Team,PSN ID,Position,Quali,FL
+				%s,%s,1,1,true
+				%s,%s,2,2,false
+				""".formatted(away.getShortName(), awayDriver.getPsnId(), home.getShortName(), homeDriver.getPsnId()), target));
+
+		// when
+		csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), false);
+		entityManager.flush();
+		entityManager.clear();
+
+		// then
+		var races = raceRepository.findByPlayoffMatchupId(matchup.getId());
+		assertThat(races).hasSize(2).allSatisfy(race -> assertThat(race.getHomeTeam().getId())
+				.as("race 1 was won by the first team, race 2 by the second").isEqualTo(winner(race).equals(homeDriver.getId()) ? away.getId() : home.getId()));
+		assertThat(races.getFirst().getMatch().getHomeTeam().getId()).as("the match has the sides of race 1").isEqualTo(away.getId());
+	}
+
+	private static UUID winner(org.ctc.domain.model.Race race) {
+		return race.getResults().stream().filter(result -> result.getPosition() == 1).findFirst().orElseThrow().getDriver().getId();
+	}
+
+	private CsvImportService.ImportPreview preview(String csv, CsvImportService.ImportMetadata metadata) throws Exception {
+		return csvImportService.parseAndPreview(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)), metadata);
+	}
+
+	@Test
 	void givenMatchupWithNativeLeg_whenImportedOnAnotherMatchday_thenRejectedAndNoSecondLeg() throws Exception {
 		// given
 		var matchup = matchup(season, home, away);

@@ -1,6 +1,5 @@
 package org.ctc.dataimport;
 
-import java.time.temporal.ChronoUnit;
 import java.time.Instant;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -142,7 +141,7 @@ class PickCsvImportIT {
         UUID secondRace = tx.execute(status -> {
             var original = races.findById(fixture.race().getId()).orElseThrow();
             var race = helper.createRace(original.getMatchday(), original.getMatch());
-            race.setDateTime(original.getDateTime().plus(1, ChronoUnit.HOURS));
+            race.setDateTime(original.getDateTime());
             return race.getId();
         });
         submissions.submit(secondRace, 0, UUID.randomUUID(), actor(secondRace), payload(1));

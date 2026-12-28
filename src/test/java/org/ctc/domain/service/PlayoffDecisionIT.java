@@ -518,7 +518,7 @@ class PlayoffDecisionIT {
 	}
 
 	@Test
-	void givenRoundAlreadySetToOneRace_whenACsvImportReplacesTwoRacesByOne_thenTheRaceLosesItsNumber() throws Exception {
+	void givenTwoRaces_whenACsvImportHasOneScorecard_thenRejectedAndBothRacesStay() throws Exception {
 		// given
 		var first = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
 		var second = playoffService.addRaceToMatchup(semi.getId(), null, null, null);
@@ -542,12 +542,13 @@ class PlayoffDecisionIT {
 				new java.io.ByteArrayInputStream(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8)), metadata);
 
 		// when
-		csvImportService.executeImport(preview, Map.of(), java.util.Set.of(), true);
+		assertThatThrownBy(() -> csvImportService.executeImport(preview, Map.of(), java.util.Set.of(), true))
+				.isInstanceOf(org.ctc.dataimport.exception.ImportRejectedException.class).hasMessageContaining("race editor");
 		clear();
 
 		// then
-		assertThat(raceRepository.findByPlayoffMatchupId(semi.getId())).singleElement()
-				.satisfies(race -> assertThat(race.getMatchday().getLabel()).isEqualTo(semi.getRound().getLabel() + " 1"));
+		assertThat(raceRepository.findByPlayoffMatchupId(semi.getId())).extracting(Race::getId)
+				.containsExactlyInAnyOrder(first.getId(), second.getId());
 	}
 
 	@Test

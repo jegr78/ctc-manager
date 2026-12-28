@@ -140,7 +140,7 @@ class CsvImportServiceTest {
 			}
 			return r;
 		});
-		when(seasonDriverRepository.findBySeasonIdAndDriverId(any(), any())).thenReturn(Optional.empty());
+		lenient().when(seasonDriverRepository.findBySeasonIdAndDriverId(any(), any())).thenReturn(Optional.empty());
 	}
 
     @ParameterizedTest
@@ -940,10 +940,9 @@ class CsvImportServiceTest {
 	}
 
 	@Test
-	void givenMultipleRacePreviewsSameTeamPair_whenExecuteMultiRaceImportWithOverwrite_thenDeletesExistingRaces() {
+	void givenMultipleRacePreviewsSameTeamPair_whenOverwritingOneStoredRaceWithTwo_thenRejectedAndTheRaceStays() {
 		// given
 		setupCommonMocks();
-		when(raceLineupRepository.findByRaceIdAndDriverId(any(), any())).thenReturn(Optional.empty());
 
 		var existingRace = new Race();
 		existingRace.setId(UUID.randomUUID());
@@ -976,14 +975,12 @@ class CsvImportServiceTest {
 		var previews = List.of(race1Preview, race2Preview);
 
 		// when
-		var result = csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), true);
+		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(previews, Map.of(), Set.of(), true))
+				.isInstanceOf(ImportRejectedException.class).hasMessageContaining("race editor");
 
 		// then
-		// Should delete existing race and create 2 new ones
-		verify(raceRepository).delete(existingRace);
-		verify(raceRepository).flush();
-		assertThat(result.getImportedRaces()).hasSize(2);
-		assertThat(result.hasErrors()).isFalse();
+		verify(raceRepository, never()).delete(any());
+		verify(raceRepository, never()).save(any());
 	}
 
 	@Test

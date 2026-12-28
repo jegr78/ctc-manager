@@ -209,9 +209,71 @@ class CsvImportReversedBlocksIT {
 			assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
 					.isInstanceOf(ImportRejectedException.class)
 					.hasMessageContaining(alpha.getShortName() + " vs " + bravo.getShortName())
-					.hasMessageContaining("track, car").hasMessageContaining("race editor");
+					.hasMessageContaining("race editor").hasMessageNotContaining("different home team");
 		}
 		assertThat(legsOf(singleMatch())).extracting(Race::getId).containsExactlyElementsOf(races.stream().map(Race::getId).toList());
+	}
+
+	@Test
+	void givenRacesWithoutSetup_whenTheScorecardsWouldChangeTheirNumberOrHomeTeams_thenRejectedAndTheRacesStay() throws Exception {
+		// given
+		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(bravo, alpha)), Map.of(), Set.of(), false);
+		var races = legsOf(singleMatch()).stream().map(Race::getId).toList();
+
+		for (var files : List.of(List.of(preview(alpha, bravo)), List.of(preview(alpha, bravo), preview(alpha, bravo)),
+				List.of(preview(alpha, bravo), preview(bravo, alpha), preview(alpha, bravo)))) {
+			// when / then
+			assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
+					.isInstanceOf(ImportRejectedException.class).hasMessageContaining("race editor");
+			assertThat(legsOf(singleMatch())).extracting(Race::getId).containsExactlyElementsOf(races);
+		}
+	}
+
+	@Test
+	void givenASwappedRaceWithoutSetup_whenOverwrittenWithTwoScorecards_thenRejectedAndTheSwapStays() throws Exception {
+		// given
+		csvImportService.executeImport(preview(alpha, bravo), Map.of(), Set.of(), false);
+		swap(singleMatch().getId());
+
+		// when / then
+		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(bravo, alpha)),
+				Map.of(), Set.of(), true)).isInstanceOf(ImportRejectedException.class).hasMessageContaining("race editor");
+		assertThat(legsOf(singleMatch())).singleElement().satisfies(race -> assertThat(race.getHomeTeam().getId()).isEqualTo(bravo.getId()));
+	}
+
+	@Test
+	void givenThreeRacesWithStartTimes_whenOverwritten_thenTheyMapByRaceOrderUnlessTheSidesDiffer() throws Exception {
+		// given
+		season.setHomeSelectionsOnce(false);
+		seasonRepository.save(season);
+		var files = List.of(preview(alpha, bravo, 1, 2), preview(bravo, alpha, 3, 4), preview(alpha, bravo, 5, 6));
+		csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), false);
+		var stored = legsOf(singleMatch());
+		setUp(stored.get(0), RACED);
+		setUp(stored.get(2), RACED.plusSeconds(3600));
+		setUp(stored.get(1), RACED.plusSeconds(7200));
+		var races = List.of(stored.get(0).getId(), stored.get(2).getId(), stored.get(1).getId());
+
+		// when
+		csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo, 7, 8), preview(bravo, alpha, 9, 10), preview(alpha, bravo, 11, 12)),
+				Map.of(), Set.of(), true);
+
+		// then
+		assertThat(races).extracting(this::positionsOf).containsExactly(List.of(7, 8), List.of(9, 10), List.of(11, 12));
+		for (int i = 0; i < 3; i++) assertSetup(raceRepository.findById(races.get(i)).orElseThrow(), RACED.plusSeconds(3600L * i));
+
+		// when / then
+		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(List.of(preview(alpha, bravo), preview(alpha, bravo), preview(bravo, alpha)),
+				Map.of(), Set.of(), true)).isInstanceOf(ImportRejectedException.class)
+				.hasMessageContaining("race editor").hasMessageNotContaining("different home team");
+
+		// when
+		swap(singleMatch().getId());
+
+		// then
+		assertThatThrownBy(() -> csvImportService.executeMultiRaceImport(files, Map.of(), Set.of(), true))
+				.isInstanceOf(ImportRejectedException.class).hasMessageContaining("swap them back");
+		assertThat(races).extracting(this::positionsOf).containsExactly(List.of(7, 8), List.of(9, 10), List.of(11, 12));
 	}
 
 	@Test
