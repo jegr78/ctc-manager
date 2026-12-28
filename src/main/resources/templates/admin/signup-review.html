@@ -49,93 +49,16 @@
                 </div>
             </fieldset>
             <fieldset id="signup-details"><legend>Submitted details</legend>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="name">Name</label>
-                        <input type="text" th:field="*{name}" required maxlength="100" th:attr="aria-invalid=${#fields.hasErrors('name')}" aria-describedby="name-error">
-                        <p id="name-error" class="field-error" th:errors="*{name}"></p>
-                    </div>
-                    <div class="form-group">
-                        <label for="shortName">Short name</label>
-                        <input type="text" th:field="*{shortName}" required maxlength="10" th:attr="aria-invalid=${#fields.hasErrors('shortName')}" aria-describedby="shortName-error">
-                        <p id="shortName-error" class="field-error" th:errors="*{shortName}"></p>
-                    </div>
-                </div>
-                <div class="form-row">
-                <div class="form-group">
-                    <label for="primaryColor">Primary color</label>
-                    <div class="color-pair">
-                        <input type="color" aria-label="Choose primary color" th:value="${reviewForm.primaryColor ?: '#333333'}" class="color-picker-input--lg">
-                        <input type="text" th:field="*{primaryColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
-                               th:attr="aria-invalid=${#fields.hasErrors('primaryColor')}" aria-describedby="primaryColor-error">
-                    </div>
-                    <p id="primaryColor-error" class="field-error" th:errors="*{primaryColor}"></p>
-                </div>
-                <div class="form-group">
-                    <label for="secondaryColor">Secondary color</label>
-                    <div class="color-pair">
-                        <input type="color" aria-label="Choose secondary color" th:value="${reviewForm.secondaryColor ?: '#555555'}" class="color-picker-input--lg">
-                        <input type="text" th:field="*{secondaryColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
-                               th:attr="aria-invalid=${#fields.hasErrors('secondaryColor')}" aria-describedby="secondaryColor-error">
-                    </div>
-                    <p id="secondaryColor-error" class="field-error" th:errors="*{secondaryColor}"></p>
-                </div>
-                <div class="form-group">
-                    <label for="accentColor">Accent color</label>
-                    <div class="color-pair">
-                        <input type="color" aria-label="Choose accent color" th:value="${reviewForm.accentColor ?: '#4fc3f7'}" class="color-picker-input--lg">
-                        <input type="text" th:field="*{accentColor}" placeholder="Not given" pattern="#[0-9a-fA-F]{6}" title="A hex value such as #ffdd00" maxlength="7" class="color-text-input--sm"
-                               th:attr="aria-invalid=${#fields.hasErrors('accentColor')}" aria-describedby="accentColor-error">
-                    </div>
-                    <p id="accentColor-error" class="field-error" th:errors="*{accentColor}"></p>
-                </div>
-                </div>
+                <th:block th:replace="~{admin/fragments/signup-fields :: names}"></th:block>
+                <th:block th:replace="~{admin/fragments/signup-fields :: colors}"></th:block>
                 <img th:if="${hasLogo}" th:src="${signup.logoUrl}" th:alt="${signup.shortName + ' logo'}" class="logo-preview">
                 <p th:if="${!hasLogo and signup.logoUrl != null}" class="field-error">The logo file is missing.</p>
                 <p th:if="${signup.logoUrl == null}" class="text-dim">No logo given.</p>
             </fieldset>
             <fieldset id="signup-people" th:data-member-search-url="@{/admin/signups/members}" aria-describedby="signup-people-hint people-error"><legend>People</legend>
-                <p id="signup-people-hint" class="form-hint mb-sm">Shown in the admin only. At least one person needs a Discord user ID. The others can be linked later on the season page. The Discord search shows up to 20 members whose username or nickname starts with the text.</p>
+                <p id="signup-people-hint" class="form-hint mb-sm"><th:block th:if="*{people.isEmpty()}">No people given. They can be added later on the season page.</th:block><th:block th:unless="*{people.isEmpty()}">Shown in the admin only. If the signup has a Discord name, at least one person needs a Discord user ID. The others can be linked later on the season page. The Discord search shows up to 20 members whose username or nickname starts with the text.</th:block></p>
                 <p id="people-error" class="field-error" th:errors="*{people}"></p>
-                <div th:each="person, row : *{people}" class="signup-person">
-                    <div class="form-group">
-                        <label th:for="|people${row.index}.role|">Role<span class="sr-only" th:text="| of person ${row.count}|"></span></label>
-                        <select th:field="*{people[__${row.index}__].role}" required th:attr="aria-invalid=${#fields.hasErrors('people[__${row.index}__].role')}" th:aria-describedby="|person-${row.index}-role-error|">
-                            <option value="MANAGER">Manager</option>
-                            <option value="STEWARD">Steward</option>
-                            <option value="BROADCASTER">Broadcaster</option>
-                        </select>
-                        <p th:id="|person-${row.index}-role-error|" class="field-error" th:errors="*{people[__${row.index}__].role}"></p>
-                    </div>
-                    <div class="form-group">
-                        <label th:for="|people${row.index}.name|">Name<span class="sr-only" th:text="| of person ${row.count}|"></span></label>
-                        <input type="text" th:field="*{people[__${row.index}__].name}" required maxlength="64" autocomplete="off"
-                               th:attr="aria-invalid=${#fields.hasErrors('people[__${row.index}__].name')}" th:aria-describedby="|person-${row.index}-name-error|">
-                        <p th:id="|person-${row.index}-name-error|" class="field-error" th:errors="*{people[__${row.index}__].name}"></p>
-                    </div>
-                    <div class="form-group">
-                        <label th:for="|people${row.index}.discordName|">Discord name<span class="sr-only" th:text="| of person ${row.count}|"></span></label>
-                        <input type="text" th:field="*{people[__${row.index}__].discordName}" maxlength="64" autocomplete="off"
-                               th:attr="aria-invalid=${#fields.hasErrors('people[__${row.index}__].discordName')}" th:aria-describedby="|person-${row.index}-discordName-error|">
-                        <p th:id="|person-${row.index}-discordName-error|" class="field-error" th:errors="*{people[__${row.index}__].discordName}"></p>
-                    </div>
-                    <div class="form-group">
-                        <label th:for="|people${row.index}.discordUserId|">Discord user ID<span class="sr-only" th:text="| of person ${row.count}|"></span></label>
-                        <input type="text" th:field="*{people[__${row.index}__].discordUserId}" inputmode="numeric" maxlength="20" autocomplete="off" pattern="[0-9]{17,20}" title="17 to 20 digits"
-                               th:attr="aria-invalid=${#fields.hasErrors('people[__${row.index}__].discordUserId')}" th:aria-describedby="|person-${row.index}-discordUserId-error|">
-                        <p th:id="|person-${row.index}-discordUserId-error|" class="field-error" th:errors="*{people[__${row.index}__].discordUserId}"></p>
-                    </div>
-                    <!--/* Without names, because one more submitted field per person exceeds the 1000 parameters Tomcat takes. */-->
-                    <div class="signup-search" data-member-search hidden>
-                        <div class="form-group">
-                            <label th:for="|member-search-${row.index}|">Find<span class="sr-only" th:text="| person ${row.count}|"></span> on Discord</label>
-                            <input type="search" th:id="|member-search-${row.index}|" th:value="${person.discordName}" maxlength="64" autocomplete="off">
-                        </div>
-                        <button type="button" class="btn btn-secondary">Search<span class="sr-only" th:text="| person ${row.count}|"></span></button>
-                        <p class="form-hint" role="status"></p>
-                        <ul class="signup-hits" data-member-hits></ul>
-                    </div>
-                </div>
+                <th:block th:each="person, row : *{people}" th:with="editable=false"><th:block th:replace="~{admin/fragments/signup-fields :: person}"></th:block></th:block>
             </fieldset>
             <div class="form-group">
                 <label for="reason">Internal reason for a rejection</label>

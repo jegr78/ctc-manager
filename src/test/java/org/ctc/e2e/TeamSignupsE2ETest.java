@@ -53,6 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Tag("e2e")
 class TeamSignupsE2ETest extends PlaywrightConfig {
     private static final Path SCREENSHOTS = Path.of(".screenshots/signups");
+    private static final Path LOGO = Path.of("src/main/resources/static/admin/img/ctc-logo-white.png");
     private static final String USER_ID = "123456789012345678";
     private static final String GUILD = "223456789012345678";
 
@@ -440,6 +441,70 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         assertThat(status).hasText("The search failed. You can enter the user ID instead.");
         button("Approve").click();
         assertThat(page.getByText("Approved: S" + suffix)).isVisible();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenSignupFromElsewhere_whenEnteringIt_thenARefusalKeepsEverythingAndItReachesItsReview(int width) {
+        // given
+        page.setViewportSize(width, 1000);
+        signup("Test Known " + suffix, "K" + suffix, 1);
+        members("test", okJson("[{\"nick\":\"Test Nick\",\"user\":{\"id\":\"" + USER_ID + "\",\"username\":\"test.user\"}}]"));
+        page.navigate(url("/admin/signups?seasonId=" + season.getId()));
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Add signup")).click();
+        fits();
+        page.screenshot(entryShot("empty-" + width + ".png"));
+
+        // when
+        field("Name").fill("Test Entered " + suffix);
+        field("Short name").fill("K" + suffix);
+        field("Signed up on").fill("2026-11-03T18:45");
+        page.locator("#primaryColor").fill("#1144aa");
+        page.getByLabel("Logo", new Page.GetByLabelOptions().setExact(true)).setInputFiles(LOGO);
+        field("Name of person 1").fill("Test Manager");
+        button("Remove person 2").click();
+        assertThat(page.locator(".signup-person")).hasCount(2);
+        field("Name of person 2").fill("Test Caster");
+        button("Add person").click();
+        assertThat(field("Role of person 3")).isFocused();
+        field("Role of person 3").selectOption("MANAGER");
+        field("Name of person 3").fill("Test Second");
+        field("Find person 3 on Discord").fill("test");
+        button("Search person 3").click();
+        button("Test Nick (test.user)").click();
+        assertThat(field("Discord user ID of person 3")).hasValue(USER_ID);
+        assertThat(field("Discord user ID of person 2")).hasValue("");
+        button("Add signup").click();
+
+        // then
+        assertThat(page.locator("#shortName-error")).hasText("A team with this short name has already signed up.");
+        assertThat(field("Signed up on")).hasValue("2026-11-03T18:45");
+        assertThat(field("Name of person 3")).hasValue("Test Second");
+        assertThat(field("Role of person 2")).hasValue("BROADCASTER");
+        assertThat(page.getByAltText("Chosen logo")).isVisible();
+        fits();
+        page.screenshot(entryShot("refused-" + width + ".png"));
+
+        // when
+        field("Short name").fill("E" + suffix);
+        button("Add signup").click();
+
+        // then
+        assertThat(page.getByText("Signup added: E" + suffix)).isVisible();
+        assertThat(page.locator(".logo-preview")).isVisible();
+        assertThat(field("Name of person 3")).hasValue("Test Second");
+        assertThat(page.locator(".toolbar [data-utc-time]")).hasText("03.11.2026 18:45");
+        assertThat(field("Discord user ID of person 3")).hasValue(USER_ID);
+        page.screenshot(entryShot("review-" + width + ".png"));
+        assertThat(signups.findBySeasonId(season.getId())).hasSize(2);
+    }
+
+    private Locator field(String label) {
+        return page.getByLabel(label, new Page.GetByLabelOptions().setExact(true));
+    }
+
+    private static Page.ScreenshotOptions entryShot(String file) {
+        return new Page.ScreenshotOptions().setPath(Path.of(".screenshots/add-signup").resolve(file)).setFullPage(true);
     }
 
     @ParameterizedTest

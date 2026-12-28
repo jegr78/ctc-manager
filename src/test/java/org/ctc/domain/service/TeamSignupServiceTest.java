@@ -8,12 +8,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.ctc.admin.dto.SignupEntryForm;
+import org.ctc.admin.dto.SignupReviewForm;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.domain.exception.SignupRejectedException;
 import org.ctc.domain.exception.SignupRejectedException.Reason;
@@ -34,6 +39,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 class TeamSignupServiceTest {
 
+    private static final LocalDateTime NOW = LocalDateTime.of(2027, 3, 1, 12, 34, 56);
+
     private static final SignupRequest REQUEST = new SignupRequest("Test Team", "TST", null, null, null,
             List.of(new Person(TeamRole.MANAGER, "Private Name", "private.discord"), new Person(TeamRole.STEWARD, "Private Name", null)));
 
@@ -43,7 +50,7 @@ class TeamSignupServiceTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final ImportLockService imports = new ImportLockService();
     private final TeamSignupService service = new TeamSignupService(seasons, signups, logos, mock(FileStorageService.class),
-            mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions, imports);
+            mock(ApplicationEventPublisher.class), Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC), transactions, imports);
 
     private final Season season = new Season("Test");
 
@@ -198,6 +205,79 @@ class TeamSignupServiceTest {
         assertThatThrownBy(() -> service.submit(request, new byte[1])).isInstanceOfSatisfying(SignupRejectedException.class,
                 rejected -> assertThat(rejected.getField()).isEqualTo(field));
         verifyNoInteractions(logos, seasons, signups, transactions);
+    }
+
+    @Test
+    void givenIncompleteOrInvalidEntry_whenEntering_thenItsFieldIsNamedWithoutConversionOrLock() {
+        // given
+        when(seasons.existsById(season.getId())).thenReturn(true);
+
+        // when / then
+        refusedEntry("seasonId", "Choose a season.", form -> form.setSeasonId(null));
+        refusedEntry("seasonId", "This season no longer exists. Choose another one.", form -> form.setSeasonId(UUID.randomUUID()));
+        refusedEntry("name", "Team name is required.", form -> form.setName(" "));
+        refusedEntry("shortName", "Short name can have at most 10 characters.", form -> form.setShortName("s".repeat(11)));
+        refusedEntry("accentColor", "Enter the color as a hex value such as #ffdd00.", form -> form.setAccentColor("red"));
+        refusedEntry("submittedAt", "The date must not be in the future.", form -> form.setSubmittedAt(NOW.plusMinutes(1)));
+        refusedEntry("submittedAt", "Enter a date between 2020 and 2099.", form -> form.setSubmittedAt(NOW.withYear(2019)));
+        refusedEntry("logo", "The logo could not be read. Choose it again.", form -> form.setLogo("logo.png"));
+        refusedEntry("logo", "The logo could not be read. Choose it again.", form -> form.setLogo("data:image/png;base64,!"));
+        refusedEntry("people[0].name", "Name is required.", form -> form.setPeople(people(person(null, null, null), person(TeamRole.MANAGER, " ", "d"))));
+        refusedEntry("people[1].discordUserId", "Discord user ID of person 2 must have 17 to 20 digits.",
+                form -> form.setPeople(people(person(TeamRole.MANAGER, "M", null), person(TeamRole.STEWARD, " ", ""), person(TeamRole.STEWARD, "S", "12"))));
+        refusedEntry("people", "A signup can name at most 200 people.",
+                form -> form.setPeople(new ArrayList<>(Collections.nCopies(201, person(TeamRole.MANAGER, "M", null)))));
+        verifyNoInteractions(logos, transactions);
+    }
+
+    @Test
+    void givenBackupImport_whenEntering_thenItIsBusy() {
+        // given
+        when(seasons.existsById(season.getId())).thenReturn(true);
+        assertThat(imports.tryLock()).isTrue();
+
+        // when / then
+        assertThatThrownBy(() -> service.enter(entry())).isInstanceOfSatisfying(SignupRejectedException.class,
+                rejected -> assertThat(rejected.getReason()).isEqualTo(Reason.BUSY));
+        verifyNoInteractions(logos, transactions);
+    }
+
+    @Test
+    void whenOpeningAnEntry_thenItIsForNowInTheChosenSeason() {
+        // when
+        var form = service.newEntry(season.getId());
+
+        // then
+        assertThat(form.getSeasonId()).isEqualTo(season.getId());
+        assertThat(form.submittedInstant()).isEqualTo("2027-03-01T12:34:00Z");
+    }
+
+    private void refusedEntry(String field, String message, Consumer<SignupEntryForm> change) {
+        var form = entry();
+        change.accept(form);
+        assertThatThrownBy(() -> service.enter(form)).as(field).isInstanceOfSatisfying(SignupRejectedException.class, rejected -> {
+            assertThat(rejected.getReason()).isEqualTo(Reason.INVALID);
+            assertThat(rejected.getField()).isEqualTo(field);
+        }).hasMessage(message);
+    }
+
+    private SignupEntryForm entry() {
+        var form = SignupEntryForm.of(season.getId(), NOW.toInstant(ZoneOffset.UTC));
+        form.setName("Test Team");
+        form.setShortName("TST");
+        return form;
+    }
+
+    private static List<SignupReviewForm.Person> people(SignupReviewForm.Person... people) {
+        return new ArrayList<>(List.of(people));
+    }
+
+    private static SignupReviewForm.Person person(TeamRole role, String name, String userId) {
+        var person = new SignupReviewForm.Person();
+        person.setRole(role);
+        person.setName(name);
+        person.setDiscordUserId(userId);
+        return person;
     }
 
     @Test

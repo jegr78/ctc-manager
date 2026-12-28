@@ -23,6 +23,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.ctc.TestHelper;
+import org.ctc.admin.dto.SignupEntryForm;
 import org.ctc.backup.exception.BackupArchiveException;
 import org.ctc.discord.service.DiscordGlobalConfigService;
 import org.ctc.domain.model.SeasonTeam;
@@ -37,6 +38,7 @@ import org.ctc.domain.repository.SeasonTeamRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.repository.TeamSignupRepository;
 import org.ctc.domain.service.FileStorageService;
+import org.ctc.domain.service.TeamSignupService;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
@@ -83,6 +85,7 @@ class TeamSignupBackupRoundTripIT {
     @Autowired SeasonTeamPersonRepository seasonTeamPeople;
     @Autowired FileStorageService files;
     @Autowired DiscordGlobalConfigService discordConfigs;
+    @Autowired TeamSignupService entries;
     @Autowired BackupArchiveService archives;
     @Autowired BackupImportService imports;
     @Autowired JdbcTemplate jdbc;
@@ -181,6 +184,25 @@ class TeamSignupBackupRoundTripIT {
                     .extracting(SeasonTeamPerson::getRole, SeasonTeamPerson::getName, SeasonTeamPerson::getDiscordUserId)
                     .containsExactly(tuple(TeamRole.BROADCASTER, "Test First", "223456789012345678"), tuple(TeamRole.MANAGER, "Test Second", null));
         });
+    }
+
+    @Test
+    void givenEnteredSignupWithoutPeople_whenRestoring_thenItsOriginalDateSurvives() throws Exception {
+        // given
+        var form = SignupEntryForm.of(fixture.season().getId(), Instant.parse("2026-11-03T18:45:00Z"));
+        form.setName("Test Entered");
+        form.setShortName("ENT");
+        var id = entries.enter(form).getId();
+        byte[] archive = export();
+        tx.executeWithoutResult(status -> signups.deleteById(id));
+
+        // when
+        restore(archive);
+
+        // then
+        tx.executeWithoutResult(status -> assertThat(signups.findById(id).orElseThrow())
+                .returns(Instant.parse("2026-11-03T18:45:00Z"), TeamSignup::getSubmittedAt).returns(SignupStatus.OPEN, TeamSignup::getStatus)
+                .returns(List.of(), signup -> List.copyOf(signup.getPeople())));
     }
 
     @Test

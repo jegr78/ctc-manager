@@ -249,6 +249,42 @@ class TeamSignupDecisionIT {
     }
 
     @Test
+    void givenEnteredSignupWithoutDiscordName_whenRejectingReopeningAndApproving_thenNoUserIdIsNeededUnlessANameIsAdded() {
+        // given
+        var id = signup(true);
+        tx.executeWithoutResult(status -> signups.findById(id).orElseThrow().getPeople().forEach(person -> person.setDiscordName(null)));
+        service.reject(id, null);
+        service.reopen(id);
+        refused(id, "people", form -> {
+            form.getPeople().getFirst().setDiscordUserId(null);
+            form.getPeople().getFirst().setDiscordName("added.later");
+        });
+        var form = form(id, SignupReviewForm.NEW_TEAM);
+        form.getPeople().getFirst().setDiscordUserId(null);
+
+        // when
+        var place = service.approve(id, form);
+
+        // then
+        assertThat(people(place.getId())).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", null), tuple(TeamRole.STEWARD, "Test Steward", null));
+    }
+
+    @Test
+    void givenEnteredSignupWithoutPeople_whenApproving_thenTheTeamJoinsWithoutAny() {
+        // given
+        var id = signup(false);
+        tx.executeWithoutResult(status -> signups.findById(id).orElseThrow().getPeople().clear());
+        var form = tx.execute(status -> SignupReviewForm.of(signups.findById(id).orElseThrow(), List.of()));
+
+        // when
+        var place = service.approve(id, form);
+
+        // then
+        assertThat(people(place.getId())).isEmpty();
+        assertThat(teamsOfSeason()).hasSize(1);
+    }
+
+    @Test
     void givenFormWithSurplusOrMissingPeople_whenApproving_thenItIsRefused() {
         // given
         var id = signup(false);

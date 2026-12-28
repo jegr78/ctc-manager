@@ -24,7 +24,6 @@ import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.SeasonTeamPerson;
 import org.ctc.domain.model.SignupStatus;
 import org.ctc.domain.model.SignupWindow;
-import org.ctc.domain.model.TeamRole;
 import org.ctc.domain.model.TeamSignup;
 import org.ctc.domain.model.TeamSignupPerson;
 import org.ctc.domain.repository.SeasonRepository;
@@ -152,13 +151,9 @@ public class SignupAuditService {
         }
         if (status == SignupStatus.OPEN && signup.getDecidedAt() != null) problems.add("is open but has a decision time");
         if (status != SignupStatus.APPROVED && signup.getSeasonTeam() != null) problems.add("is not approved but has a season team");
-        if (status == SignupStatus.APPROVED) {
-            if (people.stream().allMatch(person -> person.getDiscordUserId() == null)) problems.add("is approved but has no linked person");
-        } else if (people.stream().noneMatch(person -> person.getRole() == TeamRole.MANAGER)
-                || people.stream().noneMatch(person -> person.getRole() == TeamRole.STEWARD)
-                || people.stream().allMatch(person -> person.getDiscordName() == null)) {
-            // An approval may change roles, so only the other signups must still have what the form asks for.
-            problems.add("has no manager, no steward or no Discord name");
+        if (status == SignupStatus.APPROVED && people.stream().anyMatch(person -> person.getDiscordName() != null)
+                && people.stream().allMatch(person -> person.getDiscordUserId() == null)) {
+            problems.add("is approved but has no linked person");
         }
         return problems;
     }

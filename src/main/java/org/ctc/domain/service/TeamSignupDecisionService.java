@@ -258,10 +258,16 @@ public class TeamSignupDecisionService {
         if (entered.size() != people.size()) {
             throw new BusinessRuleException("The people on this page do not match the signup. Reload the page and try again.");
         }
+        // A signup from the website always has a Discord name; one that an admin entered may have none to look for.
+        boolean named = hasDiscordName(people);
         for (int index = 0; index < entered.size(); index++) correctPerson(people.get(index), entered.get(index), index);
-        if (people.stream().allMatch(person -> person.getDiscordUserId() == null)) {
+        if ((named || hasDiscordName(people)) && people.stream().allMatch(person -> person.getDiscordUserId() == null)) {
             throw SignupText.invalid("people", "Enter the Discord user ID of at least one person.");
         }
+    }
+
+    private static boolean hasDiscordName(List<TeamSignupPerson> people) {
+        return people.stream().anyMatch(person -> person.getDiscordName() != null);
     }
 
     private static void correctPerson(TeamSignupPerson person, SignupReviewForm.Person input, int index) {

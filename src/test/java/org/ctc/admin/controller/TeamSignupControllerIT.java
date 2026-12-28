@@ -160,6 +160,93 @@ class TeamSignupControllerIT {
     }
 
     @Test
+    void givenSeasonThatIsNotOpen_whenAddingASignupWithOnlyItsNames_thenItsReviewPageConfirmsItAndCopesWithTheGaps() throws Exception {
+        // given
+        assertThat(page(get("/admin/signups").param("seasonId", season.getId().toString())).select(".toolbar a").attr("href"))
+                .isEqualTo("/admin/signups/new?seasonId=" + season.getId());
+        var empty = page(get("/admin/signups/new").param("seasonId", season.getId().toString()));
+        assertThat(empty.select("#seasonId option[selected]").val()).isEqualTo(season.getId().toString());
+        assertThat(empty.select("#submittedAt").attr("data-utc-time")).isNotBlank();
+        assertThat(empty.select(".signup-person select option[selected]").eachText()).containsExactly("Manager", "Steward", "Broadcaster");
+
+        // when
+        var url = mvc.perform(entry().param("submittedAt", "2026-11-03T18:45").param("people[0].role", "MANAGER").param("people[0].name", " "))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("successMessage", "Signup added: EN" + suffix))
+                .andReturn().getResponse().getRedirectedUrl();
+
+        // then
+        var stored = signups.findBySeasonId(season.getId()).getFirst();
+        assertThat(url).isEqualTo("/admin/signups/" + stored.getId());
+        assertThat(stored.getSubmittedAt()).isEqualTo("2026-11-03T18:45:00Z");
+        var review = page(get(url));
+        assertThat(review.select(".toolbar [data-utc-time]").attr("data-utc-time")).isEqualTo("2026-11-03T18:45:00Z");
+        assertThat(review.select("#signup-people-hint").text()).isEqualTo("No people given. They can be added later on the season page.");
+        assertThat(review.select(".signup-person")).isEmpty();
+
+        // when
+        mvc.perform(post(url + "/approve").param("teamChoice", "new").param("name", stored.getName()).param("shortName", stored.getShortName()))
+                .andExpect(flash().attribute("successMessage", "Approved: EN" + suffix));
+
+        // then
+        assertThat(page(get(url)).select(".card h2").text()).isEqualTo("Approved");
+    }
+
+    @Test
+    void givenRefusedEntry_whenTheFormReturns_thenItKeepsEverythingAndMarksTheField() throws Exception {
+        // given
+        String logo = "data:image/png;base64,AAAA";
+
+        // when
+        var page = page(entry().param("submittedAt", "2026-11-03T18:45").param("primaryColor", "#123456").param("logo", logo)
+                .param("people[0].role", "MANAGER").param("people[2].role", "STEWARD").param("people[2].name", "Typed Person")
+                .param("people[2].discordName", "typed.name").param("people[2].discordUserId", "12"));
+
+        // then
+        assertThat(page.select(".alert-error").text()).isEqualTo("Nothing was saved. Check the marked fields.");
+        assertThat(page.select("#person-0-discordUserId-error").text()).isEqualTo("Discord user ID of person 1 must have 17 to 20 digits.");
+        assertThat(page.select("[name='people[0].discordUserId']").attr("aria-invalid")).isEqualTo("true");
+        assertThat(page.select("[name='people[0].name']").val()).isEqualTo("Typed Person");
+        assertThat(page.select("[name='people[0].discordName']").val()).isEqualTo("typed.name");
+        assertThat(page.select(".signup-person select option[selected]").eachText()).as("missing roles are offered again")
+                .containsExactly("Steward", "Manager", "Broadcaster");
+        assertThat(page.select("#seasonId option[selected]").val()).isEqualTo(season.getId().toString());
+        assertThat(page.select("#submittedAt").attr("data-utc-time")).isEqualTo("2026-11-03T18:45:00Z");
+        assertThat(page.select("#name").val()).isEqualTo("Test Entered " + suffix);
+        assertThat(page.select("#primaryColor").val()).isEqualTo("#123456");
+        assertThat(page.select("#logo").val()).isEqualTo(logo);
+
+        // when
+        var refusedLogo = page(entry().param("logo", logo));
+
+        // then
+        assertThat(refusedLogo.select("#logo-error").text()).isNotBlank();
+        assertThat(refusedLogo.select("#logo").val()).as("a refused logo is not kept").isEmpty();
+        assertThat(signups.findBySeasonId(season.getId())).isEmpty();
+    }
+
+    @Test
+    void givenMissingSeasonOrUnreadableValues_whenAdding_thenTheFieldSaysSo() throws Exception {
+        // when / then
+        assertThat(page(entry("")).select("#seasonId-error").text()).isEqualTo("Choose a season.");
+        assertThat(page(entry(UUID.randomUUID().toString())).select("#seasonId-error").text()).isEqualTo("This season no longer exists. Choose another one.");
+        assertThat(page(entry("none")).select("#seasonId-error").text()).isEqualTo("Choose a season from the list.");
+        var unreadable = page(entry().param("submittedAt", "yesterday").param("people[0].role", "OWNER"));
+        assertThat(unreadable.select("#submittedAt-error").text()).isEqualTo("Enter a valid date and time.");
+        assertThat(unreadable.select("#submittedAt").val()).isEqualTo("yesterday");
+        assertThat(unreadable.select("#person-0-role-error").text()).isEqualTo("Choose a role from the list.");
+        assertThat(page(get("/admin/signups/new")).select("#seasonId option[selected]")).isEmpty();
+        assertThat(signups.findBySeasonId(season.getId())).isEmpty();
+    }
+
+    private MockHttpServletRequestBuilder entry() {
+        return entry(season.getId().toString());
+    }
+
+    private MockHttpServletRequestBuilder entry(String seasonId) {
+        return post("/admin/signups").param("seasonId", seasonId).param("name", "Test Entered " + suffix).param("shortName", "EN" + suffix);
+    }
+
+    @Test
     void givenParentAndSubTeamWithTheShortName_whenReviewing_thenBothAreOfferedAndNoneIsChosen() throws Exception {
         // given
         var parent = helper.createTeam("Test Parent " + suffix, "O" + suffix);
