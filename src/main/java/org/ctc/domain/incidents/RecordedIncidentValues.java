@@ -3,6 +3,7 @@ package org.ctc.domain.incidents;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.ctc.domain.exception.RecordedIncidentException;
 
 /** The checked values of a recorded incident; a blank value is null and every line break is a single line feed. */
@@ -22,6 +24,7 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 	public static final int MAX_LINK = 500;
 	public static final int MAX_LINKS = 4000;
 	public static final int MAX_NUMBER = 9999;
+	public static final String NO_NUMBER = "This match has no free number up to " + MAX_NUMBER + ".";
 
 	private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 	private static final Pattern UNSTORABLE = Pattern.compile("[\\p{Cc}\\p{Cs}&&[^\\n\\t]]");
@@ -98,6 +101,14 @@ public record RecordedIncidentValues(String location, String involvedDrivers, St
 	/** Whether the text can identify an imported incident: visible ASCII characters without a space. */
 	public static boolean isReference(String value) {
 		return value != null && REFERENCE.matcher(value).matches();
+	}
+
+	/** The number after the highest one, else the lowest free one, or null when a match has them all. */
+	public static Integer nextNumber(Collection<Integer> taken) {
+		int next = taken.stream().mapToInt(Integer::intValue).max().orElse(0) + 1;
+		if (next <= MAX_NUMBER) return next;
+		var numbers = Set.copyOf(taken);
+		return IntStream.rangeClosed(1, MAX_NUMBER).boxed().filter(number -> !numbers.contains(number)).findFirst().orElse(null);
 	}
 
 	/** Whether both texts name the same drivers in any order. */

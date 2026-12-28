@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
@@ -33,8 +34,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @CtcDevSpringBootContext
@@ -47,6 +50,7 @@ class IncidentImportIT {
     @Autowired MockMvc mvc;
     @Autowired TestHelper helper;
     @Autowired TransactionTemplate tx;
+    @Autowired JdbcTemplate jdbc;
     @Autowired RecordedIncidentRepository incidents;
     @Autowired RaceRepository races;
     @Autowired MatchRepository matches;
@@ -208,6 +212,39 @@ class IncidentImportIT {
         assertThat(rows(preview(file(entry(2).put("number", 4))))).as("a stored incident").singleElement().asString().contains("Problem", "number 4");
         assertThat(rows(preview(file(entry(2).put("number", 5), entry(2).put("number", 5).put("sourceLink", source + "x")))).getLast()).as("another entry").contains("Problem", "number 5");
         assertThat(rows(preview(file(entry(1), entry(2).put("number", 4)))).getLast()).as("an entry that keeps its number").contains("Problem", "number 4");
+    }
+
+    @Test
+    void givenHighestNumberTaken_whenImportingWithoutANumber_thenTheLowestFreeNumberIsPreviewedAndStored() throws Exception {
+        // given
+        String stored = file(entry(1).put("number", 9999));
+        save(stored, preview(stored));
+        String next = file(entry(2));
+
+        // when
+        var preview = preview(next);
+        save(next, preview);
+
+        // then
+        assertThat(rows(preview)).singleElement().asString().contains("New", "Incident 1");
+        assertThat(stored()).extracting(RecordedIncident::getCaseNumber).containsExactly(1, 9999);
+    }
+
+    @Test
+    void givenMatchWithoutAFreeNumber_whenPreviewing_thenItIsAProblem() throws Exception {
+        // given
+        jdbc.batchUpdate("INSERT INTO recorded_incidents (id, race_id, case_number, description, created_at, updated_at) VALUES (?, ?, ?, 'Test report', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                IntStream.rangeClosed(1, 9999).boxed().toList(), 1000, (statement, number) -> {
+                    statement.setObject(1, UUID.randomUUID());
+                    statement.setObject(2, fixture.race().getId());
+                    statement.setInt(3, number);
+                });
+
+        // when / then
+        assertThat(rows(preview(file(entry(1))))).singleElement().asString().contains("Problem", "no free number");
+        var refused = mvc.perform(MockMvcRequestBuilders.post("/admin/races/" + fixture.race().getId() + "/recorded-incidents").param("description", "Test report"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(Jsoup.parse(refused).select("#number-error").text()).contains("no free number");
     }
 
     @Test

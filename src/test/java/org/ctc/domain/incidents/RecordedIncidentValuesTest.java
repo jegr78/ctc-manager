@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.stream.IntStream;
 import org.ctc.domain.exception.RecordedIncidentException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -71,6 +73,18 @@ class RecordedIncidentValuesTest {
         // when / then
         assertThat(RecordedIncidentValues.of(values.location(), values.involvedDrivers(), values.description(), values.analysis(), values.decision(),
                 values.decisionDate(), values.evidenceLinks(), values.sourceUrl())).isEqualTo(values);
+    }
+
+    @Test
+    void givenTakenNumbers_whenAskingForTheNext_thenItNeverLeavesTheRange() {
+        // given
+        var all = IntStream.rangeClosed(1, 9999).boxed().toList();
+
+        // when / then
+        assertThat(RecordedIncidentValues.nextNumber(List.of())).isEqualTo(1);
+        assertThat(RecordedIncidentValues.nextNumber(List.of(2, 5))).as("after the highest").isEqualTo(6);
+        assertThat(RecordedIncidentValues.nextNumber(List.of(1, 2, 4, 9999))).as("the lowest free one").isEqualTo(3);
+        assertThat(RecordedIncidentValues.nextNumber(all)).as("no number left").isNull();
     }
 
     @Test

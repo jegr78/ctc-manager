@@ -162,7 +162,11 @@ public class IncidentImportService {
         for (var item : mapped) {
             if (item.race() == null || numbers.containsKey(item)) continue;
             var used = taken.computeIfAbsent(item.pairing(), id -> new TreeSet<>());
-            int next = used.isEmpty() ? 1 : used.last() + 1;
+            Integer next = RecordedIncidentValues.nextNumber(used);
+            if (next == null) {
+                item.problems().add(RecordedIncidentValues.NO_NUMBER);
+                continue;
+            }
             used.add(next);
             numbers.put(item, next);
         }

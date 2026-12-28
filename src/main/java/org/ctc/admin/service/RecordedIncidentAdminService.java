@@ -52,7 +52,7 @@ public class RecordedIncidentAdminService {
     public record Choice(UUID id, String label) { }
 
     public record FormPage(UUID incidentId, Integer number, Race race, String pairing, String matchday, String backPath, String backLabel,
-                           List<Choice> races, List<Choice> teams, List<String> drivers, int recorded, int nextNumber) {
+                           List<Choice> races, List<Choice> teams, List<String> drivers, int recorded, Integer nextNumber) {
         public FormPage { races = List.copyOf(races); teams = List.copyOf(teams); drivers = List.copyOf(drivers); }
     }
 

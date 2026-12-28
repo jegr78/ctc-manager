@@ -88,16 +88,20 @@ public class RecordedIncidentService {
 		incidents.saveAllAndFlush(renumbered);
 	}
 
-	/** The number a new incident of the match gets. */
+	/** The number a new incident of the match gets, or null when none is left. */
 	@Transactional(readOnly = true)
-	public int nextNumber(Race race) {
-		return 1 + incidents.findHighestNumber(idsOfPairing(race));
+	public Integer nextNumber(Race race) {
+		return RecordedIncidentValues.nextNumber(incidents.findNumbers(idsOfPairing(race)));
 	}
 
 	private int number(RecordedIncident incident, Race race, Integer number) {
 		var previous = incident.getRace();
 		boolean stays = previous != null && PairingKey.of(previous).id().equals(PairingKey.of(race).id());
-		if (number == null) return stays ? incident.getCaseNumber() : nextNumber(race);
+		if (number == null) {
+			Integer free = stays ? Integer.valueOf(incident.getCaseNumber()) : nextNumber(race);
+			if (free == null) throw new RecordedIncidentException(Map.of("number", RecordedIncidentValues.NO_NUMBER));
+			return free;
+		}
 		if (number < 1 || number > RecordedIncidentValues.MAX_NUMBER) {
 			throw new RecordedIncidentException(Map.of("number", "Enter a number from 1 to " + RecordedIncidentValues.MAX_NUMBER + "."));
 		}

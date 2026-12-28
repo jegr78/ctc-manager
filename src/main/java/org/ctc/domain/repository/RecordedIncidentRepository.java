@@ -15,8 +15,8 @@ public interface RecordedIncidentRepository extends JpaRepository<RecordedIncide
 	@EntityGraph(attributePaths = {"reportingTeam"})
 	List<RecordedIncident> findByRaceIdInOrderByCaseNumberAscIdAsc(Collection<UUID> raceIds);
 
-	@Query("SELECT COALESCE(MAX(e.caseNumber), 0) FROM RecordedIncident e WHERE e.race.id IN :raceIds")
-	int findHighestNumber(Collection<UUID> raceIds);
+	@Query("SELECT e.caseNumber FROM RecordedIncident e WHERE e.race.id IN :raceIds")
+	List<Integer> findNumbers(Collection<UUID> raceIds);
 
 	@EntityGraph(attributePaths = {"reportingTeam", "race.matchday", "race.match", "race.playoffMatchup"})
 	@Query("SELECT e FROM RecordedIncident e WHERE e.decision IS NOT NULL AND e.race.matchday.phase.season.id = :seasonId")

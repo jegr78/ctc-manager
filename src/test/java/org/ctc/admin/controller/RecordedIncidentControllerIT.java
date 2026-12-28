@@ -193,6 +193,20 @@ class RecordedIncidentControllerIT {
     }
 
     @Test
+    void givenHighestNumberTaken_whenRecordingWithoutChoosingOne_thenTheLowestFreeNumberIsUsed() throws Exception {
+        // given
+        for (String number : List.of("1", "9999")) mvc.perform(post(newPath()).param("number", number).param("description", "Test report"));
+
+        // when
+        var offered = page(newPath() + "/new").select("#number").val();
+        mvc.perform(post(newPath()).param("description", "Test report")).andExpect(status().is3xxRedirection());
+
+        // then
+        assertThat(offered).isEqualTo("2");
+        assertThat(stored()).extracting(RecordedIncident::getCaseNumber).containsExactly(1, 2, 9999);
+    }
+
+    @Test
     void givenSuggestedNumberTakenMeanwhile_whenSavingWithoutChangingIt_thenTheNextFreeOneIsUsed() throws Exception {
         // given
         mvc.perform(post(newPath()).param("number", "1").param("suggestedNumber", "1").param("description", "First"));
