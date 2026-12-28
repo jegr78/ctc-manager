@@ -65,9 +65,10 @@ final class SitePictures {
     }
 
     private static Picture prepared(byte[] image, PngConverter converter) throws IOException {
-        if (ImageContent.isGif(image)) return ImageIO.read(new ByteArrayInputStream(image)) == null ? null : unscaled(image, ".gif");
+        boolean gif = ImageContent.isGif(image);
         var format = ImageContent.detect(image);
-        if (format == null) return null;
+        if (format == null && !gif || gif && image.length > MAX_UNSCALED_BYTES || pixels(image, format) > MAX_PIXELS) return null;
+        if (gif) return unscaled(image, ".gif");
         if (ImageContent.isAnimated(image)) return unscaled(image, format.extension());
         // Re-encoding here would lose the orientation of a photo, which the converter applies.
         if (format == ImageContent.Format.PNG || format == ImageContent.Format.JPEG && !hasExif(image)) {
@@ -88,6 +89,33 @@ final class SitePictures {
         }
     }
 
+    /**
+     * The largest size any part of the file states, read without decoding it: {@code format} is null for a GIF, whose
+     * screen and first frame have a size of their own, and a JPEG can show ImageIO another size than its first header.
+     */
+    private static long pixels(byte[] image, ImageContent.Format format) throws IOException {
+        long stated = format == null ? littleEndian(image, 6) * littleEndian(image, 8) : area(ImageContent.dimensions(image));
+        if (format == ImageContent.Format.WEBP || format == ImageContent.Format.AVIF) return stated;
+        try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(image))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) throw new IOException("No reader for the picture");
+            var reader = readers.next();
+            try {
+                reader.setInput(input);
+                return Math.max(stated, (long) reader.getWidth(0) * reader.getHeight(0));
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    private static long area(ImageContent.Dimensions size) { return (long) size.width() * size.height(); }
+
+    private static long littleEndian(byte[] data, int offset) throws IOException {
+        if (data.length < offset + 2) throw new IOException("The picture ends in its header");
+        return (data[offset] & 0xFF) | (data[offset + 1] & 0xFF) << 8;
+    }
+
     private static Picture unscaled(byte[] image, String extension) {
         return image.length <= MAX_UNSCALED_BYTES ? new Picture(image, extension) : null;
     }
@@ -98,8 +126,6 @@ final class SitePictures {
 
     /** Decodes every picture, so that a damaged one is noticed also when it is small. */
     private static byte[] shrink(byte[] image, ImageContent.Format format) throws IOException {
-        var size = ImageContent.dimensions(image);
-        if ((long) size.width() * size.height() > MAX_PIXELS) throw new IOException("The picture has too many pixels");
         var picture = ImageIO.read(new ByteArrayInputStream(image));
         if (picture == null) throw new IOException("No reader for the picture");
         if (picture.getWidth() <= MAX_WIDTH) return image;

@@ -107,6 +107,37 @@ class SitePicturesTest {
         assertThat(out).isEmptyDirectory();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"screen.gif", "frame.gif", "header.png", "header.jpg", "header.webp"})
+    void givenASmallFileThatClaimsAHugePicture_whenCopying_thenItIsLeftOutWithoutDecoding(String name) throws IOException {
+        // given
+        byte[] content = switch (name) {
+            case "screen.gif" -> TestImages.gif(60_000, 60_000, 1, 1);
+            case "frame.gif" -> TestImages.gif(1, 1, 60_000, 60_000);
+            case "header.png" -> TestImages.pngClaiming(60_000, 60_000);
+            case "header.jpg" -> TestImages.jpeg(60_000, 60_000);
+            default -> TestImages.webpExtended(60_000, 60_000);
+        };
+
+        // when
+        var path = SitePictures.copy(uploads.toString(), write("cars/abc/" + name, content), out, converter(new byte[] {1}));
+
+        // then
+        assertThat(path).isNull();
+        assertThat(sides).as("the converter never sees it").isEmpty();
+        assertThat(out).isEmptyDirectory();
+    }
+
+    @Test
+    void givenAGif_whenCopying_thenItsHeaderSufficesAndOneMegabyteIsTheLimit() throws IOException {
+        // given
+        byte[] gif = TestImages.gif(64, 48, 64, 48);
+
+        // when / then
+        assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/car.gif", gif), out, NONE)).isEqualTo("assets/img/pictures/cars/abc/car.gif");
+        assertThat(SitePictures.copy(uploads.toString(), write("cars/abc/large.gif", Arrays.copyOf(gif, SitePictures.MAX_UNSCALED_BYTES + 1)), out, NONE)).isNull();
+    }
+
     @Test
     void givenAWebpNamedPng_whenCopying_thenItsContentDecides() throws IOException {
         // given

@@ -280,6 +280,8 @@ class PublicStatisticsE2ETest extends PlaywrightConfig {
 	void givenAnOpenTooltip_whenThePointerLeavesThePage_thenItIsHidden() {
 		// given
 		setupPage();
+		// Tall enough that hovering does not scroll, which would hide the tooltip.
+		page.setViewportSize(1440, 3000);
 		page.navigate(site(later()));
 		page.locator(".st-bars li").first().hover();
 		assertThat(tip()).isVisible();

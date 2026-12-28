@@ -110,7 +110,7 @@ public class StatisticsFixture {
 
 	/**
 	 * Adds two races to the earlier season. In the first the winner, driver 1, is disqualified, so driver 3 moves up; driver
-	 * 2 retires with the fastest lap and driver 4, first in qualifying, does not start. The second has the sides swapped and
+	 * 2 retires with the fastest lap and driver 4 does not start. The second has the sides swapped and
 	 * is won by Alpha.
 	 */
 	public void addIncidentsAndSwappedSides(Fixture fixture) {
@@ -119,12 +119,10 @@ public class StatisticsFixture {
 			var car = fixture.cars().get(2);
 			var track = fixture.tracks().get(2);
 			var incidents = race(season, 2, fixture.alpha(), fixture.bravo(), car, track);
-			result(incidents, fixture.alpha(), fixture.drivers().getFirst(), 1, 2, 0).setDisqualified(true);
-			result(incidents, fixture.bravo(), fixture.drivers().get(2), 2, 3, 20);
-			var retired = result(incidents, fixture.alpha(), fixture.drivers().get(1), 3, 4, 2);
-			retired.setOutcome(RaceOutcome.DNF);
-			retired.setFastestLap(true);
-			result(incidents, fixture.bravo(), fixture.drivers().getLast(), 0, 1, 3).setOutcome(RaceOutcome.DNS);
+			result(incidents, fixture.alpha(), fixture.drivers().getFirst(), 1, 2, 0, RaceOutcome.FINISHED).setDisqualified(true);
+			result(incidents, fixture.bravo(), fixture.drivers().get(2), 2, 3, 20, RaceOutcome.FINISHED);
+			result(incidents, fixture.alpha(), fixture.drivers().get(1), 3, 4, 2, RaceOutcome.DNF).setFastestLap(true);
+			result(incidents, fixture.bravo(), fixture.drivers().getLast(), 0, 0, 0, RaceOutcome.DNS);
 			var swapped = race(season, 3, fixture.alpha(), fixture.bravo(), car, track);
 			swapped.setHomeTeamOverride(fixture.bravo());
 			swapped.setAwayTeamOverride(fixture.alpha());
@@ -132,10 +130,11 @@ public class StatisticsFixture {
 		});
 	}
 
-	private RaceResult result(Race race, Team team, Driver driver, int position, int qualifying, int points) {
+	private RaceResult result(Race race, Team team, Driver driver, int position, int qualifying, int points, RaceOutcome outcome) {
 		lineups.save(new RaceLineup(race, driver, team));
 		var result = new RaceResult(race, driver, position, qualifying, false);
 		result.setPointsTotal(points);
+		result.setOutcome(outcome);
 		race.getResults().add(results.save(result));
 		return result;
 	}

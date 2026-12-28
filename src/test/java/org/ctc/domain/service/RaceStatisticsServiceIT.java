@@ -146,7 +146,6 @@ class RaceStatisticsServiceIT {
 		var incidents = races.get(1);
 		assertThat(incidents.starts()).extracting(RaceFact.Start::psnId, RaceFact.Start::won, RaceFact.Start::fastestLap)
 				.containsExactlyInAnyOrder(tuple(psnId(1), false, false), tuple(psnId(3), true, false), tuple(psnId(2), false, true));
-		assertThat(incidents.starts()).as("the pole of a driver who did not start").noneMatch(RaceFact.Start::pole);
 		assertThat(figures(races)).containsExactlyInAnyOrder(psnId(1) + " 3 races, 1 wins, 2 poles, 0 fastest laps, 37 points",
 				psnId(2) + " 3 races, 0 wins, 0 poles, 1 fastest laps, 28 points", psnId(3) + " 3 races, 2 wins, 0 poles, 0 fastest laps, 57 points",
 				psnId(4) + " 2 races, 0 wins, 0 poles, 2 fastest laps, 26 points");

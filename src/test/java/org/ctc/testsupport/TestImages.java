@@ -28,6 +28,22 @@ public final class TestImages {
         return out.toByteArray();
     }
 
+    /** A complete PNG with one short data chunk that states the size but does not hold its pixels. */
+    public static byte[] pngClaiming(int width, int height) {
+        return concat(Arrays.copyOf(png(width, height), 8), chunk("IHDR", concat(int32(width), int32(height), new byte[] {8, 6, 0, 0, 0})),
+                chunk("IDAT", new byte[] {0x78, (byte) 0x9C, 3, 0, 0, 0, 0, 1}), chunk("IEND", new byte[0]));
+    }
+
+    /** A GIF with a size for its screen and another for its only frame, which holds no pixels. */
+    public static byte[] gif(int screenWidth, int screenHeight, int frameWidth, int frameHeight) {
+        return concat(ascii("GIF89a"), int16le(screenWidth), int16le(screenHeight), new byte[] {(byte) 0x80, 0, 0, 0, 0, 0, -1, -1, -1, 0x2C, 0, 0, 0, 0},
+                int16le(frameWidth), int16le(frameHeight), new byte[] {0, 2, 1, 0x2C, 0, 0x3B});
+    }
+
+    private static byte[] int16le(int value) {
+        return new byte[] {(byte) value, (byte) (value >> 8)};
+    }
+
     /** The PNG with a chunk behind its header that declares two animation frames. */
     public static byte[] animated(byte[] png) {
         int header = 33;
