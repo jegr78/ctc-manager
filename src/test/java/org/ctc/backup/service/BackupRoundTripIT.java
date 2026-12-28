@@ -46,6 +46,7 @@ import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -664,6 +665,8 @@ class BackupRoundTripIT {
 			// Isolate auto-backup-before-import ZIP path from the real data/.import-backups/
 			// to prevent same-second collisions with other import-execute ITs.
 			registry.add("app.backup.import-backups-dir", IMPORT_BACKUPS_ROOT::toString);
+			var uploads = SitegenTestDir.create("round-trip-mariadb-uploads");
+			registry.add("app.upload-dir", uploads::toString);
 		}
 
 		@Autowired

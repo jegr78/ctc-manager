@@ -61,7 +61,7 @@ class PrivateDatabaseNameTest {
 
 	/** A MariaDB class has the one of its container. */
 	private static boolean hasPrivateDatabase(Map<String, String> sources, String type) {
-		return type.contains("MariaDb") || !databases(sources, type).isEmpty();
+		return type.contains("MariaDb") || sources.get(type).contains("mariadb.getJdbcUrl()") || !databases(sources, type).isEmpty();
 	}
 
 	/** Whether the class or one it extends contains the pattern. */
