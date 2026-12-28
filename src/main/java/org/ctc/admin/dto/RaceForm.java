@@ -23,7 +23,9 @@ import lombok.Setter;
 public class RaceForm {
 
 	private UUID id;
+	@NotNull(message = "Choose a matchday.")
 	private UUID matchdayId;
+	@NotNull(message = "Choose a home team.")
 	private UUID homeTeamId;
 	private UUID awayTeamId;
 	/** The home team when the form was opened, so that a swap in the meantime is not undone. */

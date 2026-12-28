@@ -39,7 +39,10 @@
         form.addEventListener('formdata', function(event) {
             inputs.forEach(function(input) {
                 if (!input.value) return;
-                var localDate = new Date(input.value);
+                var iso = input.getAttribute('data-utc-time');
+                var stored = iso ? new Date(iso) : null;
+                // In autumn one local time stands for two instants, so an unchanged input sends the stored one.
+                var localDate = stored && toInputValue(stored) === input.value ? stored : new Date(input.value);
                 // Keep rejected text intact so the server can report it without inventing a date.
                 if (Number.isNaN(localDate.getTime())) return;
                 event.formData.set(input.name, toUtcValue(localDate));

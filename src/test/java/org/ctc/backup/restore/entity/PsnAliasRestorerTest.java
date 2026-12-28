@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -94,9 +93,9 @@ class PsnAliasRestorerTest {
         verify(preparedStatement).setObject(1, UUID.fromString("11111111-6666-6666-6666-111111111111"));
         verify(preparedStatement).setObject(2, UUID.fromString("bbbbbbbb-6666-6666-6666-bbbbbbbbbbbb"));
         verify(preparedStatement).setString(3, "AliasOne");
-        verify(preparedStatement).setTimestamp(4,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
-        verify(preparedStatement).setTimestamp(5,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
+        verify(preparedStatement).setObject(4,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(preparedStatement).setObject(5,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
     }
 }

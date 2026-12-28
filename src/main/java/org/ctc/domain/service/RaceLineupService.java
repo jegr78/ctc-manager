@@ -65,13 +65,14 @@ public class RaceLineupService {
 				// A driver index may name only the parent team; a parent that races itself lists its own drivers.
 				boolean parentRaces = raceTeams.stream().anyMatch(side -> side.getId().equals(parent.getId()));
 				var drivers = Stream.concat(subTeams.stream(), parentRaces ? Stream.empty() : Stream.of(parent))
-						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream())
-						.toList();
+						.flatMap(sub -> seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), sub.getId()).stream());
 				var racing = raceTeams.stream().filter(side -> side.getParentOrSelf().getId().equals(parent.getId()))
 						.sorted(Comparator.comparing(Team::getShortName)).toList();
-				teamEntries.add(new LineupTeamEntry(parent, offered(race, parent, drivers, rows), racing, true));
+				var registered = Stream.concat(drivers, racing.stream().flatMap(side -> successorDrivers(race, side))).toList();
+				teamEntries.add(new LineupTeamEntry(parent, offered(race, parent, registered, rows), racing, true));
 			} else {
-				var drivers = seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), team.getId());
+				var drivers = Stream.concat(seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), team.getId()).stream(),
+						successorDrivers(race, team)).toList();
 				teamEntries.add(new LineupTeamEntry(team, offered(race, team, drivers, rows), List.of(), false));
 			}
 		}
@@ -82,6 +83,12 @@ public class RaceLineupService {
 		var registeredTeams = seasonDriverRepository.findBySeasonId(season.getId()).stream()
 				.collect(Collectors.toMap(row -> row.getDriver().getId(), row -> row.getTeam().getShortName()));
 		return new LineupData(race, homeEntry, awayEntry, foreignRows, registeredTeams);
+	}
+
+	/** Registrations for the teams that replaced this side of the race. */
+	private Stream<SeasonDriver> successorDrivers(Race race, Team side) {
+		return LineupTargetRules.successorTeams(race, side).stream().flatMap(team ->
+				seasonDriverRepository.findBySeasonIdAndTeamId(race.getMatchday().getSeason().getId(), team.getId()).stream());
 	}
 
 	/** A row, guests included, that attributes a result to a team outside the race; without a result it is a leftover. */

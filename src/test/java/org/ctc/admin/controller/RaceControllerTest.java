@@ -3,6 +3,7 @@ package org.ctc.admin.controller;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
@@ -244,6 +245,58 @@ class RaceControllerTest {
 				.andExpect(flash().attributeExists("successMessage"));
 	}
 
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.CsvSource({"true, homeTeamId awayTeamId", "false, homeTeamId awayTeamId", "true, homeTeamId", "false, awayTeamId",
+			"true, matchdayId", "false, matchdayId", "false, matchdayId homeTeamId awayTeamId"})
+	void givenEmptyPairingFields_whenSaving_thenTheFormReturnsWithAnErrorAtEachOfThem(boolean existing, String empty) throws Exception {
+		// given
+		var fields = List.of(empty.split(" "));
+		var values = java.util.Map.of("matchdayId", matchday.getId(), "homeTeamId", home.getId(), "awayTeamId", away.getId());
+		var request = post("/admin/races/save").param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START").param("slipstream", "REAL")
+				.param("numberOfLaps", "17");
+		if (existing) request.param("id", race.getId().toString());
+		values.forEach((name, value) -> request.param(name, fields.contains(name) ? "" : value.toString()));
+
+		// when
+		var rejected = mockMvc.perform(request).andExpect(status().is3xxRedirection()).andReturn();
+		var page = org.jsoup.Jsoup.parse(mockMvc.perform(get(rejected.getResponse().getRedirectedUrl()).flashAttrs(rejected.getFlashMap()))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+		// then
+		org.assertj.core.api.Assertions.assertThat(page.select("#race-pairing .field-error").eachAttr("id"))
+				.containsExactlyElementsOf(java.util.stream.Stream.of("matchdayId", "homeTeamId", "awayTeamId").filter(fields::contains).map(field -> field + "-error").toList());
+		org.assertj.core.api.Assertions.assertThat(page.select("#numberOfLaps").val()).as("submitted value").isEqualTo("17");
+	}
+
+	@Test
+	void givenBye_whenSavingWithoutAwayTeam_thenTheAwayTeamIsNotMissed() throws Exception {
+		// given
+		var match = race.getMatch();
+		match.setAwayTeam(null);
+		match.setBye(true);
+
+		// when
+		var flash = mockMvc.perform(post("/admin/races/save").param("lobbyRulesProfile", "LEGACY").param("startType", "GRID_FALSE_START").param("slipstream", "REAL")
+				.param("id", race.getId().toString()).param("matchdayId", matchday.getId().toString())
+				.param("homeTeamId", race.getHomeTeam().getId().toString()).param("awayTeamId", "")).andReturn().getFlashMap();
+
+		// then
+		org.assertj.core.api.Assertions.assertThat(flash.get("errorMessage")).isNull();
+		var select = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/races/" + race.getId() + "/edit")).andReturn().getResponse().getContentAsString())
+				.selectFirst("#awayTeamId");
+		org.assertj.core.api.Assertions.assertThat(select.hasAttr("required")).as("the browser lets the form go").isFalse();
+	}
+
+	@Test
+	void givenPairing_whenEditing_thenTheAwayTeamIsRequired() throws Exception {
+		// when
+		var select = org.jsoup.Jsoup.parse(mockMvc.perform(get("/admin/races/" + race.getId() + "/edit")).andReturn().getResponse().getContentAsString())
+				.selectFirst("#awayTeamId");
+
+		// then
+		org.assertj.core.api.Assertions.assertThat(select.hasAttr("required")).isTrue();
+	}
 
 	@org.junit.jupiter.params.ParameterizedTest
 	@org.junit.jupiter.params.provider.CsvSource({"5, false, Results require unique finishing positions",

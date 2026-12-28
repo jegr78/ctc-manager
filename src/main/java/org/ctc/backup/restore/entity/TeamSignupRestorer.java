@@ -25,13 +25,13 @@ public class TeamSignupRestorer implements EntityRestorer {
             ps.setString(7, nullable(row, "secondaryColor"));
             ps.setString(8, nullable(row, "accentColor"));
             ps.setString(9, nullable(row, "logoUrl"));
-            ps.setTimestamp(10, PickRestoreSupport.instant(row, "submittedAt"));
-            ps.setTimestamp(11, row.hasNonNull("decidedAt") ? PickRestoreSupport.instant(row, "decidedAt") : null);
+            ps.setObject(10, PickRestoreSupport.instant(row, "submittedAt"));
+            ps.setObject(11, row.hasNonNull("decidedAt") ? PickRestoreSupport.instant(row, "decidedAt") : null);
             ps.setString(12, nullable(row, "internalReason"));
             String seasonTeam = nullable(row, "seasonTeam");
             ps.setObject(13, seasonTeam == null ? null : UUID.fromString(seasonTeam));
-            ps.setTimestamp(14, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(15, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(14, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(15, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 

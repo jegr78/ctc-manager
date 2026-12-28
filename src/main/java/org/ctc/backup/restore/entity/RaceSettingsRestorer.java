@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -58,8 +57,8 @@ public class RaceSettingsRestorer implements EntityRestorer {
             setNullableString(ps, 11, row, "timeOfDay");
             setNullableString(ps, 12, row, "availableTyres");
             setNullableString(ps, 13, row, "mandatoryTyres");
-            ps.setTimestamp(14, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(15, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(14, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(15, LocalDateTime.parse(row.get("updatedAt").asText()));
             ps.setString(16, row.has("timeProgressionMode") ? row.get("timeProgressionMode").asText() : "MULTIPLIER");
             ps.setString(17, row.get("startType").textValue());
             ps.setString(18, row.get("slipstream").textValue());

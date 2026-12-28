@@ -3,11 +3,8 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -43,8 +40,8 @@ public class RaceRestorer implements EntityRestorer {
             setNullableUuid(ps, 8, row, "awayTeamOverride");
             setNullableInstant(ps, 9, row, "dateTime");
             setNullableString(ps, 10, row, "calendarEventId");
-            ps.setTimestamp(11, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(11, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(12, LocalDateTime.parse(row.get("updatedAt").asText()));
             setNullableUuid(ps, 13, row, "carPoolEntry");
         });
         log.debug("RaceRestorer: restored {} rows", rows.size());
@@ -66,7 +63,7 @@ public class RaceRestorer implements EntityRestorer {
         if (n == null || n.isNull()) {
             ps.setNull(idx, Types.TIMESTAMP);
         } else {
-            ps.setTimestamp(idx, Timestamp.valueOf(LocalDateTime.ofInstant(Instant.parse(n.asText()), ZoneOffset.UTC)));
+            ps.setObject(idx, PickRestoreSupport.instant(row, field));
         }
     }
 

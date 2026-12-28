@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -101,10 +100,10 @@ class SeasonRestorerTest {
         verify(preparedStatement).setBoolean(18, true);
         verify(preparedStatement).setBoolean(19, false);
         verify(preparedStatement).setObject(20, null);
-        verify(preparedStatement).setTimestamp(7,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
-        verify(preparedStatement).setTimestamp(8,
-                Timestamp.valueOf(LocalDateTime.parse("2024-06-01T12:30:45")));
+        verify(preparedStatement).setObject(7,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(preparedStatement).setObject(8,
+                LocalDateTime.parse("2024-06-01T12:30:45"));
     }
 
     @Test

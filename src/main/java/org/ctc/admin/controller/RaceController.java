@@ -180,6 +180,7 @@ public class RaceController {
         var rulesForm = (RaceForm) model.asMap().get("raceForm");
         if (Boolean.TRUE.equals(model.asMap().get("refreshLobbyRules"))) rulesForm.setLobbyRulesProfile(data.data().lobbyRulesProfile());
         var profile = rulesForm.getLobbyRulesProfile();
+        model.addAttribute("awayTeamRequired", raceFormDataService.needsAwayTeam(rulesForm.getId()));
         rulesForm.setDistanceUnit(data.distanceUnit(rulesForm.getMatchdayId()));
         model.addAttribute("distanceLabel", rulesForm.getDistanceUnit().getFieldLabel());
         model.addAttribute("startTypes", profile == null ? java.util.List.of() : profile.getStartTypes());
@@ -227,6 +228,9 @@ public class RaceController {
 
     @PostMapping("/save")
     public String save(@Valid @ModelAttribute RaceForm form, BindingResult binding, RedirectAttributes redirectAttributes) {
+        if (form.getAwayTeamId() == null && !binding.hasFieldErrors("awayTeamId") && raceFormDataService.needsAwayTeam(form.getId())) {
+            binding.rejectValue("awayTeamId", "NotNull", "Choose an away team.");
+        }
         if (binding.hasErrors()) return rejectedForm(form, binding, "Check the highlighted fields.", redirectAttributes);
         try {
             raceFormDataService.requireDistanceUnit(form.getMatchdayId(), form.getNumberOfLaps(), form.getDistanceUnit());

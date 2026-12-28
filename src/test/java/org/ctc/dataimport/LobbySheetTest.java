@@ -95,6 +95,63 @@ class LobbySheetTest {
         assertThat(sheet.mandatoryTyres()).isEqualTo("Soft, Medium, Hard");
     }
 
+    @Test
+    void givenEndlessRoomName_whenParsing_thenItIsRefusedUnread() {
+        // given
+        String name = "CTC - 2026 - " + "a - ".repeat(5000) + " ".repeat(5000) + "A vs. B";
+
+        // when
+        var sheet = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> LobbySheet.parse("Race 1", rows(name)));
+
+        // then
+        assertThat(sheet.room()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "CTC - 2026 - QF - P1R vs. AHR 2; QF; P1R; AHR 2",
+            "CTC - 2026 - PM - GXR vs. TNR C; PM; GXR; TNR C",
+            "CTC - 2026 - 3rd Place Final - CLR 2 vs. CLR 1; 3rd Place Final; CLR 2; CLR 1",
+            "CTC - 2026 - Final - P1R vs. AHR 1 - Race 1; Final - Race 1; P1R; AHR 1",
+            "CTC - 2026 - Final - Race 2 - P1R vs. AHR 1; Final - Race 2; P1R; AHR 1",
+            "CTC - 2026 - MD5- ART vs. MRL; MD5; ART; MRL",
+            "CTC – 2026 –MD5 – T-A vs. T-B; MD5; T-A; T-B",
+            "CTC - 2026 - Places 5-8 - Match 1 - T-A vs. T-B; Places 5-8 - Match 1; T-A; T-B"})
+    void givenRoomName_whenParsing_thenReadMatchdayAndTeams(String room, String matchday, String home, String away) {
+        // when / then
+        assertThat(LobbySheet.parse("Race 1", rows(room)).room()).isEqualTo(new LobbySheet.Room(2026, matchday, home, away));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"Cusom Weather; --; All Random; Custom All Random", "Custm Wether; --; All Random; Custom All Random",
+            "Preset Wheather; S06; --; Preset S06"})
+    void givenMisspelledWeatherMethod_whenParsing_thenItIsRecognised(String method, String preset, String custom, String expected) {
+        // when
+        var sheet = LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Weather Selection Method|" + method,
+                "Preset Weather|" + preset, "Custom Weather|" + custom));
+
+        // then
+        assertThat(sheet.weather()).isEqualTo(expected);
+        assertThat(sheet.weatherProblem()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', nullValues = "null", value = {
+            "Random Weather; --; All Random; the sheet states the unknown selection method \"Random Weather\"",
+            "Custom Weather; S06; --; the sheet states \"Custom Weather\" without its value",
+            "--; S06; --; the sheet states \"S06\" without a selection method",
+            "--; --; All Random; the sheet states \"All Random\" without a selection method",
+            "--; --; --; null"})
+    void givenUnreadableWeather_whenParsing_thenSayWhy(String method, String preset, String custom, String problem) {
+        // when
+        var sheet = LobbySheet.parse("Test Car", rows("CTC - 2026 - MD1 - A vs. B", "Weather Selection Method|" + method,
+                "Preset Weather|" + preset, "Custom Weather|" + custom));
+
+        // then
+        assertThat(sheet.weather()).isNull();
+        assertThat(sheet.weatherProblem()).isEqualTo(problem);
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
             "Tyre Wear Rate|Off; tyreWear",

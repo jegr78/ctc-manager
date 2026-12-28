@@ -41,7 +41,7 @@
                            th:text="${entry.psnId()}"
                            class="overview-row-name"></a>
                     </td>
-                    <td role="cell" class="overview-row-team"><span class="directory-team-label">Latest team: </span><span th:text="${entry.teamName()}"></span></td>
+                    <td role="cell" class="overview-row-team"><span th:unless="${entry.teamName().isEmpty()}" class="directory-team-label">Latest team: </span><span th:text="${entry.teamName()}"></span></td>
                     <td role="cell" class="overview-row-seasons">
                         <a th:each="season : ${entry.seasons()}"
                            th:href="${rootPath + '/' + season.url()}"

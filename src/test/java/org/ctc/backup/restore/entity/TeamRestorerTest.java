@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -166,10 +165,10 @@ class TeamRestorerTest {
         verify(psPass1).setString(6, "#00ff00");
         verify(psPass1).setString(7, "#0000ff");
         verify(psPass1).setString(8, null);
-        verify(psPass1).setTimestamp(9,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
-        verify(psPass1).setTimestamp(10,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-02T00:00:00")));
+        verify(psPass1).setObject(9,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(psPass1).setObject(10,
+                LocalDateTime.parse("2024-01-02T00:00:00"));
 
         // Drive Pass-2 setter — 2 binds: parent_team_id, id (separate mock).
         PreparedStatement psPass2 = org.mockito.Mockito.mock(PreparedStatement.class);

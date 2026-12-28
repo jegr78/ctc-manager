@@ -49,6 +49,7 @@ class LiveScoreServiceIT {
     @Autowired LiveTelemetryMemory telemetry;
     @Autowired RacecastQualifyingMemory qualifying;
     @Autowired RaceService raceService;
+    @Autowired org.ctc.domain.service.SeasonManagementService seasonManagement;
     @Autowired RaceRepository races;
     @Autowired RaceLineupRepository lineups;
     @Autowired RaceResultRepository results;
@@ -172,6 +173,31 @@ class LiveScoreServiceIT {
         assertThat(board.total()[0]).isEqualTo(board.legs().getFirst().legPoints()[0] + board.legs().getLast().legPoints()[0]);
         assertThat(board.title()).endsWith(homeShort + " vs " + awayShort);
         assertThat(List.of(shown.first().shortName(), shown.second().shortName())).containsExactly(homeShort, awayShort);
+    }
+
+    @Test
+    void givenReplacedHomeTeamWithoutLineup_whenEnteringPositions_thenItsSuccessorsDriverScoresForTheHomeTeam() {
+        // given
+        lineups.deleteAll(lineups.findByRaceId(first.getId()));
+        var season = races.findById(first.getId()).orElseThrow().getMatchday().getSeason();
+        var successor = helper.createTeam("Test LiveScore Successor", "T-LSS");
+        seasonManagement.replaceTeam(season.getId(), homeId, successor.getId(), java.time.LocalDate.of(2026, 1, 1));
+        var joined = helper.createDriver("Test_LiveScore_S1", "S1");
+        helper.createSeasonDriver(season, joined, successor);
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        entries.save(first.getId(), 0, LiveMode.MANUAL, List.of(new LiveEntryRow(joined.getId(), 1, 1, true),
+                new LiveEntryRow(away1.getId(), 2, 2, false), new LiveEntryRow(away2.getId(), 3, 3, false)));
+        entityManager.flush();
+        entityManager.clear();
+        var view = live.leg(first.getId());
+
+        // then
+        assertThat(view.rows()).extracting(Row::psnId, Row::teamShortName, Row::points)
+                .containsExactly(tuple("Test_LiveScore_S1", homeShort, 25), tuple("Test_LiveScore_A1", awayShort, 19), tuple("Test_LiveScore_A2", awayShort, 15));
+        assertThat(view.legPoints()).containsExactly(25, 34);
     }
 
     @Test

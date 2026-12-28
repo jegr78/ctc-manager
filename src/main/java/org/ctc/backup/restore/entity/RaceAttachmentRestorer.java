@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -49,8 +48,8 @@ public class RaceAttachmentRestorer implements EntityRestorer {
             ps.setString(3, row.get("type").asText());
             ps.setString(4, row.get("name").asText());
             ps.setString(5, row.get("url").asText());
-            ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(6, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(7, LocalDateTime.parse(row.get("updatedAt").asText()));
         });
         log.debug("RaceAttachmentRestorer: restored {} rows", rows.size());
     }

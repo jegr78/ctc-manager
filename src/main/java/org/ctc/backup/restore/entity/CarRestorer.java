@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -41,8 +40,8 @@ public class CarRestorer implements EntityRestorer {
             ps.setString(3, row.get("name").asText());
             nullableString(ps, 4, row, "gt7Id");
             nullableString(ps, 5, row, "imageUrl");
-            ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(6, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(7, LocalDateTime.parse(row.get("updatedAt").asText()));
             nullableString(ps, 8, row, "category");
             nullableString(ps, 9, row, "drivetrain");
             nullableInt(ps, 10, row, "modelYear");

@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -30,11 +29,12 @@ final class PickRestoreSupport {
         for (int index = 0; index < fields.length; index++) statement.setObject(start + index, fields[index]);
     }
 
-    static Timestamp auditTime(JsonNode row, String field) {
-        return !row.hasNonNull(field) ? null : Timestamp.valueOf(LocalDateTime.parse(row.get(field).asText()));
+    /** Never a Timestamp, which moves times that the JVM zone skips in spring. */
+    static LocalDateTime auditTime(JsonNode row, String field) {
+        return !row.hasNonNull(field) ? null : LocalDateTime.parse(row.get(field).asText());
     }
 
-    static Timestamp instant(JsonNode row, String field) {
-        return Timestamp.valueOf(LocalDateTime.ofInstant(Instant.parse(row.get(field).asText()), ZoneOffset.UTC));
+    static LocalDateTime instant(JsonNode row, String field) {
+        return LocalDateTime.ofInstant(Instant.parse(row.get(field).asText()), ZoneOffset.UTC);
     }
 }

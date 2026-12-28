@@ -21,8 +21,8 @@ public class PowerRankingRestorer implements EntityRestorer {
             ps.setObject(4, uuid(row, "playoffRound"));
             ps.setString(5, nullable(row, "subtitle"));
             ps.setString(6, row.get("teams").asText());
-            ps.setTimestamp(7, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(8, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(7, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(8, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 

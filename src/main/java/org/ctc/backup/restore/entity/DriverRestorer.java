@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -54,8 +53,8 @@ public class DriverRestorer implements EntityRestorer {
                     ps.setString(2, row.get("psnId").asText());
                     ps.setString(3, row.get("nickname").asText());
                     ps.setBoolean(4, row.get("active").asBoolean());
-                    ps.setTimestamp(5, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-                    ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+                    ps.setObject(5, LocalDateTime.parse(row.get("createdAt").asText()));
+                    ps.setObject(6, LocalDateTime.parse(row.get("updatedAt").asText()));
                 });
         log.debug("DriverRestorer: restored {} rows", rows.size());
     }

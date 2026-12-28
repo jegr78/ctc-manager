@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Date;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -175,10 +174,10 @@ class SeasonTeamRestorerTest {
         verify(psPass1).setString(7, null);
         verify(psPass1).setString(8, null);
         verify(psPass1).setDate(9, Date.valueOf(LocalDate.parse("2024-04-01")));
-        verify(psPass1).setTimestamp(10,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
-        verify(psPass1).setTimestamp(11,
-                Timestamp.valueOf(LocalDateTime.parse("2024-04-01T00:00:00")));
+        verify(psPass1).setObject(10,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(psPass1).setObject(11,
+                LocalDateTime.parse("2024-04-01T00:00:00"));
 
         // Drive Pass-2 setter — 2 binds: successor UUID, self id (separate mock).
         PreparedStatement psPass2 = org.mockito.Mockito.mock(PreparedStatement.class);

@@ -113,11 +113,13 @@ public class LineupTargetService {
         return new LineupWindowPolicy.Context(valid, valid && override == null && publications.settingsPublished(race), override, race.getDateTime());
     }
 
-    /** Drivers registered this season for any team of the fielding organisation. */
+    /** Drivers registered this season for any team of the fielding organisation or for a team that replaced the fielding one. */
     public List<LineupChoice> choices(Race race, Team team) {
         var season = race.getMatchday().getSeason();
+        var successors = LineupTargetRules.successorTeams(race, team).stream().map(Team::getId).toList();
         return seasonDrivers.findBySeasonId(season.getId()).stream()
-                .filter(registration -> LineupTargetRules.sameOrganisation(registration.getTeam(), team))
+                .filter(registration -> LineupTargetRules.sameOrganisation(registration.getTeam(), team)
+                        || successors.contains(registration.getTeam().getId()))
                 .sorted(Comparator.comparing((SeasonDriver registration) -> registration.getDriver().getPsnId(), String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(registration -> registration.getDriver().getId()))
                 .map(registration -> new LineupChoice(registration.getDriver().getId(), registration.getDriver().getPsnId(),

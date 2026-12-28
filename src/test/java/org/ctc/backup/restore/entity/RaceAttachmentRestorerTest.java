@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -76,8 +75,8 @@ class RaceAttachmentRestorerTest {
         verify(ps).setString(3, "FILE");
         verify(ps).setString(4, "qualifying-screenshot.png");
         verify(ps).setString(5, "/uploads/2025/race-1/qualifying-screenshot.png");
-        verify(ps).setTimestamp(6, Timestamp.valueOf("2025-04-15 22:00:00"));
-        verify(ps).setTimestamp(7, Timestamp.valueOf("2025-04-15 22:00:00"));
+        verify(ps).setObject(6, java.time.LocalDateTime.parse("2025-04-15T22:00:00"));
+        verify(ps).setObject(7, java.time.LocalDateTime.parse("2025-04-15T22:00:00"));
 
         // critical negative assertion: type MUST NOT bind as int (@Enumerated(STRING) contract)
         verify(ps, never()).setInt(eq(3), any(Integer.class));

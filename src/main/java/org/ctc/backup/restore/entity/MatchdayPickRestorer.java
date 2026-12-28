@@ -23,8 +23,8 @@ public class MatchdayPickRestorer implements EntityRestorer {
             ps.setObject(8, row.hasNonNull("approvedRevisionNumber") ? row.get("approvedRevisionNumber").intValue() : null);
             ps.setBoolean(9, row.get("manualOpen").booleanValue());
             ps.setBoolean(10, row.get("manualClosed").booleanValue());
-            ps.setTimestamp(11, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(12, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(11, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(12, PickRestoreSupport.auditTime(row, "updatedAt"));
             ps.setObject(13, UUID.fromString(row.get("originalMatchday").asText()));
             ps.setObject(14, UUID.fromString(row.get("originalAwayTeam").asText()));
         });

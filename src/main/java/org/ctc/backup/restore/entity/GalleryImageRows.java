@@ -20,8 +20,8 @@ final class GalleryImageRows {
         ps.setInt(8, row.get("width").intValue());
         ps.setInt(9, row.get("height").intValue());
         ps.setInt(10, row.get("sortIndex").intValue());
-        ps.setTimestamp(11, PickRestoreSupport.auditTime(row, "createdAt"));
-        ps.setTimestamp(12, PickRestoreSupport.auditTime(row, "updatedAt"));
+        ps.setObject(11, PickRestoreSupport.auditTime(row, "createdAt"));
+        ps.setObject(12, PickRestoreSupport.auditTime(row, "updatedAt"));
     }
 
     private static String text(JsonNode row, String field) {

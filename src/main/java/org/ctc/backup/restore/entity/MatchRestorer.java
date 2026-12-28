@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,8 +39,8 @@ public class MatchRestorer implements EntityRestorer {
             setNullableInt(ps, 5, row, "homeScore");
             setNullableInt(ps, 6, row, "awayScore");
             ps.setBoolean(7, row.get("bye").asBoolean());
-            ps.setTimestamp(8, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-            ps.setTimestamp(9, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+            ps.setObject(8, LocalDateTime.parse(row.get("createdAt").asText()));
+            ps.setObject(9, LocalDateTime.parse(row.get("updatedAt").asText()));
             ps.setString(10, nullableString(row, "discordChannelId"));
             ps.setString(11, nullableString(row, "discordChannelWebhookUrl"));
             ps.setString(12, nullableString(row, "discordTeaser"));
@@ -86,7 +85,7 @@ public class MatchRestorer implements EntityRestorer {
         if (n == null || n.isNull()) {
             ps.setNull(idx, Types.TIMESTAMP);
         } else {
-            ps.setTimestamp(idx, Timestamp.valueOf(LocalDateTime.parse(n.asText())));
+            ps.setObject(idx, LocalDateTime.parse(n.asText()));
         }
     }
 

@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -90,9 +89,9 @@ class DriverRestorerTest {
         verify(preparedStatement).setString(2, "PSN_TEST_01");
         verify(preparedStatement).setString(3, "TestDriver");
         verify(preparedStatement).setBoolean(4, true);
-        verify(preparedStatement).setTimestamp(5,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-01T00:00:00")));
-        verify(preparedStatement).setTimestamp(6,
-                Timestamp.valueOf(LocalDateTime.parse("2024-01-15T10:00:00")));
+        verify(preparedStatement).setObject(5,
+                LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(preparedStatement).setObject(6,
+                LocalDateTime.parse("2024-01-15T10:00:00"));
     }
 }

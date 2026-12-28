@@ -2,13 +2,12 @@ package org.ctc.backup.audit;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.sql.Timestamp;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,33 +37,21 @@ import org.springframework.transaction.annotation.Transactional;
 public class DataImportAuditService {
 
     /**
-     * Writes the audit row via {@link JdbcTemplate#update(String, Object...)} instead of
-     * {@code repository.save(...)} or {@code em.persist(...)}.
-     *
-     * <p>Rationale: {@link DataImportAudit} carries {@code @GeneratedValue(strategy = UUID)} but
-     * the UUID is pre-allocated by the controller. Spring Data {@code SimpleJpaRepository.save(...)}
-     * dispatches to {@code em.merge(...)} when the ID is non-null, producing an
-     * {@code ObjectOptimisticLockingFailureException} on a brand-new row. Switching to
-     * {@code em.persist(...)} instead throws {@code EntityExistsException} ("Detached entity
-     * passed to persist") because Hibernate's identity-strategy logic flags any non-null
-     * pre-allocated UUID as "already persisted elsewhere". A direct JDBC INSERT sidesteps both
-     * traps (AuditingEntityListener bypass via {@link JdbcTemplate}).
+     * The row is written by an insert statement, because {@code save} and {@code persist} reject a new entity whose generated ID is
+     * already set. The statement stores {@code executedAt} exactly as the entity reads it, which plain JDBC does not.
      */
-    private final JdbcTemplate jdbcTemplate;
+    private final EntityManager entityManager;
     private final ObjectMapper backupObjectMapper;
     private final BackupExecutedByResolver executedByResolver;
 
-    private static final String INSERT_SQL =
-            "INSERT INTO data_import_audit "
-                    + "(id, executed_at, executed_by, schema_version, table_counts_wiped, "
-                    + "table_counts_restored, source_filename, success) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT = "insert into DataImportAudit (id, executedAt, executedBy, schemaVersion, tableCountsWiped, "
+            + "tableCountsRestored, sourceFilename, success) values (:id, :executedAt, :executedBy, :schemaVersion, :wiped, :restored, :filename, :success)";
 
     public DataImportAuditService(
-            JdbcTemplate jdbcTemplate,
+            EntityManager entityManager,
             @Qualifier("backupObjectMapper") ObjectMapper backupObjectMapper,
             BackupExecutedByResolver executedByResolver) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.entityManager = entityManager;
         this.backupObjectMapper = backupObjectMapper;
         this.executedByResolver = executedByResolver;
     }
@@ -100,15 +87,16 @@ public class DataImportAuditService {
         String wipedJson = writeJson(tableCountsWiped);
         String restoredJson = writeJson(tableCountsRestored);
 
-        jdbcTemplate.update(INSERT_SQL,
-                auditId,
-                Timestamp.from(executedAt),
-                resolvedExecutedBy,
-                schemaVersion,
-                wipedJson,
-                restoredJson,
-                sourceFilename,
-                success);
+        entityManager.createQuery(INSERT)
+                .setParameter("id", auditId)
+                .setParameter("executedAt", executedAt)
+                .setParameter("executedBy", resolvedExecutedBy)
+                .setParameter("schemaVersion", schemaVersion)
+                .setParameter("wiped", wipedJson)
+                .setParameter("restored", restoredJson)
+                .setParameter("filename", sourceFilename)
+                .setParameter("success", success)
+                .executeUpdate();
 
         long totalRestored = tableCountsRestored == null
                 ? 0L

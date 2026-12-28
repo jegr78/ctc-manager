@@ -3,7 +3,6 @@ package org.ctc.backup.restore.entity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -99,7 +98,7 @@ class RaceResultRestorerTest {
         verify(ps).setInt(8, 6);
         verify(ps).setInt(9, 1);
         verify(ps).setInt(10, 25);
-        verify(ps).setTimestamp(11, Timestamp.valueOf("2025-04-15 22:00:00"));
-        verify(ps).setTimestamp(12, Timestamp.valueOf("2025-04-15 22:00:00"));
+        verify(ps).setObject(11, java.time.LocalDateTime.parse("2025-04-15T22:00:00"));
+        verify(ps).setObject(12, java.time.LocalDateTime.parse("2025-04-15T22:00:00"));
     }
 }

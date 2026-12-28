@@ -23,8 +23,8 @@ public class TeamSignupPersonRestorer implements EntityRestorer {
             ps.setString(5, row.get("name").asText());
             ps.setString(6, nullable(row, "discordName"));
             ps.setString(7, nullable(row, "discordUserId"));
-            ps.setTimestamp(8, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(9, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(8, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(9, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 

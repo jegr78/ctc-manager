@@ -17,13 +17,13 @@ public class MatchdayPickRevisionRestorer implements EntityRestorer {
             ps.setObject(1, UUID.fromString(row.get("id").asText()));
             ps.setObject(2, UUID.fromString(row.get("pick").asText()));
             ps.setInt(3, row.get("revisionNumber").intValue());
-            ps.setTimestamp(4, PickRestoreSupport.instant(row, "confirmedAt"));
+            ps.setObject(4, PickRestoreSupport.instant(row, "confirmedAt"));
             ps.setString(5, row.get("submitterId").asText());
             ps.setObject(6, UUID.fromString(row.get("requestId").asText()));
             ps.setLong(7, row.get("receiptVersion").longValue());
             PickRestoreSupport.payload(ps, 8, PickPayloadReader.read(row.get("payload")));
-            ps.setTimestamp(26, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(27, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(26, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(27, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 }

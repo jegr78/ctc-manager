@@ -1,7 +1,6 @@
 package org.ctc.backup.restore.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -38,8 +37,8 @@ public class SeasonRestorer implements EntityRestorer {
                     ps.setInt(4, row.get("number").asInt());
                     ps.setString(5, nullableString(row, "description"));
                     ps.setBoolean(6, row.get("active").asBoolean());
-                    ps.setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse(row.get("createdAt").asText())));
-                    ps.setTimestamp(8, Timestamp.valueOf(LocalDateTime.parse(row.get("updatedAt").asText())));
+                    ps.setObject(7, LocalDateTime.parse(row.get("createdAt").asText()));
+                    ps.setObject(8, LocalDateTime.parse(row.get("updatedAt").asText()));
                     ps.setString(9, nullableString(row, "discordRaceResultsThreadId"));
                     ps.setString(10, nullableString(row, "discordStandingsThreadId"));
                     ps.setString(11, row.path("carPoolMode").asText("FIXED_CARS"));

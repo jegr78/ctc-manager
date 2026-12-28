@@ -24,8 +24,8 @@ public class InfoGraphicRestorer implements EntityRestorer {
             ps.setString(7, row.get("bullets").asText());
             ps.setString(8, row.get("slug").asText());
             ps.setBoolean(9, row.get("showInStream").booleanValue());
-            ps.setTimestamp(10, PickRestoreSupport.auditTime(row, "createdAt"));
-            ps.setTimestamp(11, PickRestoreSupport.auditTime(row, "updatedAt"));
+            ps.setObject(10, PickRestoreSupport.auditTime(row, "createdAt"));
+            ps.setObject(11, PickRestoreSupport.auditTime(row, "updatedAt"));
         });
     }
 

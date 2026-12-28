@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Date;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -100,8 +99,8 @@ class PlayoffRestorerTest {
         verify(ps).setDate(4, Date.valueOf(LocalDate.parse("2024-05-01")));
         verify(ps).setDate(5, Date.valueOf(LocalDate.parse("2024-05-31")));
         verify(ps).setInt(6, 90);
-        verify(ps).setTimestamp(7, Timestamp.valueOf(LocalDateTime.parse("2024-01-15T10:30:00")));
-        verify(ps).setTimestamp(8, Timestamp.valueOf(LocalDateTime.parse("2024-02-20T11:45:00")));
+        verify(ps).setObject(7, LocalDateTime.parse("2024-01-15T10:30:00"));
+        verify(ps).setObject(8, LocalDateTime.parse("2024-02-20T11:45:00"));
     }
 
     @Test
