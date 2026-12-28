@@ -26,6 +26,7 @@ import org.ctc.domain.repository.RaceRepository;
 import org.ctc.domain.repository.TeamPickChannelBindingRepository;
 import org.ctc.sitegen.SiteGeneratorService;
 import org.ctc.sitegen.YouTubeScraperService;
+import org.ctc.testsupport.LocalWireMock;
 import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -43,8 +44,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
     static final Path ROOT = SitegenTestDir.create("discord-picks-acceptance");
     static final String WEBHOOK = "/api/v10/webhooks/300000000000000003/test-picks-rollout";
     static final String PUBLIC_CHANNEL = "400000000000000004";
-    @RegisterExtension static WireMockExtension wm = WireMockExtension.newInstance()
-            .options(com.github.tomakehurst.wiremock.core.WireMockConfiguration.options().dynamicPort()).build();
+    @RegisterExtension static WireMockExtension wm = LocalWireMock.server();
     @DynamicPropertySource static void offlineConfiguration(DynamicPropertyRegistry properties) {
         properties.add("app.discord.base-url", () -> wm.baseUrl() + "/api/v10");
         properties.add("app.discord.bot-token", () -> "test-bot-token");

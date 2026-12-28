@@ -7,7 +7,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +28,7 @@ import org.ctc.domain.model.TeamPickChannelBinding;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamPickChannelBindingRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -53,7 +53,7 @@ class SimulationUnknownMemberIT {
     private static final String DENIED = "Picks changed or are unavailable. Use /picks to reload the current submission.";
 
     @RegisterExtension
-    static WireMockExtension standin = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    static WireMockExtension standin = LocalWireMock.server();
 
     @DynamicPropertySource
     static void standin(DynamicPropertyRegistry registry) {

@@ -1,7 +1,6 @@
 package org.ctc.discord.service;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.*;
@@ -37,6 +36,7 @@ import org.ctc.domain.picks.RenderedPickGraphic;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.*;
 import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.ctc.testsupport.LocalWireMock;
 import org.ctc.testsupport.SitegenTestDir;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -56,7 +56,7 @@ class PickPublicationDiscordIT {
     static final String MESSAGE = "234567890123456789";
     static final String CHANNEL = "345678901234567890";
     static final Path ROOT = SitegenTestDir.create("pick-publication-discord");
-    @RegisterExtension static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    @RegisterExtension static WireMockExtension wm = LocalWireMock.server();
     @DynamicPropertySource static void properties(DynamicPropertyRegistry properties) {
         properties.add("app.discord.base-url", () -> wm.baseUrl() + "/api/v10");
         properties.add("app.discord.allowed-hosts", () -> "discord.com,localhost,127.0.0.1");

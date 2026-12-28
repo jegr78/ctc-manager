@@ -4,7 +4,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
@@ -19,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import org.ctc.integration.OutboundPolicy;
 import org.ctc.sitegen.SiteProperties;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.mock.env.MockEnvironment;
@@ -29,7 +29,7 @@ class CalendarFeedServiceTest {
     private static final String PATH = "/calendar/ical/communityteamcup%40gmail.com/public/basic.ics";
 
     @RegisterExtension
-    static WireMockExtension wm = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    static WireMockExtension wm = LocalWireMock.server();
 
     private static CalendarFeedService service(boolean outbound, Duration timeout) {
         var properties = new SiteProperties();

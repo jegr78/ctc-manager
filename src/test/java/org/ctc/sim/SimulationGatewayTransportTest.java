@@ -3,7 +3,6 @@ package org.ctc.sim;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -14,13 +13,14 @@ import java.time.Duration;
 import java.util.List;
 import org.ctc.discord.picks.PickGatewayMessage;
 import org.ctc.integration.OutboundPolicy;
+import org.ctc.testsupport.LocalWireMock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 class SimulationGatewayTransportTest {
 
     @RegisterExtension
-    static WireMockExtension standin = WireMockExtension.newInstance().options(options().dynamicPort()).build();
+    static WireMockExtension standin = LocalWireMock.server();
 
     @Test
     void givenStandinThatHangs_whenSendingAFollowUp_thenTheWorkerIsReleasedByTheReadTimeout() {
