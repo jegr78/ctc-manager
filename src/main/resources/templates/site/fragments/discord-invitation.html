@@ -1,0 +1,6 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<a th:fragment="link" th:if="${signup.invitation() != null}" class="detail-link" th:href="${signup.invitation()}" target="_blank" rel="noopener noreferrer">Join the CTC Discord server<span class="sr-only"> (opens in a new tab)</span></a>
+</body>
+</html>

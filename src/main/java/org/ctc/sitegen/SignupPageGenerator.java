@@ -19,6 +19,9 @@ import org.thymeleaf.context.Context;
 @EnableConfigurationProperties(SignupPageProperties.class)
 public class SignupPageGenerator {
 
+    private static final List<SignupPageView.Color> COLORS = List.of(new SignupPageView.Color("primary", "Primary"),
+            new SignupPageView.Color("secondary", "Secondary"), new SignupPageView.Color("accent", "Accent"));
+
     private static final List<SignupPageView.Role> ROLES = List.of(
             new SignupPageView.Role("MANAGER", "Team managers", "Team manager", true),
             new SignupPageView.Role("STEWARD", "Team stewards", "Team steward", true),
@@ -39,8 +42,13 @@ public class SignupPageGenerator {
             return;
         }
         warnAboutBlockedRequests(endpoint, result);
+        if (signup.hasUnusableInvitation()) {
+            result.addWarning("The signup page links no Discord server, because ctc.signup.discord-invite-url is not a web address");
+        }
+        var view = new SignupPageView(endpoint, signup.invitation(), COLORS, ROLES);
         var context = new Context(Locale.ENGLISH);
-        context.setVariable("signup", new SignupPageView(endpoint, signup.invitation(), ROLES));
+        context.setVariable("signup", view);
+        context.setVariable("contentPolicy", view.contentPolicy());
         context.setVariable("currentPage", "signup");
         context.setVariable("breadcrumbCurrent", "Team signup");
         writer.write("site/signup", context, outRoot.resolve("signup.html"), outRoot, activeSeasonId, activeSeasonName);

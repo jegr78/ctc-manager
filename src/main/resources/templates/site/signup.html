@@ -20,11 +20,11 @@
                     <div class="signup-row">
                         <div class="signup-field">
                             <label for="team-name">Team name *</label>
-                            <input type="text" id="team-name" required th:maxlength="${signup.maxName()}">
+                            <input type="text" id="team-name" required th:attr="data-limit=${signup.maxName()}">
                         </div>
                         <div class="signup-field">
                             <label for="team-short-name">Short name *</label>
-                            <input type="text" id="team-short-name" required th:maxlength="${signup.maxShortName()}" aria-describedby="team-short-name-hint">
+                            <input type="text" id="team-short-name" required th:attr="data-limit=${signup.maxShortName()}" aria-describedby="team-short-name-hint">
                             <p id="team-short-name-hint" class="signup-hint" th:text="|Up to ${signup.maxShortName()} characters, shown in tables.|">Up to 10 characters</p>
                         </div>
                     </div>
@@ -37,18 +37,18 @@
                     <legend>Colors and logo</legend>
                     <p class="signup-hint">All optional. Leave a color empty if your team has none.</p>
                     <div class="signup-row signup-colors">
-                        <div class="signup-field" th:each="color : ${ {'primary', 'secondary', 'accent'} }" th:attr="data-color=${color}">
-                            <label th:for="|${color}-color|" th:text="|${#strings.capitalize(color)} color|">Primary color</label>
+                        <div class="signup-field" th:each="color : ${signup.colors()}" th:attr="data-color=${color.value()}">
+                            <label th:for="|${color.value()}-color|" th:text="|${color.title()} color|">Primary color</label>
                             <div class="signup-color">
-                                <input type="color" th:id="|${color}-color-picker|" value="#808080" th:attr="aria-label=|Choose ${color} color|">
-                                <input type="text" th:id="|${color}-color|" placeholder="#rrggbb" maxlength="7" spellcheck="false" autocapitalize="off">
-                                <button type="button" class="signup-clear" hidden th:attr="aria-label=|Clear ${color} color|">Clear</button>
+                                <input type="color" th:id="|${color.value()}-color-picker|" value="#808080" th:attr="aria-label=|Choose ${color.value()} color|">
+                                <input type="text" th:id="|${color.value()}-color|" placeholder="#rrggbb" spellcheck="false" autocapitalize="off">
+                                <button type="button" class="signup-clear" hidden th:attr="aria-label=|Clear ${color.value()} color|">Clear</button>
                             </div>
                         </div>
                     </div>
                     <div class="signup-field">
                         <label for="team-logo">Logo</label>
-                        <input type="file" id="team-logo" accept="image/png,image/jpeg,image/webp,image/avif,.avif" aria-describedby="team-logo-hint">
+                        <input type="file" id="team-logo" accept="image/png,image/jpeg,image/webp,image/avif,.avif" aria-describedby="team-logo-hint team-logo-status">
                         <p id="team-logo-hint" class="signup-hint">PNG, JPEG, WebP or AVIF with up to 2 MB and 4096 pixels per side.</p>
                         <p id="team-logo-status" class="signup-hint" role="status"></p>
                         <button type="button" id="team-logo-clear" class="button-link" hidden>Remove logo</button>
@@ -66,8 +66,8 @@
                 <h2>People</h2>
                 <p class="signup-hint">One person can take several roles; enter the name in each of them. Only the league's administration sees the names. They are never published.</p>
                 <p class="signup-hint" id="signup-discord-hint">At least one person needs a Discord name and must be on the CTC Discord server, because the league contacts your team there.
-                    <a th:if="${signup.invitation() != null}" class="detail-link" th:href="${signup.invitation()}" target="_blank" rel="noopener noreferrer">Join the CTC Discord server<span class="sr-only"> (opens in a new tab)</span></a></p>
-                <fieldset class="signup-role" th:each="role : ${signup.roles()}" th:attr="data-role=${role.value()},data-person=${role.person()}">
+                    <a th:replace="~{site/fragments/discord-invitation :: link}">Join the CTC Discord server</a></p>
+                <fieldset class="signup-role" th:each="role : ${signup.roles()}" th:attr="data-role=${role.value()},data-person=${role.person()},data-required=${role.required()}">
                     <legend th:text="${role.title() + (role.required() ? ' *' : '')}">Team managers *</legend>
                     <div class="signup-people"></div>
                     <button type="button" class="button-link signup-add" th:text="|Add ${#strings.unCapitalize(role.person())}|">Add team manager</button>
@@ -83,11 +83,11 @@
         <div class="signup-person" role="group">
             <div class="signup-field">
                 <label>Name</label>
-                <input type="text" data-part="name" th:maxlength="${signup.maxPersonName()}">
+                <input type="text" data-part="name" th:attr="data-limit=${signup.maxPersonName()}">
             </div>
             <div class="signup-field">
                 <label>Discord name</label>
-                <input type="text" data-part="discordName" spellcheck="false" autocapitalize="off" th:maxlength="${signup.maxPersonName()}">
+                <input type="text" data-part="discordName" spellcheck="false" autocapitalize="off" th:attr="data-limit=${signup.maxPersonName()}">
             </div>
             <button type="button" class="button-link signup-remove">Remove</button>
         </div>
@@ -96,7 +96,7 @@
         <h2 tabindex="-1">Thank you</h2>
         <p id="signup-done-text"></p>
         <p>The league's administration reviews every signup and contacts your team on Discord.
-            <a th:if="${signup.invitation() != null}" class="detail-link" th:href="${signup.invitation()}" target="_blank" rel="noopener noreferrer">Join the CTC Discord server<span class="sr-only"> (opens in a new tab)</span></a></p>
+            <a th:replace="~{site/fragments/discord-invitation :: link}">Join the CTC Discord server</a></p>
         <button type="button" id="signup-again" class="button-link">Sign up another team</button>
     </div>
     <script defer th:src="${assetsPath + '/js/local-times.js'}"></script>

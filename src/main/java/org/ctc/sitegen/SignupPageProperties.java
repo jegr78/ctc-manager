@@ -18,7 +18,11 @@ public record SignupPageProperties(String publicBaseUrl, String discordInviteUrl
         return publicBaseUrl != null && !publicBaseUrl.isBlank();
     }
 
-    /** The address of the invitation, or null when none is configured. */
+    boolean hasUnusableInvitation() {
+        return discordInviteUrl != null && !discordInviteUrl.isBlank() && invitation() == null;
+    }
+
+    /** The address of the invitation, or null without a usable one. */
     public String invitation() {
         var address = webAddress(discordInviteUrl);
         return address == null ? null : address.toString();

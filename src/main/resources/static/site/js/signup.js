@@ -4,6 +4,7 @@
     if (!page) return;
 
     const UNAVAILABLE = 'Signups are currently unavailable. Please try again later.';
+    const OPEN = 'Signups are open.';
     const CLOSED = 'Signups are closed.';
     const ARRIVED = 'Your earlier attempt may have arrived although no answer came back. Ask on the CTC Discord server if you are unsure.';
     const STATE_LIMIT = 15000;
@@ -33,7 +34,9 @@
     const heading = title.textContent;
     let season = '';
     let sending = false;
-    let unanswered = false;
+    let loading = false;
+    /** The names of the signups that got no answer, because each of them may have arrived. */
+    let unanswered = [];
 
     /** Resolves with every answer the browser may read and rejects without one. */
     async function ask(path, options, limit) {
@@ -51,25 +54,27 @@
 
     // ---- state
 
-    function showState(text) {
+    function showState(text, spokenOnly) {
         state.replaceChildren();
-        if (!text) return;
         const notice = document.createElement('p');
-        notice.className = 'signup-notice';
+        notice.className = spokenOnly ? 'sr-only' : 'signup-notice';
         notice.textContent = text;
         state.append(notice);
     }
 
     function showClosingTime(closesAt) {
-        closes.textContent = 'Signups are open.';
+        closes.textContent = OPEN;
         if (!closesAt) return;
         const time = document.createElement('time');
         time.dateTime = closesAt;
         time.textContent = window.ctcLocalTimes.dateTime.format(new Date(closesAt));
-        closes.replaceChildren('Open until ', time, ' (' + Intl.DateTimeFormat().resolvedOptions().timeZone + ')');
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        closes.replaceChildren('Open until ', time, zone ? ' (' + zone + ')' : '');
     }
 
     async function load() {
+        if (loading) return;
+        loading = true;
         showState('Checking whether signups are open…');
         let answer = null;
         try {
@@ -77,10 +82,11 @@
         } catch (noAnswer) {
             answer = null;
         }
+        loading = false;
         const known = answer && answer.ok && typeof answer.body.open === 'boolean';
         const open = known && answer.body.open;
         const again = document.activeElement === reload;
-        showState(open ? '' : known ? CLOSED : UNAVAILABLE);
+        showState(open ? OPEN : known ? CLOSED : UNAVAILABLE, open);
         reload.hidden = known;
         form.hidden = !open;
         closes.hidden = !open;
@@ -101,12 +107,13 @@
         else control.removeAttribute('aria-describedby');
     }
 
-    function markMistake(control, message) {
+    function markMistake(control, message, spoken) {
         const id = control.id + '-error';
         clearMistake(control);
         const text = document.createElement('p');
         text.id = id;
         text.className = 'signup-error';
+        if (spoken) text.setAttribute('role', 'alert');
         text.textContent = message;
         control.closest('.signup-field').append(text);
         control.setAttribute('aria-invalid', 'true');
@@ -121,6 +128,11 @@
         describe(control, text.id, false);
         errors.querySelectorAll('li').forEach(function (item) { if (item.control === control) item.remove(); });
         if (!errors.querySelector('li')) hideErrors();
+    }
+
+    /** Clears a mistake that several inputs can correct, such as the missing manager. */
+    function clearShared(group) {
+        errors.querySelectorAll('li').forEach(function (item) { if (item.group === group) clearMistake(item.control); });
     }
 
     function hideErrors() {
@@ -147,6 +159,7 @@
             mistake.control.focus();
         });
         item.control = mistake.control;
+        item.group = mistake.group;
         item.append(link);
         return item;
     }
@@ -265,7 +278,7 @@
                 logoMistake = 'The logo file could not be read. Choose it again.';
             }
         }
-        if (logoMistake) markMistake(logoInput, logoMistake);
+        if (logoMistake) markMistake(logoInput, logoMistake, true);
         updatePreview();
     }
 
@@ -314,6 +327,7 @@
     function renumber(role) {
         const rows = rowsOf(role);
         rows.forEach(function (row, index) {
+            if (index === 0 && role.dataset.required === 'true') input(row, 'name').setAttribute('aria-required', 'true');
             const person = role.dataset.person + ' ' + (index + 1);
             const remove = row.querySelector('.signup-remove');
             row.setAttribute('aria-label', person);
@@ -356,19 +370,33 @@
 
     // ---- checks and sending
 
+    /** The text as the application counts it. */
+    function readable(control) { return control.value.normalize('NFC').replace(/\s+/g, ' ').trim(); }
+
+    function textMistakes(control, label, required) {
+        const length = readable(control).length;
+        if (!length) return required ? [{control: control, message: label + ' is required.'}] : [];
+        const limit = Number(control.dataset.limit);
+        return length > limit ? [{control: control, message: label + ' can have at most ' + limit + ' characters.'}] : [];
+    }
+
     function peopleMistakes(rows) {
         const mistakes = [];
         const needsDiscord = !rows.some(function (row) { return input(row, 'discordName').value.trim(); });
         roles.forEach(function (role, index) {
             const own = rowsOf(role).filter(isFilled);
-            if (!own.length && role.dataset.role !== 'BROADCASTER') {
-                mistakes.push({control: input(rowsOf(role)[0], 'name'), message: 'Enter at least one ' + role.dataset.person.toLowerCase() + '.'});
+            if (!own.length && role.dataset.required === 'true') {
+                mistakes.push({
+                    control: firstInput(role.dataset.role, 'name'), group: role.dataset.role,
+                    message: 'Enter at least one ' + role.dataset.person.toLowerCase() + '.'
+                });
             }
             own.forEach(function (row) {
-                if (!input(row, 'name').value.trim()) mistakes.push({control: input(row, 'name'), message: 'Name is required.'});
+                mistakes.push.apply(mistakes, textMistakes(input(row, 'name'), 'Name', true)
+                    .concat(textMistakes(input(row, 'discordName'), 'Discord name', false)));
             });
             if (index === 0 && needsDiscord) {
-                mistakes.push({control: firstInput(null, 'discordName'), message: 'Enter the Discord name of at least one person.'});
+                mistakes.push({control: firstInput(null, 'discordName'), group: 'DISCORD', message: 'Enter the Discord name of at least one person.'});
             }
         });
         return mistakes;
@@ -376,9 +404,7 @@
 
     /** What the applicant can correct without asking the application, in the order of the page. */
     function findMistakes(rows) {
-        const mistakes = [];
-        if (!teamName.value.trim()) mistakes.push({control: teamName, message: 'Team name is required.'});
-        if (!shortName.value.trim()) mistakes.push({control: shortName, message: 'Short name is required.'});
+        const mistakes = textMistakes(teamName, 'Team name', true).concat(textMistakes(shortName, 'Short name', true));
         colors.forEach(function (color) {
             if (color.value() && !color.isValid()) mistakes.push({control: color.hex, message: 'Enter the color as a hex value such as #ffdd00.'});
         });
@@ -386,7 +412,7 @@
         return mistakes.concat(peopleMistakes(rows));
     }
 
-    function body(rows) {
+    function requestBody(rows) {
         const signup = {name: teamName.value, shortName: shortName.value, ctcNote: part('ctcNote').value};
         colors.forEach(function (color) { if (color.value()) signup[color.name + 'Color'] = color.value(); });
         signup.people = rows.map(function (row) {
@@ -425,13 +451,20 @@
         progress.textContent = active ? 'Sending your signup…' : '';
     }
 
+    function names() { return {name: readable(teamName).toLowerCase(), shortName: readable(shortName).toLowerCase()}; }
+
     function showRefusal(answer, rows) {
         const message = typeof answer.body.message === 'string' ? answer.body.message : UNAVAILABLE;
-        const mistakes = [{control: controlOf(answer.body.field, rows), message: message}];
+        const field = answer.body.field;
+        const shared = {manager: 'MANAGER', steward: 'STEWARD', discordName: 'DISCORD'};
+        const mistakes = [{control: controlOf(field, rows), group: Object.hasOwn(shared, field) ? shared[field] : null, message: message}];
+        // A duplicate can be the earlier attempt only when it has the same name.
+        const mayHaveArrived = field ? unanswered.some(function (sent) { return answer.status === 409 && sent[field] === names()[field]; })
+            : unanswered.length > 0;
         // The hint that this browser cannot show the image would contradict the refusal.
         if (mistakes[0].control === logoInput) part('team-logo-status').textContent = '';
-        if (answer.status === 409 && !answer.body.field) closes.textContent = CLOSED;
-        if (answer.status === 409 && answer.body.field && unanswered) mistakes.push({control: null, message: ARRIVED});
+        if (answer.status === 409 && !field) closes.textContent = CLOSED;
+        if (mayHaveArrived) mistakes.push({control: null, message: ARRIVED});
         showMistakes(mistakes[0].control ? 'Please check your signup' : 'Your signup was not accepted', mistakes);
     }
 
@@ -446,26 +479,25 @@
     async function send(event) {
         event.preventDefault();
         if (sending) return;
-        sending = true;
+        setSending(true);
         await logoReady;
         const rows = filledRows();
         const mistakes = findMistakes(rows);
         if (mistakes.length) {
-            sending = false;
+            setSending(false);
             showMistakes('Please check your signup', mistakes);
             return;
         }
         clearAllMistakes();
-        setSending(true);
         let answer = null;
         try {
-            answer = await ask('', {method: 'POST', body: body(rows)}, SEND_LIMIT);
+            answer = await ask('', {method: 'POST', body: requestBody(rows)}, SEND_LIMIT);
         } catch (noAnswer) {
             answer = null;
         }
         setSending(false);
-        if (!answer) {
-            unanswered = true;
+        if (!answer || answer.ok && answer.status !== 201) {
+            unanswered.push(names());
             showMistakes('No answer', [{control: null, message: UNAVAILABLE}]);
         } else if (answer.ok) {
             showSuccess(answer.body.team || teamName.value.trim());
@@ -477,7 +509,7 @@
     function reset() {
         clearAllMistakes();
         form.reset();
-        unanswered = false;
+        unanswered = [];
         resetPeople();
         removeLogo();
         colors.forEach(function (color) { color.update(); });
@@ -488,7 +520,8 @@
     });
     form.addEventListener('input', function (event) {
         if (event.target.type !== 'file') clearMistake(event.target);
-        if (event.target.dataset.part === 'discordName') clearMistake(firstInput(null, 'discordName'));
+        const role = event.target.closest('[data-role]');
+        if (role && event.target.value.trim()) clearShared(event.target.dataset.part === 'name' ? role.dataset.role : 'DISCORD');
         if (event.target === teamName) updatePreview();
     });
     logoInput.addEventListener('change', function () { logoReady = readLogo(); });

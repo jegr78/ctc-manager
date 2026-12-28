@@ -9,22 +9,19 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.FilePayload;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Season;
@@ -37,13 +34,7 @@ import org.ctc.domain.repository.TeamSignupRepository;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.domain.service.ImageContent;
 import org.ctc.domain.service.SeasonManagementService;
-import org.ctc.sitegen.SignupPageGenerator;
-import org.ctc.sitegen.SignupPageProperties;
-import org.ctc.sitegen.SiteGeneratorService;
-import org.ctc.sitegen.SiteProperties;
-import org.ctc.sitegen.TemplateWriter;
-import org.ctc.sitegen.publication.SitePublicationController;
-import org.ctc.testsupport.SitegenTestDir;
+import org.ctc.testsupport.SignupWebsite;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -54,8 +45,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.MediaTypeFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -68,9 +57,7 @@ import org.thymeleaf.TemplateEngine;
 class SignupPageE2ETest extends PlaywrightConfig {
 
     private static final Path SCREENSHOTS = Path.of(".screenshots/signups");
-    private static final Path SITE = SitegenTestDir.create("signup-page");
-    private static final HttpServer WEBSITE = website();
-    private static final String INVITATION = "https://discord.example.test/invite";
+    private static final SignupWebsite WEBSITE = new SignupWebsite();
     private static final String UNAVAILABLE = "Signups are currently unavailable. Please try again later.";
     private static final String BERLIN = "Europe/Berlin";
 
@@ -88,15 +75,12 @@ class SignupPageE2ETest extends PlaywrightConfig {
 
     @DynamicPropertySource
     static void origin(DynamicPropertyRegistry registry) {
-        registry.add("ctc.site.public-base-url", () -> website("localhost") + "/ctc/");
+        registry.add("ctc.site.public-base-url", WEBSITE::address);
     }
 
     @BeforeEach
     void setUp() throws IOException {
-        var signup = new SignupPageProperties("http://localhost:" + port, INVITATION);
-        var site = new SiteProperties();
-        site.setPublicBaseUrl(website("localhost") + "/ctc/");
-        new SignupPageGenerator(signup, site, new TemplateWriter(templates, null, site, signup)).generate(SITE, null, null, new SiteGeneratorService.GenerationResult());
+        WEBSITE.generate(templates, port);
         season = seasonService.save(null, "Test Signup Form " + suffix, 2094, 1, "", false);
         open(true, null);
         Files.createDirectories(SCREENSHOTS);
@@ -117,7 +101,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
 
     @AfterAll
     static void stopWebsite() {
-        WEBSITE.stop(0);
+        WEBSITE.stop();
     }
 
     // ---- states
@@ -138,6 +122,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         assertThat(page.locator("#signup-closes time")).hasAttribute("datetime", "2094-01-31T20:00:00Z");
         assertThat(page.locator("#signup-closes")).containsText("21:00");
         assertThat(page.locator("#signup-closes")).containsText(BERLIN);
+        assertThat(page.locator("#signup-state")).hasText("Signups are open.");
         assertThat(page.locator("#signup-form")).isVisible();
         assertThat(page.locator("#signup-form")).containsText("Only the league's administration sees the names. They are never published.");
         assertNoSidewaysScrolling();
@@ -219,19 +204,22 @@ class SignupPageE2ETest extends PlaywrightConfig {
     @Test
     void givenPageOnAForeignOrigin_whenItAsksTheApplication_thenItGetsNoAnswerItCanRead() {
         // when
-        page.navigate(website("127.0.0.1") + "/ctc/signup.html");
+        page.navigate(WEBSITE.origin("127.0.0.1") + "/ctc/signup.html");
 
         // then
         assertThat(page.locator("#signup-state")).containsText(UNAVAILABLE);
+        assertThat(console).as("the browser asked and was not allowed to read").anyMatch(line -> line.contains("/signup/state") && line.contains("blocked by CORS policy"));
+        assertThat(page.request().get(url("/signup/state")).status()).as("the application answers").isEqualTo(200);
     }
 
     @Test
     void givenPreviewOfTheWebsiteInTheAdmin_whenItBlocksConnections_thenSignupsAreUnavailable() {
         // when
-        page.navigate(website("localhost") + "/preview/signup.html");
+        page.navigate(WEBSITE.origin("localhost") + "/preview/signup.html");
 
         // then
         assertThat(page.locator("#signup-state")).containsText(UNAVAILABLE);
+        assertThat(console).as("blocked by the policy of the preview").anyMatch(line -> line.contains("/signup/state") && line.contains("connect-src 'none'"));
     }
 
     @ParameterizedTest
@@ -240,7 +228,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         try (var plain = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false).setViewportSize(width, 900))) {
             // when
             var plainPage = plain.newPage();
-            plainPage.navigate(website("localhost") + "/ctc/signup.html");
+            plainPage.navigate(WEBSITE.page());
 
             // then
             assertThat(plainPage.locator("noscript p")).isVisible();
@@ -319,12 +307,16 @@ class SignupPageE2ETest extends PlaywrightConfig {
         page.keyboard().type("Test Keys " + suffix);
         page.keyboard().press("Tab");
         page.keyboard().type("K" + suffix);
-        var visited = new ArrayList<String>();
+        page.evaluate("""
+                window.controls = [...document.querySelectorAll('#signup-form :is(input, button, a[href])')]
+                    .filter(control => control.checkVisibility() && !control.closest('[aria-hidden]'))""");
+        var visited = new ArrayList<Integer>();
+        visited.add(1);
 
         // when
-        for (int i = 0; i < 40 && !visited.contains("signup-submit"); i++) {
+        while (visited.getLast() >= 0 && visited.size() < 60) {
             page.keyboard().press("Tab");
-            visited.add((String) page.evaluate("document.activeElement.id"));
+            visited.add((Integer) page.evaluate("window.controls.indexOf(document.activeElement)"));
             String label = (String) page.evaluate("(document.activeElement.closest('[data-role]') || {dataset: {}}).dataset.role + ' ' + document.activeElement.dataset.part");
             if (label.equals("MANAGER name")) page.keyboard().type("Test Person One");
             if (label.equals("MANAGER discordName")) page.keyboard().type("test.one");
@@ -332,7 +324,10 @@ class SignupPageE2ETest extends PlaywrightConfig {
         }
 
         // then
-        assertThat(visited).contains("primary-color-picker", "primary-color", "accent-color", "team-logo", "signup-submit").doesNotContain("ctcNote");
+        int controls = (Integer) page.evaluate("window.controls.length");
+        assertThat(controls).as("names, colors, logo, invitation, people, add buttons and Sign up").isEqualTo(2 + 6 + 1 + 1 + 6 + 3 + 1);
+        assertThat(visited.subList(0, visited.size() - 1)).as("every control in the order of the page, then the rest of the page")
+                .isEqualTo(IntStream.range(1, controls).boxed().toList());
         assertThat(page.getByRole(AriaRole.TEXTBOX, new Page.GetByRoleOptions().setName("Leave this field empty"))).hasCount(0);
 
         // when
@@ -423,7 +418,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
 
         // then
         assertThat(people("STEWARD").getByLabel("Name", exactly())).isFocused();
-        assertThat(page).hasURL(website("localhost") + "/ctc/signup.html");
+        assertThat(page).hasURL(WEBSITE.page());
 
         // when
         page.locator("#team-name").fill("Test");
@@ -578,7 +573,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         // given
         page.route("**/signup/state", route -> route.fulfill(new Route.FulfillOptions().setContentType("application/json")
                 .setBody("{\"open\":true,\"season\":\"Test\"}")));
-        page.navigate(website("127.0.0.1") + "/ctc/signup.html");
+        page.navigate(WEBSITE.origin("127.0.0.1") + "/ctc/signup.html");
         fill("Test Foreign " + suffix, "O" + suffix);
 
         // when
@@ -614,6 +609,13 @@ class SignupPageE2ETest extends PlaywrightConfig {
             "503 | {\"message\":\"No more signups can be taken at the moment. Please try again later.\"} | No more signups can be taken at the moment.",
             "503 | Service Unavailable | Signups are currently unavailable. Please try again later.",
             "502 | <html>Bad gateway</html> | Signups are currently unavailable. Please try again later.",
+            "411 | {\"message\":\"The length of the signup is missing.\"} | The length of the signup is missing.",
+            "413 | {\"message\":\"The signup is larger than 3 MB.\"} | The signup is larger than 3 MB.",
+            "413 | Content Too Large | Signups are currently unavailable. Please try again later.",
+            "403 | {\"message\":\"Forbidden\"} | Forbidden",
+            "200 | '' | Signups are currently unavailable. Please try again later.",
+            "200 | <html>Test</html> | Signups are currently unavailable. Please try again later.",
+            "202 | {\"team\":\"Test\"} | Signups are currently unavailable. Please try again later.",
             "400 | {\"field\":\"people\",\"message\":\"A signup can name at most 200 people.\"} | A signup can name at most 200 people.",
             "400 | {\"field\":\"unknown\",\"message\":\"<b>Test</b>\"} | <b>Test</b>"})
     void givenRefusalOfTheWholeSignup_whenSending_thenTheSummaryShowsTheMessageOfTheServer(int status, String body, String message) {
@@ -628,6 +630,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         // then
         assertThat(page.locator("#signup-errors")).containsText(message);
         assertThat(page.locator("#signup-errors")).isFocused();
+        assertThat(page.locator("#signup-done")).isHidden();
         assertInputStays("Test Refused " + suffix);
     }
 
@@ -721,6 +724,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         // when / then
         field.setInputFiles(logo("large.png", "image/png", new byte[2 * 1024 * 1024 + 1]));
         assertThat(field).hasAccessibleDescription(startingWith("The logo is larger than 2 MB."));
+        assertThat(page.locator("#team-logo-error")).hasAttribute("role", "alert");
         field.setInputFiles(logo("logo.svg", "image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg'/>".getBytes()));
         assertThat(field).hasAccessibleDescription(startingWith("Choose a PNG, JPEG, WebP or AVIF image."));
         field.setInputFiles(logo("empty.png", "image/png", new byte[0]));
@@ -782,7 +786,207 @@ class SignupPageE2ETest extends PlaywrightConfig {
         screenshot("form-long", 390);
     }
 
+    @Test
+    void givenAcceptedSignupWithAnUnreadableAnswer_whenSending_thenTheEnteredNameIsConfirmed() {
+        // given
+        page.route("**/signup", route -> route.fulfill(new Route.FulfillOptions().setStatus(201).setBody("")));
+        visit();
+        fill("Test Local " + suffix, "Q" + suffix);
+
+        // when
+        button("Sign up").click();
+
+        // then
+        assertThat(page.locator("#signup-done")).containsText("Test Local " + suffix + " has signed up");
+    }
+
+    @Test
+    void givenLogoThatIsStillBeingRead_whenSending_thenTheFormWaitsForItAndSendsIt() {
+        // given
+        holdFileReading();
+        visit();
+        fill("Test Slow Logo " + suffix, "U" + suffix);
+        page.locator("#team-logo").setInputFiles(logo("logo.webp", "image/webp", TestImages.fixture("opaque.webp")));
+
+        // when
+        button("Sign up").click();
+
+        // then
+        assertThat(page.locator("#signup-progress")).hasText("Sending your signup…");
+        assertThat(page.locator("#signup-fields")).hasJSProperty("inert", true);
+
+        // when
+        page.evaluate("window.releaseFiles()");
+
+        // then
+        assertThat(page.locator("#signup-done")).isVisible();
+        assertThat(stored().getLogoUrl()).isNotNull();
+    }
+
+    @Test
+    void givenMistakesWhileTheLogoIsStillBeingRead_whenSending_thenTheFormCanBeCorrectedAgain() {
+        // given
+        holdFileReading();
+        visit();
+        page.locator("#team-logo").setInputFiles(logo("logo.webp", "image/webp", TestImages.fixture("opaque.webp")));
+        button("Sign up").click();
+
+        // when
+        page.evaluate("window.releaseFiles()");
+
+        // then
+        assertThat(page.locator("#team-name")).isFocused();
+        assertThat(page.locator("#signup-fields")).hasJSProperty("inert", false);
+        assertThat(page.locator("#signup-submit")).hasAttribute("aria-disabled", "false");
+        assertThat(page.locator("#signup-progress")).hasText("");
+    }
+
+    @Test
+    void givenSlowState_whenTryingAgainTwice_thenItIsAskedOnce() {
+        // given
+        page.route("**/signup/state", Route::abort);
+        visit();
+        assertThat(page.locator("#signup-reload")).isVisible();
+        page.unroute("**/signup/state");
+        var held = new ArrayList<Route>();
+        page.route("**/signup/state", held::add);
+
+        // when
+        page.locator("#signup-reload").click();
+        page.locator("#signup-reload").click();
+        assertThat(page.locator("#signup-state")).containsText("Checking");
+        held.getFirst().resume();
+
+        // then
+        assertThat(page.locator("#signup-form")).isVisible();
+        assertThat(held).hasSize(1);
+    }
+
+    @Test
+    void givenTextsThatAreTooLong_whenPastingThem_thenNothingIsCutAndTheLimitIsNamed() {
+        // given
+        visit();
+        fill("  " + "T".repeat(101), "ABCDEFGHIJKLMNO");
+        person("MANAGER", 0, "P".repeat(65), "d".repeat(65));
+        page.locator("#primary-color").fill("  #ffdd00  ");
+
+        // when
+        button("Sign up").click();
+
+        // then
+        assertThat(page.locator("#signup-errors li")).hasText(new String[]{"Team name can have at most 100 characters.", "Short name can have at most 10 characters.",
+                "Name can have at most 64 characters.", "Discord name can have at most 64 characters."});
+        assertThat(page.locator("#team-short-name")).hasValue("ABCDEFGHIJKLMNO");
+        assertThat(page.locator("#primary-color")).hasValue("#ffdd00");
+
+        // when
+        fill("  " + "T".repeat(95) + "   " + suffix.substring(1) + " ", " B" + suffix + "    ");
+        button("Sign up").click();
+
+        // then
+        assertThat(page.locator("#signup-done")).isVisible();
+        assertThat(stored().getName()).as("blanks do not count twice").hasSize(100);
+    }
+
+    @Test
+    void givenSignupThatGotNoAnswer_whenLaterAttemptsAreRefused_thenOnlyThoseItCanConcernNameIt() {
+        // given
+        visit();
+        fill("Test Other " + suffix, "V" + suffix);
+        button("Sign up").click();
+        button("Sign up another team").click();
+        page.route("**/signup", Route::abort);
+        fill("Test Gone " + suffix, "W" + suffix);
+        button("Sign up").click();
+        assertThat(page.locator("#signup-errors")).containsText(UNAVAILABLE);
+        page.unroute("**/signup");
+
+        // when
+        page.locator("#team-short-name").fill("V" + suffix);
+        button("Sign up").click();
+
+        // then
+        assertThat(page.locator("#signup-errors")).containsText("A team with this short name has already signed up.");
+        assertThat(page.locator("#signup-errors")).not().containsText("earlier attempt");
+
+        // when
+        open(false, null);
+        page.locator("#team-short-name").fill("W" + suffix);
+        button("Sign up").click();
+
+        // then
+        assertThat(page.locator("#signup-errors li")).hasText(new Pattern[]{Pattern.compile("Signups are closed"), Pattern.compile("Your earlier attempt may have arrived")});
+    }
+
+    @Test
+    void givenMistakesThatAnotherRowCorrects_whenFillingIt_thenTheyDisappearButOthersStay() {
+        // given
+        visit();
+        button("Sign up").click();
+        button("Add team manager").click();
+        var summary = page.locator("#signup-errors");
+
+        // when / then
+        person("MANAGER", 1, "Test Person One", "");
+        assertThat(summary).not().containsText("Enter at least one team manager.");
+        assertThat(summary).containsText("Enter at least one team steward.");
+        person("STEWARD", 0, "", "test.two");
+        assertThat(summary).not().containsText("Enter the Discord name of at least one person.");
+
+        // given
+        fill("Test Rows " + suffix, "I" + suffix);
+        page.locator("#signup-form").getByLabel("Discord name").first().fill("test\u200bone");
+        button("Sign up").click();
+        assertThat(summary).containsText("invisible character");
+
+        // when
+        person("STEWARD", 0, "Test Person Two", "test.two");
+
+        // then
+        assertThat(summary).containsText("invisible character");
+    }
+
+    @Test
+    void givenBrowserWithoutATimeZoneName_whenOpeningThePage_thenTheTimeStandsAlone() {
+        // given
+        open(true, Instant.parse("2094-01-31T20:00:00Z"));
+        page.addInitScript("""
+                const options = Intl.DateTimeFormat.prototype.resolvedOptions;
+                Intl.DateTimeFormat.prototype.resolvedOptions = function () { return Object.assign(options.call(this), {timeZone: undefined}); };""");
+
+        // when
+        visit();
+
+        // then
+        assertThat(page.locator("#signup-closes")).hasText(Pattern.compile("21:00$"));
+    }
+
+    @Test
+    void givenPhone_whenARoleHasOnePerson_thenNoLineFollowsAndTheNameIsMarkedAsRequired() {
+        // given
+        browserOf(390);
+        visit();
+
+        // when
+        button("Add team manager").click();
+
+        // then
+        assertThat(people("STEWARD")).hasCSS("border-bottom-width", "0px");
+        assertThat(people("MANAGER").first()).hasCSS("border-bottom-width", "1px");
+        assertThat(people("MANAGER").last()).hasCSS("border-bottom-width", "0px");
+        assertThat(people("MANAGER").first().getByLabel("Name", exactly())).hasAttribute("aria-required", "true");
+        assertThat(people("MANAGER").last().getByLabel("Name", exactly())).not().hasAttribute("aria-required", "true");
+        assertThat(people("BROADCASTER").getByLabel("Name", exactly())).not().hasAttribute("aria-required", "true");
+    }
+
     // ---- helpers
+
+    private void holdFileReading() {
+        page.addInitScript("""
+                const read = Blob.prototype.arrayBuffer;
+                const released = new Promise(resolve => { window.releaseFiles = resolve; });
+                Blob.prototype.arrayBuffer = async function () { await released; return read.call(this); };""");
+    }
 
     private void open(boolean open, Instant closesAt) {
         seasonService.save(season.getId(), season.getName(), 2094, 1, "", false, null, null, null, null, null, new SignupWindow(open, closesAt));
@@ -797,7 +1001,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
     }
 
     private void visit() {
-        page.navigate(website("localhost") + "/ctc/signup.html");
+        page.navigate(WEBSITE.page());
     }
 
     private void fill(String name, String shortName) {
@@ -864,7 +1068,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
     }
 
     private void assertNothingIsKept() {
-        assertThat(page).hasURL(website("localhost") + "/ctc/signup.html");
+        assertThat(page).hasURL(WEBSITE.page());
         assertThat(page.evaluate("localStorage.length + sessionStorage.length + document.cookie.length")).as("storage").isEqualTo(0);
     }
 
@@ -875,38 +1079,5 @@ class SignupPageE2ETest extends PlaywrightConfig {
     private void screenshot(String state, int width) {
         page.evaluate("document.fonts.ready.then(() => true)");
         page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve(state + "-" + width + ".png")).setFullPage(true));
-    }
-
-    private static String website(String host) {
-        return "http://" + host + ":" + WEBSITE.getAddress().getPort();
-    }
-
-    private static HttpServer website() {
-        try {
-            var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            server.createContext("/ctc/", exchange -> serve(exchange, "/ctc/", Map.of()));
-            server.createContext("/preview/", exchange -> serve(exchange, "/preview/", Map.of("Content-Security-Policy", SitePublicationController.PREVIEW_POLICY)));
-            server.start();
-            return server;
-        } catch (IOException failure) {
-            throw new IllegalStateException(failure);
-        }
-    }
-
-    private static void serve(HttpExchange exchange, String root, Map<String, String> headers) throws IOException {
-        try (exchange) {
-            String name = exchange.getRequestURI().getPath().substring(root.length());
-            var asset = new ClassPathResource("static/site/" + name.replaceFirst("^assets/", ""));
-            boolean isPage = name.equals("signup.html");
-            if (name.contains("..") || !isPage && !asset.exists()) {
-                exchange.sendResponseHeaders(404, -1);
-                return;
-            }
-            byte[] content = isPage ? Files.readAllBytes(SITE.resolve(name)) : asset.getContentAsByteArray();
-            headers.forEach(exchange.getResponseHeaders()::set);
-            exchange.getResponseHeaders().set("Content-Type", isPage ? "text/html" : MediaTypeFactory.getMediaType(asset).orElseThrow().toString());
-            exchange.sendResponseHeaders(200, content.length);
-            exchange.getResponseBody().write(content);
-        }
     }
 }

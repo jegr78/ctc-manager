@@ -1423,7 +1423,7 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 .signup-card > legend + * { clear: both; }
 .signup-card > legend, .signup-card > h2, .signup-errors h2 { font-size: 20px; font-weight: 600; line-height: 1.4; margin-bottom: 4px; }
 .signup-hint { color: var(--text-dim); font-size: 14px; }
-.signup-hint:empty { display: none; }
+.signup-hint:empty:not([role="status"]) { display: none; }
 .signup-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; align-items: start; margin: 16px 0 0; }
 .signup-row + .signup-field { margin-top: 16px; }
 .signup-field { display: grid; gap: 6px; justify-items: start; min-width: 0; font-size: 14px; }
@@ -1471,8 +1471,8 @@ a.season-tag:hover { background: var(--bg-hover); border-color: var(--brand); }
 }
 @media (max-width: 600px) {
     .signup-notice, .signup-card, .signup-errors { padding: 16px; }
-    .signup-person, .signup-person:has(.signup-remove[hidden]) { grid-template-columns: minmax(0, 1fr); padding-bottom: 16px; border-bottom: 1px solid var(--border); }
-    .signup-person:last-child { padding-bottom: 0; border-bottom: 0; }
+    .signup-person, .signup-person:has(.signup-remove[hidden]) { grid-template-columns: minmax(0, 1fr); }
+    .signup-person:not(:last-child) { padding-bottom: 16px; border-bottom: 1px solid var(--border); }
     .signup-person .signup-remove { margin-top: 0; justify-self: start; }
     .signup-submit { width: 100%; }
 }

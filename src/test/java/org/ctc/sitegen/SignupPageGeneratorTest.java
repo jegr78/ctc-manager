@@ -95,9 +95,10 @@ class SignupPageGeneratorTest {
         assertThat(page.select("#signup input[name]")).as("a browser that submits by itself sends named inputs").isEmpty();
         assertThat(page.select("#signup-form input[id]")).isNotEmpty().allSatisfy(input ->
                 assertThat(page.select("label[for=" + input.id() + "]").size() + (input.hasAttr("aria-label") ? 1 : 0)).as(input.id()).isPositive());
-        assertThat(page.select("#signup-person-template input").eachAttr("maxlength")).containsExactly("64", "64");
-        assertThat(page.selectFirst("#team-name").attr("maxlength")).isEqualTo("100");
-        assertThat(page.selectFirst("#team-short-name").attr("maxlength")).isEqualTo("10");
+        assertThat(page.select("#signup-person-template input").eachAttr("data-limit")).containsExactly("64", "64");
+        assertThat(page.selectFirst("#team-name").attr("data-limit")).isEqualTo("100");
+        assertThat(page.selectFirst("#team-short-name").attr("data-limit")).isEqualTo("10");
+        assertThat(page.select("[maxlength]")).as("a browser cuts pasted text at such a limit without a word").isEmpty();
         assertThat(page.select("[data-role]").eachAttr("data-role")).containsExactly("MANAGER", "STEWARD", "BROADCASTER");
         assertThat(page.select("#team-logo").attr("accept")).contains("image/png", "image/jpeg", "image/webp", "image/avif", ".avif");
         assertThat(page.select("[style], script:not([src])")).as("inline styles and scripts").isEmpty();
@@ -128,6 +129,19 @@ class SignupPageGeneratorTest {
         });
         assertThat(without.select("#signup a[target=_blank]")).isEmpty();
         assertThat(without.html()).doesNotContain("javascript:");
+        assertThat(result.getWarnings()).singleElement().asString().contains("ctc.signup.discord-invite-url");
+    }
+
+    @Test
+    void givenPage_whenGenerated_thenItsPolicyComesFirstAndAdmitsOnlyOwnFilesAndTheApplication() throws Exception {
+        // when
+        var head = generate(APP, INVITATION).head();
+
+        // then
+        var policy = head.selectFirst("meta[http-equiv=Content-Security-Policy]");
+        assertThat(policy.elementSiblingIndex()).as("position after the character set").isEqualTo(1);
+        assertThat(policy.attr("content")).isEqualTo("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; "
+                + "connect-src https://app.example.test/signup https://app.example.test/signup/state; form-action 'none'; base-uri 'none'");
     }
 
     @Test
