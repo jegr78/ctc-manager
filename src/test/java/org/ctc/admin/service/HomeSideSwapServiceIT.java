@@ -60,6 +60,7 @@ class HomeSideSwapServiceIT {
 	@Autowired private MatchService matchService;
 	@Autowired private RaceService raceService;
 	@Autowired private DataAuditService audit;
+	@Autowired private MatchdayPickAdminService pickReviews;
 	@Autowired private PickReservationService reservations;
 	@Autowired private MatchRepository matches;
 	@Autowired private RaceRepository races;
@@ -229,6 +230,12 @@ class HomeSideSwapServiceIT {
 		assertThat(race().getHomeTeam().getId()).isEqualTo(away.getId());
 		assertThat(picks.findById(pick.getId()).orElseThrow().getTeam().getId()).as("the pick stays with its team").isEqualTo(home.getId());
 		assertThat(findings(DataAuditFinding.Category.PRIVATE_PICKS)).isEmpty();
+		var review = pickReviews.detail(fixture.race().getId()).row();
+		assertThat(review.actions()).as("nothing is left to decide").isEmpty();
+		var race = race();
+		var saved = raceService.saveRace(race.getId(), race.getMatchday().getId(), away.getId(), home.getId(), track.getId(), car.getId(),
+				null, null, null, null, null, null, null, null, null, null, null, null);
+		assertThat(saved.success()).as(saved.message()).isTrue();
 	}
 
 	@Test

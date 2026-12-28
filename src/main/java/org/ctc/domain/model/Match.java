@@ -103,6 +103,11 @@ public class Match extends BaseEntity {
 		return !bye && homeTeam != null && awayTeam != null;
 	}
 
+	/** The team at home in race 1; the only race can have been imported with other sides than the match. */
+	public Team homeTeamOfFirstRace() {
+		return races.size() == 1 ? races.getFirst().getHomeTeam() : homeTeam;
+	}
+
 	/** Short name of the away team, "Bye" without an opponent, or "TBD" while it is not yet known. */
 	public String awayLabel() {
 		return awayTeam != null ? awayTeam.getShortName() : bye ? "Bye" : "TBD";

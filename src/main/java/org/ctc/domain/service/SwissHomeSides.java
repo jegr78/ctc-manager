@@ -5,7 +5,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
-import org.ctc.domain.model.Match;
+import java.util.stream.Collectors;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
 
 /**
@@ -20,15 +21,18 @@ final class SwissHomeSides {
 	private SwissHomeSides() {
 	}
 
-	/** Counts the scheduled matches of a phase, walkovers included; a match counts once, by its own home team. */
-	static SwissHomeSides of(Collection<Match> matches, Map<UUID, UUID> successors) {
+	/** Counts the scheduled matches of these races once each, by the sides of race 1; walkovers count, byes do not. */
+	static SwissHomeSides of(Collection<Race> races, Map<UUID, UUID> successors) {
 		var sides = new SwissHomeSides();
-		for (var match : matches) {
-			if (!match.hasTwoTeams()) continue;
-			int matchday = match.getMatchday().getSortIndex();
-			sides.count(current(match.getHomeTeam(), successors), matchday, true);
-			sides.count(current(match.getAwayTeam(), successors), matchday, false);
-		}
+		races.stream().filter(race -> !race.isBye() && race.getHomeTeam() != null && race.getAwayTeam() != null)
+				.collect(Collectors.groupingBy(race -> race.getMatch() == null ? race : race.getMatch()))
+				.values().forEach(legs -> {
+					// Races without a start have no order, but a match with several is stored with the sides of race 1.
+					var first = legs.stream().filter(race -> !race.hasTeamOverrides()).findFirst().orElse(legs.getFirst());
+					int matchday = first.getMatchday().getSortIndex();
+					sides.count(current(first.getHomeTeam(), successors), matchday, true);
+					sides.count(current(first.getAwayTeam(), successors), matchday, false);
+				});
 		return sides;
 	}
 

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
+import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Team;
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +53,7 @@ class SwissHomeSidesTest {
 				var better = team(names[listedFirst ? 0 : 1]);
 				var other = team(names[listedFirst ? 1 : 0]);
 				boolean betterAtHome = sides.betterPlacedIsHome(better, other);
-				matches.add(new Match(day(round), betterAtHome ? better : other, betterAtHome ? other : better));
+				matches.add(withRace(new Match(day(round), betterAtHome ? better : other, betterAtHome ? other : better)));
 			}
 		}
 
@@ -105,8 +106,8 @@ class SwissHomeSidesTest {
 		// given
 		var bye = new Match(day(1), team("T01"), null);
 		bye.setBye(true);
-		matches.add(bye);
-		matches.add(new Match(day(2), team("T01"), null));
+		matches.add(withRace(bye));
+		matches.add(withRace(new Match(day(2), team("T01"), null)));
 
 		// when / then
 		assertThat(home("T01", "T02")).isEqualTo("T01");
@@ -123,16 +124,51 @@ class SwissHomeSidesTest {
 		assertThat(home("T01", "T02")).isEqualTo("T02");
 	}
 
+	@Test
+	void givenTheOnlyRaceHasOtherSidesThanItsMatch_whenPaired_thenTheRaceCounts() {
+		// given
+		played(1, "T01", "T03");
+		var race = matches.getLast().getRaces().getFirst();
+		race.setHomeTeamOverride(team("T03"));
+		race.setAwayTeamOverride(team("T01"));
+
+		// when / then
+		assertThat(home("T02", "T01")).as("T01 was away").isEqualTo("T01");
+	}
+
+	@Test
+	void givenAMatchWithTwoRaces_whenPaired_thenItCountsOnceByRaceOne() {
+		// given
+		played(1, "T01", "T03");
+		var second = new Race();
+		second.setMatch(matches.getLast());
+		second.setMatchday(matches.getLast().getMatchday());
+		second.setHomeTeamOverride(team("T03"));
+		second.setAwayTeamOverride(team("T01"));
+		matches.getLast().getRaces().addFirst(second);
+
+		// when / then
+		assertThat(home("T01", "T02")).isEqualTo("T02");
+	}
+
+	private static Match withRace(Match match) {
+		var race = new Race();
+		race.setMatch(match);
+		race.setMatchday(match.getMatchday());
+		match.getRaces().add(race);
+		return match;
+	}
+
 	private String home(String better, String other) {
 		return sides().betterPlacedIsHome(team(better), team(other)) ? better : other;
 	}
 
 	private SwissHomeSides sides() {
-		return SwissHomeSides.of(matches, successors);
+		return SwissHomeSides.of(matches.stream().flatMap(match -> match.getRaces().stream()).toList(), successors);
 	}
 
 	private void played(int round, String home, String away) {
-		matches.add(new Match(day(round), team(home), team(away)));
+		matches.add(withRace(new Match(day(round), team(home), team(away))));
 	}
 
 	private Matchday day(int round) {

@@ -85,7 +85,7 @@ public class HomeSideSwapService {
 		requireSwappable(match.getMatchday().getSeason(), legs);
 		turn(match, legs);
 		log.info("Swapped home and away of match {}", matchId);
-		return new Swapped(match.getHomeTeam().getShortName(), legs.size() > 1);
+		return new Swapped(match.homeTeamOfFirstRace().getShortName(), legs.size() > 1);
 	}
 
 	/** Swaps the sides of all races of the matchup and of those still to be added; its bracket slots stay. */

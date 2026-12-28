@@ -14,9 +14,9 @@ For each pairing of a generated round, in this sequence:
 
 Walkovers count as scheduled matches. Byes and matches without an opponent do not count. A replaced team's matches count for its successor. The pairings themselves do not change.
 
-A match counts once, by `Match.homeTeam`. That is the home team of race 1, because the match is created with it and only even races are reversed. The order of start times is not used: races without a start time have no reliable order.
+A match counts once, by the sides of race 1. With several races that is the race that is not reversed against its match, because the match is created with the sides of race 1. The order of start times is not used: races without a start time have no reliable order. A single race counts by its own sides, which an import can have reversed.
 
-`SwissHomeSides` holds the rule. `SwissPairingService` gives it the matches of the phase from one query. Rounds entered by hand keep the sides the admin chose, and they count in later rounds.
+`SwissHomeSides` holds the rule. `SwissPairingService` gives it the races it already loads for the played opponents. Rounds entered by hand keep the sides the admin chose, and they count in later rounds.
 
 Replayed over the 56 pairings of a real season with 14 teams and 8 rounds, the rule gives 12 teams 4 home and 4 away matches, one team 5 and 3 and one team 3 and 5.
 
