@@ -12,6 +12,7 @@ import org.ctc.domain.model.Match;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.PhaseType;
+import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffSeed;
 import org.ctc.domain.model.Season;
@@ -154,6 +155,32 @@ class FamilyPairingIT {
         assertThat(second.getWinner()).isNull();
         playoffService.setWinnerManually(second.getId(), other.getId(), "Test");
         assertThat(second.getWinner().getId()).isEqualTo(other.getId());
+    }
+
+    @Test
+    void givenParentAndSubTeamBeatenInTheSemifinals_whenAddingThePlacementMatches_thenTheyAreRefused() {
+        // given
+        var playoff = semifinals();
+        playoffService.setWinnerManually(semifinal(playoff, 0).getId(), rival.getId(), "Test");
+        playoffService.setWinnerManually(semifinal(playoff, 1).getId(), other.getId(), "Test");
+
+        // when / then
+        refused(() -> playoffService.addPlacementMatches(playoff.getId(), PlacementMatches.ALL));
+    }
+
+    @Test
+    void givenSubTeamAndAnotherTeamBeatenInTheSemifinals_whenAddingThePlacementMatches_thenTheyMeetForThirdPlace() {
+        // given
+        var playoff = semifinals();
+        playoffService.setWinnerManually(semifinal(playoff, 0).getId(), parent.getId(), "Test");
+        playoffService.setWinnerManually(semifinal(playoff, 1).getId(), other.getId(), "Test");
+
+        // when
+        playoffService.addPlacementMatches(playoff.getId(), PlacementMatches.ALL);
+
+        // then
+        var thirdPlace = semifinal(playoff, 0).getLoserNextMatchup();
+        assertThat(List.of(thirdPlace.getTeam1().getId(), thirdPlace.getTeam2().getId())).containsExactly(rival.getId(), sub.getId());
     }
 
     @Test

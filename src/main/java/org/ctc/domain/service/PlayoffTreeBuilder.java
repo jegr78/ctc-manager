@@ -3,6 +3,8 @@ package org.ctc.domain.service;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.model.MainTeamRule;
 import org.ctc.domain.model.PlacementMatches;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffMatchup;
@@ -64,6 +66,8 @@ class PlayoffTreeBuilder {
 			matchup.setLoserNextMatchup(next);
 			if (matchup.getLoser() != null) {
 				next.setSlot(matchup.feedsFirstSlot(), matchup.getLoser());
+				var rejection = MainTeamRule.pairingRejection(round.getPlayoff().getSeason(), next.getTeam1(), next.getTeam2());
+				if (rejection != null) throw new BusinessRuleException(rejection);
 				matchups.save(next);
 			}
 			matchups.save(matchup);
