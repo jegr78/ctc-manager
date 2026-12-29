@@ -71,6 +71,13 @@ class GuideScriptsTest(unittest.TestCase):
                 self.assertNotIn("Music:", youtube.description(guide, "0:00 Start\n", None))
                 self.assertIn(guide.cover, [step.after for step in steps(guide)])
 
+    def test_given_a_step_of_management_when_showing_its_result_then_an_answer_is_expected(self):
+        for guide in GUIDES.values():
+            for before, step in zip(steps(guide), steps(guide)[1:]):
+                if isinstance(before, script.Offstage) and isinstance(step, script.Show):
+                    with self.subTest(guide=guide.name):
+                        self.assertIsNotNone(step.expect)
+
     def test_given_any_single_guide_when_reading_then_it_prepares_its_own_start(self):
         for guide in GUIDES.values():
             self.assertTrue(callable(guide.prepare), guide.name)
@@ -87,9 +94,11 @@ class GuideCommandTest(unittest.TestCase):
         self.calls = self.work / "calls.log"
         self.calls.touch()
         self.fake(self.work / "bin/docker", 'if [ "$1" = ps ]; then cat "$FAKES/running" 2>/dev/null; fi; exit 0')
+        self.fake(self.work / "bin/ffmpeg", "exit 0")
         self.fake(self.work / "ctc-sim.sh", 'echo "sim $* guild=${CTC_SIM_GUILD:-}" >> "$FAKES/calls.log"')
         self.fake(self.work / "home/guides/venv/bin/python", 'echo "python $*" >> "$FAKES/calls.log"; exit "${PLAY:-0}"')
         (self.work / "home/catalog-seed.zip").touch()
+        (self.work / "home/guides/real-names.txt").touch()
 
     @staticmethod
     def fake(path, body):
@@ -118,6 +127,13 @@ class GuideCommandTest(unittest.TestCase):
         result, calls = self.run_guide("record", "lineup")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("already running", result.stderr)
+        self.assertEqual([], calls)
+
+    def test_given_no_list_of_real_names_when_recording_then_nothing_is_started_or_deleted(self):
+        (self.work / "home/guides/real-names.txt").unlink()
+        result, calls = self.run_guide("record", "lineup")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("real-names.txt", result.stderr)
         self.assertEqual([], calls)
 
     def test_given_only_rendering_when_running_then_no_simulation_starts(self):

@@ -26,11 +26,15 @@ guides() { (cd "$HERE/.." && "$PYTHON" -B -m guides.command "$@"); }
 
 record() {
     if [ -n "$(docker ps -q --filter label=com.docker.compose.project=ctc-sim)" ]; then
-        echo "A simulation is already running. Stop it with sim/ctc-sim.sh down first." >&2
+        echo "A simulation is already running. Stop it with sim/ctc-sim.sh down first. A recording then deletes its data." >&2
         exit 1
     fi
     if [ ! -f "$HOME_DIR/catalog-seed.zip" ]; then
         echo "Build the catalog first: sim/ctc-sim.sh seed-catalog" >&2
+        exit 1
+    fi
+    if [ ! -f "$WORK/real-names.txt" ]; then
+        echo "List the real teams and drivers in $WORK/real-names.txt, one name a line, so that no invented name is a real one." >&2
         exit 1
     fi
     trap '"$SIM" reset' EXIT
@@ -53,6 +57,7 @@ esac
 for name in $names; do
     case " $GUIDES " in *" $name "*) ;; *) usage ;; esac
 done
+command -v ffmpeg >/dev/null || { echo "ffmpeg is missing." >&2; exit 1; }
 [ -x "$PYTHON" ] || setup
 for name in $names; do
     if [ "$action" = record ]; then record "$name"; fi

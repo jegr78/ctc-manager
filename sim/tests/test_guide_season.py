@@ -84,7 +84,7 @@ class GuideSeasonTest(unittest.TestCase):
 
     def test_given_real_names_when_checking_then_a_match_is_found_despite_case_and_spaces(self):
         self.assertEqual([], season.problems(set()))
-        self.assertEqual([], season.problems({"Dream Team Racing", ""}))
+        self.assertEqual([], season.problems({"Somebody Else Racing", ""}))
         self.assertEqual(["Northgate Racing"], season.problems({"northgate  RACING"}))
         self.assertEqual(["NGR_Hawke"], season.problems({"ngr hawke"}))
 

@@ -494,6 +494,8 @@ class Handler(BaseHTTPRequestHandler):
         state = STATE.visible_state(self.query.get("as", [""])[0])
         if state is None:
             raise Problem(404, "Unknown Member", 10007)
+        if "now" in self.query:
+            state["now"] = STATE.now().isoformat(timespec="milliseconds")
         return 200, state
 
     def view_webhook(self):

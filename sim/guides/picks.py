@@ -73,7 +73,7 @@ GUIDE = Guide(
             Choose(ME, "Choose home race", ("NGR vs SLM",), expect="Status: Approved", after="Approved picks are locked. To change them, ask management to return them."),
             SetTime("2027-03-05T21:30:00Z"),
             Offstage(lambda admin: admin.post_settings()),
-            Show(RIVAL, MATCH, caption="After the deadline management publishes the settings in the Match Day Channel."),
+            Show(RIVAL, MATCH, expect="21:30", caption="After the deadline management publishes the settings in the Match Day Channel."),
         )),
     ),
     closing=("Submit at least 14 days before the planned weekend.", "Nothing is saved before you confirm.", "Approved picks are locked."),

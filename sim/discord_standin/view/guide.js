@@ -235,7 +235,7 @@ function shownMessages(channel) {
 }
 
 async function render(force) {
-    state = await call("/sim/view/state?as=" + encodeURIComponent(me));
+    state = await call("/sim/view/state?now=1&as=" + encodeURIComponent(me));
     if (!current) current = state.channels.find(c => c.type === 0).id;
     const snapshot = JSON.stringify({...state, now: null}) + current;
     if (!force && (snapshot === lastState || openSelect)) return;

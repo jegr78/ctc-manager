@@ -7,6 +7,11 @@ import urllib.request
 
 from guides.recorder import HEIGHT, WIDTH
 
+try:
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+except ImportError:
+    PlaywrightTimeout = TimeoutError
+
 SCALE = 3
 FIND_SECONDS, ANSWER_SECONDS = 5, 20
 THINKING = "CTC Manager is thinking..."
@@ -87,7 +92,10 @@ class Stage:
     def wait(self, who, expect, before):
         """Waits until the bot is done and a new or changed message has the expected words. Another message may follow it at any time."""
         page, end = self.page(who), time.monotonic() + ANSWER_SECONDS
-        page.wait_for_function("window.guideBusy === 0")
+        try:
+            page.wait_for_function("window.guideBusy === 0", timeout=ANSWER_SECONDS * 1000)
+        except PlaywrightTimeout:
+            return False
 
         def answered():
             messages = self.text(who)

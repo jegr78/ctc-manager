@@ -33,6 +33,7 @@ the season, its teams and its drivers are invented and follow the rules of 2027.
 ```bash
 sim/ctc-sim.sh seed-catalog            # once, and again when GT7 gets new cars or tracks
 sim/guides/guide.sh record lineup      # fresh simulation, season, recording, video; then drops the simulation
+sim/guides/guide.sh record all         # picks, lineup and incidents, about three minutes each
 sim/guides/guide.sh render lineup      # only the video, after a change of captions, waiting times or cards
 ```
 
@@ -43,7 +44,7 @@ sim/guides/guide.sh render lineup      # only the video, after a change of capti
 - It needs `ffmpeg`. The first run installs its own Playwright and browser under `~/.ctc-sim/guides`.
 - `~/.ctc-sim/guides/real-names.txt` lists the real teams and drivers, one name a line. A recording stops when an invented
   name is on that list. The file stays outside the repository.
-- A recording never starts beside a running simulation and drops its own one after a failure. A step whose expected answer
+- A recording never starts beside a running simulation. It deletes the data of a stopped one, and its own after a failure. A step whose expected answer
   does not appear stops it and leaves `<name>-failed.png`; the older recording stays.
 - `CTC_SIM_GUILD=guild-guides.json` selects the guides' Discord server, `/guide?as=<member id>` is its page. `/view` and
   `guild.json` belong to the matchday film.

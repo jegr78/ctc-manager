@@ -110,6 +110,31 @@ class GuideRecorderTest(unittest.TestCase):
         with self.assertRaises(StepFailed):
             self.play(FakeStage(), Submit("A", expect="start"))
 
+    def test_given_a_missing_button_when_recording_then_step_chapter_and_picture_are_named(self):
+        stage = FakeStage()
+        stage.click = lambda *_: (_ for _ in ()).throw(TimeoutError("no such button"))
+        step = Click("A", "Confirm lineup")
+        with self.assertRaises(StepFailed) as failed:
+            self.play(stage, step)
+        self.assertIs(step, failed.exception.step)
+        for part in ("One", "Confirm lineup", "no such button", str(failed.exception.screenshot)):
+            self.assertIn(part, str(failed.exception))
+        self.assertTrue(failed.exception.screenshot.exists())
+
+    def test_given_a_failure_offstage_when_recording_then_the_step_is_named_even_without_a_picture(self):
+        def refuse(admin):
+            raise ValueError("refused")
+        stage = FakeStage()
+        stage.shot = lambda *_: (_ for _ in ()).throw(RuntimeError("no page"))
+        with self.assertRaisesRegex(StepFailed, "Offstage.*refused"):
+            self.play(stage, Offstage(refuse))
+
+    def test_given_a_picture_of_an_older_failure_when_recording_succeeds_then_it_is_gone(self):
+        with self.assertRaises(StepFailed) as failed:
+            self.play(FakeStage(), Click("A", "X", expect="never"))
+        self.play(FakeStage(), Show("A", "team"))
+        self.assertFalse(failed.exception.screenshot.exists())
+
     def test_given_an_older_take_when_a_new_one_fails_then_the_older_one_is_kept(self):
         self.play(FakeStage(), Show("A", "team"))
         with self.assertRaises(StepFailed):

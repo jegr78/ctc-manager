@@ -150,7 +150,7 @@ match, so the video leaves it out.
 1. **Start.** The command resets and starts the `ctc-sim` instance, imports the catalog seed and builds the season.
 2. **Play.** A guide is a script of steps: who acts, what they do, which caption is shown, what must appear. Playwright
    plays it in the guide view, one browser context per person. Management actions happen between the steps, off camera.
-3. **Capture.** The recorder takes sharp stills at double resolution after every visible change and stores the positions of
+3. **Capture.** The recorder takes sharp stills at triple resolution after every visible change and stores the positions of
    the cursor and of the element in use. It does not film the page.
 4. **Render.** A second step builds the video from the stills: cursor movement, click marks, typing, zoom to the dialog in
    use, captions, cards. Changing a caption or a duration needs only this step, unless the action itself changes.

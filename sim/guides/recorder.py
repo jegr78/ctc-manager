@@ -13,7 +13,16 @@ WIDTH, HEIGHT = 1280, 620
 class StepFailed(Exception):
     def __init__(self, step, reason, screenshot=None):
         super().__init__("%s: %s" % (step, reason))
-        self.step, self.screenshot = step, screenshot
+        self.step, self.reason, self.screenshot = step, reason, screenshot
+
+
+def _failure(stage, chapter, step, reason, picture):
+    """The failure with its chapter, and a picture of the page if there is one."""
+    try:
+        stage.shot(getattr(step, "who", None), picture)
+    except Exception:
+        picture = None
+    return StepFailed(step, "%s: %s%s" % (chapter.title, reason, " (see %s)" % picture if picture else ""), picture)
 
 
 class Recording:
@@ -31,9 +40,7 @@ class Recording:
 
     def answered(self, step, before, expect):
         if not self.stage.wait(step.who, expect, before):
-            picture = self.folder.parent / (self.folder.name.removesuffix(".new") + "-failed.png")
-            self.stage.shot(step.who, picture)
-            raise StepFailed(step, "%r did not appear" % expect, picture)
+            raise StepFailed(step, "%r did not appear" % expect)
 
     def press(self, step, kind, name, expect=None):
         target, before = self.stage.box(step.who, kind, name), self.stage.text(step.who)
@@ -110,14 +117,18 @@ def refreshed(take, guide):
 
 def record(guide, stage, out, admin):
     """Writes the take to `out` once every step was answered; an older take stays until then."""
-    folder = out.with_name(out.name + ".new")
+    folder, picture = out.with_name(out.name + ".new"), out.with_name(out.name + "-failed.png")
+    picture.unlink(missing_ok=True)
     shutil.rmtree(folder, ignore_errors=True)
     recording, chapters = Recording(stage, folder, admin), []
     try:
         for chapter in guide.chapters:
             chapters.append({"title": chapter.title, "first": len(recording.shots)})
             for step in chapter.steps:
-                recording.play(step)
+                try:
+                    recording.play(step)
+                except Exception as failure:
+                    raise _failure(stage, chapter, step, getattr(failure, "reason", failure), picture) from failure
                 recording.step += 1
     except BaseException:
         shutil.rmtree(folder)

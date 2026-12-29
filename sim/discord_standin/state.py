@@ -147,7 +147,6 @@ class State:
                                            if m.get("ephemeral_for") in (None, member_id)]
             return {"guild": {"id": self.guild["id"], "name": self.guild["name"]},
                     "me": {"id": member["id"], "username": member["username"], "admin": self.is_admin(member)},
-                    "now": self.now().isoformat(timespec="milliseconds"),
                     "members": [{"id": m["id"], "username": m["username"], "bot": m.get("bot", False), "color": m.get("color")}
                                 for m in self.guild["members"]],
                     "channels": channels, "messages": messages, "commands": copy.deepcopy(self.commands)}

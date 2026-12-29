@@ -3,6 +3,7 @@ import json
 import pathlib
 import sys
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -115,7 +116,7 @@ class StandinTest(unittest.TestCase):
 
         # then
         self.assertTrue(message["timestamp"].startswith("2027-03-20T21:00:0"), message["timestamp"])
-        state = self.call("GET", "/sim/view/state?as=" + self.member("alpha-manager"))
+        state = self.call("GET", "/sim/view/state?now=1&as=" + self.member("alpha-manager"))
         self.assertTrue(state["now"].startswith("2027-03-20T21:00:0"), state["now"])
 
     def test_given_clock_call_when_ctc_refuses_then_the_refusal_is_passed_on_and_the_time_stays(self):
@@ -270,6 +271,12 @@ class StandinTest(unittest.TestCase):
         # then
         self.assertEqual(["GET /api/v10/users/@me", "GET /api/v10/guilds/%s/roles" % self.guild],
                          ["%s %s" % (entry["method"], entry["path"]) for entry in log])
+
+    def test_given_nothing_happens_when_viewing_twice_then_both_states_are_equal(self):
+        path = "/sim/view/state?as=" + self.member("alpha-manager")
+        first = self.call("GET", path)
+        time.sleep(0.01)
+        self.assertEqual(first, self.call("GET", path), "the page of the matchday film redraws on every difference")
 
     def test_given_unknown_member_when_fetching_then_discord_404(self):
         # when / then
