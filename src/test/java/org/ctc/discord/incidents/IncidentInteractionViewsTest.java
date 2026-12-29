@@ -83,4 +83,25 @@ class IncidentInteractionViewsTest {
         fields.put("drivers-home", List.of()); fields.put("drivers-away", List.of());
         assertThatThrownBy(() -> IncidentInteractionViews.submitted(fields, null, choices)).hasMessageContaining("at least one");
     }
+
+    @Test
+    void givenNameWithUnderscore_whenLabellingMenuOption_thenPlainTextWithoutMarkdownEscapes() {
+        // when
+        String label = IncidentInteractionViews.option("NGR_Hawke · NGR");
+
+        // then
+        assertThat(label).isEqualTo("NGR_Hawke · NGR");
+    }
+
+    @Test
+    void givenLongName_whenLabellingMenuOption_thenCutToDiscordLimitWithoutSplittingAnEmoji() {
+        // given
+        String name = "x".repeat(95) + "\uD83D\uDE00" + "y".repeat(20);
+
+        // when
+        String label = IncidentInteractionViews.option(name);
+
+        // then
+        assertThat(label).hasSizeLessThanOrEqualTo(100).endsWith("...").doesNotContain("\uD83D");
+    }
 }

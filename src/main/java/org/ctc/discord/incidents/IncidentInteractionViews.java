@@ -99,10 +99,11 @@ final class IncidentInteractionViews {
         return pages.isEmpty() ? List.of("") : List.copyOf(pages);
     }
     static String escape(String value) { return value.replace("\\", "\\\\").replace("`", "\\`").replace("*", "\\*").replace("_", "\\_").replace("@", "@\u200b"); }
+    /** Discord shows menu labels as plain text, so they carry no Markdown escapes. */
     static String option(String value) {
-        String escaped = escape(value); if (escaped.length() <= 100) return escaped;
-        int end = Character.isHighSurrogate(escaped.charAt(95)) ? 95 : 96;
-        return escaped.substring(0, end) + "...";
+        if (value.length() <= 100) return value;
+        int end = Character.isHighSurrogate(value.charAt(95)) ? 95 : 96;
+        return value.substring(0, end) + "...";
     }
     private static BusinessRuleException invalid() { return new BusinessRuleException("Check the required incident fields and their lengths"); }
 }
