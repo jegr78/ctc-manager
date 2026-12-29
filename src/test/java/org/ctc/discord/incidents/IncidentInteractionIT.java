@@ -56,7 +56,7 @@ class IncidentInteractionIT extends IncidentIntakeIntegrationFixture {
     void givenConfirmedPrivateReport_whenReplayingEditingAndWithdrawing_thenKeepOneCaseAndOneFirstReceiptRequest() {
         var client = flow().draft(fixture.race().getId(), PRIVATE); assertThat(rows()).isEmpty();
         String confirmation = client.button("Confirm report"); client.send(PickGatewayInteraction.Kind.BUTTON, confirmation, Map.of());
-        String saved = client.message().content(); assertThat(saved).contains("Stored", "pending");
+        String saved = client.message().content(); assertThat(saved).contains("Your report is saved");
         client.send(PickGatewayInteraction.Kind.BUTTON, confirmation, Map.of()); assertThat(client.message().content()).isEqualTo(saved);
         var report = rows().getFirst(); UUID id = report.getId();
         assertThat(rows()).hasSize(1); assertThat(firstRequests()).isEqualTo(1);

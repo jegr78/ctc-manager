@@ -222,7 +222,7 @@ class PickTargetServiceTest {
         // then
         assertThat(targets).hasSize(1);
         assertThat(targets.getFirst().raceId()).isEqualTo(race.getId());
-        assertThat(targets.getFirst().label()).contains(season.getDisplayLabel(), "Test phase", "Test group", "Test Target", "T-AWAY", "Race 1");
+        assertThat(targets.getFirst().label()).isEqualTo("Test group | Test Target | T-HOME vs T-AWAY | Race 1");
         assertThat(targets.getFirst().state()).isEqualTo(PickState.MISSING);
         assertThat(targets.getFirst().version()).isZero();
         assertThat(targets.getFirst().editable()).isTrue();
@@ -345,6 +345,21 @@ class PickTargetServiceTest {
         assertThatThrownBy(() -> service.lockForTeam(race.getId(), channelActor)).isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Pick target is unavailable");
         verify(access).recheck(channelActor);
+    }
+
+    @Test
+    void givenPlayoffRace_whenListing_thenLabelKeepsThePhase() {
+        // given
+        race.getMatchday().getPhase().setPhaseType(PhaseType.PLAYOFF);
+        race.getMatchday().getPhase().setLabel(null);
+        when(seasons.findById(season.getId())).thenReturn(Optional.of(season));
+        when(races.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(race));
+
+        // when
+        String label = service.listHomeRaces(channel()).getFirst().label();
+
+        // then
+        assertThat(label).startsWith("Playoff | ").doesNotContain(season.getDisplayLabel());
     }
 
     private ChannelPickActor channel() {

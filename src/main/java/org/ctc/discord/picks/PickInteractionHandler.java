@@ -95,7 +95,7 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
             }
             var receipt = submissions.submit(session.raceId, session.version, session.request, actor, session.payload);
             session.submitted = true;
-            send(reply, escape(session.label) + "\nSaved " + receipt(receipt) + "\nUse /picks to retrieve the authoritative current submission.", List.of(), null);
+            send(reply, escape(session.label) + "\nSaved " + receipt(receipt) + "\nUse /picks to see or change your picks.", List.of(), null);
             return;
         }
         if (!view.target().editable()) { showStatus(session, view, reply); return; }
@@ -246,7 +246,7 @@ public class PickInteractionHandler implements PickGatewayInteractionHandler {
         int pages = Math.max(1, (rows.size() + 4) / 5); int page = Math.min(requested, pages - 1);
         var choices = rows.subList(page * 5, Math.min(rows.size(), page * 5 + 5));
         var text = new StringBuilder("Home races, page " + (page + 1) + "/" + pages + "\n");
-        choices.forEach(row -> text.append(escape(row.label())).append("\n").append(row.state()).append(": ").append(escape(row.reason())).append("\n\n"));
+        choices.forEach(row -> text.append(escape(row.label())).append("\n").append(row.state().getLabel()).append(": ").append(escape(row.reason())).append("\n\n"));
         var buttons = new ArrayList<PickGatewayMessage.Button>();
         if (page > 0) buttons.add(new PickGatewayMessage.Button(session.action(new Action("targets", BUTTON, List.of(), List.of(), page - 1, "")), "Previous"));
         if (page + 1 < pages) buttons.add(new PickGatewayMessage.Button(session.action(new Action("targets", BUTTON, List.of(), List.of(), page + 1, "")), "Next"));

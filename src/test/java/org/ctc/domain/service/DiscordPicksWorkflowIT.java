@@ -129,7 +129,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         // then
         assertThat(current().payload().weather()).isEqualTo(weather);
         assertThat(current().receipt().revisionNumber()).isEqualTo(1);
-        assertThat(driver.response.allText()).contains("Saved revision 1");
+        assertThat(driver.response.allText()).contains("Saved <t:", "(revision 1)");
     }
 
     @Test
@@ -164,11 +164,11 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         assertThat(current().payload()).isNull();
         // when
         first.dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
-        assertThat(first.response.last().content()).contains("Saved revision 1", fixture.matchday().getLabel()).doesNotContain("Race 1");
+        assertThat(first.response.last().content()).contains("Saved <t:", "(revision 1)", fixture.matchday().getLabel()).doesNotContain("Race 1");
         first.dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         stale.dispatch(PickGatewayInteraction.Kind.BUTTON, staleConfirm, Map.of());
         // then
-        assertThat(stale.response.allText()).contains("reload the current submission").doesNotContain("Saved revision");
+        assertThat(stale.response.allText()).contains("reload the current submission").doesNotContain("Saved <t:");
         assertThat(current().payload()).isEqualTo(payload);
         assertThat(current().receipt().revisionNumber()).isEqualTo(1);
         tx.executeWithoutResult(status -> assertThat(revisions.findAll().stream().filter(r -> r.getPick().getRace().getId().equals(fixture.race().getId()))).hasSize(1));
@@ -186,7 +186,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         });
         reviews.returnForCorrection(fixture.race().getId(), 1, new ManagementPickActor("test-admin"), "Check weather slot order");
         var corrected = new Driver("12346"); corrected.command(); corrected.select(fixture.race().getId());
-        assertThat(corrected.response.allText()).contains("RETURNED", "Check weather slot order", "deadline has passed", "Deadline: <t:1577876400:F> · <t:1577876400:R>");
+        assertThat(corrected.response.allText()).contains("Status: Returned", "Check weather slot order", "deadline has passed", "Deadline: <t:1577876400:F> · <t:1577876400:R>");
         assertThat(corrected.response.last().buttons()).extracting(PickGatewayMessage.Button::label).doesNotContain("Replace picks");
         tx.executeWithoutResult(status -> entityManager.find(Race.class, fixture.race().getId()).getMatch().setPickDeadlineOverride(LocalDateTime.of(2035, 1, 1, 12, 0)));
         // when
@@ -286,7 +286,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         assertThat(member.response.allText()).contains("revision 1", payload.weather());
         assertThat(member.response.last().buttons()).extracting(PickGatewayMessage.Button::label).containsExactly("Refresh current submission");
         driver.dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
-        assertThat(driver.response.allText()).contains("Saved revision 1");
+        assertThat(driver.response.allText()).contains("Saved <t:", "(revision 1)");
         assertThat(current().receipt()).isEqualTo(saved);
     }
 
@@ -306,7 +306,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         assertThat(generateSiteText()).doesNotContain(carName, trackName, payload.weather());
         reviews.approve(fixture.race().getId(), 1, 1, new ManagementPickActor("test-admin"), "Test full workflow approval");
         var teammate = new Driver("12346"); teammate.command(); teammate.select(fixture.race().getId());
-        assertThat(teammate.response.allText()).contains("APPROVED", payload.weather());
+        assertThat(teammate.response.allText()).contains("Status: Approved", payload.weather());
         assertThat(teammate.response.last().buttons()).extracting(PickGatewayMessage.Button::label)
                 .as("approval locks the team").doesNotContain("Replace picks");
         assertThat(generateSiteText()).doesNotContain(carName, trackName, payload.weather());
@@ -349,9 +349,9 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         });
         when(permissions.currentPrivateRoles(GUILD, awayChannel, "12346")).thenReturn(Set.of(AWAY_ROLE));
         var home = new Driver("12345"); home.command(); home.select(returnLeg);
-        assertThat(home.response.allText()).contains("unavailable").doesNotContain("Saved revision");
+        assertThat(home.response.allText()).contains("unavailable").doesNotContain("Saved <t:");
         var away = new Driver("12346", awayChannel, returnLeg); away.command(); away.select(returnLeg);
-        assertThat(away.response.allText()).contains("MISSING", "Race 2", "deadline has passed");
+        assertThat(away.response.allText()).contains("Not submitted", "Race 2", "deadline has passed");
         tx.executeWithoutResult(status -> entityManager.find(Race.class, returnLeg).getMatch().setPickDeadlineOverride(LocalDateTime.of(2035, 1, 1, 12, 0)));
         away.complete(); away.click("Confirm submission");
         var saved = reader.load(access.authorizeChannel(GUILD, awayChannel, "12346"), returnLeg);
@@ -423,10 +423,10 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
                     .filter(choice -> choice.id().equals(payload.carId())).findFirst().orElseThrow();
             if (chosen.entryId() != null) select(chosen.entryId());
             if (!chosen.oneMake()) select(payload.carId());
-            click("Open rules form"); modal(fields("laps", "12", "wear", "2", "consumption", "3", "refuel", "4"));
+            click("Open race values form"); modal(fields("laps", "12", "wear", "2", "consumption", "3", "refuel", "4"));
             click("Open race strategy form"); var values = new HashMap<>(fields("initial", "DEFAULT", "stops", "1"));
             values.put("available", List.of("RS", "RM")); modal(values);
-            click("Open mandatory form"); modal(fields("mandatory", "RM"));
+            click("Open mandatory tyres form"); modal(fields("mandatory", "RM"));
             click("Open time form"); modal(fields("progression", "equal", "daytime", payload.timeOfDay()));
             var selection = PickWeatherSelection.parseCanonical(weather);
             selectCode(selection.mode().name());

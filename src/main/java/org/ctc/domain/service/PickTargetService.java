@@ -6,11 +6,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.MatchdayPick;
+import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PickState;
 import org.ctc.domain.model.PickTargetRules;
 import org.ctc.domain.model.Race;
@@ -27,6 +29,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -58,6 +61,7 @@ public class PickTargetService {
         }
         actor = access.authorizeChannel(actor.guildId(), actor.channelId(), actor.userId());
         var result = new LinkedHashMap<UUID, HomeRaceTarget>();
+        boolean severalSeasons = actor.bindings().stream().map(ChannelPickActor.Binding::seasonId).distinct().count() > 1;
         for (var binding : actor.bindings()) {
             if (binding.seasonId() == null || binding.teamId() == null) throw unavailable();
             var season = seasons.findById(binding.seasonId()).orElse(null);
@@ -75,7 +79,7 @@ public class PickTargetService {
                 var state = pick == null ? PickState.MISSING : pick.getState();
                 var decision = deadlines.assess(new PickDeadlinePolicy.Context(eligible, race.getMatchday().isPicksOpen(),
                         state == PickState.APPROVED, pick != null && pick.isManualClosed(), org.ctc.domain.model.MatchdayPickWindowRules.deadline(race)));
-                result.putIfAbsent(race.getId(), new HomeRaceTarget(race.getId(), label(season, race, rows, groups.get(race.getId())), state,
+                result.putIfAbsent(race.getId(), new HomeRaceTarget(race.getId(), teamLabel(season, race, rows, groups.get(race.getId()), severalSeasons), state,
                         pick == null ? 0 : pick.getVersion(), decision.editable(), decision.reason()));
             }
         }
@@ -87,6 +91,22 @@ public class PickTargetService {
         var parts = new ArrayList<String>();
         parts.add(season.getDisplayLabel());
         parts.add(phase.getLabel() == null || phase.getLabel().isBlank() ? phase.getPhaseType().name() : phase.getLabel());
+        return label(parts, race, rows, groupName);
+    }
+
+    /** Names the season only when the channel serves several, and the phase only outside the regular season. */
+    private static String teamLabel(Season season, Race race, List<Race> rows, String groupName, boolean withSeason) {
+        var phase = race.getMatchday().getPhase();
+        var parts = new ArrayList<String>();
+        if (withSeason) parts.add(season.getDisplayLabel());
+        if (phase.getPhaseType() != PhaseType.REGULAR) {
+            parts.add(phase.getLabel() == null || phase.getLabel().isBlank()
+                    ? StringUtils.capitalize(phase.getPhaseType().name().toLowerCase(Locale.ROOT)) : phase.getLabel());
+        }
+        return label(parts, race, rows, groupName);
+    }
+
+    private static String label(List<String> parts, Race race, List<Race> rows, String groupName) {
         if (groupName != null) parts.add(groupName);
         parts.add(race.getMatchday().getLabel());
         parts.add(race.getHomeTeam().getShortName() + " vs " + race.awayLabel());

@@ -184,7 +184,7 @@ class IncidentInteractionHandlerTest {
         assertThat(last().content()).contains("Test matchday 2", "Race 1", "Test reporting team", replay, "Test private incident marker");
         verifyNoInteractions(reports); String confirm = button("Confirm report");
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
-        assertThat(last().content()).contains("Stored", "INC-test", "pending");
+        assertThat(last().content()).isEqualTo("Your report is saved. The Match Day Channel gets a short notice without details.");
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         var requests = ArgumentCaptor.forClass(UUID.class); var values = ArgumentCaptor.forClass(IncidentPayload.class);
         verify(reports, times(2)).submitSelected(eq(window), eq(race), eq(7L), requests.capture(), eq(actor), values.capture(), any(IncidentDriverSelection.class));
@@ -339,7 +339,7 @@ class IncidentInteractionHandlerTest {
         assertThat(response.text).isEqualTo("Discord did not answer");
         verifyNoInteractions(reports);
         click("Confirm report");
-        assertThat(last().content()).contains("Stored");
+        assertThat(last().content()).contains("Your report is saved");
     }
 
     @Test

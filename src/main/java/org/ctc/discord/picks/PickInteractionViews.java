@@ -38,13 +38,13 @@ final class PickInteractionViews {
     }
 
     static String status(PickTeamView view) {
-        var text = new StringBuilder(escape(view.target().label())).append("\nState: ").append(view.target().state())
+        var text = new StringBuilder(escape(view.target().label())).append("\nStatus: ").append(view.target().state().getLabel())
                 .append("\nSeason rules: ").append(view.lobbyRulesProfile().getLabel())
                 .append("\n").append(escape(view.target().reason())).append("\nDeadline: ").append(view.deadlineAt() == null ? escape(view.deadline())
                         : DiscordTimestamps.fullDateTime(view.deadlineAt()) + " · <t:" + view.deadlineAt().getEpochSecond() + ":R>")
                 .append("\nMatchday picks: ").append(view.matchdayOpen() ? "Open" : "Closed");
         if (view.returnReason() != null) text.append("\nReturn reason: ").append(escape(view.returnReason()));
-        if (view.payload() != null) text.append("\n\nCurrent ").append(receipt(view.receipt())).append("\n")
+        if (view.payload() != null) text.append("\n\nCurrent picks, saved ").append(receipt(view.receipt())).append("\n")
                 .append(payload(view.payload(), view.trackLabel(), view.carLabel(), view.distanceUnit()));
         else text.append("\nNo confirmed submission.");
         return text.toString();
@@ -54,8 +54,7 @@ final class PickInteractionViews {
         String user = receipt.submitterId();
         String author = user != null && user.matches("[0-9]{1,20}") && !user.chars().allMatch(c -> c == '0')
                 ? "<@" + user + ">" : "an unknown team member";
-        return "revision " + receipt.revisionNumber() + ", version " + receipt.aggregateVersion() + ", saved "
-                + DiscordTimestamps.fullDateTime(receipt.confirmedAt()) + " by " + author;
+        return DiscordTimestamps.fullDateTime(receipt.confirmedAt()) + " by " + author + " (revision " + receipt.revisionNumber() + ")";
     }
 
     static String payload(PickPayload payload, String track, String car, RaceDistanceUnit distance) {
@@ -128,10 +127,17 @@ final class PickInteractionViews {
             default -> List.of(new PickGatewayModal.Text("query", stage.equals("search-track")
                     ? "Season tracks; leave blank to show all" : "Search local catalog", false, null, 0, 100, false));
         };
-        return new PickGatewayModal(id, stage.startsWith("search-") ? "Search private picks" : "Private picks: " + stageLabel(stage), fields);
+        return new PickGatewayModal(id, stage.startsWith("search-") ? "Search private picks" : "Picks: " + stageLabel(stage), fields);
     }
 
-    static String stageLabel(String stage) { return stage.equals("fuel") ? "race strategy" : stage; }
+    static String stageLabel(String stage) {
+        return switch (stage) {
+            case "rules" -> "race values";
+            case "fuel" -> "race strategy";
+            case "mandatory" -> "mandatory tyres";
+            default -> stage;
+        };
+    }
 
     static PickGatewayModal modal(String id, String stage, LobbyRulesProfile profile) {
         return modal(id, stage, profile, false);

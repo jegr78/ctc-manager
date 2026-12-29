@@ -80,7 +80,7 @@ class PickInteractionViewsTest {
     void givenRacingFuelDialog_whenOpening_thenOfferOnlyDryCompoundsBeforeChoosingMandatoryTyres() {
         // given / when
         var modal = PickInteractionViews.modal("test", "fuel");
-        assertThat(modal.title()).isEqualTo("Private picks: race strategy");
+        assertThat(modal.title()).isEqualTo("Picks: race strategy");
         var available = (PickGatewayModal.Selection) modal.fields().stream()
                 .filter(field -> field.id().equals("available")).findFirst().orElseThrow();
         // then

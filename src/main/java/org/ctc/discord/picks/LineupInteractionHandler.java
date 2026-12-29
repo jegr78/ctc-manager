@@ -184,7 +184,7 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 .append(", ").append(DiscordTimestamps.fullDateTime(receipt.submittedAt())).append(" by ").append(author(receipt.actorId())).append('\n')
                 .append(lines(session.entries()));
         receipt.warnings().forEach(warning -> text.append("\nNote: ").append(escape(warning)));
-        text.append("\nUse /lineup to retrieve the current submission.");
+        text.append("\nUse /lineup to see or change your lineup.");
         var buttons = new ArrayList<PickGatewayMessage.Button>();
         if (hasNextLeg(session, channel)) buttons.add(button(session, "next-leg", "Use this lineup for the next race"));
         buttons.add(button(session, "targets", "Choose another race"));

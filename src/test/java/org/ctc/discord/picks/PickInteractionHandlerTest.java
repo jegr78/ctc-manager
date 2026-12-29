@@ -49,7 +49,7 @@ class PickInteractionHandlerTest {
         assertThat(response.text).as("a text reply would remove the controls").isEmpty();
         verifyNoInteractions(submissions);
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
-        assertThat(response.last().content()).contains("Saved revision 1");
+        assertThat(response.last().content()).contains("Saved <t:", "(revision 1)");
     }
 
     @Test
@@ -153,7 +153,7 @@ class PickInteractionHandlerTest {
         click("Keep selected category or One-Make");
         assertThat(response.last().content()).contains("Page 2/3", "Test model 47");
         click("Keep selected car");
-        for (String stage : List.of("rules", "race strategy", "mandatory", "time")) {
+        for (String stage : List.of("race values", "race strategy", "mandatory tyres", "time")) {
             open("Open " + stage + " form");
             var defaults = new HashMap<String, List<String>>();
             for (var field : response.modal.fields()) {
@@ -182,7 +182,7 @@ class PickInteractionHandlerTest {
         command(); choose(); click("Enter picks"); select(track); select(entry);
         // then
         assertThat(response.last().selection().options()).extracting(PickGatewayModal.Option::value).containsExactly(car.toString());
-        select(car); open("Open rules form");
+        select(car); open("Open race values form");
         assertThat(response.modal.fields()).extracting(PickGatewayModal.Field::id).doesNotContain("family");
         verifyNoInteractions(submissions);
     }
@@ -242,7 +242,7 @@ class PickInteractionHandlerTest {
         view = new PickTeamView(target, saved, new SubmissionReceipt(race, UUID.randomUUID(), 1, 1, clock.instant(), "300"), "Test model", "Test track", view.deadline(), false, false, null,
                 List.of(new PickTeamView.Choice(car, entry, "Test model", true, "Test One-Make")), view.tracks(), LobbyRulesProfile.CTC_2027);
         command(); choose(); click("Replace picks"); click("Keep selected track"); click("Keep selected category or One-Make");
-        open("Open rules form");
+        open("Open race values form");
         var changedRules = new HashMap<>(rules); changedRules.put("family", List.of("RACING"));
         // when
         submitModal(changedRules); open("Open race strategy form");
@@ -250,7 +250,7 @@ class PickInteractionHandlerTest {
         var available = (PickGatewayModal.Selection) response.modal.fields().stream().filter(field -> field.id().equals("available")).findFirst().orElseThrow();
         assertThat(available.options()).extracting(PickGatewayModal.Option::value).containsExactly("RS", "RM", "RH");
         assertThat(available.options()).noneMatch(PickGatewayModal.Option::defaultSelected);
-        submitModal(fuel); open("Open mandatory form");
+        submitModal(fuel); open("Open mandatory tyres form");
         var mandatory = (PickGatewayModal.Selection) response.modal.fields().getFirst();
         assertThat(mandatory.options().stream().filter(PickGatewayModal.Option::defaultSelected))
                 .extracting(PickGatewayModal.Option::value).containsExactly("None");
@@ -282,7 +282,7 @@ class PickInteractionHandlerTest {
         view = view(payload(), new SubmissionReceipt(race, UUID.randomUUID(), 1, 1, clock.instant(), "300"), false, false, null);
         command(); choose(); click("Replace picks"); select(track); select(car);
         // when
-        open("Open rules form");
+        open("Open race values form");
         // then
         var values = response.modal.fields().stream().filter(PickGatewayModal.Text.class::isInstance)
                 .map(PickGatewayModal.Text.class::cast)
@@ -304,7 +304,7 @@ class PickInteractionHandlerTest {
         UUID entry = UUID.randomUUID();
         view = new PickTeamView(view.target(), null, null, view.carLabel(), view.trackLabel(), view.deadline(), false, false, null,
                 List.of(new PickTeamView.Choice(car, entry, "Test One-Make", true)), view.tracks(), LobbyRulesProfile.CTC_2027);
-        enterCatalogs(); open("Open rules form");
+        enterCatalogs(); open("Open race values form");
         var chosenRules = new HashMap<>(rules); chosenRules.put("family", List.of(available.startsWith("S") ? "SPORTS" : "RACING"));
         submitModal(chosenRules); open("Open race strategy form");
         var choices = (PickGatewayModal.Selection) response.modal.fields().stream().filter(f -> f.id().equals("available")).findFirst().orElseThrow();
@@ -312,7 +312,7 @@ class PickInteractionHandlerTest {
                 .containsExactly(available.startsWith("S") ? new String[]{"SS", "SM", "SH"} : new String[]{"RS", "RM", "RH"});
         var selected = new HashMap<>(fuel); selected.put("available", List.of(available.split(",")));
         // when
-        submitModal(selected); open("Open mandatory form"); submitModal(fields("mandatory", mandatory)); open("Open time form");
+        submitModal(selected); open("Open mandatory tyres form"); submitModal(fields("mandatory", mandatory)); open("Open time form");
         submitModal(fields("progression", "0", "daytime", "Night", "start", "ROLLING", "slipstream", "WEAK"));
         verifyNoInteractions(submissions);
         preset(); click("Confirm submission");
@@ -322,7 +322,7 @@ class PickInteractionHandlerTest {
         assertThat(captured.getValue().carPoolEntryId()).isEqualTo(entry);
         assertThat(captured.getValue().availableTyres()).extracting(Enum::name).containsExactlyInAnyOrder((available.startsWith("S") ? available : available + ",I,W").split(","));
         assertThat(captured.getValue().mandatoryTyres()).extracting(Enum::name).containsExactly(mandatory);
-        assertThat(response.last().content()).contains("Saved revision 1");
+        assertThat(response.last().content()).contains("Saved <t:", "(revision 1)");
     }
 
     @ParameterizedTest
@@ -331,7 +331,7 @@ class PickInteractionHandlerTest {
         // given
         view = new PickTeamView(view.target(), null, null, view.carLabel(), view.trackLabel(), view.deadline(), false, false, null,
                 List.of(new PickTeamView.Choice(car, UUID.randomUUID(), "Test saved definition", oneMake)), view.tracks(), LobbyRulesProfile.CTC_2027);
-        enterCatalogs(); open("Open rules form");
+        enterCatalogs(); open("Open race values form");
         var chosenRules = new HashMap<>(rules); if (oneMake) chosenRules.put("family", List.of("RACING"));
         submitModal(chosenRules); open("Open race strategy form");
         var selected = new HashMap<>(fuel); selected.put("available", List.of(available.split(",")));
@@ -348,7 +348,7 @@ class PickInteractionHandlerTest {
         // given
         view = new PickTeamView(view.target(), view.payload(), view.receipt(), view.carLabel(), view.trackLabel(), view.deadline(),
                 view.matchdayOpen(), view.manualClosed(), view.returnReason(), view.cars(), view.tracks(), LobbyRulesProfile.CTC_2027);
-        enterCatalogs(); open("Open rules form"); submitModal(rules); open("Open race strategy form"); submitModal(fuel); open("Open mandatory form"); submitModal(fields("mandatory", "None")); open("Open time form");
+        enterCatalogs(); open("Open race values form"); submitModal(rules); open("Open race strategy form"); submitModal(fuel); open("Open mandatory tyres form"); submitModal(fields("mandatory", "None")); open("Open time form");
         assertThat(response.modal.fields()).hasSize(4);
         view = new PickTeamView(view.target(), view.payload(), view.receipt(), view.carLabel(), view.trackLabel(), view.deadline(),
                 view.matchdayOpen(), view.manualClosed(), view.returnReason(), view.cars(), view.tracks(), LobbyRulesProfile.LEGACY);
@@ -365,16 +365,16 @@ class PickInteractionHandlerTest {
         assertThat(captured.getValue().lobbyRulesProfile()).isEqualTo(LobbyRulesProfile.CTC_2027);
         assertThat(captured.getValue().startType()).isEqualTo(RaceStartType.ROLLING);
         assertThat(captured.getValue().slipstream()).isEqualTo(RaceSlipstream.WEAK);
-        assertThat(response.allText()).contains("reload").doesNotContain("Saved revision");
+        assertThat(response.allText()).contains("reload").doesNotContain("Saved <t:");
     }
 
     @Test
     void givenKnownLayout_whenForgingTimeOutsideChoices_thenRetainTimeStepAndDoNotSave() {
         view = new PickTeamView(target, null, null, null, null, view.deadline(), false, false, null, view.cars(),
                 List.of(new PickTeamView.Choice(track, null, "Test track", false, null, List.of("Night", "Sunrise"))));
-        enterCatalogs(); open("Open rules form"); submitModal(rules);
+        enterCatalogs(); open("Open race values form"); submitModal(rules);
         open("Open race strategy form"); submitModal(fuel);
-        open("Open mandatory form"); submitModal(fields("mandatory", "None")); open("Open time form");
+        open("Open mandatory tyres form"); submitModal(fields("mandatory", "None")); open("Open time form");
         submitModal(fields("progression", "0", "daytime", "Afternoon"));
         assertThat(response.last().content()).contains("Check all required values");
         assertThat(response.last().buttons()).extracting(PickGatewayMessage.Button::label).containsExactly("Open time form");
@@ -442,7 +442,7 @@ class PickInteractionHandlerTest {
         String confirm = button("Confirm submission");
         // when
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
-        assertThat(response.last().content()).contains("Saved revision 1", "Race 2", "Matchday 2");
+        assertThat(response.last().content()).contains("Saved <t:", "(revision 1)", "Race 2", "Matchday 2");
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         // then
         var ids = ArgumentCaptor.forClass(UUID.class); var payloads = ArgumentCaptor.forClass(PickPayload.class);
@@ -459,12 +459,12 @@ class PickInteractionHandlerTest {
     void givenSeasonThatRacesByTime_whenEnteringPicks_thenAskForAndReviewMinutes() {
         // given
         view = minutes(view);
-        enterCatalogs(); open("Open rules form");
+        enterCatalogs(); open("Open race values form");
         assertThat(response.modal.fields()).filteredOn(field -> field.id().equals("laps"))
                 .extracting(PickGatewayModal.Field::label).containsExactly("Race time in minutes");
         // when
         submitModal(rules); open("Open race strategy form"); submitModal(fuel);
-        open("Open mandatory form"); submitModal(fields("mandatory", "None"));
+        open("Open mandatory tyres form"); submitModal(fields("mandatory", "None"));
         open("Open time form"); submitModal(fields("progression", "0", "daytime", "Sunset")); preset();
         // then
         assertThat(response.last().content()).contains("Race time: 12 min").doesNotContain("Laps:");
@@ -499,7 +499,7 @@ class PickInteractionHandlerTest {
         // when
         command(); choose();
         // then
-        assertThat(response.last().content()).contains("RETURNED", "Check weather order", "Matchday picks: Open", "revision 2", "by <@301>", "Weather: S01; R03");
+        assertThat(response.last().content()).contains("Status: Returned", "Check weather order", "Matchday picks: Open", "revision 2", "by <@301>", "Weather: S01; R03");
         assertThat(response.last().buttons()).extracting(PickGatewayMessage.Button::label).contains("Replace picks");
         verify(access, atLeastOnce()).authorizeChannel("100", "200", "302");
         verifyNoInteractions(submissions);
@@ -513,7 +513,7 @@ class PickInteractionHandlerTest {
         // when
         command(); choose();
         // then
-        assertThat(response.last().content()).contains("APPROVED", "Approved picks are locked", "Deadline:", "Europe/Berlin +01:00");
+        assertThat(response.last().content()).contains("Status: Approved", "Approved picks are locked", "Deadline:", "Europe/Berlin +01:00");
         assertThat(response.last().buttons()).extracting(PickGatewayMessage.Button::label).containsExactly("Refresh current submission");
     }
 
@@ -549,7 +549,7 @@ class PickInteractionHandlerTest {
         // when
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         // then
-        assertThat(response.allText()).contains("reload the current submission").doesNotContain("Saved revision");
+        assertThat(response.allText()).contains("reload the current submission").doesNotContain("Saved <t:");
         verify(submissions).submit(eq(race), eq(0L), any(), eq(actor), any());
     }
 
@@ -564,19 +564,19 @@ class PickInteractionHandlerTest {
         dispatch(PickGatewayInteraction.Kind.BUTTON, confirm, Map.of());
         // then
         verifyNoInteractions(submissions);
-        assertThat(response.allText()).doesNotContain("Saved revision");
+        assertThat(response.allText()).doesNotContain("Saved <t:");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"laps", "wear", "consumption", "refuel"})
     void givenInvalidNumericInput_whenSubmittingRules_thenRetainEarlierChoicesAndOfferRetry(String field) {
         // given
-        enterCatalogs(); open("Open rules form"); var invalid = new HashMap<>(rules); invalid.put(field, List.of("0"));
+        enterCatalogs(); open("Open race values form"); var invalid = new HashMap<>(rules); invalid.put(field, List.of("0"));
         // when
         submitModal(invalid);
         // then
         assertThat(response.last().content()).contains("Check all required values");
-        assertThat(button("Open rules form")).startsWith("ctc-picks:");
+        assertThat(button("Open race values form")).startsWith("ctc-picks:");
         verifyNoInteractions(submissions);
     }
 
@@ -584,8 +584,8 @@ class PickInteractionHandlerTest {
     @ValueSource(strings = {"mixed-none", "subset", "duplicates", "unknown"})
     void givenInvalidTyres_whenSubmittingMandatory_thenRejectWithoutAdvancing(String error) {
         // given
-        enterCatalogs(); open("Open rules form"); submitModal(rules); open("Open race strategy form");
-        submitModal(fuel); open("Open mandatory form");
+        enterCatalogs(); open("Open race values form"); submitModal(rules); open("Open race strategy form");
+        submitModal(fuel); open("Open mandatory tyres form");
         var invalid = new HashMap<String, List<String>>();
         invalid.put("mandatory", switch (error) {
             case "mixed-none" -> List.of("None", "RS"); case "subset" -> List.of("RH");
@@ -594,7 +594,7 @@ class PickInteractionHandlerTest {
         submitModal(invalid);
         // then
         assertThat(response.last().content()).contains("Check all required values");
-        assertThat(button("Open mandatory form")).isNotBlank();
+        assertThat(button("Open mandatory tyres form")).isNotBlank();
         verifyNoInteractions(submissions);
     }
 
@@ -658,7 +658,7 @@ class PickInteractionHandlerTest {
         // when
         var text = PickInteractionViews.receipt(receipt);
         // then
-        assertThat(text).contains("saved <t:1793972781:F> by <@300>").doesNotContain("2026-11-06T13:46");
+        assertThat(text).isEqualTo("<t:1793972781:F> by <@300> (revision 2)");
     }
 
     @Test
@@ -683,7 +683,7 @@ class PickInteractionHandlerTest {
     @Test
     void givenForgedExtraModalFields_whenSubmittingFuel_thenRejectCrossStageChanges() {
         // given
-        enterCatalogs(); open("Open rules form"); submitModal(rules); open("Open race strategy form");
+        enterCatalogs(); open("Open race values form"); submitModal(rules); open("Open race strategy form");
         var forged = new HashMap<>(fuel); forged.put("laps", List.of("99"));
         // when
         submitModal(forged);
@@ -695,7 +695,7 @@ class PickInteractionHandlerTest {
     @Test
     void givenModalSubmission_whenAdvancing_thenReplyWithButtonInsteadOfChainingModal() {
         // given
-        enterCatalogs(); open("Open rules form");
+        enterCatalogs(); open("Open race values form");
         // when
         submitModal(rules);
         // then
@@ -725,8 +725,8 @@ class PickInteractionHandlerTest {
     }
 
     void complete(String progression) {
-        enterCatalogs(); open("Open rules form"); submitModal(rules); open("Open race strategy form"); submitModal(fuel);
-        open("Open mandatory form"); submitModal(fields("mandatory", "None"));
+        enterCatalogs(); open("Open race values form"); submitModal(rules); open("Open race strategy form"); submitModal(fuel);
+        open("Open mandatory tyres form"); submitModal(fields("mandatory", "None"));
         open("Open time form"); submitModal(fields("progression", progression, "daytime", "Sunset"));
         preset();
     }
