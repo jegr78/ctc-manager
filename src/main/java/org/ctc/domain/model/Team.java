@@ -83,6 +83,24 @@ public class Team extends BaseEntity {
 		return parentTeam != null ? parentTeam : this;
 	}
 
+	/** Takes the logo and each color that this sub-team lacks from its parent. Returns whether something changed. */
+	public boolean inheritMissingLook() {
+		if (!lacksLookOfParent()) return false;
+		if (logoUrl == null) logoUrl = parentTeam.getLogoUrl();
+		if (primaryColor == null) primaryColor = parentTeam.getPrimaryColor();
+		if (secondaryColor == null) secondaryColor = parentTeam.getSecondaryColor();
+		if (accentColor == null) accentColor = parentTeam.getAccentColor();
+		return true;
+	}
+
+	/** Whether the parent has a logo or a color that this sub-team lacks. */
+	public boolean lacksLookOfParent() {
+		return parentTeam != null && (logoUrl == null && parentTeam.getLogoUrl() != null
+				|| primaryColor == null && parentTeam.getPrimaryColor() != null
+				|| secondaryColor == null && parentTeam.getSecondaryColor() != null
+				|| accentColor == null && parentTeam.getAccentColor() != null);
+	}
+
 	public String getEffectiveDiscordRoleId() {
 		if (hasText(discordRoleId)) {
 			return discordRoleId;

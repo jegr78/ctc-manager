@@ -116,6 +116,24 @@ class TeamParentServiceIT {
     }
 
     @Test
+    void givenTeamWithoutALogo_whenSettingTheParent_thenItInheritsLogoAndColors() {
+        // given
+        tx.executeWithoutResult(status -> {
+            var parent = teams.findById(community.getId()).orElseThrow();
+            parent.setLogoUrl("/uploads/teams/test-parent.png");
+            parent.setPrimaryColor("#112233");
+        });
+
+        // when
+        service.save(form(community));
+
+        // then
+        var stored = teams.findById(team.getId()).orElseThrow();
+        assertThat(stored.getLogoUrl()).isEqualTo("/uploads/teams/test-parent.png");
+        assertThat(stored.getPrimaryColor()).isEqualTo("#112233");
+    }
+
+    @Test
     void givenTeamInTheSeason_whenItsParentChanges_thenOnlyTheNewParentIsInTheSeasonWithoutAPhasePlace() {
         // given
         enter(team);
@@ -667,7 +685,7 @@ class TeamParentServiceIT {
             var stale = teams.findById(community.getId()).orElseThrow();
             assertThat(stale.getSubTeams()).hasSize(1);
             inOtherThread(() -> service.save(form(rival)));
-            service.propagateColorsToSubTeams(stale);
+            service.propagateLookToSubTeams(stale);
         });
 
         // then

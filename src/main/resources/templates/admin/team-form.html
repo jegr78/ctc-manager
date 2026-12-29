@@ -34,7 +34,7 @@
                         <option value="">No parent team</option>
                         <option th:each="parent : ${parentField.parents}" th:value="${parent.id}" th:text="${parent.label}"></option>
                     </select>
-                    <p id="parentTeamId-hint" class="form-hint" th:text="${parentField.refusal ?: 'For a community that enters several teams. Colors and logo stay as they are; saving the parent team later fills in missing colors, and a new parent logo a missing logo. A team without its own Discord role uses that of the parent team, whose private channel then takes its picks and lineups. In a season a community enters either its main team or only sub-teams. With sub-teams, the main team stays registered without a place in a phase, and the drivers are managed there.'}"></p>
+                    <p id="parentTeamId-hint" class="form-hint" th:text="${parentField.refusal ?: 'For a community that enters several teams. A team without a logo or a color takes that of the parent team; its own stay as they are. A team without its own Discord role uses that of the parent team, whose private channel then takes its picks and lineups. In a season a community enters either its main team or only sub-teams. With sub-teams, the main team stays registered without a place in a phase, and the drivers are managed there.'}"></p>
                     <p id="parentTeamId-error" class="field-error" th:errors="*{parentTeamId}"></p>
                 </div>
                 <div th:if="${parentField.refusal == null and (parentField.pastResults != null or !parentField.chosenEffects.isEmpty())}" class="form-group parent-results">

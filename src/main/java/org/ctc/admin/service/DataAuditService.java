@@ -195,6 +195,10 @@ public class DataAuditService {
 						"The parent team %s is itself a sub-team, so results of %s do not reach the top team"
 								.formatted(team.getParentTeam().getShortName(), team.getShortName()),
 						"Choose another parent team, or none, on the team page")));
+		teamRepository.findAllForBackup().stream().filter(Team::lacksLookOfParent)
+				.forEach(team -> out.add(new DataAuditFinding(Category.TEAM_PARENTS, RECONSTRUCTIBLE, "Team %s · %s".formatted(team.getShortName(), team.getId()),
+						"%s lacks a logo or a color that its parent team %s has".formatted(team.getShortName(), team.getParentTeam().getShortName()),
+						"Save the parent team on its team page; it passes on what its sub-teams lack")));
 		var entries = seasonTeamRepository.findAllForBackup();
 		Set<List<UUID>> places = entries.stream().map(entry -> List.of(entry.getSeason().getId(), entry.getTeam().getId())).collect(Collectors.toSet());
 		entries.stream().filter(entry -> !entry.isReplaced() && entry.getTeam().isSubTeam()

@@ -58,7 +58,7 @@ class TeamManagementServiceTest {
 	class PropagateColorsTest {
 
 		@Test
-		void givenSubTeamWithNoColors_whenPropagateColorsToSubTeams_thenSubTeamColorsSet() {
+		void givenSubTeamWithNoColors_whenPropagateLookToSubTeams_thenSubTeamColorsSet() {
 			// given
 			var parent = createTeam("PAR", "Parent");
 			parent.setPrimaryColor("#FF0000");
@@ -70,7 +70,7 @@ class TeamManagementServiceTest {
 			parent.setSubTeams(List.of(sub));
 
 			// when
-			service.propagateColorsToSubTeams(parent);
+			service.propagateLookToSubTeams(parent);
 
 			// then
 			assertThat(sub.getPrimaryColor()).isEqualTo("#FF0000");
@@ -80,7 +80,7 @@ class TeamManagementServiceTest {
 		}
 
 		@Test
-		void givenSubTeamWithExistingColors_whenPropagateColorsToSubTeams_thenColorsNotOverwritten() {
+		void givenSubTeamWithExistingColors_whenPropagateLookToSubTeams_thenColorsNotOverwritten() {
 			// given
 			var parent = createTeam("PAR", "Parent");
 			parent.setPrimaryColor("#FF0000");
@@ -95,7 +95,7 @@ class TeamManagementServiceTest {
 			parent.setSubTeams(List.of(sub));
 
 			// when
-			service.propagateColorsToSubTeams(parent);
+			service.propagateLookToSubTeams(parent);
 
 			// then
 			assertThat(sub.getPrimaryColor()).isEqualTo("#111111");
@@ -456,6 +456,8 @@ class TeamManagementServiceTest {
 	@Nested
 	class SubTeamTest {
 
+		private static final String[] LOOK = {"logoUrl", "primaryColor", "secondaryColor", "accentColor"};
+
 		@Test
 		void givenParentTeam_whenAddSubTeam_thenCreatesSubTeam() {
 			// given
@@ -474,6 +476,68 @@ class TeamManagementServiceTest {
 			assertThat(result.getShortName()).isEqualTo("SUB");
 			assertThat(result.getParentTeam()).isEqualTo(parent);
 			verify(teamRepository).save(any(Team.class));
+		}
+
+		@Test
+		void givenParentTeamWithALook_whenAddSubTeam_thenTheSubTeamInheritsIt() {
+			// given
+			var parentId = UUID.randomUUID();
+			var parent = teamWithLook();
+			when(teamParents.requireParent(parentId)).thenReturn(parent);
+			when(teamRepository.save(any(Team.class))).thenAnswer(inv -> inv.getArgument(0));
+
+			// when
+			var result = service.addSubTeam(parentId, "Sub Team", "SUB");
+
+			// then
+			assertThat(result).usingRecursiveComparison().comparingOnlyFields(LOOK).isEqualTo(parent);
+		}
+
+		@Test
+		void givenSubTeamWithoutALook_whenItsParentIsSaved_thenTheSubTeamInheritsLogoAndColors() {
+			// given
+			var parent = teamWithLook();
+			var sub = createTeam("SUB", "Sub");
+			sub.setParentTeam(parent);
+			parent.setSubTeams(List.of(sub));
+			var id = UUID.randomUUID();
+			when(teamRepository.findById(id)).thenReturn(Optional.of(parent));
+			when(teamRepository.save(any(Team.class))).thenAnswer(inv -> inv.getArgument(0));
+
+			// when
+			service.save(id, "Parent", "PAR", "#FF0000", "#00FF00", "#0000FF", null);
+
+			// then
+			assertThat(sub).usingRecursiveComparison().comparingOnlyFields(LOOK).isEqualTo(parent);
+		}
+
+		@Test
+		void givenSubTeamWithItsOwnLogo_whenItIsSavedWithoutColors_thenOnlyTheMissingColorsAreInherited() {
+			// given
+			var sub = createTeam("SUB", "Sub");
+			sub.setParentTeam(teamWithLook());
+			sub.setLogoUrl("/uploads/teams/own.png");
+			var id = UUID.randomUUID();
+			when(teamRepository.findById(id)).thenReturn(Optional.of(sub));
+			when(teamRepository.save(any(Team.class))).thenAnswer(inv -> inv.getArgument(0));
+
+			// when
+			var result = service.save(id, "Sub", "SUB", "#111111", null, null, null);
+
+			// then
+			assertThat(result.getLogoUrl()).isEqualTo("/uploads/teams/own.png");
+			assertThat(result.getPrimaryColor()).isEqualTo("#111111");
+			assertThat(result.getSecondaryColor()).isEqualTo("#00FF00");
+			assertThat(result.getAccentColor()).isEqualTo("#0000FF");
+		}
+
+		private Team teamWithLook() {
+			var team = createTeam("PAR", "Parent");
+			team.setLogoUrl("/uploads/teams/parent.png");
+			team.setPrimaryColor("#FF0000");
+			team.setSecondaryColor("#00FF00");
+			team.setAccentColor("#0000FF");
+			return team;
 		}
 
 		@Test

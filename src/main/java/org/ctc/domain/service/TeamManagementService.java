@@ -132,32 +132,16 @@ public class TeamManagementService {
 				.orElseThrow(() -> new IllegalStateException("SeasonTeam missing for season " + seasonId + " and team " + teamId));
 	}
 
-	/**
-	 * Propagates primary/secondary/accent colors from a parent team to its sub-teams
-	 * where the sub-team value is null.
-	 */
+	/** Gives each sub-team the logo and the colors of its parent that it lacks. */
 	@Transactional
-	public void propagateColorsToSubTeams(Team parent) {
+	public void propagateLookToSubTeams(Team parent) {
 		if (!parent.hasSubTeams()) {
 			return;
 		}
 		for (var sub : parent.getSubTeams()) {
-			boolean changed = false;
-			if (sub.getPrimaryColor() == null && parent.getPrimaryColor() != null) {
-				sub.setPrimaryColor(parent.getPrimaryColor());
-				changed = true;
-			}
-			if (sub.getSecondaryColor() == null && parent.getSecondaryColor() != null) {
-				sub.setSecondaryColor(parent.getSecondaryColor());
-				changed = true;
-			}
-			if (sub.getAccentColor() == null && parent.getAccentColor() != null) {
-				sub.setAccentColor(parent.getAccentColor());
-				changed = true;
-			}
-			if (changed) {
+			if (sub.inheritMissingLook()) {
 				teamRepository.save(sub);
-				log.info("Propagated colors from {} to {}", sanitize(parent.getShortName()), sanitize(sub.getShortName()));
+				log.info("Propagated logo and colors from {} to {}", sanitize(parent.getShortName()), sanitize(sub.getShortName()));
 			}
 		}
 	}
@@ -234,8 +218,9 @@ public class TeamManagementService {
 			team.setSecondaryColor(HexColor.sanitize(secondaryColor));
 			team.setAccentColor(HexColor.sanitize(accentColor));
 			team.setDiscordRoleId(blankToNull(discordRoleId));
+			team.inheritMissingLook();
 			team = teamRepository.save(team);
-			propagateColorsToSubTeams(team);
+			propagateLookToSubTeams(team);
 		} else {
 			team = new Team(name, shortName);
 			team.setPrimaryColor(HexColor.sanitize(primaryColor));
@@ -307,13 +292,14 @@ public class TeamManagementService {
 	}
 
 	/**
-	 * Creates a sub-team under a parent team. Throws TeamParentException when that team cannot be a parent.
+	 * Creates a sub-team with the logo and the colors of its parent team. Throws TeamParentException when that team cannot be a parent.
 	 */
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Team addSubTeam(UUID parentId, String name, String shortName) {
 		var parent = teamParents.requireParent(parentId);
 		var subTeam = new Team(name, shortName);
 		subTeam.setParentTeam(parent);
+		subTeam.inheritMissingLook();
 		return teamRepository.save(subTeam);
 	}
 
