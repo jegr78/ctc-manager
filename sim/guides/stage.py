@@ -9,6 +9,7 @@ from guides.recorder import HEIGHT, WIDTH
 
 SCALE = 3
 FIND_SECONDS, ANSWER_SECONDS = 5, 20
+THINKING = "CTC Manager is thinking..."
 
 
 class Stage:
@@ -84,10 +85,15 @@ class Stage:
         return page.get_by_test_id("message").evaluate_all("all => all.map(m => m.dataset.messageId + '\\n' + m.innerText)")
 
     def wait(self, who, expect, before):
-        """Waits for a new or changed message with the expected words. Another message may follow it at any time."""
+        """Waits until the bot is done and a new or changed message has the expected words. Another message may follow it at any time."""
         page, end = self.page(who), time.monotonic() + ANSWER_SECONDS
         page.wait_for_function("window.guideBusy === 0")
-        while expect is not None and not any(expect in shown and shown not in (before or ()) for shown in self.text(who)):
+
+        def answered():
+            messages = self.text(who)
+            return (not any(THINKING in message for message in messages)
+                    and any(expect in message and message not in (before or ()) for message in messages))
+        while expect is not None and not answered():
             if time.monotonic() > end:
                 return False
             page.wait_for_timeout(100)

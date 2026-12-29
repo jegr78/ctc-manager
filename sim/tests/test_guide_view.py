@@ -171,6 +171,9 @@ class GuideViewTest(unittest.TestCase):
         self.assertTrue(stage.wait("NGR Marlow", "Saved revision 1", before))
         with unittest.mock.patch("guides.stage.ANSWER_SECONDS", 0.2):
             self.assertFalse(stage.wait("NGR Marlow", "Saved long ago", before), "an old message is no answer")
+            self.bot("CTC Manager is thinking...")
+            stage.show("NGR Marlow", "northgate-racing")
+            self.assertFalse(stage.wait("NGR Marlow", "Saved revision 1", before), "the bot is not done yet")
 
     def test_given_a_spoiler_when_rendering_then_it_is_covered(self):
         self.bot("Case\n||[CTC INC-1]||")

@@ -70,7 +70,7 @@ GUIDE = Guide(
             SetTime("2027-03-01T18:30:00Z"),
             Offstage(lambda admin: admin.approve_pick()),
             Command(ME, TEAM, "/picks", expect="Choose home race", caption="Management has approved the picks."),
-            Choose(ME, "Choose home race", ("NGR vs SLM",), expect="Approved picks are locked", after="Approved picks are locked. To change them, ask management to return them."),
+            Choose(ME, "Choose home race", ("NGR vs SLM",), expect="Status: Approved", after="Approved picks are locked. To change them, ask management to return them."),
             SetTime("2027-03-05T21:30:00Z"),
             Offstage(lambda admin: admin.post_settings()),
             Show(RIVAL, MATCH, caption="After the deadline management publishes the settings in the Match Day Channel."),
