@@ -22,7 +22,8 @@ from discord_standin.state import DEFAULT_GUILD, State
 
 STATE = State(os.environ.get("CTC_SIM_GUILD") or DEFAULT_GUILD)
 VIEW = pathlib.Path(__file__).with_name("view")
-STATIC = {"view.js": "text/javascript", "view.css": "text/css"}
+STATIC = {"view.js": "text/javascript", "view.css": "text/css",
+          "guide.js": "text/javascript", "guide.css": "text/css", "ctc-logo.png": "image/png"}
 CTC_URL = {"value": "http://ctc:8080"}
 PUBLIC_URL = {"value": "http://discord-standin:8790"}
 
@@ -475,6 +476,10 @@ class Handler(BaseHTTPRequestHandler):
         self.content_type = "text/html; charset=utf-8"
         return 200, (VIEW / "index.html").read_bytes()
 
+    def guide_page(self):
+        self.content_type = "text/html; charset=utf-8"
+        return 200, (VIEW / "guide.html").read_bytes()
+
     def view_static(self, name):
         if name not in STATIC:
             raise Problem(404, "404: Not Found")
@@ -611,7 +616,8 @@ ROUTES = [(verb, re.compile(pattern), route) for verb, pattern, route in [
     ("POST", r"/sim/view/message", Handler.view_message),
     ("POST", r"/sim/interactions/(\d+)/followups", Handler.followup),
     ("GET", r"/view", Handler.view_page),
-    ("GET", r"/view/([a-z.]+)", Handler.view_static),
+    ("GET", r"/guide", Handler.guide_page),
+    ("GET", r"/view/([a-z.-]+)", Handler.view_static),
     ("GET", r"/sim/view/state", Handler.view_state),
     ("POST", r"/sim/view/interact", Handler.view_interact),
     ("POST", r"/sim/view/webhook", Handler.view_webhook),

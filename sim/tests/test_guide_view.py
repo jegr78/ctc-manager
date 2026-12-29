@@ -1,0 +1,160 @@
+import datetime
+import json
+import pathlib
+import sys
+import unittest
+import urllib.request
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from discord_standin import server  # noqa: E402
+from discord_standin.state import State  # noqa: E402
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+BUTTONS = {"type": 1, "components": [{"type": 2, "custom_id": "go", "label": "Enter lineup"}]}
+
+
+def select(low, high):
+    return {"type": 1, "components": [{"type": 3, "custom_id": "pick", "placeholder": "Select drivers", "min_values": low, "max_values": high,
+                                       "options": [{"label": "Driver %d" % n, "value": "d%d" % n, "default": n == 1 and high > 1}
+                                                   for n in range(1, 5)]}]}
+
+
+@unittest.skipIf(sync_playwright is None, "the guide view test needs Python Playwright")
+class GuideViewTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.previous = server.STATE
+        server.STATE = State("guild-guides.json")
+        cls.standin = server.start("127.0.0.1", 0, "http://127.0.0.1:9")
+        cls.base = "http://127.0.0.1:%d" % cls.standin.server_port
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        cls.standin.shutdown()
+        cls.standin.server_close()
+        server.STATE = cls.previous
+
+    def setUp(self):
+        server.STATE.reset()
+        server.STATE.commands.append({"name": "lineup", "description": "Submit your lineup"})
+        server.STATE.commands.append({"name": "picks", "description": "Submit your picks"})
+        self.channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "northgate-racing")
+        self.member = next(m["id"] for m in server.STATE.guild["members"] if m["username"] == "NGR Marlow")
+        self.sent = []
+
+    def open(self):
+        context = self.browser.new_context(viewport={"width": 1280, "height": 620}, locale="en-GB", timezone_id="Europe/London")
+        self.addCleanup(context.close)
+        page = context.new_page()
+        self.errors = []
+        page.on("pageerror", lambda error: self.errors.append(str(error)))
+        self.reply = {"type": "deferred"}
+
+        def interact(route):
+            self.sent.append(json.loads(route.request.post_data))
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(self.reply))
+        page.route("**/sim/view/interact", interact)
+        page.goto("%s/guide?as=%s&channel=%s" % (self.base, self.member, self.channel))
+        page.wait_for_function("window.guideReady === true")
+        return page
+
+    def bot(self, content="", components=(), private=True):
+        return server.STATE.add_message(self.channel, content, components=list(components), ephemeral_for=self.member if private else None)
+
+    def test_given_a_slash_when_typing_then_the_commands_are_listed_and_enter_sends_one(self):
+        page = self.open()
+        page.get_by_test_id("command-input").press_sequentially("/li")
+        option = page.get_by_test_id("command-option-lineup")
+        self.assertIn("Submit your lineup", option.inner_text())
+        self.assertIn("CTC Manager App", option.inner_text())
+        self.assertEqual(0, page.get_by_test_id("command-option-picks").count())
+        page.get_by_test_id("command-input").press("Enter")
+        page.wait_for_timeout(100)
+        self.assertEqual([("COMMAND", "/lineup", self.channel)], [(s["kind"], s["text"], s["channelId"]) for s in self.sent])
+        self.assertEqual("", page.get_by_test_id("command-input").input_value())
+
+    def test_given_a_button_when_clicking_then_its_action_and_message_are_sent(self):
+        message = self.bot("Choose", [BUTTONS])
+        page = self.open()
+        page.get_by_role("button", name="Enter lineup").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(("BUTTON", "go", message["id"]), (self.sent[0]["kind"], self.sent[0]["action"], self.sent[0]["sourceMessageId"]))
+
+    def test_given_a_single_select_when_choosing_then_it_is_sent_at_once(self):
+        self.bot("Choose", [select(1, 1)])
+        page = self.open()
+        self.assertEqual(0, page.get_by_test_id("option-d2").count())
+        page.get_by_test_id("select-pick").click()
+        page.get_by_test_id("option-d2").click()
+        page.wait_for_timeout(100)
+        self.assertEqual([{"selection": ["d2"]}], [s["values"] for s in self.sent])
+
+    def test_given_a_multi_select_when_choosing_several_then_they_are_sent_once_on_closing(self):
+        self.bot("Choose", [select(1, 4)])
+        page = self.open()
+        page.get_by_test_id("select-pick").click()
+        self.assertEqual("true", page.get_by_test_id("option-d1").get_attribute("aria-selected"))
+        page.get_by_test_id("option-d3").click()
+        page.get_by_test_id("option-d1").click()
+        page.get_by_test_id("option-d4").click()
+        self.assertEqual([], self.sent)
+        page.get_by_test_id("channel-title").click()
+        page.wait_for_timeout(100)
+        self.assertEqual([{"selection": ["d3", "d4"]}], [s["values"] for s in self.sent])
+
+    def test_given_a_modal_when_submitting_then_text_and_choices_are_sent(self):
+        self.bot("Choose", [BUTTONS])
+        page = self.open()
+        self.reply = {"type": "modal", "id": "form", "title": "New driver", "fields": [
+            {"type": "text", "id": "psn", "label": "PSN ID", "required": True, "maxLength": 16, "value": ""},
+            {"type": "select", "id": "tyres", "label": "Available dry tyres", "minValues": 1, "maxValues": 3,
+             "options": [{"label": "Racing Hard", "value": "RH"}, {"label": "Racing Medium", "value": "RM", "defaultSelected": True}]}]}
+        page.get_by_role("button", name="Enter lineup").click()
+        page.get_by_test_id("modal").wait_for(state="visible")
+        self.assertEqual("New driver", page.get_by_test_id("modal-title").inner_text())
+        page.get_by_label("PSN ID").fill("NGR_Test")
+        self.reply = {"type": "deferred"}
+        page.get_by_test_id("select-tyres").click()
+        page.get_by_test_id("option-RH").click()
+        page.get_by_test_id("modal-title").click()
+        page.get_by_test_id("modal-submit").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(("MODAL", "form", {"psn": ["NGR_Test"], "tyres": ["RH", "RM"]}),
+                         (self.sent[1]["kind"], self.sent[1]["action"], self.sent[1]["values"]))
+        self.assertFalse(page.get_by_test_id("modal").is_visible())
+
+    def test_given_markup_when_rendering_then_it_reads_as_in_discord_and_html_stays_text(self):
+        server.STATE.set_now(datetime.datetime.fromisoformat("2027-03-18T19:00:00+00:00"))
+        self.bot("**Deadline** <t:1805565600:F> · <t:1805565600:R> by <@%s> <b>x</b>\n-# small" % self.member)
+        page = self.open()
+        text = page.get_by_test_id("message").inner_text()
+        self.assertIn("Deadline Saturday, 20 March 2027 at 18:00 · in 2 days by @NGR Marlow <b>x</b>", text)
+        self.assertEqual("Deadline", page.locator("[data-testid=message] strong").first.inner_text())
+        self.assertEqual("small", page.locator("[data-testid=message] small").inner_text())
+
+    def test_given_bot_and_member_messages_when_rendering_then_labels_name_them(self):
+        self.bot("Private")
+        self.bot("Public", private=False)
+        server.STATE.add_message(self.channel, "Hi", author={"id": self.member, "username": "NGR Marlow"})
+        page = self.open()
+        texts = page.get_by_test_id("message").all_inner_texts()
+        self.assertEqual(3, len(texts))
+        self.assertIn("Only you can see this", texts[0])
+        self.assertIn("APP", texts[0])
+        self.assertNotIn("Only you can see this", texts[1])
+        self.assertNotIn("APP", texts[2])
+        self.assertEqual([], self.errors)
+
+
+if __name__ == "__main__":
+    unittest.main()
