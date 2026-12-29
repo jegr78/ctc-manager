@@ -40,7 +40,7 @@
             <h2 th:text="${emptyStateHeading}">No results recorded yet.</h2>
             <p th:text="${emptyStateBody}">Standings will appear once race results are recorded.</p>
         </div>
-        <p th:if="${showBuchholz}" class="standings-key">Teams with equal points rank by TB, then Buchholz, then points difference. TB = wins against teams with equal points · Buchholz = sum of the opponents' points without the highest and the lowest.</p><div class="mobile-standings" aria-label="Team standings">
+        <p th:if="${showBuchholz}" class="standings-key">Teams with equal points rank by TB, then Buchholz, then points difference. TB = wins against teams with equal points · Buchholz = sum of the opponents' points without the highest and the lowest.</p><div class="mobile-standings" role="group" aria-label="Team standings">
             <div class="standings-mobile-head" aria-hidden="true"><span>#</span><span>Team</span><span>Pts</span><span></span></div>
             <details th:each="s, i : ${standings}" class="standing" th:with="look=${teamLooks?.get(s.team.id)}" th:style="${look?.style}">
                 <summary>

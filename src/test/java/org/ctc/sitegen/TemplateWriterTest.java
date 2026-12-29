@@ -128,6 +128,36 @@ class TemplateWriterTest {
 	}
 
 	@Test
+	void givenEveryPageTemplate_whenDescribingIt_thenItHasItsOwnShortSentence() throws Exception {
+		// given
+		List<String> templates;
+		try (var files = Files.list(Path.of("src/main/resources/templates/site"))) {
+			templates = files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".html"))
+					.filter(name -> !List.of("layout.html", "redirect.html", "not-found.html").contains(name))
+					.map(name -> "site/" + name.replace(".html", "")).toList();
+		}
+
+		// when
+		var descriptions = templates.stream().map(SiteDescriptions::of).toList();
+		var properties = new SiteProperties();
+		properties.setPublicBaseUrl("https://example.org/cup");
+		var page = writeLinksPage(properties, "links.html");
+		var home = home("", false, homeContext());
+
+		// then
+		assertThat(descriptions).doesNotHaveDuplicates().allMatch(text -> text.length() <= 120);
+		assertThat(page.select("meta[name=description]").attr("content")).isEqualTo("Links: " + SiteDescriptions.of("site/links"));
+		assertThat(page.select("meta[property=og:description]").attr("content")).as("shared links").isEqualTo("Links: " + SiteDescriptions.of("site/links"));
+		assertThat(home.select("meta[name=description]").attr("content")).isEqualTo(SiteDescriptions.HOME);
+	}
+
+	private static Context homeContext() {
+		var context = new Context(Locale.ENGLISH);
+		context.setVariable("currentPage", "home");
+		return context;
+	}
+
+	@Test
 	void givenPagesOfTheMenu_whenWritingTheHomePage_thenEveryOneHasATile() throws Exception {
 		// when
 		var with = home("https://app.example.test", true, new Context(Locale.ENGLISH));

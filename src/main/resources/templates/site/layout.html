@@ -1,17 +1,18 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="layout(title, content)" th:with="title=${title ?: 'CTC'}">
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="layout(title, content)" th:with="title=${title ?: 'CTC'}, description=${currentPage == 'home' ? pageDescription : title + ': ' + pageDescription}">
 <head>
     <meta charset="UTF-8"><meta th:if="${contentPolicy != null}" http-equiv="Content-Security-Policy" th:content="${contentPolicy}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" th:href="${assetsPath + '/img/ctc-logo-white.png'}">
     <link rel="apple-touch-icon" sizes="180x180" th:href="${assetsPath + '/img/ctc-logo-white.png'}">
     <title th:text="'CTC - ' + ${title}">Community Team Cup</title>
+    <meta name="description" th:content="${description}">
     <link rel="stylesheet" th:href="${assetsPath != null ? assetsPath + '/css/style.css' : '/assets/css/style.css'}">
     <script defer th:src="${assetsPath + '/js/navigation.js'}"></script><th:block th:if="${share != null}">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Community Team Cup">
     <meta property="og:title" th:content="'CTC - ' + ${title}">
-    <meta property="og:description" content="Community Team Cup, a Gran Turismo 7 team league.">
+    <meta property="og:description" th:content="${description}">
     <meta property="og:url" th:content="${share.pageUrl}">
     <meta property="og:image" th:content="${share.imageUrl}">
     <meta property="og:image:width" content="1200">

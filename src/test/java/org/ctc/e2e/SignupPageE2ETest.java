@@ -182,6 +182,29 @@ class SignupPageE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenAnswerThatIsStillMissing_whenOpeningThePage_thenWhatFollowsTheFormWaitsForIt() {
+        // given
+        var held = new java.util.ArrayList<Route>();
+        page.route("**/signup/state", held::add);
+
+        // when
+        visit();
+
+        // then
+        assertThat(page.locator(".share-bar")).isHidden();
+        assertThat(page.locator(".footer")).isHidden();
+
+        // when
+        page.waitForCondition(() -> !held.isEmpty());
+        held.getFirst().abort();
+
+        // then
+        assertThat(page.locator(".signup")).hasClass(Pattern.compile("is-ready"));
+        assertThat(page.locator(".share-bar")).isVisible();
+        assertThat(page.locator(".footer")).isVisible();
+    }
+
+    @Test
     void givenStateThatIsNoneOrTakesTooLong_whenOpeningThePage_thenSignupsAreUnavailable() {
         // given
         page.route("**/signup/state", route -> route.fulfill(new Route.FulfillOptions().setStatus(200).setBody("<html>Wrong server</html>")));

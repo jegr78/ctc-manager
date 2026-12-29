@@ -6,7 +6,7 @@
     <div class="mobile-profile-history">
         <details th:each="row : ${rows}" class="history-entry">
             <summary><span class="history-identity"><span class="history-matchday" th:text="${row.matchdayTitle}"></span>
-                    <span class="guest-label" th:if="${row.guest}"><span class="guest-marker" aria-label="Guest driver">&#x2605;</span> as guest for <span th:text="${row.fieldingTeamName}"></span></span></span>
+                    <span class="guest-label" th:if="${row.guest}"><span class="guest-marker" role="img" aria-label="Guest driver">&#x2605;</span> as guest for <span th:text="${row.fieldingTeamName}"></span></span></span>
                 <span class="history-position" th:text="${row.result.positionLabel}"></span>
                 <span><span class="history-points" th:text="${row.result.pointsTotal}"></span><span class="sr-only"> points</span></span>
                 <span class="result-chevron" aria-hidden="true">⌄</span></summary>
@@ -26,7 +26,7 @@
                 <th scope="col" class="text-center"><abbr title="Fastest lap">FL</abbr></th><th scope="col" class="text-right">Points</th></tr></thead>
             <tbody><tr th:each="row : ${rows}">
                 <td><a class="entity-link" th:href="${row.matchdayUrl}" th:text="${row.matchdayTitle}"></a>
-                    <span class="guest-marker" th:if="${row.guest}" aria-label="Guest driver">&#x2605;</span>
+                    <span class="guest-marker" role="img" th:if="${row.guest}" aria-label="Guest driver">&#x2605;</span>
                     <span class="guest-label" th:if="${row.guest}">as guest for <span th:text="${row.fieldingTeamName}"></span></span><p class="history-broadcast" th:if="${row.broadcast != null}" th:with="broadcast=${row.broadcast}, broadcastMatch=${row.broadcastMatch()}"><a th:replace="~{site/fragments/broadcast :: link}"></a></p></td>
                 <td th:text="${row.opponent}"></td>
                 <td class="text-dim" th:text="${row.trackName ?: '-'}"></td>

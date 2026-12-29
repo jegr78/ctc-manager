@@ -643,7 +643,7 @@ tr:hover { background: var(--bg-hover); }
 
 .breadcrumb-link {
     color: var(--text-dim);
-    text-decoration: none;
+    text-underline-offset: 3px;
     transition: color 0.2s;
 }
 
@@ -981,8 +981,9 @@ tr:hover { background: var(--bg-hover); }
 .landing-hero .hero-content { padding: 60px 32px; width: 100%; min-width: 0; }
 .landing-hero.brand-stage::after { background-size: 560px; background-position: right -80px center; }
 .landing-hero.hero--video { min-height: 0; }
-.landing-hero .hero-video-bg { opacity: .6; }
-.landing-hero .hero-video-overlay { background: linear-gradient(90deg, #0b0b0be6 0%, #0b0b0bb0 35%, #0b0b0b40 100%); }
+.landing-hero .hero-video-bg { opacity: 0; transition: opacity 1.5s; }
+.landing-hero .hero-video-bg.is-playing { opacity: .4; }
+.landing-hero .hero-video-overlay { background: linear-gradient(90deg, #0b0b0b 40%, #0b0b0bd9 55%, #0b0b0b59 85%, #0b0b0b33 100%); }
 .landing-hero h1 { font-size: clamp(25px, 5.2vw, 62px); font-weight: 600; line-height: 1.25; letter-spacing: .02em; }
 .landing-hero h1::after { display: none; }
 .landing-lead { margin-top: 24px; font-size: clamp(20px, 2.3vw, 25px); line-height: 1.4; max-width: 500px; }
@@ -1049,6 +1050,8 @@ tr:hover { background: var(--bg-hover); }
     .landing-hero .hero-content { padding: 36px 16px; }
     .landing-hero.brand-stage::after { background-size: 400px; background-position: right -180px center; }
     .landing-hero .season-brand { font-size: 10px; }
+    .landing-hero .hero-video-bg.is-playing { opacity: .14; }
+    .landing-hero .hero-video-overlay { background: linear-gradient(180deg, #0b0b0b99, #0b0b0b66); }
     .home-next { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 16px; margin: 0 -16px; padding: 18px 16px; }
     .home-next-date { min-width: 64px; padding: 8px 10px; }
     .home-next-day { font-size: 28px; }
@@ -1390,6 +1393,11 @@ tr:hover { background: var(--bg-hover); }
 }
 
 /* Public calendar */
+/* The script fills the parts above the list, so nothing below the heading shows before it has run, or after 3 seconds without it. */
+@media (scripting: enabled) {
+    .public-calendar:not(.is-ready) > :not(header) { visibility: hidden; animation: show-late 0s 3s forwards; }
+}
+@keyframes show-late { to { visibility: visible; } }
 .public-calendar > section, .calendar-subscribe-links, .calendar-unavailable, .calendar-generated { margin-bottom: 32px; }
 .public-calendar h2 { font-size: 22px; letter-spacing: -0.025em; margin-bottom: 12px; }
 .public-calendar h3 { font-size: 16px; margin-bottom: 8px; }
@@ -1451,6 +1459,10 @@ tr:hover { background: var(--bg-hover); }
 
 /* Team signup */
 .signup { --field-border: #686868; }
+/* The answer of the application decides how long the page is, so what follows the form waits for it, at most 3 seconds. */
+@media (scripting: enabled) {
+    .signup:not(.is-ready) ~ .share-bar, main:has(> .signup:not(.is-ready)) ~ .footer { visibility: hidden; animation: show-late 0s 3s forwards; }
+}
 .signup h1:focus, .signup-done h2:focus { outline: none; }
 .signup-notice, .signup-card { padding: 16px 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-card); }
 .signup-notice { margin-bottom: 16px; }

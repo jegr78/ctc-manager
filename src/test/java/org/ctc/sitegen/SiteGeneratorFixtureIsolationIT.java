@@ -1792,14 +1792,9 @@ class SiteGeneratorFixtureIsolationIT {
 
         // then
         var doc = Jsoup.parse(Files.readString(tempDir.resolve("index.html")));
-        var playerDiv = doc.select("#yt-hero-player");
-        assertFalse(playerDiv.isEmpty(), "Index page must have yt-hero-player div for iFrame Player API");
-        var overlay = doc.select(".hero-video-overlay");
-        assertFalse(overlay.isEmpty(), "Index page must have hero-video-overlay div");
-        var scripts = doc.select("script");
-        var hasApiScript = scripts.stream()
-                .anyMatch(s -> s.data().contains("onYouTubeIframeAPIReady"));
-        assertTrue(hasApiScript, "Index page must have onYouTubeIframeAPIReady script");
+        assertEquals(1, doc.select(".hero-video-bg[aria-hidden=true] #hero-trailer[data-video]").size(), "place of the trailer");
+        assertFalse(doc.select(".hero-video-overlay").isEmpty(), "shade between trailer and text");
+        assertEquals(1, doc.select("script[src*=trailer.js]").size(), "script of the trailer");
     }
 
     @Test

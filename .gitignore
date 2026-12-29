@@ -68,3 +68,4 @@ __pycache__/
 # Local verification evidence and Python fixture caches
 .test-feedback/
 __pycache__/
+lighthouse/node_modules/

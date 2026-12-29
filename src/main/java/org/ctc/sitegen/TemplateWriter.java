@@ -81,6 +81,7 @@ public class TemplateWriter {
         }
         context.setVariable("seasonDocumentLinks", java.util.List.copyOf(documents));
         context.setVariable("seasonHasInfo", hasInfo);
+        context.setVariable("pageDescription", SiteDescriptions.of(templateName));
         String html = templateEngine.process(templateName, context);
         Files.writeString(outputFile, html);
         log.debug("Generated: {}", outputFile);

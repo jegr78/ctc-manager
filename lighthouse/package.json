@@ -1,0 +1,12 @@
+{
+  "name": "ctc-lighthouse",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "lighthouse": "13.9.1",
+    "playwright-core": "1.66.1"
+  }
+}
