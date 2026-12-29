@@ -36,15 +36,15 @@ GUIDE = Guide(
                    after="You can use each track layout and each entry only once per season."),
         )),
         Chapter("Enter the race values", (
-            Click(ME, "Open rules form", expect="Tyre wear", caption="Four short forms follow. Open the first one."),
-            Fill(ME, "Laps, positive integer", "20", caption="Enter laps, tyre wear, fuel consumption and refuelling speed."),
+            Click(ME, "Open race values form", expect="Tyre wear", caption="Four short forms follow. Open the first one."),
+            Fill(ME, "Number of laps", "20", caption="Enter laps, tyre wear, fuel consumption and refuelling speed."),
             value("Tyre wear", "4x"), value("Fuel consumption", "2x"), value("Refuelling speed", "5 L/s"),
             Submit(ME, expect="Choose initial fuel"),
             Click(ME, "Open race strategy form", expect="Initial fuel", caption="Next are initial fuel, pit stops and the available tyres."),
             value("Initial fuel", "Default"), value("Required pit stops", "1"),
             Choose(ME, "Available dry tyres", ("Racing Hard", "Racing Medium", "Racing Soft"), several=True, expect="Racing Soft"),
             Submit(ME, expect="Choose None or mandatory"),
-            Click(ME, "Open mandatory form", expect="Mandatory dry tyres", caption="Choose the mandatory tyres, or None."),
+            Click(ME, "Open mandatory tyres form", expect="Mandatory dry tyres", caption="Choose the mandatory tyres, or None."),
             Choose(ME, "Mandatory dry tyres", ("None", "Racing Medium"), several=True, expect="Racing Medium"),
             Submit(ME, expect="Choose time progression"),
             Click(ME, "Open time form", expect="Time of day", caption="The last form has time, start type and slipstream."),
@@ -57,7 +57,7 @@ GUIDE = Guide(
             Choose(ME, "Choose weather code", ("S05",), expect="Nothing has been saved", caption="Choose the weather code from the game.", after="Now check every value."),
         )),
         Chapter("Check and confirm", (
-            Click(ME, "Confirm submission", expect="Saved revision 1", caption="Nothing is saved before you click Confirm submission.",
+            Click(ME, "Confirm submission", expect="(revision 1)", caption="Nothing is saved before you click Confirm submission.",
                   after="Your picks are saved. Until the approval you can replace them."),
         )),
         Chapter("Who can see your picks", (

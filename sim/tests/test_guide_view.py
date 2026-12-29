@@ -117,14 +117,14 @@ class GuideViewTest(unittest.TestCase):
     def test_given_a_modal_when_submitting_then_text_and_choices_are_sent(self):
         self.bot("Choose", [BUTTONS])
         page = self.open()
-        self.reply = {"type": "modal", "id": "form", "title": "Private picks: rules", "fields": [
-            {"type": "text", "id": "laps", "label": "Laps, positive integer", "required": True, "maxLength": 10, "value": ""},
+        self.reply = {"type": "modal", "id": "form", "title": "Picks: race values", "fields": [
+            {"type": "text", "id": "laps", "label": "Number of laps", "required": True, "maxLength": 10, "value": ""},
             {"type": "select", "id": "tyres", "label": "Available dry tyres", "minValues": 1, "maxValues": 3,
              "options": [{"label": "Racing Hard", "value": "RH"}, {"label": "Racing Medium", "value": "RM", "defaultSelected": True}]}]}
         page.get_by_role("button", name="Enter lineup").click()
         page.get_by_test_id("modal").wait_for(state="visible")
-        self.assertEqual("Private picks: rules", page.get_by_test_id("modal-title").inner_text())
-        page.get_by_label("Laps, positive integer").fill("24")
+        self.assertEqual("Picks: race values", page.get_by_test_id("modal-title").inner_text())
+        page.get_by_label("Number of laps").fill("24")
         self.reply = {"type": "deferred"}
         page.get_by_test_id("select-tyres").click()
         page.get_by_test_id("option-RH").click()

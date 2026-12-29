@@ -46,7 +46,7 @@ class GuideScriptsTest(unittest.TestCase):
                 if isinstance(step, (script.Click, script.Choose, script.Fill)):
                     label = getattr(step, "label", None) or getattr(step, "menu", None) or getattr(step, "field", None)
                     with self.subTest(guide=guide.name, label=label):
-                        composed = re.fullmatch(r"(Choose |Search |Open )(track|car|category or One-Make|rules|race strategy|mandatory|time)( catalog| form)?", label)
+                        composed = re.fullmatch(r"(Choose |Search |Open )(track|car|category or One-Make|race values|race strategy|mandatory tyres|time)( catalog| form)?", label)
                         found = composed and all('"%s"' % part in source for part in composed.groups() if part)
                         self.assertTrue(found or '"%s"' % label in source, label)
 

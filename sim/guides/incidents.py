@@ -37,7 +37,7 @@ GUIDE = Guide(
             Submit(ME, expect="Review incident report"),
         )),
         Chapter("Check and confirm", (
-            Click(ME, "Confirm report", expect="Neutral receipt", caption="Read the report. Nothing is saved before you click Confirm report."),
+            Click(ME, "Confirm report", expect="Your report is saved", caption="Read the report. Nothing is saved before you click Confirm report."),
             Show(RIVAL, MATCH, expect="An incident report has been received", caption="This is what the other team sees.",
                  after="The Match Day Channel only learns that there is a report. Details stay private until the deadline."),
         )),
