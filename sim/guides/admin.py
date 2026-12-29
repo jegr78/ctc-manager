@@ -243,10 +243,16 @@ class Admin:
             raise AdminError("Apply the track environment data: the reference offers no layout")
         self.browser.submit(page.form("/environment/apply"), selectedTracks=choices)
 
+    def check_environment(self):
+        form = self.browser.open("/admin/tracks/%s/edit" % self.track_id).form("/environment")
+        if not dict(form.fields).get("timeOfDayText", "").strip():
+            raise AdminError("Apply the track environment data: %s has no time of day" % self.season.setup.track)
+
     # Season
 
     def build(self):
         self.build_season()
+        self.check_environment()
         for team in self.season.teams:
             self.build_team(team)
         self.build_matchdays()
@@ -394,3 +400,29 @@ class Admin:
 
     def post_settings(self):
         self.post("post-settings")
+
+    def approve_pick(self):
+        page = self.browser.open("/admin/matchday-picks/" + self.race_id)
+        self.browser.submit(page.form("/decision"), action="APPROVE", reason="Approved.")
+
+    def apply_lineup(self, short):
+        page = self.browser.open("/admin/matchday-lineups/%s/%s" % (self.race_id, self.teams[short]))
+        self.browser.submit(page.form("/apply"))
+
+    def post_lineups(self):
+        self.post("post-lineups")
+
+    def open_reporting(self):
+        page = self.browser.open("/admin/matches/%s/incidents" % self.match_id)
+        if any(form.action.endswith("/bind") for form in page.forms):
+            page = self.browser.submit(page.form("/incidents/bind"))
+        self.browser.submit(page.form("/window/open"), deadline=self.season.report_deadline, offset=self.season.report_offset)
+
+    def publish_ruling(self, text):
+        """Rules on the first reported case of the match."""
+        page = self.browser.open("/admin/matches/%s/incidents" % self.match_id)
+        case = next((path for path, _ in page.links if re.fullmatch(r"/admin/incidents/[^/]+", path)), None)
+        if case is None:
+            raise AdminError("The match has no reported case")
+        page = self.browser.submit(self.browser.open(case).form("/ruling/save"), text=text)
+        self.browser.submit(page.form("/ruling/publish"))

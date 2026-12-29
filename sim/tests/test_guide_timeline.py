@@ -1,0 +1,77 @@
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from guides import timeline  # noqa: E402
+
+FOCUS = {"x": 400, "y": 300, "width": 500, "height": 200}
+
+
+def shot(kind="click", caption=None, hold=None, focus=FOCUS):
+    target = {"x": 500, "y": 400, "width": 100, "height": 30} if kind == "click" else None
+    return {"file": "shots/0000.png", "kind": kind, "who": "A", "caption": caption, "hold": hold, "target": target, "cursor": [640, 310], "focus": focus}
+
+
+def take(*shots, firsts=(0,)):
+    return {"name": "lineup", "title": "How to submit your lineup", "facts": ["Who"], "closing": ["Bye"], "width": 1280, "height": 620,
+            "chapters": [{"title": "Part %d" % (n + 1), "first": first} for n, first in enumerate(firsts)], "shots": list(shots)}
+
+
+class GuideTimelineTest(unittest.TestCase):
+
+    def test_given_captions_when_timing_then_they_stay_long_enough_to_read(self):
+        self.assertEqual(2.5, timeline.reading_time("Choose your drivers"))
+        self.assertAlmostEqual(8.4, timeline.reading_time(" ".join(["word"] * 20)))
+
+    def test_given_shots_when_building_then_they_follow_each_other_without_gap_or_overlap(self):
+        t = timeline.build(take(shot(caption="Choose your drivers"), shot("type"), shot(), shot(caption=" ".join(["word"] * 20))))
+        self.assertEqual(0, t.scenes[0].start)
+        for before, after in zip(t.scenes, t.scenes[1:]):
+            self.assertAlmostEqual(before.end, after.start)
+        self.assertEqual(["title", "facts", "shot", "shot", "shot", "shot", "closing"], [scene.kind for scene in t.scenes])
+        self.assertEqual((3, 7, 6), (t.scenes[0].seconds, t.scenes[1].seconds, t.scenes[-1].seconds))
+
+    def test_given_a_caption_over_several_shots_when_building_then_it_stays_until_the_next_one(self):
+        t = timeline.build(take(shot(caption="First one"), shot("type"), shot(caption="Second one")))
+        shots = [scene for scene in t.scenes if scene.kind == "shot"]
+        self.assertEqual(["First one", "First one", "Second one"], [scene.caption for scene in shots])
+        self.assertGreaterEqual(shots[1].end - shots[0].start, 2.5)
+
+    def test_given_a_hold_when_building_then_the_shot_stays_at_least_that_long(self):
+        t = timeline.build(take(shot(hold=9)))
+        self.assertGreaterEqual(t.scenes[2].seconds, 9)
+
+    def test_given_chapters_when_writing_them_then_youtube_accepts_the_list(self):
+        t = timeline.build(take(*[shot(caption=" ".join(["word%d" % n] * 20)) for n in range(6)], firsts=(0, 2, 4)))
+        lines = t.chapters_text().splitlines()
+        self.assertEqual("0:00 Who, where, until when", lines[0])
+        self.assertEqual(4, len(lines))
+        starts = [int(line.split()[0].split(":")[0]) * 60 + int(line.split()[0].split(":")[1]) for line in lines]
+        self.assertTrue(all(after - before >= 10 for before, after in zip(starts, starts[1:])), starts)
+
+    def test_given_short_chapters_when_building_then_it_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "Part 1.*10 seconds"):
+            timeline.build(take(shot(), shot(), shot(), firsts=(0, 1, 2))).chapters_text()
+
+    def test_given_captions_when_writing_subtitles_then_they_are_numbered_and_timed(self):
+        t = timeline.build(take(shot(caption="First one"), shot("type"), shot(caption="Second one")))
+        blocks = t.srt().strip().split("\n\n")
+        self.assertEqual(2, len(blocks))
+        self.assertRegex(blocks[0], r"^1\n00:00:10,000 --> 00:00:\d\d,\d{3}\nFirst one$")
+        self.assertTrue(blocks[1].startswith("2\n"))
+
+    def test_given_an_area_when_zooming_then_the_box_stays_inside_and_within_the_stills_pixels(self):
+        box = timeline.zoom_box({"x": 1200, "y": -50, "width": 200, "height": 100}, 1280, 620)
+        self.assertGreaterEqual(box["x"], 0)
+        self.assertGreaterEqual(box["y"], 0)
+        self.assertLessEqual(box["x"] + box["width"], 1280)
+        self.assertLessEqual(box["y"] + box["height"], 620)
+        self.assertAlmostEqual(1280 / 620, box["width"] / box["height"])
+        self.assertGreaterEqual(box["width"], 1280 / 2, "a still has three pixels per point and the video shows 1.5 at full size")
+        self.assertEqual({"x": 0, "y": 0, "width": 1280, "height": 620}, timeline.zoom_box({"x": 0, "y": 0, "width": 1280, "height": 600}, 1280, 620))
+
+
+if __name__ == "__main__":
+    unittest.main()

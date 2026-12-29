@@ -26,6 +26,7 @@ async function call(path, body) {
 }
 
 async function interact(request) {
+    window.guideBusy++;
     byTest("command-error").textContent = "";
     try {
         const reply = await call("/sim/view/interact", {as: me, channelId: current, ...request});
@@ -33,7 +34,7 @@ async function interact(request) {
     } catch (failure) {
         byTest("command-error").textContent = failure.message;
     }
-    await render(true);
+    await render(true).finally(() => window.guideBusy--);
 }
 
 const DAY = 86400;
@@ -100,11 +101,11 @@ function renderChannels() {
 }
 
 function select(options) {
-    const {id, placeholder, choices, max, onChange, inModal} = options;
+    const {id, placeholder, label = placeholder, choices, max, onChange, inModal} = options;
     const root = el("div", {class: "select"});
     const several = max > 1;
     let chosen = choices.filter(c => c.selected).map(c => c.value);
-    const box = el("button", {type: "button", class: "select-box", "data-testid": "select-" + id, "aria-label": placeholder, "aria-expanded": "false"});
+    const box = el("button", {type: "button", class: "select-box", "data-testid": "select-" + id, "aria-label": label, "aria-expanded": "false"});
     const draw = () => box.replaceChildren(...(chosen.length === 0 ? [el("span", {class: "placeholder"}, placeholder)]
         : choices.filter(c => chosen.includes(c.value)).map(c => el("span", {class: several ? "chip" : ""}, c.label))));
     let list = null;
@@ -209,7 +210,7 @@ function openModal(modal, sourceMessageId) {
         const optional = field.type === "select" ? field.minValues === 0 : !field.required;
         const mark = optional ? null : el("span", {class: "required"}, " *");
         if (field.type === "select") {
-            const node = select({id: field.id, placeholder: "Make a selection", max: field.maxValues || 1, inModal: true, onChange: () => {},
+            const node = select({id: field.id, label: field.label, placeholder: "Make a selection", max: field.maxValues || 1, inModal: true, onChange: () => {},
                 choices: field.options.map(o => ({label: o.label, value: o.value, selected: o.defaultSelected}))});
             node.dataset.fieldId = field.id;
             return [el("div", {class: "label"}, field.label, mark), node];
@@ -273,6 +274,7 @@ byTest("modal-form").addEventListener("submit", event => {
     interact({kind: "MODAL", action: modalSource.id, values, sourceMessageId: modalSource.sourceMessageId});
 });
 
+window.guideBusy = 0;
 window.guideRender = () => render(true);
 render(true).then(() => { window.guideReady = true; });
 setInterval(() => render(false).catch(() => {}), 500);

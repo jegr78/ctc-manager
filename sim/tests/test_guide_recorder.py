@@ -1,0 +1,125 @@
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from guides.recorder import StepFailed, record  # noqa: E402
+from guides.script import (Chapter, Choose, Click, Command, Fill, Guide, Offstage, Say, SetTime, Show, Submit)  # noqa: E402
+
+
+class FakeStage:
+    """Answers every action with the next text of `answers`, or leaves the picture as it is."""
+
+    def __init__(self, *answers):
+        self.answers, self.shown, self.calls, self.open_dialog = list(answers), "start", [], False
+
+    def act(self, *call):
+        self.calls.append(call)
+        if self.answers:
+            self.shown = self.answers.pop(0)
+
+    def show(self, who, channel):
+        self.calls.append(("show", who, channel))
+
+    def box(self, who, kind, name):
+        return {"x": 100, "y": 200, "width": 40, "height": 20}
+
+    def focus(self, who):
+        return {"x": 0, "y": 0, "width": 640, "height": 310}
+
+    def click(self, who, kind, name):
+        self.act("click", kind, name)
+
+    def type(self, who, field, text):
+        self.calls.append(("type", field, text))
+
+    def enter(self, who):
+        self.act("enter")
+
+    def say(self, who, channel, text):
+        self.act("say", text)
+
+    def text(self, who):
+        return self.shown
+
+    def wait(self, who, expect, before):
+        return expect is None or expect in self.shown and self.shown != before
+
+    def dialog_open(self):
+        return self.open_dialog
+
+    def set_time(self, instant):
+        self.calls.append(("time", instant))
+
+    def shot(self, who, path):
+        path.write_bytes(b"png")
+
+
+class GuideRecorderTest(unittest.TestCase):
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out = pathlib.Path(folder.name) / "lineup"
+
+    def play(self, stage, *steps):
+        guide = Guide("lineup", "Title", ("Fact",), (Chapter("One", steps),), None, ("Bye",))
+        return json.loads((record(guide, stage, self.out) / "take.json").read_text())
+
+    def test_given_each_kind_of_step_when_recording_then_every_visible_change_gives_one_shot(self):
+        take = self.play(FakeStage(), Show("A", "team"), Command("A", "team", "/lineup"), Click("A", "Enter"), Say("A", "team", "Hi"),
+                         Offstage(lambda: None), SetTime("2027-03-18T19:00:00Z"))
+        self.assertEqual(["show", "type", "enter", "click", "say"], [shot["kind"] for shot in take["shots"]])
+        self.assertEqual(5, len(list((self.out / "shots").iterdir())))
+        self.assertEqual([0], [chapter["first"] for chapter in take["chapters"]])
+
+    def test_given_a_click_when_recording_then_its_box_and_the_cursor_before_it_are_stored(self):
+        take = self.play(FakeStage(), Show("A", "team"), Click("A", "One"), Click("A", "Two", caption="Second"))
+        first, second = take["shots"][1:]
+        self.assertEqual({"x": 100, "y": 200, "width": 40, "height": 20}, first["target"])
+        self.assertEqual([640, 310], first["cursor"], "the cursor starts in the middle of the picture")
+        self.assertEqual([120, 210], second["cursor"])
+        self.assertEqual("Second", second["caption"])
+
+    def test_given_a_text_when_filling_then_each_word_gives_one_shot(self):
+        stage = FakeStage()
+        take = self.play(stage, Fill("A", "Reason", "forced off the track"))
+        self.assertEqual(["type"] * 4, [shot["kind"] for shot in take["shots"]])
+        self.assertEqual(["forced", " off", " the", " track"], [call[2] for call in stage.calls if call[0] == "type"])
+
+    def test_given_a_menu_when_choosing_then_opening_each_option_and_closing_are_shown(self):
+        take = self.play(FakeStage(), Choose("A", "Drivers", ("Marlow", "Hawke"), several=True), Choose("A", "Race", ("MD1",)))
+        self.assertEqual(6, len(take["shots"]), "open, two options, close; open, option")
+
+    def test_given_a_missing_answer_when_recording_then_the_step_is_named_and_no_take_is_left(self):
+        step = Click("A", "Confirm lineup", expect="Lineup confirmed")
+        with self.assertRaises(StepFailed) as failed:
+            self.play(FakeStage("Something else"), step)
+        self.assertIs(step, failed.exception.step)
+        self.assertIn("Lineup confirmed", str(failed.exception))
+        self.assertTrue(failed.exception.screenshot.exists())
+        self.assertFalse((self.out / "take.json").exists())
+
+    def test_given_an_answer_that_was_already_there_when_recording_then_the_step_fails(self):
+        with self.assertRaises(StepFailed):
+            self.play(FakeStage(), Submit("A", expect="start"))
+
+    def test_given_an_older_take_when_a_new_one_fails_then_the_older_one_is_kept(self):
+        self.play(FakeStage(), Show("A", "team"))
+        with self.assertRaises(StepFailed):
+            self.play(FakeStage(), Click("A", "X", expect="never"))
+        self.assertTrue((self.out / "take.json").exists())
+        self.assertEqual(1, len(list((self.out / "shots").iterdir())))
+
+    def test_given_an_open_dialog_when_the_time_changes_then_it_is_refused(self):
+        stage = FakeStage()
+        stage.open_dialog = True
+        with self.assertRaisesRegex(StepFailed, "dialog"):
+            self.play(stage, SetTime("2027-03-18T19:00:00Z"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,104 @@
+"""Plays a guide and keeps one still per visible change, with the cursor and the clicked place."""
+
+import json
+import re
+import shutil
+
+from guides import script
+
+WIDTH, HEIGHT = 1280, 620
+
+
+class StepFailed(Exception):
+    def __init__(self, step, reason, screenshot=None):
+        super().__init__("%s: %s" % (step, reason))
+        self.step, self.screenshot = step, screenshot
+
+
+class Recording:
+    def __init__(self, stage, folder):
+        self.stage, self.folder, self.shots, self.cursor = stage, folder, [], [WIDTH // 2, HEIGHT // 2]
+        (folder / "shots").mkdir(parents=True)
+
+    def keep(self, step, kind, target=None):
+        name = "shots/%04d.png" % len(self.shots)
+        self.stage.shot(step.who, self.folder / name)
+        self.shots.append({"file": name, "kind": kind, "who": step.who, "caption": step.caption, "hold": step.hold, "target": target,
+                           "cursor": list(self.cursor), "focus": self.stage.focus(step.who)})
+        if target:
+            self.cursor = [target["x"] + target["width"] / 2, target["y"] + target["height"] / 2]
+
+    def answered(self, step, before, expect):
+        if not self.stage.wait(step.who, expect, before):
+            picture = self.folder.parent / (self.folder.name.removesuffix(".new") + "-failed.png")
+            self.stage.shot(step.who, picture)
+            raise StepFailed(step, "%r did not appear" % expect, picture)
+
+    def press(self, step, kind, name, expect=None):
+        target, before = self.stage.box(step.who, kind, name), self.stage.text(step.who)
+        self.stage.click(step.who, kind, name)
+        self.answered(step, before, expect)
+        self.keep(step, "click", target)
+
+    def write(self, step, field, text):
+        for word in re.findall(r"\s*\S+", text):
+            self.stage.type(step.who, field, word)
+            self.keep(step, "type")
+
+    def play(self, step):
+        match step:
+            case script.Show():
+                self.stage.show(step.who, step.channel)
+                self.answered(step, None, step.expect)
+                self.keep(step, "show")
+            case script.Command():
+                self.stage.show(step.who, step.channel)
+                self.write(step, None, step.text)
+                before = self.stage.text(step.who)
+                self.stage.enter(step.who)
+                self.answered(step, before, step.expect)
+                self.keep(step, "enter")
+            case script.Click():
+                self.press(step, "button", step.label, step.expect)
+            case script.Submit():
+                self.press(step, "submit", None, step.expect)
+            case script.Choose():
+                self.press(step, "menu", step.menu)
+                for option in step.options:
+                    self.press(step, "option", option, None if step.several else step.expect)
+                if step.several:
+                    self.press(step, "menu", step.menu, step.expect)
+            case script.Fill():
+                self.write(step, step.field, step.text)
+            case script.Say():
+                before = self.stage.text(step.who)
+                self.stage.say(step.who, step.channel, step.text)
+                self.answered(step, before, step.expect)
+                self.keep(step, "say")
+            case script.Offstage():
+                step.call()
+            case script.SetTime():
+                if self.stage.dialog_open():
+                    raise StepFailed(step, "the time cannot change while a dialog is open")
+                self.stage.set_time(step.instant)
+
+
+def record(guide, stage, out):
+    """Writes the take to `out` once every step was answered; an older take stays until then."""
+    folder = out.with_name(out.name + ".new")
+    shutil.rmtree(folder, ignore_errors=True)
+    recording, chapters = Recording(stage, folder), []
+    try:
+        for chapter in guide.chapters:
+            chapters.append({"title": chapter.title, "first": len(recording.shots)})
+            for step in chapter.steps:
+                recording.play(step)
+    except BaseException:
+        shutil.rmtree(folder)
+        raise
+    (folder / "take.json").write_text(json.dumps({
+        "name": guide.name, "title": guide.title, "facts": guide.facts, "closing": guide.closing, "chapters": chapters,
+        "width": WIDTH, "height": HEIGHT, "shots": recording.shots}, indent=1))
+    shutil.rmtree(out, ignore_errors=True)
+    folder.rename(out)
+    return out

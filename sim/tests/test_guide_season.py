@@ -5,7 +5,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from guides import season  # noqa: E402
-from guides.admin import AdminError, Form, Page  # noqa: E402
+from guides.admin import Admin, AdminError, Form, Page  # noqa: E402
 
 PAGE = """<html><body><div class="alert alert-success">Saved</div>
 <a href="/admin/teams/42" class="detail-link"><strong>NGR</strong></a>
@@ -15,6 +15,34 @@ PAGE = """<html><body><div class="alert alert-success">Saved</div>
 <select name="role"><option value="">None</option><option value="7" selected>Seven</option></select>
 <select name="rules"><option value="A">Rule A</option><option value="B">Rule B</option></select>
 <textarea name="text">line &amp; more</textarea><button type="submit" name="action" value="save">Save</button></form></body></html>"""
+
+
+class FakeBrowser:
+    """Serves fixed pages and notes what is submitted; an answer may be an error."""
+
+    def __init__(self, pages, answers=()):
+        self.pages, self.answers, self.sent = pages, list(answers), []
+
+    def open(self, path):
+        return Page("http://ctc" + path, self.pages[path])
+
+    def submit(self, form, **values):
+        self.sent.append((form.action.removeprefix("http://ctc"), dict(form.data(**values))))
+        answer = self.answers.pop(0) if self.answers else ""
+        if isinstance(answer, Exception):
+            raise answer
+        return Page(form.action, answer)
+
+
+def admin(pages, answers=(), **known):
+    made = Admin.__new__(Admin)
+    made.browser, made.season = FakeBrowser(pages, answers), season.SEASON
+    vars(made).update(known)
+    return made
+
+
+def form(action, *fields):
+    return '<form method="post" action="%s">%s</form>' % (action, "".join('<input name="%s" value="%s">' % field for field in fields))
 
 
 class GuideSeasonTest(unittest.TestCase):
@@ -85,6 +113,41 @@ class GuideSeasonTest(unittest.TestCase):
         self.assertIsNone(Page("http://ctc/x", '<p class="field-error"></p>').error())
         self.assertIsNone(Page("http://ctc/x", '<div class="field-error" id="pool-problems"><p class="field-error">Add an entry</p></div>').error(),
                           "the pool editor always lists what is still to do")
+
+    def test_given_an_entry_without_cars_when_saving_then_the_error_names_the_entry(self):
+        page = form("/admin/seasons/5/car-pool/entries/save", ("label", ""), ("clauses[0].category", ""), ("clauses[0].drivetrain", ""),
+                    ("clauses[0].modelYear", ""), ("action", "")).replace("</form>", '<select name="clauses[0].category"><option value="GR_B">Gr.B</option></select></form>')
+        a = admin({"/edit": page}, [AdminError("No cars match")], edit="/edit")
+        with self.assertRaisesRegex(AdminError, "Pool entry Gr.B: No cars match"):
+            a.pool_entry("Gr.B", lambda f: a.clauses(f, season.Entry("Gr.B", (("Gr.B", "", ""),))))
+
+    def test_given_a_track_without_times_of_day_when_checking_then_the_missing_data_is_named(self):
+        page = '<form method="post" action="/admin/tracks/9/environment"><textarea name="timeOfDayText">%s</textarea></form>'
+        with self.assertRaisesRegex(AdminError, "Apply the track environment data"):
+            admin({"/admin/tracks/9/edit": page % ""}, track_id="9").check_environment()
+        admin({"/admin/tracks/9/edit": page % "Late Morning\nAfternoon"}, track_id="9").check_environment()
+
+    def test_given_submitted_picks_when_approving_then_the_shown_revision_is_approved(self):
+        a = admin({"/admin/matchday-picks/3": form("/admin/matchday-picks/3/decision", ("expectedVersion", "4"), ("revisionNumber", "2"),
+                                                   ("action", "RETURN"), ("reason", ""))}, race_id="3")
+        a.approve_pick()
+        self.assertEqual([("/admin/matchday-picks/3/decision", {"expectedVersion": "4", "revisionNumber": "2", "action": "APPROVE", "reason": "Approved."})],
+                         a.browser.sent)
+
+    def test_given_an_unbound_match_when_opening_reports_then_it_is_bound_and_the_berlin_deadline_set(self):
+        a = admin({"/admin/matches/7/incidents": form("/admin/matches/7/incidents/bind", ("channelId", "1"))},
+                  [form("/admin/incident-contexts/8/window/open", ("deadline", ""), ("offset", ""), ("reason", ""))], match_id="7")
+        a.open_reporting()
+        self.assertEqual(["/admin/matches/7/incidents/bind", "/admin/incident-contexts/8/window/open"], [path for path, _ in a.browser.sent])
+        self.assertEqual({"deadline": "2027-03-21T20:00", "offset": "+01:00", "reason": ""}, a.browser.sent[1][1])
+
+    def test_given_a_reported_case_when_ruling_then_the_text_is_saved_and_that_version_published(self):
+        a = admin({"/admin/matches/7/incidents": '<a href="/admin/incidents/6">INC-1</a>',
+                   "/admin/incidents/6": form("/admin/incidents/6/ruling/save", ("expectedVersion", "0"), ("text", ""))},
+                  [form("/admin/incidents/6/ruling/publish", ("rulingVersion", "1"))], match_id="7")
+        a.publish_ruling("10 seconds")
+        self.assertEqual([("/admin/incidents/6/ruling/save", {"expectedVersion": "0", "text": "10 seconds"}),
+                          ("/admin/incidents/6/ruling/publish", {"rulingVersion": "1"})], a.browser.sent)
 
 
 if __name__ == "__main__":

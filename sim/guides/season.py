@@ -54,6 +54,7 @@ class Season:
     start: str
     pick_deadline: str
     report_deadline: str
+    report_offset: str
     setup: Setup
 
     def team(self, short):
@@ -126,7 +127,7 @@ SEASON = Season(
                     for month, day in ((3, 19), (4, 16), (5, 14), (6, 18), (8, 20), (9, 17), (10, 22), (11, 19))),
     teams=TEAMS,
     pairings=(("NGR", "SLM"), ("BCR", "HBR"), ("KXM", "OWR"), ("PLR", "RMR"), ("TSR", "CDG Blue"), ("CDG Gold", "WVR")),
-    start="2027-03-20T19:00", pick_deadline="2027-03-05T22:00", report_deadline="2027-03-21T20:00",
+    start="2027-03-20T19:00", pick_deadline="2027-03-05T22:00", report_deadline="2027-03-21T20:00", report_offset="+01:00",
     setup=Setup(entry="Gr.3 FRs", car="Mercedes-AMG GT3 '16", track="Circuit de Spa-Francorchamps", laps=20, lap_seconds=138, tyre_wear=4,
                 fuel=2, refuelling=5, initial_fuel="Default", pit_stops=1, available=("RH", "RM", "RS"), mandatory=("RM",), progression=5, weather="Preset S05",
                 time_of_day="Afternoon"),
