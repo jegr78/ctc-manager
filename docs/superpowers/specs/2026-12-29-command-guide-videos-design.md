@@ -69,7 +69,8 @@ A synthetic season "CTC 2027" in the simulation instance, built for each run fro
   logo or PSN ID belongs to a real team or driver of the league. A check compares the invented names with a
   list the owner can extend; the real names are not committed.
 - The Discord server is called "Community Team Cup" and has a believable channel list, among it `#match-day-info`,
-  `#announcements`, `#results`, `#leaderboards`, the private team channel and the match channel. The bot is named as on the real server.
+  `#announcements`, `#results`, `#leaderboards`, the private team channel and the match channel. The bot is "CTC Manager App" with the
+  CTC lightning logo as avatar and Discord's "APP" label, as on the real server.
 - The filmed match is on matchday 1, Saturday 20 March 2027, 19:00 UK time. The bot shows it as 20:00 Berlin, and a caption says so. The home team submits a setup that
   keeps the rules: one category car, Racing tyres, a permitted track.
 - Cars and tracks with their images come from the catalog seed that `sim/ctc-sim.sh seed-catalog` builds. The setup then applies
@@ -113,7 +114,9 @@ Captions use the words of the rulebook and one sentence each.
 5. Choose the weather: **Preset**, with a short look at **Custom**.
 6. Check the summary, **Confirm submission**. Caption: nothing is saved before this click.
 7. Open `/picks` again: a team mate sees the saved picks and can replace them. The opponent does not see them.
-8. Management reviews the picks and publishes them to both teams; the settings post appears in the match channel.
+8. Management reviews the picks. Approved picks are locked: `/picks` shows them without **Replace picks**. A change needs a return
+   by management, and the bot then shows its reason. This needs the lock from the Rulebook in the bot (own pull request).
+9. Management publishes the settings to both teams; the post appears in the match channel.
 
 ### /lineup
 
