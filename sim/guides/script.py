@@ -6,7 +6,9 @@ import typing
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Step:
+    """`caption` is shown before the action and during it, `after` once the answer is there."""
     caption: typing.Optional[str] = dataclasses.field(default=None, kw_only=True)
+    after: typing.Optional[str] = dataclasses.field(default=None, kw_only=True)
     expect: typing.Optional[str] = dataclasses.field(default=None, kw_only=True)
     hold: typing.Optional[float] = dataclasses.field(default=None, kw_only=True)
 

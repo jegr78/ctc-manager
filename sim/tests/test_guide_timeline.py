@@ -6,12 +6,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from guides import timeline  # noqa: E402
 
+CHAT = {"x": 312, "y": 0, "width": 968, "height": 620}
 FOCUS = {"x": 400, "y": 300, "width": 500, "height": 200}
 
 
-def shot(kind="click", caption=None, hold=None, focus=FOCUS):
+def shot(kind="click", caption=None, hold=None, focus=FOCUS, after=None):
     target = {"x": 500, "y": 400, "width": 100, "height": 30} if kind == "click" else None
-    return {"file": "shots/0000.png", "kind": kind, "who": "A", "caption": caption, "hold": hold, "target": target, "cursor": [640, 310], "focus": focus}
+    return {"file": "shots/0000.png", "kind": kind, "who": "A", "caption": caption, "after": after, "hold": hold, "area": CHAT, "target": target, "cursor": [640, 310], "focus": focus}
 
 
 def take(*shots, firsts=(0,)):
@@ -30,14 +31,25 @@ class GuideTimelineTest(unittest.TestCase):
         self.assertEqual(0, t.scenes[0].start)
         for before, after in zip(t.scenes, t.scenes[1:]):
             self.assertAlmostEqual(before.end, after.start)
-        self.assertEqual(["title", "facts", "shot", "shot", "shot", "shot", "closing"], [scene.kind for scene in t.scenes])
+        self.assertEqual(["title", "facts", *["shot"] * 5, "closing"], [scene.kind for scene in t.scenes])
         self.assertEqual((3, 7, 6), (t.scenes[0].seconds, t.scenes[1].seconds, t.scenes[-1].seconds))
 
     def test_given_a_caption_over_several_shots_when_building_then_it_stays_until_the_next_one(self):
         t = timeline.build(take(shot(caption="First one"), shot("type"), shot(caption="Second one")))
         shots = [scene for scene in t.scenes if scene.kind == "shot"]
-        self.assertEqual(["First one", "First one", "Second one"], [scene.caption for scene in shots])
+        self.assertEqual(["First one", "First one", "Second one", "Second one"], [scene.caption for scene in shots])
         self.assertGreaterEqual(shots[1].end - shots[0].start, 2.5)
+
+    def test_given_a_captioned_click_when_building_then_the_caption_can_be_read_before_the_click(self):
+        first, second = shot("show"), shot(caption="Click Enter lineup", after="The list is open")
+        first["file"], second["file"] = "a.png", "b.png"
+        t = timeline.build(take(first, second))
+        lead, click, result = [scene for scene in t.scenes if scene.caption]
+        self.assertGreaterEqual(lead.seconds, 2.5)
+        self.assertEqual(("a.png", "Click Enter lineup"), (t.frame(lead.start)["file"], t.frame(lead.start)["caption"]))
+        self.assertEqual("b.png", t.frame(click.start + 0.7)["file"])
+        self.assertEqual(("b.png", "The list is open"), (t.frame(result.start)["file"], t.frame(result.start)["caption"]))
+        self.assertGreaterEqual(result.seconds, 2.5)
 
     def test_given_a_hold_when_building_then_the_shot_stays_at_least_that_long(self):
         t = timeline.build(take(shot(hold=9)))
@@ -64,6 +76,8 @@ class GuideTimelineTest(unittest.TestCase):
 
     def test_given_an_area_when_zooming_then_the_box_stays_inside_and_within_the_stills_pixels(self):
         box = timeline.zoom_box({"x": 1200, "y": -50, "width": 200, "height": 100}, 1280, 620)
+        chat = timeline.zoom_box({"x": 330, "y": 300, "width": 400, "height": 400}, 1280, 620, CHAT)
+        self.assertGreaterEqual(chat["x"], 312, "the channel list is not cut")
         self.assertGreaterEqual(box["x"], 0)
         self.assertGreaterEqual(box["y"], 0)
         self.assertLessEqual(box["x"] + box["width"], 1280)

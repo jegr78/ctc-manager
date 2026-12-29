@@ -27,6 +27,9 @@ class FakeStage:
     def box(self, who, kind, name):
         return {"x": 100, "y": 200, "width": 40, "height": 20}
 
+    def area(self, who):
+        return {"x": 0, "y": 0, "width": 1280, "height": 620}
+
     def focus(self, who):
         return {"x": 0, "y": 0, "width": 640, "height": 310}
 
@@ -72,8 +75,8 @@ class GuideRecorderTest(unittest.TestCase):
     def test_given_each_kind_of_step_when_recording_then_every_visible_change_gives_one_shot(self):
         take = self.play(FakeStage(), Show("A", "team"), Command("A", "team", "/lineup"), Click("A", "Enter"), Say("A", "team", "Hi"),
                          Offstage(lambda: None), SetTime("2027-03-18T19:00:00Z"))
-        self.assertEqual(["show", "type", "enter", "click", "say"], [shot["kind"] for shot in take["shots"]])
-        self.assertEqual(5, len(list((self.out / "shots").iterdir())))
+        self.assertEqual(["show", "show", "type", "enter", "click", "say"], [shot["kind"] for shot in take["shots"]])
+        self.assertEqual(6, len(list((self.out / "shots").iterdir())))
         self.assertEqual([0], [chapter["first"] for chapter in take["chapters"]])
 
     def test_given_a_click_when_recording_then_its_box_and_the_cursor_before_it_are_stored(self):
@@ -120,6 +123,8 @@ class GuideRecorderTest(unittest.TestCase):
         take = self.play(FakeStage(), Show("A", "team"), Fill("A", "Reason", "two words", caption="Old"))
         fresh = refreshed(take, guide(Show("A", "team", hold=4), Fill("A", "Reason", "two words", caption="New")))
         self.assertEqual([(None, 4), ("New", None), ("New", None)], [(shot["caption"], shot["hold"]) for shot in fresh["shots"]])
+        after = refreshed(take, guide(Show("A", "team"), Fill("A", "Reason", "two words", after="Done")))
+        self.assertEqual([None, None, "Done"], [shot["after"] for shot in after["shots"]], "only the last still of a step has the result")
         self.assertEqual("New title", fresh["title"])
         with self.assertRaisesRegex(ValueError, "record it again"):
             refreshed(take, guide(Show("A", "team"), Fill("A", "Reason", "other words")))

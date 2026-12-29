@@ -100,12 +100,20 @@ class Stage:
             const visible = selector => [...document.querySelectorAll(selector)].filter(e => e.offsetParent || e.getClientRects().length);
             const modal = visible('.modal'), hints = visible('.commands');
             const used = modal.length ? [...modal, ...visible('.modal .options')] : hints.length ? [...hints, ...visible('.composer')]
-                : [...visible('.message').slice(-1), ...visible('.messages .options')];
+                : [...visible('.message').slice(-1).flatMap(m => [...m.querySelectorAll('.avatar, .author, .content, .row > *, .embed, .attachments, .note')]), ...visible('.messages .options')];
             if (!used.length) return {x: 0, y: 0, width: innerWidth, height: innerHeight};
             const boxes = used.map(e => e.getBoundingClientRect());
             const left = Math.max(0, Math.min(...boxes.map(b => b.left))), top = Math.max(0, Math.min(...boxes.map(b => b.top)));
             const right = Math.min(innerWidth, Math.max(...boxes.map(b => b.right))), bottom = Math.min(innerHeight, Math.max(...boxes.map(b => b.bottom)));
             return {x: left, y: top, width: right - left, height: bottom - top};
+        }""")
+
+    def area(self, who):
+        """The part of the page a zoom stays in: the chat, or everything while a form is open."""
+        return self.page(who).evaluate("""() => {
+            const modal = document.querySelector('[data-testid=modal]').hidden === false;
+            const b = document.querySelector(modal ? 'body' : '.chat').getBoundingClientRect();
+            return {x: b.left, y: b.top, width: b.width, height: b.height};
         }""")
 
     def dialog_open(self):

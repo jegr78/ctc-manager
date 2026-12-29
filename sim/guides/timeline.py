@@ -5,7 +5,7 @@ import dataclasses
 TITLE, FACTS, CLOSING = 3, 7, 6
 MOVE, SETTLE, WORD = 0.6, 0.9, 0.35
 MAX_ZOOM = 2.0
-MARGIN = 40
+MARGIN = 16
 ZOOM, RING = 0.5, 0.3
 
 
@@ -27,15 +27,18 @@ def reading_time(caption):
     return max(2.5, 0.38 * len(caption.split()) + 0.8)
 
 
-def zoom_box(focus, width, height):
-    """The part of the picture to show: the focus with a margin, in the picture's shape and inside it."""
+def zoom_box(focus, width, height, area=None):
+    """The part of the picture to show: the focus with a margin, in the picture's shape and inside `area` if it fits there."""
     wide = max(focus["width"] + 2 * MARGIN, (focus["height"] + 2 * MARGIN) * width / height, width / MAX_ZOOM)
     if wide >= width:
         return {"x": 0, "y": 0, "width": width, "height": height}
     high = wide * height / width
+    if not area or wide > area["width"] or high > area["height"]:
+        area = {"x": 0, "y": 0, "width": width, "height": height}
     x = focus["x"] + focus["width"] / 2 - wide / 2
     y = focus["y"] + focus["height"] / 2 - high / 2
-    return {"x": min(max(x, 0), width - wide), "y": min(max(y, 0), height - high), "width": wide, "height": high}
+    return {"x": min(max(x, area["x"]), area["x"] + area["width"] - wide),
+            "y": min(max(y, area["y"]), area["y"] + area["height"] - high), "width": wide, "height": high}
 
 
 def _ease(share):
@@ -56,6 +59,11 @@ def _around(*boxes):
     left, top = min(box["x"] for box in boxes), min(box["y"] for box in boxes)
     return {"x": left, "y": top, "width": max(box["x"] + box["width"] for box in boxes) - left,
             "height": max(box["y"] + box["height"] for box in boxes) - top}
+
+
+def _still(shot, cursor):
+    """The shot's picture without its click."""
+    return {**shot, "target": None, "cursor": cursor}
 
 
 def _clock(seconds):
@@ -134,17 +142,26 @@ def build(take):
         group.clear()
 
     for n, shot in enumerate(shots):
-        if shot["caption"] and shot["caption"] != caption:
+        fresh = shot["caption"] and shot["caption"] != caption
+        if fresh:
             close()
             caption = shot["caption"]
         seconds = WORD if shot["kind"] == "type" else MOVE + SETTLE if shot["target"] else SETTLE
         last_word = shot["kind"] == "type" and (n + 1 == len(shots) or shots[n + 1]["kind"] != "type")
         if shot["target"] and n:
-            scenes[-1].zoom = zoom_box(_around(shots[n - 1]["focus"], shot["target"]), take["width"], take["height"])
+            scenes[-1].zoom = zoom_box(_around(shots[n - 1]["focus"], shot["target"]), take["width"], take["height"], shots[n - 1]["area"])
+        if fresh and n and shot["kind"] != "show":
+            scenes.append(Scene("shot", reading_time(caption), caption=caption, shot=_still(shots[n - 1], shot["cursor"]), zoom=scenes[-1].zoom))
+            group.append(scenes[-1])
         scene = Scene("shot", max(seconds + (SETTLE if last_word else 0), shot["hold"] or 0), caption=caption, shot=shot,
-                      zoom=zoom_box(shot["focus"], take["width"], take["height"]))
+                      zoom=zoom_box(shot["focus"], take["width"], take["height"], shot["area"]))
         scenes.append(scene)
         group.append(scene)
+        if shot["after"]:
+            close()
+            caption = shot["after"]
+            scenes.append(Scene("shot", reading_time(caption), caption=caption, zoom=scene.zoom,
+                                shot=_still(shot, _middle(shot["target"]) if shot["target"] else shot["cursor"])))
     close()
     scenes.append(Scene("closing", CLOSING))
     for before, after in zip(scenes, scenes[1:]):

@@ -23,7 +23,7 @@ class GuideScriptsTest(unittest.TestCase):
 
     def test_given_the_guides_when_reading_captions_then_they_are_short_and_plain(self):
         for guide in GUIDES.values():
-            texts = [step.caption for step in steps(guide) if step.caption] + list(guide.facts) + list(guide.closing)
+            texts = [text for step in steps(guide) for text in (step.caption, step.after) if text] + list(guide.facts) + list(guide.closing)
             for text in texts:
                 with self.subTest(guide=guide.name, text=text):
                     self.assertLessEqual(len(text.split()), 20)

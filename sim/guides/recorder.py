@@ -24,8 +24,8 @@ class Recording:
     def keep(self, step, kind, target=None):
         name = "shots/%04d.png" % len(self.shots)
         self.stage.shot(step.who, self.folder / name)
-        self.shots.append({"file": name, "kind": kind, "step": self.step, "who": step.who, "caption": step.caption, "hold": step.hold, "target": target,
-                           "cursor": list(self.cursor), "focus": self.stage.focus(step.who)})
+        self.shots.append({"file": name, "kind": kind, "step": self.step, "who": step.who, "target": target,
+                           "cursor": list(self.cursor), "focus": self.stage.focus(step.who), "area": self.stage.area(step.who)})
         if target:
             self.cursor = [target["x"] + target["width"] / 2, target["y"] + target["height"] / 2]
 
@@ -54,6 +54,7 @@ class Recording:
                 self.keep(step, "show")
             case script.Command():
                 self.stage.show(step.who, step.channel)
+                self.keep(step, "show")
                 self.write(step, None, step.text)
                 before = self.stage.text(step.who)
                 self.stage.enter(step.who)
@@ -86,7 +87,7 @@ class Recording:
 
 def _actions(guide):
     """What the guide does, without captions, waiting times and calls behind the scenes."""
-    hidden = {"caption", "hold", "expect", "call"}
+    hidden = {"caption", "after", "hold", "expect", "call"}
     return [[type(step).__name__] + [value if not isinstance(value, tuple) else list(value) for value in
                                      (getattr(step, field.name) for field in dataclasses.fields(step) if field.name not in hidden)]
             for chapter in guide.chapters for step in chapter.steps]
@@ -101,8 +102,10 @@ def refreshed(take, guide):
     if take["actions"] != _actions(guide) or len(take["chapters"]) != len(guide.chapters):
         raise ValueError("The actions of %s changed, record it again" % guide.name)
     steps = [step for chapter in guide.chapters for step in chapter.steps]
+    last = {shot["step"]: n for n, shot in enumerate(take["shots"])}
     return {**take, **_words(guide), "chapters": [{**old, "title": new.title} for old, new in zip(take["chapters"], guide.chapters)],
-            "shots": [{**shot, "caption": steps[shot["step"]].caption, "hold": steps[shot["step"]].hold} for shot in take["shots"]]}
+            "shots": [{**shot, "caption": steps[shot["step"]].caption, "hold": steps[shot["step"]].hold,
+                       "after": steps[shot["step"]].after if last[shot["step"]] == n else None} for n, shot in enumerate(take["shots"])]}
 
 
 def record(guide, stage, out):
@@ -119,9 +122,10 @@ def record(guide, stage, out):
     except BaseException:
         shutil.rmtree(folder)
         raise
-    (folder / "take.json").write_text(json.dumps({
+    take = refreshed({
         "name": guide.name, **_words(guide), "actions": _actions(guide), "chapters": chapters,
-        "width": WIDTH, "height": HEIGHT, "shots": recording.shots}, indent=1))
+        "width": WIDTH, "height": HEIGHT, "shots": recording.shots}, guide)
+    (folder / "take.json").write_text(json.dumps(take, indent=1))
     shutil.rmtree(out, ignore_errors=True)
     folder.rename(out)
     return out
