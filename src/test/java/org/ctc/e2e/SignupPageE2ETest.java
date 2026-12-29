@@ -272,6 +272,22 @@ class SignupPageE2ETest extends PlaywrightConfig {
 
     // ---- a complete signup
 
+    @Test
+    void givenNoDiscordNames_whenSigningUp_thenTheTeamIsAccepted() {
+        // given
+        visit();
+        fill("Test Quiet " + suffix, "Q" + suffix);
+        person("MANAGER", 0, "Test Person One", "");
+        person("STEWARD", 0, "Test Person Two", "");
+        assertThat(page.locator("#signup-discord-hint")).containsText("The Discord name is optional.");
+
+        // when
+        button("Sign up").click();
+
+        // then
+        assertThat(page.locator("#signup-done")).containsText("Test Quiet " + suffix);
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {1440, 390})
     void givenCompleteForm_whenSigningUp_thenExactlyTheEnteredValuesAreStoredAndConfirmed(int width) throws Exception {
@@ -438,8 +454,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         var summary = page.locator("#signup-errors");
         assertThat(summary).hasAttribute("role", "alert");
         assertThat(summary.locator("li")).hasText(new String[]{"Team name is required.", "Short name is required.",
-                "Enter the color as a hex value such as #ffdd00.", "Enter at least one team manager.", "Enter the Discord name of at least one person.",
-                "Enter at least one team steward."});
+                "Enter the color as a hex value such as #ffdd00.", "Enter at least one team manager.", "Enter at least one team steward."});
         assertThat(page.locator("#team-name")).hasAttribute("aria-invalid", "true");
         assertThat(page.locator("#team-name")).hasAccessibleDescription("Team name is required.");
         assertNoSidewaysScrolling();
@@ -457,7 +472,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
 
         // then
         assertThat(page.locator("#team-name")).not().hasAttribute("aria-invalid", "true");
-        assertThat(summary.locator("li")).hasCount(5);
+        assertThat(summary.locator("li")).hasCount(4);
         assertThat(sent.get()).as("requests").isZero();
     }
 
@@ -989,7 +1004,7 @@ class SignupPageE2ETest extends PlaywrightConfig {
         assertThat(summary).not().containsText("Enter at least one team manager.");
         assertThat(summary).containsText("Enter at least one team steward.");
         person("STEWARD", 0, "", "test.two");
-        assertThat(summary).not().containsText("Enter the Discord name of at least one person.");
+        assertThat(summary).containsText("Enter at least one team steward.");
 
         // given
         fill("Test Rows " + suffix, "I" + suffix);

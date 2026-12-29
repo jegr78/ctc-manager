@@ -325,7 +325,7 @@ class TeamSignupControllerIT {
         var unlinked = page(form("approve", id, "new", ""));
 
         // then
-        assertThat(unlinked.select("#people-error").text()).isEqualTo("Enter the Discord user ID of at least one person.");
+        assertThat(unlinked.select("#people-error").text()).isEqualTo("Enter the Discord user ID of at least one person, or clear the Discord names.");
         assertThat(unlinked.getElementById("people0.name").val()).isEqualTo("Typed Person");
         assertThat(statusOf(id)).isEqualTo(SignupStatus.OPEN);
     }

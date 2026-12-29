@@ -139,7 +139,7 @@ class TeamSignupsE2ETest extends PlaywrightConfig {
         button("Approve").click();
 
         // then
-        assertThat(page.locator("#people-error")).hasText("Enter the Discord user ID of at least one person.");
+        assertThat(page.locator("#people-error")).hasText("Enter the Discord user ID of at least one person, or clear the Discord names.");
         assertThat(choice).hasValue(sub.getId().toString());
         assertThat(page.locator("#useLogo")).isChecked();
 

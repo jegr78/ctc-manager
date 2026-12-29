@@ -56,7 +56,7 @@
                 <p th:if="${signup.logoUrl == null}" class="text-dim">No logo given.</p>
             </fieldset>
             <fieldset id="signup-people" th:data-member-search-url="@{/admin/signups/members}" aria-describedby="signup-people-hint people-error"><legend>People</legend>
-                <p id="signup-people-hint" class="form-hint mb-sm"><th:block th:if="*{people.isEmpty()}">No people given. They can be added later on the season page.</th:block><th:block th:unless="*{people.isEmpty()}">Shown in the admin only. If the signup has a Discord name, at least one person needs a Discord user ID. The others can be linked later on the season page. The Discord search shows up to 20 members whose username or nickname starts with the text.</th:block></p>
+                <p id="signup-people-hint" class="form-hint mb-sm"><th:block th:if="*{people.isEmpty()}">No people given. They can be added later on the season page.</th:block><th:block th:unless="*{people.isEmpty()}">Shown in the admin only. If any person has a Discord name, at least one person needs a Discord user ID. Clear all Discord names to approve without one. The others can be linked later on the season page. The Discord search shows up to 20 members whose username or nickname starts with the text.</th:block></p>
                 <p id="people-error" class="field-error" th:errors="*{people}"></p>
                 <th:block th:each="person, row : *{people}" th:with="editable=false"><th:block th:replace="~{admin/fragments/signup-fields :: person}"></th:block></th:block>
             </fieldset>

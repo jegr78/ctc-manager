@@ -195,8 +195,7 @@ class TeamSignupServiceTest {
                 Arguments.of("primaryColor", new SignupRequest("Team", "T", "red", null, null, both)),
                 Arguments.of("people[1].name", new SignupRequest("Team", "T", null, null, null, List.of(manager, new Person(TeamRole.STEWARD, "p".repeat(65), null)))),
                 Arguments.of("manager", new SignupRequest("Team", "T", null, null, null, List.of(steward))),
-                Arguments.of("steward", new SignupRequest("Team", "T", null, null, null, List.of(manager))),
-                Arguments.of("discordName", new SignupRequest("Team", "T", null, null, null, List.of(steward, new Person(TeamRole.MANAGER, "M", null)))));
+                Arguments.of("steward", new SignupRequest("Team", "T", null, null, null, List.of(manager))));
     }
 
     @ParameterizedTest
