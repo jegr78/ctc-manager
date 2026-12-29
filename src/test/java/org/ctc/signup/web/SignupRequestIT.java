@@ -140,10 +140,16 @@ class SignupRequestIT {
         // given
         var slow = new ArrayList<Connection>();
         try {
-            for (int i = 0; i < MAX_BODIES; i++) slow.add(send("POST /signup", client() + MULTIPART + "Content-Length: 3000000\r\n", START));
+            for (int i = 0; i < MAX_BODIES; i++) slow.add(slowUpload());
 
             // when
-            await().atMost(Duration.ofSeconds(1)).until(() -> answerToASignup().startsWith("HTTP/1.1 503 "));
+            await().atMost(Duration.ofSeconds(1)).until(() -> {
+                // An earlier question may have held a place when an upload came, which then was refused.
+                for (int i = 0; i < slow.size(); i++) {
+                    if (slow.get(i).isAnswered()) slow.set(i, slowUpload()).close();
+                }
+                return answerToASignup().startsWith("HTTP/1.1 503 ");
+            });
 
             // then
             try (var state = send("GET /signup/state", "", "")) {
@@ -165,6 +171,10 @@ class SignupRequestIT {
         } finally {
             for (var connection : slow) connection.close();
         }
+    }
+
+    private Connection slowUpload() throws IOException {
+        return send("POST /signup", client() + MULTIPART + "Content-Length: 3000000\r\n", START);
     }
 
     private String answerToASignup() throws IOException {
@@ -190,6 +200,10 @@ class SignupRequestIT {
             socket.setSoTimeout(5_000);
             socket.getOutputStream().write(text.getBytes(UTF_8));
             socket.getOutputStream().flush();
+        }
+
+        boolean isAnswered() throws IOException {
+            return socket.getInputStream().available() > 0;
         }
 
         void trickle() {
