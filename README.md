@@ -442,6 +442,8 @@ with record IDs; it never repairs history or discloses internal reasons in publi
 V39 and backup schema 17 add the central matchday opening flag and match-level deadline exceptions.
 Existing and restored pre-17 matchdays start closed. Prior submission payloads, receipts, decisions and publication evidence remain unchanged. Management explicitly opens the intended matchdays after updating.
 
+Lighthouse measures the main pages and some team and driver pages of the public website on phone and desktop, in every pull request that touches the website and after every publication. See [`docs/website-performance.md`](docs/website-performance.md).
+
 CI distributes the complete test inventory across four core, three MariaDB and two browser groups, then enforces merged coverage and security checks through the required aggregate. See [CI test partitions](docs/ci-partitions.md).
 
 Browser caches use the resolved Playwright/driver versions and platform identity. Docker installs and tests Chromium before copying the application JAR. See [Browser dependency caching](docs/browser-build-cache.md).

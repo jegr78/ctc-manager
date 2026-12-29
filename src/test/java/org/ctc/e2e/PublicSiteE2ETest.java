@@ -149,8 +149,81 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 		// then
 		assertThat(external).isEmpty();
 		page.navigate(site("index.html"));
-		page.waitForTimeout(200);
-		assertThat(external).containsExactly("https://www.youtube.com/iframe_api");
+		page.waitForCondition(() -> !external.isEmpty());
+		assertThat(external).singleElement().asString().as("the embed without cookies").startsWith("https://www.youtube-nocookie.com/embed/" + VIDEO + "?autoplay=1&mute=1");
+
+		// when
+		external.clear();
+		page.emulateMedia(new Page.EmulateMediaOptions().setReducedMotion(com.microsoft.playwright.options.ReducedMotion.REDUCE));
+		page.reload();
+
+		// then
+		assertThat(page.locator(".hero-video-bg iframe")).hasCount(0);
+		assertThat(external).as("visitors who want less motion").isEmpty();
+
+		// when
+		page.emulateMedia(new Page.EmulateMediaOptions().setReducedMotion(com.microsoft.playwright.options.ReducedMotion.NO_PREFERENCE));
+		page.addInitScript("Object.defineProperty(navigator, 'connection', {value: {saveData: true}})");
+		page.reload();
+
+		// then
+		assertThat(page.locator(".hero-video-bg iframe")).hasCount(0);
+		assertThat(external).as("visitors who save data").isEmpty();
+	}
+
+	@ParameterizedTest
+	@org.junit.jupiter.params.provider.CsvSource({"teams.html, directory.js, .overview-table", "drivers.html, directory.js, .overview-table", "archive.html, archive.js, .archive-full-table"})
+	void givenAListWithFilters_whenItsScriptIsStillMissing_thenTheListWaitsForTheFilterBar(String file, String script, String list) {
+		// given
+		setupPage();
+		var held = new ArrayList<Route>();
+		page.route("**/" + script + "*", held::add);
+
+		// when
+		page.navigate(site(file), new Page.NavigateOptions().setWaitUntil(com.microsoft.playwright.options.WaitUntilState.COMMIT));
+
+		// then
+		assertThat(page.locator(list)).hasCSS("visibility", "hidden");
+
+		// when
+		page.waitForCondition(() -> !held.isEmpty());
+		held.getFirst().resume();
+
+		// then
+		assertThat(page.locator(".directory-tools, .archive-tools")).isVisible();
+		assertThat(page.locator(list)).hasCSS("visibility", "visible");
+	}
+
+	@Test
+	void givenAPlayerThatIsNotPlayingYet_whenItReportsThatItPlays_thenTheTrailerFadesIn() {
+		// given
+		setupPage();
+		page.route("https://www.youtube-nocookie.com/**", route -> route.fulfill(new Route.FulfillOptions().setContentType("text/html").setBody("""
+				<script>
+				let state = 3, asked = 0;
+				addEventListener('message', question => {
+				    asked++;
+				    question.source.postMessage(JSON.stringify({event: 'infoDelivery', info: {playerState: state}}), '*');
+				});
+				</script>""")));
+		page.clock().install();
+		page.navigate(site("index.html"));
+		var background = page.locator(".hero-video-bg");
+		assertThat(background.locator("iframe")).hasCount(1);
+		page.waitForCondition(() -> {
+			page.clock().runFor(5_000);
+			return (Integer) page.frames().getLast().evaluate("asked") > 5;
+		});
+		assertThat(background).not().hasClass(Pattern.compile("is-playing"));
+
+		// when
+		page.frames().getLast().evaluate("state = 1");
+
+		// then
+		page.waitForCondition(() -> {
+			page.clock().runFor(1_000);
+			return background.getAttribute("class").contains("is-playing");
+		});
 	}
 
 	@Test
@@ -174,7 +247,7 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 	void givenThePreviewPolicy_whenTheTrailerIsBlocked_thenAHintTakesItsPlaceAndServedPagesNeverShowIt() {
 		// given
 		setupPage();
-		page.route("https://www.youtube.com/**", Route::abort);
+		page.route("https://www.youtube-nocookie.com/**", Route::abort);
 
 		// when / then
 		page.navigate(site("index.html"));
@@ -212,7 +285,7 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 	void givenDesktopOrPhone_whenBrowsingTheSite_thenNothingOverflowsAndControlsStayUsable(int width) {
 		// given
 		setupPage();
-		page.route("https://www.youtube.com/**", Route::abort);
+		page.route("https://www.youtube-nocookie.com/**", Route::abort);
 		var pages = new java.util.LinkedHashMap<String, String>();
 		pages.put("home", "index.html");
 		pages.put("matchdays", season("matchdays.html"));

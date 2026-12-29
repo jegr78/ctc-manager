@@ -1,0 +1,82 @@
+name: Lighthouse
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'lighthouse/**'
+      - 'src/main/java/org/ctc/sitegen/**'
+      - 'src/main/resources/templates/site/**'
+      - 'src/main/resources/static/site/**'
+      - '.github/workflows/lighthouse.yml'
+  workflow_run:
+    workflows: [Deploy Site]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generated:
+    name: Website of this change
+    if: github.event_name == 'pull_request'
+    concurrency:
+      group: lighthouse-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LIGHTHOUSE_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        id: java
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+          cache-dependency-path: |
+            pom.xml
+            .mvn/wrapper/maven-wrapper.properties
+            scripts/ci/warm-maven-cache.sh
+      - name: Load the plugins of all phases into a new Maven cache
+        if: steps.java.outputs.cache-hit != 'true'
+        run: bash scripts/ci/warm-maven-cache.sh
+      - run: npm ci --prefix lighthouse
+      - run: npm test --prefix lighthouse
+      - run: lighthouse/measure-dev.sh
+      - if: always()
+        run: if [ -f target/lighthouse/summary.md ]; then cat target/lighthouse/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse
+          path: target/lighthouse
+          retention-days: 14
+
+  published:
+    name: Public website
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # A failed deployment skips this job and so leaves a running measurement alone.
+    concurrency:
+      group: lighthouse-published
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LIGHTHOUSE_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+      - run: npm ci --prefix lighthouse
+      - run: node lighthouse/run.mjs --site docs/site --url https://jegr78.github.io/ctc-manager/
+      - if: always()
+        run: if [ -f target/lighthouse/summary.md ]; then cat target/lighthouse/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse
+          path: target/lighthouse
+          retention-days: 90

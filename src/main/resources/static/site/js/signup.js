@@ -95,6 +95,7 @@
             title.textContent = (heading + ' ' + season).trim();
             showClosingTime(answer.body.closesAt);
         }
+        page.classList.add('is-ready');
         if (again && known) title.focus();
     }
 

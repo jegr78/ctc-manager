@@ -141,7 +141,7 @@ class SignupPageGeneratorTest {
         var policy = head.selectFirst("meta[http-equiv=Content-Security-Policy]");
         assertThat(policy.elementSiblingIndex()).as("position after the character set").isEqualTo(1);
         assertThat(policy.attr("content")).isEqualTo("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; "
-                + "connect-src https://app.example.test/signup https://app.example.test/signup/state; form-action 'none'; base-uri 'none'");
+                + "connect-src 'self' https://app.example.test/signup https://app.example.test/signup/state; form-action 'none'; base-uri 'none'");
     }
 
     @Test

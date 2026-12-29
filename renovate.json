@@ -68,6 +68,14 @@
       "groupName": "Testcontainers"
     },
     {
+      "description": "The website measurement starts the browser that the app's Playwright installs.",
+      "matchPackageNames": [
+        "/^com\\.microsoft\\.playwright:/",
+        "playwright-core"
+      ],
+      "groupName": "Playwright"
+    },
+    {
       "matchPackageNames": [
         "/^org\\.openrewrite\\.maven:/",
         "/^org\\.openrewrite\\.recipe:/"

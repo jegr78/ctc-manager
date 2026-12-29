@@ -4,8 +4,8 @@
 <body>
 <section>
     <div class="hero landing-hero brand-stage" th:classappend="${videoId != null and !#strings.isEmpty(videoId)} ? ' hero--video'">
-        <div class="hero-video-bg" th:if="${videoId != null and !#strings.isEmpty(videoId)}">
-            <div id="yt-hero-player"></div>
+        <div class="hero-video-bg" aria-hidden="true" th:if="${videoId != null and !#strings.isEmpty(videoId)}">
+            <div id="hero-trailer" th:attr="data-video=${videoId}"></div>
         </div>
         <div class="hero-video-overlay" th:if="${videoId != null and !#strings.isEmpty(videoId)}" aria-hidden="true"></div>
         <div class="hero-content">
@@ -62,54 +62,7 @@
     <script defer th:src="${assetsPath + '/js/calendar-events.js'}"></script>
     <script defer th:src="${assetsPath + '/js/next-event.js'}"></script>
     </th:block>
-    <script th:if="${videoId != null and !#strings.isEmpty(videoId)}" th:inline="javascript">
-    (function() {
-        var videoId = /*[[${videoId}]]*/ '';
-        var tag = document.createElement('script');
-        tag.src = 'https://www.youtube.com/iframe_api';
-        // Only a sandboxed page has the origin "null", so visitors who block YouTube do not see the hint.
-        tag.onerror = function() {
-            if (window.origin === 'null') document.getElementById('trailer-hint').hidden = false;
-        };
-        document.head.appendChild(tag);
-
-        var playerReady = false;
-        window.onYouTubeIframeAPIReady = function() {
-            new YT.Player('yt-hero-player', {
-                videoId: videoId,
-                playerVars: {
-                    autoplay: 1,
-                    mute: 1,
-                    controls: 0,
-                    loop: 1,
-                    playlist: videoId,
-                    rel: 0,
-                    playsinline: 1,
-                    disablekb: 1,
-                    fs: 0,
-                    iv_load_policy: 3
-                },
-                events: {
-                    onReady: function(event) {
-                        playerReady = true;
-                        event.target.playVideo();
-                    },
-                    onStateChange: function(event) {
-                        if (!playerReady) return;
-                        try {
-                            if (event.data === YT.PlayerState.ENDED) {
-                                event.target.seekTo(0);
-                                event.target.playVideo();
-                            }
-                        } catch (e) {
-                            // player may be unavailable during page unload
-                        }
-                    }
-                }
-            });
-        };
-    })();
-    </script>
+    <script th:if="${videoId != null and !#strings.isEmpty(videoId)}" defer th:src="${assetsPath + '/js/trailer.js'}"></script>
 
     <section id="about-cup" class="landing-about" aria-labelledby="about-title">
         <p class="eyebrow">The competition</p>

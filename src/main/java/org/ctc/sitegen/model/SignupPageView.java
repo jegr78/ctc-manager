@@ -20,9 +20,9 @@ public record SignupPageView(String endpoint, String invitation, List<Color> col
     public record Role(String value, String title, String person, boolean required) {
     }
 
-    /** Own files, logos and the fonts of the preview as data URLs, and only the two requests of the application. */
+    /** Own files, logos and the fonts of the preview as data URLs, and requests only to the own address and the two of the application. */
     public String contentPolicy() {
-        return "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; connect-src " + endpoint + " " + endpoint
+        return "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' " + endpoint + " " + endpoint
                 + "/state; form-action 'none'; base-uri 'none'";
     }
 

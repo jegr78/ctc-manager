@@ -143,6 +143,22 @@ class PublicCalendarE2ETest extends PlaywrightConfig {
     }
 
     @Test
+    void givenCalendarScript_whenItHasRunOrCannotLoad_thenThePageShowsItsContent() {
+        inBrowser(LOS_ANGELES, BEFORE_RACE, page -> {
+            // given / when / then
+            assertThat(page.locator(".public-calendar")).hasClass(Pattern.compile("is-ready"));
+
+            // when
+            page.route("**/calendar.js", com.microsoft.playwright.Route::abort);
+            page.reload();
+
+            // then
+            assertThat(page.locator("#calendar-all-heading")).isVisible();
+            assertThat(page.locator(".public-calendar")).not().hasClass(Pattern.compile("is-ready"));
+        });
+    }
+
+    @Test
     void givenNoJavascript_whenOpening_thenUtcListIsReadable() {
         try (var nativeContext = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false).setViewportSize(390, 844))) {
             var nativePage = nativeContext.newPage();

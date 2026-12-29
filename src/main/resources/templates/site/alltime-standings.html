@@ -10,7 +10,7 @@
             <p class="text-dim">All seasons combined. Team links open the latest available profile.</p>
         </header>
         <p th:if="${standings.isEmpty()}" class="text-dim">No team results recorded yet.</p>
-        <div class="mobile-standings" aria-label="Alltime team standings">
+        <div class="mobile-standings" role="group" aria-label="Alltime team standings">
             <div class="standings-mobile-head" aria-hidden="true"><span>#</span><span>Team</span><span>Pts</span><span></span></div>
             <details th:each="s, i : ${standings}" class="standing" th:with="look=${teamLooks?.get(s.team.id)}" th:style="${look?.style}">
                 <summary>
