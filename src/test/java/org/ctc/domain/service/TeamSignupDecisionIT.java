@@ -164,9 +164,13 @@ class TeamSignupDecisionIT {
         // given
         var known = knownTeam();
         var id = signup(true);
+        var form = form(id, known.getId().toString());
+        assertThat(List.of(form.isUseColors(), form.isUseLogo())).as("preselected, because the signup gives both").containsOnly(true);
+        form.setUseColors(false);
+        form.setUseLogo(false);
 
         // when
-        var seasonTeamId = service.approve(id, form(id, known.getId().toString())).getId();
+        var seasonTeamId = service.approve(id, form).getId();
 
         // then
         var place = seasonTeams.findById(seasonTeamId).orElseThrow();

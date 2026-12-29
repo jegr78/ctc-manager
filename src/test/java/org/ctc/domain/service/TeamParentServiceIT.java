@@ -134,6 +134,31 @@ class TeamParentServiceIT {
     }
 
     @Test
+    void givenLogoOfThePreviousParent_whenTheParentChanges_thenTheLogoOfTheNewOneReplacesItButAnOwnLogoStays() {
+        // given
+        tx.executeWithoutResult(status -> {
+            teams.findById(community.getId()).orElseThrow().setLogoUrl("/uploads/teams/test-community.png");
+            teams.findById(rival.getId()).orElseThrow().setLogoUrl("/uploads/teams/test-rival.png");
+        });
+        service.save(form(community));
+
+        // when
+        service.save(form(rival));
+
+        // then
+        assertThat(teams.findById(team.getId()).orElseThrow().getLogoUrl()).isEqualTo("/uploads/teams/test-rival.png");
+
+        // given
+        tx.executeWithoutResult(status -> teams.findById(team.getId()).orElseThrow().setLogoUrl("/uploads/teams/test-own.png"));
+
+        // when
+        service.save(form(community));
+
+        // then
+        assertThat(teams.findById(team.getId()).orElseThrow().getLogoUrl()).isEqualTo("/uploads/teams/test-own.png");
+    }
+
+    @Test
     void givenTeamInTheSeason_whenItsParentChanges_thenOnlyTheNewParentIsInTheSeasonWithoutAPhasePlace() {
         // given
         enter(team);

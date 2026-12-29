@@ -177,7 +177,7 @@ The review page shows all fields and lets the owner correct them.
   team, adds it to the season through `SeasonManagementService.addTeamToSeason` and copies the
   people. A team already in the season is reused and does not lose people it has.
 - **Colors and logo.** A new team takes them. For a known team they are written to the season's
-  overrides, only when the owner ticks them, so past seasons keep their look.
+  overrides, only when the ticks are set, which the page preselects for what the signup gives, so past seasons keep their look.
 - **Reject** takes an optional internal reason. It does not save corrections, and the page says so. "Reopen" sets a rejected signup back to open.
   "Delete" removes a rejected signup with its people and logo after a confirmation.
 - An approved signup cannot be reopened. The team leaves the season as before: first out of the

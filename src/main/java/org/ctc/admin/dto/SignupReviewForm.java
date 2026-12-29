@@ -2,6 +2,7 @@ package org.ctc.admin.dto;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.Getter;
@@ -34,7 +35,7 @@ public class SignupReviewForm {
     /** The parent of a new team; ignored for a known one. */
     private UUID parentTeamId;
 
-    /** Both take the signup's look over into the season of a known team; a new team always takes it. */
+    /** Both take the signup's look over into the season of a known team, preselected when the signup gives one; a new team always takes it. */
     private boolean useColors;
     private boolean useLogo;
 
@@ -51,6 +52,8 @@ public class SignupReviewForm {
         form.setAccentColor(signup.getAccentColor());
         form.setTeamChoice(matches.isEmpty() ? NEW_TEAM : "");
         form.setShownMatches(matches);
+        form.setUseColors(Stream.of(signup.getPrimaryColor(), signup.getSecondaryColor(), signup.getAccentColor()).anyMatch(Objects::nonNull));
+        form.setUseLogo(signup.getLogoUrl() != null);
         signup.getPeople().forEach(person -> form.getPeople().add(new Person(person)));
         return form;
     }

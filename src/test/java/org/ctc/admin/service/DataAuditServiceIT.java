@@ -131,10 +131,9 @@ class DataAuditServiceIT {
         var parent = testHelper.createTeam("Test_Audit parent " + id, "TAP" + id);
         parent.setLogoUrl("/uploads/teams/test-audit.png");
         var without = testHelper.createSubTeam("Test_Audit without " + id, "TAW" + id, parent);
-        without.setLogoUrl(null);
         var own = testHelper.createSubTeam("Test_Audit own " + id, "TAO" + id, parent);
         own.setLogoUrl("/uploads/teams/test-audit-own.png");
-        for (var team : java.util.List.of(parent, without, own)) {
+        for (var team : List.of(parent, without, own)) {
             team.setPrimaryColor("#112233");
             team.setSecondaryColor("#112233");
             team.setAccentColor("#112233");
