@@ -171,6 +171,29 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 		assertThat(external).as("visitors who save data").isEmpty();
 	}
 
+	@ParameterizedTest
+	@org.junit.jupiter.params.provider.CsvSource({"teams.html, directory.js, .overview-table", "drivers.html, directory.js, .overview-table", "archive.html, archive.js, .archive-full-table"})
+	void givenAListWithFilters_whenItsScriptIsStillMissing_thenTheListWaitsForTheFilterBar(String file, String script, String list) {
+		// given
+		setupPage();
+		var held = new ArrayList<Route>();
+		page.route("**/" + script + "*", held::add);
+
+		// when
+		page.navigate(site(file), new Page.NavigateOptions().setWaitUntil(com.microsoft.playwright.options.WaitUntilState.COMMIT));
+
+		// then
+		assertThat(page.locator(list)).hasCSS("visibility", "hidden");
+
+		// when
+		page.waitForCondition(() -> !held.isEmpty());
+		held.getFirst().resume();
+
+		// then
+		assertThat(page.locator(".directory-tools, .archive-tools")).isVisible();
+		assertThat(page.locator(list)).hasCSS("visibility", "visible");
+	}
+
 	@Test
 	void givenAPlayerThatIsNotPlayingYet_whenItReportsThatItPlays_thenTheTrailerFadesIn() {
 		// given

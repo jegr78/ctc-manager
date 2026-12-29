@@ -1395,7 +1395,7 @@ tr:hover { background: var(--bg-hover); }
 /* Public calendar */
 /* The script fills the parts above the list, so nothing below the heading shows before it has run, or after 3 seconds without it. */
 @media (scripting: enabled) {
-    .public-calendar:not(.is-ready) > :not(header) { visibility: hidden; animation: show-late 0s 3s forwards; }
+    .public-calendar:not(.is-ready) > :not(header), .directory-tools[hidden] ~ *, .archive-tools[hidden] ~ * { visibility: hidden; animation: show-late 0s 3s forwards; }
 }
 @keyframes show-late { to { visibility: visible; } }
 .public-calendar > section, .calendar-subscribe-links, .calendar-unavailable, .calendar-generated { margin-bottom: 32px; }
