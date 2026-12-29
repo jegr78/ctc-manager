@@ -126,6 +126,28 @@ class DataAuditServiceIT {
     }
 
     @Test
+    void givenSubTeamsWithAndWithoutTheLogoOfTheirParent_whenAuditing_thenReportOnlyTheOneWithout() {
+        // given
+        var parent = testHelper.createTeam("Test_Audit parent " + id, "TAP" + id);
+        parent.setLogoUrl("/uploads/teams/test-audit.png");
+        var without = testHelper.createSubTeam("Test_Audit without " + id, "TAW" + id, parent);
+        var own = testHelper.createSubTeam("Test_Audit own " + id, "TAO" + id, parent);
+        own.setLogoUrl("/uploads/teams/test-audit-own.png");
+        for (var team : List.of(parent, without, own)) {
+            team.setPrimaryColor("#112233");
+            team.setSecondaryColor("#112233");
+            team.setAccentColor("#112233");
+            entityManager.merge(team);
+        }
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.TEAM_PARENTS);
+        // then
+        assertThat(findings).filteredOn(finding -> (finding.subject() + finding.evidence()).contains(id)).singleElement()
+                .satisfies(finding -> assertThat(finding.subject()).contains(without.getId().toString()));
+    }
+
+    @Test
     void givenSubTeamInASeasonWithoutItsParent_whenAuditing_thenReportItUnlessItWasReplaced() {
         // given
         var parent = testHelper.createTeam("Test_Audit parent " + id, "TAP" + id);

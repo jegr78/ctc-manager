@@ -110,6 +110,9 @@ public class TeamParentService {
         }
 
         if (previous != null) previous.getSubTeams().removeIf(sub -> sub.getId().equals(teamId));
+        if (previous != null && parent != null && team.getLogoUrl() != null && team.getLogoUrl().equals(previous.getLogoUrl())) {
+            team.setLogoUrl(parent.getLogoUrl());
+        }
         team.setParentTeam(parent);
         if (parent != null) parent.getSubTeams().add(team);
         seasonManagement.followParent(team, previous);

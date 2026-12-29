@@ -139,9 +139,13 @@ class TeamSignupDecisionIT {
     void givenParentTeam_whenApprovingANewTeamBelowIt_thenOnlyTheNewTeamJoinsThePhase() {
         // given
         var parent = helper.createTeam("Test Parent " + suffix, "P" + suffix);
+        parent.setLogoUrl("/uploads/teams/test-parent.png");
+        parent.setAccentColor("#445566");
+        teams.save(parent);
         var id = signup(false);
         var form = form(id, SignupReviewForm.NEW_TEAM);
         form.setParentTeamId(parent.getId());
+        form.setAccentColor(" ");
 
         // when
         var team = team(service.approve(id, form).getId());
@@ -149,6 +153,8 @@ class TeamSignupDecisionIT {
         // then
         assertThat(team.getParentTeam().getId()).isEqualTo(parent.getId());
         assertThat(team.getPrimaryColor()).isEqualTo("#112233");
+        assertThat(team.getAccentColor()).as("inherited").isEqualTo("#445566");
+        assertThat(team.getLogoUrl()).as("inherited").isEqualTo("/uploads/teams/test-parent.png");
         assertThat(teamsOfSeason()).containsExactlyInAnyOrder(parent.getId(), team.getId());
         assertThat(phaseTeams()).containsExactly(team.getId());
     }
@@ -158,9 +164,13 @@ class TeamSignupDecisionIT {
         // given
         var known = knownTeam();
         var id = signup(true);
+        var form = form(id, known.getId().toString());
+        assertThat(List.of(form.isUseColors(), form.isUseLogo())).as("preselected, because the signup gives both").containsOnly(true);
+        form.setUseColors(false);
+        form.setUseLogo(false);
 
         // when
-        var seasonTeamId = service.approve(id, form(id, known.getId().toString())).getId();
+        var seasonTeamId = service.approve(id, form).getId();
 
         // then
         var place = seasonTeams.findById(seasonTeamId).orElseThrow();
