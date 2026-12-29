@@ -112,7 +112,7 @@ class GuideTimelineTest(unittest.TestCase):
         self.assertEqual("How to submit your lineup", t.frame(0)["card"]["title"])
         self.assertEqual(["Who"], t.frame(4)["card"]["lines"])
         self.assertEqual(["Bye"], t.frame(t.seconds - 0.1)["card"]["lines"])
-        self.assertEqual("Questions? Ask in your team channel.", t.frame(t.seconds - 0.1)["card"]["foot"])
+        self.assertEqual("Questions? Ask in your Private Team Channel.", t.frame(t.seconds - 0.1)["card"]["foot"])
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_given_many_short_pictures_when_encoding_then_the_last_one_starts_on_time(self):

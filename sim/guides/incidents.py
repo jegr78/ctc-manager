@@ -19,11 +19,11 @@ def prepare(admin):
 
 GUIDE = Guide(
     name="incidents", title="How to report an incident", prepare=prepare,
-    facts=("Who: your team manager or a nominated representative", "Where: in the match channel",
+    facts=("Who: your team manager or a nominated representative", "Where: in the Match Day Channel",
            "Until when: 24 hours after the planned start"),
     chapters=(
         Chapter("Open a report", (
-            Command(ME, MATCH, "/incidents", expect="New report", caption="Type /incidents in the match channel. Only you see the dialog."),
+            Command(ME, MATCH, "/incidents", expect="New report", caption="Type /incidents in the Match Day Channel. Only you see the dialog."),
             Click(ME, "New report", expect="Nothing is saved until confirmation", caption="Click New report."),
         )),
         Chapter("Enter the incident", (
@@ -38,7 +38,7 @@ GUIDE = Guide(
         Chapter("Check and confirm", (
             Click(ME, "Confirm report", expect="Neutral receipt", caption="Read the report. Nothing is saved before you click Confirm report."),
             Show(RIVAL, MATCH, expect="An incident report has been received", caption="This is what the other team sees.",
-                 after="The channel only learns that there is a report. Details stay private until the deadline."),
+                 after="The Match Day Channel only learns that there is a report. Details stay private until the deadline."),
         )),
         Chapter("Change or withdraw a report", (
             Command(ME, MATCH, "/incidents", expect="My reports", caption="Until the deadline you can change your report. Type /incidents again."),
@@ -48,7 +48,7 @@ GUIDE = Guide(
         )),
         Chapter("After the deadline", (
             SetTime("2027-03-21T19:05:00Z"),
-            Show(ME, THREAD, expect="Les Combes", caption="After the deadline every report gets its own thread in the match channel.",
+            Show(ME, THREAD, expect="Les Combes", caption="After the deadline every report gets its own thread in the Match Day Channel.",
                  after="It names the reporting team, not the person."),
             Say(RIVAL, THREAD, "Pike here gave the inside line. We add the onboard video from our side.", caption="Drivers and teams can answer and add footage there."),
             Say(ME, THREAD, "Thank you. Hawke was alongside before the turn in point."),

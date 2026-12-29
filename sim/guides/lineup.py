@@ -14,11 +14,11 @@ def prepare(admin):
 
 GUIDE = Guide(
     name="lineup", title="How to submit your lineup", prepare=prepare,
-    facts=("Who: every member of your private team channel", "Where: in that team channel, for home and away matches",
+    facts=("Who: every member of your Private Team Channel", "Where: in your Private Team Channel, for home and away matches",
            "Until when: one hour before the start"),
     chapters=(
         Chapter("Open the lineup", (
-            Command(ME, TEAM, "/lineup", expect="Choose a race", caption="Type /lineup in your private team channel."),
+            Command(ME, TEAM, "/lineup", expect="Choose a race", caption="Type /lineup in your Private Team Channel."),
             Choose(ME, "Choose a race", ("NGR vs SLM",), expect="No confirmed lineup", caption="Choose the race.",
                    after="The race start is in Berlin time. The deadline is in your own time zone."),
             Click(ME, "Enter lineup", expect="Selected 0/6", caption="Click Enter lineup."),
@@ -41,7 +41,7 @@ GUIDE = Guide(
         Chapter("Change the lineup later", (
             Command(ME, TEAM, "/lineup", expect="Choose a race", caption="You can change the lineup until the deadline. Type /lineup again."),
             Choose(ME, "Choose a race", ("NGR vs SLM",), expect="Current lineup", caption="Choose the race.",
-                   after="Every member of the team channel sees the saved lineup here."),
+                   after="Every member of the Private Team Channel sees the saved lineup here."),
             Click(ME, "Replace lineup", expect="Selected 6/6", caption="Click Replace lineup."),
             Choose(ME, "Select drivers", ("NGR_Reyes", "NGR_Kolb"), several=True, expect="NGR_Kolb",
                    caption="Remove one driver and select another one."),

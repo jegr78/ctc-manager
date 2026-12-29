@@ -6,6 +6,7 @@ TITLE, FACTS, CLOSING = 3, 7, 6
 MOVE, SETTLE, WORD = 0.6, 0.9, 0.35
 MAX_ZOOM = 2.0
 MARGIN = 16
+QUESTIONS = "Questions? Ask in your Private Team Channel."
 ZOOM, RING = 0.5, 0.3
 
 
@@ -101,7 +102,7 @@ class Timeline:
         scene, take = self.scenes[index], self.take
         if scene.kind != "shot":
             title, lines, foot = {"title": (take["title"], [], ""), "facts": ("Who, where, until when", take["facts"], ""),
-                                  "closing": ("Remember", take["closing"], "Questions? Ask in your team channel.")}[scene.kind]
+                                  "closing": ("Remember", take["closing"], QUESTIONS)}[scene.kind]
             return {"card": {"over": "Community Team Cup", "title": title, "lines": list(lines), "foot": foot}}
         shot, passed = scene.shot, second - scene.start
         before = self.scenes[index - 1] if self.scenes[index - 1].kind == "shot" else None

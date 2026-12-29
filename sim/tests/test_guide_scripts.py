@@ -10,7 +10,7 @@ import unittest
 SIM = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM))
 
-from guides import script, youtube  # noqa: E402
+from guides import script, timeline, youtube  # noqa: E402
 from guides.command import GUIDES  # noqa: E402
 
 HANDLERS = SIM.parent / "src/main/java/org/ctc/discord"
@@ -29,6 +29,15 @@ class GuideScriptsTest(unittest.TestCase):
                 with self.subTest(guide=guide.name, text=text):
                     self.assertLessEqual(len(text.split()), 20)
                     self.assertNotRegex(text, r"[–—]| - ")
+
+    def test_given_the_guides_when_naming_channels_then_they_use_the_names_the_league_uses(self):
+        for guide in GUIDES.values():
+            texts = [text for step in steps(guide) for text in (step.caption, step.after) if text] + list(guide.closing)
+            texts += [timeline.QUESTIONS, youtube.description(guide, "0:00 Start\n", None)]
+            for text in texts:
+                rest = re.sub("Private Team Channel|Match Day Channel", "", text)
+                with self.subTest(guide=guide.name, text=text):
+                    self.assertNotRegex(rest, "(?i)channel")
 
     def test_given_the_guides_when_reading_buttons_then_the_bot_has_them(self):
         source = "\n".join(path.read_text() for path in HANDLERS.rglob("*.java"))

@@ -17,11 +17,11 @@ def value(menu, option, shown=None, **more):
 
 GUIDE = Guide(
     name="picks", title="How to submit your picks", prepare=prepare,
-    facts=("Who: every member of your private team channel", "Where: in that team channel, for your home matches",
+    facts=("Who: every member of your Private Team Channel", "Where: in your Private Team Channel, for your home matches",
            "Until when: 14 days before the planned weekend"),
     chapters=(
         Chapter("Open the picks", (
-            Command(ME, TEAM, "/picks", expect="Choose home race", caption="Type /picks in your private team channel."),
+            Command(ME, TEAM, "/picks", expect="Choose home race", caption="Type /picks in your Private Team Channel."),
             Choose(ME, "Choose home race", ("NGR vs SLM",), expect="No confirmed submission", caption="Choose your home race.",
                    after="Here is your exact deadline, in your own time zone."),
             Click(ME, "Enter picks", expect="Choose track.", caption="Click Enter picks."),
@@ -73,7 +73,7 @@ GUIDE = Guide(
             Choose(ME, "Choose home race", ("NGR vs SLM",), expect="Approved picks are locked", after="Approved picks are locked. To change them, ask management to return them."),
             SetTime("2027-03-05T21:30:00Z"),
             Offstage(lambda admin: admin.post_settings()),
-            Show(RIVAL, MATCH, caption="After the deadline management publishes the settings for both teams."),
+            Show(RIVAL, MATCH, caption="After the deadline management publishes the settings in the Match Day Channel."),
         )),
     ),
     closing=("Submit at least 14 days before the planned weekend.", "Nothing is saved before you confirm.", "Approved picks are locked."),
