@@ -1,0 +1,91 @@
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from guides import season  # noqa: E402
+from guides.admin import AdminError, Form, Page  # noqa: E402
+
+PAGE = """<html><body><div class="alert alert-success">Saved</div>
+<a href="/admin/teams/42" class="detail-link"><strong>NGR</strong></a>
+<form action="/admin/teams/search"><input name="q" value="x"></form>
+<form action="/admin/teams/save#top" method="post"><input type="hidden" name="_csrf" value="t0"><input name="name" value="Old">
+<input type="checkbox" name="active" value="true" checked><input type="checkbox" name="other" value="true"><input name="off" value="1" disabled>
+<select name="role"><option value="">None</option><option value="7" selected>Seven</option></select>
+<select name="rules"><option value="A">Rule A</option><option value="B">Rule B</option></select>
+<textarea name="text">line &amp; more</textarea><button type="submit" name="action" value="save">Save</button></form></body></html>"""
+
+
+class GuideSeasonTest(unittest.TestCase):
+
+    def test_given_the_season_when_reading_then_it_follows_the_rules_of_2027(self):
+        s = season.SEASON
+        self.assertEqual((11, 10), (len(s.categories), len(s.one_makes)))
+        self.assertEqual(["2027-03-19", "2027-04-16", "2027-05-14", "2027-06-18", "2027-08-20", "2027-09-17", "2027-10-22", "2027-11-19"],
+                         [day.isoformat() for day in s.matchdays])
+        self.assertTrue(all(day.weekday() == 4 for day in s.matchdays), "every matchday starts on a Friday")
+        self.assertEqual("2027-03-05T22:00", s.pick_deadline, "14 days before the Friday, in Berlin time")
+        self.assertEqual("2027-03-20T19:00", s.start, "UK time is UTC in March")
+        self.assertEqual("2027-03-21T20:00", s.report_deadline, "24 hours after the start, in Berlin time")
+
+    def test_given_the_teams_when_reading_then_twelve_places_and_enough_unique_drivers(self):
+        s = season.SEASON
+        self.assertEqual(12, sum(len(team.subs) or 1 for team in s.teams))
+        drivers = [driver for team in s.teams for driver in team.drivers]
+        self.assertEqual(len(drivers), len(set(name.lower() for name in drivers)))
+        self.assertTrue(all(3 <= len(name) <= 16 for name in drivers), drivers)
+        self.assertEqual({"NGR": 8, "SLM": 8, "CDG": 12}, {t.short: len(t.drivers) for t in s.teams if len(t.drivers) != 6})
+        self.assertEqual(6, len(s.pairings))
+        self.assertEqual(("NGR", "SLM"), s.pairings[0])
+        places = [short for team in s.teams for short in ([sub[1] for sub in team.subs] or [team.short])]
+        self.assertEqual(sorted(places), sorted(short for pairing in s.pairings for short in pairing))
+
+    def test_given_the_setup_when_checking_then_it_obeys_the_rulebook(self):
+        s, setup = season.SEASON, season.SEASON.setup
+        self.assertIn(setup.entry, [entry.label for entry in s.categories])
+        self.assertNotIn(setup.track, s.excluded_tracks)
+        self.assertEqual(46, len(s.excluded_tracks))
+        self.assertTrue(set(setup.mandatory) <= set(setup.available) <= {"RH", "RM", "RS"})
+        self.assertTrue(1 <= setup.tyre_wear <= 7 and 1 <= setup.fuel <= 6 and 1 <= setup.refuelling <= 10 and 0 <= setup.pit_stops <= 2)
+        self.assertIn(setup.initial_fuel, ["Default", *(str(value) for value in range(30, 91, 10))])
+        self.assertTrue(40 <= setup.laps * setup.lap_seconds / 60 <= 50)
+
+    def test_given_real_names_when_checking_then_a_match_is_found_despite_case_and_spaces(self):
+        self.assertEqual([], season.problems(set()))
+        self.assertEqual([], season.problems({"Dream Team Racing", ""}))
+        self.assertEqual(["Northgate Racing"], season.problems({"northgate  RACING"}))
+        self.assertEqual(["NGR_Hawke"], season.problems({"ngr hawke"}))
+
+    def test_given_a_page_when_reading_a_form_then_it_holds_what_a_browser_would_send(self):
+        form = Page("http://ctc/admin/teams/42/edit", PAGE).form("/admin/teams/save")
+        self.assertEqual("http://ctc/admin/teams/save", form.action)
+        self.assertEqual([("_csrf", "t0"), ("name", "Old"), ("active", "true"), ("role", "7"), ("rules", "A"), ("text", "line & more")], form.data())
+        self.assertEqual([("_csrf", "t0"), ("role", "7"), ("rules", "B"), ("text", "line & more"), ("name", "New"), ("other", "true"), ("other", "x")],
+                         sorted(form.data(name="New", active=None, rules="B", other=["true", "x"]),
+                                key=lambda pair: ["_csrf", "role", "rules", "text", "name", "other"].index(pair[0])))
+        self.assertEqual("B", form.option("rules", "Rule B"))
+        with self.assertRaisesRegex(AdminError, "Rule C"):
+            form.option("rules", "Rule C")
+
+    def test_given_a_field_the_form_lacks_when_filling_then_it_is_refused(self):
+        form = Form("http://ctc/x", [("name", "Old")], {}, {"name"})
+        with self.assertRaisesRegex(AdminError, "nmae"):
+            form.data(nmae="New")
+
+    def test_given_a_page_when_looking_for_links_and_errors_then_both_are_read_from_the_markup(self):
+        page = Page("http://ctc/admin/teams", PAGE)
+        self.assertEqual("42", page.link_id("/admin/teams/", "NGR"))
+        self.assertIsNone(page.error())
+        rows = Page("http://ctc/x", '<div data-teams="NGR SLM"><a href="/admin/races/9/lineup">1</a><div><a href="/admin/matches/7">Detail</a></div></div>'
+                                    '<div data-teams="CDG Gold WVR"><a href="/admin/matches/8">Detail</a></div>')
+        self.assertEqual({"NGR SLM": "7", "CDG Gold WVR": "8"}, rows.matches)
+        self.assertEqual("Name is taken", Page("http://ctc/x", '<p class="field-error"> Name is <b>taken</b></p>').error())
+        self.assertEqual("No access", Page("http://ctc/x", '<div class="alert alert-error"><span>No access</span></div>').error())
+        self.assertIsNone(Page("http://ctc/x", '<p class="field-error"></p>').error())
+        self.assertIsNone(Page("http://ctc/x", '<div class="field-error" id="pool-problems"><p class="field-error">Add an entry</p></div>').error(),
+                          "the pool editor always lists what is still to do")
+
+
+if __name__ == "__main__":
+    unittest.main()

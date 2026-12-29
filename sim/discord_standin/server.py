@@ -451,6 +451,10 @@ class Handler(BaseHTTPRequestHandler):
         STATE.reset()
         return 204, None
 
+    def sim_guild(self):
+        with STATE.lock:
+            return 200, {key: copy.deepcopy(STATE.guild[key]) for key in ("id", "name", "owner_id", "application_id", "roles")}
+
     def sim_clock(self):
         try:
             target = datetime.datetime.fromisoformat(self.body_value("instant", ""))
@@ -612,6 +616,7 @@ ROUTES = [(verb, re.compile(pattern), route) for verb, pattern, route in [
     ("GET", r"/attachments/(\d+)/([^/]+)", Handler.attachment),
     ("GET", r"/sim/log", Handler.sim_log),
     ("POST", r"/sim/reset", Handler.sim_reset),
+    ("GET", r"/sim/guild", Handler.sim_guild),
     ("POST", r"/sim/clock", Handler.sim_clock),
     ("POST", r"/sim/view/message", Handler.view_message),
     ("POST", r"/sim/interactions/(\d+)/followups", Handler.followup),
