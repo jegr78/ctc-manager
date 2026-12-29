@@ -115,21 +115,21 @@ class GuideViewTest(unittest.TestCase):
     def test_given_a_modal_when_submitting_then_text_and_choices_are_sent(self):
         self.bot("Choose", [BUTTONS])
         page = self.open()
-        self.reply = {"type": "modal", "id": "form", "title": "New driver", "fields": [
-            {"type": "text", "id": "psn", "label": "PSN ID", "required": True, "maxLength": 16, "value": ""},
+        self.reply = {"type": "modal", "id": "form", "title": "Private picks: rules", "fields": [
+            {"type": "text", "id": "laps", "label": "Laps, positive integer", "required": True, "maxLength": 10, "value": ""},
             {"type": "select", "id": "tyres", "label": "Available dry tyres", "minValues": 1, "maxValues": 3,
              "options": [{"label": "Racing Hard", "value": "RH"}, {"label": "Racing Medium", "value": "RM", "defaultSelected": True}]}]}
         page.get_by_role("button", name="Enter lineup").click()
         page.get_by_test_id("modal").wait_for(state="visible")
-        self.assertEqual("New driver", page.get_by_test_id("modal-title").inner_text())
-        page.get_by_label("PSN ID").fill("NGR_Test")
+        self.assertEqual("Private picks: rules", page.get_by_test_id("modal-title").inner_text())
+        page.get_by_label("Laps, positive integer").fill("24")
         self.reply = {"type": "deferred"}
         page.get_by_test_id("select-tyres").click()
         page.get_by_test_id("option-RH").click()
         page.get_by_test_id("modal-title").click()
         page.get_by_test_id("modal-submit").click()
         page.wait_for_timeout(100)
-        self.assertEqual(("MODAL", "form", {"psn": ["NGR_Test"], "tyres": ["RH", "RM"]}),
+        self.assertEqual(("MODAL", "form", {"laps": ["24"], "tyres": ["RH", "RM"]}),
                          (self.sent[1]["kind"], self.sent[1]["action"], self.sent[1]["values"]))
         self.assertFalse(page.get_by_test_id("modal").is_visible())
 
