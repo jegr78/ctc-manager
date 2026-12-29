@@ -17,6 +17,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .channels button { display: flex; gap: 6px; width: 100%; background: none; border: 0; border-radius: 4px; color: #949ba4; font: inherit; font-weight: 500; padding: 5px 8px; text-align: left; white-space: nowrap; overflow: hidden; }
 .channels button > span { flex: none; width: 18px; text-align: center; font-size: 18px; line-height: 20px; color: #80848e; }
 .channels button[aria-current="true"] { background: #404249; color: #fff; }
+.channels .name { overflow: hidden; text-overflow: ellipsis; }
 .channels .thread button { padding-left: 34px; font-size: 15px; }
 .me { background: #232428; padding: 8px; display: flex; gap: 8px; align-items: center; }
 .me b { display: block; font-size: 14px; color: #f2f3f5; }

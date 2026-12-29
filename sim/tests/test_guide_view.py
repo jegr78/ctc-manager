@@ -142,6 +142,21 @@ class GuideViewTest(unittest.TestCase):
         self.assertEqual("Deadline", page.locator("[data-testid=message] strong").first.inner_text())
         self.assertEqual("small", page.locator("[data-testid=message] small").inner_text())
 
+    def test_given_a_thread_from_a_message_when_opening_it_then_that_message_stands_first(self):
+        starter = self.bot("The report", private=False)
+        thread = {"id": starter["id"], "guild_id": server.STATE.guild["id"], "type": 11, "name": "Case 1", "parent_id": self.channel,
+                  "permission_overwrites": [], "thread_metadata": {"archived": False, "locked": False}}
+        server.STATE.guild["channels"].append(thread)
+        starter["thread"] = thread
+        server.STATE.add_message(thread["id"], "An answer")
+        page = self.open()
+        page.get_by_test_id("channel-Case 1").click()
+        page.wait_for_function("document.querySelectorAll('[data-testid=message]').length === 2", timeout=3000)
+        texts = page.get_by_test_id("message").all_inner_texts()
+        self.assertIn("The report", texts[0])
+        self.assertNotIn("Case 1", texts[0], "the link to the thread is not repeated inside it")
+        self.assertIn("An answer", texts[1])
+
     def test_given_a_spoiler_when_rendering_then_it_is_covered(self):
         self.bot("Case\n||[CTC INC-1]||")
         spoiler = self.open().locator("[data-testid=message] .spoiler")

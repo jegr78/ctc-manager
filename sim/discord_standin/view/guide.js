@@ -93,7 +93,7 @@ function renderChannels() {
         const thread = [10, 11, 12].includes(channel.type);
         const locked = (channel.permission_overwrites || []).some(o => o.id === state.guild.id && Number(o.deny) & 1024);
         const button = el("button", {type: "button", "data-testid": "channel-" + channel.name, "data-channel-id": channel.id,
-            "aria-current": String(channel.id === current)}, el("span", {}, thread ? "↳" : channel.type === 15 ? "≡" : "#"), channel.name, locked && !thread ? el("i", {class: "icon lock"}) : null);
+            "aria-current": String(channel.id === current)}, el("span", {}, thread ? "↳" : channel.type === 15 ? "≡" : "#"), el("div", {class: "name"}, channel.name), locked && !thread ? el("i", {class: "icon lock"}) : null);
         button.addEventListener("click", () => { current = channel.id; render(true); });
         return [el("li", {class: thread ? "thread" : ""}, button), ...children(channel.id).flatMap(entry)];
     };
@@ -227,6 +227,13 @@ function openModal(modal, sourceMessageId) {
     byTest("modal").hidden = false;
 }
 
+/** A thread that began with a message shows that message first; its ID is the thread's. */
+function shownMessages(channel) {
+    const own = state.messages[current] || [];
+    const starter = (state.messages[channel?.parent_id] || []).find(m => m.id === current);
+    return starter ? [{...starter, thread: null}, ...own] : own;
+}
+
 async function render(force) {
     state = await call("/sim/view/state?as=" + encodeURIComponent(me));
     if (!current) current = state.channels.find(c => c.type === 0).id;
@@ -245,7 +252,7 @@ async function render(force) {
     byTest("command-input").placeholder = channel ? "Message #" + channel.name : "";
     renderChannels();
     const list = byTest("messages");
-    list.replaceChildren(...(state.messages[current] || []).map(renderMessage));
+    list.replaceChildren(...shownMessages(channel).map(renderMessage));
     await Promise.all([...list.querySelectorAll("img")].map(image => image.decode().catch(() => {})));
     const last = list.lastElementChild;
     const tall = last && last.offsetHeight > list.clientHeight;
