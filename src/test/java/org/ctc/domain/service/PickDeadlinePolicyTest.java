@@ -17,8 +17,8 @@ class PickDeadlinePolicyTest {
     private static final Instant CUTOFF = Instant.parse("2026-11-02T19:00:00Z");
 
     @ParameterizedTest
-    @EnumSource(value = PickState.class, names = {"MISSING", "SUBMITTED", "RETURNED", "APPROVED"})
-    void givenAnyPickStateBeforeDeadline_whenAssessing_thenAllowOrdinaryConfirmation(PickState state) {
+    @EnumSource(value = PickState.class, names = {"MISSING", "SUBMITTED", "RETURNED"})
+    void givenUnapprovedPickBeforeDeadline_whenAssessing_thenAllowOrdinaryConfirmation(PickState state) {
         // given
         var policy = policy(CUTOFF.minusNanos(1));
         // when
@@ -67,17 +67,18 @@ class PickDeadlinePolicyTest {
     }
 
     @Test
-    void givenApprovedPickInOpenedMatchdayBeforeDeadline_whenAssessing_thenTeamMayResubmit() {
+    void givenApprovedPickInOpenedMatchdayBeforeDeadline_whenAssessing_thenTheTeamIsLocked() {
         // given / when
         var decision = policy(CUTOFF.minusSeconds(3600)).assess(context(PickState.APPROVED, true, false, DEADLINE));
         // then
-        assertThat(decision.editable()).as("approval no longer locks the team before the deadline").isTrue();
+        assertThat(decision.editable()).isFalse();
+        assertThat(decision.reason()).contains("Approved picks are locked", "management");
     }
 
     @Test
     void givenInvalidTargetInOpenedMatchday_whenAssessing_thenDenyTeamWrites() {
         // given
-        var context = new PickDeadlinePolicy.Context(false, true, false, null);
+        var context = new PickDeadlinePolicy.Context(false, true, false, false, null);
         // when
         var decision = policy(CUTOFF).assess(context);
         // then
@@ -135,6 +136,6 @@ class PickDeadlinePolicyTest {
     }
 
     private PickDeadlinePolicy.Context context(PickState state, boolean open, boolean closed, LocalDateTime deadline) {
-        return new PickDeadlinePolicy.Context(true, open, closed, deadline);
+        return new PickDeadlinePolicy.Context(true, open, state == PickState.APPROVED, closed, deadline);
     }
 }

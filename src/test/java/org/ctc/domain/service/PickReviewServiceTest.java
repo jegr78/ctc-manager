@@ -204,14 +204,17 @@ class PickReviewServiceTest {
     }
 
     @Test
-    void givenApprovedPick_whenReturning_thenKeepTeamLockedAndDecisionHistoryUnchanged() {
-        // given / when / then
+    void givenApprovedPick_whenReturning_thenReopenItForTheTeamAndLeaveTheRaceSettings() {
+        // given
         pick.submit();
         pick.approve(1);
-        assertThatThrownBy(() -> service.returnForCorrection(race.getId(), 2, actor, "Reopen"))
-                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Approved");
-        assertThat(pick.getVersion()).isEqualTo(2);
-        verifyNoInteractions(decisions, settings);
+        // when
+        service.returnForCorrection(race.getId(), 2, actor, "Reopen");
+        // then
+        assertThat(pick.getState()).isEqualTo(PickState.RETURNED);
+        assertThat(pick.getApprovedRevisionNumber()).isEqualTo(1);
+        assertDecision(PickDecisionKind.RETURN, "Reopen", 3);
+        verifyNoInteractions(settings);
     }
 
     @Test

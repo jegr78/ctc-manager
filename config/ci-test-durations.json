@@ -4,6 +4,8 @@
   "unknownClassSeconds": 60,
   "seconds": {
     "db.migration.DisqualificationMigrationTest": 1.286,
+    "db.migration.PickPointerConstraintIT": 0.164,
+    "db.migration.PickPointerConstraintMariaDbIT": 18.082,
     "db.migration.V13MigrationIT": 0.028,
     "db.migration.V17MigrationIT": 0.016,
     "db.migration.V18MigrationIT": 0.014,
@@ -25,8 +27,6 @@
     "db.migration.V37TyreMigrationMariaDbIT": 5.638,
     "db.migration.V3MigrationTest": 0.086,
     "db.migration.V42TrackEnvironmentMigrationTest": 0.529,
-    "db.migration.V44PickPointerMigrationIT": 0.164,
-    "db.migration.V44PickPointerMigrationMariaDbIT": 18.082,
     "db.migration.V45LineupMigrationIT": 0.336,
     "db.migration.V45LineupMigrationMariaDbIT": 22.13,
     "db.migration.V46CatalogImageMigrationIT": 0.137,

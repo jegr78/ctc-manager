@@ -15,6 +15,13 @@ public final class MatchdayPickView {
                       boolean matchdayOpen, boolean manualClosed, String teamEditing, boolean targetValid,
                       List<PickReviewForm.Action> actions, boolean submittedAfterApproval, String deadlineOverridePath) {
         public Row { actions = List.copyOf(actions); }
+        public boolean approved() { return state == PickState.APPROVED; }
+        public String approvalNote() {
+            if (approved()) return actions.isEmpty() ? null : "The team cannot change approved picks. Return them to allow a correction, or edit the race settings yourself.";
+            if (!submittedAfterApproval) return null;
+            return (state == PickState.RETURNED ? "Management returned the approved picks. " : "The team submitted a new revision after approval. ")
+                    + "The race keeps its settings until you approve again.";
+        }
         public String stateLabel() { return submittedAfterApproval ? state + " after approval" : state.name(); }
     }
     public record Overview(UUID seasonId, UUID matchdayId, PickState state, List<Choice> seasons, List<DayGroup> matchdayGroups, List<Row> rows) {

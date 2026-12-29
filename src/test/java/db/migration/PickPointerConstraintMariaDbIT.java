@@ -16,7 +16,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 @EnabledIfSystemProperty(named = "docker.available", matches = "true")
 @Tag("integration")
-class V44PickPointerMigrationMariaDbIT extends V44PickPointerMigrationIT {
+class PickPointerConstraintMariaDbIT extends PickPointerConstraintIT {
     @Container
     static MariaDBContainer<?> database = new MariaDBContainer<>("mariadb:11")
             .withDatabaseName("ctc_v44_test").withUsername("ctc").withPassword("test");
