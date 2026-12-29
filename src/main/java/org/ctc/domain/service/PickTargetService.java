@@ -74,7 +74,7 @@ public class PickTargetService {
                 if (!eligible && (pick == null || pick.getLatestRevisionNumber() == null)) continue;
                 var state = pick == null ? PickState.MISSING : pick.getState();
                 var decision = deadlines.assess(new PickDeadlinePolicy.Context(eligible, race.getMatchday().isPicksOpen(),
-                        pick != null && pick.isManualClosed(), org.ctc.domain.model.MatchdayPickWindowRules.deadline(race)));
+                        state == PickState.APPROVED, pick != null && pick.isManualClosed(), org.ctc.domain.model.MatchdayPickWindowRules.deadline(race)));
                 result.putIfAbsent(race.getId(), new HomeRaceTarget(race.getId(), label(season, race, rows, groups.get(race.getId())), state,
                         pick == null ? 0 : pick.getVersion(), decision.editable(), decision.reason()));
             }

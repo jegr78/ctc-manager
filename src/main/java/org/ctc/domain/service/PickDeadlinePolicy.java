@@ -25,6 +25,9 @@ public class PickDeadlinePolicy {
         if (!context.matchdayOpen()) {
             return new Decision(false, "Matchday picks are closed");
         }
+        if (context.approved()) {
+            return new Decision(false, "Approved picks are locked. Ask management to return them for a change");
+        }
         if (context.manualClosed()) {
             return new Decision(false, "Collection was manually closed");
         }
@@ -50,6 +53,6 @@ public class PickDeadlinePolicy {
         return deadline.toInstant(offsets.getFirst());
     }
 
-    public record Context(boolean targetValid, boolean matchdayOpen, boolean manualClosed, LocalDateTime deadline) {}
+    public record Context(boolean targetValid, boolean matchdayOpen, boolean approved, boolean manualClosed, LocalDateTime deadline) {}
     public record Decision(boolean editable, String reason) {}
 }

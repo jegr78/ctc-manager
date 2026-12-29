@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @CtcDevSpringBootContext
 @Tag("integration")
-class V44PickPointerMigrationIT {
+class PickPointerConstraintIT {
     @Autowired DataSource dataSource;
     @Autowired TestHelper helper;
     @Autowired TransactionTemplate tx;
@@ -49,14 +49,14 @@ class V44PickPointerMigrationIT {
     }
 
     @ParameterizedTest
-    @CsvSource({"SUBMITTED,2,1", "RETURNED,3,2", "SUBMITTED,1,", "APPROVED,2,2"})
+    @CsvSource({"SUBMITTED,2,1", "RETURNED,3,2", "RETURNED,2,2", "RETURNED,1,", "SUBMITTED,1,", "APPROVED,2,2"})
     void givenMigratedSchema_whenStoringResubmissionAfterApprovalFromNewConnection_thenAcceptValidPointers(String state, int latest, Integer approved) {
         // when / then
         assertThatCode(() -> insert(state, latest, approved)).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
-    @CsvSource({"SUBMITTED,1,1", "SUBMITTED,2,3", "RETURNED,2,0", "APPROVED,3,2"})
+    @CsvSource({"SUBMITTED,1,1", "SUBMITTED,2,3", "RETURNED,2,0", "RETURNED,2,3", "APPROVED,3,2"})
     void givenMigratedSchema_whenStoringImpossiblePointersFromNewConnection_thenRejectThem(String state, int latest, Integer approved) {
         // when / then
         assertThatThrownBy(() -> insert(state, latest, approved)).isInstanceOf(SQLException.class);

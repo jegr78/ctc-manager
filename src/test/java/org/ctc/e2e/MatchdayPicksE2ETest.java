@@ -175,6 +175,14 @@ class MatchdayPicksE2ETest extends PlaywrightConfig {
         org.assertj.core.api.Assertions.assertThat(saved.row().approvedRevisionNumber()).isEqualTo(1);
         org.assertj.core.api.Assertions.assertThat(saved.row().version()).isEqualTo(2);
         org.assertj.core.api.Assertions.assertThat(saved.revisions()).hasSize(1);
+        // when
+        assertThat(page.locator("#return-deadline-hint")).hasCount(0);
+        page.getByLabel("Decision", new Page.GetByLabelOptions().setExact(true)).selectOption("RETURN");
+        page.getByLabel("Decision reason", new Page.GetByLabelOptions().setExact(true)).fill("Test return of approved picks");
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save review decision")).press("Enter");
+        // then
+        assertThat(page.getByTestId("pick-review-state")).hasText("RETURNED");
+        assertThat(page.locator("#pick-decision")).containsText("The race keeps its settings until you approve again.");
     }
 
 

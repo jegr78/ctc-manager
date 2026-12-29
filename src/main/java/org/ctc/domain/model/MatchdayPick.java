@@ -80,6 +80,7 @@ public class MatchdayPick extends BaseEntity {
                 && Objects.equals(originalAwayTeam.getId(), target.getHomeTeam().getId());
     }
 
+    /** Accepts an approved pick, because histories from before the lock contain that; {@code PickDeadlinePolicy} refuses it for teams. */
     public int submit() {
         if (manualClosed) throw new BusinessRuleException("Pick collection is manually closed");
         latestRevisionNumber = latestRevisionNumber == null ? 1 : latestRevisionNumber + 1;
@@ -100,8 +101,8 @@ public class MatchdayPick extends BaseEntity {
         version++;
     }
 
+    /** Also unlocks an approved pick for its team; the approved revision stays recorded, because the race keeps its settings. */
     public void returnForCorrection() {
-        requireUnapproved();
         if (latestRevisionNumber == null) throw new BusinessRuleException("A missing pick cannot be returned");
         state = PickState.RETURNED;
         manualOpen = true;

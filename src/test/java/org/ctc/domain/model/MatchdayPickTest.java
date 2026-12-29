@@ -65,7 +65,7 @@ class MatchdayPickTest {
     }
 
     @Test
-    void givenLatestRevision_whenApproving_thenRetainExactPointerAndDenyManagementTransitions() {
+    void givenLatestRevision_whenApproving_thenRetainExactPointerAndAllowOnlyAReturn() {
         // given / when / then
         var pick = pick();
         pick.submit();
@@ -76,14 +76,16 @@ class MatchdayPickTest {
         assertThat(pick.getApprovedRevisionNumber()).isEqualTo(2);
         assertThat(pick.getVersion()).isEqualTo(4);
         assertThat(pick.isManualOpen()).isFalse();
-        assertThatThrownBy(pick::returnForCorrection).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(pick::openMissing).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(pick::close).isInstanceOf(BusinessRuleException.class);
         assertThat(pick.getVersion()).isEqualTo(4);
+        pick.returnForCorrection();
+        assertThat(pick.getState()).isEqualTo(PickState.RETURNED);
+        assertThat(pick.getApprovedRevisionNumber()).as("the applied revision stays recorded").isEqualTo(2);
     }
 
     @Test
-    void givenApprovedPick_whenTeamResubmits_thenStartNewRevisionAndKeepApprovedPointer() {
+    void givenHistoricalResubmissionAfterApproval_whenReplaying_thenStartNewRevisionAndKeepApprovedPointer() {
         // given
         var pick = pick();
         pick.submit();

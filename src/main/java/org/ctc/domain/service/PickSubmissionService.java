@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.model.PickPayload;
+import org.ctc.domain.model.PickState;
 import org.ctc.domain.model.PickWeatherSelection;
 import org.ctc.domain.model.MatchdayPick;
 import org.ctc.domain.model.MatchdayPickRevision;
@@ -50,7 +51,7 @@ public class PickSubmissionService {
             var acceptedAt = clock.instant();
             var decision = deadlines.assessAt(new PickDeadlinePolicy.Context(
                     targets.isEligible(target.race()), target.race().getMatchday().isPicksOpen(),
-                    pick.isManualClosed(), org.ctc.domain.model.MatchdayPickWindowRules.deadline(target.race())), acceptedAt);
+                    pick.getState() == PickState.APPROVED, pick.isManualClosed(), org.ctc.domain.model.MatchdayPickWindowRules.deadline(target.race())), acceptedAt);
             if (!decision.editable()) throw new BusinessRuleException(decision.reason());
             int number = pick.submit();
             picks.save(pick);

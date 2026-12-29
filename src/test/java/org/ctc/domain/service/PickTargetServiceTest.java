@@ -255,7 +255,7 @@ class PickTargetServiceTest {
     }
 
     @Test
-    void givenApprovedOrOpenWithoutDeadlineTarget_whenListing_thenKeepTeamEditingOpen() {
+    void givenOpenTargetWithoutDeadline_whenListing_thenTheTeamMayEditUntilItsPicksAreApproved() {
         // given
         when(seasons.findById(season.getId())).thenReturn(Optional.of(season));
         when(races.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(race));
@@ -271,7 +271,7 @@ class PickTargetServiceTest {
         when(picks.findSnapshotByRaceId(race.getId())).thenReturn(Optional.of(pick));
         var approved = service.listHomeRaces(channel());
         assertThat(approved).hasSize(1);
-        assertThat(approved.getFirst().editable()).as("approval no longer locks the team").isTrue();
+        assertThat(approved.getFirst().editable()).as("approval locks the team").isFalse();
         assertThat(approved.getFirst().state()).isEqualTo(PickState.APPROVED);
         assertThat(approved.getFirst().version()).isEqualTo(2);
     }

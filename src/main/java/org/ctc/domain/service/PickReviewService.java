@@ -86,7 +86,7 @@ public class PickReviewService {
             var pick = target.pick() != null ? target.pick()
                     : new MatchdayPick(target.race(), target.season(), target.race().getHomeTeam());
             pick.requireVersion(expectedVersion);
-            if (pick.getState() == PickState.APPROVED) {
+            if (pick.getState() == PickState.APPROVED && kind != PickDecisionKind.RETURN) {
                 throw new BusinessRuleException("Approved picks are locked");
             }
             action.accept(new PickTargetService.LockedTarget(target.season(), target.race(), pick));

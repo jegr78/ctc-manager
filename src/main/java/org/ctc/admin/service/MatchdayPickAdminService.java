@@ -1,5 +1,7 @@
 package org.ctc.admin.service;
 
+import static org.ctc.admin.dto.MatchdayPickView.DEADLINE_PASSED;
+
 import java.security.Principal;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -114,7 +116,7 @@ public class MatchdayPickAdminService {
             comparison.add(new Comparison(current.label(), current.value(), submitted == null ? "No submission" : submitted.value(), changed));
         }
         var returnReason = stateReturnReason(pick, decisionHistory);
-        boolean replacement = proposed != null && existing.configured() && !existing.matches(proposed) && !reviews.holdsApproved(pick, existing);
+        boolean replacement = row.state() != PickState.APPROVED && proposed != null && existing.configured() && !existing.matches(proposed) && !reviews.holdsApproved(pick, existing);
         return new Detail(row, existing.fingerprint(), replacement, returnReason, comparison,
                 history.stream().map(revision -> new Revision(revision.getRevisionNumber(), revision.getReceiptVersion(), revision.getSubmitterId(),
                         revision.getConfirmedAt(), values(revision.getPayload(), distance))).toList(),
@@ -165,11 +167,12 @@ public class MatchdayPickAdminService {
         var day = race.getMatchday(); var season = day.getSeason(); var state = pick == null ? PickState.MISSING : pick.getState();
         boolean identity = pick == null || pick.matchesTarget(race); boolean eligible = identity && targets.isEligible(race);
         var actions = new ArrayList<PickReviewForm.Action>();
-        if (eligible && state != PickState.APPROVED) {
-            if (pick != null && pick.getLatestRevisionNumber() != null) { actions.add(PickReviewForm.Action.APPROVE); actions.add(PickReviewForm.Action.RETURN); }
+        if (eligible && pick != null && pick.getLatestRevisionNumber() != null) {
+            if (state != PickState.APPROVED) actions.add(PickReviewForm.Action.APPROVE);
+            actions.add(PickReviewForm.Action.RETURN);
         }
         var decision = deadlines.assess(new PickDeadlinePolicy.Context(eligible,
-                day.isPicksOpen(), pick != null && pick.isManualClosed(), MatchdayPickWindowRules.deadline(race)));
+                day.isPicksOpen(), state == PickState.APPROVED, pick != null && pick.isManualClosed(), MatchdayPickWindowRules.deadline(race)));
         String deadline = "Not configured"; String deadlineState = "No pick deadline";
         var effectiveDeadline = MatchdayPickWindowRules.deadline(race);
         if (effectiveDeadline != null) {
@@ -177,7 +180,7 @@ public class MatchdayPickAdminService {
             try {
                 var cutoff = deadlines.resolveDeadline(effectiveDeadline);
                 deadline += " " + cutoff.atZone(ZoneId.of("Europe/Berlin")).getOffset();
-                deadlineState = clock.instant().isBefore(cutoff) ? "Before deadline" : "Deadline passed";
+                deadlineState = clock.instant().isBefore(cutoff) ? "Before deadline" : DEADLINE_PASSED;
             } catch (BusinessRuleException ambiguous) { deadlineState = "Deadline requires management review"; }
         }
         return new Row(race.getId(), season.getId(), day.getId(), PickTargetService.label(season, race, seasonRaces, groupName), season.getDisplayLabel(), day.getLabel(),

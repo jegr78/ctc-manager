@@ -308,7 +308,7 @@ class DiscordPicksWorkflowIT extends PickPersistenceIT {
         var teammate = new Driver("12346"); teammate.command(); teammate.select(fixture.race().getId());
         assertThat(teammate.response.allText()).contains("APPROVED", payload.weather());
         assertThat(teammate.response.last().buttons()).extracting(PickGatewayMessage.Button::label)
-                .as("approval keeps the team able to resubmit before the cutoff").contains("Replace picks");
+                .as("approval locks the team").doesNotContain("Replace picks");
         assertThat(generateSiteText()).doesNotContain(carName, trackName, payload.weather());
         assertThat(wm.getAllServeEvents()).isEmpty();
 

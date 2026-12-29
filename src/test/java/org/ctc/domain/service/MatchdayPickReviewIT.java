@@ -97,6 +97,7 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
         // given
         submit(); var stale = decision(PickReviewForm.Action.APPROVE, "Test stale approval reason");
         tx.executeWithoutResult(status -> entityManager.find(Race.class, fixture.race().getId()).getMatchday().setPickDeadline(LocalDateTime.of(2020, 1, 1, 12, 0)));
+        mvc.perform(get(path())).andExpect(content().string(org.hamcrest.Matchers.containsString("only submit again with a match deadline exception")));
         // when
         mvc.perform(decision(PickReviewForm.Action.RETURN, "Test <weather> correction")).andExpect(status().is3xxRedirection());
         var returned = admin.detail(fixture.race().getId());
@@ -131,7 +132,7 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
         // then
         var approved = admin.detail(fixture.race().getId());
         assertThat(approved.row().state()).isEqualTo(PickState.APPROVED); assertThat(approved.row().approvedRevisionNumber()).isEqualTo(1);
-        assertThat(approved.row().actions()).isEmpty(); assertThat(approved.row().submittedAfterApproval()).isFalse();
+        assertThat(approved.row().actions()).containsExactly(PickReviewForm.Action.RETURN); assertThat(approved.row().submittedAfterApproval()).isFalse();
         tx.executeWithoutResult(status -> {
             var saved = entityManager.find(Race.class, fixture.race().getId());
             assertThat(saved.getCar().getId()).isEqualTo(payload.carId()); assertThat(saved.getTrack().getId()).isEqualTo(payload.trackId());
@@ -140,7 +141,7 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
             assertThat(saved.getMatchday().getId()).isEqualTo(fixture.matchday().getId()); assertThat(saved.getResults()).isEmpty();
             assertThat(lineups.findById(lineupId)).isPresent();
         });
-        mvc.perform(decision(PickReviewForm.Action.RETURN, "Forbidden approved return")).andExpect(status().isOk())
+        mvc.perform(decision(PickReviewForm.Action.APPROVE, "Forbidden second approval")).andExpect(status().isOk())
                 .andExpect(model().attributeHasErrors("form"));
         assertThat(admin.detail(fixture.race().getId()).row().version()).isEqualTo(2);
     }
@@ -183,15 +184,23 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
     }
 
     @Test
-    void givenApprovedRevision_whenTeamResubmitsBeforeDeadline_thenKeepApprovedSettingsUntilApprovedAgain() throws Exception {
+    void givenApprovedRevision_whenTheTeamWantsAChange_thenItNeedsAReturnAndTheRaceKeepsItsSettingsUntilApprovedAgain() throws Exception {
         // given
         submit(); mvc.perform(decision(PickReviewForm.Action.APPROVE, "Original approved")).andExpect(status().is3xxRedirection());
         var changed = new PickPayload(payload.trackId(), payload.carId(), payload.carPoolEntryId(), 22, payload.tyreWear(),
                 payload.fuelConsumption(), payload.refuelingSpeed(), payload.initialFuel(), payload.requiredPitStops(),
                 payload.timeProgressionMode(), payload.timeProgressionMultiplier(), payload.weather(), payload.timeOfDay(),
                 payload.availableTyres(), payload.mandatoryTyres());
+        // when / then
+        assertThatThrownBy(() -> submissions.submit(fixture.race().getId(), 2, UUID.randomUUID(), actor, changed))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Approved picks are locked");
+        mvc.perform(decision(PickReviewForm.Action.RETURN, "Test return after approval")).andExpect(status().is3xxRedirection());
+        var returned = admin.detail(fixture.race().getId());
+        assertThat(returned.row().state()).isEqualTo(PickState.RETURNED);
+        assertThat(returned.row().approvedRevisionNumber()).isEqualTo(1);
+        mvc.perform(get(path())).andExpect(content().string(org.hamcrest.Matchers.containsString("Management returned the approved picks")));
         // when
-        submissions.submit(fixture.race().getId(), 2, UUID.randomUUID(), actor, changed);
+        submissions.submit(fixture.race().getId(), 3, UUID.randomUUID(), actor, changed);
         // then
         var resubmitted = admin.detail(fixture.race().getId());
         assertThat(resubmitted.row().state()).isEqualTo(PickState.SUBMITTED);

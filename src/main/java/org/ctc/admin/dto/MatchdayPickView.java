@@ -7,6 +7,7 @@ import org.ctc.domain.model.PickDecisionKind;
 import org.ctc.domain.model.PickState;
 
 public final class MatchdayPickView {
+    public static final String DEADLINE_PASSED = "Deadline passed";
     private MatchdayPickView() { }
     public record Choice(UUID id, String label) { }
     public record DayGroup(String label, List<Choice> matchdays) { }
@@ -15,6 +16,14 @@ public final class MatchdayPickView {
                       boolean matchdayOpen, boolean manualClosed, String teamEditing, boolean targetValid,
                       List<PickReviewForm.Action> actions, boolean submittedAfterApproval, String deadlineOverridePath) {
         public Row { actions = List.copyOf(actions); }
+        public boolean approved() { return state == PickState.APPROVED; }
+        public String approvalNote() {
+            if (approved()) return actions.isEmpty() ? null : "The team cannot change approved picks. Return them to allow a correction, or edit the race settings yourself.";
+            if (!submittedAfterApproval) return null;
+            return (state == PickState.RETURNED ? "Management returned the approved picks. " : "The team submitted a new revision after approval. ")
+                    + "The race keeps its settings until you approve again.";
+        }
+        public boolean returnNeedsException() { return DEADLINE_PASSED.equals(deadlineState) && actions.contains(PickReviewForm.Action.RETURN); }
         public String stateLabel() { return submittedAfterApproval ? state + " after approval" : state.name(); }
     }
     public record Overview(UUID seasonId, UUID matchdayId, PickState state, List<Choice> seasons, List<DayGroup> matchdayGroups, List<Row> rows) {
