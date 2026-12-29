@@ -127,6 +127,28 @@ class GuideTimelineTest(unittest.TestCase):
             self.assertEqual(90, len(light))
             self.assertEqual(60, next(n for n, value in enumerate(light) if value > 128))
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_given_a_loud_short_track_when_adding_music_then_it_is_quiet_loops_and_keeps_the_length(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=64x64:r=30:d=12", str(folder / "silent.mp4")], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=440:d=5", str(folder / "Song - Band.mp3")], check=True)
+            render.add_music(folder / "silent.mp4", folder / "Song - Band.mp3", 12, folder / "v.mp4")
+            self.assertAlmostEqual(render.MUSIC_LUFS, render.loudness(folder / "v.mp4"), delta=1.5)
+            length = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(folder / "v.mp4")],
+                                    check=True, capture_output=True, text=True).stdout
+            self.assertAlmostEqual(12, float(length), delta=0.1)
+
+    def test_given_the_music_folder_when_looking_then_the_only_track_is_taken_and_two_are_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            self.assertIsNone(render.music(folder / "music"))
+            (folder / "Song - Band.mp3").touch()
+            self.assertEqual(folder / "Song - Band.mp3", render.music(folder))
+            (folder / "Other - Band.mp3").touch()
+            with self.assertRaisesRegex(ValueError, "one track"):
+                render.music(folder)
+
 
 if __name__ == "__main__":
     unittest.main()

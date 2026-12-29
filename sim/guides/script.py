@@ -85,3 +85,6 @@ class Guide:
     chapters: tuple
     prepare: typing.Optional[typing.Callable]
     closing: tuple
+    about: str
+    headline: str
+    cover: str  # the `after` of the step whose still is on the thumbnail

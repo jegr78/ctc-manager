@@ -36,8 +36,10 @@ sim/guides/guide.sh record lineup      # fresh simulation, season, recording, vi
 sim/guides/guide.sh render lineup      # only the video, after a change of captions, waiting times or cards
 ```
 
-- Results are in `~/.ctc-sim/guides/<name>/`: the video, `youtube.txt` with title, description and chapters, subtitles,
-  a thumbnail and `contact-sheet.png` with one picture per caption. Nothing is uploaded.
+- Results are in `~/.ctc-sim/guides/<name>/`: the video, `title.txt` and `description.txt` with the
+  chapters for YouTube, `thumbnail.png` (1280×720), subtitles and `contact-sheet.png` with one picture per caption. Nothing is uploaded.
+- One track in `~/.ctc-sim/guides/music/`, named `Title - Artist.mp3`, plays quietly under every video and is credited in
+  `description.txt`. It stays outside the repository; use only music that may be published on YouTube.
 - It needs `ffmpeg`. The first run installs its own Playwright and browser under `~/.ctc-sim/guides`.
 - `~/.ctc-sim/guides/real-names.txt` lists the real teams and drivers, one name a line. A recording stops when an invented
   name is on that list. The file stays outside the repository.

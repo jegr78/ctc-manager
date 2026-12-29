@@ -3,15 +3,18 @@
 import concurrent.futures
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
 
-from guides import timeline
+from guides import timeline, youtube
 from guides.recorder import refreshed
 
 FPS, WORKERS = 30, 3
+MUSIC_LUFS, FADE_IN, FADE_OUT = -28, 1.5, 4
 PAGE = pathlib.Path(__file__).with_name("stage.html")
+COVER = pathlib.Path(__file__).with_name("thumbnail.html")
 
 
 def _draw(work):
@@ -23,6 +26,19 @@ def _draw(work):
         for frame, path in work:
             page.evaluate("f => draw(f)", frame)
             page.screenshot(path=path, type="jpeg", quality=95)
+        browser.close()
+
+
+def draw_thumbnail(folder, take, guide, path):
+    from playwright.sync_api import sync_playwright
+    shot = next(shot for shot in take["shots"] if shot["after"] == guide.cover)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 720})
+        page.goto(COVER.as_uri())
+        page.evaluate("t => draw(t)", {"file": (folder / shot["file"]).resolve().as_uri(), "focus": shot["focus"], "width": take["width"],
+                                       "command": "/" + guide.name, "headline": guide.headline})
+        page.screenshot(path=str(path))
         browser.close()
 
 
@@ -39,6 +55,27 @@ def encode(paths, runs, video):
             pipe.write(pathlib.Path(path).read_bytes() * run)
     if encoder.wait():
         raise RuntimeError("ffmpeg could not write %s" % video)
+
+
+def music(folder):
+    """The track in the folder, named "Title - Artist.mp3", or None."""
+    tracks = sorted(folder.glob("*.mp3"))
+    if len(tracks) > 1:
+        raise ValueError("%s may hold only one track" % folder)
+    return tracks[0] if tracks else None
+
+
+def loudness(path):
+    report = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a", "-af", "ebur128", "-f", "null", "-"],
+                            check=True, capture_output=True, text=True).stderr
+    return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", report)[-1])
+
+
+def add_music(silent, track, seconds, video):
+    """Lays the track quietly under the whole video. Short tracks repeat."""
+    sound = "volume=%.2fdB,afade=t=in:d=%s,afade=t=out:st=%.2f:d=%s" % (MUSIC_LUFS - loudness(track), FADE_IN, seconds - FADE_OUT, FADE_OUT)
+    _ffmpeg("-i", silent, "-stream_loop", -1, "-i", track, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-af", sound,
+            "-t", "%.3f" % seconds, "-map_metadata", -1, "-movflags", "+faststart", video)
 
 
 def render(folder, guide):
@@ -63,11 +100,16 @@ def render(folder, guide):
             list(pool.map(_draw, [jobs[n:n + size] for n in range(0, len(jobs), size)]))
         name, done = take["name"], work / "done"
         done.mkdir()
-        encode(paths, runs, done / (name + ".mp4"))
-        (done / "chapters.txt").write_text(chapters)
+        track = music(folder.parent / "music")
+        if track:
+            encode(paths, runs, work / "silent.mp4")
+            add_music(work / "silent.mp4", track, line.seconds, done / (name + ".mp4"))
+        else:
+            encode(paths, runs, done / (name + ".mp4"))
         (done / (name + ".srt")).write_text(line.srt())
-        (done / "youtube.txt").write_text("%s | Community Team Cup\n\n%s\n\n%s" % (take["title"], "\n".join(take["facts"]), chapters))
-        _ffmpeg("-i", paths[0], "-vf", "scale=1280:720", "-frames:v", 1, done / "thumbnail.png")
+        (done / "title.txt").write_text(youtube.title(guide) + "\n")
+        (done / "description.txt").write_text(youtube.description(guide, chapters, track.stem if track else None))
+        draw_thumbnail(folder, take, guide, done / "thumbnail.png")
         captions = line.captions()
         for n, (_, end, _) in enumerate(captions):
             _ffmpeg("-ss", "%.3f" % (end - 0.2), "-i", done / (name + ".mp4"), "-frames:v", 1, "-vf", "scale=640:-1", work / ("sheet%03d.png" % n))

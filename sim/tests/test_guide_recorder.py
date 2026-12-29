@@ -69,7 +69,7 @@ class GuideRecorderTest(unittest.TestCase):
         self.out = pathlib.Path(folder.name) / "lineup"
 
     def play(self, stage, *steps):
-        guide = Guide("lineup", "Title", ("Fact",), (Chapter("One", steps),), None, ("Bye",))
+        guide = Guide("lineup", "Title", ("Fact",), (Chapter("One", steps),), None, ("Bye",), "About", "Do it", "Done")
         return json.loads((record(guide, stage, self.out) / "take.json").read_text())
 
     def test_given_each_kind_of_step_when_recording_then_every_visible_change_gives_one_shot(self):
@@ -119,7 +119,7 @@ class GuideRecorderTest(unittest.TestCase):
 
     def test_given_a_changed_caption_when_refreshing_then_the_take_gets_it_without_a_new_recording(self):
         def guide(*steps):
-            return Guide("lineup", "New title", ("Fact",), (Chapter("One", steps),), None, ("Bye",))
+            return Guide("lineup", "New title", ("Fact",), (Chapter("One", steps),), None, ("Bye",), "About", "Do it", "Done")
         take = self.play(FakeStage(), Show("A", "team"), Fill("A", "Reason", "two words", caption="Old"))
         fresh = refreshed(take, guide(Show("A", "team", hold=4), Fill("A", "Reason", "two words", caption="New")))
         self.assertEqual([(None, 4), ("New", None), ("New", None)], [(shot["caption"], shot["hold"]) for shot in fresh["shots"]])

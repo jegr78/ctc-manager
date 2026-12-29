@@ -9,7 +9,7 @@ import unittest
 SIM = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM))
 
-from guides import script  # noqa: E402
+from guides import script, youtube  # noqa: E402
 from guides.command import GUIDES  # noqa: E402
 
 HANDLERS = SIM.parent / "src/main/java/org/ctc/discord"
@@ -44,6 +44,20 @@ class GuideScriptsTest(unittest.TestCase):
                 if isinstance(step, (script.Click, script.Choose, script.Submit, script.Command)):
                     with self.subTest(guide=guide.name, step=step):
                         self.assertIsNotNone(step.expect)
+
+    def test_given_the_guides_when_writing_the_youtube_texts_then_they_fit_and_name_everything(self):
+        for guide in GUIDES.values():
+            with self.subTest(guide=guide.name):
+                title = youtube.title(guide)
+                text = youtube.description(guide, "0:00 Start\n", "Song - Band")
+                self.assertLessEqual(len(title), 70, "longer titles are cut in lists")
+                self.assertIn("/" + guide.name, title)
+                self.assertLess(len(text), 5000)
+                self.assertNotRegex(title + text, "[<>]", "YouTube refuses angle brackets")
+                for part in (*guide.facts, *guide.closing, "0:00 Start", "Music: Song - Band", "https://tinyurl.com/communityteamcup", "invented"):
+                    self.assertIn(part, text)
+                self.assertNotIn("Music:", youtube.description(guide, "0:00 Start\n", None))
+                self.assertIn(guide.cover, [step.after for step in steps(guide)])
 
     def test_given_any_single_guide_when_reading_then_it_prepares_its_own_start(self):
         for guide in GUIDES.values():

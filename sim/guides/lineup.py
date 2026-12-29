@@ -58,4 +58,7 @@ GUIDE = Guide(
         )),
     ),
     closing=("Submit at least one hour before the start.", "Nothing is saved before you confirm.", "The last confirmed lineup counts."),
+    about="This guide shows the teams and drivers of the Community Team Cup how to submit and change a lineup with the /lineup command "
+          "of the CTC Manager App on Discord.",
+    headline="Submit your lineup", cover="The lineup is saved, with the time and the name of the sender.",
 )
