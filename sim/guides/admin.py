@@ -429,7 +429,7 @@ class Admin:
 
     def publish_ruling(self, text):
         """Rules on the first reported case of the match."""
-        page = self.browser.open("/admin/matches/%s/incidents" % self.match_id)
+        page = self.browser.open("/admin/matches/%s/incidents" % self.match_id, notices=True)
         case = next((path for path, _ in page.links if re.fullmatch(r"/admin/incidents/[^/]+", path)), None)
         if case is None:
             raise AdminError("The match has no reported case")

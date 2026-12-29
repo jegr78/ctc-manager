@@ -156,7 +156,7 @@ class GuideSeasonTest(unittest.TestCase):
         self.assertEqual({"deadline": "2027-03-21T20:00", "offset": "+01:00", "reason": ""}, a.browser.sent[1][1])
 
     def test_given_a_reported_case_when_ruling_then_the_text_is_saved_and_that_version_published(self):
-        a = admin({"/admin/matches/7/incidents": '<a href="/admin/incidents/6">INC-1</a>',
+        a = admin({"/admin/matches/7/incidents": '<p class="alert alert-error">The cutoff has passed.</p><a href="/admin/incidents/6">INC-1</a>',
                    "/admin/incidents/6": form("/admin/incidents/6/ruling/save", ("expectedVersion", "0"), ("text", ""))},
                   [form("/admin/incidents/6/ruling/publish", ("rulingVersion", "1"))], match_id="7")
         a.publish_ruling("10 seconds")
