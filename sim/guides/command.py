@@ -4,12 +4,12 @@ import os
 import pathlib
 import sys
 
-from guides import lineup
+from guides import incidents, lineup, picks
 from guides.admin import Admin, Browser
 from guides.recorder import record
 from guides.season import SEASON, problems
 
-GUIDES = {guide.name: guide for guide in (lineup.GUIDE,)}
+GUIDES = {guide.name: guide for guide in (picks.GUIDE, lineup.GUIDE, incidents.GUIDE)}
 HOME = pathlib.Path(os.environ.get("CTC_SIM_HOME", pathlib.Path.home() / ".ctc-sim"))
 CTC, STANDIN = "http://127.0.0.1:9096", "http://127.0.0.1:8790"
 SEASON_BUILT = "2027-02-20T12:00:00Z"
@@ -37,7 +37,7 @@ def record_guide(guide):
     guide.prepare(admin)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        print(record(guide, Stage(browser, STANDIN), HOME / "guides" / guide.name))
+        print(record(guide, Stage(browser, STANDIN), HOME / "guides" / guide.name, admin))
         browser.close()
 
 

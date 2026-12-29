@@ -70,11 +70,11 @@ class GuideRecorderTest(unittest.TestCase):
 
     def play(self, stage, *steps):
         guide = Guide("lineup", "Title", ("Fact",), (Chapter("One", steps),), None, ("Bye",), "About", "Do it", "Done")
-        return json.loads((record(guide, stage, self.out) / "take.json").read_text())
+        return json.loads((record(guide, stage, self.out, "admin") / "take.json").read_text())
 
     def test_given_each_kind_of_step_when_recording_then_every_visible_change_gives_one_shot(self):
         take = self.play(FakeStage(), Show("A", "team"), Command("A", "team", "/lineup"), Click("A", "Enter"), Say("A", "team", "Hi"),
-                         Offstage(lambda: None), SetTime("2027-03-18T19:00:00Z"))
+                         Offstage(lambda admin: self.assertEqual("admin", admin)), SetTime("2027-03-18T19:00:00Z"))
         self.assertEqual(["show", "show", "type", "enter", "click", "say"], [shot["kind"] for shot in take["shots"]])
         self.assertEqual(6, len(list((self.out / "shots").iterdir())))
         self.assertEqual([0], [chapter["first"] for chapter in take["chapters"]])

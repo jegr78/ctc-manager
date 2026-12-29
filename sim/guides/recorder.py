@@ -17,8 +17,8 @@ class StepFailed(Exception):
 
 
 class Recording:
-    def __init__(self, stage, folder):
-        self.stage, self.folder, self.shots, self.step, self.cursor = stage, folder, [], 0, [WIDTH // 2, HEIGHT // 2]
+    def __init__(self, stage, folder, admin):
+        self.stage, self.folder, self.admin, self.shots, self.step, self.cursor = stage, folder, admin, [], 0, [WIDTH // 2, HEIGHT // 2]
         (folder / "shots").mkdir(parents=True)
 
     def keep(self, step, kind, target=None):
@@ -78,7 +78,7 @@ class Recording:
                 self.answered(step, before, step.expect)
                 self.keep(step, "say")
             case script.Offstage():
-                step.call()
+                step.call(self.admin)
             case script.SetTime():
                 if self.stage.dialog_open():
                     raise StepFailed(step, "the time cannot change while a dialog is open")
@@ -108,11 +108,11 @@ def refreshed(take, guide):
                        "after": steps[shot["step"]].after if last[shot["step"]] == n else None} for n, shot in enumerate(take["shots"])]}
 
 
-def record(guide, stage, out):
+def record(guide, stage, out, admin):
     """Writes the take to `out` once every step was answered; an older take stays until then."""
     folder = out.with_name(out.name + ".new")
     shutil.rmtree(folder, ignore_errors=True)
-    recording, chapters = Recording(stage, folder), []
+    recording, chapters = Recording(stage, folder, admin), []
     try:
         for chapter in guide.chapters:
             chapters.append({"title": chapter.title, "first": len(recording.shots)})

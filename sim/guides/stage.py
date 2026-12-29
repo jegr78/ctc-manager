@@ -8,7 +8,7 @@ import urllib.request
 from guides.recorder import HEIGHT, WIDTH
 
 SCALE = 3
-ANSWER_SECONDS = 5
+FIND_SECONDS, ANSWER_SECONDS = 5, 20
 
 
 class Stage:
@@ -28,7 +28,7 @@ class Stage:
         if who not in self.pages:
             context = self.browser.new_context(viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=SCALE, locale="en-GB",
                                                timezone_id="Europe/London")
-            context.set_default_timeout(ANSWER_SECONDS * 1000)
+            context.set_default_timeout(FIND_SECONDS * 1000)
             page = self.pages[who] = context.new_page()
             page.goto("%s/guide?as=%s" % (self.base, self.members[who]))
             page.wait_for_function("window.guideReady")
@@ -37,8 +37,10 @@ class Stage:
     def show(self, who, channel):
         page = self.page(who)
         page.evaluate("guideRender()")
-        page.get_by_test_id("channel-" + channel).click()
-        page.wait_for_function("name => document.querySelector('[data-testid=channel-title]').textContent === name", arg=channel)
+        entry = page.locator('.channels button[data-testid^="channel-%s"]' % channel).first
+        entry.wait_for(timeout=ANSWER_SECONDS * 1000)
+        entry.click()
+        page.wait_for_function("name => document.querySelector('[data-testid=channel-title]').textContent.startsWith(name)", arg=channel)
 
     def find(self, who, kind, name):
         page = self.page(who)
@@ -70,12 +72,12 @@ class Stage:
         self.page(who).get_by_test_id("command-input").press("Enter")
 
     def say(self, who, channel, text):
-        channels = self.page(who).evaluate("Object.fromEntries(state.channels.map(c => [c.name, c.id]))")
-        self.post("/sim/view/message", {"as": self.members[who], "channelId": channels[channel], "content": text})
+        found = self.page(who).evaluate("name => state.channels.find(c => c.name.startsWith(name)).id", channel)
+        self.post("/sim/view/message", {"as": self.members[who], "channelId": found, "content": text})
         self.show(who, channel)
 
     def text(self, who):
-        """The dialog or the last message with its ID, so that a new message with the same words counts as an answer."""
+        """The form or the last message with its ID, so that a new message with the same words counts as an answer."""
         page = self.page(who)
         if page.get_by_test_id("modal").is_visible():
             return page.get_by_test_id("modal").inner_text()

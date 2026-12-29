@@ -62,7 +62,7 @@ class Say(Step):
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Offstage(Step):
-    """Something management does between the pictures."""
+    """Something management does between the pictures; `call` gets the admin pages."""
     call: typing.Callable
 
 

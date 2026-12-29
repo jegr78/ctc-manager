@@ -152,8 +152,10 @@ class Browser:
             shown = Page(request.full_url, failure.read().decode(errors="replace")).error()
             raise AdminError("%s answered %d: %s" % (request.full_url, failure.code, shown))
 
-    def open(self, path):
-        return self.checked(Page(*self.send(path)))
+    def open(self, path, notices=False):
+        """The page. With `notices` it may show something in the style of an error."""
+        page = Page(*self.send(path))
+        return page if notices else self.checked(page)
 
     @staticmethod
     def checked(page):
@@ -402,12 +404,19 @@ class Admin:
         self.post("post-settings")
 
     def approve_pick(self):
-        page = self.browser.open("/admin/matchday-picks/" + self.race_id)
-        self.browser.submit(page.form("/decision"), action="APPROVE", reason="Approved.")
+        page = self.browser.open("/admin/matchday-picks/" + self.race_id, notices=True)
+        self.browser.submit(page.form("/decision"), action="APPROVE", reason="Approved.", replaceExisting="true")
 
     def apply_lineup(self, short):
         page = self.browser.open("/admin/matchday-lineups/%s/%s" % (self.race_id, self.teams[short]))
         self.browser.submit(page.form("/apply"))
+
+    def enter_lineups(self):
+        """Fields the first six drivers of both filmed teams."""
+        listed = self.browser.open("/admin/drivers")
+        fielded = {"driver_" + listed.link_id("/admin/drivers/", driver): self.teams[short]
+                   for short in self.season.pairings[0] for driver in self.season.team(short).drivers[:6]}
+        self.browser.submit(self.browser.open("/admin/races/%s/lineup" % self.race_id).form("/races/%s/lineup" % self.race_id), **fielded)
 
     def post_lineups(self):
         self.post("post-lineups")

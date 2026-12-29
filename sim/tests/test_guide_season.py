@@ -23,8 +23,11 @@ class FakeBrowser:
     def __init__(self, pages, answers=()):
         self.pages, self.answers, self.sent = pages, list(answers), []
 
-    def open(self, path):
-        return Page("http://ctc" + path, self.pages[path])
+    def open(self, path, notices=False):
+        page = Page("http://ctc" + path, self.pages[path])
+        if page.error() and not notices:
+            raise AdminError(page.error())
+        return page
 
     def submit(self, form, **values):
         self.sent.append((form.action.removeprefix("http://ctc"), dict(form.data(**values))))
@@ -129,10 +132,21 @@ class GuideSeasonTest(unittest.TestCase):
 
     def test_given_submitted_picks_when_approving_then_the_shown_revision_is_approved(self):
         a = admin({"/admin/matchday-picks/3": form("/admin/matchday-picks/3/decision", ("expectedVersion", "4"), ("revisionNumber", "2"),
-                                                   ("action", "RETURN"), ("reason", ""))}, race_id="3")
+                                                   ("action", "RETURN"), ("reason", ""), ("replaceExisting", ""))
+                   + '<p class="alert alert-error">Existing internal settings differ.</p>'}, race_id="3")
         a.approve_pick()
-        self.assertEqual([("/admin/matchday-picks/3/decision", {"expectedVersion": "4", "revisionNumber": "2", "action": "APPROVE", "reason": "Approved."})],
+        self.assertEqual([("/admin/matchday-picks/3/decision", {"expectedVersion": "4", "revisionNumber": "2", "action": "APPROVE", "reason": "Approved.",
+                                                                 "replaceExisting": "true"})],
                          a.browser.sent)
+
+    def test_given_the_filmed_teams_when_entering_lineups_then_six_drivers_of_each_are_fielded(self):
+        names = [name for short in ("NGR", "SLM") for name in season.SEASON.team(short).drivers]
+        listed = "".join('<a href="/admin/drivers/%d">%s</a>' % (n, name) for n, name in enumerate(names))
+        boxes = "".join('<input type="checkbox" name="driver_%d" value="t">' % n for n in range(len(names)))
+        a = admin({"/admin/drivers": listed, "/admin/races/3/lineup": '<form method="post" action="/admin/races/3/lineup">%s</form>' % boxes},
+                  race_id="3", teams={"NGR": "n", "SLM": "s"})
+        a.enter_lineups()
+        self.assertEqual({**{"driver_%d" % n: "n" for n in range(6)}, **{"driver_%d" % n: "s" for n in range(8, 14)}}, a.browser.sent[0][1])
 
     def test_given_an_unbound_match_when_opening_reports_then_it_is_bound_and_the_berlin_deadline_set(self):
         a = admin({"/admin/matches/7/incidents": form("/admin/matches/7/incidents/bind", ("channelId", "1"))},
