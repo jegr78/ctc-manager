@@ -1171,6 +1171,7 @@ tr:hover { background: var(--bg-hover); }
 .responsive-table .table-wrap { overflow-x: auto; }
 .ranking-full-table table { min-width: 640px; }
 .history-full-table table { min-width: 740px; }
+.history-full-table .entity-link { display: inline-block; padding: 4px 0; }
 .profile-heading { padding: 24px; border-left: 4px solid var(--brand); text-align: left; margin-bottom: 24px; }
 .profile-heading h1 { font-family: Conthrax, sans-serif; font-size: clamp(20px, 3vw, 32px); line-height: 1.4; overflow-wrap: anywhere; }
 .profile-heading .season-meta { margin-top: 12px; }
