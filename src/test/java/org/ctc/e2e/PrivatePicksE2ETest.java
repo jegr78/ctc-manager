@@ -85,6 +85,7 @@ class PrivatePicksE2ETest extends PlaywrightConfig {
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Private team picks")).click();
         assertThat(page.getByTestId("picks-gateway-health")).hasText("Disabled");
         assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register /picks for this guild"))).isDisabled();
+        assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register /incidents for this guild"))).isDisabled();
         page.getByLabel("Season", new Page.GetByLabelOptions().setExact(true)).selectOption(fixture.season().getId().toString());
         page.getByLabel("Team", new Page.GetByLabelOptions().setExact(true)).selectOption(fixture.homeTeam().getId().toString());
         page.getByLabel("Private text channel ID").fill(CHANNEL);
