@@ -390,6 +390,14 @@
         calendarEvents.follow(update.bind(null, cal));
     }
 
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-    else init();
+    function start() {
+        try {
+            init();
+        } finally {
+            document.querySelector('.public-calendar')?.classList.add('is-ready');
+        }
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
 })();

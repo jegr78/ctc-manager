@@ -95,6 +95,7 @@
             title.textContent = (heading + ' ' + season).trim();
             showClosingTime(answer.body.closesAt);
         }
+        page.classList.add('is-ready');
         if (again && known) title.focus();
     }
 
@@ -364,8 +365,8 @@
         });
     }
 
-    function firstInput(roleName, name) {
-        return input(rowsOf(roles.find(function (role) { return !roleName || role.dataset.role === roleName; }))[0], name);
+    function firstName(roleName) {
+        return input(rowsOf(roles.find(function (role) { return role.dataset.role === roleName; }))[0], 'name');
     }
 
     // ---- checks and sending
@@ -382,12 +383,11 @@
 
     function peopleMistakes(rows) {
         const mistakes = [];
-        const needsDiscord = !rows.some(function (row) { return input(row, 'discordName').value.trim(); });
-        roles.forEach(function (role, index) {
+        roles.forEach(function (role) {
             const own = rowsOf(role).filter(isFilled);
             if (!own.length && role.dataset.required === 'true') {
                 mistakes.push({
-                    control: firstInput(role.dataset.role, 'name'), group: role.dataset.role,
+                    control: firstName(role.dataset.role), group: role.dataset.role,
                     message: 'Enter at least one ' + role.dataset.person.toLowerCase() + '.'
                 });
             }
@@ -395,9 +395,6 @@
                 mistakes.push.apply(mistakes, textMistakes(input(row, 'name'), 'Name', true)
                     .concat(textMistakes(input(row, 'discordName'), 'Discord name', false)));
             });
-            if (index === 0 && needsDiscord) {
-                mistakes.push({control: firstInput(null, 'discordName'), group: 'DISCORD', message: 'Enter the Discord name of at least one person.'});
-            }
         });
         return mistakes;
     }
@@ -432,8 +429,8 @@
     /** The control a refusal names; the numbers of people count the rows that were sent. */
     function controlOf(field, rows) {
         const single = {
-            name: teamName, shortName: shortName, logo: logoInput, manager: firstInput('MANAGER', 'name'),
-            steward: firstInput('STEWARD', 'name'), discordName: firstInput(null, 'discordName')
+            name: teamName, shortName: shortName, logo: logoInput, manager: firstName('MANAGER'),
+            steward: firstName('STEWARD')
         };
         colors.forEach(function (color) { single[color.name + 'Color'] = color.hex; });
         const person = /^people\[(\d+)\]\.(\w+)$/.exec(field || '');
@@ -456,7 +453,7 @@
     function showRefusal(answer, rows) {
         const message = typeof answer.body.message === 'string' ? answer.body.message : UNAVAILABLE;
         const field = answer.body.field;
-        const shared = {manager: 'MANAGER', steward: 'STEWARD', discordName: 'DISCORD'};
+        const shared = {manager: 'MANAGER', steward: 'STEWARD'};
         const mistakes = [{control: controlOf(field, rows), group: Object.hasOwn(shared, field) ? shared[field] : null, message: message}];
         // A duplicate can be the earlier attempt only when it has the same name.
         const mayHaveArrived = field ? unanswered.some(function (sent) { return answer.status === 409 && sent[field] === names()[field]; })
@@ -528,7 +525,7 @@
     form.addEventListener('input', function (event) {
         if (event.target.type !== 'file') clearMistake(event.target);
         const role = event.target.closest('[data-role]');
-        if (role && event.target.value.trim()) clearShared(event.target.dataset.part === 'name' ? role.dataset.role : 'DISCORD');
+        if (role && event.target.dataset.part === 'name' && event.target.value.trim()) clearShared(role.dataset.role);
         if (event.target === teamName) updatePreview();
     });
     logoInput.addEventListener('change', function () { logoReady = readLogo(); });
