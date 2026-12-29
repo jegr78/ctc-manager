@@ -3,11 +3,13 @@ import json
 import pathlib
 import sys
 import unittest
+import unittest.mock
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from discord_standin import server  # noqa: E402
+from guides.stage import Stage  # noqa: E402
 from discord_standin.state import State  # noqa: E402
 
 try:
@@ -156,6 +158,19 @@ class GuideViewTest(unittest.TestCase):
         self.assertIn("The report", texts[0])
         self.assertNotIn("Case 1", texts[0], "the link to the thread is not repeated inside it")
         self.assertIn("An answer", texts[1])
+
+    def test_given_two_new_messages_when_waiting_then_the_answer_counts_even_if_it_is_not_the_last(self):
+        self.bot("Saved long ago")
+        stage = Stage(self.browser, self.base)
+        self.addCleanup(lambda: [page.context.close() for page in stage.pages.values()])
+        stage.show("NGR Marlow", "northgate-racing")
+        before = stage.text("NGR Marlow")
+        self.bot("Saved revision 1")
+        self.bot("A notice for everybody", private=False)
+        stage.show("NGR Marlow", "northgate-racing")
+        self.assertTrue(stage.wait("NGR Marlow", "Saved revision 1", before))
+        with unittest.mock.patch("guides.stage.ANSWER_SECONDS", 0.2):
+            self.assertFalse(stage.wait("NGR Marlow", "Saved long ago", before), "an old message is no answer")
 
     def test_given_a_spoiler_when_rendering_then_it_is_covered(self):
         self.bot("Case\n||[CTC INC-1]||")

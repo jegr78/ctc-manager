@@ -77,20 +77,17 @@ class Stage:
         self.show(who, channel)
 
     def text(self, who):
-        """The form or the last message with its ID, so that a new message with the same words counts as an answer."""
+        """The open form, or every message with its ID, so that a new message with the same words counts as an answer."""
         page = self.page(who)
         if page.get_by_test_id("modal").is_visible():
-            return page.get_by_test_id("modal").inner_text()
-        messages = page.get_by_test_id("message")
-        return messages.last.evaluate("m => m.dataset.messageId + '\\n' + m.innerText") if messages.count() else ""
+            return [page.get_by_test_id("modal").inner_text()]
+        return page.get_by_test_id("message").evaluate_all("all => all.map(m => m.dataset.messageId + '\\n' + m.innerText)")
 
     def wait(self, who, expect, before):
+        """Waits for a new or changed message with the expected words. Another message may follow it at any time."""
         page, end = self.page(who), time.monotonic() + ANSWER_SECONDS
         page.wait_for_function("window.guideBusy === 0")
-        while expect is not None:
-            shown = self.text(who)
-            if expect in shown and shown != before:
-                break
+        while expect is not None and not any(expect in shown and shown not in (before or ()) for shown in self.text(who)):
             if time.monotonic() > end:
                 return False
             page.wait_for_timeout(100)
