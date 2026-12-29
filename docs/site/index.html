@@ -6,12 +6,13 @@
     <link rel="icon" type="image/png" href="assets/img/ctc-logo-white.png?v=d975912c24">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/img/ctc-logo-white.png?v=d975912c24">
     <title>CTC - Community Team Cup</title>
-    <link rel="stylesheet" href="assets/css/style.css?v=1b85a6b1d1">
+    <meta name="description" content="Community Team Cup, a Gran Turismo 7 team league. Standings, results, teams, drivers and statistics of every season.">
+    <link rel="stylesheet" href="assets/css/style.css?v=809ea49c1d">
     <script defer src="assets/js/navigation.js?v=c51fec1140"></script>
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Community Team Cup">
     <meta property="og:title" content="CTC - Community Team Cup">
-    <meta property="og:description" content="Community Team Cup, a Gran Turismo 7 team league.">
+    <meta property="og:description" content="Community Team Cup, a Gran Turismo 7 team league. Standings, results, teams, drivers and statistics of every season.">
     <meta property="og:url" content="https://jegr78.github.io/ctc-manager/index.html">
     <meta property="og:image" content="https://jegr78.github.io/ctc-manager/assets/img/ctc-share.png">
     <meta property="og:image:width" content="1200">
@@ -52,8 +53,8 @@
     <main class="main" id="main-content" tabindex="-1">
         <section>
     <div class="hero landing-hero brand-stage  hero--video">
-        <div class="hero-video-bg">
-            <div id="yt-hero-player"></div>
+        <div class="hero-video-bg" aria-hidden="true">
+            <div id="hero-trailer" data-video="VK4D6xHKQqE"></div>
         </div>
         <div class="hero-video-overlay" aria-hidden="true"></div>
         <div class="hero-content">
@@ -115,54 +116,7 @@
     <script defer src="assets/js/calendar-events.js?v=a93896ba54"></script>
     <script defer src="assets/js/next-event.js?v=624e487088"></script>
     
-    <script>
-    (function() {
-        var videoId = "VK4D6xHKQqE";
-        var tag = document.createElement('script');
-        tag.src = 'https://www.youtube.com/iframe_api';
-        // Only a sandboxed page has the origin "null", so visitors who block YouTube do not see the hint.
-        tag.onerror = function() {
-            if (window.origin === 'null') document.getElementById('trailer-hint').hidden = false;
-        };
-        document.head.appendChild(tag);
-
-        var playerReady = false;
-        window.onYouTubeIframeAPIReady = function() {
-            new YT.Player('yt-hero-player', {
-                videoId: videoId,
-                playerVars: {
-                    autoplay: 1,
-                    mute: 1,
-                    controls: 0,
-                    loop: 1,
-                    playlist: videoId,
-                    rel: 0,
-                    playsinline: 1,
-                    disablekb: 1,
-                    fs: 0,
-                    iv_load_policy: 3
-                },
-                events: {
-                    onReady: function(event) {
-                        playerReady = true;
-                        event.target.playVideo();
-                    },
-                    onStateChange: function(event) {
-                        if (!playerReady) return;
-                        try {
-                            if (event.data === YT.PlayerState.ENDED) {
-                                event.target.seekTo(0);
-                                event.target.playVideo();
-                            }
-                        } catch (e) {
-                            // player may be unavailable during page unload
-                        }
-                    }
-                }
-            });
-        };
-    })();
-    </script>
+    <script defer src="assets/js/trailer.js?v=4afcce0cfd"></script>
 
     <section id="about-cup" class="landing-about" aria-labelledby="about-title">
         <p class="eyebrow">The competition</p>
