@@ -12,7 +12,7 @@ from guides import timeline, youtube
 from guides.recorder import refreshed
 
 FPS, WORKERS = 30, 3
-MUSIC_LUFS, FADE_IN, FADE_OUT = -28, 1.5, 4
+MUSIC_LUFS, FADE_IN, FADE_OUT = -34, 1.5, 4
 PAGE = pathlib.Path(__file__).with_name("stage.html")
 COVER = pathlib.Path(__file__).with_name("thumbnail.html")
 
