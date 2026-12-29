@@ -65,7 +65,7 @@
             <div class="signup-column signup-card">
                 <h2>People</h2>
                 <p class="signup-hint">One person can take several roles; enter the name in each of them. Only the league's administration sees the names. They are never published.</p>
-                <p class="signup-hint" id="signup-discord-hint">At least one person needs a Discord name and must be on the CTC Discord server, because the league contacts your team there.
+                <p class="signup-hint" id="signup-discord-hint">The Discord name is optional. The league contacts your team on the CTC Discord server.
                     <a th:replace="~{site/fragments/discord-invitation :: link}">Join the CTC Discord server</a></p>
                 <fieldset class="signup-role" th:each="role : ${signup.roles()}" th:attr="data-role=${role.value()},data-person=${role.person()},data-required=${role.required()}">
                     <legend th:text="${role.title() + (role.required() ? ' *' : '')}">Team managers *</legend>

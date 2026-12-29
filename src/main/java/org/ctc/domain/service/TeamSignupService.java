@@ -263,9 +263,6 @@ public class TeamSignupService {
     private static void requireContacts(TeamSignup signup) {
         requireRole(signup, TeamRole.MANAGER, "manager", "Enter at least one team manager.");
         requireRole(signup, TeamRole.STEWARD, "steward", "Enter at least one team steward.");
-        if (signup.getPeople().stream().allMatch(person -> person.getDiscordName() == null)) {
-            throw SignupText.invalid("discordName", "Enter the Discord name of at least one person.");
-        }
     }
 
     private static void requireRole(TeamSignup signup, TeamRole role, String field, String message) {

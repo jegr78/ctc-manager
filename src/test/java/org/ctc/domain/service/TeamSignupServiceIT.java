@@ -127,12 +127,20 @@ class TeamSignupServiceIT {
     }
 
     @Test
+    void givenPeopleWithoutDiscordNames_whenSubmitting_thenTheSignupIsAccepted() {
+        // when
+        var id = service.submit(form("Team", "T", List.of(new Person(TeamRole.MANAGER, "Test", " "), STEWARD)), null).getId();
+
+        // then
+        assertThat(jdbc.queryForObject("select count(*) from team_signup_people where signup_id = ? and discord_name is null", Integer.class, id)).isEqualTo(2);
+    }
+
+    @Test
     void givenIncompletePeople_whenSubmitting_thenTheMissingFieldIsNamed() {
         // when / then
         refused(form("Team", "T", List.of(STEWARD)), Reason.INVALID, "manager");
         refused(form("Team", "T", List.of(MANAGER)), Reason.INVALID, "steward");
         refused(form("Team", "T", null), Reason.INVALID, "manager");
-        refused(form("Team", "T", List.of(new Person(TeamRole.MANAGER, "Test", " "), STEWARD)), Reason.INVALID, "discordName");
         refused(form("Team", "T", List.of(MANAGER, STEWARD, new Person(TeamRole.BROADCASTER, " ", null))), Reason.INVALID, "people[2].name");
         refused(form("Team", "T", List.of(MANAGER, STEWARD, new Person(null, "Test", null))), Reason.INVALID, "people[2].role");
         refused(form("Team", "T", Arrays.asList(MANAGER, STEWARD, null)), Reason.INVALID, "people[2].role");

@@ -231,10 +231,6 @@ class TeamSignupDecisionIT {
 
         // when / then
         refused(id, "people", form -> form.getPeople().getFirst().setDiscordUserId(" "));
-        refused(id, "people", form -> form.getPeople().forEach(person -> {
-            person.setDiscordName(null);
-            person.setDiscordUserId(null);
-        }));
         refused(id, "teamChoice", form -> form.setTeamChoice(null));
         refused(id, "teamChoice", form -> form.setTeamChoice("other"));
         refused(id, "teamChoice", form -> form.setTeamChoice(UUID.randomUUID().toString()));
@@ -274,7 +270,7 @@ class TeamSignupDecisionIT {
     }
 
     @Test
-    void givenDiscordNameThatIsClearedOnTheReviewPage_whenApprovingWithoutUserId_thenTheRefusalNamesTheWayOut() {
+    void givenDiscordNameThatIsClearedOnTheReviewPage_whenApprovingWithoutUserId_thenTheTeamJoins() {
         // given
         var id = signup(false);
         var form = form(id, SignupReviewForm.NEW_TEAM);
@@ -283,9 +279,11 @@ class TeamSignupDecisionIT {
             person.setDiscordUserId(null);
         });
 
-        // when / then
-        assertThatThrownBy(() -> service.approve(id, form)).hasMessage("Enter the Discord user ID of at least one person. "
-                + "If a Discord name was entered by mistake, reject and delete this signup and add it again without the name.");
+        // when
+        var place = service.approve(id, form);
+
+        // then
+        assertThat(people(place.getId())).containsExactly(tuple(TeamRole.MANAGER, "Test Manager", null), tuple(TeamRole.STEWARD, "Test Steward", null));
     }
 
     @Test
