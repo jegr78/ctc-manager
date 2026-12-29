@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -60,8 +61,8 @@ public class PickTargetService {
             throw new BusinessRuleException("An authorized channel actor is required");
         }
         actor = access.authorizeChannel(actor.guildId(), actor.channelId(), actor.userId());
-        var result = new LinkedHashMap<UUID, HomeRaceTarget>();
-        boolean severalSeasons = actor.bindings().stream().map(ChannelPickActor.Binding::seasonId).distinct().count() > 1;
+        var found = new LinkedHashMap<UUID, Found>();
+        var openSeasons = new HashSet<UUID>();
         for (var binding : actor.bindings()) {
             if (binding.seasonId() == null || binding.teamId() == null) throw unavailable();
             var season = seasons.findById(binding.seasonId()).orElse(null);
@@ -79,12 +80,19 @@ public class PickTargetService {
                 var state = pick == null ? PickState.MISSING : pick.getState();
                 var decision = deadlines.assess(new PickDeadlinePolicy.Context(eligible, race.getMatchday().isPicksOpen(),
                         state == PickState.APPROVED, pick != null && pick.isManualClosed(), org.ctc.domain.model.MatchdayPickWindowRules.deadline(race)));
-                result.putIfAbsent(race.getId(), new HomeRaceTarget(race.getId(), teamLabel(season, race, rows, groups.get(race.getId()), severalSeasons), state,
-                        pick == null ? 0 : pick.getVersion(), decision.editable(), decision.reason()));
+                if (race.getMatchday().isPicksOpen()) openSeasons.add(season.getId());
+                found.putIfAbsent(race.getId(), new Found(season, race, rows, groups.get(race.getId()), state,
+                        pick == null ? 0 : pick.getVersion(), decision));
             }
         }
-        return result.values().stream().sorted(Comparator.comparing(HomeRaceTarget::label).thenComparing(HomeRaceTarget::raceId)).toList();
+        return found.values().stream().map(row -> new HomeRaceTarget(row.race().getId(),
+                        teamLabel(row.season(), row.race(), row.rows(), row.groupName(), openSeasons.size() > 1),
+                        row.state(), row.version(), row.decision().editable(), row.decision().reason()))
+                .sorted(Comparator.comparing(HomeRaceTarget::label).thenComparing(HomeRaceTarget::raceId)).toList();
     }
+
+    private record Found(Season season, Race race, List<Race> rows, String groupName, PickState state, long version,
+                         PickDeadlinePolicy.Decision decision) { }
 
     public static String label(Season season, Race race, List<Race> rows, String groupName) {
         var phase = race.getMatchday().getPhase();
@@ -94,7 +102,7 @@ public class PickTargetService {
         return label(parts, race, rows, groupName);
     }
 
-    /** Names the season only when the channel serves several, and the phase only outside the regular season. */
+    /** Names the season only while the channel has open races of several, and the phase only outside the regular season. */
     private static String teamLabel(Season season, Race race, List<Race> rows, String groupName, boolean withSeason) {
         var phase = race.getMatchday().getPhase();
         var parts = new ArrayList<String>();

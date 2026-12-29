@@ -362,6 +362,30 @@ class PickTargetServiceTest {
         assertThat(label).startsWith("Playoff | ").doesNotContain(season.getDisplayLabel());
     }
 
+    @Test
+    void givenBindingOfAPastSeason_whenListingAndLoading_thenLabelLeavesTheSeasonOut() {
+        // given
+        var past = new Season("Test past season"); past.setId(UUID.randomUUID());
+        var phase = new SeasonPhase(); phase.setId(UUID.randomUUID()); phase.setSeason(past); phase.setPhaseType(PhaseType.REGULAR);
+        var day = new Matchday(phase, "Past matchday", 1); day.setId(UUID.randomUUID()); day.setPicksOpen(false);
+        var match = new Match(day, home, away); match.setId(UUID.randomUUID());
+        var old = new Race(); old.setId(UUID.randomUUID()); old.setMatchday(day); old.setMatch(match);
+        old.setDateTime(race.getDateTime().minus(300, ChronoUnit.DAYS)); match.getRaces().add(old);
+        var both = new ChannelPickActor("123", "456", "12345", Set.of(new ChannelPickActor.Binding(season.getId(), home.getId()),
+                new ChannelPickActor.Binding(past.getId(), home.getId())));
+        when(access.authorizeChannel("123", "456", "12345")).thenReturn(both);
+        when(seasons.findById(season.getId())).thenReturn(Optional.of(season)); when(seasons.findById(past.getId())).thenReturn(Optional.of(past));
+        when(races.findByMatchdaySeasonId(season.getId())).thenReturn(List.of(race));
+        when(races.findByMatchdaySeasonId(past.getId())).thenReturn(List.of(old));
+
+        // when
+        String listed = service.listHomeRaces(both).getFirst().label();
+        String loaded = service.homeRace(both, race.getId()).label();
+
+        // then
+        assertThat(listed).doesNotContain(season.getDisplayLabel()).isEqualTo(loaded);
+    }
+
     private ChannelPickActor channel() {
         return new ChannelPickActor("123", "456", "12345", Set.of(new ChannelPickActor.Binding(season.getId(), home.getId())));
     }
