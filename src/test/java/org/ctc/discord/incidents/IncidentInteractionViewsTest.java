@@ -96,7 +96,12 @@ class IncidentInteractionViewsTest {
     @Test
     void givenLongName_whenLabellingMenuOption_thenCutToDiscordLimitWithoutSplittingAnEmoji() {
         // given
+<<<<<<< HEAD
         String name = "x".repeat(95) + "\uD83D\uDE00" + "y".repeat(20);
+||||||| parent of 04baaaf4 (fix(incidents): show driver names in Discord menus without backslashes)
+=======
+        String name = "x".repeat(96) + "\uD83D\uDE00" + "y".repeat(20);
+>>>>>>> 04baaaf4 (fix(incidents): show driver names in Discord menus without backslashes)
 
         // when
         String label = IncidentInteractionViews.option(name);
