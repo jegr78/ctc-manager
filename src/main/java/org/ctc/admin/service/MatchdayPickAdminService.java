@@ -1,5 +1,7 @@
 package org.ctc.admin.service;
 
+import static org.ctc.admin.dto.MatchdayPickView.DEADLINE_PASSED;
+
 import java.security.Principal;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -178,7 +180,7 @@ public class MatchdayPickAdminService {
             try {
                 var cutoff = deadlines.resolveDeadline(effectiveDeadline);
                 deadline += " " + cutoff.atZone(ZoneId.of("Europe/Berlin")).getOffset();
-                deadlineState = clock.instant().isBefore(cutoff) ? "Before deadline" : "Deadline passed";
+                deadlineState = clock.instant().isBefore(cutoff) ? "Before deadline" : DEADLINE_PASSED;
             } catch (BusinessRuleException ambiguous) { deadlineState = "Deadline requires management review"; }
         }
         return new Row(race.getId(), season.getId(), day.getId(), PickTargetService.label(season, race, seasonRaces, groupName), season.getDisplayLabel(), day.getLabel(),

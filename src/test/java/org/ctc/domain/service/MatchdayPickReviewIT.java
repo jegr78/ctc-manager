@@ -97,6 +97,7 @@ class MatchdayPickReviewIT extends PickPersistenceIT {
         // given
         submit(); var stale = decision(PickReviewForm.Action.APPROVE, "Test stale approval reason");
         tx.executeWithoutResult(status -> entityManager.find(Race.class, fixture.race().getId()).getMatchday().setPickDeadline(LocalDateTime.of(2020, 1, 1, 12, 0)));
+        mvc.perform(get(path())).andExpect(content().string(org.hamcrest.Matchers.containsString("only submit again with a match deadline exception")));
         // when
         mvc.perform(decision(PickReviewForm.Action.RETURN, "Test <weather> correction")).andExpect(status().is3xxRedirection());
         var returned = admin.detail(fixture.race().getId());
