@@ -54,10 +54,10 @@ GUIDE = Guide(
         )),
         Chapter("Choose the weather", (
             Choose(ME, "Choose Preset or Custom", ("Preset",), expect="Preset weather", caption="Preset is one weather code. Custom has 6 to 8 slots in order."),
-            Choose(ME, "Choose weather code", ("S05",), expect="Nothing has been saved", caption="Choose the weather code from the game."),
+            Choose(ME, "Choose weather code", ("S05",), expect="Nothing has been saved", caption="Choose the weather code from the game.", after="Now check every value."),
         )),
         Chapter("Check and confirm", (
-            Click(ME, "Confirm submission", expect="Saved revision 1", caption="Check every value. Nothing is saved before you click Confirm submission.",
+            Click(ME, "Confirm submission", expect="Saved revision 1", caption="Nothing is saved before you click Confirm submission.",
                   after="Your picks are saved. Until the approval you can replace them."),
         )),
         Chapter("Who can see your picks", (
@@ -79,5 +79,5 @@ GUIDE = Guide(
     closing=("Submit at least 14 days before the planned weekend.", "Nothing is saved before you confirm.", "Approved picks are locked."),
     about="This guide shows the teams of the Community Team Cup how to submit the picks for a home match with the /picks command of the "
           "CTC Manager App on Discord.",
-    headline="Submit your picks", cover="Your picks are saved. Until the approval you can replace them.",
+    headline="Submit your picks", cover="Now check every value.",
 )

@@ -53,7 +53,7 @@ function stamp(epoch, style) {
     return new Intl.DateTimeFormat("en-GB", formats[style] || formats.f).format(date);
 }
 
-const MARKS = /<t:(\d+)(?::([tTdDfFR]))?>|<@!?(\d+)>|\*\*([^*]+)\*\*|`([^`]+)`|\\([\\*_~`|>.#()\[\]-])|(https?:\/\/[^\s<>]+)/g;
+const MARKS = /<t:(\d+)(?::([tTdDfFR]))?>|<@!?(\d+)>|\*\*([^*]+)\*\*|\|\|([^|]+)\|\||`([^`]+)`|\\([\\*_~`|>.#()\[\]-])|(https?:\/\/[^\s<>]+)/g;
 
 function inline(text) {
     const parts = [];
@@ -61,10 +61,11 @@ function inline(text) {
     for (const match of text.matchAll(MARKS)) {
         parts.push(text.slice(end, match.index));
         end = match.index + match[0].length;
-        const [, epoch, style, member, bold, code, escaped, link] = match;
+        const [, epoch, style, member, bold, spoiler, code, escaped, link] = match;
         if (epoch) parts.push(el("span", {class: "stamp"}, stamp(Number(epoch), style)));
         else if (member) parts.push(el("span", {class: "mention"}, "@" + (state.members.find(m => m.id === member)?.username || "unknown-user")));
         else if (bold) parts.push(el("strong", {}, ...inline(bold)));
+        else if (spoiler) parts.push(el("span", {class: "spoiler"}, spoiler));
         else if (code) parts.push(el("code", {}, code));
         else if (escaped) parts.push(escaped);
         else parts.push(el("a", {href: link}, link));
@@ -246,7 +247,9 @@ async function render(force) {
     const list = byTest("messages");
     list.replaceChildren(...(state.messages[current] || []).map(renderMessage));
     await Promise.all([...list.querySelectorAll("img")].map(image => image.decode().catch(() => {})));
-    list.scrollTop = list.scrollHeight;
+    const last = list.lastElementChild;
+    const tall = last && last.offsetHeight > list.clientHeight;
+    list.scrollTop = tall ? last.offsetTop - list.offsetTop : list.scrollHeight;
     renderCommands();
 }
 

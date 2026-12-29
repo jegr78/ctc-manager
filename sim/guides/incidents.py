@@ -3,7 +3,7 @@
 from guides.script import Chapter, Choose, Click, Command, Fill, Guide, Offstage, Say, SetTime, Show, Submit
 
 ME, RIVAL, MATCH = "NGR Marlow", "SLM Okafor", "md1-rs-ngr-vs-slm"
-THREAD = "INC"  # the thread's name begins with the reference
+THREAD = "NGR vs SLM"  # the thread's name begins with the pairing
 RULING = ("**Decision**\nSLM_Pike forced NGR_Hawke off the track at Les Combes on lap 7.\n"
           "**Penalty:** 10 seconds for SLM_Pike.\nEvery penalty second also costs the team one penalty point.")
 

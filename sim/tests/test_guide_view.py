@@ -142,6 +142,19 @@ class GuideViewTest(unittest.TestCase):
         self.assertEqual("Deadline", page.locator("[data-testid=message] strong").first.inner_text())
         self.assertEqual("small", page.locator("[data-testid=message] small").inner_text())
 
+    def test_given_a_spoiler_when_rendering_then_it_is_covered(self):
+        self.bot("Case\n||[CTC INC-1]||")
+        spoiler = self.open().locator("[data-testid=message] .spoiler")
+        self.assertEqual("[CTC INC-1]", spoiler.text_content())
+        self.assertEqual("rgba(0, 0, 0, 0)", spoiler.evaluate("e => getComputedStyle(e).color"))
+
+    def test_given_a_message_taller_than_the_chat_when_rendering_then_its_first_line_is_shown(self):
+        self.bot("Short")
+        self.bot("First line\n" + "\n".join("line %d" % n for n in range(40)))
+        page = self.open()
+        chat, message = page.get_by_test_id("messages").bounding_box(), page.get_by_test_id("message").last.bounding_box()
+        self.assertAlmostEqual(chat["y"], message["y"], delta=20)
+
     def test_given_bot_and_member_messages_when_rendering_then_labels_name_them(self):
         self.bot("Private")
         self.bot("Public", private=False)
