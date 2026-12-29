@@ -195,6 +195,33 @@ class PublicSiteE2ETest extends PlaywrightConfig {
 	}
 
 	@Test
+	void givenDriverWithRaces_whenOpeningTheSeasonPage_thenTheMatchdayLinksOfTheTableAreLargeEnoughToHit() throws IOException {
+		// given
+		setupPage();
+		page.setViewportSize(1440, 900);
+		String driver;
+		try (var files = Files.list(ROOT.resolve(season("driver")))) {
+			driver = files.filter(file -> contains(file, "history-full-table")).findFirst().orElseThrow().getFileName().toString();
+		}
+
+		// when
+		page.navigate(site(season("driver/" + driver)));
+
+		// then
+		var link = page.locator(".history-full-table td .entity-link").first();
+		assertThat(link).isVisible();
+		assertThat(link.boundingBox().height).as("height of a click target").isGreaterThanOrEqualTo(24);
+	}
+
+	private static boolean contains(Path file, String text) {
+		try {
+			return Files.readString(file).contains(text);
+		} catch (IOException unreadable) {
+			throw new java.io.UncheckedIOException(unreadable);
+		}
+	}
+
+	@Test
 	void givenAPlayerThatIsNotPlayingYet_whenItReportsThatItPlays_thenTheTrailerFadesIn() {
 		// given
 		setupPage();
