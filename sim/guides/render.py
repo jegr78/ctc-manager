@@ -65,6 +65,12 @@ def music(folder):
     return tracks[0] if tracks else None
 
 
+def credit(track):
+    """Title, artist and the source from `credit.txt` beside the track, if there is one."""
+    source = track.with_name("credit.txt")
+    return track.stem + (", " + source.read_text().strip() if source.exists() else "")
+
+
 def loudness(path):
     report = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a", "-af", "ebur128", "-f", "null", "-"],
                             check=True, capture_output=True, text=True).stderr
@@ -108,7 +114,7 @@ def render(folder, guide):
             encode(paths, runs, done / (name + ".mp4"))
         (done / (name + ".srt")).write_text(line.srt())
         (done / "title.txt").write_text(youtube.title(guide) + "\n")
-        (done / "description.txt").write_text(youtube.description(guide, chapters, track.stem if track else None))
+        (done / "description.txt").write_text(youtube.description(guide, chapters, credit(track) if track else None))
         draw_thumbnail(folder, take, guide, done / "thumbnail.png")
         captions = line.captions()
         for n, (_, end, _) in enumerate(captions):

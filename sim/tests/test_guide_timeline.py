@@ -145,6 +145,9 @@ class GuideTimelineTest(unittest.TestCase):
             self.assertIsNone(render.music(folder / "music"))
             (folder / "Song - Band.mp3").touch()
             self.assertEqual(folder / "Song - Band.mp3", render.music(folder))
+            self.assertEqual("Song - Band", render.credit(folder / "Song - Band.mp3"))
+            (folder / "credit.txt").write_text("YT Audio Library\n")
+            self.assertEqual("Song - Band, YT Audio Library", render.credit(folder / "Song - Band.mp3"))
             (folder / "Other - Band.mp3").touch()
             with self.assertRaisesRegex(ValueError, "one track"):
                 render.music(folder)
