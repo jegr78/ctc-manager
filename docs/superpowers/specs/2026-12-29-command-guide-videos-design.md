@@ -59,7 +59,7 @@ A synthetic season "CTC 2027" in the simulation instance, built for each run fro
 | Car pool | the eleven categories and ten One-Makes of the season, with the same filters | season 2027, Rulebook 3.1 |
 | Track pool | the catalog without dirt, snow, ovals and Nordschleife Tourist, as in the season | season 2027, Rulebook 3.3 |
 | Matchdays | eight, on the published weekends, the first on 19 to 21 March 2027 | Rulebook 4 |
-| Pick deadline | two weeks before the matchday | Rulebook 2.3 |
+| Pick deadline | 14 days before the Friday of the planned weekend at 22:00 Berlin time, for matchday 1 Friday, 5 March 2027 | owner, Rulebook 2.3 |
 | Lineup deadline | one hour before the start | CTC Manager |
 | Reporting deadline | 24 hours after the planned start | Rulebook 10.1 |
 
@@ -107,7 +107,8 @@ Captions use the words of the rulebook and one sentence each.
 
 ### /picks
 
-1. Who, where, until when: every member of the private team channel, for home matches, until two weeks before the match day.
+1. Who, where, until when: every member of the private team channel, for home matches, until 14 days before the planned weekend.
+   The bot shows the exact time.
 2. Type `/picks`, choose the race, **Enter picks**.
 3. Choose the track, then category or One-Make and the car. Caption: each entry and each track layout only once per season.
 4. Fill in race values, race strategy, mandatory tyres and time, with start type and slipstream.
