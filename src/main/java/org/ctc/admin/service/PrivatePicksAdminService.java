@@ -106,6 +106,15 @@ public class PrivatePicksAdminService {
         }
     }
 
+    public void registerIncidentsCommand() {
+        var config = registrable();
+        try {
+            discord.registerIncidentsGuildCommand(config.getBotApplicationId(), config.getGuildId());
+        } catch (DiscordApiException | RuntimeException unavailable) {
+            throw new BusinessRuleException("The incidents command could not be registered. Retry when Discord is available.");
+        }
+    }
+
     public void registerStatsCommand() {
         var config = registrable();
         try {

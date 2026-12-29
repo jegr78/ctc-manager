@@ -42,14 +42,14 @@ class PrivatePicksSecurityIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"bindings/save", "bindings/id/delete", "register-command"})
+    @ValueSource(strings = {"bindings/save", "bindings/id/delete", "register-command", "register-incidents-command"})
     void givenAnonymousMutationWithCsrf_whenPosting_thenRejectBeforeManagementService(String route) throws Exception {
         // when / then
         mvc.perform(post(path(route)).with(csrf())).andExpect(status().isUnauthorized());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"bindings/save", "bindings/id/delete", "register-command"})
+    @ValueSource(strings = {"bindings/save", "bindings/id/delete", "register-command", "register-incidents-command"})
     @WithMockUser
     void givenAuthenticatedMutationWithoutCsrf_whenPosting_thenPreserveCsrfProtection(String route) throws Exception {
         // when / then

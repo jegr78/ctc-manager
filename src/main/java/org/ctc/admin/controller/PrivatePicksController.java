@@ -60,6 +60,17 @@ public class PrivatePicksController {
         return REDIRECT;
     }
 
+    @PostMapping("/register-incidents-command")
+    public String registerIncidents(RedirectAttributes redirect) {
+        try {
+            service.registerIncidentsCommand();
+            redirect.addFlashAttribute("successMessage", "Incidents command registered for the configured server.");
+        } catch (BusinessRuleException failure) {
+            redirect.addFlashAttribute("errorMessage", failure.getMessage());
+        }
+        return REDIRECT;
+    }
+
     @PostMapping("/register-stats-command")
     public String registerStats(RedirectAttributes redirect) {
         try {

@@ -70,6 +70,13 @@ public class DiscordRestClient {
                 .retrieve().toBodilessEntity());
     }
 
+    public void registerIncidentsGuildCommand(String applicationId, String guildId) throws DiscordApiException {
+        execute(() -> bot.post().uri("/applications/{applicationId}/guilds/{guildId}/commands", applicationId, guildId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("type", 1, "name", "incidents", "description", "Report and manage your own match incidents"))
+                .retrieve().toBodilessEntity());
+    }
+
     public void registerStatsGuildCommand(String applicationId, String guildId) throws DiscordApiException {
         execute(() -> bot.post().uri("/applications/{applicationId}/guilds/{guildId}/commands", applicationId, guildId)
                 .contentType(MediaType.APPLICATION_JSON)

@@ -197,4 +197,15 @@ class PrivatePicksAdminServiceTest {
         var form = new PrivatePickBindingForm(); form.setSeasonId(season.getId()); form.setTeamId(team.getId()); form.setChannelId("200");
         return form;
     }
+
+    @Test
+    void givenDiscordFailure_whenRegisteringIncidents_thenReportItWithoutRemoteDetail() throws Exception {
+        // given
+        org.mockito.Mockito.doThrow(new RuntimeException("remote detail")).when(discord).registerIncidentsGuildCommand("900", "100");
+
+        // when / then
+        assertThatThrownBy(service::registerIncidentsCommand).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The incidents command could not be registered. Retry when Discord is available.");
+        verify(discord).registerIncidentsGuildCommand("900", "100");
+    }
 }
