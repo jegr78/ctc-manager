@@ -1,10 +1,13 @@
 import pathlib
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from guides import timeline  # noqa: E402
+from guides import render, timeline  # noqa: E402
 
 CHAT = {"x": 312, "y": 0, "width": 968, "height": 620}
 FOCUS = {"x": 400, "y": 300, "width": 500, "height": 200}
@@ -63,6 +66,11 @@ class GuideTimelineTest(unittest.TestCase):
         starts = [int(line.split()[0].split(":")[0]) * 60 + int(line.split()[0].split(":")[1]) for line in lines]
         self.assertTrue(all(after - before >= 10 for before, after in zip(starts, starts[1:])), starts)
 
+    def test_given_waiting_stills_when_writing_chapters_then_each_starts_with_its_own_first_caption(self):
+        t = timeline.build(take(*[shot(caption="Step %d" % n, hold=6) for n in range(6)], firsts=(0, 2, 4)))
+        starts = {scene.caption: scene.start for scene in reversed(t.scenes) if scene.caption}
+        self.assertEqual([0, starts["Step 0"], starts["Step 2"], starts["Step 4"]], [start for start, _ in t.chapters()])
+
     def test_given_short_chapters_when_building_then_it_is_refused(self):
         with self.assertRaisesRegex(ValueError, "Part 1.*10 seconds"):
             timeline.build(take(shot(), shot(), shot(), firsts=(0, 1, 2))).chapters_text()
@@ -105,6 +113,19 @@ class GuideTimelineTest(unittest.TestCase):
         self.assertEqual(["Who"], t.frame(4)["card"]["lines"])
         self.assertEqual(["Bye"], t.frame(t.seconds - 0.1)["card"]["lines"])
         self.assertEqual("Questions? Ask in your team channel.", t.frame(t.seconds - 0.1)["card"]["foot"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_given_many_short_pictures_when_encoding_then_the_last_one_starts_on_time(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            for name, color in (("a", "black"), ("b", "white")):
+                subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=%s:s=64x64" % color, "-frames:v", "1", str(folder / (name + ".jpg"))], check=True)
+            black, white = folder / "a.jpg", folder / "b.jpg"
+            render.encode([black] * 60 + [white], [1] * 60 + [30], folder / "v.mp4")
+            light = subprocess.run(["ffmpeg", "-v", "error", "-i", str(folder / "v.mp4"), "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                                   check=True, capture_output=True).stdout
+            self.assertEqual(90, len(light))
+            self.assertEqual(60, next(n for n, value in enumerate(light) if value > 128))
 
 
 if __name__ == "__main__":

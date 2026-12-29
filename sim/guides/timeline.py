@@ -17,6 +17,7 @@ class Scene:
     caption: str = None
     shot: dict = None
     zoom: dict = None
+    number: int = None
 
     @property
     def end(self):
@@ -84,8 +85,8 @@ class Timeline:
         return self.scenes[-1].end
 
     def chapters(self):
-        shots = [scene for scene in self.scenes if scene.kind == "shot"]
-        found = [(0, "Who, where, until when")] + [(shots[c["first"]].start, c["title"]) for c in self.take["chapters"]]
+        starts = {scene.number: scene.start for scene in reversed(self.scenes)}
+        found = [(0, "Who, where, until when")] + [(starts[c["first"]], c["title"]) for c in self.take["chapters"]]
         for (start, title), (after, _) in zip(found, found[1:] + [(self.seconds, "")]):
             if int(after) - int(start) < 10:
                 raise ValueError("Chapter %r is shorter than the 10 seconds YouTube requires" % title)
@@ -151,17 +152,17 @@ def build(take):
         if shot["target"] and n:
             scenes[-1].zoom = zoom_box(_around(shots[n - 1]["focus"], shot["target"]), take["width"], take["height"], shots[n - 1]["area"])
         if fresh and n and shot["kind"] != "show":
-            scenes.append(Scene("shot", reading_time(caption), caption=caption, shot=_still(shots[n - 1], shot["cursor"]), zoom=scenes[-1].zoom))
+            scenes.append(Scene("shot", reading_time(caption), caption=caption, shot=_still(shots[n - 1], shot["cursor"]), zoom=scenes[-1].zoom, number=n))
             group.append(scenes[-1])
         scene = Scene("shot", max(seconds + (SETTLE if last_word else 0), shot["hold"] or 0), caption=caption, shot=shot,
-                      zoom=zoom_box(shot["focus"], take["width"], take["height"], shot["area"]))
+                      zoom=zoom_box(shot["focus"], take["width"], take["height"], shot["area"]), number=n)
         scenes.append(scene)
         group.append(scene)
         if shot["after"]:
             close()
             caption = shot["after"]
             scenes.append(Scene("shot", reading_time(caption), caption=caption, zoom=scene.zoom,
-                                shot=_still(shot, _middle(shot["target"]) if shot["target"] else shot["cursor"])))
+                                shot=_still(shot, _middle(shot["target"]) if shot["target"] else shot["cursor"]), number=n))
     close()
     scenes.append(Scene("closing", CLOSING))
     for before, after in zip(scenes, scenes[1:]):

@@ -30,6 +30,17 @@ def _ffmpeg(*arguments):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, arguments)], check=True)
 
 
+def encode(paths, runs, video):
+    """Hands over every frame by itself; ffmpeg's list of pictures rounds short durations and drifts."""
+    encoder = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "-", "-c:v", "libx264",
+                                "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(video)], stdin=subprocess.PIPE)
+    with encoder.stdin as pipe:
+        for path, run in zip(paths, runs):
+            pipe.write(pathlib.Path(path).read_bytes() * run)
+    if encoder.wait():
+        raise RuntimeError("ffmpeg could not write %s" % video)
+
+
 def render(folder, guide):
     take = refreshed(json.loads((folder / "take.json").read_text()), guide)
     line = timeline.build(take)
@@ -50,12 +61,9 @@ def render(folder, guide):
         jobs, size = list(zip(frames, paths)), -(-len(frames) // WORKERS)
         with concurrent.futures.ProcessPoolExecutor(WORKERS) as pool:
             list(pool.map(_draw, [jobs[n:n + size] for n in range(0, len(jobs), size)]))
-        listing = "".join("file '%s'\nduration %.6f\n" % (path, run / FPS) for path, run in zip(paths, runs)) + "file '%s'\n" % paths[-1]
-        (work / "frames.txt").write_text(listing)
         name, done = take["name"], work / "done"
         done.mkdir()
-        _ffmpeg("-f", "concat", "-safe", 0, "-i", work / "frames.txt", "-t", "%.3f" % line.seconds, "-r", FPS, "-c:v", "libx264", "-crf", 18,
-                "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart", done / (name + ".mp4"))
+        encode(paths, runs, done / (name + ".mp4"))
         (done / "chapters.txt").write_text(chapters)
         (done / (name + ".srt")).write_text(line.srt())
         (done / "youtube.txt").write_text("%s | Community Team Cup\n\n%s\n\n%s" % (take["title"], "\n".join(take["facts"]), chapters))
