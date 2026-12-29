@@ -30,7 +30,7 @@ class PickInteractionViewsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"LAPS,'Laps, positive integer'", "MINUTES,Race time in minutes"})
+    @CsvSource({"LAPS,Number of laps", "MINUTES,Race time in minutes"})
     void givenDistanceUnitOfTheSeason_whenOpeningRules_thenAskForIt(org.ctc.domain.model.RaceDistanceUnit unit, String label) {
         // given / when
         var modal = PickInteractionViews.modal("test", "rules", LobbyRulesProfile.LEGACY, false, Map.of(), List.of(), unit);
@@ -80,7 +80,7 @@ class PickInteractionViewsTest {
     void givenRacingFuelDialog_whenOpening_thenOfferOnlyDryCompoundsBeforeChoosingMandatoryTyres() {
         // given / when
         var modal = PickInteractionViews.modal("test", "fuel");
-        assertThat(modal.title()).isEqualTo("Private picks: race strategy");
+        assertThat(modal.title()).isEqualTo("Picks: race strategy");
         var available = (PickGatewayModal.Selection) modal.fields().stream()
                 .filter(field -> field.id().equals("available")).findFirst().orElseThrow();
         // then

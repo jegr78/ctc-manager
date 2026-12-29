@@ -222,7 +222,7 @@ public class IncidentInteractionHandler implements PickGatewayInteractionHandler
                 nextForm(session, reply);return;
             }
         }
-        String message = receipt.action() == IncidentEventKind.SUBMITTED ? "Stored " + receipt.caseReference() + " revision " + receipt.revisionNumber() + ". Neutral receipt delivery is pending."
+        String message = receipt.action() == IncidentEventKind.SUBMITTED ? "Your report is saved. The Match Day Channel gets a short notice without details."
                 : receipt.action() == IncidentEventKind.WITHDRAWN ? "Stored withdrawal of " + receipt.caseReference() + ". Its history remains available; it will not be disclosed after the deadline. The original neutral receipt may remain in the channel."
                 : "Stored changes to " + receipt.caseReference() + " revision " + receipt.revisionNumber() + ".";
         send(reply, escape(message), List.of(button(session, "cases", "My reports")), null);

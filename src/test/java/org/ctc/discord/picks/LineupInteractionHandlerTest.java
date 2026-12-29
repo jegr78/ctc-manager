@@ -84,7 +84,7 @@ class LineupInteractionHandlerTest {
         assertThat(payload.getValue().driverIds()).containsExactly(roster.get(0).driverId(), roster.get(1).driverId(),
                 roster.get(2).driverId(), roster.get(3).driverId(), roster.get(26).driverId());
         assertThat(payload.getValue().proposed()).extracting(LineupPayload.Entry::psnId).containsExactly("Test_New1");
-        assertThat(response.allText()).contains("Saved revision 1", "Note: Test\\_D9 is registered for OTHER this season");
+        assertThat(response.allText()).contains("Saved revision 1", "Use /lineup to see or change your lineup.", "Note: Test\\_D9 is registered for OTHER this season");
     }
 
     @Test
