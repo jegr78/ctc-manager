@@ -1,6 +1,6 @@
 # Video guides for /picks, /lineup and /incidents
 
-Status: draft, waiting for the owner's approval.
+Status: approved by the owner on 2026-12-29.
 
 ## Intent
 
