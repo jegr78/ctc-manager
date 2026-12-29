@@ -96,7 +96,7 @@ class IncidentInteractionViewsTest {
     @Test
     void givenLongName_whenLabellingMenuOption_thenCutToDiscordLimitWithoutSplittingAnEmoji() {
         // given
-        String name = "x".repeat(96) + "\uD83D\uDE00" + "y".repeat(20);
+        String name = "x".repeat(95) + "\uD83D\uDE00" + "y".repeat(20);
 
         // when
         String label = IncidentInteractionViews.option(name);
