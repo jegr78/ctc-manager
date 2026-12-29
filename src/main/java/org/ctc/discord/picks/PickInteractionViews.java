@@ -89,7 +89,7 @@ final class PickInteractionViews {
         var family = family(profile, oneMake, defaults);
         List<PickGatewayModal.Field> fields = switch (stage) {
             case "rules" -> {
-                var result = new ArrayList<PickGatewayModal.Field>(List.of(text(defaults, "laps", distance == RaceDistanceUnit.MINUTES ? "Race time in minutes" : "Laps, positive integer", 10),
+                var result = new ArrayList<PickGatewayModal.Field>(List.of(text(defaults, "laps", distance == RaceDistanceUnit.MINUTES ? "Race time in minutes" : "Number of laps", 10),
                         select(defaults, "wear", "Tyre wear", numberOptions(7, "x"), 1),
                         select(defaults, "consumption", "Fuel consumption", numberOptions(6, "x"), 1),
                         select(defaults, "refuel", "Refuelling speed", numberOptions(10, " L/s"), 1)));
