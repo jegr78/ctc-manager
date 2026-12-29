@@ -8,7 +8,7 @@ import urllib.request
 from guides.recorder import HEIGHT, WIDTH
 
 SCALE = 3
-ANSWER_SECONDS = 15
+ANSWER_SECONDS = 5
 
 
 class Stage:
@@ -49,7 +49,7 @@ class Stage:
         if kind == "field":
             return modal.get_by_label(re.compile("^" + re.escape(name)))
         if kind == "option":
-            return page.get_by_role("option", name=name, exact=True)
+            return page.get_by_role("option", name=name)
         if kind == "menu":
             return area.locator(".select-box").and_(page.get_by_label(name, exact=True)).last
         return area.get_by_role("button", name=name, exact=True).last
@@ -75,11 +75,12 @@ class Stage:
         self.show(who, channel)
 
     def text(self, who):
+        """The dialog or the last message with its ID, so that a new message with the same words counts as an answer."""
         page = self.page(who)
         if page.get_by_test_id("modal").is_visible():
             return page.get_by_test_id("modal").inner_text()
         messages = page.get_by_test_id("message")
-        return messages.last.inner_text() if messages.count() else ""
+        return messages.last.evaluate("m => m.dataset.messageId + '\\n' + m.innerText") if messages.count() else ""
 
     def wait(self, who, expect, before):
         page, end = self.page(who), time.monotonic() + ANSWER_SECONDS

@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from guides.recorder import StepFailed, record  # noqa: E402
+from guides.recorder import StepFailed, record, refreshed  # noqa: E402
 from guides.script import (Chapter, Choose, Click, Command, Fill, Guide, Offstage, Say, SetTime, Show, Submit)  # noqa: E402
 
 
@@ -113,6 +113,16 @@ class GuideRecorderTest(unittest.TestCase):
             self.play(FakeStage(), Click("A", "X", expect="never"))
         self.assertTrue((self.out / "take.json").exists())
         self.assertEqual(1, len(list((self.out / "shots").iterdir())))
+
+    def test_given_a_changed_caption_when_refreshing_then_the_take_gets_it_without_a_new_recording(self):
+        def guide(*steps):
+            return Guide("lineup", "New title", ("Fact",), (Chapter("One", steps),), None, ("Bye",))
+        take = self.play(FakeStage(), Show("A", "team"), Fill("A", "Reason", "two words", caption="Old"))
+        fresh = refreshed(take, guide(Show("A", "team", hold=4), Fill("A", "Reason", "two words", caption="New")))
+        self.assertEqual([(None, 4), ("New", None), ("New", None)], [(shot["caption"], shot["hold"]) for shot in fresh["shots"]])
+        self.assertEqual("New title", fresh["title"])
+        with self.assertRaisesRegex(ValueError, "record it again"):
+            refreshed(take, guide(Show("A", "team"), Fill("A", "Reason", "other words")))
 
     def test_given_an_open_dialog_when_the_time_changes_then_it_is_refused(self):
         stage = FakeStage()

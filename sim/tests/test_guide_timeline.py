@@ -72,6 +72,26 @@ class GuideTimelineTest(unittest.TestCase):
         self.assertGreaterEqual(box["width"], 1280 / 2, "a still has three pixels per point and the video shows 1.5 at full size")
         self.assertEqual({"x": 0, "y": 0, "width": 1280, "height": 620}, timeline.zoom_box({"x": 0, "y": 0, "width": 1280, "height": 600}, 1280, 620))
 
+    def test_given_a_click_when_drawing_then_the_cursor_travels_on_the_old_picture_and_the_new_one_follows(self):
+        first, second = shot("show"), shot("click")
+        first["file"], second["file"] = "a.png", "b.png"
+        t = timeline.build(take(first, second))
+        start = t.scenes[3].start
+        frames = [t.frame(start + seconds) for seconds in (0, 0.3, 0.7, 1.4)]
+        self.assertEqual(["a.png", "a.png", "b.png", "b.png"], [frame["file"] for frame in frames])
+        self.assertEqual([640, 310], frames[0]["cursor"])
+        self.assertTrue(550 < frames[1]["cursor"][0] < 640)
+        self.assertEqual([550, 415], frames[2]["cursor"])
+        self.assertGreater(frames[2]["ring"], 0)
+        self.assertEqual(0, frames[3]["ring"])
+
+    def test_given_the_cards_when_drawing_then_they_carry_title_facts_and_closing(self):
+        t = timeline.build(take(shot("show")))
+        self.assertEqual("How to submit your lineup", t.frame(0)["card"]["title"])
+        self.assertEqual(["Who"], t.frame(4)["card"]["lines"])
+        self.assertEqual(["Bye"], t.frame(t.seconds - 0.1)["card"]["lines"])
+        self.assertEqual("Questions? Ask in your team channel.", t.frame(t.seconds - 0.1)["card"]["foot"])
+
 
 if __name__ == "__main__":
     unittest.main()

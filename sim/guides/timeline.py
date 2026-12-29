@@ -6,6 +6,7 @@ TITLE, FACTS, CLOSING = 3, 7, 6
 MOVE, SETTLE, WORD = 0.6, 0.9, 0.35
 MAX_ZOOM = 2.0
 MARGIN = 40
+ZOOM, RING = 0.5, 0.3
 
 
 @dataclasses.dataclass
@@ -37,6 +38,26 @@ def zoom_box(focus, width, height):
     return {"x": min(max(x, 0), width - wide), "y": min(max(y, 0), height - high), "width": wide, "height": high}
 
 
+def _ease(share):
+    share = min(max(share, 0), 1)
+    return share * share * (3 - 2 * share)
+
+
+def _between(start, end, share):
+    share = _ease(share)
+    return [round(a + (b - a) * share, 1) for a, b in zip(start, end)]
+
+
+def _middle(box):
+    return [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+
+
+def _around(*boxes):
+    left, top = min(box["x"] for box in boxes), min(box["y"] for box in boxes)
+    return {"x": left, "y": top, "width": max(box["x"] + box["width"] for box in boxes) - left,
+            "height": max(box["y"] + box["height"] for box in boxes) - top}
+
+
 def _clock(seconds):
     return "%d:%02d" % divmod(int(seconds), 60)
 
@@ -64,6 +85,29 @@ class Timeline:
 
     def chapters_text(self):
         return "".join("%s %s\n" % (_clock(start), title) for start, title in self.chapters())
+
+    def frame(self, second):
+        """What the picture shows at that second."""
+        index = next((n for n, scene in enumerate(self.scenes) if second < scene.end - 1e-9), len(self.scenes) - 1)
+        scene, take = self.scenes[index], self.take
+        if scene.kind != "shot":
+            title, lines, foot = {"title": (take["title"], [], ""), "facts": ("Who, where, until when", take["facts"], ""),
+                                  "closing": ("Remember", take["closing"], "Questions? Ask in your team channel.")}[scene.kind]
+            return {"card": {"over": "Community Team Cup", "title": title, "lines": list(lines), "foot": foot}}
+        shot, passed = scene.shot, second - scene.start
+        before = self.scenes[index - 1] if self.scenes[index - 1].kind == "shot" else None
+        cursor, ring, file, since = shot["cursor"], 0, shot["file"], passed
+        if shot["target"]:
+            aim = _middle(shot["target"])
+            since = passed - MOVE
+            cursor = _between(cursor, aim, passed / MOVE)
+            ring = max(0, 1 - since / RING) if since >= 0 else 0
+            if since < 0 and before:
+                file = before.shot["file"]
+        old = before.zoom if before else scene.zoom
+        share = _ease(since / ZOOM)
+        zoom = {key: round(old[key] + (scene.zoom[key] - old[key]) * share, 2) for key in scene.zoom}
+        return {"file": file, "zoom": zoom, "cursor": cursor, "ring": round(ring, 2), "caption": scene.caption, "width": take["width"]}
 
     def captions(self):
         spans = []
@@ -95,6 +139,8 @@ def build(take):
             caption = shot["caption"]
         seconds = WORD if shot["kind"] == "type" else MOVE + SETTLE if shot["target"] else SETTLE
         last_word = shot["kind"] == "type" and (n + 1 == len(shots) or shots[n + 1]["kind"] != "type")
+        if shot["target"] and n:
+            scenes[-1].zoom = zoom_box(_around(shots[n - 1]["focus"], shot["target"]), take["width"], take["height"])
         scene = Scene("shot", max(seconds + (SETTLE if last_word else 0), shot["hold"] or 0), caption=caption, shot=shot,
                       zoom=zoom_box(shot["focus"], take["width"], take["height"]))
         scenes.append(scene)

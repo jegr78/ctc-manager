@@ -1,5 +1,6 @@
 """Plays a guide and keeps one still per visible change, with the cursor and the clicked place."""
 
+import dataclasses
 import json
 import re
 import shutil
@@ -17,13 +18,13 @@ class StepFailed(Exception):
 
 class Recording:
     def __init__(self, stage, folder):
-        self.stage, self.folder, self.shots, self.cursor = stage, folder, [], [WIDTH // 2, HEIGHT // 2]
+        self.stage, self.folder, self.shots, self.step, self.cursor = stage, folder, [], 0, [WIDTH // 2, HEIGHT // 2]
         (folder / "shots").mkdir(parents=True)
 
     def keep(self, step, kind, target=None):
         name = "shots/%04d.png" % len(self.shots)
         self.stage.shot(step.who, self.folder / name)
-        self.shots.append({"file": name, "kind": kind, "who": step.who, "caption": step.caption, "hold": step.hold, "target": target,
+        self.shots.append({"file": name, "kind": kind, "step": self.step, "who": step.who, "caption": step.caption, "hold": step.hold, "target": target,
                            "cursor": list(self.cursor), "focus": self.stage.focus(step.who)})
         if target:
             self.cursor = [target["x"] + target["width"] / 2, target["y"] + target["height"] / 2]
@@ -83,6 +84,27 @@ class Recording:
                 self.stage.set_time(step.instant)
 
 
+def _actions(guide):
+    """What the guide does, without captions, waiting times and calls behind the scenes."""
+    hidden = {"caption", "hold", "expect", "call"}
+    return [[type(step).__name__] + [value if not isinstance(value, tuple) else list(value) for value in
+                                     (getattr(step, field.name) for field in dataclasses.fields(step) if field.name not in hidden)]
+            for chapter in guide.chapters for step in chapter.steps]
+
+
+def _words(guide):
+    return {"title": guide.title, "facts": list(guide.facts), "closing": list(guide.closing)}
+
+
+def refreshed(take, guide):
+    """The take with the guide's present captions, waiting times and cards."""
+    if take["actions"] != _actions(guide) or len(take["chapters"]) != len(guide.chapters):
+        raise ValueError("The actions of %s changed, record it again" % guide.name)
+    steps = [step for chapter in guide.chapters for step in chapter.steps]
+    return {**take, **_words(guide), "chapters": [{**old, "title": new.title} for old, new in zip(take["chapters"], guide.chapters)],
+            "shots": [{**shot, "caption": steps[shot["step"]].caption, "hold": steps[shot["step"]].hold} for shot in take["shots"]]}
+
+
 def record(guide, stage, out):
     """Writes the take to `out` once every step was answered; an older take stays until then."""
     folder = out.with_name(out.name + ".new")
@@ -93,11 +115,12 @@ def record(guide, stage, out):
             chapters.append({"title": chapter.title, "first": len(recording.shots)})
             for step in chapter.steps:
                 recording.play(step)
+                recording.step += 1
     except BaseException:
         shutil.rmtree(folder)
         raise
     (folder / "take.json").write_text(json.dumps({
-        "name": guide.name, "title": guide.title, "facts": guide.facts, "closing": guide.closing, "chapters": chapters,
+        "name": guide.name, **_words(guide), "actions": _actions(guide), "chapters": chapters,
         "width": WIDTH, "height": HEIGHT, "shots": recording.shots}, indent=1))
     shutil.rmtree(out, ignore_errors=True)
     folder.rename(out)
