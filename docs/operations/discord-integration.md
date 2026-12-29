@@ -42,6 +42,16 @@ The permissions above do not open private channels. `/picks` and `/lineup` need 
 
 Repeat this for every new team. If the bot loses the access later, both commands stop working in that channel. In match channels that the app creates, the app adds the bot itself.
 
+### Private team channels
+
+The permissions above do not open private channels. `/picks` and `/lineup` need the bot in every private team channel:
+
+1. Open **Edit Channel → Permissions → Add members or roles** in the team channel.
+2. Add the bot's role and choose **Done**.
+3. Save the binding under **Discord Config → Private team picks**.
+
+Repeat this for every new team. If the bot loses the access later, both commands stop working in that channel. In match channels that the app creates, the app adds the bot itself.
+
 ## Invite the bot
 
 1. Open the generated URL in a browser. You need **Manage Server** on the server.
@@ -156,6 +166,7 @@ The bot posts the team, the season and the number of open signups to the **Signu
 | "Discord resource not found" | An ID or webhook is wrong, the bot is not on the server, or a linked thread was deleted. Link a new thread in the season, then post again |
 | "The bot is missing the "Manage Webhooks" permission" | Grant it to the bot role, also in the permissions of the channel or its category |
 | "The bot cannot see this channel." | Check the channel ID and give the bot role **View Channel** in the channel |
+| "Choose a private server text channel that the bot can currently access." | Add the bot's role to the [private team channel](#private-team-channels), and check that @everyone cannot see it |
 | "Choose a private server text channel that the bot can currently access." | Add the bot's role to the [private team channel](#private-team-channels), and check that @everyone cannot see it |
 | "Discord does not know this channel ID." | Copy the channel ID again. The channel may have been deleted |
 | "The channel has reached Discord's limit of 15 webhooks." | Delete one under **Edit Channel → Integrations → Webhooks** |
