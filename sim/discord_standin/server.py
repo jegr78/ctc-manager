@@ -6,6 +6,7 @@ import datetime
 import email.parser
 import email.policy
 import json
+import os
 import pathlib
 import re
 import secrets
@@ -17,9 +18,9 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from discord_standin.state import State
+from discord_standin.state import DEFAULT_GUILD, State
 
-STATE = State()
+STATE = State(os.environ.get("CTC_SIM_GUILD") or DEFAULT_GUILD)
 VIEW = pathlib.Path(__file__).with_name("view")
 STATIC = {"view.js": "text/javascript", "view.css": "text/css"}
 CTC_URL = {"value": "http://ctc:8080"}
@@ -78,13 +79,18 @@ def parse_command(text):
 
 
 def forward(interaction):
-    request = urllib.request.Request(CTC_URL["value"] + "/sim/discord/interactions",
-                                     data=json.dumps(interaction).encode(), method="POST",
+    return ask_ctc("/sim/discord/interactions", interaction)
+
+
+def ask_ctc(path, body):
+    request = urllib.request.Request(CTC_URL["value"] + path, data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.loads(response.read())
     except urllib.error.HTTPError as failure:
+        if failure.code == 409:
+            raise Problem(409, json.loads(failure.read()).get("error", "Conflict"))
         raise Problem(502, "CTC answered %d" % failure.code)
     except OSError:
         raise Problem(502, "CTC is unreachable")
@@ -444,6 +450,27 @@ class Handler(BaseHTTPRequestHandler):
         STATE.reset()
         return 204, None
 
+    def sim_clock(self):
+        try:
+            target = datetime.datetime.fromisoformat(self.body_value("instant", ""))
+        except (TypeError, ValueError):
+            raise Problem(400, "instant is an ISO-8601 time with an offset")
+        if target.tzinfo is None:
+            raise Problem(400, "instant is an ISO-8601 time with an offset")
+        answer = ask_ctc("/sim/clock", {"instant": target.astimezone(datetime.timezone.utc).isoformat().replace("+00:00", "Z")})
+        STATE.set_now(target)
+        return 200, answer
+
+    def view_message(self):
+        member = self.view_member()
+        channel = self.require_channel(self.body_value("channelId"))
+        if not STATE.can_view(member, channel):
+            raise Problem(403, "Missing Access", 50001)
+        content = str(self.body_value("content") or "").strip()
+        if not content:
+            raise Problem(400, "Cannot send an empty message", 50006)
+        return 200, STATE.add_message(channel["id"], content, author={"id": member["id"], "username": member["username"], "bot": False})
+
     def view_page(self):
         self.content_type = "text/html; charset=utf-8"
         return 200, (VIEW / "index.html").read_bytes()
@@ -580,6 +607,8 @@ ROUTES = [(verb, re.compile(pattern), route) for verb, pattern, route in [
     ("GET", r"/attachments/(\d+)/([^/]+)", Handler.attachment),
     ("GET", r"/sim/log", Handler.sim_log),
     ("POST", r"/sim/reset", Handler.sim_reset),
+    ("POST", r"/sim/clock", Handler.sim_clock),
+    ("POST", r"/sim/view/message", Handler.view_message),
     ("POST", r"/sim/interactions/(\d+)/followups", Handler.followup),
     ("GET", r"/view", Handler.view_page),
     ("GET", r"/view/([a-z.]+)", Handler.view_static),

@@ -22,6 +22,8 @@ services:
     working_dir: /sim
     command: ["python3", "-B", "-m", "discord_standin.server", "--host", "0.0.0.0", "--port", "8790",
               "--ctc-url", "http://app:8080", "--public-url", "http://discord-standin:8790"]
+    environment:
+      CTC_SIM_GUILD: ${CTC_SIM_GUILD:-guild.json}
     volumes:
       - ./discord_standin:/sim/discord_standin:ro
     ports:

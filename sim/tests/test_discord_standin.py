@@ -1,3 +1,4 @@
+import datetime
 import json
 import pathlib
 import sys
@@ -11,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from discord_standin import server  # noqa: E402
+from discord_standin.state import State  # noqa: E402
 
 VIEW_CHANNEL = 1 << 10
 
@@ -18,8 +20,18 @@ VIEW_CHANNEL = 1 << 10
 class FakeCtc(BaseHTTPRequestHandler):
     received = []
 
+    clock_status = 200
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/sim/clock":
+            answer = json.dumps(body if FakeCtc.clock_status == 200 else {"error": "never goes back"}).encode()
+            self.send_response(FakeCtc.clock_status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(answer)))
+            self.end_headers()
+            self.wfile.write(answer)
+            return
         FakeCtc.received.append(body)
         if body["action"] == "fast":
             followup = json.dumps({"visibility": "private", "replaces": False, "message": {
@@ -65,6 +77,7 @@ class StandinTest(unittest.TestCase):
     def setUp(self):
         self.call("POST", "/sim/reset")
         FakeCtc.received.clear()
+        FakeCtc.clock_status = 200
 
     def call(self, method, path, body=None, headers=None, raw=None):
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
@@ -84,6 +97,90 @@ class StandinTest(unittest.TestCase):
 
     def member(self, name):
         return next(m["id"] for m in server.STATE.guild["members"] if m["username"] == name)
+
+    def test_given_no_clock_call_when_a_message_is_posted_then_it_carries_the_real_time(self):
+        # when
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "announcements")
+        message = self.call("POST", "/api/v10/channels/%s/messages" % channel, {"content": "Hello"})
+
+        # then
+        age = datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(message["timestamp"])
+        self.assertLess(abs(age.total_seconds()), 5)
+
+    def test_given_clock_call_when_ctc_accepts_then_messages_and_state_carry_the_new_time(self):
+        # when
+        self.call("POST", "/sim/clock", {"instant": "2027-03-20T21:00:00Z"})
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "announcements")
+        message = self.call("POST", "/api/v10/channels/%s/messages" % channel, {"content": "Hello"})
+
+        # then
+        self.assertTrue(message["timestamp"].startswith("2027-03-20T21:00:0"), message["timestamp"])
+        state = self.call("GET", "/sim/view/state?as=" + self.member("alpha-manager"))
+        self.assertTrue(state["now"].startswith("2027-03-20T21:00:0"), state["now"])
+
+    def test_given_clock_call_when_ctc_refuses_then_the_refusal_is_passed_on_and_the_time_stays(self):
+        # given
+        self.call("POST", "/sim/clock", {"instant": "2027-03-20T21:00:00Z"})
+        FakeCtc.clock_status = 409
+
+        # when
+        status, body = self.failure("POST", "/sim/clock", b'{"instant": "2027-03-19T21:00:00Z"}')
+
+        # then
+        self.assertEqual(409, status)
+        self.assertIn("never goes back", body["message"])
+        self.assertEqual(20, server.STATE.now().day)
+
+    def test_given_unreadable_instant_when_setting_the_clock_then_ctc_is_not_asked(self):
+        for raw in (b'{"instant": "tomorrow"}', b'{}', b'{"instant": "2027-03-20T21:00:00"}'):
+            self.assertEqual(400, self.failure("POST", "/sim/clock", raw)[0], raw)
+
+    def test_given_chat_message_when_a_member_writes_then_everybody_in_the_channel_sees_the_author(self):
+        # given
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "team-alpha")
+        manager, stranger = self.member("alpha-manager"), self.member("bravo-manager")
+
+        # when
+        self.call("POST", "/sim/view/message", {"as": manager, "channelId": channel, "content": "Picks are in."})
+
+        # then
+        state = self.call("GET", "/sim/view/state?as=" + self.member("alpha-driver-1"))
+        self.assertEqual([("alpha-manager", "Picks are in.", False)],
+                         [(m["author"]["username"], m["content"], m["author"].get("bot", False)) for m in state["messages"][channel]])
+        self.assertEqual(403, self.failure("POST", "/sim/view/message", json.dumps(
+            {"as": stranger, "channelId": channel, "content": "Hello"}).encode())[0])
+        self.assertEqual(400, self.failure("POST", "/sim/view/message", json.dumps(
+            {"as": manager, "channelId": channel, "content": " "}).encode())[0])
+
+    def test_given_view_state_when_reading_then_members_are_listed_without_their_roles(self):
+        state = self.call("GET", "/sim/view/state?as=" + self.member("alpha-manager"))
+        listed = next(m for m in state["members"] if m["username"] == "CTC Manager")
+        self.assertEqual({"id", "username", "bot", "color"}, set(listed))
+        self.assertTrue(listed["bot"])
+
+    def test_given_guild_name_when_loading_then_only_a_file_beside_the_state_is_taken(self):
+        self.assertEqual("CTC Simulation", State().guild["name"])
+        self.assertEqual("Community Team Cup", State("guild-guides.json").guild["name"])
+        for name in ("../guild.json", "/etc/passwd", "view/guild.json", "", "missing.json"):
+            with self.assertRaises(ValueError, msg=name):
+                State(name)
+
+    def test_given_guild_of_the_guides_when_viewing_then_private_channels_belong_to_their_team(self):
+        # given
+        state = State("guild-guides.json")
+        seen = {m["username"]: {c["name"] for c in state.visible_state(m["id"])["channels"]} for m in state.guild["members"]}
+
+        # then
+        public = {"announcements", "match-day-info", "results", "leaderboards"}
+        self.assertEqual("CTC Manager App", state.bot()["username"])
+        for name in ("NGR Marlow", "SLM Okafor"):
+            self.assertLessEqual(public, seen[name])
+            self.assertNotIn("stewards", seen[name])
+        self.assertIn("northgate-racing", seen["NGR Marlow"])
+        self.assertNotIn("silverline-motorsport", seen["NGR Marlow"])
+        self.assertIn("silverline-motorsport", seen["SLM Okafor"])
+        self.assertIn("stewards", seen["Steward Bergmann"])
+        self.assertNotIn("northgate-racing", seen["Steward Bergmann"])
 
     def test_given_private_channel_when_viewing_as_non_member_then_channel_is_hidden(self):
         # given

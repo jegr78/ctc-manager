@@ -4,22 +4,27 @@ import copy
 import datetime
 import json
 import pathlib
+import re
 import threading
 
-GUILD_FILE = pathlib.Path(__file__).with_name("guild.json")
+HERE = pathlib.Path(__file__).parent
+DEFAULT_GUILD = "guild.json"
 ADMINISTRATOR = 1 << 3
 VIEW_CHANNEL = 1 << 10
 THREAD_TYPES = {10, 11, 12}
 
 
 class State:
-    def __init__(self):
+    def __init__(self, guild=DEFAULT_GUILD):
+        if not re.fullmatch(r"[a-z-]+\.json", guild) or not (HERE / guild).is_file():
+            raise ValueError("No guild file %r beside the stand-in" % guild)
+        self.guild_file = HERE / guild
         self.lock = threading.RLock()
         self.reset()
 
     def reset(self):
         with self.lock:
-            self.guild = json.loads(GUILD_FILE.read_text())
+            self.guild = json.loads(self.guild_file.read_text())
             for channel in self.guild["channels"]:
                 channel.setdefault("guild_id", self.guild["id"])
                 channel.setdefault("permission_overwrites", None)
@@ -28,6 +33,7 @@ class State:
                     channel["permission_overwrites"] = self.category_overwrites(channel.get("parent_id"))
             self.counter = 0
             self.clock = 0
+            self.offset = datetime.timedelta()
             self.log = []
             self.messages = {}
             self.webhooks = {}
@@ -39,6 +45,13 @@ class State:
         with self.lock:
             self.counter += 1
             return str(1_100_000_000_000_000_000 + self.counter)
+
+    def now(self):
+        return datetime.datetime.now(datetime.timezone.utc) + self.offset
+
+    def set_now(self, instant):
+        with self.lock:
+            self.offset = instant - datetime.datetime.now(datetime.timezone.utc)
 
     def timestamp(self):
         """A strictly increasing ISO-8601 instant, so archive cursors never tie."""
@@ -107,7 +120,7 @@ class State:
             message = {"id": self.snowflake(), "channel_id": channel_id, "content": content or "",
                        "embeds": embeds or [], "attachments": attachments or [], "components": components or [],
                        "author": author or {"id": self.bot()["id"], "username": self.bot()["username"], "bot": True},
-                       "nonce": nonce}
+                       "nonce": nonce, "timestamp": self.now().isoformat(timespec="milliseconds")}
             if ephemeral_for:
                 message["ephemeral_for"] = ephemeral_for
                 message["flags"] = 64
@@ -134,4 +147,7 @@ class State:
                                            if m.get("ephemeral_for") in (None, member_id)]
             return {"guild": {"id": self.guild["id"], "name": self.guild["name"]},
                     "me": {"id": member["id"], "username": member["username"], "admin": self.is_admin(member)},
+                    "now": self.now().isoformat(timespec="milliseconds"),
+                    "members": [{"id": m["id"], "username": m["username"], "bot": m.get("bot", False), "color": m.get("color")}
+                                for m in self.guild["members"]],
                     "channels": channels, "messages": messages, "commands": copy.deepcopy(self.commands)}
