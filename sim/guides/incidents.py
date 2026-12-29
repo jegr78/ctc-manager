@@ -23,7 +23,8 @@ GUIDE = Guide(
            "Until when: 24 hours after the planned start"),
     chapters=(
         Chapter("Open a report", (
-            Command(ME, MATCH, "/incidents", expect="New report", caption="Type /incidents in the Match Day Channel. Only you see the dialog."),
+            Command(ME, MATCH, "/incidents", expect="New report", caption="Type /incidents in the Match Day Channel.",
+                    after="Only you can see this dialog. Nobody else knows that you opened it."),
             Click(ME, "New report", expect="Nothing is saved until confirmation", caption="Click New report."),
         )),
         Chapter("Enter the incident", (

@@ -12,7 +12,7 @@ body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #0
 #still { position: absolute; transform-origin: 0 0; }
 #words { position: absolute; left: 60px; top: 56px; width: 700px; }
 #words img { width: 104px; display: block; margin-bottom: 34px; }
-#command { font: 112px/1 Conthrax; color: #ffdd00; white-space: nowrap; }
+#command { display: inline-block; font: 112px/1 Conthrax; color: #ffdd00; white-space: nowrap; }
 #headline { font: 92px/.98 Barlow; text-transform: uppercase; margin-top: 30px; width: 560px; }
 #foot { position: absolute; left: 0; right: 0; bottom: 0; height: 74px; background: #ffdd00; color: #0b0b0d; font: 30px/74px Conthrax; padding: 0 60px; }
 </style>
@@ -33,7 +33,7 @@ async function draw(t) {
     document.getElementById("headline").textContent = t.headline;
     await document.fonts.ready;
     const command = document.getElementById("command");
-    while (command.scrollWidth > 700) command.style.fontSize = parseFloat(getComputedStyle(command).fontSize) - 4 + "px";
+    while (command.offsetWidth > 540) command.style.fontSize = parseFloat(getComputedStyle(command).fontSize) - 4 + "px";
 }
 </script>
 </body>
