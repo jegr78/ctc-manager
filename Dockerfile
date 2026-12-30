@@ -8,7 +8,7 @@ COPY mvnw .
 COPY .mvn .mvn
 COPY pom.xml .
 
-# The wrapper's own distribution download has no retry, unlike Maven's transport in .mvn/maven.config.
+# The wrapper retries its distribution download after 1 and 2 seconds only, too short for a Maven Central rate limit.
 RUN chmod +x mvnw && for attempt in 1 2 3 4; do ./mvnw --version -q && break; [ "$attempt" = 4 ] && exit 1; sleep $((attempt * 30)); done
 
 RUN ./mvnw org.apache.maven.plugins:maven-dependency-plugin:go-offline -B \
