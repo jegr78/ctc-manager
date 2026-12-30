@@ -32,6 +32,7 @@ final class LogoVisibility {
             if (ImageContent.jpegScans(data) > ImageContent.MAX_JPEG_SCANS) return true;
             var image = ImagePixels.decode(data);
             if (image == null) return true;
+            if (image.getRaster().getNumBands() == 2) image = greyAsStored(image);
             while (Math.max(image.getWidth(), image.getHeight()) > 1024) image = scaled(image, half(image.getWidth()), half(image.getHeight()));
             var shape = shape(image);
             return shape == null || lostEdge(small(image.getSubimage(shape.x, shape.y, shape.width, shape.height))) >= LOST_EDGE;
@@ -39,6 +40,21 @@ final class LogoVisibility {
             log.debug("A logo cannot be read and keeps its outline", unreadable);
             return true;
         }
+    }
+
+    /** Java brightens greyscale with alpha while drawing it, browsers show the stored values. */
+    private static BufferedImage greyAsStored(BufferedImage image) {
+        var raster = image.getRaster();
+        int shift = raster.getSampleModel().getSampleSize(0) - 8;
+        var result = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        var pixel = new int[2];
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                raster.getPixel(x, y, pixel);
+                result.setRGB(x, y, (pixel[1] >> shift) << 24 | (pixel[0] >> shift) * 0x010101);
+            }
+        }
+        return result;
     }
 
     private static Rectangle shape(BufferedImage image) {

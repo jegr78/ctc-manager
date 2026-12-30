@@ -6,7 +6,11 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Transparency;
+import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;
+import java.awt.image.ComponentColorModel;
+import java.awt.image.DataBuffer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +18,8 @@ import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LogoVisibilityTest {
 
@@ -32,6 +38,21 @@ class LogoVisibilityTest {
 
         // when / then
         assertThat(LogoVisibility.needsOutline(logo)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {DataBuffer.TYPE_BYTE, DataBuffer.TYPE_USHORT})
+    void givenAShapeInTheCardColorStoredAsGreyscaleWithAlpha_whenChecking_thenItNeedsTheOutline(int type) throws IOException {
+        // given
+        int unit = type == DataBuffer.TYPE_BYTE ? 1 : 257;
+        var model = new ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_GRAY), true, false, Transparency.TRANSLUCENT, type);
+        var raster = model.createCompatibleWritableRaster(200, 200);
+        for (int y = 50; y < 150; y++) for (int x = 50; x < 150; x++) raster.setPixel(x, y, new int[] {0x17 * unit, 255 * unit});
+        var file = dir.resolve("grey.png");
+        ImageIO.write(new BufferedImage(model, raster, false, null), "png", file.toFile());
+
+        // when / then
+        assertThat(LogoVisibility.needsOutline(file)).isTrue();
     }
 
     @Test
