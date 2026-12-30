@@ -16,7 +16,7 @@ owner must not have to correct assignments afterwards.
 ## Non-goals
 
 - No roster takeover from the previous season and no roster submission.
-- No guest starts in the dialog, and no automatic guest rows anywhere. Guests stay an explicit action in the admin area.
+- No guest starts in the dialog, and no new automatic guest rows. Outside the result import, guests stay an explicit action in the admin area.
 - No new recording of the `/lineup` video. Its button, field labels and flow stay valid.
 
 ## Approaches
@@ -60,9 +60,10 @@ owner must not have to correct assignments afterwards.
 - A result marked DNS does not bind a driver, because he did not start.
 - A write is refused only when it adds a second organisation. Unrelated edits of a season that already breaks the rule
   stay possible.
-- No path turns a driver into a guest by itself. The result import does so today for a driver registered elsewhere. It
-  will refuse the import instead and point to the race lineup editor and the driver page.
-- The owner runs no imports anymore. They get the refusals, but no new controls.
+- No new path turns a driver into a guest by itself. The result import keeps its behaviour: it stores a start for another
+  organisation than the registered one as a guest start.
+- The owner runs no imports anymore, so they get no new controls. They only never store a non-guest start or a
+  registration that breaks the rule.
 - Records from earlier seasons that break the rule stay readable and restorable. The data audit reports them.
 
 ### Moving a registration
@@ -76,8 +77,8 @@ owner must not have to correct assignments afterwards.
 - The apply form shows one unchecked checkbox per such driver, naming the driver and both teams. Without it the lineup
   is not applied and nothing is stored. The server checks the choice against the current registration, so a stale form
   never moves anyone.
-- The driver page asks for the same explicit choice. The driver sheet import no longer moves drivers between
-  organisations. It reports them and points to the driver page.
+- The driver page asks for the same explicit choice. The driver sheet import keeps its preview with the
+  Skip choice. It reports a driver who may not move instead of moving him.
 
 ### Registration on apply
 

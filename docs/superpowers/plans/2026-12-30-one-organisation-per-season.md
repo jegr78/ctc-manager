@@ -13,11 +13,11 @@
 ## Global Constraints
 
 - Nobody can override the rule, management included. No override flag, parameter or setting.
-- No path makes a driver a guest or moves his registration by itself. Every checkbox starts unchecked.
+- No new path makes a driver a guest or moves his registration by itself. Every new checkbox starts unchecked.
 - Sub-teams of one community are one organisation. A replaced team and its successors count as one.
 - Only non-guest results bind. DNS does not bind.
 - A write is refused only when it adds a second organisation. Seasons that already break the rule accept unrelated edits.
-- Imports get refusals, no new controls.
+- Imports keep their behaviour and controls, automatic guest starts of the result import included. They only never store a breach of the rule.
 - No migration and no new backup schema. Restores never run the rule.
 - Every checked path holds the season lock (`ScoreWriteLockService` or `findByIdForUpdate`) before it reads results.
 - Repository `CLAUDE.md` applies: TDD, Given-When-Then names, `@Tag("integration")` on ITs, no comment pollution.
@@ -86,13 +86,13 @@
 
 ### Task 5: Merges, parent teams and imports
 
-**Files:** Modify `DriverMergeService`, `TeamParentService.change`, `CsvImportService`, `DriverSheetImportService`, `driver-import-preview.html` (hint text). Test `DriverMergeServiceTest`, `ScoredRosterChangeIT`, `TeamParentServiceIT`, `CsvImportServiceTest`, `DriverSheetImportServiceIT`.
+**Files:** Modify `DriverMergeService`, `TeamParentService.change`, `CsvImportService`, `DriverSheetImportService`. Test `DriverMergeServiceTest`, `ScoredRosterChangeIT`, `TeamParentServiceIT`, `CsvImportServiceTest`, `DriverSheetImportServiceIT`.
 
 **Interfaces:** Consumes Tasks 1 and 2.
 
 - [ ] Merge tests: refused when both drivers raced for different organisations in one season, or when the kept registration names another organisation than the joined results; the message names the season and both teams; a source that already breaks the rule merges into a target without results. Existing merge tests with opponents assert the refusal.
 - [ ] Parent tests: a change that gives a driver a second organisation in any season throws `TeamParentException` and changes nothing; an old violation elsewhere does not block it. Compare `violations` before and after the flush. A team replacement only joins teams, so one test pins that it adds no violation.
-- [ ] Import tests: `givenDriverRosteredForAnotherTeam_whenImporting_…` now expects the whole import to be refused with `<PSN ID> is registered for <team>. Enter a guest start in the race lineup or move him on the driver page`. The sister sub-team case stays. The sheet import reports a move to another organisation through `addConflictNotApplied` and still moves inside one.
+- [ ] Import tests: `givenDriverRosteredForAnotherTeam_whenImporting_thenKeepRosterAndMarkLineupAsGuest` and the sister sub-team case stay unchanged and green. A non-guest start of a driver without registration who is bound to another organisation adds an import error with the text of `requireInAdmin`. The sheet import calls `transfer` with `confirmed` true, because its preview shows the conflict with a Skip choice. A driver whom the rule or an open start holds back goes to `addConflictNotApplied`, the other rows are imported.
 - [ ] Run, expect failures. Implement, run, expect pass, commit `feat(drivers): guard merges, parent teams and imports`.
 
 ### Task 6: Audit and documentation
@@ -102,5 +102,5 @@
 **Interfaces:** Consumes `violations`.
 
 - [ ] Test: a driver with results for two organisations gives one `LINEUPS` finding of severity `AMBIGUOUS` naming season and both teams; with one of them a guest start there is none; the seeded dev data gives none. Fix fixtures that break the rule. Run, expect failure, implement, run, expect pass.
-- [ ] `scoring.md`: replace the sentences on transfers after scoring and on automatic guests in the race import. `discord.md`: registration on apply and moves.
+- [ ] `scoring.md`: replace the sentences on transfers after scoring. `discord.md`: registration on apply and moves.
 - [ ] Commit `feat(audit): report drivers of two organisations`. Review, open the draft pull request, wait for the complete CI.
