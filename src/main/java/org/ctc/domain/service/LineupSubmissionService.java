@@ -4,11 +4,11 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
+import org.ctc.dataimport.DriverMatchingService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.lineups.LineupReceipt;
 import org.ctc.domain.model.LineupActorKind;
@@ -48,6 +48,7 @@ public class LineupSubmissionService {
     private final LineupWindowEventRepository windows;
     private final LineupTargetService targets;
     private final LineupOverlapService overlaps;
+    private final DriverMatchingService matching;
     private final DriverOrganisationRule organisations;
     private final PickAccessService access;
     private final PickSessionEpoch epoch;
@@ -71,7 +72,7 @@ public class LineupSubmissionService {
             if (!LineupTargetRules.serves(actor.channel().bindingTeamId(), team)) throw unavailable();
             var decision = targets.assess(race, team);
             if (!decision.editable()) throw new BusinessRuleException(decision.reason());
-            var lineup = canonical(race, team, payload, false);
+            var lineup = canonical(race, payload);
             if (!lineup.complete() && !shortfallConfirmed) {
                 throw new BusinessRuleException("Confirm explicitly that this lineup has fewer than " + lineup.requiredSize() + " drivers");
             }
@@ -93,7 +94,7 @@ public class LineupSubmissionService {
             if (!LineupTargetRules.isOpenTarget(race, team) && submissions.findByRaceIdAndTeamId(raceId, teamId).isEmpty()) {
                 throw new BusinessRuleException("This race no longer accepts lineups");
             }
-            return store(race, team, expectedVersion, requestId, canonical(race, team, payload, true), LineupActorKind.MANAGEMENT, actorId, why);
+            return store(race, team, expectedVersion, requestId, canonical(race, payload), LineupActorKind.MANAGEMENT, actorId, why);
         });
     }
 
@@ -141,27 +142,21 @@ public class LineupSubmissionService {
         int number = submission.submit();
         submissions.save(submission);
         var revision = revisions.save(new LineupSubmissionRevision(submission, number, lineup, clock.instant(), kind, actorId, reason, requestId));
-        return receipt(revision, overlaps.foreignWarnings(race, team, lineup.driverIds()));
+        // The registration may come from another team's unpublished lineup, so only management learns about it.
+        return receipt(revision, kind == LineupActorKind.TEAM ? List.of() : overlaps.foreignWarnings(race, team, lineup.driverIds()));
     }
 
-    /** Rebuilds known entries from current drivers and turns a proposal matching a known PSN ID into that driver. */
-    LineupPayload canonical(Race race, Team team, LineupPayload payload, boolean management) {
+    /** Rebuilds known entries from current drivers and turns a proposal with the current or earlier PSN ID of a driver into him. */
+    LineupPayload canonical(Race race, LineupPayload payload) {
         if (payload == null) throw new BusinessRuleException("A lineup is required");
         int size = race.getMatchday().getSeason().getLineupSize();
         if (payload.entries().size() > size) throw new BusinessRuleException("A lineup has at most " + size + " drivers");
-        var roster = new HashMap<UUID, org.ctc.domain.lineups.LineupChoice>();
-        var byPsn = new HashMap<String, UUID>();
-        for (var choice : targets.choices(race, team)) {
-            roster.put(choice.driverId(), choice);
-            byPsn.put(choice.psnId().toLowerCase(Locale.ROOT), choice.driverId());
-        }
+        var byName = matching.findExactDrivers(payload.proposed().stream().map(LineupPayload.Entry::psnId).toList());
         var entries = new ArrayList<LineupPayload.Entry>();
         for (var entry : payload.entries()) {
-            UUID id = entry.driverId() != null ? entry.driverId() : byPsn.get(entry.psnId().toLowerCase(Locale.ROOT));
-            if (id == null) { entries.add(entry); continue; }
-            if (!management && !roster.containsKey(id)) throw new BusinessRuleException("A selected driver is not registered for this organisation");
-            var driver = drivers.findById(id).orElseThrow(() -> new BusinessRuleException("A selected driver no longer exists; reload the lineup"));
-            entries.add(LineupPayload.Entry.known(driver));
+            var driver = entry.proposed() ? byName.get(entry.psnId()) : drivers.findById(entry.driverId())
+                    .orElseThrow(() -> new BusinessRuleException("A selected driver no longer exists; reload the lineup"));
+            entries.add(driver == null ? entry : LineupPayload.Entry.known(driver));
         }
         try {
             return new LineupPayload(size, entries);

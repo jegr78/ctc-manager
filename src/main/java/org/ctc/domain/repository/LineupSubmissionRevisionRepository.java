@@ -16,6 +16,12 @@ public interface LineupSubmissionRevisionRepository extends JpaRepository<Lineup
 
     List<LineupSubmissionRevision> findBySubmissionIdOrderByRevisionNumberDesc(UUID submissionId);
 
+    /** The latest revision of every submission of the season. */
+    @EntityGraph(attributePaths = {"submission", "submission.team"})
+    @Query("select r from LineupSubmissionRevision r where r.submission.race.matchday.phase.season.id = :seasonId "
+            + "and r.revisionNumber = r.submission.latestRevisionNumber order by r.submittedAt desc, r.id")
+    List<LineupSubmissionRevision> findLatestBySeasonId(UUID seasonId);
+
     @EntityGraph(attributePaths = {"submission"})
     @Query("select r from LineupSubmissionRevision r")
     List<LineupSubmissionRevision> findAllForBackup();

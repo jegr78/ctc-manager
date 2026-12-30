@@ -660,6 +660,96 @@ class LineupSubmissionIT {
         assertThat(registeredTeam(driver)).isEqualTo(opponent);
     }
 
+    @Test
+    void givenDriversOnlySubmittedByASisterTeam_whenListingChoices_thenOfferThemOnceUnderTheMainTeam() {
+        // given
+        UUID unregistered = unregisteredDriver("TLU"), own = driverIds.getFirst();
+        correct(firstRace, first, entry(unregistered), entry(own), LineupPayload.Entry.proposal("Test_Fresh", "Fresh"));
+        // when
+        var choices = choices(secondRace, second);
+        // then
+        assertThat(choices).filteredOn(choice -> unregistered.equals(choice.driverId())).singleElement()
+                .satisfies(choice -> assertThat(choice.label()).isEqualTo(psnId(unregistered) + " · " + shortName(parent)));
+        assertThat(choices).as("a registered driver is not repeated").filteredOn(choice -> own.equals(choice.driverId())).hasSize(1);
+        assertThat(choices).filteredOn(choice -> choice.driverId() == null).singleElement().satisfies(choice -> {
+            assertThat(choice.label()).isEqualTo("Fresh (Test_Fresh) · new driver");
+            assertThat(choice.key()).isEqualTo("new:test_fresh");
+            assertThat(choice.entry()).isEqualTo(LineupPayload.Entry.proposal("Test_Fresh", "Fresh"));
+        });
+    }
+
+    @Test
+    void givenADriverOfAnEarlierRevision_whenListingChoices_thenLeaveHimOut() {
+        // given
+        UUID removed = unregisteredDriver("TLU"), kept = unregisteredDriver("TLV");
+        var receipt = correct(firstRace, first, entry(removed), entry(kept));
+        lineupSubmissions.correct(firstRace, first, receipt.version(), UUID.randomUUID(), manager, payload(List.of(entry(kept))), "Test correction");
+        // when / then
+        assertThat(choices(firstRace, first)).extracting(choice -> choice.driverId()).contains(kept).doesNotContain(removed);
+    }
+
+    @Test
+    void givenAProposalWhosePsnIdBelongsToADriverNow_whenListingChoices_thenOfferTheDriver() {
+        // given
+        correct(firstRace, first, LineupPayload.Entry.proposal("Test_Fresh", null));
+        UUID created = unregisteredDriver("TLU");
+        tx.executeWithoutResult(status -> drivers.findById(created).orElseThrow().addAlias("test_FRESH"));
+        // when / then
+        assertThat(choices(firstRace, first)).extracting(choice -> choice.driverId()).contains(created).doesNotContainNull();
+    }
+
+    @Test
+    void givenASubmittedDriverWhoRacedForAnotherOrganisation_whenListingChoices_thenLeaveHimOutAndExplainTheRefusal() {
+        // given
+        UUID driver = unregisteredDriver("TLU");
+        correct(firstRace, first, entry(driver));
+        assertThat(targets.refusal(firstRace, first, driver)).isEmpty();
+        // when
+        score(raceBetween(opponent, otherOpponent), driver, opponent);
+        // then
+        assertThat(choices(firstRace, first)).extracting(choice -> choice.driverId()).doesNotContain(driver);
+        assertThat(targets.refusal(firstRace, first, driver)).contains(bound(driver, opponent));
+    }
+
+    @Test
+    void givenAnUnregisteredAndAForeignDriver_whenATeamSubmits_thenAcceptThemWithoutRevealingTheRegistration() {
+        // given
+        open(firstRace);
+        UUID unregistered = unregisteredDriver("TLU"), foreign = driverIds.get(7);
+        // when
+        var receipt = submit(firstRace, first, 0, UUID.randomUUID(), List.of(entry(unregistered), entry(foreign)), true);
+        // then
+        assertThat(receipt.warnings()).as("the registration may come from an unpublished lineup").isEmpty();
+        assertThat(targets.load(channel(), firstRace, first).current().driverIds()).containsExactly(unregistered, foreign);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void givenAProposalOfAnExistingPsnId_whenATeamSubmits_thenStoreTheDriver(boolean earlierId) {
+        // given
+        open(firstRace);
+        UUID driver = unregisteredDriver("TLU");
+        tx.executeWithoutResult(status -> drivers.findById(driver).orElseThrow().addAlias("Test_Earlier"));
+        // when
+        submit(firstRace, first, 0, UUID.randomUUID(),
+                List.of(LineupPayload.Entry.proposal(earlierId ? "test_earlier" : psnId(driver).toLowerCase(java.util.Locale.ROOT), null)), true);
+        // then
+        assertThat(targets.load(channel(), firstRace, first).current().driverIds()).containsExactly(driver);
+    }
+
+    @Test
+    void givenADeletedDriver_whenATeamSubmits_thenRejectReadably() {
+        // given
+        open(firstRace);
+        // when / then
+        assertThatThrownBy(() -> submit(firstRace, first, 0, UUID.randomUUID(), List.of(entry(UUID.randomUUID())), true))
+                .isInstanceOf(BusinessRuleException.class).hasMessage("A selected driver no longer exists; reload the lineup");
+    }
+
+    private List<org.ctc.domain.lineups.LineupChoice> choices(UUID race, UUID team) {
+        return tx.execute(status -> targets.choices(races.findById(race).orElseThrow(), teams.findById(team).orElseThrow()));
+    }
+
     private org.ctc.domain.lineups.LineupReceipt correct(UUID race, UUID team, LineupPayload.Entry... entries) {
         return lineupSubmissions.correct(race, team, 0, UUID.randomUUID(), manager, payload(List.of(entries)), "Test correction");
     }

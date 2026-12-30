@@ -118,7 +118,10 @@ public class MatchdayLineupAdminService {
         var refusals = new ArrayList<String>();
         var moves = new ArrayList<Move>();
         if (latest != null) checkOrganisations(race, team, latest.driverIds(), proposals, refusals, moves);
-        var choices = targets.choices(race, team);
+        var choices = new ArrayList<>(targets.choices(race, team).stream().filter(choice -> choice.driverId() != null).toList());
+        if (latest != null) latest.entries().stream().filter(entry -> !entry.proposed()
+                        && choices.stream().noneMatch(choice -> choice.driverId().equals(entry.driverId())))
+                .map(entry -> LineupChoice.of(entry, "in this lineup")).forEach(choices::add);
         var current = new ArrayList<UUID>();
         if (latest != null) current.addAll(latest.driverIds());
         return new Detail(row(race, team, submission), race.getMatchday().getSeason().getId(), race.getMatchday().getId(),

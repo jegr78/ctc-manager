@@ -345,6 +345,18 @@ class MatchdayLineupControllerIT {
 
     private static String move(Driver driver) { return "moves[" + driver.getId() + "]"; }
 
+    @Test
+    void givenADriverOfAnotherOrganisationInTheRevision_whenCorrecting_thenTheFormKeepsHim() throws Exception {
+        // given
+        var driver = driver(fixture.awayTeam());
+        correct(known(driver));
+        scoreElsewhere(driver);
+        // when
+        var page = page(get(detail()));
+        // then
+        assertThat(page.select("#correction-driver-0 option[selected]").eachAttr("value")).containsExactly(driver.getId().toString());
+    }
+
     private UUID registeredTeam(Driver driver) {
         return seasonDrivers.findBySeasonIdAndDriverId(fixture.season().getId(), driver.getId()).orElseThrow().getTeam().getId();
     }

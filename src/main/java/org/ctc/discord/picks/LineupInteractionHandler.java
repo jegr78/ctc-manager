@@ -210,7 +210,6 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 .append("\nDrivers per team: ").append(view.lineupSize());
         if (view.current() == null) text.append("\nNo confirmed lineup.");
         else text.append("\n\nCurrent lineup").append(view.applied() ? " (applied by management)" : "").append(":\n").append(lines(view.current().entries()));
-        view.warnings().forEach(warning -> text.append("\nNote: ").append(escape(warning)));
         var buttons = new ArrayList<PickGatewayMessage.Button>();
         if (target.editable()) buttons.add(button(session, "edit", view.current() == null ? "Enter lineup" : "Replace lineup"));
         buttons.add(button(session, "view", "Refresh"));

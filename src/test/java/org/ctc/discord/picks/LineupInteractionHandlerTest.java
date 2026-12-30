@@ -43,7 +43,7 @@ class LineupInteractionHandlerTest {
     final ChannelPickActor channel = new ChannelPickActor("100", "200", "300", Set.of(new ChannelPickActor.Binding(UUID.randomUUID(), team)));
     final AuthorizedPickActor actor = new AuthorizedPickActor(race, UUID.randomUUID(), team, "300",
             new AuthorizedPickActor.ChannelContext("100", "200", 0, team));
-    final List<LineupChoice> roster = IntStream.range(0, 30).mapToObj(i -> new LineupChoice(UUID.randomUUID(), "Test_D" + i, "Test_D" + i + " · ORG1")).toList();
+    final List<LineupChoice> roster = IntStream.range(0, 30).mapToObj(i -> new LineupChoice(UUID.randomUUID(), "Test_D" + i, null, "Test_D" + i + " · ORG1")).toList();
     final LineupTarget target = new LineupTarget(race, team, "MD1 | ORG1 vs OPP (home) | Race 1/2 | 2035-01-10 20:00 Berlin", LineupStatus.MISSING, 0,
             true, "Open until the deadline", Instant.parse("2035-01-10T18:00:00Z"), Instant.parse("2035-01-10T19:00:00Z"));
     PickInteractionHandlerTest.Response response;
@@ -55,7 +55,7 @@ class LineupInteractionHandlerTest {
         when(access.authorizeChannel("100", "200", "300")).thenReturn(channel);
         when(access.authorizeLineupTarget(eq(channel), any(), eq(team))).thenReturn(actor);
         when(targets.list(channel)).thenReturn(List.of(target));
-        when(targets.load(channel, race, team)).thenReturn(new LineupView(target, 6, null, false, roster, List.of()));
+        when(targets.load(channel, race, team)).thenReturn(new LineupView(target, 6, null, false, roster));
         when(submissions.submit(eq(race), eq(team), anyLong(), any(), eq(actor), any(), anyBoolean())).thenAnswer(call ->
                 new LineupReceipt(race, team, call.getArgument(3), 1, 1, clock.instant(), "300", List.of("Test_D9 is registered for OTHER this season")));
         when(targets.nextLeg(channel, race, team)).thenReturn(Optional.empty());
@@ -145,7 +145,7 @@ class LineupInteractionHandlerTest {
         var next = new LineupTarget(nextRace, team, "MD1 | ORG1 vs OPP (away) | Race 2/2 | 2035-01-10 21:00 Berlin", LineupStatus.MISSING, 0,
                 true, "Open until the deadline", null, null);
         when(targets.nextLeg(channel, race, team)).thenReturn(Optional.of(next));
-        when(targets.load(channel, nextRace, team)).thenReturn(new LineupView(next, 6, null, false, roster, List.of()));
+        when(targets.load(channel, nextRace, team)).thenReturn(new LineupView(next, 6, null, false, roster));
         command(); chooseTarget(); click("Enter lineup");
         selectDrivers(roster.subList(0, 6));
         click("Review lineup"); click("Confirm lineup");
