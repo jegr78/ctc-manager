@@ -558,7 +558,7 @@ class DataAuditServiceIT {
             assertThat(finding.resolution()).isEqualTo(AMBIGUOUS);
             assertThat(finding.subject()).startsWith("Driver Test_Two_Orgs_" + id + " in Test_Audit_" + id);
             assertThat(finding.evidence()).contains(alpha.getShortName(), bravo.getShortName());
-            assertThat(finding.correction()).contains("guest start", "wrong team");
+            assertThat(finding.correction()).contains("guest start", "wrong team", "Reopen a decided playoff matchup");
         });
         var rows = raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), season.getId());
         assertThat(rows).as("the audit changes nothing").hasSize(3).noneMatch(RaceLineup::isGuest);

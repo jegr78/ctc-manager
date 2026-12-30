@@ -81,7 +81,7 @@ public class LineupIntegrityAuditService {
                 findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS, "Driver " + violation.driver().getPsnId() + " in " + season.title(),
                         "The driver has results for several organisations in this season, guest starts not counted: " + names + ".",
                         "Open the race lineup of the races for one of these teams. Enter the driver there as a guest start, or correct "
-                                + "a wrong team. Results are not changed automatically."));
+                                + "a wrong team. Reopen a decided playoff matchup first. Results are not changed automatically."));
             }
         }
     }
