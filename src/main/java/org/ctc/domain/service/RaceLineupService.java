@@ -1,7 +1,6 @@
 package org.ctc.domain.service;
 
 import java.util.*;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -250,28 +249,34 @@ public class RaceLineupService {
 		return new SavedLineup(saved.size(), graphicsOutdated);
 	}
 
-	/** The regular starts whose team this save adds or changes. A scored driver without a row counts for his registered team. */
+	/** The regular rows that are new or name another team, and the results that lose their row and then count for the registration. */
 	private List<DriverOrganisationRule.Start> changedStarts(Race race, List<RaceLineup> existing, Map<UUID, Team> fielded, Set<UUID> roster) {
-		var rows = existing.stream().collect(Collectors.toMap(row -> row.getDriver().getId(), Function.identity()));
+		var scored = race.getResults().stream().filter(result -> result.getOutcome().isPlaced())
+				.map(result -> result.getDriver().getId()).collect(Collectors.toSet());
+		var regular = existing.stream().filter(row -> !row.isGuest())
+				.collect(Collectors.toMap(row -> row.getDriver().getId(), RaceLineup::getTeam));
+		var guests = teamsOf(existing, true).keySet();
 		var starts = new ArrayList<DriverOrganisationRule.Start>();
 		for (var driverId : roster) {
-			var row = rows.get(driverId);
-			var previous = row == null ? registeredTeamOfScorer(race, driverId) : row.isGuest() ? null : row.getTeam();
+			var team = fielded.get(driverId);
+			var before = regular.get(driverId);
+			if (before != null && before.getId().equals(team.getId())) continue;
 			var driver = driverRepository.findById(driverId).orElseThrow(() -> new EntityNotFoundException("Driver", driverId));
-			starts.add(new DriverOrganisationRule.Start(driver, previous, fielded.get(driverId)));
+			var counted = !scored.contains(driverId) || guests.contains(driverId) ? null
+					: before != null ? before : registeredTeam(race, driverId);
+			starts.add(new DriverOrganisationRule.Start(driver, counted, team));
 		}
 		for (var row : existing) {
-			if (row.isGuest() || fielded.containsKey(row.getDriver().getId()) || isForeignScorer(race, row)) continue;
-			var registered = registeredTeamOfScorer(race, row.getDriver().getId());
+			var driverId = row.getDriver().getId();
+			if (row.isGuest() || fielded.containsKey(driverId) || !scored.contains(driverId) || isForeignScorer(race, row)) continue;
+			var registered = registeredTeam(race, driverId);
 			if (registered != null) starts.add(new DriverOrganisationRule.Start(row.getDriver(), row.getTeam(), registered));
 		}
-		return starts.stream().filter(start -> start.previous() == null || !start.previous().getId().equals(start.team().getId())).toList();
+		return starts;
 	}
 
-	private Team registeredTeamOfScorer(Race race, UUID driverId) {
-		boolean scored = race.getResults().stream()
-				.anyMatch(result -> result.getDriver().getId().equals(driverId) && result.getOutcome().isPlaced());
-		return !scored ? null : seasonDriverRepository.findBySeasonIdAndDriverId(race.getMatchday().getSeason().getId(), driverId)
+	private Team registeredTeam(Race race, UUID driverId) {
+		return seasonDriverRepository.findBySeasonIdAndDriverId(race.getMatchday().getSeason().getId(), driverId)
 				.map(SeasonDriver::getTeam).orElse(null);
 	}
 

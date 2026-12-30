@@ -41,7 +41,7 @@ public class DriverOrganisationRule {
 	/** A driver with regular results for several organisations, one team for each. */
 	public record Violation(Driver driver, List<Team> teams) {}
 
-	/** A regular start a write stores; {@code previous} is the team it counted for until now, or null. */
+	/** A regular start a write stores; {@code previous} is the team its result counted for until now, null without one. */
 	public record Start(Driver driver, Team previous, Team team) {}
 
 	/**
@@ -68,8 +68,8 @@ public class DriverOrganisationRule {
 	}
 
 	/**
-	 * {@link #requireInAdmin(Season, Driver, Team, UUID)} for several starts of one race. A start that already broke the
-	 * rule may stay in its organisation.
+	 * {@link #requireInAdmin(Season, Driver, Team, UUID)} for several starts of one race. A result that already breaks
+	 * the rule may stay in its organisation.
 	 */
 	public void requireInAdmin(Race race, List<Start> starts) {
 		if (starts.isEmpty()) return;

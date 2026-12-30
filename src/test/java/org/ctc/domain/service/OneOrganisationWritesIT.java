@@ -207,6 +207,18 @@ class OneOrganisationWritesIT {
 	}
 
 	@Test
+	void givenAnUnscoredRowForASecondOrganisation_whenMovedToTheSisterTeam_thenRefused() {
+		// given
+		start(first, driver, rival);
+		var clubRace = createRace(3, main);
+		field(clubRace, driver, subOne, false);
+
+		// when / then
+		assertRefused(() -> raceLineupService.saveLineup(clubRace.getId(), Map.of(driver.getId(), subTwo.getId())), rival);
+		assertThat(rows(clubRace)).as("a row without a result breaks no rule yet").containsExactly(row(driver, subOne, false));
+	}
+
+	@Test
 	void givenAResultForASisterOfAReplacedTeam_whenTheRowOfTheReplacedTeamIsRemoved_thenTheSuccessorIsRefused() {
 		// given
 		start(first, driver, subTwo);
