@@ -98,6 +98,17 @@
       "versioning": "semver-partial"
     },
     {
+      "description": "The wrapper run for maven-wrapper.properties regenerates both scripts. A run of their own uses the removed type script and fails.",
+      "matchManagers": [
+        "maven-wrapper"
+      ],
+      "matchFileNames": [
+        "mvnw",
+        "mvnw.cmd"
+      ],
+      "enabled": false
+    },
+    {
       "matchUpdateTypes": [
         "patch"
       ],
