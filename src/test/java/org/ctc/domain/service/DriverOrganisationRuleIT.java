@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceOutcome;
@@ -34,6 +36,7 @@ class DriverOrganisationRuleIT {
 
 	@Autowired private DriverOrganisationRule rule;
 	@Autowired private SeasonManagementService seasonManagementService;
+	@Autowired private PlayoffService playoffService;
 	@Autowired private TestHelper testHelper;
 	@Autowired private SeasonRepository seasonRepository;
 	@Autowired private RaceLineupRepository lineups;
@@ -276,6 +279,69 @@ class DriverOrganisationRuleIT {
 
 		// when / then
 		assertThat(rule.openStarts(season, driver.getId(), subOne)).isEmpty();
+	}
+
+	@Test
+	void givenAWalkover_whenListingOpenStarts_thenItsRaceIsNotOpen() {
+		// given
+		field(firstRace, subOne, false);
+		field(secondRace, subOne, false);
+		firstRace.getMatch().setWalkoverTeam(rival);
+
+		// when / then
+		assertThat(openStartsAfterReload()).containsExactly(secondRace.getId());
+	}
+
+	@Test
+	void givenAQuickScoredMatch_whenListingOpenStarts_thenItsRaceIsNotOpen() {
+		// given
+		field(firstRace, subOne, false);
+		field(secondRace, subOne, false);
+		firstRace.getMatch().setHomeScore(30);
+		firstRace.getMatch().setAwayScore(10);
+
+		// when / then
+		assertThat(openStartsAfterReload()).containsExactly(secondRace.getId());
+	}
+
+	@Test
+	void givenAMatchWithOneScoredLeg_whenListingOpenStarts_thenTheOtherLegStaysOpen() {
+		// given
+		var otherLeg = testHelper.createRace(firstRace.getMatchday(), firstRace.getMatch());
+		start(firstRace, subOne);
+		field(otherLeg, subOne, false);
+		firstRace.getMatch().setHomeScore(30);
+		firstRace.getMatch().setAwayScore(10);
+
+		// when / then
+		assertThat(openStartsAfterReload()).as("the aggregated score of the first leg decides nothing")
+				.containsExactly(otherLeg.getId());
+	}
+
+	@Test
+	void givenAPlayoffMatchup_whenItIsDecided_thenItsUnplayedLegIsNoLongerOpen() {
+		// given
+		var matchup = testHelper.createPlayoffInPhase(season, "Test Organisation Playoff " + id, 4)
+				.getRounds().getFirst().getMatchups().getFirst();
+		matchup.setTeam1(subOne);
+		matchup.setTeam2(rival);
+		var leg = playoffService.addRaceToMatchup(matchup.getId(), null, null, Instant.parse("2035-02-10T20:00:00Z"));
+		field(leg, subOne, false);
+		assertThat(openStartsAfterReload()).as("before the decision").containsExactly(leg.getId());
+
+		// when
+		var decided = entityManager.find(PlayoffMatchup.class, matchup.getId());
+		decided.setWinner(decided.getTeam1());
+
+		// then
+		assertThat(openStartsAfterReload()).as("after the decision").isEmpty();
+	}
+
+	private List<UUID> openStartsAfterReload() {
+		entityManager.flush();
+		entityManager.clear();
+		season = seasonRepository.findById(season.getId()).orElseThrow();
+		return rule.openStarts(season, driver.getId(), subOne).stream().map(Race::getId).toList();
 	}
 
 	private Race createRace(Season owner, int number) {

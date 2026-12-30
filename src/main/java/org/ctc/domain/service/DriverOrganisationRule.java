@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupTargetRules;
+import org.ctc.domain.model.PickTargetRules;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
@@ -67,13 +68,13 @@ public class DriverOrganisationRule {
 				|| LineupTargetRules.sameOrganisation(season.activeTeam(first), season.activeTeam(second));
 	}
 
-	/** The races without results in which the driver has a regular lineup row for the organisation of {@code team}. */
+	/** The unfinished races in which the driver has a regular lineup row for the organisation of {@code team}. */
 	public List<Race> openStarts(Season season, UUID driverId, Team team) {
 		var scored = results.findByRaceMatchdaySeasonId(season.getId()).stream()
 				.map(result -> result.getRace().getId()).collect(Collectors.toSet());
 		return lineups.findByDriverIdAndRaceMatchdaySeasonId(driverId, season.getId()).stream()
-				.filter(row -> !row.isGuest() && !scored.contains(row.getRace().getId()) && sameEntrant(season, row.getTeam(), team))
-				.map(RaceLineup::getRace).toList();
+				.filter(row -> !row.isGuest() && sameEntrant(season, row.getTeam(), team)).map(RaceLineup::getRace)
+				.filter(race -> !scored.contains(race.getId()) && !PickTargetRules.isFinished(race)).toList();
 	}
 
 	/** Every driver of the season with regular results for several organisations, by PSN ID. */
