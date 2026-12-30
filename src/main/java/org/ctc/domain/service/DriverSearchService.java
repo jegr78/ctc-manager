@@ -5,11 +5,14 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.dataimport.DriverMatchingService;
+import org.ctc.dataimport.DriverNameComparison;
+import org.ctc.dataimport.DriverNameComparison.Core;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.PsnAlias;
 import org.ctc.domain.model.Season;
@@ -17,6 +20,7 @@ import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.RaceResultRepository.RacedFor;
+import org.ctc.domain.repository.TeamRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,8 +33,10 @@ public class DriverSearchService {
 	private static final double SIMILAR = 0.8;
 
 	private final DriverRepository drivers;
+	private final TeamRepository teams;
 	private final RaceResultRepository results;
 	private final DriverMatchingService matching;
+	private final DriverNameComparison names;
 
 	/** {@code label} names the main team of the newest regular result, never a registration or a lineup without one. */
 	public record Hit(UUID driverId, String psnId, String displayName, String label) {}
@@ -42,12 +48,14 @@ public class DriverSearchService {
 
 	private record Match(Driver driver, int rank, double similarity) {}
 
-	/** The driver with this PSN ID, else at most {@link #LIMIT} drivers with a name that contains or resembles the text. */
+	/** The driver with this PSN ID, else at most {@link #LIMIT} drivers with a name that contains or resembles the text, team tags aside. */
 	public Result search(String text) {
 		String wanted = text.strip().toLowerCase(Locale.ROOT);
 		var exact = matching.findExactDriver(wanted);
 		if (exact.isPresent()) return new Result(hits(List.of(exact.get())).getFirst(), List.of());
-		var found = drivers.findAllWithAliases().stream().map(driver -> match(driver, wanted))
+		var tags = DriverNameComparison.tags(teams.findAll());
+		var core = DriverNameComparison.core(wanted, tags);
+		var found = drivers.findAllWithAliases().stream().map(driver -> match(driver, wanted, core, tags))
 				.filter(match -> match.rank() < 2 || match.similarity() >= SIMILAR)
 				.sorted(Comparator.comparingInt(Match::rank)
 						.thenComparing(match -> match.rank() < 2 ? 0 : -match.similarity())
@@ -56,11 +64,12 @@ public class DriverSearchService {
 		return new Result(null, hits(found));
 	}
 
-	private Match match(Driver driver, String wanted) {
-		var names = Stream.concat(Stream.of(driver.getPsnId(), driver.getNickname()), driver.getAliases().stream().map(PsnAlias::getAlias))
+	private Match match(Driver driver, String wanted, Core core, Set<String> tags) {
+		var known = Stream.concat(Stream.of(driver.getPsnId(), driver.getNickname()), driver.getAliases().stream().map(PsnAlias::getAlias))
 				.map(name -> name.toLowerCase(Locale.ROOT)).toList();
-		int rank = names.stream().anyMatch(name -> name.startsWith(wanted)) ? 0 : names.stream().anyMatch(name -> name.contains(wanted)) ? 1 : 2;
-		return new Match(driver, rank, names.stream().mapToDouble(name -> matching.calculateSimilarity(wanted, name)).max().orElse(0));
+		int rank = known.stream().anyMatch(name -> name.startsWith(wanted)) ? 0 : known.stream().anyMatch(name -> name.contains(wanted)) ? 1 : 2;
+		return new Match(driver, rank, known.stream().mapToDouble(name -> Math.max(matching.calculateSimilarity(wanted, name),
+				names.compare(core, DriverNameComparison.core(name, tags)).score())).max().orElse(0));
 	}
 
 	private List<Hit> hits(List<Driver> found) {

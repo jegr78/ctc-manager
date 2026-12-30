@@ -120,6 +120,8 @@ public final class LineupSessionStore {
             selected.putIfAbsent(choice.key(), choice);
         }
 
+        void unlist(String key) { choices = choices.stream().filter(choice -> !choice.key().equals(key)).toList(); }
+
         List<LineupPayload.Entry> entries() {
             return selected.values().stream().map(choice -> choice.driverId() == null ? choice.entry()
                     : new LineupPayload.Entry(choice.driverId(), choice.psnId(), null)).toList();

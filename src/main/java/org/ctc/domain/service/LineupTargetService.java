@@ -3,6 +3,7 @@ package org.ctc.domain.service;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -85,9 +86,20 @@ public class LineupTargetService {
         var submission = submissions.findByRaceIdAndTeamId(raceId, teamId).orElse(null);
         LineupPayload current = submission == null ? null : revisions
                 .findBySubmissionIdAndRevisionNumber(submission.getId(), submission.getLatestRevisionNumber())
-                .map(revision -> revision.lineup()).orElse(null);
+                .map(revision -> withKnownDrivers(revision.lineup())).orElse(null);
         return new LineupView(target(race, team, submission), race.getMatchday().getSeason().getLineupSize(), current,
                 submission != null && submission.status() == LineupStatus.APPLIED, choices(race, team));
+    }
+
+    /** Replaces a proposal by its driver once one with that PSN ID exists. */
+    private LineupPayload withKnownDrivers(LineupPayload lineup) {
+        var byName = matching.findExactDrivers(lineup.proposed().stream().map(LineupPayload.Entry::psnId).toList());
+        if (byName.isEmpty()) return lineup;
+        var used = new HashSet<>(lineup.driverIds());
+        return new LineupPayload(lineup.requiredSize(), lineup.entries().stream().map(entry -> {
+            var driver = entry.proposed() ? byName.get(entry.psnId()) : null;
+            return driver != null && used.add(driver.getId()) ? LineupPayload.Entry.known(driver) : entry;
+        }).toList());
     }
 
     /** Why the team may not field the driver, empty if it may. */
@@ -153,7 +165,9 @@ public class LineupTargetService {
         var entries = revisions.findLatestBySeasonId(race.getMatchday().getSeason().getId()).stream()
                 .filter(revision -> own.test(revision.getSubmission().getTeam()))
                 .filter(revision -> !opposing(revision.getSubmission(), team))
-                .flatMap(revision -> revision.lineup().entries().stream()).toList();
+                // The proposals of an applied lineup are registered drivers by now, maybe under another PSN ID.
+                .flatMap(revision -> revision.lineup().entries().stream()
+                        .filter(entry -> !entry.proposed() || revision.getSubmission().status() != LineupStatus.APPLIED)).toList();
         if (entries.isEmpty()) return List.of();
         var byName = matching.findExactDrivers(entries.stream().filter(LineupPayload.Entry::proposed).map(LineupPayload.Entry::psnId).toList());
         var known = new LinkedHashMap<UUID, Driver>();

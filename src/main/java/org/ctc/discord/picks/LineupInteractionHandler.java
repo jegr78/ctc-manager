@@ -178,9 +178,12 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
     }
 
     private static String propose(Session session) {
-        var typed = listed(session, session.typed);
-        if (session.selected.containsKey(typed.key())) return escape(typed.psnId()) + " is already in the lineup.";
-        session.select(typed);
+        var typed = session.typed;
+        if (session.selected.containsKey(typed.key())) return escape(listed(session, typed).psnId()) + " is already in the lineup.";
+        var earlier = listed(session, typed);
+        String name = typed.displayName() != null ? typed.displayName() : earlier.displayName();
+        session.unlist(typed.key());
+        session.select(LineupChoice.of(LineupPayload.Entry.proposal(typed.psnId(), name), "new driver"));
         return "New driver added. Management registers new drivers when applying the lineup.";
     }
 
@@ -193,7 +196,8 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         if (session.typed != null) buttons.add(button(session, "add-typed", "Add " + session.typed.psnId() + " as a new driver"));
         buttons.add(button(session, "page", "Back to the drivers"));
         send(reply, escape(session.label) + "\nThese drivers already exist and match " + escape(text)
-                        + ". Choose the driver if he is one of them. Nothing has been added yet.", buttons,
+                        + ". Choose the driver if he is one of them. Nothing has been added yet."
+                        + (similar.size() < DriverSearchService.LIMIT ? "" : " Type more of the name to narrow the list."), buttons,
                 new PickGatewayMessage.Selection(session.action(new Action("match", SELECT, 0, List.of(), choices)), "Choose a driver",
                         choices.stream().map(choice -> new PickGatewayModal.Option(optionLabel(choice.label()), choice.key())).toList()));
     }

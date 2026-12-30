@@ -74,6 +74,19 @@ class DriverSearchServiceIT {
 	}
 
 	@Test
+	void givenADriverWhoChangedHisTeamTag_whenTypingTheNewPsnId_thenHeIsSuggested() {
+		// given
+		String name = "Quill" + id.replaceAll("[0-9]", "x");
+		testHelper.createTeam("Test Search Tag Old " + id, "ZQA");
+		testHelper.createTeam("Test Search Tag New " + id, "ZQBC");
+		var driver = testHelper.createDriver("ZQA_" + name + "88", "Test Renamed");
+		testHelper.createDriver("ZQA_" + name + "77", "Test Other Number");
+
+		// when / then
+		assertThat(search.search("ZQBC-" + name + "88").similar()).extracting(DriverSearchService.Hit::driverId).containsExactly(driver.getId());
+	}
+
+	@Test
 	void givenThirtyMatches_whenSearching_thenTwentyFiveAreReturned() {
 		// given
 		for (int i = 10; i < 40; i++) testHelper.createDriver("Qm" + id + i, "Test Many " + i);

@@ -18,6 +18,7 @@ import java.util.stream.IntStream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.dataimport.DriverMatchingService;
+import org.ctc.dataimport.DriverNameComparison;
 import org.ctc.domain.lineups.LineupChoice;
 import org.ctc.domain.lineups.LineupReceipt;
 import org.ctc.domain.lineups.LineupTarget;
@@ -25,12 +26,14 @@ import org.ctc.domain.lineups.LineupView;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.model.LineupStatus;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.picks.AuthorizedPickActor;
 import org.ctc.domain.picks.ChannelPickActor;
 import org.ctc.domain.service.LineupSubmissionService;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.PsnAliasRepository;
 import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.DriverSearchService;
 import org.ctc.domain.service.LineupTargetService;
 import org.ctc.domain.service.PickAccessService;
@@ -349,6 +352,29 @@ class LineupInteractionHandlerTest {
     }
 
     @Test
+    void givenAMistypedNewDriver_whenRemovingAndEnteringHimAgain_thenTheNewSpellingAndNameCount() {
+        // given
+        openDrivers();
+        type("test_new1");
+        click("Remove new drivers");
+        // when
+        submitNew("Test_New1", "Newcomer");
+        // then
+        assertThat(submitted().proposed()).containsExactly(LineupPayload.Entry.proposal("Test_New1", "Newcomer"));
+    }
+
+    @Test
+    void givenAsManyMatchesAsTheListHolds_whenSearching_thenAskForALongerName() {
+        // given
+        when(search.search("ngr")).thenReturn(new DriverSearchService.Result(null, IntStream.range(0, 25).mapToObj(i -> hit("NGR_" + i)).toList()));
+        openDrivers();
+        // when
+        type("ngr");
+        // then
+        assertThat(response.last().content()).contains("Type more of the name to narrow the list.");
+    }
+
+    @Test
     void givenBothKinds_whenRemovingNewDrivers_thenTheExistingOnesStay() {
         // given
         openDrivers();
@@ -376,8 +402,8 @@ class LineupInteractionHandlerTest {
         assertThat(response.last().content()).contains("Test\\_New1 is already in the lineup.", "Selected 2/6");
         selectDrivers(roster.subList(0, 1));
         assertThat(response.last().content()).contains("Selected 1/6");
-        type("test_new1");
-        assertThat(submitted().proposed()).as("the stored spelling and name return").containsExactly(proposal);
+        type("TEST_New1");
+        assertThat(submitted().proposed()).as("the new spelling counts, the name stays").containsExactly(LineupPayload.Entry.proposal("TEST_New1", "Newcomer"));
     }
 
     @Test
@@ -387,8 +413,11 @@ class LineupInteractionHandlerTest {
                 .map(name -> { var driver = new Driver("NGR_" + name, name); driver.setId(UUID.randomUUID()); return driver; }).toList();
         var repository = mock(DriverRepository.class);
         when(repository.findAllWithAliases()).thenReturn(drivers);
-        var real = new DriverSearchService(repository, mock(RaceResultRepository.class),
-                new DriverMatchingService(repository, mock(PsnAliasRepository.class)));
+        var matching = new DriverMatchingService(repository, mock(PsnAliasRepository.class));
+        var teams = mock(TeamRepository.class);
+        when(teams.findAll()).thenReturn(List.of(new Team("Northgate Racing", "NGR")));
+        var real = new DriverSearchService(repository, teams, mock(RaceResultRepository.class),
+                matching, new DriverNameComparison(matching));
         when(search.search(anyString())).thenAnswer(call -> real.search(call.getArgument(0)));
         var choices = new ArrayList<>(drivers.stream().map(driver -> LineupChoice.known(driver, "NGR")).toList());
         var saved = new java.util.concurrent.atomic.AtomicReference<LineupPayload>();

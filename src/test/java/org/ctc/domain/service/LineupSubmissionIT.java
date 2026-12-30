@@ -694,6 +694,22 @@ class LineupSubmissionIT {
     }
 
     @Test
+    void givenAnAppliedLineupWithNewDrivers_whenTheTeamOpensItAgain_thenOfferTheRegisteredDriversOnly() {
+        // given
+        open(firstRace);
+        UUID linked = unregisteredDriver("TLU");
+        var receipt = correct(firstRace, first, LineupPayload.Entry.proposal("Test_Mistyped", null), LineupPayload.Entry.proposal("Test_Created", null));
+        apply(firstRace, first, receipt, Map.of("test_mistyped", linked), Map.of());
+        UUID created = drivers.findByPsnId("Test_Created").orElseThrow().getId();
+        // when
+        var view = targets.load(channel(), firstRace, first);
+        // then
+        assertThat(view.choices()).extracting(choice -> choice.driverId()).contains(linked, created).doesNotContainNull();
+        assertThat(view.current().driverIds()).as("the created driver replaces his proposal").containsExactly(created);
+        assertThat(view.current().proposed()).extracting(LineupPayload.Entry::psnId).containsExactly("Test_Mistyped");
+    }
+
+    @Test
     void givenADriverOfAnEarlierRevision_whenListingChoices_thenLeaveHimOut() {
         // given
         UUID removed = unregisteredDriver("TLU"), kept = unregisteredDriver("TLV");
