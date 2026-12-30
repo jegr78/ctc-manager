@@ -1,6 +1,7 @@
 package org.ctc.domain.service;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ public class RaceLineupService {
 	private final RaceResultRepository raceResultRepository;
 	private final ScoringService scoringService;
     private final LineupOverlapService overlaps;
+	private final DriverOrganisationRule organisations;
 
 	public LineupData getLineupData(UUID raceId) {
 		var race = raceRepository.findById(raceId)
@@ -194,6 +196,7 @@ public class RaceLineupService {
 			}
 		}
 		overlaps.requireNone(race, fielded, row -> true);
+		organisations.requireInAdmin(race, changedStarts(race, existing, fielded, rosterAssignments.keySet()));
 
 		var storedPsnIds = storedPsnIds(race, existing);
 		var priorGuestTeams = existing.stream()
@@ -245,6 +248,31 @@ public class RaceLineupService {
 
 		log.info("Saved {} lineup entries for race {}", saved.size(), raceId);
 		return new SavedLineup(saved.size(), graphicsOutdated);
+	}
+
+	/** The regular starts whose team this save adds or changes. A scored driver without a row counts for his registered team. */
+	private List<DriverOrganisationRule.Start> changedStarts(Race race, List<RaceLineup> existing, Map<UUID, Team> fielded, Set<UUID> roster) {
+		var rows = existing.stream().collect(Collectors.toMap(row -> row.getDriver().getId(), Function.identity()));
+		var starts = new ArrayList<DriverOrganisationRule.Start>();
+		for (var driverId : roster) {
+			var row = rows.get(driverId);
+			var previous = row == null ? registeredTeamOfScorer(race, driverId) : row.isGuest() ? null : row.getTeam();
+			var driver = driverRepository.findById(driverId).orElseThrow(() -> new EntityNotFoundException("Driver", driverId));
+			starts.add(new DriverOrganisationRule.Start(driver, previous, fielded.get(driverId)));
+		}
+		for (var row : existing) {
+			if (row.isGuest() || fielded.containsKey(row.getDriver().getId()) || isForeignScorer(race, row)) continue;
+			var registered = registeredTeamOfScorer(race, row.getDriver().getId());
+			if (registered != null) starts.add(new DriverOrganisationRule.Start(row.getDriver(), row.getTeam(), registered));
+		}
+		return starts.stream().filter(start -> start.previous() == null || !start.previous().getId().equals(start.team().getId())).toList();
+	}
+
+	private Team registeredTeamOfScorer(Race race, UUID driverId) {
+		boolean scored = race.getResults().stream()
+				.anyMatch(result -> result.getDriver().getId().equals(driverId) && result.getOutcome().isPlaced());
+		return !scored ? null : seasonDriverRepository.findBySeasonIdAndDriverId(race.getMatchday().getSeason().getId(), driverId)
+				.map(SeasonDriver::getTeam).orElse(null);
 	}
 
 	/** The alternative PSN ID per driver in this match. A row of this leg decides, else one of another leg. */

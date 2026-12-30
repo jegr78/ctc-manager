@@ -43,6 +43,7 @@ class RaceLineupServiceTest {
 
 	@org.mockito.Mock private org.ctc.domain.service.RaceDisqualificationLifecycleGuard disqualificationGuard;
 	@Mock private LineupOverlapService overlaps;
+	@Mock private DriverOrganisationRule organisations;
     @InjectMocks
 	private RaceLineupService service;
 
