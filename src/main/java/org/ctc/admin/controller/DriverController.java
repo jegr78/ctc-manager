@@ -127,6 +127,8 @@ public class DriverController {
             redirectAttributes.addFlashAttribute("successMessage", message);
         } catch (BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+            redirectAttributes.addFlashAttribute("refusedSeasonId", seasonId);
+            redirectAttributes.addFlashAttribute("refusedTeamId", teamId);
         }
         return "redirect:/admin/drivers/" + id + "/edit";
     }

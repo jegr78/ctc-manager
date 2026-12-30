@@ -250,6 +250,29 @@ class DriverControllerTest {
 	}
 
 	@Test
+	void givenARefusedAssignment_whenThePageReopens_thenSeasonAndTeamStaySelectedAndTheConfirmationUnchecked() throws Exception {
+		// given
+		var season = testHelper.createSeason("Refused Move Season");
+		var old = testHelper.createTeam("Test Refused Old", "Test_RFO");
+		var team = testHelper.createTeam("Test Refused New", "Test_RFN");
+		var driver = driverRepository.save(new Driver("refused_move_psn", "Refused Move"));
+		testHelper.createSeasonDriver(season, driver, old);
+
+		// when
+		var flash = mockMvc.perform(post("/admin/drivers/" + driver.getId() + "/assign")
+						.param("seasonId", season.getId().toString())
+						.param("teamId", team.getId().toString()))
+				.andReturn().getFlashMap();
+		var page = Jsoup.parse(mockMvc.perform(get("/admin/drivers/" + driver.getId() + "/edit").flashAttrs(flash))
+				.andReturn().getResponse().getContentAsString());
+
+		// then
+		assertEquals(season.getId().toString(), page.selectFirst("#seasonId option[selected]").val());
+		assertEquals(team.getId().toString(), page.selectFirst("#teamId option[selected]").val());
+		assertFalse(page.selectFirst("#moveConfirmed").hasAttr("checked"));
+	}
+
+	@Test
 	void givenDriver_whenGetEditForm_thenTheMoveConfirmationIsLabelledAndUnchecked() throws Exception {
 		// given
 		var driver = driverRepository.save(new Driver("move_form_psn", "Move Form"));
