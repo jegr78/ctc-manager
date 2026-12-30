@@ -2,7 +2,7 @@ package org.ctc.discord.picks;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
 import java.util.function.LongSupplier;
+import java.util.stream.Stream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.lineups.LineupChoice;
@@ -74,9 +75,10 @@ public final class LineupSessionStore {
         final long generation;
         final Instant expires;
         final Map<String, Action> actions = new HashMap<>();
-        final LinkedHashMap<UUID, LineupChoice> selected = new LinkedHashMap<>();
-        final List<LineupPayload.Entry> proposed = new ArrayList<>();
+        final LinkedHashMap<String, LineupChoice> selected = new LinkedHashMap<>();
         List<LineupChoice> choices = List.of();
+        /** The typed driver while similar existing ones are offered. */
+        LineupChoice typed;
         UUID request = UUID.randomUUID();
         UUID raceId;
         UUID teamId;
@@ -105,13 +107,22 @@ public final class LineupSessionStore {
 
         void clearActions() { actions.clear(); }
 
-        int count() { return selected.size() + proposed.size(); }
+        int count() { return selected.size(); }
+
+        boolean hasNewDrivers() { return selected.values().stream().anyMatch(choice -> choice.driverId() == null); }
+
+        /** Selects the driver and lists him, so that he can be deselected again. */
+        void select(LineupChoice choice) {
+            if (choices.stream().noneMatch(listed -> listed.key().equals(choice.key()))) {
+                choices = Stream.concat(choices.stream(), Stream.of(choice))
+                        .sorted(Comparator.comparing(LineupChoice::psnId, String.CASE_INSENSITIVE_ORDER)).toList();
+            }
+            selected.putIfAbsent(choice.key(), choice);
+        }
 
         List<LineupPayload.Entry> entries() {
-            var entries = new ArrayList<LineupPayload.Entry>();
-            selected.values().forEach(choice -> entries.add(new LineupPayload.Entry(choice.driverId(), choice.psnId(), null)));
-            entries.addAll(proposed);
-            return entries;
+            return selected.values().stream().map(choice -> choice.driverId() == null ? choice.entry()
+                    : new LineupPayload.Entry(choice.driverId(), choice.psnId(), null)).toList();
         }
 
         @Override public String toString() { return "LineupSession[transient]"; }

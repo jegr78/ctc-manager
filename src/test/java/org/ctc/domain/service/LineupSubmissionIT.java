@@ -679,6 +679,20 @@ class LineupSubmissionIT {
     }
 
     @Test
+    void givenSisterTeamsMeeting_whenListingChoices_thenTheOpponentsNewDriversStayHidden() {
+        // given
+        UUID derby = tx.execute(status -> {
+            var day = races.findById(firstRace).orElseThrow().getMatchday();
+            return helper.createRace(day, helper.createMatch(day, teams.findById(first).orElseThrow(), teams.findById(second).orElseThrow())).getId();
+        });
+        UUID secret = unregisteredDriver("TLU");
+        correct(derby, second, entry(secret), LineupPayload.Entry.proposal("Test_Secret", null));
+        // when / then
+        assertThat(choices(derby, first)).extracting(choice -> choice.psnId()).doesNotContain(psnId(secret), "Test_Secret");
+        assertThat(choices(derby, second)).as("its own team").extracting(choice -> choice.psnId()).contains(psnId(secret), "Test_Secret");
+    }
+
+    @Test
     void givenADriverOfAnEarlierRevision_whenListingChoices_thenLeaveHimOut() {
         // given
         UUID removed = unregisteredDriver("TLU"), kept = unregisteredDriver("TLV");

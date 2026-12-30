@@ -17,15 +17,21 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.RetryLaterException;
+import org.ctc.dataimport.DriverMatchingService;
 import org.ctc.domain.lineups.LineupChoice;
 import org.ctc.domain.lineups.LineupReceipt;
 import org.ctc.domain.lineups.LineupTarget;
 import org.ctc.domain.lineups.LineupView;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.model.LineupStatus;
 import org.ctc.domain.picks.AuthorizedPickActor;
 import org.ctc.domain.picks.ChannelPickActor;
 import org.ctc.domain.service.LineupSubmissionService;
+import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.PsnAliasRepository;
+import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.domain.service.DriverSearchService;
 import org.ctc.domain.service.LineupTargetService;
 import org.ctc.domain.service.PickAccessService;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +44,8 @@ class LineupInteractionHandlerTest {
     final PickAccessService access = mock(PickAccessService.class);
     final LineupTargetService targets = mock(LineupTargetService.class);
     final LineupSubmissionService submissions = mock(LineupSubmissionService.class);
-    final LineupInteractionHandler handler = new LineupInteractionHandler(access, targets, submissions, new LineupSessionStore(clock, epoch::get, 8));
+    final DriverSearchService search = mock(DriverSearchService.class);
+    final LineupInteractionHandler handler = new LineupInteractionHandler(access, targets, submissions, search, new LineupSessionStore(clock, epoch::get, 8));
     final UUID race = UUID.randomUUID(), team = UUID.randomUUID(), nextRace = UUID.randomUUID();
     final ChannelPickActor channel = new ChannelPickActor("100", "200", "300", Set.of(new ChannelPickActor.Binding(UUID.randomUUID(), team)));
     final AuthorizedPickActor actor = new AuthorizedPickActor(race, UUID.randomUUID(), team, "300",
@@ -57,8 +64,9 @@ class LineupInteractionHandlerTest {
         when(targets.list(channel)).thenReturn(List.of(target));
         when(targets.load(channel, race, team)).thenReturn(new LineupView(target, 6, null, false, roster));
         when(submissions.submit(eq(race), eq(team), anyLong(), any(), eq(actor), any(), anyBoolean())).thenAnswer(call ->
-                new LineupReceipt(race, team, call.getArgument(3), 1, 1, clock.instant(), "300", List.of("Test_D9 is registered for OTHER this season")));
+                new LineupReceipt(race, team, call.getArgument(3), 1, 1, clock.instant(), "300", List.of()));
         when(targets.nextLeg(channel, race, team)).thenReturn(Optional.empty());
+        when(search.search(anyString())).thenReturn(new DriverSearchService.Result(null, List.of()));
     }
 
     @Test
@@ -84,7 +92,7 @@ class LineupInteractionHandlerTest {
         assertThat(payload.getValue().driverIds()).containsExactly(roster.get(0).driverId(), roster.get(1).driverId(),
                 roster.get(2).driverId(), roster.get(3).driverId(), roster.get(26).driverId());
         assertThat(payload.getValue().proposed()).extracting(LineupPayload.Entry::psnId).containsExactly("Test_New1");
-        assertThat(response.allText()).contains("Saved revision 1", "Use /lineup to see or change your lineup.", "Note: Test\\_D9 is registered for OTHER this season");
+        assertThat(response.allText()).contains("Saved revision 1", "Use /lineup to see or change your lineup.");
     }
 
     @Test
@@ -231,6 +239,215 @@ class LineupInteractionHandlerTest {
             eventChannel = "20" + (kept + 1); dispatch(PickGatewayInteraction.Kind.SELECT, menus.get(kept), leg);
             assertThat(response.messages).as("dialog %d stays usable", kept + 1).hasSize(1);
         }
+    }
+
+    @Test
+    void givenAnExactMatch_whenAddingANewDriver_thenSelectTheExistingDriver() {
+        // given
+        var hit = hit("RA_Nick88");
+        when(search.search("ra_nick")).thenReturn(new DriverSearchService.Result(hit, List.of()));
+        openDrivers();
+        // when
+        type("ra_nick");
+        // then
+        assertThat(response.last().content()).contains("RA\\_Nick88 is already registered and was selected.", "1. RA\\_Nick88", "Selected 1/6")
+                .doesNotContain("new driver)");
+        assertThat(selectedOptions()).as("a wrong pick can be removed in the list").containsExactly(hit.driverId().toString());
+        type("ra_nick");
+        assertThat(response.last().content()).as("a second time").contains("RA\\_Nick88 is already in the lineup.", "Selected 1/6");
+        assertThat(submitted().driverIds()).containsExactly(hit.driverId());
+    }
+
+    @Test
+    void givenSimilarDrivers_whenAddingANewDriver_thenOfferThemBeforeTheNewDriver() {
+        // given
+        var first = hit("RA_Nick88"); var second = hit("Nick_881");
+        when(search.search("nick88")).thenReturn(new DriverSearchService.Result(null, List.of(first, second)));
+        openDrivers();
+        // when
+        type("nick88");
+        // then
+        assertThat(response.last().content()).contains("nick88").contains("Nothing has been added yet.");
+        assertThat(response.last().selection().placeholder()).isEqualTo("Choose a driver");
+        assertThat(response.last().selection().options()).extracting(PickGatewayModal.Option::label)
+                .containsExactly("RA_Nick88 · last team MRL (2026)", "Nick_881 · last team MRL (2026)");
+        assertThat(labels()).containsExactly("Add nick88 as a new driver", "Back to the drivers");
+        // when
+        dispatch(PickGatewayInteraction.Kind.SELECT, response.last().selection().id(), Map.of("selection", List.of(second.driverId().toString())));
+        // then
+        assertThat(response.last().content()).contains("Nick\\_881 is already registered and was selected.", "Selected 1/6");
+        assertThat(submitted().driverIds()).containsExactly(second.driverId());
+    }
+
+    @Test
+    void givenSimilarDrivers_whenAddingTheTypedNameOrGoingBack_thenOnlyTheFirstCreatesAProposal() {
+        // given
+        when(search.search("nick88")).thenReturn(new DriverSearchService.Result(null, List.of(hit("RA_Nick88"))));
+        openDrivers();
+        // when / then
+        type("nick88");
+        click("Back to the drivers");
+        assertThat(response.last().content()).contains("Selected 0/6");
+        submitNew("nick88", "Nick");
+        click("Add nick88 as a new driver");
+        assertThat(response.last().content()).contains("New driver added.", "Nick (nick88) (new driver)", "Selected 1/6");
+        assertThat(submitted().proposed()).containsExactly(LineupPayload.Entry.proposal("nick88", "Nick"));
+    }
+
+    @Test
+    void givenTextThatIsNoPsnId_whenAddingANewDriver_thenItOnlySearches() {
+        // given
+        when(search.search("88 nick")).thenReturn(new DriverSearchService.Result(null, List.of(hit("RA_Nick88"))));
+        openDrivers();
+        // when / then
+        type("88 nick");
+        assertThat(labels()).containsExactly("Back to the drivers");
+        click("Back to the drivers");
+        type("99 nobody");
+        assertThat(response.last().content()).contains("A new driver's PSN ID has 3 to 16 letters", "Selected 0/6");
+    }
+
+    @Test
+    void givenADriverWhoRacedForAnotherTeam_whenChoosingHim_thenExplainAndDoNotSelectHim() {
+        // given
+        var hit = hit("RA_Nick88");
+        when(search.search("RA_Nick88")).thenReturn(new DriverSearchService.Result(hit, List.of()));
+        when(targets.refusal(race, team, hit.driverId())).thenReturn(Optional.of("RA_Nick88 already raced for MRL this season and cannot race for another team"));
+        openDrivers();
+        // when
+        type("RA_Nick88");
+        // then
+        assertThat(response.last().content()).contains("RA\\_Nick88 already raced for MRL this season and cannot race for another team.", "Selected 0/6");
+    }
+
+    @Test
+    void givenAFullLineup_whenChoosingAMatch_thenKeepTheSelectionAndExplain() {
+        // given
+        when(search.search("nick88")).thenReturn(new DriverSearchService.Result(null, List.of(hit("RA_Nick88"))));
+        openDrivers();
+        selectDrivers(roster.subList(0, 6));
+        // when
+        type("nick88");
+        // then
+        assertThat(response.last().content()).contains("A lineup has at most 6 drivers. Remove a driver first.", "Selected 6/6");
+    }
+
+    @Test
+    void givenSearchedAndNewDrivers_whenUsingTheLineupForTheNextRace_thenCarryBoth() {
+        // given
+        var hit = hit("RA_Nick88");
+        when(search.search("RA_Nick88")).thenReturn(new DriverSearchService.Result(hit, List.of()));
+        when(targets.nextLeg(channel, race, team)).thenReturn(Optional.of(target));
+        openDrivers();
+        type("RA_Nick88");
+        type("Test_New1");
+        click("Review lineup"); click("Confirm with 2 of 6 drivers");
+        // when
+        click("Use this lineup for the next race");
+        // then
+        assertThat(response.last().content()).contains("1. RA\\_Nick88", "2. Test\\_New1 (new driver)");
+    }
+
+    @Test
+    void givenBothKinds_whenRemovingNewDrivers_thenTheExistingOnesStay() {
+        // given
+        openDrivers();
+        selectDrivers(roster.subList(0, 1));
+        type("Test_New1");
+        // when
+        click("Remove new drivers");
+        // then
+        assertThat(response.last().content()).contains("New drivers removed.", "Selected 1/6", "Test\\_D0").doesNotContain("Test\\_New1");
+    }
+
+    @Test
+    void givenARememberedProposal_whenReplacingTheLineup_thenItCountsOnceAndCanBeDeselected() {
+        // given
+        var proposal = LineupPayload.Entry.proposal("Test_New1", "Newcomer");
+        var choices = new ArrayList<>(roster.subList(0, 3));
+        choices.add(LineupChoice.of(proposal, "new driver"));
+        when(targets.load(channel, race, team)).thenReturn(new LineupView(target,
+                6, new LineupPayload(6, List.of(new LineupPayload.Entry(roster.getFirst().driverId(), "Test_D0", null), proposal)), false, choices));
+        // when
+        command(); chooseTarget(); click("Replace lineup");
+        // then
+        assertThat(response.last().content()).contains("Selected 2/6");
+        type("test_new1");
+        assertThat(response.last().content()).contains("Test\\_New1 is already in the lineup.", "Selected 2/6");
+        selectDrivers(roster.subList(0, 1));
+        assertThat(response.last().content()).contains("Selected 1/6");
+        type("test_new1");
+        assertThat(submitted().proposed()).as("the stored spelling and name return").containsExactly(proposal);
+    }
+
+    @Test
+    void givenTheVideoGuide_whenRepeatingItsSteps_thenEveryExpectedTextAppears() {
+        // given
+        var drivers = java.util.stream.Stream.of("Ashby", "Hawke", "Kolb", "Lindqvist", "Marlow", "Reyes", "Tamsin", "Vance")
+                .map(name -> { var driver = new Driver("NGR_" + name, name); driver.setId(UUID.randomUUID()); return driver; }).toList();
+        var repository = mock(DriverRepository.class);
+        when(repository.findAllWithAliases()).thenReturn(drivers);
+        var real = new DriverSearchService(repository, mock(RaceResultRepository.class),
+                new DriverMatchingService(repository, mock(PsnAliasRepository.class)));
+        when(search.search(anyString())).thenAnswer(call -> real.search(call.getArgument(0)));
+        var choices = new ArrayList<>(drivers.stream().map(driver -> LineupChoice.known(driver, "NGR")).toList());
+        var saved = new java.util.concurrent.atomic.AtomicReference<LineupPayload>();
+        when(targets.load(channel, race, team)).thenAnswer(call -> new LineupView(target, 6, saved.get(), false, choices));
+        when(submissions.submit(any(), any(), anyLong(), any(), any(), any(), anyBoolean())).thenAnswer(call -> {
+            saved.set(call.getArgument(5));
+            if (choices.size() == 8) choices.add(LineupChoice.of(saved.get().proposed().getFirst(), "new driver"));
+            return new LineupReceipt(race, team, call.getArgument(3), 1, 1, clock.instant(), "300", List.of());
+        });
+        // when / then
+        command(); expect("Lineups");
+        chooseTarget(); expect("No confirmed lineup");
+        click("Enter lineup"); expect("Selected 0/6");
+        toggle("NGR_Marlow", "NGR_Hawke", "NGR_Lindqvist", "NGR_Tamsin", "NGR_Reyes"); expect("Selected 5/6");
+        type("NGR_Falk"); expect("Selected 6/6");
+        click("Review lineup"); expect("Nothing has been saved");
+        click("Confirm lineup"); expect("Saved revision 1");
+        command(); chooseTarget(); expect("Current lineup");
+        click("Replace lineup"); expect("Selected 6/6");
+        toggle("NGR_Reyes", "NGR_Kolb"); expect("NGR_Kolb"); expect("Selected 6/6");
+        click("Review lineup"); expect("Nothing has been saved");
+        click("Confirm lineup");
+        command(); chooseTarget(); click("Replace lineup"); expect("Selected 6/6");
+        toggle("NGR_Kolb"); expect("Selected 5/6");
+        click("Review lineup");
+        assertThat(labels()).contains("Confirm with 5 of 6 drivers");
+    }
+
+    private void expect(String text) { assertThat(response.last().content().replace("\\", "")).contains(text); }
+
+    private void toggle(String... psnIds) {
+        var options = response.last().selection().options();
+        var values = new ArrayList<>(options.stream().filter(option -> option.defaultSelected() != List.of(psnIds).stream()
+                .anyMatch(name -> option.label().contains(name))).map(PickGatewayModal.Option::value).toList());
+        dispatch(PickGatewayInteraction.Kind.SELECT, response.last().selection().id(), Map.of("selection", values));
+    }
+
+    private void openDrivers() { command(); chooseTarget(); click("Enter lineup"); }
+    private void type(String psnId) { submitNew(psnId, ""); }
+    private void submitNew(String psnId, String name) { click("New driver"); submitModal(Map.of("psn", List.of(psnId), "name", List.of(name))); }
+    private List<String> labels() { return response.last().buttons().stream().map(PickGatewayMessage.Button::label).toList(); }
+
+    private List<String> selectedOptions() {
+        var next = response.last().buttons().stream().anyMatch(button -> button.label().equals("Next drivers"));
+        var selected = new ArrayList<>(response.last().selection().options().stream().filter(PickGatewayModal.Option::defaultSelected).map(PickGatewayModal.Option::value).toList());
+        if (next) { click("Next drivers"); selected.addAll(selectedOptions()); click("Previous drivers"); }
+        return selected;
+    }
+
+    private LineupPayload submitted() {
+        click("Review lineup");
+        click(labels().getFirst());
+        var payload = ArgumentCaptor.forClass(LineupPayload.class);
+        verify(submissions).submit(eq(race), eq(team), anyLong(), any(), eq(actor), payload.capture(), anyBoolean());
+        return payload.getValue();
+    }
+
+    private static DriverSearchService.Hit hit(String psnId) {
+        return new DriverSearchService.Hit(UUID.randomUUID(), psnId, psnId, psnId + " · last team MRL (2026)");
     }
 
     void command() { dispatch(PickGatewayInteraction.Kind.COMMAND, "lineup", Map.of()); }

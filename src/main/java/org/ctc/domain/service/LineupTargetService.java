@@ -152,6 +152,7 @@ public class LineupTargetService {
     private List<LineupChoice> submitted(Race race, Team team, Predicate<Team> own) {
         var entries = revisions.findLatestBySeasonId(race.getMatchday().getSeason().getId()).stream()
                 .filter(revision -> own.test(revision.getSubmission().getTeam()))
+                .filter(revision -> !opposing(revision.getSubmission(), race, team))
                 .flatMap(revision -> revision.lineup().entries().stream()).toList();
         if (entries.isEmpty()) return List.of();
         var byName = matching.findExactDrivers(entries.stream().filter(LineupPayload.Entry::proposed).map(LineupPayload.Entry::psnId).toList());
@@ -165,6 +166,12 @@ public class LineupTargetService {
         return Stream.concat(known.values().stream().filter(driver -> !refused.containsKey(driver.getId())).map(driver -> LineupChoice.known(driver, main)),
                 entries.stream().filter(entry -> entry.proposed() && !byName.containsKey(entry.psnId()))
                         .map(entry -> LineupChoice.of(entry, "new driver"))).toList();
+    }
+
+    /** Whether a sister team submitted this lineup against the team on this matchday, which must stay secret. */
+    private static boolean opposing(LineupSubmission submission, Race race, Team team) {
+        return !submission.getTeam().getId().equals(team.getId()) && participants(race).stream().anyMatch(side -> side.getId().equals(submission.getTeam().getId()))
+                && submission.getRace().getMatchday().getId().equals(race.getMatchday().getId());
     }
 
     public LineupTarget target(Race race, Team team, LineupSubmission submission) {
