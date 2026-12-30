@@ -86,7 +86,7 @@ class LineupBackupRoundTripIT {
         var entries = driverIds.stream().map(id -> new LineupPayload.Entry(id, id.toString(), null)).toList();
         lineupSubmissions.correct(fixture.race().getId(), fixture.homeTeam().getId(), 0, correctionRequest, manager, new LineupPayload(4, entries), "By phone");
         var submission = submissions.findByRaceIdAndTeamId(fixture.race().getId(), fixture.homeTeam().getId()).orElseThrow();
-        applies.apply(submission.getId(), 1, 1, Map.of(), Set.of(), false, manager);
+        applies.apply(submission.getId(), 1, 1, Map.of(), Map.of(), false, manager);
         org.mockito.Mockito.clearInvocations(imports);
     }
 

@@ -142,7 +142,7 @@ public class MatchdayLineupAdminService {
                 continue;
             }
             organisations.registeredElsewhere(race.getMatchday().getSeason(), driver.getId(), team).ifPresent(registration ->
-                    moves.add(new Move(driver.getId(), "Move " + driver.getPsnId() + " from " + registration.getTeam().getShortName() + " to "
+                    moves.add(new Move(driver.getId(), registration.getTeam().getId(), "Move " + driver.getPsnId() + " from " + registration.getTeam().getShortName() + " to "
                             + team.getParentOrSelf().getShortName() + ". Both teams and the driver agreed." + (linkOnly ? " Only if you link him." : ""))));
         }
     }
@@ -273,7 +273,7 @@ public class MatchdayLineupAdminService {
     public record RevisionView(int number, String submittedAt, String actor, String reason, List<String> lines, boolean applied) { }
     public record Proposal(String key, String label, UUID suggestedDriverId, String suggestion, boolean preselect) { }
     /** A driver registered for another organisation, whose move the admin confirms with the lineup. */
-    public record Move(UUID driverId, String label) { }
+    public record Move(UUID driverId, UUID fromTeamId, String label) { }
     public record WindowEventView(int sequence, String kind, String reason, String actor, String at) { }
     public record Detail(Row row, UUID seasonId, UUID matchdayId, int lineupSize, UUID submissionId, long version, Integer latestRevision,
                          List<RevisionView> revisions, List<Proposal> proposals, boolean hasResults, List<LineupChoice> choices,

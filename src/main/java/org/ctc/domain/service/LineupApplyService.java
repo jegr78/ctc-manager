@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -58,13 +57,14 @@ public class LineupApplyService {
     /**
      * @param links          for each proposed PSN ID (lower case), an existing driver to use; a missing key creates
      *                       the driver
-     * @param moves          the drivers whose move from another organisation an admin confirmed; one who needs no move
+     * @param moves          for each driver whose move from another organisation an admin confirmed, the team he was
+     *                       registered for then; it counts only while he still is, and a driver who needs no move
      *                       keeps his registration
      * @param resultsConsent required when the leg already has results
      * @return notes for the admin, such as the moved drivers
      */
     public List<String> apply(UUID submissionId, long expectedVersion, int revisionNumber, Map<String, UUID> links,
-                              Set<UUID> moves, boolean resultsConsent, ManagementPickActor actor) {
+                              Map<UUID, UUID> moves, boolean resultsConsent, ManagementPickActor actor) {
         String actorId = LineupSubmissionService.managementActor(actor);
         return writes.executeReadCommitted(() -> {
             if (actor.generation() != null && !actor.generation().equals(epoch.managementGeneration())) {
@@ -163,18 +163,19 @@ public class LineupApplyService {
     }
 
     /** Registers the driver for the main team unless he belongs to the organisation already; returns a note on a move. */
-    private Optional<String> register(Season season, Driver driver, Team team, Set<UUID> moves) {
+    private Optional<String> register(Season season, Driver driver, Team team, Map<UUID, UUID> moves) {
         var main = team.getParentOrSelf();
-        if (seasonDrivers.findBySeasonIdAndDriverId(season.getId(), driver.getId()).isEmpty()) {
+        var registration = seasonDrivers.findBySeasonIdAndDriverId(season.getId(), driver.getId()).orElse(null);
+        if (registration == null) {
             organisations.requireInAdmin(season, driver, main, null);
             seasonDrivers.save(new SeasonDriver(season, driver, main));
             log.info("Registered driver {} for team {} in season {}", driver.getId(), main.getId(), season.getId());
             return Optional.empty();
         }
-        return organisations.registeredElsewhere(season, driver.getId(), team).map(registration -> {
-            var previous = registration.getTeam().getShortName();
-            transfers.transfer(registration, main, moves.contains(driver.getId()));
-            return driver.getPsnId() + " moved from " + previous + " to " + main.getShortName();
-        });
+        entityManager.refresh(registration);
+        var previous = registration.getTeam();
+        if (organisations.sameEntrant(season, previous, team)) return Optional.empty();
+        transfers.transfer(registration, main, previous.getId().equals(moves.get(driver.getId())));
+        return Optional.of(driver.getPsnId() + " moved from " + previous.getShortName() + " to " + main.getShortName());
     }
 }
