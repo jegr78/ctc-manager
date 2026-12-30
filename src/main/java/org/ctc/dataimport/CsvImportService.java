@@ -19,6 +19,7 @@ import org.ctc.domain.exception.ValidationException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.*;
 import org.ctc.domain.repository.*;
+import org.ctc.domain.service.DriverOrganisationRule;
 import org.ctc.domain.service.MatchService;
 import org.ctc.domain.service.PlayoffDecisionGuard;
 import org.ctc.domain.service.PlayoffService;
@@ -56,6 +57,7 @@ public class CsvImportService {
     private final org.ctc.domain.service.RaceDisqualificationLifecycleGuard disqualificationGuard;
     private final org.ctc.domain.service.PickLifecycleGuard pickGuard;
     private final ApplicationEventPublisher eventPublisher;
+    private final DriverOrganisationRule organisations;
 
 	/**
 	 * Returns all seasons for the import form.
@@ -162,6 +164,7 @@ public class CsvImportService {
 			var match = plan.match();
 			var earlierLineups = plan.pairingRaces().stream()
 					.flatMap(race -> raceLineupRepository.findByRaceId(race.getId()).stream()).toList();
+			var replacedStarts = plan.targets().stream().map(organisations::scoredTeams).toList();
 			var targets = plan.options().isEmpty() ? plan.reused() : chosenRaces(plan, matchday, season);
 			if (targets.isEmpty() && matchday != null) {
 				if (match == null) {
@@ -171,7 +174,11 @@ public class CsvImportService {
 				}
 			}
 
+			// All at once, because a result that a later scorecard replaces must not bind its driver.
+			targets.values().forEach(this::clearResults);
+
 			for (int raceIndex = 0; raceIndex < previews.size(); raceIndex++) {
+				var errorPrefix = previews.size() > 1 ? "Race " + (raceIndex + 1) + ": " : "";
 				var raceRows = plan.rows().get(raceIndex);
 				if (raceRows == null || raceRows.isEmpty()) {
 					continue;
@@ -179,14 +186,10 @@ public class CsvImportService {
 
 				var race = targets.get(raceIndex);
 				var chosenPsnIds = chosenPsnIds(earlierLineups, race);
-				if (race != null) {
-					raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
-					race.getResults().clear();
-					raceRepository.saveAndFlush(race);
-				} else if (matchday == null) {
+				if (race == null && matchday == null) {
 					race = playoffService.addRaceToMatchup(metadata.playoffMatchupId(), null, null, null);
 					race.seatPlayoffTeams(isSecond(plan.matchup(), firstTeam(season, raceRows)) != plan.turned());
-				} else {
+				} else if (race == null) {
 					race = newRace(matchday, match, plan, raceRows, season);
 				}
 				race = raceRepository.save(race);
@@ -199,13 +202,22 @@ public class CsvImportService {
 					}
 					var earlierName = namedDrivers.putIfAbsent(driver.getId(), row.psnId());
 					if (earlierName != null) {
-						result.addError((previews.size() > 1 ? "Race " + (raceIndex + 1) + ": " : "") + row.psnId()
+						result.addError(errorPrefix + row.psnId()
 								+ " and " + earlierName + " are the same driver: " + driver.getPsnId());
 						continue;
 					}
 
 					var resolvedTeam = findTeamFlexible(row.teamShortName(), seasonTeams);
-					boolean guest = resolvedTeam != null && registerSeasonDriver(season, driver, resolvedTeam);
+					boolean guest = resolvedTeam != null && isGuestStart(season, driver, resolvedTeam);
+					if (resolvedTeam != null && !guest) {
+						var start = new DriverOrganisationRule.Start(driver, replacedTeam(replacedStarts, season, driver, resolvedTeam), resolvedTeam);
+						var refusal = organisations.refusals(race, List.of(start)).get(driver.getId());
+						if (refusal != null) {
+							result.addError(errorPrefix + refusal);
+							continue;
+						}
+						registerSeasonDriver(season, driver, resolvedTeam);
+					}
 
 					var raceResult = new RaceResult(race, driver, row.position(), row.qualiPosition(), row.fastestLap());
 					raceResult.setOutcome(row.outcome());
@@ -239,6 +251,18 @@ public class CsvImportService {
 		log.info("Import completed: {} races, {} new drivers",
 				result.getImportedRaces().size(), result.getNewDriversCreated());
 		return result;
+	}
+
+	private void clearResults(Race race) {
+		raceLineupRepository.deleteAll(raceLineupRepository.findByRaceId(race.getId()));
+		race.getResults().clear();
+		raceRepository.saveAndFlush(race);
+	}
+
+	/** The team a replaced result of the driver counted for, if it is of the same organisation; null without one. */
+	private Team replacedTeam(List<Map<UUID, Team>> replacedStarts, Season season, Driver driver, Team team) {
+		return replacedStarts.stream().map(teams -> teams.get(driver.getId()))
+				.filter(previous -> previous != null && organisations.sameEntrant(season, previous, team)).findFirst().orElse(null);
 	}
 
 	private void deleteReplaced(List<Race> replaced, Match match) {
@@ -1022,19 +1046,17 @@ public class CsvImportService {
 		return null;
 	}
 
-	/**
-	 * Rosters a driver on first appearance and never moves an existing roster entry.
-	 *
-	 * @return whether the appearance is a guest start for an organisation other than the rostered one
-	 */
-	private boolean registerSeasonDriver(Season season, Driver driver, Team team) {
-		var existing = seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId());
-		if (existing.isEmpty()) {
-			seasonDriverRepository.save(new SeasonDriver(season, driver, team));
-			log.debug("Created SeasonDriver: {} -> {} ({})", sanitize(driver.getPsnId()), sanitize(team.getShortName()), sanitize(season.getName()));
-			return false;
-		}
-		return !existing.get().getTeam().getParentOrSelf().getId().equals(team.getParentOrSelf().getId());
+	/** Whether the driver is rostered for another organisation. */
+	private boolean isGuestStart(Season season, Driver driver, Team team) {
+		return seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId())
+				.filter(roster -> !roster.getTeam().getParentOrSelf().getId().equals(team.getParentOrSelf().getId())).isPresent();
+	}
+
+	/** Rosters a driver on first appearance and never moves an existing roster entry. */
+	private void registerSeasonDriver(Season season, Driver driver, Team team) {
+		if (seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId()).isPresent()) return;
+		seasonDriverRepository.save(new SeasonDriver(season, driver, team));
+		log.debug("Created SeasonDriver: {} -> {} ({})", sanitize(driver.getPsnId()), sanitize(team.getShortName()), sanitize(season.getName()));
 	}
 
 	/**

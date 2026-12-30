@@ -3,6 +3,7 @@ package org.ctc.domain.service;
 import jakarta.persistence.EntityManager;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -66,13 +67,12 @@ public class DriverTransferService {
             return 0;
         }
         var driver = registration.getDriver();
-        organisations.requireInAdmin(season, driver, team, null);
-        if (!organisations.sameEntrant(season, previous, team)) {
-            requireNoOpenStart(season, driver, previous);
-            if (!confirmed) {
-                throw new BusinessRuleException("Confirm that " + driver.getPsnId() + " moves from " + previous.getShortName()
-                        + " to " + team.getShortName());
-            }
+        refusal(season, driver, previous, team).ifPresent(reason -> {
+            throw new BusinessRuleException(reason);
+        });
+        if (!confirmed && !organisations.sameEntrant(season, previous, team)) {
+            throw new BusinessRuleException("Confirm that " + driver.getPsnId() + " moves from " + previous.getShortName()
+                    + " to " + team.getShortName());
         }
         int kept = keepAttribution(seasonId, driver.getId());
         registration.setTeam(team);
@@ -81,11 +81,26 @@ public class DriverTransferService {
         return kept;
     }
 
-    private void requireNoOpenStart(Season season, Driver driver, Team team) {
+    /**
+     * Why {@link #transfer} would refuse even a confirmed move, for callers that go on without it. Call it under the
+     * season lock; it refreshes the registration.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> refusal(SeasonDriver registration, Team team) {
+        entityManager.refresh(registration);
+        return refusal(registration.getSeason(), registration.getDriver(), registration.getTeam(), team);
+    }
+
+    private Optional<String> refusal(Season season, Driver driver, Team previous, Team team) {
+        return organisations.registrationRefusal(season, driver, team)
+                .or(() -> organisations.sameEntrant(season, previous, team) ? Optional.empty() : openStart(season, driver, previous));
+    }
+
+    private Optional<String> openStart(Season season, Driver driver, Team team) {
         var matchdays = organisations.openStarts(season, driver.getId(), team).stream().map(Race::getMatchday).distinct()
                 .sorted(Comparator.comparing(Matchday::getSortIndex)).map(Matchday::getLabelWithGroup).toList();
-        if (matchdays.isEmpty()) return;
-        throw new BusinessRuleException(driver.getPsnId() + " is in the lineup of " + team.getShortName() + " for "
+        if (matchdays.isEmpty()) return Optional.empty();
+        return Optional.of(driver.getPsnId() + " is in the lineup of " + team.getShortName() + " for "
                 + String.join(", ", matchdays) + ". Take him out there first");
     }
 

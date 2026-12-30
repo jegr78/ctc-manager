@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -57,6 +58,7 @@ public class TeamParentService {
     private final ScoringService scoring;
     private final ScoreWriteLockService locks;
     private final EntityManager entityManager;
+    private final DriverOrganisationRule organisations;
 
     @Transactional(readOnly = true)
     public TeamParentField field(UUID teamId, UUID chosenId) {
@@ -109,6 +111,7 @@ public class TeamParentService {
             throw new TeamParentException(TeamParentException.CONFIRMATION, "Confirm the effects listed here.");
         }
 
+        var before = organisationCounts();
         if (previous != null) previous.getSubTeams().removeIf(sub -> sub.getId().equals(teamId));
         if (previous != null && parent != null && team.getLogoUrl() != null && team.getLogoUrl().equals(previous.getLogoUrl())) {
             team.setLogoUrl(parent.getLogoUrl());
@@ -117,6 +120,7 @@ public class TeamParentService {
         if (parent != null) parent.getSubTeams().add(team);
         seasonManagement.followParent(team, previous);
         standIns.forEach(this::recalculate);
+        requireNoAddedOrganisation(before);
         log.info("Changed the parent of team {} from {} to {}", sanitize(team.getShortName()), name(previous), name(parent));
     }
 
@@ -129,10 +133,31 @@ public class TeamParentService {
                     + matchup.getRound().getLabel() + " (" + StatsPeriod.StatsSeason.title(matchup.getRound().getPlayoff().getSeason())
                     + ") would change with this parent team. Reopen the matchup first.");
             refusal.initCause(decided);
-            // The page shows the stored team again, not the change that is rolled back.
-            entityManager.clear();
-            throw refusal;
+            throw rolledBack(refusal);
         }
+    }
+
+    /** The page shows the stored team again, not the change that is rolled back. */
+    private TeamParentException rolledBack(TeamParentException refusal) {
+        entityManager.clear();
+        return refusal;
+    }
+
+    /** The number of organisations per season and driver, for the drivers who raced for several. */
+    private Map<UUID, Map<UUID, Integer>> organisationCounts() {
+        return seasons.findAll().stream().collect(Collectors.toMap(Season::getId, season -> organisations.violations(season).stream()
+                .collect(Collectors.toMap(violation -> violation.driver().getId(), violation -> violation.teams().size()))));
+    }
+
+    private void requireNoAddedOrganisation(Map<UUID, Map<UUID, Integer>> before) {
+        entityManager.flush();
+        var added = seasons.findAll().stream().sorted(Season.CHRONOLOGICAL).flatMap(season -> organisations.violations(season).stream()
+                .filter(violation -> violation.teams().size() > before.get(season.getId()).getOrDefault(violation.driver().getId(), 1))
+                .map(violation -> violation.driver().getPsnId() + " raced for " + violation.teams().stream().map(Team::getShortName)
+                        .collect(Collectors.joining(" and ")) + " in " + StatsPeriod.StatsSeason.title(season))).toList();
+        if (added.isEmpty()) return;
+        throw rolledBack(new TeamParentException(shortened(added)
+                + ". A driver races for one organisation per season, so this team cannot leave or change its organisation."));
     }
 
     /** Locks a team with its sub-teams in the order of a parent change, before a save that also writes the sub-teams. */

@@ -800,6 +800,49 @@ class TeamParentServiceIT {
     }
 
     @Test
+    void givenDriverForTwoSisterTeams_whenOneLeavesTheCommunity_thenItIsRefusedAndNothingChanges() {
+        // given
+        var sister = helper.createSubTeam("Test Parent Blue " + id, "TB" + id, community);
+        enter(team);
+        service.save(form(community));
+        var driver = driver("A");
+        start(1, team, driver);
+        start(2, sister, driver);
+        var message = "Test_Parent_" + id + "_A raced for TB" + id + " and TR" + id + " in " + StatsPeriod.StatsSeason.title(season)
+                + ". A driver races for one organisation per season, so this team cannot leave or change its organisation.";
+
+        // when / then
+        refused(form(null), message);
+        refused(form(rival), message);
+        assertThat(parentId()).isEqualTo(community.getId());
+        assertThat(teamsOfSeason()).containsExactlyInAnyOrder(team.getId(), community.getId());
+    }
+
+    @Test
+    void givenOldBreachOfTheRule_whenAParentChangeAddsNone_thenItIsSavedAndAThirdOrganisationIsRefused() {
+        // given
+        var sister = helper.createSubTeam("Test Parent Blue " + id, "TB" + id, community);
+        service.save(form(community));
+        var driver = driver("A");
+        start(1, sister, driver);
+        start(2, rival, driver);
+
+        // when
+        service.save(form(null));
+
+        // then
+        assertThat(parentId()).as("the breach was there before").isNull();
+
+        // given
+        service.save(form(community));
+        start(3, team, driver);
+
+        // when / then
+        refusedFor(form(null), " raced for ");
+        assertThat(parentId()).isEqualTo(community.getId());
+    }
+
+    @Test
     void givenCommunityBecomingASubTeam_whenAnotherTeamChoosesItMeanwhile_thenOnlyOneLevelIsStored() throws Exception {
         // given
         var below = form(community);
@@ -911,6 +954,14 @@ class TeamParentServiceIT {
 
     private void row(Race race, Driver driver, Team fielded) {
         lineups.save(new RaceLineup(race, driver, fielded));
+    }
+
+    private void start(int number, Team fielded, Driver driver) {
+        var opponent = helper.createTeam("Test Parent Opponent " + number + id, "O" + number + id);
+        var matchday = helper.createMatchday(season, "MD " + number, number);
+        var race = helper.createRace(matchday, helper.createMatch(matchday, fielded, opponent));
+        row(race, driver, fielded);
+        result(race, driver);
     }
 
     private void result(Race race, Driver driver) {

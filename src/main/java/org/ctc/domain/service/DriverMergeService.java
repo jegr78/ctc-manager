@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -20,10 +21,12 @@ import org.ctc.domain.model.PsnAlias;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -41,6 +44,7 @@ public class DriverMergeService {
 	private final PsnAliasRepository psnAliasRepository;
 	private final ScoringService scoringService;
 	private final DriverTransferService transfers;
+	private final DriverOrganisationRule organisations;
 
 	@Transactional(readOnly = true)
 	public MergePreview previewMerge(UUID sourceId, UUID targetId) {
@@ -94,7 +98,8 @@ public class DriverMergeService {
 		return new MergePreview(sdReassign, sdDuplicate, rlReassign, rlDuplicate, rrReassign, rrDuplicate, aliasCount);
 	}
 
-	@Transactional
+	/** Runs READ_COMMITTED, so that the checks see results saved while it waited for the season locks. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public MergeResult merge(UUID sourceId, UUID targetId) {
         scoreLocks.lockAllSeasons();
         var raceResults = raceResultRepository.findByDriverId(sourceId);
@@ -245,7 +250,8 @@ public class DriverMergeService {
 
 	/**
 	 * Stores the teams that registrations attribute to the source's results where the target's team differs or his row is a guest row. Throws
-	 * BusinessRuleException for a result that has no team and would take over the other driver's.
+	 * BusinessRuleException for a result that has no team and would take over the other driver's, and when the merge would give a
+	 * driver a second organisation in a season.
 	 */
 	private void keepResultTeams(Driver source, Driver target, List<RaceResult> sourceResults,
 	                             List<RaceResult> targetResults, Set<UUID> racesScoredByTarget) {
@@ -261,7 +267,39 @@ public class DriverMergeService {
 		for (var result : targetResults) {
 			requireOwnTeam(result.getRace(), target, source);
 		}
+		Stream.concat(sourceResults.stream(), targetResults.stream()).map(result -> result.getRace().getMatchday().getSeason()).distinct()
+				.forEach(season -> requireOneOrganisation(season, source, target));
 		seasonsToKeep.forEach(seasonId -> transfers.keepAttribution(seasonId, source.getId()));
+	}
+
+	private void requireOneOrganisation(Season season, Driver source, Driver target) {
+		var sourceTeams = organisations.boundTeams(season, source.getId(), null);
+		var targetTeams = organisations.boundTeams(season, target.getId(), null);
+		var onlySource = missingFrom(season, sourceTeams, targetTeams);
+		var onlyTarget = missingFrom(season, targetTeams, sourceTeams);
+		if (onlySource.isPresent() && onlyTarget.isPresent()) {
+			throw new BusinessRuleException(source.getPsnId() + " raced for " + onlySource.get().getShortName() + " and " + target.getPsnId()
+					+ " for " + onlyTarget.get().getShortName() + " in " + season.getName() + ". A driver races for one organisation per season");
+		}
+		var targetRegistration = seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), target.getId());
+		if (targetRegistration.isPresent()) {
+			requireFittingRegistration(season, targetRegistration.get(), targetTeams, source, sourceTeams);
+		} else {
+			seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), source.getId())
+					.ifPresent(kept -> requireFittingRegistration(season, kept, sourceTeams, target, targetTeams));
+		}
+	}
+
+	/** A registration that already differs from its own driver's results stays possible, because the merge does not cause it. */
+	private void requireFittingRegistration(Season season, SeasonDriver kept, List<Team> ownTeams, Driver other, List<Team> otherTeams) {
+		if (!ownTeams.isEmpty() || otherTeams.isEmpty() || missingFrom(season, List.of(kept.getTeam()), otherTeams).isEmpty()) return;
+		throw new BusinessRuleException(kept.getDriver().getPsnId() + " is registered for " + kept.getTeam().getShortName() + ", but "
+				+ other.getPsnId() + " raced for " + otherTeams.getFirst().getShortName() + " in " + season.getName()
+				+ ". A driver races for one organisation per season");
+	}
+
+	private Optional<Team> missingFrom(Season season, List<Team> teams, List<Team> others) {
+		return teams.stream().filter(team -> others.stream().noneMatch(other -> organisations.sameEntrant(season, team, other))).findFirst();
 	}
 
 	private Team requireOwnTeam(Race race, Driver scorer, Driver other) {

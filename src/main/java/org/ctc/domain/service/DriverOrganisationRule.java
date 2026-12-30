@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,12 @@ public class DriverOrganisationRule {
 		require(season, driver, team, boundTeams(season, driver.getId(), exceptRaceId), GUEST_HINT);
 	}
 
+	/** The text of {@link #requireInAdmin(Season, Driver, Team, UUID)} for a registration, empty if it is allowed. */
+	public Optional<String> registrationRefusal(Season season, Driver driver, Team team) {
+		var bound = boundTeams(season, driver.getId(), null);
+		return allows(season, bound, team) ? Optional.empty() : Optional.of(refusal(driver, bound, GUEST_HINT));
+	}
+
 	/** {@link #require(Season, Driver, Team, UUID)} for several starts of one race, with the exception of {@link #refusals}. */
 	public void require(Race race, List<Start> starts) {
 		requireNone(refusals(race, starts, ""));
@@ -89,15 +96,22 @@ public class DriverOrganisationRule {
 
 	/** Regular starts of the drivers for the team, each with the team his result in this race counts for now. */
 	public List<Start> starts(Race race, Team team, List<Driver> drivers) {
-		var scored = race.getResults().stream().filter(result -> result.getOutcome().isPlaced())
-				.map(result -> result.getDriver().getId()).collect(Collectors.toSet());
+		var previous = scoredTeams(race);
+		return drivers.stream().map(driver -> new Start(driver, previous.get(driver.getId()), team)).toList();
+	}
+
+	/** The team each regular result of the race counts for, by driver ID. */
+	public Map<UUID, Team> scoredTeams(Race race) {
 		var rows = lineups.findByRaceId(race.getId()).stream()
 				.collect(Collectors.toMap(row -> row.getDriver().getId(), Function.identity()));
-		return drivers.stream().map(driver -> {
-			var row = rows.get(driver.getId());
-			if (!scored.contains(driver.getId()) || row != null && row.isGuest()) return new Start(driver, null, team);
-			return new Start(driver, row != null ? row.getTeam() : registeredTeam(race.getMatchday().getSeason(), driver.getId()), team);
-		}).toList();
+		var teams = new HashMap<UUID, Team>();
+		race.getResults().stream().filter(result -> result.getOutcome().isPlaced()).map(result -> result.getDriver().getId()).forEach(driverId -> {
+			var row = rows.get(driverId);
+			if (row == null || !row.isGuest()) {
+				teams.put(driverId, row != null ? row.getTeam() : registeredTeam(race.getMatchday().getSeason(), driverId));
+			}
+		});
+		return teams;
 	}
 
 	/** The driver's registration, if it names another organisation than {@code team}. */

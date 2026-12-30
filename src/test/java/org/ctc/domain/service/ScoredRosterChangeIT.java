@@ -13,6 +13,7 @@ import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseTeam;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
@@ -197,8 +198,9 @@ class ScoredRosterChangeIT {
 	}
 
 	@Test
-	void givenResultsWithoutLineup_whenTheDriverIsMergedIntoOneOfTheOpponent_thenTheScoredRaceKeepsItsTotals() {
+	void givenResultsWithoutLineup_whenTheDriverIsMergedIntoOneOfASisterTeam_thenTheScoredRaceKeepsItsTotals() {
 		// given
+		joinHomeAndAway();
 		var driver = scoreWithoutLineup();
 		var target = testHelper.createDriver("Test_SR_" + id + "_T", "Test Scored Roster Target");
 		testHelper.createSeasonDriver(season, target, away);
@@ -215,6 +217,112 @@ class ScoredRosterChangeIT {
 		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
 		assertThat(raceLineupRepository.findByRaceIdAndDriverId(race.getId(), target.getId()).orElseThrow().getTeam().getId())
 				.as("team of the merged driver in the scored race").isEqualTo(home.getId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenDriversOfTwoOrganisations_whenMerged_thenRefusedAndNothingChanges(boolean bothScored) {
+		// given
+		var driver = scoreWithoutLineup();
+		var target = testHelper.createDriver("Test_SR_" + id + "_T", "Test Scored Roster Target");
+		testHelper.createSeasonDriver(season, target, away);
+		if (bothScored) result(addRace(2), target);
+		reload();
+		var before = totals();
+
+		// when / then
+		assertThatThrownBy(() -> driverMergeService.merge(driver.getId(), target.getId()))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessage(bothScored
+						? driver.getPsnId() + " raced for " + home.getShortName() + " and " + target.getPsnId() + " for " + away.getShortName()
+						+ " in " + season.getName() + ". A driver races for one organisation per season"
+						: target.getPsnId() + " is registered for " + away.getShortName() + ", but " + driver.getPsnId() + " raced for "
+						+ home.getShortName() + " in " + season.getName() + ". A driver races for one organisation per season");
+		reload();
+		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
+		assertThat(raceLineupRepository.findByRaceId(race.getId())).as("lineup rows").isEmpty();
+		assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId())).as("registration of the source").isPresent();
+	}
+
+	@Test
+	void givenOnlyTheSourceIsRegistered_whenTheTargetRacedForAnotherOrganisation_thenRefused() {
+		// given
+		var source = scoreWithoutLineup();
+		raceRepository.findById(race.getId()).orElseThrow().getResults().removeIf(row -> row.getDriver().getId().equals(source.getId()));
+		var target = testHelper.createDriver("Test_SR_" + id + "_T", "Test Scored Roster Target");
+		var other = addRace(2);
+		raceLineupRepository.save(new RaceLineup(other, target, away));
+		result(other, target);
+		reload();
+
+		// when / then
+		assertThatThrownBy(() -> driverMergeService.merge(source.getId(), target.getId()))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessageStartingWith(source.getPsnId() + " is registered for " + home.getShortName() + ", but " + target.getPsnId()
+						+ " raced for " + away.getShortName());
+	}
+
+	@Test
+	void givenAGuestStartForTheOpponent_whenMergedWithADriverOfTheOtherTeam_thenAccepted() {
+		// given
+		var driver = scoreWithoutLineup();
+		var guest = testHelper.createDriver("Test_SR_" + id + "_G", "Test Scored Roster Guest");
+		var other = addRace(2);
+		raceLineupRepository.save(new RaceLineup(other, guest, away, true));
+		result(other, guest);
+		reload();
+
+		// when
+		driverMergeService.merge(guest.getId(), driver.getId());
+
+		// then
+		reload();
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(other.getId(), driver.getId()).orElseThrow().isGuest()).isTrue();
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenASourceThatAlreadyBreaksTheRule_whenTheMergeAddsNoOrganisation_thenAccepted(boolean targetScored) {
+		// given
+		var driver = scoreWithoutLineup();
+		field(driver, home, false);
+		var second = addRace(2);
+		raceLineupRepository.save(new RaceLineup(second, driver, away));
+		result(second, driver);
+		var target = testHelper.createDriver("Test_SR_" + id + "_T", "Test Scored Roster Target");
+		if (targetScored) {
+			testHelper.createSeasonDriver(season, target, away);
+			result(addRace(3), target);
+		}
+		reload();
+		var before = totals();
+
+		// when
+		driverMergeService.merge(driver.getId(), target.getId());
+
+		// then
+		reload();
+		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(second.getId(), target.getId()).orElseThrow().getTeam().getId())
+				.isEqualTo(away.getId());
+	}
+
+	@Test
+	void givenAKeptRegistrationThatNeverMatchedItsResults_whenTheMergeAddsNothing_thenAccepted() {
+		// given
+		var source = testHelper.createDriver("Test_SR_" + id + "_S", "Test Scored Roster Source");
+		var target = scoreWithoutLineup();
+		field(target, home, false);
+		seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), target.getId()).orElseThrow().setTeam(idle);
+		reload();
+
+		// when
+		driverMergeService.merge(source.getId(), target.getId());
+
+		// then
+		reload();
+		assertThat(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), target.getId()).orElseThrow().getTeam().getId())
+				.isEqualTo(idle.getId());
 	}
 
 	@ParameterizedTest
@@ -281,8 +389,9 @@ class ScoredRosterChangeIT {
 	}
 
 	@Test
-	void givenBothDriversScored_whenMerged_thenTheKeptResultStaysWithItsOwnTeam() {
+	void givenBothDriversOfSisterTeamsScored_whenMerged_thenTheKeptResultStaysWithItsOwnTeam() {
 		// given
+		joinHomeAndAway();
 		var driver = scoreWithoutLineup();
 		var rival = seasonDriverRepository.findBySeasonIdAndTeamId(season.getId(), away.getId()).getFirst().getDriver();
 		field(driver, home, false);
@@ -337,6 +446,16 @@ class ScoredRosterChangeIT {
 		var club = testHelper.createTeam("Test Scored Roster Club " + id, "Test_SRC_" + id);
 		home.setParentTeam(club);
 		away.setParentTeam(club);
+	}
+
+	private Race addRace(int number) {
+		var stored = seasonRepository.findById(season.getId()).orElseThrow();
+		var day = testHelper.createMatchdayInRegularPhase(stored, "Test_ScoredRoster MD" + number + " " + id, number);
+		return testHelper.createRace(day, testHelper.createMatch(day, home, away));
+	}
+
+	private void result(Race scored, Driver driver) {
+		entityManager.persist(new RaceResult(scored, driver, 1, 1, false));
 	}
 
 	private void field(Driver driver, Team team, boolean guest) {

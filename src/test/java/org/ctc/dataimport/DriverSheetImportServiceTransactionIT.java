@@ -3,14 +3,22 @@ package org.ctc.dataimport;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.ctc.TestHelper;
 import org.ctc.dataimport.DriverSheetImportService.DriverSheetImportPreview;
 import org.ctc.dataimport.DriverSheetImportService.TabPreview;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.MatchScoring;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceResult;
 import org.ctc.domain.model.RaceScoring;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.MatchScoringRepository;
+import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.RaceScoringRepository;
+import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +31,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -56,6 +65,12 @@ class DriverSheetImportServiceTransactionIT {
     @Autowired private RaceScoringRepository raceScoringRepository;
     @Autowired private MatchScoringRepository matchScoringRepository;
 
+    @Autowired private TestHelper testHelper;
+    @Autowired private SeasonDriverRepository registrations;
+    @Autowired private RaceLineupRepository lineups;
+    @Autowired private RaceResultRepository results;
+
+    private final String id = UUID.randomUUID().toString().substring(0, 8);
     private final List<UUID> createdSeasonIds = new ArrayList<>();
     private UUID createdRaceScoringId;
     private UUID createdMatchScoringId;
@@ -87,6 +102,7 @@ class DriverSheetImportServiceTransactionIT {
 
     @AfterEach
     void cleanupExtraSeasons() {
+        testHelper.deleteCreated();
         for (UUID id : createdSeasonIds) {
             try {
                 seasonRepository.deleteById(id);
@@ -162,7 +178,56 @@ class DriverSheetImportServiceTransactionIT {
                 .startsWith("Multiple seasons exist for year " + FRESH_YEAR);
     }
 
+    @Test
+    void givenDriversTheRuleOrAnOpenStartHoldsBack_whenExecuted_thenTheyAreReportedAndTheOtherRowsAreCommitted() throws IOException {
+        // given
+        var season = testHelper.createSeason("Test_SheetTx_" + id, 2097, 1);
+        var old = testHelper.createTeam("Test SheetTx Old " + id, "Test_SO_" + id);
+        var next = testHelper.createTeam("Test SheetTx Next " + id, "Test_SN_" + id);
+        var matchday = testHelper.createMatchday(season, "MD 1", 1);
+        var scored = testHelper.createRace(matchday, testHelper.createMatch(matchday, old, next));
+        var later = testHelper.createMatchday(season, "MD 2", 2);
+        var open = testHelper.createRace(later, testHelper.createMatch(later, old, next));
+        var bound = driver("Bound");
+        var fielded = driver("Fielded");
+        var unregistered = driver("Unregistered");
+        var free = driver("Free");
+        for (var driver : List.of(bound, fielded, free)) testHelper.createSeasonDriver(season, driver, old);
+        for (var driver : List.of(bound, unregistered)) {
+            lineups.save(new RaceLineup(scored, driver, old));
+            results.save(new RaceResult(scored, driver, 1, 1, false));
+        }
+        lineups.save(new RaceLineup(open, fielded, old));
+        var rows = new ArrayList<List<Object>>();
+        rows.add(List.of("PSN ID", "Name", "Team"));
+        for (var driver : List.of(bound, fielded, unregistered, free)) rows.add(List.of(driver.getPsnId(), "", next.getShortName()));
+        when(googleSheetsService.extractSpreadsheetId(SHEET_URL)).thenReturn(SPREADSHEET_ID);
+        when(googleSheetsService.getSheetNames(SPREADSHEET_ID)).thenReturn(List.of("2097"));
+        when(googleSheetsService.readRangeFromSheet(SPREADSHEET_ID, "2097", "A:D")).thenReturn(rows);
+
+        // when
+        var result = driverSheetImportService.execute(SHEET_URL, Map.of("seasonId_2097", season.getId().toString()));
+
+        // then
+        var raced = " already raced for " + old.getShortName()
+                + " this season and cannot race for another team. The only option is a guest start in the race lineup";
+        assertThat(result.getConflictsNotApplied()).containsExactlyInAnyOrder(
+                bound.getPsnId() + " stays with " + old.getShortName() + " (tab 2097 says " + next.getShortName() + "): " + bound.getPsnId() + raced,
+                fielded.getPsnId() + " stays with " + old.getShortName() + " (tab 2097 says " + next.getShortName() + "): " + fielded.getPsnId()
+                        + " is in the lineup of " + old.getShortName() + " for MD 2. Take him out there first",
+                unregistered.getPsnId() + " is not registered (tab 2097 says " + next.getShortName() + "): " + unregistered.getPsnId() + raced);
+        assertThat(result.getConflictsOverwrittenCount()).as("moved drivers").isEqualTo(1);
+        assertThat(result.getNewAssignmentsCount()).as("new registrations").isZero();
+        assertThat(registrations.findBySeasonId(season.getId()))
+                .extracting(row -> row.getDriver().getPsnId(), row -> row.getTeam().getId()).containsExactlyInAnyOrder(
+                        tuple(bound.getPsnId(), old.getId()), tuple(fielded.getPsnId(), old.getId()), tuple(free.getPsnId(), next.getId()));
+    }
+
     // Helpers
+
+    private Driver driver(String name) {
+        return testHelper.createDriver("Test_SheetTx_" + name + "_" + id, "Test SheetTx " + name);
+    }
 
     private UUID persistFreshSeason(String name, int year, int number,
                                     RaceScoring raceScoring, MatchScoring matchScoring) {

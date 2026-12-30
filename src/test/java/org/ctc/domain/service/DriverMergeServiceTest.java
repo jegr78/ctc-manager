@@ -44,6 +44,7 @@ class DriverMergeServiceTest {
 	@org.mockito.Mock private org.ctc.domain.repository.RaceDisqualificationRevisionRepository disqualifications;
 	@Mock private RacePenaltyLifecycleGuard penaltyGuard;
 	@Mock private DriverTransferService transfers;
+	@Mock private DriverOrganisationRule organisations;
     @InjectMocks
 	private DriverMergeService driverMergeService;
 
@@ -110,6 +111,7 @@ class DriverMergeServiceTest {
 	private Race createRace(UUID id) {
 		var race = new Race();
 		race.setId(id);
+		race.setMatchday(PhaseTestFixtures.matchdayInRegularPhase(createSeason(UUID.randomUUID(), "Season"), "Matchday 1", 1));
 		return race;
 	}
 
@@ -584,9 +586,9 @@ class DriverMergeServiceTest {
 
 			setupStandardMerge(sourceId, targetId, source, target);
 			when(seasonDriverRepository.findByDriverId(sourceId)).thenReturn(List.of(sourceSD1, sourceSD2));
-			when(seasonDriverRepository.findBySeasonIdAndDriverId(seasonConflict.getId(), targetId))
+			lenient().when(seasonDriverRepository.findBySeasonIdAndDriverId(seasonConflict.getId(), targetId))
 					.thenReturn(Optional.of(targetSD1));
-			when(seasonDriverRepository.findBySeasonIdAndDriverId(seasonNoConflict.getId(), targetId))
+			lenient().when(seasonDriverRepository.findBySeasonIdAndDriverId(seasonNoConflict.getId(), targetId))
 					.thenReturn(Optional.empty());
 
 			when(raceLineupRepository.findByDriverId(sourceId)).thenReturn(List.of(sourceRL1, sourceRL2));

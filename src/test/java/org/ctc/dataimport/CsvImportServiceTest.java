@@ -31,6 +31,7 @@ class CsvImportServiceTest {
     @Mock private org.ctc.domain.service.RacePenaltyLifecycleGuard penaltyGuard;
     @org.mockito.Mock private org.ctc.domain.service.RaceDisqualificationLifecycleGuard disqualificationGuard;
     @Mock private org.ctc.domain.service.PickLifecycleGuard pickGuard;
+    @Mock private org.ctc.domain.service.DriverOrganisationRule organisations;
 
 	@Mock
 	private DriverMatchingService driverMatchingService;
@@ -1166,6 +1167,25 @@ class CsvImportServiceTest {
 				.satisfies(rl -> assertThat(rl.isGuest()).as("start for another organisation is a guest start").isTrue());
 		assertThat(lineups.getAllValues()).filteredOn(rl -> rl.getDriver().equals(driver2)).singleElement()
 				.satisfies(rl -> assertThat(rl.isGuest()).as("first appearance rosters the driver").isFalse());
+	}
+
+	@Test
+	void givenTheRuleRefusesANewDriver_whenImporting_thenItsTextIsAnErrorAndHeIsNotRostered() {
+		// given
+		setupCommonMocks();
+		when(organisations.refusals(any(), any())).thenAnswer(call -> call.<List<org.ctc.domain.service.DriverOrganisationRule.Start>>getArgument(1).stream()
+				.anyMatch(start -> start.driver().equals(driver1)) ? Map.of(driver1.getId(), "Test refusal") : Map.of());
+		var metadata = new CsvImportService.ImportMetadata(season.getId(), null, null, null, null, matchday.getId());
+		var preview = new CsvImportService.ImportPreview(metadata);
+		preview.addRow(new CsvImportService.ImportRow("CRL", "driver1_psn", 1, 1, false,
+				DriverMatchingService.MatchResult.exact("driver1_psn", driver1)));
+		preview.addRow(new CsvImportService.ImportRow("AHR_1", "driver2_psn", 2, 2, false,
+				DriverMatchingService.MatchResult.exact("driver2_psn", driver2)));
+
+		// when / then
+		assertThatThrownBy(() -> ImportCalls.execute(csvImportService, List.of(preview), Map.of(), Set.of(), false))
+				.isInstanceOfSatisfying(ImportRejectedException.class, rejected -> assertThat(rejected.getErrors()).containsExactly("Test refusal"));
+		verify(seasonDriverRepository, never()).save(argThat(roster -> roster.getDriver().equals(driver1)));
 	}
 
 	@Test

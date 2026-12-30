@@ -135,6 +135,9 @@ class ScoreReaggregationIT {
 		assertThat(raceRepository.findById(leg.getId()).orElseThrow().getResults())
 				.as("fixture: the race's results are already loaded when the merge runs").hasSize(2);
 
+		var club = testHelper.createTeam("Test Reagg Club " + id, "Test_RGC_" + id);
+		List.of(home, away).forEach(team -> entityManager.find(Team.class, team.getId()).setParentTeam(club));
+
 		// when
 		driverMergeService.merge(awayDriver.getId(), homeDriver.getId());
 

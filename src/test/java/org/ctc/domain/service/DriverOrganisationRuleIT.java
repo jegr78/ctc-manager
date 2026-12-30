@@ -337,6 +337,19 @@ class DriverOrganisationRuleIT {
 		assertThat(openStartsAfterReload()).as("after the decision").isEmpty();
 	}
 
+	@Test
+	void givenStartsForATeamAndItsSister_whenTheTeamIsReplaced_thenNoViolationAppears() {
+		// given
+		start(firstRace, subOne);
+		start(secondRace, subTwo);
+
+		// when
+		replace(subOne, "Test_ON_" + id);
+
+		// then
+		assertThat(rule.violations(season)).isEmpty();
+	}
+
 	private List<UUID> openStartsAfterReload() {
 		entityManager.flush();
 		entityManager.clear();
