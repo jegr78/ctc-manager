@@ -88,6 +88,7 @@ public final class ImageContent {
     public static int jpegScans(byte[] data) {
         if (!Format.JPEG.matches(data)) return 0;
         int scans = 0;
+        boolean frame = false;
         int position = 2;
         while (true) {
             // Decoders skip everything up to the next marker, so stray bytes must not hide one.
@@ -95,10 +96,12 @@ public final class ImageContent {
             if (position + 1 >= data.length) return scans;
             int marker = data[position + 1] & 0xFF;
             position += 2;
-            if (marker == 0xD9) return scans;
+            // ImageIO skips a first image that holds only tables and decodes the next one.
+            if (marker == 0xD9 && (frame || scans > 0)) return scans;
             if (marker == 0xDA) scans++;
+            if (isJpegFrame(marker)) frame = true;
             // Decoders resynchronise at reserved markers instead of skipping a length.
-            boolean standalone = marker < 0xC0 || marker >= 0xD0 && marker <= 0xD8;
+            boolean standalone = marker < 0xC0 || marker >= 0xD0 && marker <= 0xD9;
             if (standalone) continue;
             if (position + 1 >= data.length) return scans;
             position += Math.max(2, uint16(data, position));

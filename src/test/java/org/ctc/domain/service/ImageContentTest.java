@@ -181,6 +181,9 @@ class ImageContentTest {
         assertThat(ImageContent.jpegScans(TestImages.concat(start, scan, garbage, scan))).as("bytes a decoder skips").isEqualTo(2);
         assertThat(ImageContent.jpegScans(TestImages.concat(start, scan, end, scan))).as("data behind the end").isEqualTo(1);
         assertThat(ImageContent.jpegScans(TestImages.concat(start, new byte[] {(byte) 0xFF, (byte) 0xDA}))).as("cut in a scan").isEqualTo(1);
+        byte[] tablesOnly = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xD9};
+        assertThat(ImageContent.jpegScans(TestImages.concat(tablesOnly, TestImages.jpegWithScans(101))))
+                .as("a first image without a frame, which decoders skip").isEqualTo(101);
         assertThat(ImageContent.jpegScans(TestImages.png(1, 1))).isZero();
     }
 }
