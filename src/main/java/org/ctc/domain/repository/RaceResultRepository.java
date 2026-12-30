@@ -1,5 +1,8 @@
 package org.ctc.domain.repository;
 
+import java.util.Collection;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.Team;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +35,25 @@ public interface RaceResultRepository extends JpaRepository<RaceResult, UUID> {
 	@EntityGraph(attributePaths = {"driver", "race"})
 	@Query("SELECT rr FROM RaceResult rr WHERE rr.driver.id = :driverId AND rr.race.matchday.phase.season.id = :seasonId")
 	List<RaceResult> findByDriverIdAndRaceMatchdaySeasonId(UUID driverId, UUID seasonId);
+
+	/** The regular starts with a result of these drivers; {@code fielded} is null without a lineup row, then the registration names the team. */
+	@Query("SELECT driver.id AS driverId, season AS season, fielded AS fielded, registered AS registered FROM RaceResult rr JOIN rr.driver driver "
+			+ "JOIN rr.race race JOIN race.matchday matchday JOIN matchday.phase phase JOIN phase.season season "
+			+ "LEFT JOIN RaceLineup lineup ON lineup.race = race AND lineup.driver = driver LEFT JOIN lineup.team fielded "
+			+ "LEFT JOIN SeasonDriver registration ON registration.season = season AND registration.driver = driver "
+			+ "LEFT JOIN registration.team registered WHERE driver.id IN :driverIds "
+			+ "AND rr.outcome <> org.ctc.domain.model.RaceOutcome.DNS AND (lineup.id IS NULL OR lineup.guest = false)")
+	List<RacedFor> findRegularStarts(Collection<UUID> driverIds);
+
+	interface RacedFor {
+		UUID getDriverId();
+
+		Season getSeason();
+
+		Team getFielded();
+
+		Team getRegistered();
+	}
 
 	@EntityGraph(attributePaths = {"driver", "race", "race.results"})
 	List<RaceResult> findByRacePlayoffMatchupIsNull();
