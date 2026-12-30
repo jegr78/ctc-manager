@@ -53,8 +53,8 @@ public class DriverOrganisationRule {
 	 * @param exceptRaceId a race to leave out, or null
 	 */
 	public List<Team> boundTeams(Season season, UUID driverId, UUID exceptRaceId) {
-		var binding = results.findByRaceMatchdaySeasonId(season.getId()).stream()
-				.filter(result -> result.getDriver().getId().equals(driverId) && !result.getRace().getId().equals(exceptRaceId)).toList();
+		var binding = results.findByDriverIdAndRaceMatchdaySeasonId(driverId, season.getId()).stream()
+				.filter(result -> !result.getRace().getId().equals(exceptRaceId)).toList();
 		if (binding.isEmpty()) return List.of();
 		return onePerOrganisation(season, binding, lineups.findByDriverIdAndRaceMatchdaySeasonId(driverId, season.getId()),
 				registeredTeam(season, driverId));
@@ -126,13 +126,13 @@ public class DriverOrganisationRule {
 				|| LineupTargetRules.sameOrganisation(season.activeTeam(first), season.activeTeam(second));
 	}
 
-	/** The unfinished races in which the driver has a regular lineup row for the organisation of {@code team}. */
-	public List<Race> openStarts(Season season, UUID driverId, Team team) {
+	/** The driver's regular lineup rows for the organisation of {@code team} in unfinished races. */
+	public List<RaceLineup> openStarts(Season season, UUID driverId, Team team) {
 		var scored = results.findByRaceMatchdaySeasonId(season.getId()).stream()
 				.map(result -> result.getRace().getId()).collect(Collectors.toSet());
 		return lineups.findByDriverIdAndRaceMatchdaySeasonId(driverId, season.getId()).stream()
-				.filter(row -> !row.isGuest() && sameEntrant(season, row.getTeam(), team)).map(RaceLineup::getRace)
-				.filter(race -> !scored.contains(race.getId()) && !PickTargetRules.isFinished(race)).toList();
+				.filter(row -> !row.isGuest() && sameEntrant(season, row.getTeam(), team))
+				.filter(row -> !scored.contains(row.getRace().getId()) && !PickTargetRules.isFinished(row.getRace())).toList();
 	}
 
 	/** Every driver of the season with regular results for several organisations, by PSN ID. */

@@ -132,20 +132,34 @@ class DriverRegistrationMoveIT {
 	}
 
 	@Test
-	void givenOpenStarts_whenMovedToAnotherOrganisation_thenRefusedWithTheirMatchdays() {
+	void givenOpenStartsForTwoSisterTeams_whenMovedToAnotherOrganisation_thenRefusedWithEachTeamAndItsMatchdays() {
 		// given
 		register(subOne);
 		field(race, subTwo, false);
 		var next = createRace(2);
 		field(next, subOne, false);
 		field(testHelper.createRace(next.getMatchday(), next.getMatch()), subOne, false);
+		var last = createRace(3);
+		field(last, subTwo, false);
 
 		// when / then
 		for (var confirmed : List.of(true, false)) {
-			assertRefused(rival, confirmed, driver.getPsnId() + " is in the lineup of " + subOne.getShortName() + " for "
-					+ race.getMatchday().getLabel() + ", " + next.getMatchday().getLabel() + ". Take him out there first");
+			assertRefused(rival, confirmed, driver.getPsnId() + " is in the lineup of " + subTwo.getShortName() + " for "
+					+ race.getMatchday().getLabel() + ", " + last.getMatchday().getLabel() + " and of " + subOne.getShortName() + " for "
+					+ next.getMatchday().getLabel() + ". Take him out there first");
 		}
 		assertThat(registeredTeam()).isEqualTo(subOne.getId());
+	}
+
+	@Test
+	void givenARegistrationForTheMainTeam_whenAnOpenStartNamesTheSubTeam_thenTheRefusalNamesTheSubTeam() {
+		// given
+		register(subOne.getParentTeam());
+		field(race, subOne, false);
+
+		// when / then
+		assertRefused(rival, true, driver.getPsnId() + " is in the lineup of " + subOne.getShortName() + " for "
+				+ race.getMatchday().getLabel() + ". Take him out there first");
 	}
 
 	@Test

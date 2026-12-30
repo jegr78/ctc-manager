@@ -2,8 +2,11 @@ package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +14,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Driver;
-import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
@@ -97,11 +99,15 @@ public class DriverTransferService {
     }
 
     private Optional<String> openStart(Season season, Driver driver, Team team) {
-        var matchdays = organisations.openStarts(season, driver.getId(), team).stream().map(Race::getMatchday).distinct()
-                .sorted(Comparator.comparing(Matchday::getSortIndex)).map(Matchday::getLabelWithGroup).toList();
+        var matchdays = new LinkedHashMap<String, Set<String>>();
+        organisations.openStarts(season, driver.getId(), team).stream()
+                .sorted(Comparator.comparing((RaceLineup row) -> row.getRace().getMatchday().getSortIndex()))
+                .forEach(row -> matchdays.computeIfAbsent(row.getTeam().getShortName(), name -> new LinkedHashSet<>())
+                        .add(row.getRace().getMatchday().getLabelWithGroup()));
         if (matchdays.isEmpty()) return Optional.empty();
-        return Optional.of(driver.getPsnId() + " is in the lineup of " + team.getShortName() + " for "
-                + String.join(", ", matchdays) + ". Take him out there first");
+        return Optional.of(driver.getPsnId() + " is in the lineup " + matchdays.entrySet().stream()
+                .map(entry -> "of " + entry.getKey() + " for " + String.join(", ", entry.getValue())).collect(Collectors.joining(" and "))
+                + ". Take him out there first");
     }
 
     /**

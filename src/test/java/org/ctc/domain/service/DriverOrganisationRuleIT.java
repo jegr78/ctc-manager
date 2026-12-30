@@ -290,7 +290,7 @@ class DriverOrganisationRuleIT {
 
 		// when / then
 		assertThat(rule.openStarts(season, driver.getId(), main)).as("no scored race, guest start or other organisation")
-				.containsExactly(secondRace);
+				.extracting(RaceLineup::getRace).containsExactly(secondRace);
 	}
 
 	@Test
@@ -372,11 +372,23 @@ class DriverOrganisationRuleIT {
 		assertThat(rule.violations(season)).isEmpty();
 	}
 
+	@Test
+	void givenOtherDriversAndSeasons_whenLoadingResultsOfADriver_thenOnlyHisResultsOfTheSeasonAppear() {
+		// given
+		start(firstRace, subOne);
+		results.save(new RaceResult(secondRace, testHelper.createDriver("Test_Org_Other_" + id, "Test Other"), 1, 1, false));
+		finish(createRace(testHelper.createSeason("Test_Organisation_Next_" + id), 1));
+
+		// when / then
+		assertThat(results.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), season.getId()))
+				.extracting(result -> result.getRace().getId()).containsExactly(firstRace.getId());
+	}
+
 	private List<UUID> openStartsAfterReload() {
 		entityManager.flush();
 		entityManager.clear();
 		season = seasonRepository.findById(season.getId()).orElseThrow();
-		return rule.openStarts(season, driver.getId(), subOne).stream().map(Race::getId).toList();
+		return rule.openStarts(season, driver.getId(), subOne).stream().map(row -> row.getRace().getId()).toList();
 	}
 
 	private Race createRace(Season owner, int number) {
