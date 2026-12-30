@@ -2,9 +2,11 @@ package org.ctc.domain.service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -53,8 +55,8 @@ public class DriverOrganisationRule {
 		var binding = results.findByRaceMatchdaySeasonId(season.getId()).stream()
 				.filter(result -> result.getDriver().getId().equals(driverId) && !result.getRace().getId().equals(exceptRaceId)).toList();
 		if (binding.isEmpty()) return List.of();
-		var registered = registrations.findBySeasonIdAndDriverId(season.getId(), driverId).map(SeasonDriver::getTeam).orElse(null);
-		return onePerOrganisation(season, binding, lineups.findByDriverIdAndRaceMatchdaySeasonId(driverId, season.getId()), registered);
+		return onePerOrganisation(season, binding, lineups.findByDriverIdAndRaceMatchdaySeasonId(driverId, season.getId()),
+				registeredTeam(season, driverId));
 	}
 
 	/** Refuses a regular start or registration that would add a second organisation. */
@@ -67,20 +69,41 @@ public class DriverOrganisationRule {
 		require(season, driver, team, boundTeams(season, driver.getId(), exceptRaceId), GUEST_HINT);
 	}
 
-	/**
-	 * {@link #requireInAdmin(Season, Driver, Team, UUID)} for several starts of one race. A result that already breaks
-	 * the rule may stay in its organisation.
-	 */
+	/** {@link #require(Season, Driver, Team, UUID)} for several starts of one race, with the exception of {@link #refusals}. */
+	public void require(Race race, List<Start> starts) {
+		requireNone(refusals(race, starts, ""));
+	}
+
+	/** {@link #requireInAdmin(Season, Driver, Team, UUID)} for several starts of one race, with the exception of {@link #refusals}. */
 	public void requireInAdmin(Race race, List<Start> starts) {
-		if (starts.isEmpty()) return;
-		var season = race.getMatchday().getSeason();
-		var seasonStarts = load(season);
-		for (var start : starts) {
-			var bound = boundTeams(season, seasonStarts, start.driver().getId(), race.getId());
-			boolean kept = start.previous() != null && sameEntrant(season, start.previous(), start.team())
-					&& !allows(season, bound, start.previous());
-			if (!kept) require(season, start.driver(), start.team(), bound, GUEST_HINT);
-		}
+		requireNone(refusals(race, starts));
+	}
+
+	/**
+	 * The admin area's refusal per driver ID, in the order of the starts. A result that already breaks the rule may
+	 * stay in its organisation.
+	 */
+	public Map<UUID, String> refusals(Race race, List<Start> starts) {
+		return refusals(race, starts, GUEST_HINT);
+	}
+
+	/** Regular starts of the drivers for the team, each with the team his result in this race counts for now. */
+	public List<Start> starts(Race race, Team team, List<Driver> drivers) {
+		var scored = race.getResults().stream().filter(result -> result.getOutcome().isPlaced())
+				.map(result -> result.getDriver().getId()).collect(Collectors.toSet());
+		var rows = lineups.findByRaceId(race.getId()).stream()
+				.collect(Collectors.toMap(row -> row.getDriver().getId(), Function.identity()));
+		return drivers.stream().map(driver -> {
+			var row = rows.get(driver.getId());
+			if (!scored.contains(driver.getId()) || row != null && row.isGuest()) return new Start(driver, null, team);
+			return new Start(driver, row != null ? row.getTeam() : registeredTeam(race.getMatchday().getSeason(), driver.getId()), team);
+		}).toList();
+	}
+
+	/** The driver's registration, if it names another organisation than {@code team}. */
+	public Optional<SeasonDriver> registeredElsewhere(Season season, UUID driverId, Team team) {
+		return registrations.findBySeasonIdAndDriverId(season.getId(), driverId)
+				.filter(registration -> !sameEntrant(season, registration.getTeam(), team));
 	}
 
 	/** Whether both teams are one organisation in this season, a replaced team counting as its successor too. */
@@ -121,10 +144,37 @@ public class DriverOrganisationRule {
 		return onePerOrganisation(season, binding, starts.rows().getOrDefault(driverId, List.of()), starts.registered().get(driverId));
 	}
 
+	private Team registeredTeam(Season season, UUID driverId) {
+		return registrations.findBySeasonIdAndDriverId(season.getId(), driverId).map(SeasonDriver::getTeam).orElse(null);
+	}
+
+	private Map<UUID, String> refusals(Race race, List<Start> starts, String hint) {
+		if (starts.isEmpty()) return Map.of();
+		var season = race.getMatchday().getSeason();
+		var seasonStarts = load(season);
+		var refusals = new LinkedHashMap<UUID, String>();
+		for (var start : starts) {
+			var bound = boundTeams(season, seasonStarts, start.driver().getId(), race.getId());
+			boolean kept = start.previous() != null && sameEntrant(season, start.previous(), start.team())
+					&& !allows(season, bound, start.previous());
+			if (!kept && !allows(season, bound, start.team())) refusals.put(start.driver().getId(), refusal(start.driver(), bound, hint));
+		}
+		return refusals;
+	}
+
+	private static void requireNone(Map<UUID, String> refusals) {
+		refusals.values().stream().findFirst().ifPresent(text -> {
+			throw new BusinessRuleException(text);
+		});
+	}
+
 	private void require(Season season, Driver driver, Team team, List<Team> bound, String hint) {
-		if (allows(season, bound, team)) return;
-		throw new BusinessRuleException(driver.getPsnId() + " already raced for " + bound.getFirst().getShortName()
-				+ " this season and cannot race for another team" + hint);
+		if (!allows(season, bound, team)) throw new BusinessRuleException(refusal(driver, bound, hint));
+	}
+
+	private static String refusal(Driver driver, List<Team> bound, String hint) {
+		return driver.getPsnId() + " already raced for " + bound.getFirst().getShortName()
+				+ " this season and cannot race for another team" + hint;
 	}
 
 	private boolean allows(Season season, List<Team> bound, Team team) {

@@ -11,14 +11,22 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.model.LineupStatus;
+import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.PickSessionEpoch;
 import org.ctc.domain.service.PlayoffSeedingService;
 import org.ctc.domain.service.PlayoffService;
 import org.ctc.testsupport.CtcDevSpringBootContext;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -26,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @CtcDevSpringBootContext
@@ -206,6 +215,128 @@ class MatchdayLineupControllerIT {
             var history = revisions.findBySubmissionIdOrderByRevisionNumberDesc(submission.getId());
             assertThat(history.get(1).lineup().proposed()).as("a checked proposal stays").extracting(e -> e.psnId()).containsExactly("Test_Rookie");
             assertThat(history.get(0).lineup().proposed()).as("an unchecked proposal is removed").isEmpty();
+        });
+    }
+
+    @Test
+    void givenDriversRegisteredElsewhere_whenOpeningTheLineup_thenOfferOneUncheckedMovePerDriver() throws Exception {
+        // given
+        String home = fixture.homeTeam().getShortName(), away = fixture.awayTeam().getShortName();
+        var selected = driver(fixture.awayTeam());
+        var suggested = driver(fixture.awayTeam());
+        var own = driver(fixture.homeTeam());
+        correct(known(driverIds.getFirst()), known(selected), LineupPayload.Entry.proposal(suggested.getPsnId() + "x", null),
+                LineupPayload.Entry.proposal(own.getPsnId() + "x", null));
+        // when
+        var page = page(get(detail()));
+        // then
+        assertThat(moves(page)).as("one choice per driver of another team, none for the own ones").containsExactly(
+                "Move " + selected.getPsnId() + " from " + away + " to " + home + ". Both teams and the driver agreed.",
+                "Move " + suggested.getPsnId() + " from " + away + " to " + home + ". Both teams and the driver agreed. Only if you link him.");
+        assertThat(page.select("input[name=moves]").eachAttr("value")).containsExactly(selected.getId().toString(), suggested.getId().toString());
+        assertThat(page.select("input[name=moves][checked]")).as("nothing is confirmed in advance").isEmpty();
+        assertThat(page.select("[data-testid=lineup-refusals]")).isEmpty();
+        assertThat(page.select("#lineup-status").text()).as("the hint stays").contains(selected.getPsnId() + " is registered for " + away);
+    }
+
+    @Test
+    void givenDriversWhoRacedForAnotherTeam_whenOpeningTheLineup_thenShowTheRefusalInsteadOfAMove() throws Exception {
+        // given
+        String away = fixture.awayTeam().getShortName();
+        var selected = driver(fixture.awayTeam());
+        var suggested = driver(fixture.awayTeam());
+        correct(known(selected), LineupPayload.Entry.proposal(suggested.getPsnId() + "x", null));
+        scoreElsewhere(selected, suggested);
+        String refusal = " already raced for " + away + " this season and cannot race for another team. The only option is a guest start in the race lineup.";
+        // when
+        var page = page(get(detail()));
+        // then
+        assertThat(moves(page)).isEmpty();
+        assertThat(page.select("[data-testid=lineup-refusals] li").eachText()).containsExactly(selected.getPsnId() + refusal,
+                suggested.getPsnId() + refusal + " Only if you link him.");
+    }
+
+    @Test
+    void givenARefusedApply_whenTheFormReturns_thenKeepTheLinkButNoConfirmedMove() throws Exception {
+        // given
+        String home = fixture.homeTeam().getShortName();
+        var selected = driver(fixture.awayTeam());
+        var suggested = driver(fixture.awayTeam());
+        var proposal = suggested.getPsnId() + "x";
+        correct(known(selected), LineupPayload.Entry.proposal(proposal, null));
+        // when
+        var page = page(applyRequest().param("links[" + proposal.toLowerCase(Locale.ROOT) + "]", suggested.getId().toString())
+                .param("moves", selected.getId().toString()));
+        // then
+        assertThat(page.select("#lineup-apply [role=alert]").text()).contains("Confirm that " + suggested.getPsnId() + " moves from "
+                + fixture.awayTeam().getShortName() + " to " + home);
+        assertThat(page.select("#link-0 option[selected]").eachAttr("value")).containsExactly(suggested.getId().toString());
+        assertThat(page.select("input[name=moves]")).hasSize(2);
+        assertThat(page.select("input[name=moves][checked]")).as("every move is confirmed anew").isEmpty();
+        assertThat(raceLineups.findByRaceId(fixture.race().getId())).isEmpty();
+    }
+
+    @Test
+    void givenAConfirmedMove_whenApplying_thenNameItAndOfferItNoMore() throws Exception {
+        // given
+        var selected = driver(fixture.awayTeam());
+        correct(known(selected));
+        // when
+        mvc.perform(applyRequest().param("moves", selected.getId().toString())).andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("successMessage", "Lineup applied to the race lineup. Publication remains separate. Note: "
+                        + selected.getPsnId() + " moved from " + fixture.awayTeam().getShortName() + " to " + fixture.homeTeam().getShortName() + "."));
+        // then
+        assertThat(moves(page(get(detail())))).isEmpty();
+    }
+
+    private String detail() { return "/admin/matchday-lineups/" + fixture.race().getId() + "/" + fixture.homeTeam().getId(); }
+
+    private MockHttpServletRequestBuilder applyRequest() {
+        return post(detail() + "/apply").param("expectedVersion", "1").param("revisionNumber", "1").param("expectedGeneration", epoch.managementGeneration());
+    }
+
+    private Document page(MockHttpServletRequestBuilder request) throws Exception {
+        return Jsoup.parse(mvc.perform(request).andExpect(status().isOk()).andExpect(view().name("admin/matchday-lineup-detail"))
+                .andReturn().getResponse().getContentAsString());
+    }
+
+    private static List<String> moves(Document page) {
+        return page.select("input[name=moves]").stream().map(box -> page.select("label[for=" + box.id() + "]").text()).toList();
+    }
+
+    private Driver driver(Team team) {
+        return tx.execute(status -> {
+            String psnId = "TLC" + UUID.randomUUID().toString().substring(24);
+            var driver = helper.createDriver(psnId, psnId);
+            driverIds.add(driver.getId());
+            helper.createSeasonDriver(fixture.season(), driver, team);
+            return driver;
+        });
+    }
+
+    private void correct(LineupPayload.Entry... entries) {
+        lineupSubmissions.correct(fixture.race().getId(), fixture.homeTeam().getId(), 0, UUID.randomUUID(),
+                new org.ctc.domain.picks.ManagementPickActor("test-manager"), new LineupPayload(6, List.of(entries)), "Team e-mail");
+    }
+
+    private static LineupPayload.Entry known(UUID driver) { return new LineupPayload.Entry(driver, driver.toString(), null); }
+
+    private static LineupPayload.Entry known(Driver driver) { return known(driver.getId()); }
+
+    private void scoreElsewhere(Driver... scorers) {
+        tx.executeWithoutResult(status -> {
+            var season = seasons.findById(fixture.season().getId()).orElseThrow();
+            var third = helper.createTeam("Test lineup third " + fixture.homeTeam().getShortName(), "TLT" + UUID.randomUUID().toString().substring(0, 6));
+            extraTeams.add(third.getId());
+            season.addTeam(third);
+            var day = helper.createMatchday(season, "Test lineup other MD", 2);
+            var away = teams.findById(fixture.awayTeam().getId()).orElseThrow();
+            var race = helper.createRace(day, helper.createMatch(day, away, third));
+            for (int i = 0; i < scorers.length; i++) {
+                var driver = drivers.findById(scorers[i].getId()).orElseThrow();
+                raceLineups.save(new RaceLineup(race, driver, away));
+                race.getResults().add(new RaceResult(race, driver, i + 1, i + 1, false));
+            }
         });
     }
 }

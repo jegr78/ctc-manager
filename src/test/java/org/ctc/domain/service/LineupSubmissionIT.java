@@ -36,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Tag("integration")
 class LineupSubmissionIT {
     static final String GUILD = "100000000000000011", CHANNEL = "200000000000000012", USER = "12345", TEAM_ROLE = "400000000000000004", SUB_ROLE = "400000000000000005";
+    static final String GUEST_HINT = ". The only option is a guest start in the race lineup";
     @Autowired TestHelper helper;
     @Autowired TransactionTemplate tx;
     @Autowired SeasonRepository seasons;
@@ -245,7 +246,7 @@ class LineupSubmissionIT {
         entries.add(LineupPayload.Entry.proposal("Test_Newbie" + driverIds.size(), "Newbie"));
         var receipt = submit(firstRace, first, 0, UUID.randomUUID(), entries, false);
         // when
-        applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, Map.of(), false, manager);
+        applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, Map.of(), Set.of(), false, manager);
         // then
         tx.executeWithoutResult(status -> {
             var rows = raceLineups.findByRaceId(firstRace);
@@ -257,7 +258,7 @@ class LineupSubmissionIT {
             var created = drivers.findByPsnIdIgnoreCase("Test_Newbie" + driverIds.size()).orElseThrow();
             assertThat(created.getNickname()).isEqualTo("Newbie");
             assertThat(seasonDrivers.findBySeasonIdAndDriverId(seasonId, created.getId()).orElseThrow().getTeam().getId())
-                    .as("a new driver is registered for the fielding team").isEqualTo(first);
+                    .as("a new driver is registered for the main team").isEqualTo(parent);
             assertThat(submission(firstRace, first).status()).isEqualTo(LineupStatus.APPLIED);
         });
     }
@@ -273,7 +274,7 @@ class LineupSubmissionIT {
         var receipt = submit(firstRace, first, 0, UUID.randomUUID(), entries, false);
         var links = Map.of(proposed.toLowerCase(java.util.Locale.ROOT), driverIds.getFirst());
         // when / then
-        assertThatThrownBy(() -> applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, links, false, manager))
+        assertThatThrownBy(() -> applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, links, Set.of(), false, manager))
                 .as("one person fills two seats").isInstanceOf(BusinessRuleException.class)
                 .hasMessage(psnId(driverIds.getFirst()) + " and " + proposed + " are the same driver; link each proposal to a driver outside this lineup");
         assertThat(raceLineups.findByRaceId(firstRace)).as("lineup rows").isEmpty();
@@ -292,7 +293,7 @@ class LineupSubmissionIT {
         var receipt = lineupSubmissions.correct(firstRace, team, 0, UUID.randomUUID(), manager, payload(List.of(entry(fielded))), "Test sister row");
         storeSisterRow(sisterDriver, false, scored);
         // when
-        applies.apply(submission(firstRace, team).getId(), receipt.version(), 1, Map.of(), scored, manager);
+        applies.apply(submission(firstRace, team).getId(), receipt.version(), 1, Map.of(), Set.of(), scored, manager);
         // then
         assertThat(raceLineups.findByRaceId(firstRace)).as("drivers after the apply").extracting(row -> row.getDriver().getId())
                 .containsExactlyInAnyOrderElementsOf(scored ? List.of(sisterDriver, fielded) : List.of(fielded));
@@ -307,7 +308,7 @@ class LineupSubmissionIT {
         var receipt = lineupSubmissions.correct(firstRace, first, 0, UUID.randomUUID(), manager, payload(List.of(entry(sisterDriver))), "Test sister row");
         storeSisterRow(sisterDriver, guest, true);
         // when
-        applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, Map.of(), true, manager);
+        applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, Map.of(), Set.of(), true, manager);
         // then
         assertThat(raceLineups.findByRaceId(firstRace)).as("team of the applied driver").extracting(row -> row.getTeam().getId())
                 .containsExactly(first);
@@ -335,7 +336,7 @@ class LineupSubmissionIT {
         });
         boolean kept = kind.equals("opponent") || kind.equals("sister");
         // when
-        var messages = applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, Map.of(), !kind.equals("unscored"), manager);
+        var messages = applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, Map.of(), Set.of(), !kind.equals("unscored"), manager);
         // then
         assertThat(raceLineups.findByRaceIdAndDriverId(firstRace, scorer).map(row -> row.getTeam().getId()))
                 .as("row that names the team of his result").isEqualTo(kept ? java.util.Optional.of(first) : java.util.Optional.empty());
@@ -362,7 +363,7 @@ class LineupSubmissionIT {
         });
         // when
         var failure = org.assertj.core.api.Assertions.catchThrowable(() ->
-                applies.apply(submission(derby, first).getId(), receipt.version(), 1, Map.of(), true, manager));
+                applies.apply(submission(derby, first).getId(), receipt.version(), 1, Map.of(), Set.of(), true, manager));
         // then
         if (rejected) assertThat(failure).as("his result counts for the sister team").isInstanceOf(BusinessRuleException.class)
                 .hasMessage(psnId(scorer) + " already scored for the opponent in this race; correct his team in the race lineup first");
@@ -383,7 +384,7 @@ class LineupSubmissionIT {
         // given
         open(firstRace);
         var receipt = submit(firstRace, first, 0, UUID.randomUUID(), sixDrivers(), false);
-        applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, Map.of(), false, manager);
+        applies.apply(submission(firstRace, first).getId(), receipt.version(), 1, Map.of(), Set.of(), false, manager);
         var changed = new ArrayList<>(sixDrivers().subList(0, 5));
         // when
         var resubmitted = submit(firstRace, first, receipt.version() + 1, UUID.randomUUID(), changed, true);
@@ -469,6 +470,217 @@ class LineupSubmissionIT {
                 .hasMessage("Management closed lineups for this race");
         assertThatThrownBy(() -> lineupSubmissions.decideWindow(firstRace, LineupWindowKind.OPEN, 1, manager, "Stale"))
                 .as("a stale window version is rejected").hasMessage("The lineup window changed; reload before deciding");
+    }
+
+    @Test
+    void givenDriversWithoutRegistration_whenApplying_thenRegisterThemForTheMainTeam() {
+        // given
+        UUID chosen = unregisteredDriver("TLU"), linked = unregisteredDriver("TLV"), own = driverIds.getFirst(), sister = driverIds.get(6);
+        var receipt = correct(firstRace, first, entry(chosen), entry(own), entry(sister), LineupPayload.Entry.proposal("Test_Linked", null));
+        // when
+        var messages = apply(firstRace, first, receipt, Map.of("test_linked", linked), Set.of());
+        // then
+        assertThat(rows(firstRace)).as("the rows name the sub-team").containsOnly(Map.entry(chosen, first), Map.entry(linked, first),
+                Map.entry(own, first), Map.entry(sister, first));
+        assertThat(registeredTeam(chosen)).as("chosen driver").isEqualTo(parent);
+        assertThat(registeredTeam(linked)).as("linked driver").isEqualTo(parent);
+        assertThat(registeredTeam(own)).as("a registration for the sub-team stays").isEqualTo(first);
+        assertThat(registeredTeam(sister)).as("a registration for the sister team stays").isEqualTo(second);
+        assertThat(messages).isEmpty();
+    }
+
+    @Test
+    void givenADriverRegisteredForTheSuccessor_whenApplyingForTheReplacedTeam_thenHisRegistrationStays() {
+        // given
+        UUID driver = driverIds.getFirst(), successor = otherOpponent;
+        tx.executeWithoutResult(status -> {
+            var entrants = seasons.findById(seasonId).orElseThrow().getSeasonTeams().stream()
+                    .collect(java.util.stream.Collectors.toMap(row -> row.getTeam().getId(), row -> row));
+            entrants.get(first).setSuccessor(entrants.get(successor));
+            seasonDrivers.findBySeasonIdAndDriverId(seasonId, driver).orElseThrow().setTeam(teams.findById(successor).orElseThrow());
+        });
+        var receipt = correct(firstRace, first, entry(driver));
+        // when
+        apply(firstRace, first, receipt, Map.of(), Set.of(driver));
+        // then
+        assertThat(rows(firstRace)).containsOnly(Map.entry(driver, first));
+        assertThat(registeredTeam(driver)).as("the successor is the same entrant").isEqualTo(successor);
+    }
+
+    @Test
+    void givenADriverRegisteredElsewhere_whenApplyingWithoutTheMove_thenRefuseAndStoreNothing() {
+        // given
+        UUID foreign = driverIds.get(7), stored = driverIds.get(1), unregistered = unregisteredDriver("TLU");
+        tx.executeWithoutResult(status -> raceLineups.save(new RaceLineup(races.findById(firstRace).orElseThrow(),
+                drivers.findById(stored).orElseThrow(), teams.findById(first).orElseThrow())));
+        var receipt = correct(firstRace, first, entry(unregistered), LineupPayload.Entry.proposal("Test_Unsaved", null), entry(foreign));
+        // when / then
+        assertThatThrownBy(() -> apply(firstRace, first, receipt, Map.of(), Set.of(unregistered)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Confirm that " + psnId(foreign) + " moves from " + shortName(opponent) + " to " + shortName(parent));
+        assertThat(rows(firstRace)).as("rows").containsOnly(Map.entry(stored, first));
+        assertThat(drivers.findByPsnIdIgnoreCase("Test_Unsaved")).as("proposed driver").isEmpty();
+        assertThat(registeredTeam(unregistered)).as("driver without registration").isNull();
+        assertThat(registeredTeam(foreign)).as("foreign registration").isEqualTo(opponent);
+        assertThat(submission(firstRace, first).status()).as("submission").isEqualTo(LineupStatus.SUBMITTED);
+    }
+
+    @Test
+    void givenADriverRegisteredElsewhere_whenApplyingWithTheMove_thenMoveHimToTheMainTeamAndNameIt() {
+        // given
+        UUID foreign = driverIds.get(7), own = driverIds.getFirst();
+        var receipt = correct(firstRace, first, entry(foreign), entry(own));
+        // when
+        var messages = apply(firstRace, first, receipt, Map.of(), Set.of(foreign, own));
+        // then
+        assertThat(messages).containsExactly(psnId(foreign) + " moved from " + shortName(opponent) + " to " + shortName(parent));
+        assertThat(rows(firstRace)).containsOnly(Map.entry(foreign, first), Map.entry(own, first));
+        assertThat(registeredTeam(foreign)).isEqualTo(parent);
+        assertThat(registeredTeam(own)).as("a choice for a driver who needs no move changes nothing").isEqualTo(first);
+    }
+
+    @Test
+    void givenALeftoverRowOfTheOldTeamInThisRace_whenApplyingWithTheMove_thenItDoesNotBlock() {
+        // given
+        UUID driver = unregisteredDriver("TLU");
+        tx.executeWithoutResult(status -> {
+            var team = teams.findById(otherOpponent).orElseThrow();
+            helper.createSeasonDriver(seasons.findById(seasonId).orElseThrow(), drivers.findById(driver).orElseThrow(), team);
+            raceLineups.save(new RaceLineup(races.findById(firstRace).orElseThrow(), drivers.findById(driver).orElseThrow(), team));
+        });
+        var receipt = correct(firstRace, first, entry(driver));
+        // when
+        apply(firstRace, first, receipt, Map.of(), Set.of(driver));
+        // then
+        assertThat(rows(firstRace)).containsOnly(Map.entry(driver, first));
+        assertThat(registeredTeam(driver)).isEqualTo(parent);
+    }
+
+    @Test
+    void givenADriverFieldedByTheOpponent_whenApplyingWithTheMove_thenRefuseWithTheOpponentsLineup() {
+        // given
+        UUID foreign = driverIds.get(7);
+        var receipt = correct(firstRace, first, entry(foreign));
+        tx.executeWithoutResult(status -> raceLineups.save(new RaceLineup(races.findById(firstRace).orElseThrow(),
+                drivers.findById(foreign).orElseThrow(), teams.findById(opponent).orElseThrow())));
+        // when / then
+        assertThatThrownBy(() -> apply(firstRace, first, receipt, Map.of(), Set.of(foreign)))
+                .hasMessage(psnId(foreign) + " is in the opponent's lineup for this race");
+        assertThat(registeredTeam(foreign)).isEqualTo(opponent);
+    }
+
+    @Test
+    void givenADriverWhoRacedForAnotherOrganisation_whenApplyingWithTheMove_thenRefuseAndStoreNothing() {
+        // given
+        UUID foreign = driverIds.get(7);
+        var receipt = correct(firstRace, first, entry(foreign));
+        score(raceBetween(opponent, otherOpponent), foreign, opponent);
+        // when / then
+        assertThatThrownBy(() -> apply(firstRace, first, receipt, Map.of(), Set.of(foreign)))
+                .isInstanceOf(BusinessRuleException.class).hasMessage(bound(foreign, opponent) + GUEST_HINT);
+        assertThat(rows(firstRace)).isEmpty();
+        assertThat(registeredTeam(foreign)).isEqualTo(opponent);
+    }
+
+    @Test
+    void givenAnAppliedDriverWhoRacedForAnotherOrganisationSince_whenApplyingAgain_thenRefuse() {
+        // given
+        UUID driver = driverIds.getFirst();
+        var receipt = correct(firstRace, first, entry(driver));
+        apply(firstRace, first, receipt, Map.of(), Set.of());
+        score(raceBetween(opponent, otherOpponent), driver, otherOpponent);
+        long version = submission(firstRace, first).getVersion();
+        // when / then
+        assertThatThrownBy(() -> applies.apply(submission(firstRace, first).getId(), version, 1, Map.of(), Set.of(), false, manager))
+                .as("his stored row is no reason to field him again").hasMessage(bound(driver, otherOpponent) + GUEST_HINT);
+    }
+
+    @Test
+    void givenADriverWhoRacedForAnotherOrganisation_whenSubmittingOrCorrecting_thenRefuseWithoutRevision() {
+        // given
+        UUID driver = driverIds.getFirst();
+        open(firstRace);
+        score(raceBetween(opponent, otherOpponent), driver, otherOpponent);
+        // when / then
+        assertThatThrownBy(() -> submit(firstRace, first, 0, UUID.randomUUID(), sixDrivers(), false))
+                .as("team submission").isInstanceOf(BusinessRuleException.class).hasMessage(bound(driver, otherOpponent));
+        assertThatThrownBy(() -> correct(firstRace, first, entry(driver)))
+                .as("management correction").isInstanceOf(BusinessRuleException.class).hasMessage(bound(driver, otherOpponent) + GUEST_HINT);
+        assertThat(submissions.findByRaceIdAndTeamId(firstRace, first)).isEmpty();
+    }
+
+    @Test
+    void givenAScoredRaceThatAlreadyBreaksTheRule_whenAddingAnotherDriver_thenAccept() {
+        // given
+        UUID breaking = driverIds.getFirst(), added = driverIds.get(1);
+        var submitted = correct(firstRace, first, entry(breaking));
+        score(firstRace, breaking, first);
+        score(raceBetween(opponent, otherOpponent), breaking, otherOpponent);
+        // when
+        var receipt = lineupSubmissions.correct(firstRace, first, submitted.version(), UUID.randomUUID(), manager,
+                payload(List.of(entry(breaking), entry(added))), "Test correction");
+        applies.apply(submission(firstRace, first).getId(), receipt.version(), 2, Map.of(), Set.of(), true, manager);
+        // then
+        assertThat(rows(firstRace)).containsOnly(Map.entry(breaking, first), Map.entry(added, first));
+    }
+
+    @Test
+    void givenADriverInAnAppliedLineup_whenAnotherTeamAppliesHimWithTheMove_thenRefuseBeforeHeCanScoreForBoth() {
+        // given
+        UUID driver = driverIds.get(7);
+        apply(firstRace, opponent, correct(firstRace, opponent, entry(driver)), Map.of(), Set.of());
+        var receipt = correct(secondRace, otherOpponent, entry(driver));
+        // when / then
+        assertThatThrownBy(() -> apply(secondRace, otherOpponent, receipt, Map.of(), Set.of(driver)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageStartingWith(psnId(driver) + " is in the lineup of " + shortName(opponent) + " for ")
+                .hasMessageEndingWith(". Take him out there first");
+        assertThat(rows(secondRace)).isEmpty();
+        assertThat(registeredTeam(driver)).isEqualTo(opponent);
+    }
+
+    private org.ctc.domain.lineups.LineupReceipt correct(UUID race, UUID team, LineupPayload.Entry... entries) {
+        return lineupSubmissions.correct(race, team, 0, UUID.randomUUID(), manager, payload(List.of(entries)), "Test correction");
+    }
+
+    private List<String> apply(UUID race, UUID team, org.ctc.domain.lineups.LineupReceipt receipt, Map<String, UUID> links, Set<UUID> moves) {
+        return applies.apply(submission(race, team).getId(), receipt.version(), receipt.revisionNumber(), links, moves, false, manager);
+    }
+
+    private UUID unregisteredDriver(String prefix) {
+        String name = prefix + UUID.randomUUID().toString().substring(0, 6);
+        UUID driver = helper.createDriver(name, name).getId();
+        driverIds.add(driver);
+        return driver;
+    }
+
+    private UUID raceBetween(UUID home, UUID away) {
+        return tx.execute(status -> {
+            var day = helper.createMatchday(seasons.findById(seasonId).orElseThrow(), "Test lineup other MD", 2);
+            return helper.createRace(day, helper.createMatch(day, teams.findById(home).orElseThrow(), teams.findById(away).orElseThrow())).getId();
+        });
+    }
+
+    private void score(UUID raceId, UUID driverId, UUID team) {
+        tx.executeWithoutResult(status -> {
+            var race = races.findById(raceId).orElseThrow();
+            var driver = drivers.findById(driverId).orElseThrow();
+            raceLineups.save(new RaceLineup(race, driver, teams.findById(team).orElseThrow()));
+            race.getResults().add(new RaceResult(race, driver, 1, 1, false));
+        });
+    }
+
+    private Map<UUID, UUID> rows(UUID race) {
+        return raceLineups.findByRaceId(race).stream()
+                .collect(java.util.stream.Collectors.toMap(row -> row.getDriver().getId(), row -> row.getTeam().getId()));
+    }
+
+    private UUID registeredTeam(UUID driver) {
+        return seasonDrivers.findBySeasonIdAndDriverId(seasonId, driver).map(row -> row.getTeam().getId()).orElse(null);
+    }
+
+    private String bound(UUID driver, UUID team) {
+        return psnId(driver) + " already raced for " + shortName(team) + " this season and cannot race for another team";
     }
 
     private org.ctc.domain.lineups.LineupReceipt submit(UUID race, UUID team, long version, UUID request, List<LineupPayload.Entry> entries, boolean shortfall) {

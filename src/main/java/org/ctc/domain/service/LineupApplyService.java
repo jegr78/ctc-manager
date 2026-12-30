@@ -3,9 +3,12 @@ package org.ctc.domain.service;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -16,6 +19,7 @@ import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.picks.ManagementPickActor;
@@ -29,7 +33,8 @@ import org.springframework.stereotype.Service;
 /**
  * Writes the latest revision of a lineup submission into the leg's {@code RaceLineup} rows. Only rows of the fielding
  * side are replaced, except one that alone names the team of a scored driver; the opponent's rows and every guest row
- * stay, and score aggregation runs afterwards.
+ * stay, and score aggregation runs afterwards. Every applied driver without a registration this season is registered for
+ * the main team.
  */
 @Slf4j
 @Service
@@ -45,16 +50,21 @@ public class LineupApplyService {
     private final SeasonDriverRepository seasonDrivers;
     private final RaceLineupService raceLineups;
     private final LineupOverlapService overlaps;
+    private final DriverOrganisationRule organisations;
+    private final DriverTransferService transfers;
     private final PickSessionEpoch epoch;
     private final Clock clock;
 
     /**
      * @param links          for each proposed PSN ID (lower case), an existing driver to use; a missing key creates
-     *                       the driver and registers it for the fielding team
+     *                       the driver
+     * @param moves          the drivers whose move from another organisation an admin confirmed; one who needs no move
+     *                       keeps his registration
      * @param resultsConsent required when the leg already has results
+     * @return notes for the admin, such as the moved drivers
      */
     public List<String> apply(UUID submissionId, long expectedVersion, int revisionNumber, Map<String, UUID> links,
-                              boolean resultsConsent, ManagementPickActor actor) {
+                              Set<UUID> moves, boolean resultsConsent, ManagementPickActor actor) {
         String actorId = LineupSubmissionService.managementActor(actor);
         return writes.executeReadCommitted(() -> {
             if (actor.generation() != null && !actor.generation().equals(epoch.managementGeneration())) {
@@ -87,18 +97,21 @@ public class LineupApplyService {
                 else if (!LineupTargetRules.fieldingSide(row, race, team)) roster.put(row.getDriver().getId(), row.getTeam().getId());
                 else fielded.add(row);
             }
-            var applying = new HashMap<UUID, String>();
+            var applying = new LinkedHashMap<UUID, String>();
+            var applied = new ArrayList<Driver>();
             for (var entry : lineup.entries()) {
-                var driver = entry.proposed() ? resolve(entry.psnId(), entry.displayName(), links, race.getMatchday().getSeason(), team)
+                var driver = entry.proposed() ? resolve(entry.psnId(), entry.displayName(), links, team)
                         : drivers.findById(entry.driverId()).orElseThrow(() -> new BusinessRuleException(entry.psnId() + " no longer exists; correct the lineup first"));
                 var earlier = applying.putIfAbsent(driver.getId(), entry.psnId());
                 if (earlier != null) throw new BusinessRuleException(earlier + " and " + entry.psnId() + " are the same driver; link each proposal to a driver outside this lineup");
                 if (roster.containsKey(driver.getId())) throw new BusinessRuleException(driver.getPsnId() + " is in the opponent's lineup for this race");
                 if (guests.containsKey(driver.getId())) throw new BusinessRuleException(driver.getPsnId() + " is already a guest in this race");
                 if (rows.stream().noneMatch(row -> row.getDriver().getId().equals(driver.getId()))) requireOwnResult(race, team, driver);
+                applied.add(driver);
                 roster.put(driver.getId(), team.getId());
             }
-            var messages = new ArrayList<>(overlaps.foreignWarnings(race, team, applying.keySet()));
+            organisations.requireInAdmin(race, organisations.starts(race, team, applied));
+            var messages = new ArrayList<String>();
             for (var row : fielded) {
                 if (applying.containsKey(row.getDriver().getId()) || !attributesResult(race, row)) continue;
                 roster.put(row.getDriver().getId(), row.getTeam().getId());
@@ -106,6 +119,9 @@ public class LineupApplyService {
                         + " because his result would count for another team");
             }
             raceLineups.saveLineup(raceId, roster, guests);
+            // The stored rows come first, so this race no longer counts for the team a driver leaves.
+            for (var driver : applied) register(race.getMatchday().getSeason(), driver, team, moves).ifPresent(messages::add);
+            messages.addAll(overlaps.foreignWarnings(race, team, applying.keySet()));
             submission.apply(revisionNumber, clock.instant(), actorId);
             submissions.save(submission);
             log.info("Applied lineup revision {} for team {} in race {}", revisionNumber, team.getId(), raceId);
@@ -133,7 +149,7 @@ public class LineupApplyService {
                 .filter(registration -> registration.getTeam().getId().equals(row.getTeam().getId())).isEmpty();
     }
 
-    private Driver resolve(String psnId, String displayName, Map<String, UUID> links, org.ctc.domain.model.Season season, Team team) {
+    private Driver resolve(String psnId, String displayName, Map<String, UUID> links, Team team) {
         var linked = links.get(psnId.toLowerCase(Locale.ROOT));
         if (linked != null) {
             return drivers.findById(linked).orElseThrow(() -> new BusinessRuleException("The linked driver for " + psnId + " no longer exists"));
@@ -142,10 +158,23 @@ public class LineupApplyService {
             throw new BusinessRuleException(psnId + " already exists; link the existing driver instead of creating one");
         }
         var created = drivers.save(new Driver(psnId, displayName == null ? psnId : displayName));
-        if (seasonDrivers.findBySeasonIdAndDriverId(season.getId(), created.getId()).isEmpty()) {
-            seasonDrivers.save(new SeasonDriver(season, created, team));
-        }
         log.info("Created driver {} from a lineup submission for team {}", created.getId(), team.getId());
         return created;
+    }
+
+    /** Registers the driver for the main team unless he belongs to the organisation already; returns a note on a move. */
+    private Optional<String> register(Season season, Driver driver, Team team, Set<UUID> moves) {
+        var main = team.getParentOrSelf();
+        if (seasonDrivers.findBySeasonIdAndDriverId(season.getId(), driver.getId()).isEmpty()) {
+            organisations.requireInAdmin(season, driver, main, null);
+            seasonDrivers.save(new SeasonDriver(season, driver, main));
+            log.info("Registered driver {} for team {} in season {}", driver.getId(), main.getId(), season.getId());
+            return Optional.empty();
+        }
+        return organisations.registeredElsewhere(season, driver.getId(), team).map(registration -> {
+            var previous = registration.getTeam().getShortName();
+            transfers.transfer(registration, main, moves.contains(driver.getId()));
+            return driver.getPsnId() + " moved from " + previous + " to " + main.getShortName();
+        });
     }
 }

@@ -2932,8 +2932,9 @@ table.race-summary-table { min-width: 1040px; }
 .pick-review-workspace .pick-history-entry summary { cursor: pointer; padding: 8px 0; }
 @media (max-width: 640px) { .pick-review-workspace .detail-fields { grid-template-columns: minmax(0, 1fr); } }
 
-.pick-review-workspace .pick-check-option { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.pick-review-workspace .pick-check-option input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; margin: 0; padding: 0; accent-color: var(--accent); }
+.pick-review-workspace .pick-check-option, .lineup-review-workspace .pick-check-option { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.pick-review-workspace .pick-check-option input[type="checkbox"], .lineup-review-workspace .pick-check-option input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; margin: 0; padding: 0; accent-color: var(--accent); }
+.lineup-review-workspace .alert-error ul { margin: 6px 0 0 18px; padding: 0; }
 .pick-review-workspace .table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .pick-review-workspace .entity-editor-actions { position: static; }
 

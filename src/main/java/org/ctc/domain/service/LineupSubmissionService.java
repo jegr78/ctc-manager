@@ -48,6 +48,7 @@ public class LineupSubmissionService {
     private final LineupWindowEventRepository windows;
     private final LineupTargetService targets;
     private final LineupOverlapService overlaps;
+    private final DriverOrganisationRule organisations;
     private final PickAccessService access;
     private final PickSessionEpoch epoch;
     private final Clock clock;
@@ -127,6 +128,9 @@ public class LineupSubmissionService {
             }
             throw new BusinessRuleException(LineupOverlapService.message(conflicts));
         }
+        var starts = organisations.starts(race, team, lineup.driverIds().stream().map(id -> drivers.findById(id).orElseThrow()).toList());
+        if (kind == LineupActorKind.TEAM) organisations.require(race, starts);
+        else organisations.requireInAdmin(race, starts);
         var submission = submissions.findByRaceIdAndTeamId(race.getId(), team.getId()).orElse(null);
         if (submission == null) {
             submission = new LineupSubmission(race, team);
