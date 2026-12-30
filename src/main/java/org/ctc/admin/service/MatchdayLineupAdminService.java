@@ -10,7 +10,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.LineupApplyForm;
 import org.ctc.admin.dto.LineupCorrectionForm;
@@ -21,6 +23,7 @@ import org.ctc.domain.lineups.LineupChoice;
 import org.ctc.domain.model.*;
 import org.ctc.domain.picks.ManagementPickActor;
 import org.ctc.domain.repository.*;
+import org.ctc.domain.service.DriverOrganisationRule;
 import org.ctc.domain.service.LineupApplyService;
 import org.ctc.domain.service.LineupOverlapService;
 import org.ctc.domain.service.LineupSubmissionService;
@@ -46,6 +49,8 @@ public class MatchdayLineupAdminService {
     private final LineupWindowEventRepository windows;
     private final LineupTargetService targets;
     private final LineupOverlapService overlaps;
+    private final DriverRepository drivers;
+    private final DriverOrganisationRule organisations;
     private final LineupSubmissionService submissionService;
     private final LineupApplyService applyService;
     private final DriverMatchingService matching;
@@ -110,6 +115,9 @@ public class MatchdayLineupAdminService {
         var conflicts = latest == null ? List.<String>of() : overlaps.conflicts(race, fielded, lineup -> LineupTargetRules.fieldingSide(lineup, race, team))
                 .stream().map(conflict -> conflict.psnId() + " is already in the lineup of " + conflict.otherTeam().getShortName()).toList();
         var warnings = latest == null ? List.<String>of() : overlaps.foreignWarnings(race, team, latest.driverIds());
+        var refusals = new ArrayList<String>();
+        var moves = new ArrayList<Move>();
+        if (latest != null) checkOrganisations(race, team, latest.driverIds(), proposals, refusals, moves);
         var choices = targets.choices(race, team);
         var current = new ArrayList<UUID>();
         if (latest != null) current.addAll(latest.driverIds());
@@ -117,8 +125,26 @@ public class MatchdayLineupAdminService {
                 race.getMatchday().getSeason().getLineupSize(), submission == null ? null : submission.getId(),
                 submission == null ? 0 : submission.getVersion(), submission == null ? null : submission.getLatestRevisionNumber(),
                 revisionViews, proposals, !race.getResults().isEmpty(), choices, current,
-                events.isEmpty() ? 0 : events.getFirst().getSequenceNumber(), eventViews, conflicts, warnings, epoch.managementGeneration(),
+                events.isEmpty() ? 0 : events.getFirst().getSequenceNumber(), eventViews, conflicts, warnings, refusals, moves, epoch.managementGeneration(),
                 LineupTargetRules.hasBothParticipants(race));
+    }
+
+    /** Lists the drivers the lineup cannot be applied with and those who have to move first, suggested links included. */
+    private void checkOrganisations(Race race, Team team, List<UUID> selected, List<Proposal> proposals, List<String> refusals, List<Move> moves) {
+        var ids = Stream.concat(selected.stream(), proposals.stream().map(Proposal::suggestedDriverId).filter(Objects::nonNull)).distinct().toList();
+        var found = ids.stream().map(drivers::findById).flatMap(Optional::stream).toList();
+        var refused = organisations.refusals(race, organisations.starts(race, team, found));
+        for (var driver : found) {
+            boolean linkOnly = !selected.contains(driver.getId());
+            var refusal = refused.get(driver.getId());
+            if (refusal != null) {
+                refusals.add(refusal + (linkOnly ? ". Only if you link him." : "."));
+                continue;
+            }
+            organisations.registeredElsewhere(race.getMatchday().getSeason(), driver.getId(), team).ifPresent(registration ->
+                    moves.add(new Move(driver.getId(), registration.getTeam().getId(), "Move " + driver.getPsnId() + " from " + registration.getTeam().getShortName() + " to "
+                            + team.getParentOrSelf().getShortName() + ". Both teams and the driver agreed." + (linkOnly ? " Only if you link him." : ""))));
+        }
     }
 
     public LineupApplyForm applyForm(Detail detail) {
@@ -163,7 +189,7 @@ public class MatchdayLineupAdminService {
                 throw new BusinessRuleException("Choose an existing driver or create a new one for every new driver");
             }
         }
-        return applyService.apply(submission.getId(), form.getExpectedVersion(), form.getRevisionNumber(), links, form.isResultsConsent(),
+        return applyService.apply(submission.getId(), form.getExpectedVersion(), form.getRevisionNumber(), links, form.getMoves(), form.isResultsConsent(),
                 actor(principal, form.getExpectedGeneration()));
     }
 
@@ -246,9 +272,11 @@ public class MatchdayLineupAdminService {
                       List<String> flags, Integer revisionNumber, String deadline, String window, boolean open) { }
     public record RevisionView(int number, String submittedAt, String actor, String reason, List<String> lines, boolean applied) { }
     public record Proposal(String key, String label, UUID suggestedDriverId, String suggestion, boolean preselect) { }
+    /** A driver registered for another organisation, whose move the admin confirms with the lineup. */
+    public record Move(UUID driverId, UUID fromTeamId, String label) { }
     public record WindowEventView(int sequence, String kind, String reason, String actor, String at) { }
     public record Detail(Row row, UUID seasonId, UUID matchdayId, int lineupSize, UUID submissionId, long version, Integer latestRevision,
                          List<RevisionView> revisions, List<Proposal> proposals, boolean hasResults, List<LineupChoice> choices,
                          List<UUID> currentDrivers, int windowSequence, List<WindowEventView> windowEvents, List<String> conflicts,
-                         List<String> warnings, String generation, boolean participantsKnown) { }
+                         List<String> warnings, List<String> refusals, List<Move> moves, String generation, boolean participantsKnown) { }
 }

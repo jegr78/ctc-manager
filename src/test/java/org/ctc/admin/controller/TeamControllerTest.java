@@ -171,6 +171,31 @@ class TeamControllerTest {
 		assertTrue(teamRepository.findByShortName("T-LOW").isEmpty());
 	}
 
+	@Test
+	void givenDriverForTwoSisterTeams_whenOneLeavesItsParent_thenThePageShowsTheStoredTeam() throws Exception {
+		// given
+		var parent = testHelper.createTeam("Test Parent Racing", "T-PAR");
+		var red = testHelper.createSubTeam("Test Parent Red", "T-RED", parent);
+		var blue = testHelper.createSubTeam("Test Parent Blue", "T-BLU", parent);
+		var season = testHelper.createSeason("Test_Parent_Page");
+		var driver = testHelper.createDriver("Test_Parent_Page", "Test Parent Page");
+		for (var team : java.util.List.of(red, blue)) {
+			var matchday = testHelper.createMatchday(season, "MD " + team.getShortName(), team == red ? 1 : 2);
+			var race = testHelper.createRace(matchday, testHelper.createMatch(matchday, team, testHelper.createTeam("Test Rival " + team.getShortName(), "V" + team.getShortName())));
+			raceLineupRepository.save(new RaceLineup(race, driver, team));
+			race.getResults().add(new RaceResult(race, driver, 1, 1, false));
+			raceRepository.save(race);
+		}
+
+		// when / then
+		mockMvc.perform(saveRequest(red).param("parentTeamId", "").param("loadedParentTeamId", parent.getId().toString()))
+				.andExpect(status().isOk())
+				.andExpect(model().attributeHasFieldErrors("teamForm", "parentTeamId"))
+				.andExpect(content().string(containsString("Test_Parent_Page raced for T-BLU and T-RED")))
+				.andExpect(model().attribute("team", org.hamcrest.Matchers.hasProperty("parentTeam",
+						org.hamcrest.Matchers.hasProperty("id", org.hamcrest.Matchers.is(parent.getId())))));
+	}
+
 	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder saveRequest(Team team) {
 		return post("/admin/teams/save").param("id", team.getId().toString()).param("name", team.getName()).param("shortName", team.getShortName());
 	}

@@ -40,6 +40,7 @@ class RaceServiceTest {
     @Mock private ScoringService scoringService;
     @Mock private org.ctc.admin.service.TeamCardService teamCardService;
     @Mock private RaceCalendarService raceCalendarService;
+    @Mock private DriverOrganisationRule organisations;
     @Mock private ApplicationEventPublisher eventPublisher;
 
     @Mock

@@ -81,6 +81,7 @@ class CsvImportTransactionIT {
     @Autowired RaceService raceService;
     @Autowired org.ctc.domain.repository.RaceLineupRepository raceLineupRepository;
     @Autowired CsvImportService imports;
+    @Autowired SeasonDriverRepository registrations;
     @Autowired LiveEntryService liveEntries;
     List<UUID> categoryCars = new ArrayList<>();
     List<Team> additionalTeams = new ArrayList<>();
@@ -495,6 +496,103 @@ class CsvImportTransactionIT {
 						: second + " and " + existingDriver.getPsnId() + " are the same driver: " + existingDriver.getPsnId())));
 		Integer stored = tx.execute(status -> raceRepository.findById(fixture.race().getId()).orElseThrow().getResults().size());
 		assertThat(stored).as("results before the import").isEqualTo(1);
+	}
+
+	@Test
+	void givenADriverWithoutRegistrationWhoRacedForAnotherTeam_whenImported_thenEveryErrorIsNamedAndNothingIsStored() throws Exception {
+		// given
+		start(raceOnAnotherMatchday(), fuzzyDriver, fixture.homeTeam());
+		String csv = "Team,PSN ID,Position,Quali,FL\n%s,%s,1,1,true\n%s,%s,2,2,false\n%s,Qx%sFuzzi,3,3,false\n"
+				.formatted(home(), existingDriver.getPsnId(), away(), fuzzyDriver.getPsnId(), away(), id);
+
+		// when / then
+		mockMvc.perform(multipart("/admin/import/execute").file(csvFile(csv)).param("shownState", state(csv))
+						.param("seasonId", fixture.season().getId().toString())
+						.param("matchdayId", fixture.matchday().getId().toString())
+						.param("overwrite", "true"))
+				.andExpect(flash().attribute("errorMessage", allOf(containsString(refusal()),
+						containsString("Driver could not be assigned: Qx" + id + "Fuzzi"))));
+		assertThat(resultCount(fixture.race().getId())).as("results before the import").isEqualTo(1);
+		assertThat(registeredTeam(fuzzyDriver)).as("no registration").isNull();
+	}
+
+	@Test
+	void givenADriverWhoRacedForAnotherTeam_whenTwoRacesAreImported_thenBothStartsAreRefused() throws Exception {
+		// given
+		start(raceOnAnotherMatchday(), fuzzyDriver, fixture.homeTeam());
+		createAdditionalLeg(true);
+		var outbound = preview(scorecard(home(), existingDriver.getPsnId(), away(), fuzzyDriver.getPsnId()));
+		var returning = preview(scorecard(away(), fuzzyDriver.getPsnId(), home(), existingDriver.getPsnId()));
+
+		// when / then
+		assertThatThrownBy(() -> ImportCalls.execute(imports, List.of(outbound, returning), Map.of(), Set.of(), true))
+				.isInstanceOfSatisfying(ImportRejectedException.class, rejected -> assertThat(rejected.getErrors())
+						.containsExactly("Race 1: " + refusal(), "Race 2: " + refusal()));
+	}
+
+	@Test
+	void givenBothRacesStoredForTheWrongTeam_whenTheImportCorrectsThem_thenTheReplacedResultsDoNotBind() throws Exception {
+		// given
+		var second = createAdditionalLeg(true);
+		register(fuzzyDriver, fixture.awayTeam());
+		start(fixture.race().getId(), fuzzyDriver, fixture.homeTeam());
+		start(second, fuzzyDriver, fixture.homeTeam());
+		var outbound = preview(scorecard(home(), existingDriver.getPsnId(), away(), fuzzyDriver.getPsnId()));
+		var returning = preview(scorecard(away(), fuzzyDriver.getPsnId(), home(), existingDriver.getPsnId()));
+
+		// when
+		ImportCalls.execute(imports, List.of(outbound, returning), Map.of(), Set.of(), true);
+
+		// then
+		for (var race : List.of(fixture.race().getId(), second)) {
+			assertThat(raceLineupRepository.findByRaceIdAndDriverId(race, fuzzyDriver.getId()).orElseThrow())
+					.extracting(row -> row.getTeam().getId(), RaceLineup::isGuest).containsExactly(fixture.awayTeam().getId(), false);
+		}
+	}
+
+	@Test
+	void givenASeasonThatBreaksTheRule_whenTheSameStartIsImportedAgain_thenAccepted() throws Exception {
+		// given
+		start(raceOnAnotherMatchday(), fuzzyDriver, fixture.homeTeam());
+		register(fuzzyDriver, fixture.awayTeam());
+		start(fixture.race().getId(), fuzzyDriver, fixture.awayTeam());
+		var scorecard = preview(scorecard(home(), existingDriver.getPsnId(), away(), fuzzyDriver.getPsnId()));
+
+		// when
+		ImportCalls.execute(imports, List.of(scorecard), Map.of(), Set.of(), true);
+
+		// then
+		assertThat(raceLineupRepository.findByRaceIdAndDriverId(fixture.race().getId(), fuzzyDriver.getId()).orElseThrow().isGuest()).isFalse();
+		assertThat(resultCount(fixture.race().getId())).isEqualTo(2);
+	}
+
+	private String refusal() {
+		return fuzzyDriver.getPsnId() + " already raced for " + home()
+				+ " this season and cannot race for another team. The only option is a guest start in the race lineup";
+	}
+
+	private UUID raceOnAnotherMatchday() {
+		return tx.execute(status -> {
+			var matchday = testHelper.createMatchday(seasons.findById(fixture.season().getId()).orElseThrow(), "Test_CsvTx MD9 " + id, 9);
+			return testHelper.createRace(matchday, testHelper.createMatch(matchday, fixture.homeTeam(), fixture.awayTeam())).getId();
+		});
+	}
+
+	private void start(UUID raceId, Driver driver, Team team) {
+		tx.executeWithoutResult(status -> {
+			var race = raceRepository.findById(raceId).orElseThrow();
+			raceLineupRepository.save(new RaceLineup(race, driver, team));
+			race.getResults().add(new RaceResult(race, driver, 5, 5, false));
+		});
+	}
+
+	private void register(Driver driver, Team team) {
+		testHelper.createSeasonDriver(fixture.season(), driver, team);
+	}
+
+	private UUID registeredTeam(Driver driver) {
+		return tx.execute(status -> registrations.findBySeasonIdAndDriverId(fixture.season().getId(), driver.getId())
+				.map(row -> row.getTeam().getId()).orElse(null));
 	}
 
 	private String home() {

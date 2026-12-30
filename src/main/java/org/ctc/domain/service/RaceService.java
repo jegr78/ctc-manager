@@ -48,6 +48,7 @@ public class RaceService {
     private final RaceDisqualificationService disqualifications;
     private final RaceTrackSelectionService trackSelections;
     private final MatchGroupService matchGroups;
+	private final DriverOrganisationRule organisations;
 
 	public RaceListData getRaceListData(UUID matchdayId, UUID seasonId) {
 		List<Race> races;
@@ -358,13 +359,16 @@ public class RaceService {
         return missing.isEmpty() ? "" : ". Still empty: " + String.join(", ", missing);
     }
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public String saveResults(UUID raceId, List<RaceResultData> results) {
 		return saveResults(raceId, results, null);
 	}
 
-	/** {@code manager} signs a new or cleared DSQ in its permanent history. */
-	@Transactional
+	/**
+	 * {@code manager} signs a new or cleared DSQ in its permanent history. An outer transaction must be READ_COMMITTED,
+	 * because the organisation check must see results committed while this write waited for the season lock.
+	 */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public String saveResults(UUID raceId, List<RaceResultData> results, String manager) {
         scoreLocks.lockRace(raceId);
 		var race = raceRepository.findById(raceId).orElseThrow();
@@ -393,6 +397,7 @@ public class RaceService {
         // Resolve every incoming driver before mutating the retained result collection.
         var drivers = supplied.stream().collect(java.util.stream.Collectors.toMap(RaceResultData::driverId,
                 rd -> driverRepository.findById(rd.driverId()).orElseThrow()));
+        organisations.requireInAdmin(race, newStarts(race, supplied, existing, drivers));
         race.getResults().removeIf(r -> !driverIds.contains(r.getDriver().getId()));
         var changes = new ArrayList<RaceDisqualificationService.Change>();
         for (var rd : supplied) {
@@ -433,6 +438,29 @@ public class RaceService {
 				+ ". Remove a driver there if he did not race");
 	}
 
+	/** The regular starts that had no result or a DNS until now. A driver without a row or a registration has no team. */
+	private List<DriverOrganisationRule.Start> newStarts(Race race, List<RaceResultData> supplied, Map<UUID, RaceResult> existing,
+	                                                     Map<UUID, Driver> drivers) {
+		var scored = supplied.stream().filter(row -> row.outcome() != RaceOutcome.DNS).map(RaceResultData::driverId)
+				.filter(driverId -> !existing.containsKey(driverId) || !existing.get(driverId).getOutcome().isPlaced()).toList();
+		if (scored.isEmpty()) return List.of();
+		var rows = raceLineupRepository.findByRaceId(race.getId()).stream()
+				.collect(Collectors.toMap(row -> row.getDriver().getId(), row -> row));
+		var registered = registeredTeams(race);
+		var starts = new ArrayList<DriverOrganisationRule.Start>();
+		for (var driverId : scored) {
+			var row = rows.get(driverId);
+			var team = row == null ? registered.get(driverId) : row.isGuest() ? null : row.getTeam();
+			if (team != null) starts.add(new DriverOrganisationRule.Start(drivers.get(driverId), null, team));
+		}
+		return starts;
+	}
+
+	private Map<UUID, Team> registeredTeams(Race race) {
+		return seasonDriverRepository.findBySeasonId(race.getMatchday().getSeason().getId()).stream()
+				.collect(Collectors.toMap(row -> row.getDriver().getId(), SeasonDriver::getTeam));
+	}
+
 	/**
 	 * A driver of a team that replaced one side would count for the opponent without a lineup row. With one such driver, every result
 	 * without a row gets one, because readers take the rows of a race as complete. Returns the PSN IDs of the drivers with a new row.
@@ -440,8 +468,7 @@ public class RaceService {
 	private List<String> storeSuccessorStarts(Race race) {
 		if (Stream.of(race.getHomeTeam(), race.getAwayTeam()).allMatch(side -> LineupTargetRules.successorTeams(race, side).isEmpty())) return List.of();
 		var fielded = raceLineupRepository.findByRaceId(race.getId()).stream().map(row -> row.getDriver().getId()).toList();
-		var registered = new HashMap<UUID, Team>();
-		seasonDriverRepository.findBySeasonId(race.getMatchday().getSeason().getId()).forEach(row -> registered.put(row.getDriver().getId(), row.getTeam()));
+		var registered = registeredTeams(race);
 		var missing = race.getResults().stream().map(RaceResult::getDriver)
 				.filter(driver -> !fielded.contains(driver.getId()) && registered.containsKey(driver.getId())).toList();
 		if (missing.stream().allMatch(driver -> LineupTargetRules.competes(race, registered.get(driver.getId())))) return List.of();

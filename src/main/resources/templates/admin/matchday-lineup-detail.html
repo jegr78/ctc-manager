@@ -24,6 +24,7 @@
         <h2>Apply the current revision</h2>
         <p class="text-dim mb-md">Applying replaces only this team's drivers in the race lineup. The opponent's drivers and all guests stay. Scores are aggregated again; nothing is published.</p>
         <p th:if="${lineup.latestRevision == null}" class="text-dim">No lineup has been submitted yet.</p>
+        <div th:unless="${lineup.refusals.isEmpty()}" class="alert alert-error" role="alert" data-testid="lineup-refusals"><p>This lineup cannot be applied with these drivers:</p><ul><li th:each="refusal : ${lineup.refusals}" th:text="${refusal}"></li></ul></div>
         <form th:if="${lineup.latestRevision != null}" th:object="${applyForm}" th:action="@{/admin/matchday-lineups/{race}/{team}/apply(race=${lineup.row.raceId},team=${lineup.row.teamId})}" method="post" class="entity-editor-form">
             <div th:if="${#fields.hasErrors('*')}" class="field-error" role="alert"><p>The lineup was not applied.</p><ul><li th:each="error : ${#fields.errors('*')}" th:text="${error}"></li></ul></div>
             <input type="hidden" th:field="*{expectedVersion}"><input type="hidden" th:field="*{expectedGeneration}"><input type="hidden" th:field="*{revisionNumber}">
@@ -34,6 +35,12 @@
                         <option value="create" th:selected="${applyForm.links[proposal.key] == 'create'}">Create a new driver for this team</option>
                         <option th:if="${proposal.suggestedDriverId != null}" th:value="${proposal.suggestedDriverId}" th:selected="${applyForm.links[proposal.key] == proposal.suggestedDriverId.toString()}" th:text="${'Link existing driver ' + proposal.suggestion}"></option>
                     </select>
+                </div>
+            </fieldset>
+            <fieldset th:unless="${lineup.moves.isEmpty()}"><legend>Drivers of another team</legend>
+                <p class="text-dim">A driver of another team is only applied with a confirmed move.</p>
+                <div class="form-group" th:each="move, stat : ${lineup.moves}">
+                    <label class="pick-check-option" th:for="${'move-' + stat.index}"><input type="checkbox" th:id="${'move-' + stat.index}" th:name="${'moves[' + move.driverId + ']'}" th:value="${move.fromTeamId}"><span th:text="${move.label}"></span></label>
                 </div>
             </fieldset>
             <div th:if="${lineup.hasResults}" class="form-group"><label class="pick-check-option" for="lineup-results-consent"><input id="lineup-results-consent" type="checkbox" th:field="*{resultsConsent}"><span>This race already has results. Change its lineup anyway.</span></label></div>

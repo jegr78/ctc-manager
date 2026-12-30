@@ -30,6 +30,7 @@ public class DriverService {
     private final SeasonRepository seasonRepository;
     private final TeamRepository teamRepository;
     private final DriverTransferService transfers;
+    private final DriverOrganisationRule organisations;
 
     /**
      * Return value for driver edit form data.
@@ -79,25 +80,37 @@ public class DriverService {
         return new DriverEditData(driver, seasonDrivers, allSeasons, allTeams);
     }
 
-    /** Assigns the driver to the season's team; races he already scored in keep their team. */
+    /**
+     * Assigns the driver to the season's team; races he already scored in keep their team. Throws
+     * BusinessRuleException when he may not race for its organisation or a move there is not confirmed.
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public String assignToSeason(UUID driverId, UUID seasonId, UUID teamId) {
+    public String assignToSeason(UUID driverId, UUID seasonId, UUID teamId, boolean moveConfirmed) {
+        var season = lockSeason(seasonId);
         var driver = findById(driverId);
-        var season = seasonRepository.findById(seasonId)
-                .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
         var team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new EntityNotFoundException("Team", teamId));
 
         var existing = seasonDriverRepository.findBySeasonIdAndDriverId(seasonId, driverId);
         String message = driver.getPsnId() + " assigned to " + team.getShortName() + " in " + season.getName();
         if (existing.isEmpty()) {
+            organisations.requireInAdmin(season, driver, team, null);
             seasonDriverRepository.save(new SeasonDriver(season, driver, team));
             return message;
         }
         var previous = existing.get().getTeam();
-        int kept = transfers.transfer(existing.get(), team);
+        int kept = transfers.transfer(existing.get(), team, moveConfirmed);
         return kept == 0 ? message : message + ". " + kept + (kept == 1 ? " scored race keeps " : " scored races keep ")
                 + previous.getShortName();
+    }
+
+    private Season lockSeason(UUID seasonId) {
+        try {
+            return seasonRepository.findByIdForUpdate(seasonId)
+                    .orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
+        } catch (RuntimeException failure) {
+            throw RaceSelectionConcurrency.translate(failure);
+        }
     }
 
     @Transactional

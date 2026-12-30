@@ -3,6 +3,7 @@ package org.ctc.admin.dto;
 import jakarta.validation.constraints.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -15,4 +16,6 @@ public class LineupApplyForm {
     private boolean resultsConsent;
     /** Proposed PSN ID (lower case) to an existing driver ID, or {@code create} for a new driver. */
     private Map<String, String> links = new LinkedHashMap<>();
+    /** Driver ID to the registered team the page named, for every move an admin confirmed. */
+    private Map<UUID, UUID> moves = new LinkedHashMap<>();
 }

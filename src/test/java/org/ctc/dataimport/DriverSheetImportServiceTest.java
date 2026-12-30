@@ -59,6 +59,8 @@ class DriverSheetImportServiceTest {
     private PhaseTeamRepository phaseTeamRepository;
     @Mock
     private DriverService driverService;
+    @Mock
+    private org.ctc.domain.service.DriverOrganisationRule organisations;
 
     @InjectMocks
     private DriverSheetImportService driverSheetImportService;

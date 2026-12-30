@@ -28,6 +28,7 @@ import org.ctc.racecast.model.RacecastResultDraft;
 import org.ctc.racecast.repository.RacecastResultDraftRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -129,7 +130,7 @@ public class RacecastResultService {
     }
 
     /** Saves the reviewed rows and marks the draft confirmed, both or neither. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String confirm(UUID raceId, UUID draftId, int reviewedRevision, List<RaceService.RaceResultData> results, String manager) {
         var draft = drafts.findByIdForUpdate(draftId).filter(found -> found.getRaceId().equals(raceId))
                 .orElseThrow(() -> new BusinessRuleException("The racecast draft no longer exists. Reload the results."));

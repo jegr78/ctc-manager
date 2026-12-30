@@ -24,6 +24,7 @@ import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
+import org.ctc.domain.service.DriverOrganisationRule;
 import org.ctc.domain.service.DriverService;
 import org.ctc.domain.service.DriverTransferService;
 import org.ctc.domain.service.SeasonManagementService;
@@ -60,6 +61,7 @@ public class DriverSheetImportService {
     private final SeasonPhaseService seasonPhaseService;
     private final PhaseTeamRepository phaseTeamRepository;
     private final DriverTransferService transfers;
+    private final DriverOrganisationRule organisations;
     private final DriverService driverService;
 
     /**
@@ -116,11 +118,11 @@ public class DriverSheetImportService {
         }
         DriverSheetImportPreview fullPreview = this.preview(sheetUrl);
 
-        // Transfers in several tabs lock their seasons in one order, like every cross-season writer.
+        // Several tabs lock their seasons in one order, like every cross-season writer.
         var seasonIds = new TreeSet<UUID>();
         for (TabPreview tab : fullPreview.tabPreviews()) {
             String chosen = allParams.get("seasonId_" + tab.tabName());
-            if (hasText(chosen) && !tab.conflicts().isEmpty()) seasonIds.add(UUID.fromString(chosen));
+            if (hasText(chosen)) seasonIds.add(UUID.fromString(chosen));
         }
         seasonIds.forEach(seasonRepository::findByIdForUpdate);
 
@@ -175,8 +177,14 @@ public class DriverSheetImportService {
                                 .orElseThrow(() -> new IllegalArgumentException("Driver not found: " + row.existingDriverId()));
                         assign(season, driver, newTeam, row.psnId(), tab, result);
                     } else if (!current.get().getTeam().getId().equals(newTeam.getId())) {
-                        transfers.transfer(current.get(), newTeam);
-                        result.incrementConflictsOverwritten();
+                        // A refusal thrown by the transfer would roll back the whole import.
+                        var refusal = transfers.refusal(current.get(), newTeam);
+                        if (refusal.isPresent()) {
+                            result.addConflictNotApplied(stays(row.psnId(), current.get(), tab, newTeam) + ": " + refusal.get());
+                        } else {
+                            transfers.transfer(current.get(), newTeam, true);
+                            result.incrementConflictsOverwritten();
+                        }
                     } else {
                         result.addUnchanged(1);
                     }
@@ -238,18 +246,30 @@ public class DriverSheetImportService {
         return result;
     }
 
-    /** Registers the driver; an existing registration with another team stays, because the preview never showed that conflict. */
+    /**
+     * Registers the driver unless he is bound to another organisation; an existing registration with another team stays,
+     * because the preview never showed that conflict.
+     */
     private void assign(Season season, Driver driver, Team team, String sheetPsnId, TabPreview tab, ExecuteResult result) {
         var current = seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), driver.getId());
         if (current.isEmpty()) {
-            seasonDriverRepository.save(new SeasonDriver(season, driver, team));
-            result.incrementNewAssignments();
+            organisations.registrationRefusal(season, driver, team).ifPresentOrElse(
+                    reason -> result.addConflictNotApplied("%s is not registered (tab %s says %s): %s".formatted(
+                            sheetPsnId, tab.tabName(), team.getShortName(), reason)),
+                    () -> {
+                        seasonDriverRepository.save(new SeasonDriver(season, driver, team));
+                        result.incrementNewAssignments();
+                    });
         } else if (current.get().getTeam().getId().equals(team.getId())) {
             result.addUnchanged(1);
         } else {
-            result.addConflictNotApplied("%s stays with %s (tab %s says %s)".formatted(
-                    sheetPsnId, current.get().getTeam().getShortName(), tab.tabName(), team.getShortName()));
+            result.addConflictNotApplied(stays(sheetPsnId, current.get(), tab, team));
         }
+    }
+
+    private static String stays(String sheetPsnId, SeasonDriver current, TabPreview tab, Team team) {
+        return "%s stays with %s (tab %s says %s)".formatted(
+                sheetPsnId, current.getTeam().getShortName(), tab.tabName(), team.getShortName());
     }
 
     private TabPreview buildTabPreview(String spreadsheetId, String tabName) throws GoogleApiException {
@@ -694,7 +714,7 @@ public class DriverSheetImportService {
         // message can disambiguate multiple seasoned tabs in the same year.
         private final List<String> skippedTabNames = new ArrayList<>();
 
-        /** One line per sheet row whose driver keeps another team in the chosen season. */
+        /** One line per sheet row whose driver keeps another team in the chosen season or may not be registered for this one. */
         private final List<String> conflictsNotApplied = new ArrayList<>();
 
         void addConflictNotApplied(String conflict) { conflictsNotApplied.add(conflict); }

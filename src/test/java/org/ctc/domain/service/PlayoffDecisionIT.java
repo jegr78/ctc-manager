@@ -255,6 +255,9 @@ class PlayoffDecisionIT {
 	@Test
 	void givenDecidedMatchup_whenAMergeWouldDropAResult_thenRejected() {
 		// given
+		var club = testHelper.createTeam("Test PoDecision Club " + id, "Test_PDK_" + id);
+		alpha.setParentTeam(club);
+		bravo.setParentTeam(club);
 		decideSemiForAlpha();
 
 		// when / then

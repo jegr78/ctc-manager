@@ -2,15 +2,22 @@ package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.RaceLineupRepository;
@@ -33,6 +40,7 @@ public class DriverTransferService {
     private final RaceResultRepository results;
     private final RaceLineupRepository lineups;
     private final SeasonDriverRepository registrations;
+    private final DriverOrganisationRule organisations;
     private final EntityManager entityManager;
 
     /**
@@ -41,13 +49,16 @@ public class DriverTransferService {
      * of a race or season as complete. The caller's transaction must be READ_COMMITTED to see results saved
      * while it waited for the season lock.
      *
+     * @param confirmed whether an admin confirmed that the driver leaves his organisation; a sister team needs no
+     *                  confirmation, and a result or an open start for the old organisation refuses the move anyway
      * @return the number of scored races in which the driver received such a row
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int transfer(SeasonDriver registration, Team team) {
+    public int transfer(SeasonDriver registration, Team team, boolean confirmed) {
         var seasonId = registration.getSeason().getId();
+        Season season;
         try {
-            seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
+            season = seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
             races.findBySeasonForSelectionUpdate(seasonId);
         } catch (RuntimeException failure) {
             throw RaceSelectionConcurrency.translate(failure);
@@ -58,11 +69,45 @@ public class DriverTransferService {
             return 0;
         }
         var driver = registration.getDriver();
+        refusal(season, driver, previous, team).ifPresent(reason -> {
+            throw new BusinessRuleException(reason);
+        });
+        if (!confirmed && !organisations.sameEntrant(season, previous, team)) {
+            throw new BusinessRuleException("Confirm that " + driver.getPsnId() + " moves from " + previous.getShortName()
+                    + " to " + team.getShortName());
+        }
         int kept = keepAttribution(seasonId, driver.getId());
         registration.setTeam(team);
         log.info("Moved driver {} from team {} to {} in season {}, {} scored races keep the old team",
                 driver.getId(), previous.getId(), team.getId(), seasonId, kept);
         return kept;
+    }
+
+    /**
+     * Why {@link #transfer} would refuse even a confirmed move, for callers that go on without it. Call it under the
+     * season lock; it refreshes the registration.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> refusal(SeasonDriver registration, Team team) {
+        entityManager.refresh(registration);
+        return refusal(registration.getSeason(), registration.getDriver(), registration.getTeam(), team);
+    }
+
+    private Optional<String> refusal(Season season, Driver driver, Team previous, Team team) {
+        return organisations.registrationRefusal(season, driver, team)
+                .or(() -> organisations.sameEntrant(season, previous, team) ? Optional.empty() : openStart(season, driver, previous));
+    }
+
+    private Optional<String> openStart(Season season, Driver driver, Team team) {
+        var matchdays = new LinkedHashMap<String, Set<String>>();
+        organisations.openStarts(season, driver.getId(), team).stream()
+                .sorted(Comparator.comparing((RaceLineup row) -> row.getRace().getMatchday().getSortIndex()))
+                .forEach(row -> matchdays.computeIfAbsent(row.getTeam().getShortName(), name -> new LinkedHashSet<>())
+                        .add(row.getRace().getMatchday().getLabelWithGroup()));
+        if (matchdays.isEmpty()) return Optional.empty();
+        return Optional.of(driver.getPsnId() + " is in the lineup " + matchdays.entrySet().stream()
+                .map(entry -> "of " + entry.getKey() + " for " + String.join(", ", entry.getValue())).collect(Collectors.joining(" and "))
+                + ". Take him out there first");
     }
 
     /**

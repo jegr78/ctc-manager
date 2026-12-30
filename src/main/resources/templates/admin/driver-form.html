@@ -75,16 +75,20 @@
                     <label for="seasonId">Season</label>
                     <select id="seasonId" name="seasonId" required>
                         <option value="">-- Select season --</option>
-                        <option th:each="s : ${seasons}" th:value="${s.id}" th:text="${s.displayLabel}"></option>
+                        <option th:each="s : ${seasons}" th:value="${s.id}" th:selected="${s.id == refusedSeasonId}" th:text="${s.displayLabel}"></option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label for="teamId">Team</label>
                     <select id="teamId" name="teamId" required>
                         <option value="">-- Select team --</option>
-                        <option th:each="t : ${teams}" th:value="${t.id}" th:text="${t.shortName + ' - ' + t.name}"></option>
+                        <option th:each="t : ${teams}" th:value="${t.id}" th:selected="${t.id == refusedTeamId}" th:text="${t.shortName + ' - ' + t.name}"></option>
                     </select>
                 </div>
+            </div>
+            <div class="form-group form-check">
+                <input type="checkbox" id="moveConfirmed" name="moveConfirmed" value="true">
+                <label for="moveConfirmed">Move the driver if he is registered for another organisation. Both teams and the driver agreed.</label>
             </div>
             <button type="submit" class="btn btn-success btn-sm">Save Assignment</button>
         </form>

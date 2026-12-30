@@ -42,6 +42,9 @@ class DriverServiceTest {
     @Mock
     private DriverTransferService transfers;
 
+    @Mock
+    private DriverOrganisationRule organisations;
+
     @InjectMocks
     private DriverService driverService;
 
@@ -353,15 +356,18 @@ class DriverServiceTest {
             team.setId(teamId);
 
             when(driverRepository.findById(driverId)).thenReturn(Optional.of(driver));
-            when(seasonRepository.findById(seasonId)).thenReturn(Optional.of(season));
+            when(seasonRepository.findByIdForUpdate(seasonId)).thenReturn(Optional.of(season));
             when(teamRepository.findById(teamId)).thenReturn(Optional.of(team));
             when(seasonDriverRepository.findBySeasonIdAndDriverId(seasonId, driverId)).thenReturn(Optional.empty());
 
             // when
-            var message = driverService.assignToSeason(driverId, seasonId, teamId);
+            var message = driverService.assignToSeason(driverId, seasonId, teamId, true);
 
             // then
-            verify(seasonDriverRepository).save(any(SeasonDriver.class));
+            var order = inOrder(seasonRepository, organisations, seasonDriverRepository);
+            order.verify(seasonRepository).findByIdForUpdate(seasonId);
+            order.verify(organisations).requireInAdmin(season, driver, team, null);
+            order.verify(seasonDriverRepository).save(any(SeasonDriver.class));
             assertThat(message).contains("PSN1").contains("TA").contains("Season 2026");
         }
 
@@ -385,15 +391,15 @@ class DriverServiceTest {
             var existingSd = new SeasonDriver(season, driver, oldTeam);
 
             when(driverRepository.findById(driverId)).thenReturn(Optional.of(driver));
-            when(seasonRepository.findById(seasonId)).thenReturn(Optional.of(season));
+            when(seasonRepository.findByIdForUpdate(seasonId)).thenReturn(Optional.of(season));
             when(teamRepository.findById(teamId)).thenReturn(Optional.of(newTeam));
             when(seasonDriverRepository.findBySeasonIdAndDriverId(seasonId, driverId)).thenReturn(Optional.of(existingSd));
 
             // when
-            var message = driverService.assignToSeason(driverId, seasonId, teamId);
+            var message = driverService.assignToSeason(driverId, seasonId, teamId, true);
 
             // then
-            verify(transfers).transfer(existingSd, newTeam);
+            verify(transfers).transfer(existingSd, newTeam, true);
             assertThat(message).contains("PSN1").contains("NT").contains("Season 2026");
         }
     }

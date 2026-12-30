@@ -29,6 +29,10 @@ public interface RaceResultRepository extends JpaRepository<RaceResult, UUID> {
 	@Query("SELECT rr FROM RaceResult rr WHERE rr.race.matchday.phase.season.id = :seasonId")
 	List<RaceResult> findByRaceMatchdaySeasonId(UUID seasonId);
 
+	@EntityGraph(attributePaths = {"driver", "race"})
+	@Query("SELECT rr FROM RaceResult rr WHERE rr.driver.id = :driverId AND rr.race.matchday.phase.season.id = :seasonId")
+	List<RaceResult> findByDriverIdAndRaceMatchdaySeasonId(UUID driverId, UUID seasonId);
+
 	@EntityGraph(attributePaths = {"driver", "race", "race.results"})
 	List<RaceResult> findByRacePlayoffMatchupIsNull();
 
