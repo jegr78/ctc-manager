@@ -54,16 +54,24 @@ owner must not have to correct assignments afterwards.
 - Sub-teams of one community are the same organisation, and a replaced team and its successor count as one. The existing
   rule of one team per matchday still applies to sub-teams. A guest result does not bind a driver.
 - One shared rule guards every path that writes a registration, a lineup row, a result or a lineup submission: the
-  dialog, management corrections, applying, the race lineup editor, the driver page, the driver sheet import, result
-  imports and driver merges. A refusal names the other team. In the admin area it also points to the guest start.
-- No path turns a refused driver into a guest by itself.
+  dialog, management corrections, applying, the race lineup editor, the results editor, the driver page, the driver sheet
+  import, result imports, driver merges, parent team changes and team replacements. A refusal names the other team. In
+  the admin area it also points to the guest start.
+- A result marked DNS does not bind a driver, because he did not start.
+- A write is refused only when it adds a second organisation. Unrelated edits of a season that already breaks the rule
+  stay possible.
+- No path turns a driver into a guest by itself. The result import does so today for a driver registered elsewhere. Its
+  preview will list every such start with an unchecked checkbox, and the import is refused while one is unconfirmed.
 - Records from earlier seasons that break the rule stay readable and restorable. The data audit reports them.
 
 ### Moving a registration
 
 - A driver registered for another organisation without a non-guest result there may move, but only through an explicit
   choice in the admin area. The teams and the driver agree on it outside the app first.
-- A team may submit such a driver. The dialog and the admin page show the existing warning.
+- A team may submit such a driver. Only the admin page warns, because the registration comes from another team's
+  lineup and that lineup may still be unpublished.
+- The move is refused while the driver is in a race lineup of the old organisation for a race without results. Management
+  takes him out there first. Otherwise he could score for both.
 - The apply form shows one unchecked checkbox per such driver, naming the driver and both teams. Without it the lineup
   is not applied and nothing is stored. The server checks the choice against the current registration, so a stale form
   never moves anyone.
@@ -72,7 +80,8 @@ owner must not have to correct assignments afterwards.
 ### Registration on apply
 
 - Applying a lineup registers every driver in it who has no registration this season, including linked ones, for the
-  fielding team, as it does today for newly created drivers.
+  organisation's main team, because drivers are managed there. Today a newly created driver is registered for the
+  fielding sub-team. The race lineup row keeps naming the sub-team.
 
 ## Constraints
 
@@ -85,7 +94,9 @@ owner must not have to correct assignments afterwards.
 - Unit: ranking and limits of the search, dialog steps, carry-over to the next race.
 - Integration: refusal on every write path, guest exception, apply with and without the move choice, a stale move choice,
   registration on apply, proposals remembered, the audit check in `DataAuditServiceIT`.
-- `sim/tests/test_guide_scripts.py` stays green without edits.
+- `sim/tests/test_guide_scripts.py` stays green without edits. A handler test replays the steps of the `/lineup` guide.
+- A driver in an applied lineup of one team is moved, then scores for both teams: refused before the move.
+- A season that already breaks the rule accepts unrelated edits.
 
 ## Documentation
 
@@ -93,4 +104,4 @@ owner must not have to correct assignments afterwards.
 
 ## Builder's calls
 
-- Class layout, exact texts and the similarity threshold, starting from the 0.8 of `DriverMatchingService`.
+- Class layout and exact texts. The similarity threshold is the 0.8 of `DriverMatchingService`.
