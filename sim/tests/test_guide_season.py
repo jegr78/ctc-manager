@@ -1,4 +1,5 @@
 import pathlib
+import re
 import sys
 import unittest
 
@@ -76,7 +77,7 @@ class GuideSeasonTest(unittest.TestCase):
         s, setup = season.SEASON, season.SEASON.setup
         self.assertIn(setup.entry, [entry.label for entry in s.categories])
         self.assertNotIn(setup.track, s.excluded_tracks)
-        self.assertEqual(46, len(s.excluded_tracks))
+        self.assertEqual(38, len(s.excluded_tracks))
         self.assertTrue(set(setup.mandatory) <= set(setup.available) <= {"RH", "RM", "RS"})
         self.assertTrue(1 <= setup.tyre_wear <= 7 and 1 <= setup.fuel <= 6 and 1 <= setup.refuelling <= 10 and 0 <= setup.pit_stops <= 2)
         self.assertIn(setup.initial_fuel, ["Default", *(str(value) for value in range(30, 91, 10))])
@@ -129,6 +130,14 @@ class GuideSeasonTest(unittest.TestCase):
         with self.assertRaisesRegex(AdminError, "Apply the track environment data"):
             admin({"/admin/tracks/9/edit": page % ""}, track_id="9").check_environment()
         admin({"/admin/tracks/9/edit": page % "Late Morning\nAfternoon"}, track_id="9").check_environment()
+
+    def test_given_an_excluded_track_the_catalog_lacks_when_choosing_tracks_then_it_is_named(self):
+        def catalog(names):
+            return "".join('<a href="/admin/tracks/%036x">%s</a>' % (n, name) for n, name in enumerate(names))
+        names = [season.SEASON.setup.track, *sorted(season.EXCLUDED_TRACKS)]
+        self.assertEqual(["%036x" % 0], admin({"/admin/tracks": catalog(names)}).permitted_tracks())
+        with self.assertRaisesRegex(AdminError, re.escape(names[-1])):
+            admin({"/admin/tracks": catalog(names[:-1])}).permitted_tracks()
 
     def test_given_submitted_picks_when_approving_then_the_shown_revision_is_approved(self):
         a = admin({"/admin/matchday-picks/3": form("/admin/matchday-picks/3/decision", ("expectedVersion", "4"), ("revisionNumber", "2"),

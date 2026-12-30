@@ -15,6 +15,7 @@ class FakeStage:
 
     def __init__(self, *answers):
         self.answers, self.shown, self.calls, self.open_dialog = list(answers), "start", [], False
+        self.missing = []
 
     def act(self, *call):
         self.calls.append(call)
@@ -50,6 +51,9 @@ class FakeStage:
 
     def wait(self, who, expect, before):
         return expect is None or expect in self.shown and self.shown != before
+
+    def missing_pictures(self, who):
+        return self.missing
 
     def dialog_open(self):
         return self.open_dialog
@@ -119,6 +123,13 @@ class GuideRecorderTest(unittest.TestCase):
         self.assertIs(step, failed.exception.step)
         for part in ("One", "Confirm lineup", "no such button", str(failed.exception.screenshot)):
             self.assertIn(part, str(failed.exception))
+        self.assertTrue(failed.exception.screenshot.exists())
+
+    def test_given_a_picture_that_does_not_load_when_recording_then_the_step_fails_and_names_it(self):
+        stage = FakeStage()
+        stage.missing = ["/attachments/1/lineup.png"]
+        with self.assertRaisesRegex(StepFailed, "/attachments/1/lineup.png did not load") as failed:
+            self.play(stage, Show("A", "team"))
         self.assertTrue(failed.exception.screenshot.exists())
 
     def test_given_a_failure_offstage_when_recording_then_the_step_is_named_even_without_a_picture(self):

@@ -108,16 +108,15 @@ def _both_ways(*names):
     return {name + suffix for name in names for suffix in ("", " Reverse")}
 
 
-# Some layouts have two spellings, because an older catalog named them differently.
 EXCLUDED_TRACKS = frozenset(
     _both_ways("BB Raceway", "Blue Moon Bay Speedway", "Colorado Springs - Lake", "Fishermans Ranch", "Lake Louise - Long Track",
-               "Lake Louise - Short Track", "Lake Louise - Tri-Oval", "Lake Louise Long Track", "Lake Louise Short Track", "Lake Louise Tri-Oval",
+               "Lake Louise - Short Track", "Lake Louise - Tri-Oval",
                "Sardegna - Windmills", "Willow Springs International Raceway - Horse Thief Mile",
                "Willow Springs International Raceway - Streets of Willow Springs")
     | {"Brands Hatch - Grand Prix Circuit", "Brands Hatch - Indy Circuit", "Circuit de Barcelona-Catalunya - GP Layout",
        "Circuit de Barcelona-Catalunya - GP Layout No Chicane", "Circuit de Barcelona-Catalunya - National Layout",
-       "Circuit de Barcelona-Catalunya - Rallycross Layout", "Circuit de Barcelona-Catalunya Rallycross Layout", "Daytona - Road Course",
-       "Daytona - Tri-Oval", "Daytona Tri-Oval", "Fuji International Speedway - Short", "Goodwood - Motor Circuit", "Northern Isle Speedway",
+       "Circuit de Barcelona-Catalunya - Rallycross Layout", "Daytona - Road Course",
+       "Daytona - Tri-Oval", "Fuji International Speedway - Short", "Goodwood - Motor Circuit", "Northern Isle Speedway",
        "Nürburgring Nordschleife Tourist", "Red Bull Ring - Short Track", "Special Stage Route X", "Suzuka Circuit - East Course",
        "Watkins Glen - Long Course", "Watkins Glen - Short Course", "Willow Springs International Raceway - Big Willow"})
 

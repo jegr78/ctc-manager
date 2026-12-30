@@ -83,11 +83,11 @@ class Stage:
         self.show(who, channel)
 
     def text(self, who):
-        """The open form, or every message with its ID, so that a new message with the same words counts as an answer."""
+        """The open form, if any, and every message with its ID, so that a new message with the same words counts as an answer."""
         page = self.page(who)
-        if page.get_by_test_id("modal").is_visible():
-            return [page.get_by_test_id("modal").inner_text()]
-        return page.get_by_test_id("message").evaluate_all("all => all.map(m => m.dataset.messageId + '\\n' + m.innerText)")
+        modal = page.get_by_test_id("modal")
+        form = [modal.inner_text()] if modal.is_visible() else []
+        return form + page.get_by_test_id("message").evaluate_all("all => all.map(m => m.dataset.messageId + '\\n' + m.innerText)")
 
     def wait(self, who, expect, before):
         """Waits until the bot is done and a new or changed message has the expected words. Another message may follow it at any time."""
@@ -134,6 +134,11 @@ class Stage:
 
     def set_time(self, instant):
         self.post("/sim/clock", {"instant": instant})
+
+    def missing_pictures(self, who):
+        """The addresses of the pictures on the page that cannot be shown."""
+        return self.page(who).evaluate("""() => Promise.all([...document.images].map(image =>
+            image.decode().then(() => null, () => image.naturalWidth ? null : image.getAttribute('src')))).then(all => all.filter(Boolean))""")
 
     def shot(self, who, path):
         self.page(who).screenshot(path=str(path), animations="disabled", caret="hide")

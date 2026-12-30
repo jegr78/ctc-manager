@@ -175,6 +175,33 @@ class GuideViewTest(unittest.TestCase):
             stage.show("NGR Marlow", "northgate-racing")
             self.assertFalse(stage.wait("NGR Marlow", "Saved revision 1", before), "the bot is not done yet")
 
+    def test_given_an_old_message_when_a_form_was_open_then_it_is_no_answer(self):
+        self.bot("Saved long ago", [BUTTONS])
+        stage = Stage(self.browser, self.base)
+        self.addCleanup(lambda: [page.context.close() for page in stage.pages.values()])
+        stage.show("NGR Marlow", "northgate-racing")
+        page = stage.page("NGR Marlow")
+        page.evaluate("openModal({id: 'form', title: 'Picks', fields: []}, null)")
+        before = stage.text("NGR Marlow")
+        self.assertIn("Picks", before[0])
+        page.get_by_test_id("modal-cancel").click()
+        with unittest.mock.patch("guides.stage.ANSWER_SECONDS", 0.2):
+            self.assertFalse(stage.wait("NGR Marlow", "Saved long ago", before))
+        self.bot("Saved long ago")
+        stage.show("NGR Marlow", "northgate-racing")
+        self.assertTrue(stage.wait("NGR Marlow", "Saved long ago", before), "a new message with the same words is one")
+
+    def test_given_a_picture_that_does_not_load_when_checking_then_it_is_named(self):
+        stage = Stage(self.browser, self.base)
+        self.addCleanup(lambda: [page.context.close() for page in stage.pages.values()])
+        self.bot("Fine")
+        stage.show("NGR Marlow", "northgate-racing")
+        self.assertEqual([], stage.missing_pictures("NGR Marlow"))
+        server.STATE.add_message(self.channel, "Lineup", attachments=[
+            {"id": "1", "filename": "lineup.png", "content_type": "image/png", "url": self.base + "/attachments/1/lineup.png"}])
+        stage.show("NGR Marlow", "northgate-racing")
+        self.assertEqual(["/attachments/1/lineup.png"], stage.missing_pictures("NGR Marlow"))
+
     def test_given_a_spoiler_when_rendering_then_it_is_covered(self):
         self.bot("Case\n||[CTC INC-1]||")
         spoiler = self.open().locator("[data-testid=message] .spoiler")

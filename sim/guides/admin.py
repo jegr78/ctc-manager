@@ -286,6 +286,9 @@ class Admin:
         self.track_id = tracks.get(self.season.setup.track)
         if self.track_id is None:
             raise AdminError("The catalog has no track %r" % self.season.setup.track)
+        unknown = self.season.excluded_tracks - {name.strip() for name in tracks}
+        if unknown:
+            raise AdminError("The catalog has no excluded track %s" % ", ".join(sorted(unknown)))
         return [track for name, track in tracks.items() if name.strip() not in self.season.excluded_tracks and name != "Edit"]
 
     @staticmethod

@@ -31,6 +31,9 @@ class Recording:
         (folder / "shots").mkdir(parents=True)
 
     def keep(self, step, kind, target=None):
+        missing = self.stage.missing_pictures(step.who)
+        if missing:
+            raise StepFailed(step, "%s did not load" % ", ".join(missing))
         name = "shots/%04d.png" % len(self.shots)
         self.stage.shot(step.who, self.folder / name)
         self.shots.append({"file": name, "kind": kind, "step": self.step, "who": step.who, "target": target,

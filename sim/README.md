@@ -46,6 +46,8 @@ sim/guides/guide.sh render lineup      # only the video, after a change of capti
   name is on that list. The file stays outside the repository.
 - A recording never starts beside a running simulation. It deletes the data of a stopped one, and its own after a failure. A step whose expected answer
   does not appear stops it and leaves `<name>-failed.png`; the older recording stays.
+  A picture that does not load stops it in the same way.
+  A left-out track that the catalog does not know stops it before the first step.
 - `CTC_SIM_GUILD=guild-guides.json` selects the guides' Discord server, `/guide?as=<member id>` is its page. `/view` and
   `guild.json` belong to the matchday film.
 - `POST http://127.0.0.1:8790/sim/clock {"instant": "2027-03-18T19:04:00Z"}` sets the time of CTC and the stand-in. After the
