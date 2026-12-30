@@ -25,6 +25,34 @@ sim/ctc-sim.sh reset         # stop and drop the database, uploads and stand-in 
 - Discord view: http://127.0.0.1:8790/view?as=<member id>, members in `discord_standin/guild.json`.
 - Stand-in log of every Discord call CTC made: `GET http://127.0.0.1:8790/sim/log`.
 
+## Video guides
+
+`guides/` records and renders the video guides of the bot commands for the teams. Every answer in them comes from CTC;
+the season, its teams and its drivers are invented and follow the rules of 2027.
+
+```bash
+sim/ctc-sim.sh seed-catalog            # once, and again when GT7 gets new cars or tracks
+sim/guides/guide.sh record lineup      # fresh simulation, season, recording, video; then drops the simulation
+sim/guides/guide.sh record all         # picks, lineup and incidents, about three minutes each
+sim/guides/guide.sh render lineup      # only the video, after a change of captions, waiting times or cards
+```
+
+- Results are in `~/.ctc-sim/guides/<name>/`: the video, `title.txt` and `description.txt` with the
+  chapters for YouTube, `thumbnail.png` (1280×720), subtitles and `contact-sheet.png` with one picture per caption. Nothing is uploaded.
+- One track in `~/.ctc-sim/guides/music/`, named `Title - Artist.mp3`, plays quietly under every video and is credited in
+  `description.txt`, with the source from an optional `credit.txt` beside it. It stays outside the repository; use only music that may be published on YouTube.
+- It needs `ffmpeg`. The first run installs its own Playwright and browser under `~/.ctc-sim/guides`.
+- `~/.ctc-sim/guides/real-names.txt` lists the real teams and drivers, one name a line. A recording stops when an invented
+  name is on that list. The file stays outside the repository.
+- A recording never starts beside a running simulation. It deletes the data of a stopped one, and its own after a failure. A step whose expected answer
+  does not appear stops it and leaves `<name>-failed.png`; the older recording stays.
+  A picture that does not load stops it in the same way.
+  A left-out track that the catalog does not know stops it before the first step.
+- `CTC_SIM_GUILD=guild-guides.json` selects the guides' Discord server, `/guide?as=<member id>` is its page. `/view` and
+  `guild.json` belong to the matchday film.
+- `POST http://127.0.0.1:8790/sim/clock {"instant": "2027-03-18T19:04:00Z"}` sets the time of CTC and the stand-in. After the
+  first call it moves only forward.
+
 ## What it never touches
 
 - Real Discord. `SimulationProfileGuard` stops CTC unless every Discord host is loopback or the stand-in in this

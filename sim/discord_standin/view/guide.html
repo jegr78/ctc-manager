@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>CTC guide view</title>
+    <link rel="stylesheet" href="/view/guide.css">
+</head>
+<body>
+<div class="app">
+    <nav class="servers" aria-label="Servers"><span class="home"></span><span class="server current"><img src="/view/ctc-logo.png" alt=""></span><span class="server"></span><span class="server"></span></nav>
+    <nav class="sidebar">
+        <h1 data-testid="guild-name"></h1>
+        <ul class="channels" data-testid="channel-list"></ul>
+        <div class="me"><span class="avatar" data-me-avatar></span><span><b data-testid="member-name"></b><small>Online</small></span></div>
+    </nav>
+    <main class="chat">
+        <header><span class="hash" data-hash></span><h2 data-testid="channel-title"></h2></header>
+        <ol class="messages" data-testid="messages"></ol>
+        <form class="composer" data-testid="command-form">
+            <div class="popover commands" data-testid="command-hints" hidden></div>
+            <span class="plus" aria-hidden="true">+</span>
+            <input data-testid="command-input" autocomplete="off" aria-label="Message">
+            <p class="error" data-testid="command-error" role="alert"></p>
+        </form>
+    </main>
+</div>
+<div class="backdrop" data-testid="modal" hidden>
+    <form class="modal" data-testid="modal-form" role="dialog" aria-modal="true">
+        <header><img src="/view/ctc-logo.png" alt=""><h3 data-testid="modal-title"></h3></header>
+        <div class="modal-fields"></div>
+        <footer><button type="button" class="secondary" data-testid="modal-cancel">Cancel</button><button type="submit" class="primary" data-testid="modal-submit">Submit</button></footer>
+    </form>
+</div>
+<script src="/view/guide.js"></script>
+</body>
+</html>

@@ -6,12 +6,15 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import org.awaitility.Awaitility;
 import org.ctc.discord.model.DiscordGlobalConfig;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
@@ -25,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -52,6 +56,7 @@ class SimulationInteractionControllerIT {
 
     @Autowired MockMvc mvc;
     @Autowired DiscordGlobalConfigRepository configs;
+    @Autowired Clock clock;
 
     boolean createdConfig;
     String previousGuildId;
@@ -141,6 +146,22 @@ class SimulationInteractionControllerIT {
                         {"id": "s5", "guildId": "900", "channelId": "10", "userId": "20", "userName": "Test Driver",
                          "kind": "COMMAND", "action": "stats", "values": {}}"""))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void givenClockCall_whenPosting_thenEveryServiceSeesTheNewTimeAndItNeverGoesBack() throws Exception {
+        // when / then
+        mvc.perform(post("/sim/clock").contentType(MediaType.APPLICATION_JSON).content("{\"instant\": \"2027-03-20T21:00:00Z\"}"))
+                .andExpect(status().isOk());
+        assertThat(clock.instant()).isBetween(Instant.parse("2027-03-20T21:00:00Z"), Instant.parse("2027-03-20T21:01:00Z"));
+        mvc.perform(post("/sim/clock").contentType(MediaType.APPLICATION_JSON).content("{\"instant\": \"2027-03-20T20:00:00Z\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/sim/clock").contentType(MediaType.APPLICATION_JSON).content("{\"instant\": \"tomorrow\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/sim/clock").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/sim/clock").contentType(MediaType.APPLICATION_JSON).content("{\"instant\": \"2027-03-21T21:00:00Z\"}")
+                .with(request -> { request.setRemoteAddr("192.168.1.20"); return request; })).andExpect(status().isForbidden());
     }
 
     @Test
