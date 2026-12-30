@@ -689,6 +689,7 @@ class LineupSubmissionIT {
         correct(derby, second, entry(secret), LineupPayload.Entry.proposal("Test_Secret", null));
         // when / then
         assertThat(choices(derby, first)).extracting(choice -> choice.psnId()).doesNotContain(psnId(secret), "Test_Secret");
+        assertThat(choices(firstRace, first)).as("in another race of the team").extracting(choice -> choice.psnId()).doesNotContain(psnId(secret), "Test_Secret");
         assertThat(choices(derby, second)).as("its own team").extracting(choice -> choice.psnId()).contains(psnId(secret), "Test_Secret");
     }
 
