@@ -60,8 +60,9 @@ owner must not have to correct assignments afterwards.
 - A result marked DNS does not bind a driver, because he did not start.
 - A write is refused only when it adds a second organisation. Unrelated edits of a season that already breaks the rule
   stay possible.
-- No path turns a driver into a guest by itself. The result import does so today for a driver registered elsewhere. Its
-  preview will list every such start with an unchecked checkbox, and the import is refused while one is unconfirmed.
+- No path turns a driver into a guest by itself. The result import does so today for a driver registered elsewhere. It
+  will refuse the import instead and point to the race lineup editor and the driver page.
+- The owner runs no imports anymore. They get the refusals, but no new controls.
 - Records from earlier seasons that break the rule stay readable and restorable. The data audit reports them.
 
 ### Moving a registration
@@ -75,7 +76,8 @@ owner must not have to correct assignments afterwards.
 - The apply form shows one unchecked checkbox per such driver, naming the driver and both teams. Without it the lineup
   is not applied and nothing is stored. The server checks the choice against the current registration, so a stale form
   never moves anyone.
-- The driver page and the driver sheet import ask for the same explicit choice before they move a driver.
+- The driver page asks for the same explicit choice. The driver sheet import no longer moves drivers between
+  organisations. It reports them and points to the driver page.
 
 ### Registration on apply
 
