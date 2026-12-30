@@ -175,7 +175,7 @@ public class DriverSheetImportService {
                                 .orElseThrow(() -> new IllegalArgumentException("Driver not found: " + row.existingDriverId()));
                         assign(season, driver, newTeam, row.psnId(), tab, result);
                     } else if (!current.get().getTeam().getId().equals(newTeam.getId())) {
-                        transfers.transfer(current.get(), newTeam);
+                        transfers.transfer(current.get(), newTeam, true);
                         result.incrementConflictsOverwritten();
                     } else {
                         result.addUnchanged(1);

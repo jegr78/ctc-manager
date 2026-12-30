@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** A season scored without lineups, where one driver then moves to the opponent. */
+/** A season scored without lineups, where one driver then moves to a sister team. */
 @SpringBootTest(classes = CtcManagerApplication.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
@@ -110,20 +110,20 @@ class DriverTransferPagesIT {
 	void givenATransferredDriver_whenTheLineupEditorIsSavedUnchanged_thenTheRaceKeepsItsTotals() throws Exception {
 		// given
 		var before = totals(firstRace);
-		driverService.assignToSeason(moved.getId(), season.getId(), away.getId());
+		moveToSisterTeam();
 		entityManager.flush();
 		entityManager.clear();
 
 		// when
 		var form = Jsoup.parse(mockMvc.perform(get("/admin/races/" + firstRace + "/lineup")).andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString());
-		var offered = form.select("input[name=driver_" + moved.getId() + "]");
+		var offered = offeredTeams(form, moved);
 		var submission = post("/admin/races/" + firstRace + "/lineup");
-		form.select("input[name^=driver_][checked]").forEach(box -> submission.param(box.attr("name"), box.attr("value")));
+		checked(form).forEach(submission::param);
 		mockMvc.perform(submission).andExpect(status().is3xxRedirection());
 
 		// then
-		assertThat(offered.eachAttr("value")).as("the moved driver is offered once, under the team he scored for")
+		assertThat(offered).as("the moved driver is offered once, under the team he scored for")
 				.containsExactly(home.getId().toString());
 		entityManager.flush();
 		entityManager.clear();
@@ -134,7 +134,7 @@ class DriverTransferPagesIT {
 	void givenAnUncheckedScorer_whenTheEditorIsReopened_thenHeCanBeSelectedForHisOldTeamAgain() throws Exception {
 		// given
 		var before = totals(firstRace);
-		driverService.assignToSeason(moved.getId(), season.getId(), third.getId());
+		moveToSisterTeam();
 		reload();
 		var reduced = checked(editor());
 		reduced.remove("driver_" + moved.getId());
@@ -142,15 +142,15 @@ class DriverTransferPagesIT {
 
 		// when
 		var form = editor();
-		var offered = form.select("input[name=driver_" + moved.getId() + "]");
+		var offered = offeredTeams(form, moved);
 		var restored = checked(form);
 		restored.put("driver_" + moved.getId(), home.getId().toString());
 		save(restored);
 
 		// then
-		assertThat(offered.eachAttr("value")).as("a scorer without a lineup row can be selected for both teams")
+		assertThat(offered).as("a scorer without a lineup row can be selected for both teams")
 				.containsExactly(home.getId().toString(), away.getId().toString());
-		assertThat(offered.hasAttr("checked")).as("nobody is preselected").isFalse();
+		assertThat(checked(form)).as("nobody is preselected").doesNotContainKey("driver_" + moved.getId());
 		assertThat(totals(firstRace)).as("race totals after the repair").isEqualTo(before);
 	}
 
@@ -301,7 +301,7 @@ class DriverTransferPagesIT {
 		var before = List.of(totals(firstRace), totals(secondRace));
 
 		// when
-		driverService.assignToSeason(moved.getId(), season.getId(), away.getId());
+		moveToSisterTeam();
 		entityManager.flush();
 		entityManager.clear();
 
@@ -316,6 +316,14 @@ class DriverTransferPagesIT {
 				.extracting(row -> row.getDriver().getPsnId() + " " + row.getTeam().getShortName())
 				.containsExactlyInAnyOrder(moved.getPsnId() + " " + home.getShortName(),
 						teammate.getPsnId() + " " + home.getShortName(), rival.getPsnId() + " " + away.getShortName());
+	}
+
+	/** Makes the home team and the third team sub-teams of one club and moves the driver between them. */
+	private void moveToSisterTeam() {
+		var club = testHelper.createTeam("Test Transfer Pages Club " + id, "Test_TPC_" + id);
+		for (var sister : List.of(home, third)) teamRepository.findById(sister.getId()).orElseThrow().setParentTeam(club);
+		reload();
+		driverService.assignToSeason(moved.getId(), season.getId(), third.getId(), false);
 	}
 
 	private Driver scoredGuest() {
@@ -337,7 +345,14 @@ class DriverTransferPagesIT {
 	private static Map<String, String> checked(org.jsoup.nodes.Document form) {
 		var values = new java.util.HashMap<String, String>();
 		form.select("input[name^=driver_][checked]").forEach(box -> values.put(box.attr("name"), box.attr("value")));
+		form.select("select[name^=driver_] option[selected]").forEach(option -> values.put(option.closest("select").attr("name"), option.attr("value")));
 		return values;
+	}
+
+	/** Every team the editor offers for the driver, from checkboxes and sub-team selections. */
+	private static List<String> offeredTeams(org.jsoup.nodes.Document form, Driver driver) {
+		return form.select("[name=driver_" + driver.getId() + "]").stream().flatMap(field -> field.is("select")
+				? field.select("option:not([value=''])").eachAttr("value").stream() : java.util.stream.Stream.of(field.attr("value"))).toList();
 	}
 
 	private void save(Map<String, String> selection) throws Exception {

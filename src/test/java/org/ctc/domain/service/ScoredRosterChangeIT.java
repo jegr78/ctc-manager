@@ -161,13 +161,14 @@ class ScoredRosterChangeIT {
 	}
 
 	@Test
-	void givenResultsWithoutLineup_whenTheDriverChangesTeams_thenTheScoredRaceKeepsItsTotals() {
+	void givenResultsWithoutLineup_whenTheDriverMovesToASisterTeam_thenTheScoredRaceKeepsItsTotals() {
 		// given
+		joinHomeAndAway();
 		var driver = scoreWithoutLineup();
 		var before = totals();
 
 		// when
-		var message = driverService.assignToSeason(driver.getId(), season.getId(), away.getId());
+		var message = driverService.assignToSeason(driver.getId(), season.getId(), away.getId(), false);
 
 		// then
 		entityManager.flush();
@@ -179,6 +180,20 @@ class ScoredRosterChangeIT {
 				.as("the match score after the next recalculation").containsExactly(before.getFirst(), before.getLast());
 		assertThat(message).as("the admin learns which races keep the old team")
 				.endsWith("1 scored race keeps " + home.getShortName());
+	}
+
+	@Test
+	void givenResultsWithoutLineup_whenTheDriverMovesToTheOpponent_thenRefusedAndTheTotalsStay() {
+		// given
+		var driver = scoreWithoutLineup();
+		var before = totals();
+
+		// when / then
+		assertThatThrownBy(() -> driverService.assignToSeason(driver.getId(), season.getId(), away.getId(), true))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessageStartingWith(driver.getPsnId() + " already raced for " + home.getShortName());
+		reload();
+		assertThat(totals()).as("official totals of the scored race").isEqualTo(before);
 	}
 
 	@Test
@@ -288,7 +303,7 @@ class ScoredRosterChangeIT {
 		var driver = scoreWithoutLineup();
 
 		// when
-		driverService.assignToSeason(driver.getId(), season.getId(), home.getId());
+		driverService.assignToSeason(driver.getId(), season.getId(), home.getId(), false);
 
 		// then
 		assertThat(raceLineupRepository.findByRaceId(race.getId())).as("lineup rows").isEmpty();
@@ -297,8 +312,9 @@ class ScoredRosterChangeIT {
 	@Test
 	void givenATransferredDriver_whenHeScoresForTheNewTeamWithoutLineup_thenHisSeasonTeamIsTheNewOne() {
 		// given
+		joinHomeAndAway();
 		var driver = scoreWithoutLineup();
-		driverService.assignToSeason(driver.getId(), season.getId(), away.getId());
+		driverService.assignToSeason(driver.getId(), season.getId(), away.getId(), false);
 		var stored = seasonRepository.findById(season.getId()).orElseThrow();
 		var period = StatsPeriod.of(stored, List.of(stored), false);
 		assertThat(driverStatsService.stats(driver.getPsnId(), period).teams()).as("team before the next race")
@@ -315,6 +331,12 @@ class ScoredRosterChangeIT {
 		// then
 		assertThat(driverStatsService.stats(driver.getPsnId(), period).teams()).as("team after the next race")
 				.containsExactly(away.getName());
+	}
+
+	private void joinHomeAndAway() {
+		var club = testHelper.createTeam("Test Scored Roster Club " + id, "Test_SRC_" + id);
+		home.setParentTeam(club);
+		away.setParentTeam(club);
 	}
 
 	private void field(Driver driver, Team team, boolean guest) {

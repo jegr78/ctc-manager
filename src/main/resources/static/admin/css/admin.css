@@ -390,6 +390,7 @@ select optgroup {
 
 .form-check input[type="checkbox"] {
     width: auto;
+    flex-shrink: 0;
     accent-color: var(--accent);
 }
 

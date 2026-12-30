@@ -238,13 +238,16 @@ class DriverSheetImportServiceIT {
     }
 
     @Test
-    void givenDriverWithResultsButNoLineup_whenTheSheetMovesHim_thenTheScoredRaceKeepsItsTeam() throws IOException {
+    void givenDriverWithResultsButNoLineup_whenTheSheetMovesHimToASisterTeam_thenTheScoredRaceKeepsItsTeam() throws IOException {
         // given
         var season = findSeason(2026, 4);
         var race = raceRepository.findByMatchdaySeasonId(season.getId()).stream()
                 .filter(row -> row.getHomeTeam() != null && !"ADR".equals(row.getHomeTeam().getShortName()))
                 .findFirst().orElseThrow();
         var oldTeam = race.getHomeTeam();
+        var club = teamRepository.save(new Team("Test Sheet Club", "Test_SHC"));
+        oldTeam.setParentTeam(club);
+        season.getTeams().stream().filter(team -> "ADR".equals(team.getShortName())).findFirst().orElseThrow().setParentTeam(club);
         var driver = driverRepository.save(new org.ctc.domain.model.Driver("Test_Sheet_Transfer", "Test Sheet"));
         var registration = seasonDriverRepository.save(new SeasonDriver(season, driver, oldTeam));
         raceResultRepository.saveAndFlush(new org.ctc.domain.model.RaceResult(race, driver, 11, 11, false));

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.ctc.TestHelper;
@@ -11,6 +12,7 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +41,7 @@ class ScoreConcurrencyIT {
     @Autowired TeamRepository teams;
     @Autowired DriverRepository drivers;
     @Autowired RaceLineupRepository lineups;
+    @Autowired SeasonDriverRepository registrations;
     @Autowired PlatformTransactionManager transactionManager;
     @MockitoSpyBean ScoringService scoring;
     TransactionTemplate tx;
@@ -46,6 +49,7 @@ class ScoreConcurrencyIT {
     UUID secondRace;
     UUID homeDriver;
     UUID awayDriver;
+    Team club;
 
     @BeforeEach
     void setUp() {
@@ -75,6 +79,7 @@ class ScoreConcurrencyIT {
             seasons.flush();
             drivers.deleteAllById(List.of(homeDriver, awayDriver));
             teams.deleteAllById(List.of(graph.homeTeam().getId(), graph.awayTeam().getId()));
+            if (club != null) teams.deleteById(club.getId());
         });
     }
 
@@ -139,17 +144,54 @@ class ScoreConcurrencyIT {
     }
 
     @Test
-    void givenResultsSavedWhileADriverIsTransferred_whenBothCommit_thenTheRaceKeepsTheOldTeam() throws Exception {
+    void givenResultsSavedWhileADriverMovesToASisterTeam_whenBothCommit_thenTheRaceKeepsTheOldTeam() throws Exception {
         // given
         tx.executeWithoutResult(status -> {
-            var season = seasons.findById(graph.season().getId()).orElseThrow();
-            helper.createSeasonDriver(season, drivers.findById(homeDriver).orElseThrow(), graph.homeTeam());
-            raceService.saveResults(secondRace, List.of());
-            lineups.deleteAll(lineups.findByRaceId(secondRace));
+            club = helper.createTeam("Test Score Club " + graph.homeTeam().getShortName(), "C_" + graph.homeTeam().getShortName());
+            for (var side : List.of(graph.homeTeam(), graph.awayTeam())) {
+                teams.findById(side.getId()).orElseThrow().setParentTeam(club);
+            }
+            registerHomeDriver();
+            clearResults(secondRace);
         });
+        // when
+        moveHomeDriverWhileResultsAreSaved(false).get();
+        // then
+        tx.executeWithoutResult(status -> assertThat(lineups.findByRaceIdAndDriverId(secondRace, homeDriver)).get()
+                .satisfies(row -> assertThat(row.getTeam().getId()).as("team of the race scored before the transfer")
+                        .isEqualTo(graph.homeTeam().getId())));
+    }
+
+    @Test
+    void givenFirstResultsSavedWhileADriverMovesToTheOpponent_whenTheMoveContinues_thenItSeesThemAndRejects() throws Exception {
+        // given
+        tx.executeWithoutResult(status -> {
+            registerHomeDriver();
+            clearResults(graph.race().getId());
+            clearResults(secondRace);
+        });
+        // when
+        var move = moveHomeDriverWhileResultsAreSaved(true);
+        // then
+        assertThatThrownBy(move::get).hasCauseInstanceOf(BusinessRuleException.class).hasMessageContaining("already raced for");
+        assertThat(registrations.findBySeasonIdAndTeamId(graph.season().getId(), graph.homeTeam().getId()))
+                .as("the registration stays").hasSize(1);
+    }
+
+    private void registerHomeDriver() {
+        helper.createSeasonDriver(seasons.findById(graph.season().getId()).orElseThrow(),
+                drivers.findById(homeDriver).orElseThrow(), graph.homeTeam());
+    }
+
+    private void clearResults(UUID raceId) {
+        raceService.saveResults(raceId, List.of());
+        lineups.deleteAll(lineups.findByRaceId(raceId));
+    }
+
+    /** The finished move to the away team, which had to wait for the results of the second race. */
+    private Future<String> moveHomeDriverWhileResultsAreSaved(boolean confirmed) throws Exception {
         var resultsSaved = new CountDownLatch(1);
         var releaseResults = new CountDownLatch(1);
-        // when
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             var results = workers.submit(() -> tx.execute(status -> {
                 raceService.saveResults(secondRace, result(3, 4));
@@ -159,20 +201,17 @@ class ScoreConcurrencyIT {
             }));
             try {
                 assertThat(resultsSaved.await(10, TimeUnit.SECONDS)).isTrue();
-                var transfer = workers.submit(() -> driverService.assignToSeason(homeDriver, graph.season().getId(), graph.awayTeam().getId()));
-                assertThatThrownBy(() -> transfer.get(300, TimeUnit.MILLISECONDS))
-                        .as("the transfer waits for the results").isInstanceOf(TimeoutException.class);
+                var move = workers.submit(() -> driverService.assignToSeason(homeDriver, graph.season().getId(),
+                        graph.awayTeam().getId(), confirmed));
+                assertThatThrownBy(() -> move.get(300, TimeUnit.MILLISECONDS))
+                        .as("the move waits for the results").isInstanceOf(TimeoutException.class);
                 releaseResults.countDown();
                 assertThat(results.get(15, TimeUnit.SECONDS)).isTrue();
-                transfer.get(15, TimeUnit.SECONDS);
+                return move;
             } finally {
                 releaseResults.countDown();
             }
         }
-        // then
-        tx.executeWithoutResult(status -> assertThat(lineups.findByRaceIdAndDriverId(secondRace, homeDriver)).get()
-                .satisfies(row -> assertThat(row.getTeam().getId()).as("team of the race scored before the transfer")
-                        .isEqualTo(graph.homeTeam().getId())));
     }
 
     @Test

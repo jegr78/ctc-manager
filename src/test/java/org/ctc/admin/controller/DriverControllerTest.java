@@ -223,6 +223,50 @@ class DriverControllerTest {
 	}
 
 	@Test
+	void givenDriverOfAnotherTeam_whenAssignedWithoutConfirmation_thenTheDriverPageShowsTheRefusal() throws Exception {
+		// given
+		var season = testHelper.createSeason("Move Driver Season");
+		var team = testHelper.createTeam("Move Team", "Test_MVT");
+		var driver = driverRepository.save(new Driver("move_test_psn", "Move Driver"));
+		testHelper.createSeasonDriver(season, driver, testHelper.createTeam("Move Old Team", "Test_MVO"));
+		var page = "/admin/drivers/" + driver.getId() + "/edit";
+
+		// when / then
+		mockMvc.perform(post("/admin/drivers/" + driver.getId() + "/assign")
+						.param("seasonId", season.getId().toString())
+						.param("teamId", team.getId().toString()))
+				.andExpect(redirectedUrl(page))
+				.andExpect(flash().attribute("errorMessage", "Confirm that move_test_psn moves from Test_MVO to Test_MVT"));
+		mockMvc.perform(get(page).flashAttr("errorMessage", "Confirm that move_test_psn moves from Test_MVO to Test_MVT"))
+				.andExpect(content().string(containsString("Confirm that move_test_psn moves from Test_MVO to Test_MVT")));
+
+		// when / then
+		mockMvc.perform(post("/admin/drivers/" + driver.getId() + "/assign")
+						.param("seasonId", season.getId().toString())
+						.param("teamId", team.getId().toString())
+						.param("moveConfirmed", "true"))
+				.andExpect(redirectedUrl(page))
+				.andExpect(flash().attribute("successMessage", "move_test_psn assigned to Test_MVT in Move Driver Season"));
+	}
+
+	@Test
+	void givenDriver_whenGetEditForm_thenTheMoveConfirmationIsLabelledAndUnchecked() throws Exception {
+		// given
+		var driver = driverRepository.save(new Driver("move_form_psn", "Move Form"));
+
+		// when
+		var page = Jsoup.parse(mockMvc.perform(get("/admin/drivers/" + driver.getId() + "/edit"))
+				.andReturn().getResponse().getContentAsString());
+
+		// then
+		var box = page.selectFirst("form[action$=/assign] input[type=checkbox][name=moveConfirmed][value=true]");
+		assertNotNull(box);
+		assertFalse(box.hasAttr("checked"));
+		assertEquals("Move the driver if he is registered for another organisation. Both teams and the driver agreed.",
+				page.selectFirst("label[for=" + box.id() + "]").text());
+	}
+
+	@Test
 	void givenDriverWithAliases_whenGetEditForm_thenFormContainsAliases() throws Exception {
 		// given
 		var driver = driverRepository.save(new Driver("alias_edit_psn", "Alias Tester"));
