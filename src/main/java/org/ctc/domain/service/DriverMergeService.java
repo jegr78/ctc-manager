@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import static org.ctc.util.LogSanitizer.sanitize;
 
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -268,11 +269,11 @@ public class DriverMergeService {
 			requireOwnTeam(result.getRace(), target, source);
 		}
 		Stream.concat(sourceResults.stream(), targetResults.stream()).map(result -> result.getRace().getMatchday().getSeason()).distinct()
-				.forEach(season -> requireOneOrganisation(season, source, target));
+				.forEach(season -> requireOneOrganisation(season, source, target, sourceResults, targetResults));
 		seasonsToKeep.forEach(seasonId -> transfers.keepAttribution(seasonId, source.getId()));
 	}
 
-	private void requireOneOrganisation(Season season, Driver source, Driver target) {
+	private void requireOneOrganisation(Season season, Driver source, Driver target, List<RaceResult> sourceResults, List<RaceResult> targetResults) {
 		var sourceTeams = organisations.boundTeams(season, source.getId(), null);
 		var targetTeams = organisations.boundTeams(season, target.getId(), null);
 		var onlySource = missingFrom(season, sourceTeams, targetTeams);
@@ -288,6 +289,45 @@ public class DriverMergeService {
 			seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), source.getId())
 					.ifPresent(kept -> requireFittingRegistration(season, kept, sourceTeams, target, targetTeams));
 		}
+		if (sourceTeams.isEmpty() == targetTeams.isEmpty()) return;
+		var sourceStarts = regularStarts(season, source, sourceResults);
+		var targetStarts = regularStarts(season, target, targetResults);
+		if (sourceTeams.isEmpty()) {
+			var kept = sourceStarts.stream().filter(start -> !hasResult(targetResults, start.race())
+					&& (hasResult(sourceResults, start.race()) || raceLineupRepository.findByRaceIdAndDriverId(start.race().getId(), target.getId()).isEmpty())).toList();
+			requireFittingStarts(season, source, kept, target, targetTeams, targetStarts);
+		} else {
+			var kept = targetStarts.stream()
+					.filter(start -> hasResult(targetResults, start.race()) || !hasResult(sourceResults, start.race())).toList();
+			requireFittingStarts(season, target, kept, source, sourceTeams, sourceStarts);
+		}
+	}
+
+	/** The driver's starts of the season without guest starts; a result without a lineup row counts for his registration. */
+	private List<RegularStart> regularStarts(Season season, Driver driver, List<RaceResult> results) {
+		return Stream.concat(raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), season.getId()).stream().map(RaceLineup::getRace),
+						results.stream().map(RaceResult::getRace).filter(race -> race.getMatchday().getSeason().getId().equals(season.getId())))
+				.distinct().filter(race -> !isGuest(race, driver)).map(race -> new RegularStart(race, attributedTeam(race, driver.getId())))
+				.filter(start -> start.team() != null).toList();
+	}
+
+	/** Refuses starts of a driver without binding results that contradict the other one's, unless that one has such a start himself. */
+	private void requireFittingStarts(Season season, Driver driver, List<RegularStart> starts, Driver other, List<Team> otherTeams,
+	                                  List<RegularStart> otherStarts) {
+		var allowed = Stream.concat(otherTeams.stream(), otherStarts.stream().map(RegularStart::team)).toList();
+		var foreign = starts.stream().filter(start -> missingFrom(season, List.of(start.team()), allowed).isPresent())
+				.sorted(Comparator.comparing(start -> start.race().getMatchday().getSortIndex())).toList();
+		if (foreign.isEmpty()) return;
+		var team = foreign.getFirst().team();
+		var matchdays = foreign.stream().filter(start -> sameTeam(start.team(), team)).map(start -> start.race().getMatchday().getLabelWithGroup())
+				.distinct().collect(Collectors.joining(", "));
+		throw new BusinessRuleException(driver.getPsnId() + " is in the lineup of " + team.getShortName() + " for " + matchdays + ", but "
+				+ other.getPsnId() + " raced for " + otherTeams.getFirst().getShortName() + " in " + season.getName()
+				+ ". Take " + driver.getPsnId() + " out there first");
+	}
+
+	private static boolean hasResult(List<RaceResult> results, Race race) {
+		return results.stream().anyMatch(result -> result.getRace().getId().equals(race.getId()));
 	}
 
 	/** A registration that already differs from its own driver's results stays possible, because the merge does not cause it. */
@@ -327,6 +367,8 @@ public class DriverMergeService {
 	private static boolean sameTeam(Team first, Team second) {
 		return first != null && second != null && first.getId().equals(second.getId());
 	}
+
+	private record RegularStart(Race race, Team team) {}
 
 	public record MergeResult(int seasonDrivers, int raceLineups, int raceResults, int aliasesReassigned,
 	                          int seasonDriversDropped, int raceLineupsDropped, int raceResultsDropped) {
