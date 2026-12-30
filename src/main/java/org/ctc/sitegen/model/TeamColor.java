@@ -20,8 +20,17 @@ public final class TeamColor {
     public static String visible(String primary, String secondary, String accent) {
         return Stream.of(primary, secondary, accent)
                 .filter(color -> color != null && HEX.matcher(color).matches())
-                .filter(color -> contrast(color, CARD) >= VISIBLE_CONTRAST)
+                .filter(TeamColor::standsOut)
                 .map(color -> color.toLowerCase(Locale.ROOT)).findFirst().orElse(NEUTRAL);
+    }
+
+    /** Whether a pixel, laid over the card with its {@code opacity}, stands out from it. */
+    public static boolean standsOut(int rgb, double opacity) {
+        return standsOut(mix("#%06x".formatted(rgb & 0xFFFFFF), CARD, opacity));
+    }
+
+    private static boolean standsOut(String color) {
+        return contrast(color, CARD) >= VISIBLE_CONTRAST;
     }
 
     /** The WCAG contrast ratio of two {@code #rrggbb} colors. */

@@ -5,23 +5,23 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
+import java.util.function.Function;
 import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
 
 /**
  * Logos and colors of teams, taken from their season entries, whose overrides come before the team's own values, and
- * from the team itself without an entry. {@code logos} turns a stored logo URL into a path below the site root.
+ * from the team itself without an entry. {@code logos} finds the logo of the site for a stored logo URL, null without one.
  */
 public final class TeamLooks {
 
     private final Map<UUID, SeasonTeam> entries = new HashMap<>();
     private final Map<UUID, String> logoUrls = new HashMap<>();
     private final Map<UUID, TeamLook> looks = new HashMap<>();
-    private final UnaryOperator<String> logos;
+    private final Function<String, SiteLogo> logos;
 
     /** A later entry of a team replaces an earlier one, but a logo stays while the later entries have none. */
-    public TeamLooks(Collection<SeasonTeam> entries, UnaryOperator<String> logos) {
+    public TeamLooks(Collection<SeasonTeam> entries, Function<String, SiteLogo> logos) {
         entries.forEach(entry -> {
             this.entries.put(entry.getTeam().getId(), entry);
             if (entry.getEffectiveLogoUrl() != null) logoUrls.put(entry.getTeam().getId(), entry.getEffectiveLogoUrl());
@@ -51,6 +51,7 @@ public final class TeamLooks {
     }
 
     private TeamLook look(String logoUrl, String primary, String secondary, String accent) {
-        return new TeamLook(logoUrl == null ? null : logos.apply(logoUrl), TeamColor.visible(primary, secondary, accent));
+        var logo = logoUrl == null ? null : logos.apply(logoUrl);
+        return new TeamLook(logo == null ? null : logo.path(), logo != null && logo.outlined(), TeamColor.visible(primary, secondary, accent));
     }
 }

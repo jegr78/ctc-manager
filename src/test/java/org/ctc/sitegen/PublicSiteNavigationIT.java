@@ -306,7 +306,7 @@ class PublicSiteNavigationIT {
 			assertThat(logo.attr("loading")).isEqualTo("lazy");
 			assertThat(logo.attr("width")).isNotBlank();
 			assertThat(logo.attr("height")).isNotBlank();
-			assertThat(logo.hasClass("logo-outline")).isTrue();
+			assertThat(logo.hasClass("logo-outline")).as("a logo that cannot be read keeps the outline").isTrue();
 		});
 		assertThat(cards.last().select(".match-team").first().select("img")).as("a team without a logo").isEmpty();
 		var standings = page(season("standings.html"));
