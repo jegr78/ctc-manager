@@ -20,15 +20,18 @@ import org.ctc.domain.model.LineupSubmissionRevision;
 import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.LineupWindowEvent;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.LineupSubmissionRepository;
 import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
 import org.ctc.domain.repository.LineupWindowEventRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.service.DriverOrganisationRule;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Reports lineup overlaps within an organisation, rows of teams outside their race and inconsistent lineup submission history without repairing them. */
+/** Reports lineup overlaps within an organisation, drivers of several organisations in a season, rows of teams outside their race and inconsistent lineup submission history without repairing them. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -37,10 +40,13 @@ public class LineupIntegrityAuditService {
     private final LineupSubmissionRepository submissions;
     private final LineupSubmissionRevisionRepository revisions;
     private final LineupWindowEventRepository windows;
+    private final SeasonRepository seasons;
+    private final DriverOrganisationRule organisations;
 
     public List<DataAuditFinding> inspect() {
         var findings = new ArrayList<DataAuditFinding>();
         overlaps(findings);
+        severalOrganisations(findings);
         teamsOutsideTheRace(findings);
         history(findings);
         return findings;
@@ -64,6 +70,18 @@ public class LineupIntegrityAuditService {
                 findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS, "Driver " + labels.get(entry.getKey()),
                         "The driver fields for several teams of one organisation on this matchday: " + names + ".",
                         "Review the race lineups of this matchday and keep the driver in one team's lineup. Results are not changed automatically."));
+            }
+        }
+    }
+
+    private void severalOrganisations(List<DataAuditFinding> findings) {
+        for (var season : seasons.findAll().stream().sorted(Season.CHRONOLOGICAL).toList()) {
+            for (var violation : organisations.violations(season)) {
+                String names = violation.teams().stream().map(Team::getShortName).collect(Collectors.joining(", "));
+                findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS, "Driver " + violation.driver().getPsnId() + " in " + season.title(),
+                        "The driver has results for several organisations in this season, guest starts not counted: " + names + ".",
+                        "Open the race lineup of the races for one of these teams. Enter the driver there as a guest start, or correct "
+                                + "a wrong team. Results are not changed automatically."));
             }
         }
     }

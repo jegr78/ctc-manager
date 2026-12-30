@@ -259,6 +259,28 @@ class DriverOrganisationRuleIT {
 	}
 
 	@Test
+	void givenAResultWithoutRow_whenListingViolations_thenTheRegistrationNamesTheTeam() {
+		// given
+		testHelper.createSeasonDriver(season, driver, rival);
+		finish(firstRace);
+		start(secondRace, subOne);
+
+		// when / then
+		assertThat(rule.violations(season)).containsExactly(new DriverOrganisationRule.Violation(driver, List.of(subOne, rival)));
+	}
+
+	@Test
+	void givenAGuestStartForAnotherOrganisation_whenListingViolations_thenItDoesNotCount() {
+		// given
+		start(firstRace, subOne);
+		field(secondRace, rival, true);
+		finish(secondRace);
+
+		// when / then
+		assertThat(rule.violations(season)).isEmpty();
+	}
+
+	@Test
 	void givenRowsInOpenAndScoredRaces_whenListingOpenStarts_thenOnlyOpenOnesOfTheOrganisationAppear() {
 		// given
 		start(firstRace, subOne);

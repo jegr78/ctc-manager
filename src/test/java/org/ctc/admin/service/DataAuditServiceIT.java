@@ -46,8 +46,10 @@ import org.ctc.domain.repository.PhaseTeamRepository;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceRepository;
+import org.ctc.domain.repository.RaceResultRepository;
 import org.ctc.domain.repository.SeasonPhaseGroupRepository;
 import org.ctc.domain.repository.SeasonRepository;
+import org.ctc.domain.service.DriverOrganisationRule;
 import org.ctc.domain.service.PlayoffService;
 import org.ctc.domain.service.RaceService;
 import org.ctc.domain.service.SeasonPhaseService;
@@ -541,6 +543,53 @@ class DataAuditServiceIT {
     }
 
     @Test
+    void givenDriverWithResultsForTwoOrganisations_whenAuditing_thenReportHimOnceUntilOneSideIsAGuestStart() {
+        // given
+        var driver = testHelper.createDriver("Test_Two_Orgs_" + id, "Two organisations");
+        var nextDay = testHelper.createMatchdayInRegularPhase(season, "Test_Audit MD2 " + id, 2);
+        raceFor(matchday, alpha, driver);
+        raceFor(nextDay, bravo, driver);
+        raceFor(testHelper.createMatchdayInRegularPhase(season, "Test_Audit MD3 " + id, 3), bravo, driver);
+        flushAndClear();
+        // when
+        var findings = findings(Category.LINEUPS, "Test_Two_Orgs_" + id);
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> {
+            assertThat(finding.resolution()).isEqualTo(AMBIGUOUS);
+            assertThat(finding.subject()).startsWith("Driver Test_Two_Orgs_" + id + " in Test_Audit_" + id);
+            assertThat(finding.evidence()).contains(alpha.getShortName(), bravo.getShortName());
+            assertThat(finding.correction()).contains("guest start", "wrong team");
+        });
+        var rows = raceLineupRepository.findByDriverIdAndRaceMatchdaySeasonId(driver.getId(), season.getId());
+        assertThat(rows).as("the audit changes nothing").hasSize(3).noneMatch(RaceLineup::isGuest);
+
+        // when
+        rows.stream().filter(row -> row.getTeam().getId().equals(alpha.getId())).forEach(row -> row.setGuest(true));
+        flushAndClear();
+        // then
+        assertThat(findings(Category.LINEUPS, "Test_Two_Orgs_" + id)).as("one side is a guest start").isEmpty();
+    }
+
+    @Test
+    void givenSeededData_whenAuditing_thenNoDriverRacedForTwoOrganisations() {
+        // given
+        var seeded = seasonRepository.findAll().stream().filter(candidate -> !candidate.getId().equals(season.getId())).toList();
+        assertThat(seeded).as("seeded seasons with results").anyMatch(candidate ->
+                !raceResultRepository.findByRaceMatchdaySeasonId(candidate.getId()).isEmpty());
+        // when
+        var findings = dataAuditService.audit().findings(Category.LINEUPS);
+        // then
+        assertThat(findings).noneMatch(finding -> finding.evidence().contains("several organisations"));
+        assertThat(seeded).allSatisfy(candidate -> assertThat(organisations.violations(candidate)).as(candidate.getName()).isEmpty());
+    }
+
+    private void raceFor(Matchday day, Team team, Driver driver) {
+        var race = testHelper.createRace(day, testHelper.createMatch(day, team, charlie));
+        raceLineupRepository.save(new RaceLineup(race, driver, team));
+        race.getResults().add(new org.ctc.domain.model.RaceResult(race, driver, 1, 1, false));
+    }
+
+    @Test
     void givenDriverFieldedForTwoSubTeamsOnOneMatchday_whenAuditing_thenReportOverlapWithoutChangingLineups() {
         // given
         var season = testHelper.createSeason("Test_Lineup_Audit_" + id);
@@ -797,6 +846,7 @@ class DataAuditServiceIT {
 	@Autowired private DataAuditService dataAuditService;
 	@Autowired private TestHelper testHelper;
 	@Autowired private RaceService raceService;
+	@Autowired private DriverOrganisationRule organisations;
 	@Autowired private PlayoffService playoffService;
 	@Autowired private SeasonPhaseService seasonPhaseService;
 	@Autowired private SeasonRepository seasonRepository;
@@ -804,6 +854,7 @@ class DataAuditServiceIT {
 	@Autowired private MatchdayRepository matchdayRepository;
 	@Autowired private RaceRepository raceRepository;
 	@Autowired private RaceLineupRepository raceLineupRepository;
+	@Autowired private RaceResultRepository raceResultRepository;
 	@Autowired private PhaseTeamRepository phaseTeamRepository;
 	@Autowired private SeasonPhaseGroupRepository seasonPhaseGroupRepository;
 	@Autowired private PlayoffMatchupRepository playoffMatchupRepository;
