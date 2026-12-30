@@ -48,7 +48,7 @@
 
 - [ ] Tests for `choices`: a driver of the latest revision of any team of the organisation appears without being applied; one only in an older revision does not; a proposal appears, and as the driver once a driver with that PSN ID or alias exists; nobody appears twice; a driver bound to another organisation is missing; the label of a remembered driver names the main team, so it does not tell which sister team submitted him.
 - [ ] Tests for `submit`: an existing driver without registration is accepted; a proposal that equals a PSN ID or alias becomes that driver; a deleted driver is refused. The team's receipt and `LineupTargetService.load` carry no warning about foreign registrations, the admin page still does. Run, expect failures.
-- [ ] Implement. `canonical` drops the registration check for teams, because `DriverOrganisationRule.require` decides. The correction form keeps listing drivers with an ID only.
+- [ ] Implement. `canonical` drops the registration check for teams, because `DriverOrganisationRule.require` decides. The correction form keeps listing drivers with an ID only, and always every driver of the current revision, also one of another organisation. Today it shows him as "No driver" and saving drops him silently. Test that a saved correction keeps him.
 - [ ] Run, expect pass, commit `feat(discord): remember the drivers a team submitted`.
 
 ### Task 3: The dialog
