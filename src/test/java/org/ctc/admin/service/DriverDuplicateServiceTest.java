@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import org.ctc.admin.service.DriverListService.DriverRow;
 import org.ctc.dataimport.DriverMatchingService;
+import org.ctc.dataimport.DriverNameComparison;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
@@ -27,7 +28,7 @@ class DriverDuplicateServiceTest {
 	private final DriverListService driverList = mock(DriverListService.class);
 	private final TeamRepository teams = mock(TeamRepository.class);
 	private final DriverDuplicateService service = new DriverDuplicateService(driverList, teams,
-			new DriverMatchingService(mock(DriverRepository.class), mock(PsnAliasRepository.class)));
+			new DriverNameComparison(new DriverMatchingService(mock(DriverRepository.class), mock(PsnAliasRepository.class))));
 
 	private final Season older = season(2024);
 	private final Season newer = season(2025);

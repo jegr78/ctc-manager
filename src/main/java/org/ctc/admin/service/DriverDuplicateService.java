@@ -1,16 +1,16 @@
 package org.ctc.admin.service;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.service.DriverListService.DriverRow;
-import org.ctc.dataimport.DriverMatchingService;
+import org.ctc.dataimport.DriverNameComparison;
+import org.ctc.dataimport.DriverNameComparison.Core;
+import org.ctc.dataimport.DriverNameComparison.Match;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.TeamRepository;
 import org.springframework.stereotype.Service;
@@ -22,11 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class DriverDuplicateService {
 
 	private static final double THRESHOLD = 0.8;
-	private static final double CONTAINED = 0.9;
 
 	private final DriverListService driverList;
 	private final TeamRepository teamRepository;
-	private final DriverMatchingService matching;
+	private final DriverNameComparison names;
 
 	/**
 	 * Two profiles that may belong together. {@code keep} has the newest registration. {@code sharedSeasons} names
@@ -34,19 +33,12 @@ public class DriverDuplicateService {
 	 */
 	public record Candidate(DriverRow keep, DriverRow other, double score, String reason, List<String> sharedSeasons) {}
 
-	/** A name without team tags and separators, split from its trailing number. */
-	private record Core(String name, String number, String original) {}
-
 	private record Names(DriverRow row, Set<Core> cores) {}
-
-	private record Match(double score, String reason) {}
 
 	/** The candidates, most similar first; pairs that share a season come last. */
 	@Transactional(readOnly = true)
 	public List<Candidate> findCandidates() {
-		var tags = teamRepository.findAll().stream().flatMap(team -> parts(team.getShortName()))
-				.filter(part -> part.length() > 1 && !part.chars().allMatch(Character::isDigit))
-				.collect(Collectors.toSet());
+		var tags = DriverNameComparison.tags(teamRepository.findAll());
 		var drivers = driverList.rows().stream().map(row -> names(row, tags)).toList();
 		var candidates = new ArrayList<Candidate>();
 		for (int i = 0; i < drivers.size(); i++) {
@@ -67,28 +59,13 @@ public class DriverDuplicateService {
 		var best = new Match(0, "");
 		for (var a : first.cores()) {
 			for (var b : second.cores()) {
-				var match = match(a, b);
+				var match = names.compare(a, b);
 				if (match.score() > best.score()) {
 					best = match;
 				}
 			}
 		}
 		return best;
-	}
-
-	private Match match(Core first, Core second) {
-		if (!first.number().isEmpty() && !second.number().isEmpty() && !first.number().equals(second.number())) {
-			return new Match(0, "");
-		}
-		var names = first.original() + " and " + second.original();
-		if (first.name().equals(second.name())) {
-			return new Match(1, names + ": same name apart from team tag, separators and number");
-		}
-		int shorter = Math.min(first.name().length(), second.name().length());
-		double spelling = shorter < 4 ? 0 : matching.calculateSimilarity(first.name(), second.name());
-		boolean contained = shorter >= 5 && (first.name().contains(second.name()) || second.name().contains(first.name()));
-		return contained && spelling < CONTAINED ? new Match(CONTAINED, names + ": one name contains the other")
-				: new Match(spelling, names + ": similar spelling (" + Math.round(spelling * 100) + " %)");
 	}
 
 	private static Candidate candidate(DriverRow first, DriverRow second, Match match) {
@@ -106,19 +83,6 @@ public class DriverDuplicateService {
 
 	private static Names names(DriverRow row, Set<String> tags) {
 		return new Names(row, Stream.concat(Stream.of(row.driver().getPsnId(), row.driver().getNickname()), row.aliases().stream())
-				.map(name -> core(name, tags)).filter(core -> core.name().length() >= 3).collect(Collectors.toSet()));
-	}
-
-	/** Keeps a trailing number in the name when fewer than three characters would remain without it. */
-	private static Core core(String name, Set<String> tags) {
-		var untagged = parts(name).filter(part -> !tags.contains(part)).collect(Collectors.joining());
-		var joined = untagged.isEmpty() ? parts(name).collect(Collectors.joining()) : untagged;
-		var withoutNumber = joined.replaceFirst("\\d+$", "");
-		return withoutNumber.length() >= 3 ? new Core(withoutNumber, joined.substring(withoutNumber.length()).replaceFirst("^0+(?=\\d)", ""), name)
-				: new Core(joined, "", name);
-	}
-
-	private static Stream<String> parts(String name) {
-		return Arrays.stream(name.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")).filter(part -> !part.isEmpty());
+				.map(name -> DriverNameComparison.core(name, tags)).filter(core -> core.name().length() >= 3).collect(Collectors.toSet()));
 	}
 }

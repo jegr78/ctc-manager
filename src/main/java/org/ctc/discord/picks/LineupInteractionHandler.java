@@ -14,11 +14,13 @@ import org.ctc.discord.picks.LineupSessionStore.Action;
 import org.ctc.discord.picks.LineupSessionStore.Session;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.RetryLaterException;
+import org.ctc.domain.lineups.LineupChoice;
 import org.ctc.domain.lineups.LineupReceipt;
 import org.ctc.domain.lineups.LineupTarget;
 import org.ctc.domain.lineups.LineupView;
 import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.picks.ChannelPickActor;
+import org.ctc.domain.service.DriverSearchService;
 import org.ctc.domain.service.LineupSubmissionService;
 import org.ctc.domain.service.LineupTargetService;
 import org.ctc.domain.service.PickAccessService;
@@ -33,6 +35,7 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
     private final PickAccessService access;
     private final LineupTargetService targets;
     private final LineupSubmissionService submissions;
+    private final DriverSearchService search;
     private final LineupSessionStore sessions;
 
     @Override
@@ -92,14 +95,7 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 if (!view.target().editable()) { showStatus(session, view, reply); return; }
                 start(session, view);
                 session.selected.clear();
-                session.proposed.clear();
-                if (view.current() != null) {
-                    for (var entry : view.current().entries()) {
-                        var choice = entry.proposed() ? null : view.choices().stream().filter(c -> c.driverId().equals(entry.driverId())).findFirst().orElse(null);
-                        if (choice != null) session.selected.put(choice.driverId(), choice);
-                        else if (entry.proposed()) session.proposed.add(entry);
-                    }
-                }
+                if (view.current() != null) view.current().entries().forEach(entry -> session.select(listed(session, LineupChoice.of(entry, "in this lineup"))));
                 drivers(session, 0, "", reply);
             }
             case "page" -> drivers(session, action.page(), "", reply);
@@ -107,39 +103,43 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 var page = action.choices();
                 var chosen = new HashSet<>(event.values().getOrDefault("selection", List.of()));
                 var previous = new java.util.LinkedHashMap<>(session.selected);
-                page.forEach(choice -> session.selected.remove(choice.driverId()));
-                page.stream().filter(choice -> chosen.contains(choice.driverId().toString())).forEach(choice -> session.selected.put(choice.driverId(), choice));
+                page.forEach(choice -> session.selected.remove(choice.key()));
+                page.stream().filter(choice -> chosen.contains(choice.key())).forEach(session::select);
                 String note = "";
                 if (session.count() > session.size) {
                     session.selected.clear();
                     session.selected.putAll(previous);
-                    note = "A lineup has at most " + session.size + " drivers. Remove a driver first.";
+                    note = full(session);
                 }
                 drivers(session, action.page(), note, reply);
             }
             case "new" -> {
                 String psn = one(event, "psn").strip();
                 String name = event.values().getOrDefault("name", List.of("")).getFirst();
-                var known = session.choices.stream().filter(choice -> choice.psnId().equalsIgnoreCase(psn)).findFirst().orElse(null);
-                String note;
-                if (session.count() >= session.size) {
-                    note = "A lineup has at most " + session.size + " drivers. Remove a driver first.";
-                } else if (known != null) {
-                    session.selected.putIfAbsent(known.driverId(), known);
-                    note = escape(known.psnId()) + " is already registered and was selected.";
-                } else if (session.proposed.stream().anyMatch(entry -> entry.psnId().equalsIgnoreCase(psn))) {
-                    note = "This new driver is already in the lineup.";
-                } else {
-                    try {
-                        session.proposed.add(LineupPayload.Entry.proposal(psn, name));
-                        note = "New driver added. Management registers new drivers when applying the lineup.";
-                    } catch (IllegalArgumentException invalid) {
-                        note = escape(invalid.getMessage()) + ".";
-                    }
+                if (session.count() >= session.size) { drivers(session, 0, full(session), reply); return; }
+                var found = search.search(psn);
+                if (found.exact() != null) { drivers(session, 0, choose(session, existing(found.exact())), reply); return; }
+                session.typed = null;
+                String invalid = "";
+                try {
+                    session.typed = LineupChoice.of(LineupPayload.Entry.proposal(psn, name), "new driver");
+                } catch (IllegalArgumentException rejected) {
+                    invalid = escape(rejected.getMessage()) + ".";
                 }
-                drivers(session, 0, note, reply);
+                if (!found.similar().isEmpty()) matches(session, psn, found.similar(), reply);
+                else drivers(session, 0, session.typed == null ? invalid : propose(session), reply);
             }
-            case "clear-new" -> { session.proposed.clear(); drivers(session, 0, "New drivers removed.", reply); }
+            case "match" -> {
+                String value = one(event, "selection");
+                var chosen = action.choices().stream().filter(choice -> choice.key().equals(value)).findFirst()
+                        .orElseThrow(() -> new BusinessRuleException("Invalid driver"));
+                drivers(session, 0, choose(session, chosen), reply);
+            }
+            case "add-typed" -> drivers(session, 0, propose(session), reply);
+            case "clear-new" -> {
+                session.selected.values().removeIf(choice -> choice.driverId() == null);
+                drivers(session, 0, "New drivers removed.", reply);
+            }
             case "review" -> review(session, "", reply);
             case "confirm" -> confirm(session, channel, reply);
             case "next-leg" -> {
@@ -151,11 +151,55 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 session.teamId = next.teamId();
                 start(session, view);
                 session.selected.clear();
-                carried.stream().filter(session.choices::contains).forEach(choice -> session.selected.put(choice.driverId(), choice));
+                carried.forEach(choice -> session.select(listed(session, choice)));
                 review(session, "Prefilled with the lineup of the previous race.", reply);
             }
             default -> throw new BusinessRuleException("Invalid dialog stage");
         }
+    }
+
+    /** The choice under which the dialog lists this driver, else the given one. */
+    private static LineupChoice listed(Session session, LineupChoice wanted) {
+        return session.choices.stream().filter(choice -> choice.key().equals(wanted.key())).findFirst().orElse(wanted);
+    }
+
+    private static LineupChoice existing(DriverSearchService.Hit hit) {
+        return new LineupChoice(hit.driverId(), hit.psnId(), hit.displayName(), hit.label());
+    }
+
+    /** Selects an existing driver unless he may not race for the team, and returns the note for the driver list. */
+    private String choose(Session session, LineupChoice choice) {
+        if (session.selected.containsKey(choice.key())) return escape(choice.psnId()) + " is already in the lineup.";
+        if (session.count() >= session.size) return full(session);
+        var refusal = targets.refusal(session.raceId, session.teamId, choice.driverId());
+        if (refusal.isPresent()) return escape(refusal.get()) + ".";
+        session.select(listed(session, choice));
+        return escape(choice.psnId()) + " is already registered and was selected.";
+    }
+
+    private static String propose(Session session) {
+        var typed = session.typed;
+        if (session.selected.containsKey(typed.key())) return escape(listed(session, typed).psnId()) + " is already in the lineup.";
+        var earlier = listed(session, typed);
+        String name = typed.displayName() != null ? typed.displayName() : earlier.displayName();
+        session.unlist(typed.key());
+        session.select(LineupChoice.of(LineupPayload.Entry.proposal(typed.psnId(), name), "new driver"));
+        return "New driver added. Management registers new drivers when applying the lineup.";
+    }
+
+    private static String full(Session session) { return "A lineup has at most " + session.size + " drivers. Remove a driver first."; }
+
+    private void matches(Session session, String text, List<DriverSearchService.Hit> similar, PickGatewayResponse.Continuation reply) {
+        session.clearActions();
+        var choices = similar.stream().map(LineupInteractionHandler::existing).toList();
+        var buttons = new ArrayList<PickGatewayMessage.Button>();
+        if (session.typed != null) buttons.add(button(session, "add-typed", "Add " + session.typed.psnId() + " as a new driver"));
+        buttons.add(button(session, "page", "Back to the drivers"));
+        send(reply, escape(session.label) + "\nThese drivers already exist and match " + escape(text)
+                        + ". Choose the driver if he is one of them. Nothing has been added yet."
+                        + (similar.size() < DriverSearchService.LIMIT ? "" : " Type more of the name to narrow the list."), buttons,
+                new PickGatewayMessage.Selection(session.action(new Action("match", SELECT, 0, List.of(), choices)), "Choose a driver",
+                        choices.stream().map(choice -> new PickGatewayModal.Option(optionLabel(choice.label()), choice.key())).toList()));
     }
 
     private void start(Session session, LineupView view) {
@@ -183,7 +227,6 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         var text = new StringBuilder(escape(session.label)).append("\nSaved revision ").append(receipt.revisionNumber())
                 .append(", ").append(DiscordTimestamps.fullDateTime(receipt.submittedAt())).append(" by ").append(author(receipt.actorId())).append('\n')
                 .append(lines(session.entries()));
-        receipt.warnings().forEach(warning -> text.append("\nNote: ").append(escape(warning)));
         text.append("\nUse /lineup to see or change your lineup.");
         var buttons = new ArrayList<PickGatewayMessage.Button>();
         if (hasNextLeg(session, channel)) buttons.add(button(session, "next-leg", "Use this lineup for the next race"));
@@ -210,7 +253,6 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 .append("\nDrivers per team: ").append(view.lineupSize());
         if (view.current() == null) text.append("\nNo confirmed lineup.");
         else text.append("\n\nCurrent lineup").append(view.applied() ? " (applied by management)" : "").append(":\n").append(lines(view.current().entries()));
-        view.warnings().forEach(warning -> text.append("\nNote: ").append(escape(warning)));
         var buttons = new ArrayList<PickGatewayMessage.Button>();
         if (target.editable()) buttons.add(button(session, "edit", view.current() == null ? "Enter lineup" : "Replace lineup"));
         buttons.add(button(session, "view", "Refresh"));
@@ -245,16 +287,16 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         if (pages > 1) text.append(" Drivers page ").append(page + 1).append("/").append(pages).append(".");
         if (!note.isEmpty()) text.append('\n').append(note);
         if (session.count() > 0) text.append('\n').append(lines(session.entries()));
-        if (session.choices.isEmpty()) text.append("\nNo drivers are registered for this organisation. Add new drivers instead.");
+        if (session.choices.isEmpty()) text.append("\nNo drivers are known for this organisation yet. Add them with New driver.");
         var buttons = new ArrayList<PickGatewayMessage.Button>();
         if (page > 0) buttons.add(new PickGatewayMessage.Button(session.action(new Action("page", BUTTON, page - 1, List.of(), List.of())), "Previous drivers"));
         if (page + 1 < pages) buttons.add(new PickGatewayMessage.Button(session.action(new Action("page", BUTTON, page + 1, List.of(), List.of())), "Next drivers"));
         buttons.add(button(session, "open-new", "New driver"));
-        if (!session.proposed.isEmpty()) buttons.add(button(session, "clear-new", "Remove new drivers"));
+        if (session.hasNewDrivers()) buttons.add(button(session, "clear-new", "Remove new drivers"));
         buttons.add(button(session, "review", "Review lineup"));
         var selection = shown.isEmpty() ? null : new PickGatewayMessage.Selection(session.action(new Action("drivers", SELECT, page, List.of(), shown)),
-                "Select drivers", shown.stream().map(choice -> new PickGatewayModal.Option(optionLabel(choice.label()), choice.driverId().toString(),
-                        session.selected.containsKey(choice.driverId()))).toList(), 0, shown.size());
+                "Select drivers", shown.stream().map(choice -> new PickGatewayModal.Option(optionLabel(choice.label()), choice.key(),
+                        session.selected.containsKey(choice.key()))).toList(), 0, shown.size());
         send(reply, text.toString(), buttons, selection);
     }
 

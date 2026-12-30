@@ -38,6 +38,7 @@ owner must not have to correct assignments afterwards.
   never reveals another team's unpublished lineup.
 - Below the selection, "Add <PSN ID> as a new driver" keeps the entry as a proposal, and a back button returns to the
   driver list. Text that is no valid PSN ID can search but cannot be added.
+- Names are also compared without their team tags, because drivers rename themselves when they change teams.
 - Without any match the entry becomes a proposal immediately, as today.
 
 ### Remembered drivers

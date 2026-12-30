@@ -3,14 +3,21 @@ package org.ctc.domain.service;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.ctc.dataimport.DriverMatchingService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.lineups.LineupChoice;
 import org.ctc.domain.lineups.LineupTarget;
 import org.ctc.domain.lineups.LineupView;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.model.LineupStatus;
 import org.ctc.domain.model.LineupSubmission;
@@ -19,10 +26,10 @@ import org.ctc.domain.model.LineupWindowEvent;
 import org.ctc.domain.model.LineupWindowKind;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceNumbering;
-import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.picks.ChannelPickActor;
+import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.LineupSubmissionRepository;
 import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
 import org.ctc.domain.repository.LineupWindowEventRepository;
@@ -47,7 +54,9 @@ public class LineupTargetService {
     private final LineupWindowEventRepository windows;
     private final PickPublicationService publications;
     private final LineupWindowPolicy policy;
-    private final LineupOverlapService overlaps;
+    private final DriverRepository drivers;
+    private final DriverMatchingService matching;
+    private final DriverOrganisationRule organisations;
 
     /** Open targets plus targets that already carry a submission, ordered by start time. */
     public List<LineupTarget> list(ChannelPickActor actor) {
@@ -77,29 +86,51 @@ public class LineupTargetService {
         var submission = submissions.findByRaceIdAndTeamId(raceId, teamId).orElse(null);
         LineupPayload current = submission == null ? null : revisions
                 .findBySubmissionIdAndRevisionNumber(submission.getId(), submission.getLatestRevisionNumber())
-                .map(revision -> revision.lineup()).orElse(null);
-        var warnings = current == null ? List.<String>of() : overlaps.foreignWarnings(race, team, current.driverIds());
+                .map(revision -> withKnownDrivers(revision.lineup())).orElse(null);
         return new LineupView(target(race, team, submission), race.getMatchday().getSeason().getLineupSize(), current,
-                submission != null && submission.status() == LineupStatus.APPLIED, choices(race, team), warnings);
+                submission != null && submission.status() == LineupStatus.APPLIED, choices(race, team));
+    }
+
+    /** Replaces a proposal by its driver once one with that PSN ID exists. */
+    private LineupPayload withKnownDrivers(LineupPayload lineup) {
+        var byName = matching.findExactDrivers(lineup.proposed().stream().map(LineupPayload.Entry::psnId).toList());
+        if (byName.isEmpty()) return lineup;
+        var used = new HashSet<>(lineup.driverIds());
+        return new LineupPayload(lineup.requiredSize(), lineup.entries().stream().map(entry -> {
+            var driver = entry.proposed() ? byName.get(entry.psnId()) : null;
+            return driver != null && used.add(driver.getId()) ? LineupPayload.Entry.known(driver) : entry;
+        }).toList());
+    }
+
+    /** Why the team may not field the driver, empty if it may. */
+    public Optional<String> refusal(UUID raceId, UUID teamId, UUID driverId) {
+        var race = races.findById(raceId).orElseThrow(LineupTargetService::unavailable);
+        var driver = drivers.findById(driverId).orElseThrow(() -> new BusinessRuleException("This driver no longer exists"));
+        try {
+            organisations.require(race.getMatchday().getSeason(), driver, PickAccessService.participant(race, teamId), raceId);
+            return Optional.empty();
+        } catch (BusinessRuleException refused) {
+            return Optional.of(refused.getMessage());
+        }
     }
 
     /** The following leg of the same pairing when the team plays it and may still submit for it. */
-    public java.util.Optional<LineupTarget> nextLeg(ChannelPickActor actor, UUID raceId, UUID teamId) {
+    public Optional<LineupTarget> nextLeg(ChannelPickActor actor, UUID raceId, UUID teamId) {
         var authorized = access.authorizeLineupTarget(actor, raceId, teamId);
         var race = races.findById(authorized.raceId()).orElseThrow(LineupTargetService::unavailable);
         var legs = legs(race);
         int index = legs.indexOf(race);
-        if (index < 0 || index + 1 >= legs.size()) return java.util.Optional.empty();
+        if (index < 0 || index + 1 >= legs.size()) return Optional.empty();
         var next = legs.get(index + 1);
         Team team;
         try {
             team = PickAccessService.participant(next, teamId);
         } catch (BusinessRuleException notPlaying) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
-        if (!LineupTargetRules.serves(authorized.channel().bindingTeamId(), team)) return java.util.Optional.empty();
+        if (!LineupTargetRules.serves(authorized.channel().bindingTeamId(), team)) return Optional.empty();
         var target = target(next, team, submissions.findByRaceIdAndTeamId(next.getId(), teamId).orElse(null));
-        return target.editable() ? java.util.Optional.of(target) : java.util.Optional.empty();
+        return target.editable() ? Optional.of(target) : Optional.empty();
     }
 
     /** The current window decision for one leg and team, without access checks. */
@@ -113,18 +144,48 @@ public class LineupTargetService {
         return new LineupWindowPolicy.Context(valid, valid && override == null && publications.settingsPublished(race), override, race.getDateTime());
     }
 
-    /** Drivers registered this season for any team of the fielding organisation or for a team that replaced the fielding one. */
+    /**
+     * The organisation's registered drivers, those of a team that replaced the fielding one, and everybody in the latest
+     * lineup of one of these teams this season who has not raced for another organisation.
+     */
     public List<LineupChoice> choices(Race race, Team team) {
         var season = race.getMatchday().getSeason();
         var successors = LineupTargetRules.successorTeams(race, team).stream().map(Team::getId).toList();
-        return seasonDrivers.findBySeasonId(season.getId()).stream()
-                .filter(registration -> LineupTargetRules.sameOrganisation(registration.getTeam(), team)
-                        || successors.contains(registration.getTeam().getId()))
-                .sorted(Comparator.comparing((SeasonDriver registration) -> registration.getDriver().getPsnId(), String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(registration -> registration.getDriver().getId()))
-                .map(registration -> new LineupChoice(registration.getDriver().getId(), registration.getDriver().getPsnId(),
-                        LineupPayload.Entry.known(registration.getDriver()).label() + " · " + registration.getTeam().getShortName()))
-                .toList();
+        Predicate<Team> own = other -> LineupTargetRules.sameOrganisation(other, team) || successors.contains(other.getId());
+        var choices = new LinkedHashMap<String, LineupChoice>();
+        seasonDrivers.findBySeasonId(season.getId()).stream().filter(registration -> own.test(registration.getTeam()))
+                .map(registration -> LineupChoice.known(registration.getDriver(), registration.getTeam().getShortName()))
+                .forEach(choice -> choices.put(choice.key(), choice));
+        submitted(race, team, own).forEach(choice -> choices.putIfAbsent(choice.key(), choice));
+        return choices.values().stream().sorted(Comparator.comparing(LineupChoice::psnId, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(LineupChoice::key)).toList();
+    }
+
+    private List<LineupChoice> submitted(Race race, Team team, Predicate<Team> own) {
+        var entries = revisions.findLatestBySeasonId(race.getMatchday().getSeason().getId()).stream()
+                .filter(revision -> own.test(revision.getSubmission().getTeam()))
+                .filter(revision -> !opposing(revision.getSubmission(), team))
+                // The proposals of an applied lineup are registered drivers by now, maybe under another PSN ID.
+                .flatMap(revision -> revision.lineup().entries().stream()
+                        .filter(entry -> !entry.proposed() || revision.getSubmission().status() != LineupStatus.APPLIED)).toList();
+        if (entries.isEmpty()) return List.of();
+        var byName = matching.findExactDrivers(entries.stream().filter(LineupPayload.Entry::proposed).map(LineupPayload.Entry::psnId).toList());
+        var known = new LinkedHashMap<UUID, Driver>();
+        drivers.findAllById(entries.stream().map(LineupPayload.Entry::driverId).filter(Objects::nonNull).distinct().toList())
+                .forEach(driver -> known.put(driver.getId(), driver));
+        byName.values().forEach(driver -> known.putIfAbsent(driver.getId(), driver));
+        var refused = organisations.refusals(race, organisations.starts(race, team, List.copyOf(known.values())));
+        // The main team, because the list must not tell which sister team submitted the driver.
+        String main = team.getParentOrSelf().getShortName();
+        return Stream.concat(known.values().stream().filter(driver -> !refused.containsKey(driver.getId())).map(driver -> LineupChoice.known(driver, main)),
+                entries.stream().filter(entry -> entry.proposed() && !byName.containsKey(entry.psnId()))
+                        .map(entry -> LineupChoice.of(entry, "new driver"))).toList();
+    }
+
+    /** Whether a sister team submitted this lineup for a race against the team, which must stay secret. */
+    private static boolean opposing(LineupSubmission submission, Team team) {
+        return !submission.getTeam().getId().equals(team.getId())
+                && participants(submission.getRace()).stream().anyMatch(side -> side.getId().equals(team.getId()));
     }
 
     public LineupTarget target(Race race, Team team, LineupSubmission submission) {
