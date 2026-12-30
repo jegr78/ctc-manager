@@ -10,7 +10,8 @@ owner must not have to correct assignments afterwards.
 
 - A manager finds any existing driver from the `/lineup` dialog by PSN ID, nickname or earlier PSN ID.
 - A driver a team submitted once this season is offered to it again.
-- A driver who already raced for another team this season is refused.
+- A driver who already raced for another organisation this season can never be stored for a second one, except as a guest.
+- A registration moves to another organisation only through an explicit choice by management.
 
 ## Non-goals
 
@@ -45,23 +46,33 @@ owner must not have to correct assignments afterwards.
   lineups this season, applied or not. This includes proposals that have no driver record yet.
 - "Use this lineup for the next race" carries searched drivers and proposals too.
 
-### Drivers of other teams
+### One organisation per season
 
-- A driver is refused when he has a non-guest result for another organisation this season and is not registered for the
-  fielding organisation. The message names the other team. Sub-teams of one community are the same organisation, and a
-  replaced team and its successor count as one. The existing rule of one team per matchday still applies to sub-teams.
-- Moving the driver on the admin driver page registers him for the new team and thereby lifts the refusal.
-- A guest result does not block a driver.
-- The rule runs in the search, on confirmation and when management corrects or applies a lineup. The message in the
-  admin area points to the guest action of the race lineup.
-- A driver only registered or submitted elsewhere may be fielded. The existing warning stays.
+- Once a driver has a non-guest result for an organisation in a season, he can only be stored for that organisation in
+  that season. Nobody can override this, management included. The only other option is a guest start, entered explicitly
+  in the admin area.
+- Sub-teams of one community are the same organisation, and a replaced team and its successor count as one. The existing
+  rule of one team per matchday still applies to sub-teams. A guest result does not bind a driver.
+- One shared rule guards every path that writes a registration, a lineup row, a result or a lineup submission: the
+  dialog, management corrections, applying, the race lineup editor, the driver page, the driver sheet import, result
+  imports and driver merges. A refusal names the other team. In the admin area it also points to the guest start.
+- No path turns a refused driver into a guest by itself.
+- Records from earlier seasons that break the rule stay readable and restorable. The data audit reports them.
+
+### Moving a registration
+
+- A driver registered for another organisation without a non-guest result there may move, but only through an explicit
+  choice in the admin area. The teams and the driver agree on it outside the app first.
+- A team may submit such a driver. The dialog and the admin page show the existing warning.
+- The apply form shows one unchecked checkbox per such driver, naming the driver and both teams. Without it the lineup
+  is not applied and nothing is stored. The server checks the choice against the current registration, so a stale form
+  never moves anyone.
+- The driver page and the driver sheet import ask for the same explicit choice before they move a driver.
 
 ### Registration on apply
 
 - Applying a lineup registers every driver in it who has no registration this season, including linked ones, for the
   fielding team, as it does today for newly created drivers.
-- A driver registered for another organisation without a non-guest result there moves through `DriverTransferService`.
-  The apply message names every move.
 
 ## Constraints
 
@@ -72,12 +83,13 @@ owner must not have to correct assignments afterwards.
 ## Tests
 
 - Unit: ranking and limits of the search, dialog steps, carry-over to the next race.
-- Integration: refusal, guest exception, admin move, registration and transfer on apply, proposals remembered.
+- Integration: refusal on every write path, guest exception, apply with and without the move choice, a stale move choice,
+  registration on apply, proposals remembered, the audit check in `DataAuditServiceIT`.
 - `sim/tests/test_guide_scripts.py` stays green without edits.
 
 ## Documentation
 
-`.claude/rules/discord.md`, `README.md` and the wiki page of `/lineup`.
+`.claude/rules/discord.md`, `.claude/rules/scoring.md`, `README.md` and the wiki page of `/lineup`.
 
 ## Builder's calls
 
