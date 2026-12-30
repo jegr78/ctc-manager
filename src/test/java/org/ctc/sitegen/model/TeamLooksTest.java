@@ -17,17 +17,17 @@ class TeamLooksTest {
 	void givenLatestSeasonWithoutALogo_whenReadingTheLook_thenTheEarlierLogoStaysWithTheLatestColor() {
 		// given
 		team.setId(UUID.randomUUID());
-		var looks = new TeamLooks(List.of(entry("/uploads/old.png", "#ff0000"), entry(null, "#00ff00")), url -> "assets" + url);
+		var looks = new TeamLooks(List.of(entry("/uploads/old.png", "#ff0000"), entry(null, "#00ff00")), url -> new SiteLogo("assets" + url, false));
 
 		// when / then
-		assertThat(looks.of(team)).isEqualTo(new TeamLook("assets/uploads/old.png", "#00ff00"));
+		assertThat(looks.of(team)).isEqualTo(new TeamLook("assets/uploads/old.png", false, "#00ff00"));
 	}
 
 	@Test
 	void givenLogosInBothSeasons_whenReadingTheLook_thenTheLatestWins() {
 		// given
 		team.setId(UUID.randomUUID());
-		var looks = new TeamLooks(List.of(entry("/uploads/old.png", null), entry("/uploads/new.png", null)), url -> "assets" + url);
+		var looks = new TeamLooks(List.of(entry("/uploads/old.png", null), entry("/uploads/new.png", null)), url -> new SiteLogo("assets" + url, false));
 
 		// when / then
 		assertThat(looks.of(team).logo()).isEqualTo("assets/uploads/new.png");

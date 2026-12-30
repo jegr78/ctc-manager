@@ -192,9 +192,10 @@ public class SiteGeneratorService {
         String activeSeasonName = activeSeason != null ? activeSeason.title() : "";
 
         // Several seasons show the same logo, and a conversion takes a browser.
-        var copiedLogos = new java.util.HashMap<String, java.util.Optional<String>>();
-        java.util.function.UnaryOperator<String> logos = url -> copiedLogos.computeIfAbsent(url,
-                logo -> java.util.Optional.ofNullable(SiteLogos.copy(uploadDir, logo, outPath, "assets", pngConverter, result))).orElse(null);
+        var copiedLogos = new java.util.HashMap<String, java.util.Optional<org.ctc.sitegen.model.SiteLogo>>();
+        java.util.function.Function<String, org.ctc.sitegen.model.SiteLogo> logos = url -> copiedLogos.computeIfAbsent(url,
+                logo -> java.util.Optional.ofNullable(SiteLogos.copy(uploadDir, logo, outPath, "assets", pngConverter, result))
+                        .map(path -> new org.ctc.sitegen.model.SiteLogo(path, LogoVisibility.needsOutline(outPath.resolve(path))))).orElse(null);
 
         // Generate pages for each season
         var generatedSeasons = new ArrayList<Season>();

@@ -4,7 +4,7 @@
 <body>
 <section>
     <header class="team-header team-stage profile-heading brand-stage" th:style="${look.style}">
-        <img th:if="${look.logo != null}" th:src="${rootPath + '/' + look.logo}" class="team-logo logo-outline" th:alt="${team.shortName}">
+        <img th:if="${look.logo != null}" th:src="${rootPath + '/' + look.logo}" class="team-logo" th:classappend="${look.outlined} ? 'logo-outline'" th:alt="${team.shortName}">
         <div>
             <p class="season-brand">COMMUNITY TEAM CUP</p>
             <h1 class="text-white" th:text="${team.shortName}"></h1>
