@@ -9,8 +9,9 @@ public record PickGatewayMessage(String content, List<Button> buttons, Selection
     public PickGatewayMessage {
         buttons = List.copyOf(buttons);
         if (content == null) content = "";
-        if ((content.isEmpty() && embed == null) || content.length() > 2000
-                || buttonRows(buttons).stream().anyMatch(row -> row.size() > 5)) {
+        var rows = buttonRows(buttons);
+        if ((content.isEmpty() && embed == null) || content.length() > 2000 || rows.size() + (selection == null ? 0 : 1) > 5
+                || rows.stream().anyMatch(row -> row.size() > 5)) {
             throw new IllegalArgumentException("Private message exceeds Discord limits");
         }
     }

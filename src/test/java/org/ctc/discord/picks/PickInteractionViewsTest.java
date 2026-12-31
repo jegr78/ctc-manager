@@ -158,6 +158,13 @@ class PickInteractionViewsTest {
         assertThatThrownBy(() -> new PickGatewayMessage("", List.of(), null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new PickGatewayMessage("Test", IntStream.range(0, 6).mapToObj(i -> new PickGatewayMessage.Button("id" + i, "Test")).toList(), null))
                 .isInstanceOf(IllegalArgumentException.class);
+        var fiveRows = IntStream.range(0, 5).mapToObj(row -> new PickGatewayMessage.Button("id" + row, "Test", row)).toList();
+        var sixRows = IntStream.range(0, 6).mapToObj(row -> new PickGatewayMessage.Button("id" + row, "Test", row)).toList();
+        var select = new PickGatewayMessage.Selection("select", "Test", List.of(new PickGatewayModal.Option("Test", "id")));
+        assertThat(new PickGatewayMessage("Test", fiveRows, null).buttonRows()).hasSize(5);
+        assertThat(new PickGatewayMessage("Test", fiveRows.subList(0, 4), select).buttonRows()).hasSize(4);
+        assertThatThrownBy(() -> new PickGatewayMessage("Test", sixRows, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PickGatewayMessage("Test", fiveRows, select)).as("the select takes a row").isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new PickGatewayMessage.Selection("id", "Test", List.of())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new PickGatewayMessage.Selection("id", "Test", IntStream.range(0, 26)
                 .mapToObj(i -> new PickGatewayModal.Option("Test " + i, "id" + i)).toList())).isInstanceOf(IllegalArgumentException.class);
