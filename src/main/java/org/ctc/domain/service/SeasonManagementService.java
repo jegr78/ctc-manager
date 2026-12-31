@@ -292,8 +292,8 @@ public class SeasonManagementService {
     }
 
     /**
-     * Deletes a season with its decided signups and roster requests. Strict pre-check: if the season has open ones or any active phase content
-     * (matchdays, playoffs, or {@code phase_teams} rows), the delete is refused with
+     * Deletes a season with its decided signups and roster requests. Strict pre-check: if the season has open signups,
+     * open roster requests or any active phase content (matchdays, playoffs, or {@code phase_teams} rows), the delete is refused with
      * {@link BusinessRuleException} (mapped to HTTP 409 by
      * {@link org.ctc.admin.controller.GlobalExceptionHandler}).
      */
