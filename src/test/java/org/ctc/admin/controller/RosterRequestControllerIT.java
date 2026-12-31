@@ -372,6 +372,18 @@ class RosterRequestControllerIT {
 	}
 
 	@Test
+	void givenAnApprovedRename_whenTheDriverIsRenamedAgain_thenItsRowStillShowsOnlyTheRequestedPsnId() throws Exception {
+		// given
+		decide(request(main, RosterRequestKind.RENAME, driver, "Zzz" + id, null), RosterRequestStatus.APPROVED, SENT.plusSeconds(60), null);
+
+		// when
+		var rows = page().select("[data-testid=decided-request]").eachText();
+
+		// then
+		assertThat(rows).singleElement().asString().contains("Rename to Zzz" + id).doesNotContain(driver.getPsnId());
+	}
+
+	@Test
 	void givenManyDecidedRequests_whenPaging_thenTenEachNewestFirstAndTheOpenOnesStay() throws Exception {
 		// given
 		var open = add(main, driver);

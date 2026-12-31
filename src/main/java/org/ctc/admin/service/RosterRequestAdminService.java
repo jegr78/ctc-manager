@@ -233,14 +233,14 @@ public class RosterRequestAdminService {
 		return new DriverChoice(driver.getId().toString(), driver.getPsnId() + (named ? " (" + driver.getNickname() + ")" : ""));
 	}
 
-	/** The change in words. A renamed driver already has the new PSN ID, and a linked one another than the team sent. */
+	/** The change in words. A renamed driver has the new PSN ID or a later one, and a linked one another than the team sent. */
 	private static String title(RosterRequest request) {
 		String driver = request.getDriver() == null ? request.getPsnId() : request.getDriver().getPsnId();
 		boolean other = request.getPsnId() != null && !request.getPsnId().equals(driver);
 		return switch (request.getKind()) {
 			case ADD -> "Add " + driver + (other ? " (sent as " + request.getPsnId() + ")" : "");
 			case REMOVE -> "Remove " + driver;
-			case RENAME -> other ? "Rename " + driver + " to " + request.getPsnId() : "Rename to " + driver;
+			case RENAME -> (other && request.getStatus() != RosterRequestStatus.APPROVED ? "Rename " + driver : "Rename") + " to " + request.getPsnId();
 			case BRING_BACK -> "Bring back " + driver;
 		};
 	}
