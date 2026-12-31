@@ -259,6 +259,17 @@ class RosterServiceIT {
 	}
 
 	@Test
+	void givenNoBindingResult_whenRemovedAsDeactivation_thenRefusedAndNothingChanges() {
+		// given
+		register(main);
+
+		// when / then
+		assertThatThrownBy(() -> remove(Removal.DEACTIVATE)).isInstanceOf(BusinessRuleException.class)
+				.hasMessage("The situation of " + driver.getPsnId() + " changed. Check again what a removal does");
+		assertThat(registration()).get().extracting(SeasonDriver::isInRoster).isEqualTo(true);
+	}
+
+	@Test
 	void givenADeactivatedDriver_whenBroughtBack_thenHeIsInTheRoster() {
 		// given
 		register(subOne).setInRoster(false);
