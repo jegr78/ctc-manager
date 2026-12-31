@@ -15,7 +15,7 @@ GUIDE = Guide(
     chapters=(
         Chapter("Open the roster", (
             Command(ME, TEAM, "/roster", expect="Active: ", caption="Type /roster in your Private Team Channel.",
-                    after="You see the drivers of your team. Nobody else sees this dialog."),
+                    after="You see your active drivers and the requests that wait for approval. Nobody else sees this dialog."),
         )),
         Chapter("Add a known driver", (
             Click(ME, "Add driver", expect="PSN ID", caption="Click Add driver."),
@@ -42,7 +42,7 @@ GUIDE = Guide(
         )),
         Chapter("Send the changes", (
             Click(ME, "Send 4 changes", expect="4 changes sent", caption="Check your list. Nothing is sent before you click Send.",
-                  after="Management decides about every change."),
+                  after="Management decides about every change. Until then, the roster stays as it is."),
         )),
         Chapter("Withdraw a request", (
             Command(ME, TEAM, "/roster", expect="Waiting for approval", caption="Did you change your mind? Type /roster again."),
@@ -62,5 +62,5 @@ GUIDE = Guide(
     closing=("Management approves every change.", "Nothing is sent before you click Send.", "Short of drivers on race day? Use /lineup."),
     about="This guide shows the team managers of the Community Team Cup how to add, rename and remove the drivers of their team with the "
           "/roster command of the CTC Manager App on Discord.",
-    headline="Manage your roster", cover="Management decides about every change.",
+    headline="Manage your roster", cover="Management decides about every change. Until then, the roster stays as it is.",
 )
