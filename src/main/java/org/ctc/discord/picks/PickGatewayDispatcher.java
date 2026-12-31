@@ -136,7 +136,7 @@ public class PickGatewayDispatcher {
                 : COMMANDS.stream().anyMatch(command -> interaction.action().startsWith(prefix(command)));
     }
 
-    private static final java.util.List<String> COMMANDS = java.util.List.of("picks", "incidents", "lineup", "stats");
+    private static final java.util.List<String> COMMANDS = java.util.List.of("picks", "incidents", "lineup", "roster", "stats");
 
     /** Routes an interaction to the command it belongs to, or null when it belongs to none. */
     public static String command(String action) {
@@ -144,10 +144,10 @@ public class PickGatewayDispatcher {
         return COMMANDS.stream().filter(command -> command.equals(action) || action.startsWith(prefix(command))).findFirst().orElse(null);
     }
 
-    /** Picks and lineups edit their initial private reply; incident delivery keeps its own response mode. */
+    /** Picks, lineups and rosters edit their initial private reply; incident delivery keeps its own response mode. */
     public static boolean reusesPrivateMessage(String action) {
         String command = command(action);
-        return "picks".equals(command) || "lineup".equals(command);
+        return "picks".equals(command) || "lineup".equals(command) || "roster".equals(command);
     }
 
     private static String prefix(String command) { return "ctc-" + command + ":"; }
@@ -156,6 +156,7 @@ public class PickGatewayDispatcher {
         return switch (String.valueOf(command(event.action()))) {
             case "incidents" -> "Incident reporting is";
             case "lineup" -> "Lineups are";
+            case "roster" -> "Rosters are";
             case "stats" -> "Stats are";
             default -> "Picks are";
         };

@@ -2,6 +2,7 @@ package org.ctc.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -40,9 +41,11 @@ import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TeamPickChannelBinding;
 import org.ctc.domain.picks.PickChannelPermissionSource;
+import org.ctc.domain.picks.PlannedRosterChange;
 import org.ctc.domain.picks.RosterAccessException;
 import org.ctc.domain.picks.RosterActor;
 import org.ctc.domain.picks.RosterChange;
+import org.ctc.domain.picks.RosterView;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.LineupSubmissionRepository;
 import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
@@ -632,11 +635,10 @@ class RosterRequestServiceIT {
 
 		// then
 		assertThat(view.team()).isEqualTo(main.getShortName());
-		assertThat(view.season()).isEqualTo(season.getDisplayLabel());
+		assertThat(view.season()).isEqualTo(season.title());
 		assertThat(view.active()).extracting(LineupChoice::psnId).containsExactly(driver.getPsnId(), other.getPsnId());
 		assertThat(view.former()).extracting(LineupChoice::psnId).containsExactly(former.getPsnId());
-		assertThat(view.open()).extracting(request -> request.getDriver() == null ? request.getPsnId() : request.getDriver().getPsnId())
-				.containsExactly(other.getPsnId(), "Zyx" + id, driver.getPsnId());
+		assertThat(view.open()).extracting(RosterView.Request::driver).containsExactly(other.getPsnId(), "Zyx" + id, driver.getPsnId());
 		assertThat(view.rejected()).isEmpty();
 	}
 
@@ -684,8 +686,63 @@ class RosterRequestServiceIT {
 		var view = service.view(subManager());
 
 		// then
-		assertThat(view.rejected()).extracting(RosterRequest::getId).containsExactly(sent.get(1), sent.get(0));
-		assertThat(view.rejected()).extracting(RosterRequest::getReason).containsExactly("Test reason 1", "Test reason 0");
+		assertThat(view.rejected()).extracting(RosterView.Request::id).containsExactly(sent.get(1), sent.get(0));
+		assertThat(view.rejected()).extracting(RosterView.Request::driver).containsExactly(driver.getPsnId(), "Zyx" + id);
+		assertThat(view.rejected()).extracting(RosterView.Request::reason).containsExactly("Test reason 1", "Test reason 0");
+	}
+
+	@Test
+	void givenRequestsForDriversOutsideTheRoster_whenViewedWithoutATransaction_thenEveryValueIsThere() {
+		// given
+		register(other, main);
+		service.send(manager(), batch, List.of(add(driver), rename(other, "Lynx" + id)));
+
+		// when
+		var view = service.view(manager());
+
+		// then
+		assertThat(view.open()).extracting(RosterView.Request::kind, RosterView.Request::driver, RosterView.Request::newPsnId)
+				.containsExactly(tuple(RosterRequestKind.ADD, driver.getPsnId(), null), tuple(RosterRequestKind.RENAME, other.getPsnId(), "Lynx" + id));
+	}
+
+	@Test
+	void whenPlannedWithoutATransaction_thenTheChangeNamesDriverAndEffectAndNothingIsStored() {
+		// given
+		register(driver, main);
+		register(other, subOne);
+		leaveRoster(other);
+		var actor = subManager();
+
+		// when
+		var added = service.plan(actor, List.of(new RosterChange(RosterRequestKind.ADD, null, "Zyx" + id, "Test Newcomer")));
+		var removed = service.plan(actor, List.of(added.change(), remove(driver)));
+		var returned = service.plan(actor, List.of(add(other)));
+
+		// then
+		assertThat(added).isEqualTo(new PlannedRosterChange(new RosterChange(RosterRequestKind.ADD, null, "Zyx" + id, "Test Newcomer"),
+				"Test Newcomer (Zyx" + id + ")", "new driver"));
+		assertThat(removed).isEqualTo(new PlannedRosterChange(remove(driver), driver.getPsnId(), "has no results, leaves the roster"));
+		assertThat(returned.change()).as("adding a former driver").isEqualTo(bringBack(other));
+		assertThat(requests.findBySeasonId(season.getId())).isEmpty();
+	}
+
+	@Test
+	void givenAnImpossibleChange_whenPlanned_thenRefusedLikeASending() {
+		// given
+		register(driver, main);
+		register(other, subTwo);
+		submit(subTwo, other);
+		service.send(manager(), batch, List.of(add("Zyx" + id)));
+		var actor = subManager();
+
+		// when / then
+		assertRefused(() -> service.plan(actor, List.of(add(driver))), driver.getPsnId() + " is already in the roster");
+		assertRefused(() -> service.plan(actor, List.of(add("zyx" + id))), "There is already an open request for zyx" + id + ". Withdraw it first");
+		assertRefused(() -> service.plan(actor, List.of(remove(driver), rename(driver, "Lynx" + id))), driver.getPsnId() + " is in your changes twice");
+		assertRefused(() -> service.plan(actor, List.of(rename(driver, "1x"))),
+				"The new PSN ID has 3 to 16 letters, digits, hyphens or underscores and starts with a letter");
+		assertRefused(() -> service.plan(actor, List.of(remove(other))),
+				other.getPsnId() + " is in a lineup for an unfinished race. Take him out there first");
 	}
 
 	private static void assertState(Assessment assessment, State state, String text) {

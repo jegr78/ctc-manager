@@ -10,7 +10,9 @@ public record PickGatewayModal(String id, String title, List<Field> fields) {
     public record Selection(String id, String label, List<Option> options, int minValues, int maxValues) implements Field {
         public Selection { options = List.copyOf(options); }
     }
-    public record Option(String label, String value, boolean defaultSelected) {
+    /** {@code description} is the small line Discord shows below the label, or null. */
+    public record Option(String label, String value, boolean defaultSelected, String description) {
         public Option(String label, String value) { this(label, value, false); }
+        public Option(String label, String value, boolean defaultSelected) { this(label, value, defaultSelected, null); }
     }
 }

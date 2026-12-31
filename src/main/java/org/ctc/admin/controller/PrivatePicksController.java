@@ -82,6 +82,17 @@ public class PrivatePicksController {
         return REDIRECT;
     }
 
+    @PostMapping("/register-roster-command")
+    public String registerRoster(RedirectAttributes redirect) {
+        try {
+            service.registerRosterCommand();
+            redirect.addFlashAttribute("successMessage", "Roster command registered for the configured server.");
+        } catch (BusinessRuleException failure) {
+            redirect.addFlashAttribute("errorMessage", failure.getMessage());
+        }
+        return REDIRECT;
+    }
+
     @PostMapping("/register-lineup-command")
     public String registerLineup(RedirectAttributes redirect) {
         try {

@@ -32,14 +32,21 @@ public class PickGatewayConfiguration {
     }
 
     @Bean
+    public RosterSessionStore rosterSessionStore(Clock clock, PickSessionEpoch epoch) {
+        return new RosterSessionStore(clock, epoch, 512);
+    }
+
+    @Bean
     public PickGatewayDispatcher pickGatewayDispatcher(PickGatewaySettings settings, StatsGatewaySettings stats, PickInteractionHandler picks,
                                                        IncidentInteractionHandler incidents, LineupInteractionHandler lineups,
+                                                       RosterInteractionHandler rosters,
                                                        StatsInteractionHandler statistics, ImportLockService imports, Clock clock, PickSessionEpoch epoch,
                                                        PublicWorkBudget budget) {
         return new PickGatewayDispatcher(settings, (event, reply) -> {
             switch (String.valueOf(PickGatewayDispatcher.command(event.action()))) {
                 case "incidents" -> incidents.onInteraction(event, reply);
                 case "lineup" -> lineups.onInteraction(event, reply);
+                case "roster" -> rosters.onInteraction(event, reply);
                 case "stats" -> statistics.onInteraction(event, reply);
                 default -> picks.onInteraction(event, reply);
             }

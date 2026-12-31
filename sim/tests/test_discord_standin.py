@@ -308,6 +308,14 @@ class StandinTest(unittest.TestCase):
         self.assertEqual([["Bravo Two"]], [[e["title"] for e in m["embeds"]] for m in mine],
                          "the follow-up replaces the thinking message")
 
+    def test_given_buttons_in_two_rows_when_ctc_answers_then_the_message_keeps_the_rows(self):
+        # when
+        _, _, components = server.discord_message({"content": "Test", "buttons": [
+            {"id": "send", "label": "Send", "row": 1}, {"id": "add", "label": "Add", "row": 0}, {"id": "old", "label": "Old"}]})
+
+        # then
+        self.assertEqual([["add", "old"], ["send"]], [[b["custom_id"] for b in row["components"]] for row in components])
+
     def test_given_unacknowledged_interaction_when_viewing_then_it_shows_that_the_interaction_failed(self):
         # given
         channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "team-alpha")

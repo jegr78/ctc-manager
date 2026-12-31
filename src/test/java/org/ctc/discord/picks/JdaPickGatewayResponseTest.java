@@ -166,6 +166,32 @@ class JdaPickGatewayResponseTest {
     }
 
     @Test
+    void givenTwoButtonRowsAndADescribedOption_whenSending_thenSerializeBoth() {
+        // given
+        when(event.deferReply(true)).thenReturn(initial);
+        var followup = mock(WebhookMessageCreateAction.class, RETURNS_SELF);
+        when(hook.sendMessage("Test")).thenReturn(followup);
+        var future = response.deferPrivate().toCompletableFuture();
+        var acknowledged = ArgumentCaptor.forClass(Consumer.class);
+        verify(initial).queue(acknowledged.capture(), any());
+        acknowledged.getValue().accept(hook);
+        var buttons = new java.util.ArrayList<>(List.of(new PickGatewayMessage.Button("send", "Send", 1)));
+        for (int index = 0; index < 5; index++) buttons.add(new PickGatewayMessage.Button("first" + index, "Test"));
+        // when
+        future.join().replyPrivate(new PickGatewayMessage("Test", buttons, new PickGatewayMessage.Selection("select", "Choose",
+                List.of(new PickGatewayModal.Option("Test driver", "driver", false, "No longer active")))));
+        // then
+        var rows = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(followup).setComponents(rows.capture());
+        var components = new net.dv8tion.jda.api.utils.messages.MessageCreateBuilder().setContent("Test")
+                .setComponents(rows.getValue()).build().toData().getArray("components");
+        assertThat(components.length()).isEqualTo(3);
+        assertThat(components.getObject(0).toString()).contains("\"description\":\"No longer active\"");
+        assertThat(components.getObject(1).getArray("components").length()).isEqualTo(5);
+        assertThat(components.getObject(2).getArray("components").getObject(0).getString("custom_id")).isEqualTo("send");
+    }
+
+    @Test
     void givenPrivateEmbed_whenSending_thenSerializeTitleLinkAndFieldsWithoutMentions() {
         // given
         when(event.deferReply(true)).thenReturn(initial);

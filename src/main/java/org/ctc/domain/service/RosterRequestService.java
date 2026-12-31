@@ -21,6 +21,7 @@ import org.ctc.domain.model.RosterRequestStatus;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.picks.PlannedRosterChange;
 import org.ctc.domain.picks.RosterActor;
 import org.ctc.domain.picks.RosterChange;
 import org.ctc.domain.picks.RosterView;
@@ -70,16 +71,33 @@ public class RosterRequestService {
 	/** The roster and the requests of the organisation. The caller has just authorised the actor, this does not check again. */
 	@Transactional(readOnly = true)
 	public RosterView view(RosterActor actor) {
-		var season = seasons.findById(actor.seasonId()).orElseThrow(() -> new EntityNotFoundException("Season", actor.seasonId()));
+		var season = season(actor);
 		var team = team(actor.teamId());
 		var roster = registrations.findBySeasonId(season.getId()).stream()
 				.filter(registration -> organisations.sameEntrant(season, registration.getTeam(), team))
 				.sorted(Comparator.comparing(registration -> registration.getDriver().getPsnId(), String.CASE_INSENSITIVE_ORDER)).toList();
 		var sent = ofOrganisation(requests.findBySeasonId(season.getId()), season, team).stream().sorted(SENT).toList();
-		return new RosterView(team.getShortName(), season.getDisplayLabel(),
+		return new RosterView(team.getShortName(), season.title(),
 				roster.stream().filter(SeasonDriver::isInRoster).map(RosterRequestService::choice).toList(),
 				roster.stream().filter(registration -> !registration.isInRoster()).map(RosterRequestService::choice).toList(),
-				sent.stream().filter(request -> request.getStatus() == RosterRequestStatus.OPEN).toList(), rejected(sent));
+				sent.stream().filter(request -> request.getStatus() == RosterRequestStatus.OPEN).map(RosterView.Request::of).toList(),
+				rejected(sent).stream().map(RosterView.Request::of).toList());
+	}
+
+	/**
+	 * Judges the last of the changes as {@link #send} would judge it beside the others, and stores nothing. The caller has just
+	 * authorised the actor. Adding a driver who left the roster becomes bringing him back.
+	 *
+	 * @throws BusinessRuleException with the reason if the change is impossible
+	 */
+	@Transactional(readOnly = true)
+	public PlannedRosterChange plan(RosterActor actor, List<RosterChange> changes) {
+		var season = season(actor);
+		var wanted = acceptable(changes, open(season, team(actor.teamId())));
+		var change = wanted.getLast();
+		var assessment = possible(season, team(actor.bindingTeamId()), change);
+		if (assessment.state() == State.BRING_BACK) change = new RosterChange(RosterRequestKind.BRING_BACK, change.driverId(), null, null);
+		return new PlannedRosterChange(change, name(change), assessment.text());
 	}
 
 	/**
@@ -95,15 +113,9 @@ public class RosterRequestService {
 			var stored = requests.findByBatchIdOrderByPosition(batchId);
 			if (!stored.isEmpty()) return replay(stored, actor);
 			var team = team(actor.teamId());
-			var open = open(season, team);
-			requireWithinLimits(changes.size(), open.size());
-			var wanted = canonical(changes);
-			requireUnique(wanted, open);
+			var wanted = acceptable(changes, open(season, team));
 			var bound = team(actor.bindingTeamId());
-			for (var change : wanted) {
-				var assessment = assessor.assessForTeam(season, bound, change);
-				if (assessment.state() == State.REFUSED || assessment.state() == State.DONE) throw new BusinessRuleException(assessment.text());
-			}
+			wanted.forEach(change -> possible(season, bound, change));
 			var ids = store(season, team, actor, batchId, wanted);
 			events.publishEvent(new RosterRequestsReceived(batchId));
 			log.info("Stored {} roster requests of team {} in season {}, batch {}", ids.size(), team.getId(), season.getId(), batchId);
@@ -139,6 +151,25 @@ public class RosterRequestService {
 			throw new BusinessRuleException("This request belongs to another team");
 		}
 		return stored.stream().map(RosterRequest::getId).toList();
+	}
+
+	/** The changes in the form they are stored, if limits and PSN IDs are kept and no two requests are about the same driver. */
+	private List<RosterChange> acceptable(List<RosterChange> changes, List<RosterRequest> open) {
+		requireWithinLimits(changes.size(), open.size());
+		var wanted = canonical(changes);
+		requireUnique(wanted, open);
+		return wanted;
+	}
+
+	private RosterAssessor.Assessment possible(Season season, Team bound, RosterChange change) {
+		var assessment = assessor.assessForTeam(season, bound, change);
+		if (assessment.state() == State.REFUSED || assessment.state() == State.DONE) throw new BusinessRuleException(assessment.text());
+		return assessment;
+	}
+
+	private String name(RosterChange change) {
+		return isNewDriver(change) ? LineupPayload.Entry.proposal(change.psnId(), change.displayName()).label()
+				: drivers.findById(change.driverId()).orElseThrow(() -> new EntityNotFoundException("Driver", change.driverId())).getPsnId();
 	}
 
 	private static void requireWithinLimits(int changes, int open) {
@@ -242,6 +273,10 @@ public class RosterRequestService {
 
 	private List<RosterRequest> ofOrganisation(List<RosterRequest> stored, Season season, Team team) {
 		return stored.stream().filter(request -> organisations.sameEntrant(season, request.getTeam(), team)).toList();
+	}
+
+	private Season season(RosterActor actor) {
+		return seasons.findById(actor.seasonId()).orElseThrow(() -> new EntityNotFoundException("Season", actor.seasonId()));
 	}
 
 	private Team team(UUID teamId) {

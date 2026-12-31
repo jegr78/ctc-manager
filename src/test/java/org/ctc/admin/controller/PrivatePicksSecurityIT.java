@@ -38,18 +38,19 @@ class PrivatePicksSecurityIT {
     void givenAuthenticatedManager_whenReadingSetup_thenRenderDisabledConsumerWithoutExternalActivity() throws Exception {
         // when / then
         mvc.perform(get("/admin/discord-config/picks")).andExpect(status().isOk())
-                .andExpect(view().name("admin/private-picks"));
+                .andExpect(view().name("admin/private-picks"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Register /roster for this guild")));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"bindings/save", "bindings/id/delete", "register-command", "register-incidents-command"})
+    @ValueSource(strings = {"bindings/save", "bindings/id/delete", "register-command", "register-incidents-command", "register-roster-command"})
     void givenAnonymousMutationWithCsrf_whenPosting_thenRejectBeforeManagementService(String route) throws Exception {
         // when / then
         mvc.perform(post(path(route)).with(csrf())).andExpect(status().isUnauthorized());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"bindings/save", "bindings/id/delete", "register-command", "register-incidents-command"})
+    @ValueSource(strings = {"bindings/save", "bindings/id/delete", "register-command", "register-incidents-command", "register-roster-command"})
     @WithMockUser
     void givenAuthenticatedMutationWithoutCsrf_whenPosting_thenPreserveCsrfProtection(String route) throws Exception {
         // when / then

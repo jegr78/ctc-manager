@@ -1,5 +1,6 @@
 package org.ctc.discord.picks;
 
+import static org.ctc.discord.picks.DriverDialogViews.DRIVERS_PER_PAGE;
 import static org.ctc.discord.picks.PickGatewayInteraction.Kind.*;
 import static org.ctc.discord.picks.PickInteractionViews.escape;
 import static org.ctc.discord.picks.PickInteractionViews.optionLabel;
@@ -31,7 +32,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LineupInteractionHandler implements PickGatewayInteractionHandler {
     static final int TARGETS_PER_PAGE = 5;
-    static final int DRIVERS_PER_PAGE = 25;
     private final PickAccessService access;
     private final LineupTargetService targets;
     private final LineupSubmissionService submissions;
@@ -119,15 +119,10 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
                 if (session.count() >= session.size) { drivers(session, 0, full(session), reply); return; }
                 var found = search.search(psn);
                 if (found.exact() != null) { drivers(session, 0, choose(session, existing(found.exact())), reply); return; }
-                session.typed = null;
-                String invalid = "";
-                try {
-                    session.typed = LineupChoice.of(LineupPayload.Entry.proposal(psn, name), "new driver");
-                } catch (IllegalArgumentException rejected) {
-                    invalid = escape(rejected.getMessage()) + ".";
-                }
+                var typed = DriverDialogViews.typed(psn, name);
+                session.typed = typed.entry() == null ? null : LineupChoice.of(typed.entry(), "new driver");
                 if (!found.similar().isEmpty()) matches(session, psn, found.similar(), reply);
-                else drivers(session, 0, session.typed == null ? invalid : propose(session), reply);
+                else drivers(session, 0, session.typed == null ? typed.problem() : propose(session), reply);
             }
             case "match" -> {
                 String value = one(event, "selection");
@@ -193,13 +188,11 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
         session.clearActions();
         var choices = similar.stream().map(LineupInteractionHandler::existing).toList();
         var buttons = new ArrayList<PickGatewayMessage.Button>();
-        if (session.typed != null) buttons.add(button(session, "add-typed", "Add " + session.typed.psnId() + " as a new driver"));
+        if (session.typed != null) buttons.add(button(session, "add-typed", DriverDialogViews.addTypedLabel(session.typed.psnId())));
         buttons.add(button(session, "page", "Back to the drivers"));
-        send(reply, escape(session.label) + "\nThese drivers already exist and match " + escape(text)
-                        + ". Choose the driver if he is one of them. Nothing has been added yet."
-                        + (similar.size() < DriverSearchService.LIMIT ? "" : " Type more of the name to narrow the list."), buttons,
+        send(reply, escape(session.label) + "\n" + DriverDialogViews.similarText(text, similar), buttons,
                 new PickGatewayMessage.Selection(session.action(new Action("match", SELECT, 0, List.of(), choices)), "Choose a driver",
-                        choices.stream().map(choice -> new PickGatewayModal.Option(optionLabel(choice.label()), choice.key())).toList()));
+                        DriverDialogViews.options(similar)));
     }
 
     private void start(Session session, LineupView view) {
@@ -262,9 +255,9 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
 
     private void targetPage(Session session, List<LineupTarget> rows, int requested, PickGatewayResponse.Continuation reply) {
         session.clearActions();
-        int pages = Math.max(1, (rows.size() + TARGETS_PER_PAGE - 1) / TARGETS_PER_PAGE);
-        int page = Math.max(0, Math.min(requested, pages - 1));
-        var shown = rows.subList(Math.min(rows.size(), page * TARGETS_PER_PAGE), Math.min(rows.size(), page * TARGETS_PER_PAGE + TARGETS_PER_PAGE));
+        var found = DriverDialogViews.page(rows, requested, TARGETS_PER_PAGE);
+        int page = found.index(), pages = found.count();
+        var shown = found.rows();
         var text = new StringBuilder("Lineups, page " + (page + 1) + "/" + pages + "\n");
         shown.forEach(row -> text.append(escape(row.label())).append("\n").append(row.status().getLabel()).append(": ")
                 .append(escape(row.reason())).append("\n\n"));
@@ -278,10 +271,9 @@ public class LineupInteractionHandler implements PickGatewayInteractionHandler {
 
     private void drivers(Session session, int requested, String note, PickGatewayResponse.Continuation reply) {
         session.clearActions();
-        int pages = Math.max(1, (session.choices.size() + DRIVERS_PER_PAGE - 1) / DRIVERS_PER_PAGE);
-        int page = Math.max(0, Math.min(requested, pages - 1));
-        var shown = session.choices.subList(Math.min(session.choices.size(), page * DRIVERS_PER_PAGE),
-                Math.min(session.choices.size(), page * DRIVERS_PER_PAGE + DRIVERS_PER_PAGE));
+        var found = DriverDialogViews.page(session.choices, requested, DRIVERS_PER_PAGE);
+        int page = found.index(), pages = found.count();
+        var shown = found.rows();
         var text = new StringBuilder(escape(session.label)).append("\nChoose ").append(session.size)
                 .append(" drivers. Selected ").append(session.count()).append("/").append(session.size).append(".");
         if (pages > 1) text.append(" Drivers page ").append(page + 1).append("/").append(pages).append(".");
