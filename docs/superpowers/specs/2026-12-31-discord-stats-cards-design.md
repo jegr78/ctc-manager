@@ -1,6 +1,6 @@
 # Cards for /stats and the new /teamcard
 
-Status: draft, waiting for the owner's approval. Points marked "call" are my proposals, not decisions of the owner.
+Status: approved by the owner on 2026-12-31, including the points marked "call".
 
 ## Intent
 
