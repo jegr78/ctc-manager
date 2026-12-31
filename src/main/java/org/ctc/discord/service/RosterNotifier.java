@@ -94,13 +94,14 @@ public class RosterNotifier {
         return List.of(new Notice(subject, BackgroundNotices.nonce(batchId), config.getSignupChannelId(), content));
     }
 
-    /** The decided requests by the channel they came from, without channels that no longer belong to the team in that season. */
+    /** The decided requests by the channel they came from, without those whose channel no longer belongs to their team in that season. */
     private List<Notice> toTeams(List<UUID> requestIds) {
         var config = configs.findFirstByOrderByIdAsc();
         if (config == null || !hasText(config.getGuildId())) return List.of();
-        var byChannel = requests.findByIdInOrderBySubmittedAtAscPositionAsc(requestIds).stream().collect(Collectors.groupingBy(
-                request -> List.of(request.getSeason().getId(), request.getChannelId()), LinkedHashMap::new, Collectors.toList())).values();
-        return byChannel.stream().filter(decided -> isBound(config.getGuildId(), decided.getFirst())).flatMap(decided -> toTeam(decided).stream()).toList();
+        var byChannel = requests.findByIdInOrderBySubmittedAtAscPositionAsc(requestIds).stream().filter(request -> isBound(config.getGuildId(), request))
+                .collect(Collectors.groupingBy(request -> List.of(request.getSeason().getId(), request.getChannelId()), LinkedHashMap::new,
+                        Collectors.toList())).values();
+        return byChannel.stream().flatMap(decided -> toTeam(decided).stream()).toList();
     }
 
     private boolean isBound(String guildId, RosterRequest request) {
@@ -124,13 +125,20 @@ public class RosterNotifier {
     private String line(RosterRequest request) {
         boolean approved = request.getStatus() == RosterRequestStatus.APPROVED;
         String words = escape(approved && request.getKind() == RosterRequestKind.RENAME ? "PSN ID changed to " + request.getPsnId()
-                : RosterView.Request.of(request).words());
+                : RosterView.Request.of(request).words() + sentAs(request));
         String sign = switch (request.getKind()) {
             case ADD -> "+ ";
             case REMOVE -> "- ";
             case RENAME, BRING_BACK -> "";
         };
         return sign + words + ": " + (approved ? "approved" + effect(request) : "rejected: " + escape(request.getReason().replaceAll("\\s+", " ")));
+    }
+
+    /** The PSN ID the team typed for a new driver, if management linked a driver with another one. */
+    private static String sentAs(RosterRequest request) {
+        boolean linked = request.getKind() == RosterRequestKind.ADD && request.getDriver() != null && request.getPsnId() != null
+                && !request.getPsnId().equals(request.getDriver().getPsnId());
+        return linked ? " (sent as " + request.getPsnId() + ")" : "";
     }
 
     /** What an approved removal did, or nothing if the driver is in a roster again. */

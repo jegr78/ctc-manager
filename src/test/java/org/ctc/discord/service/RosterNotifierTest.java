@@ -195,6 +195,40 @@ class RosterNotifierTest {
     }
 
     @Test
+    void givenRequestsOfTwoTeamsFromOneChannel_whenDecidedTogether_thenOnlyThoseOfTheBoundTeamAreAnnounced() throws Exception {
+        // given
+        var foreign = add("Foreign");
+        foreign.setTeam(rival);
+
+        // when
+        notifier(true, Runnable::run).onDecided(decided(foreign, add("First")));
+        notifier(true, Runnable::run).onDecided(decided(add("Second"), foreign));
+
+        // then
+        assertThat(messages(MAIN_CHANNEL, 2)).containsExactly("Roster of TMN for Test Season (2091)\n+ add First: approved",
+                "Roster of TMN for Test Season (2091)\n+ add Second: approved");
+    }
+
+    @Test
+    void givenANewDriverLinkedToAnExistingOne_whenAnnounced_thenTheLineNamesBothOnlyIfTheyDiffer() throws Exception {
+        // given
+        var event = decided(request(RosterRequestKind.ADD, driver("Known_One"), "Typed_One"), request(RosterRequestKind.ADD, driver("Same"), "Same"),
+                request(RosterRequestKind.ADD, driver("Chosen"), null),
+                rejected(request(RosterRequestKind.ADD, driver("Known_Two"), "Typed_Two"), "Not yet"));
+
+        // when
+        notifier(true, Runnable::run).onDecided(event);
+
+        // then
+        assertThat(messages(MAIN_CHANNEL, 1)).containsExactly("""
+                Roster of TMN for Test Season (2091)
+                + add Known\\_One (sent as Typed\\_One): approved
+                + add Same: approved
+                + add Chosen: approved
+                + add Known\\_Two (sent as Typed\\_Two): rejected: Not yet""");
+    }
+
+    @Test
     void givenManyLongReasons_whenAnnounced_thenTheTextSplitsBetweenLinesAndEveryPartHasItsOwnNonce() throws Exception {
         // given
         var event = decided(IntStream.range(0, 9).mapToObj(number -> rejected(add("Driver_" + number), "x".repeat(300))).toArray(RosterRequest[]::new));
