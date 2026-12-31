@@ -91,6 +91,14 @@ public class DiscordRestClient {
                 .retrieve().toBodilessEntity());
     }
 
+    public void registerTeamCardGuildCommand(String applicationId, String guildId) throws DiscordApiException {
+        execute(() -> bot.post().uri("/applications/{applicationId}/guilds/{guildId}/commands", applicationId, guildId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("type", 1, "name", "teamcard", "description", "The current card of a team", "options", List.of(
+                        Map.of("type", 3, "name", "name", "description", "Team name or short name", "required", true, "autocomplete", true))))
+                .retrieve().toBodilessEntity());
+    }
+
     /** The public /stats command with its driver and team subcommands; name and season use autocomplete. */
     static Map<String, Object> statsCommand() {
         return Map.of("type", 1, "name", "stats", "description", "Driver and team statistics",

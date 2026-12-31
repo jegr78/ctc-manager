@@ -113,6 +113,21 @@ class PrivatePicksControllerTest {
     }
 
     @Test
+    void givenTeamCardRegistration_whenRequested_thenDelegateAndConfirmOrSurfaceError() {
+        // given
+        var success = new RedirectAttributesModelMap();
+        var failure = new RedirectAttributesModelMap();
+        // when
+        controller.registerTeamCard(success);
+        doThrow(new BusinessRuleException("The team card command could not be registered.")).when(service).registerTeamCardCommand();
+        controller.registerTeamCard(failure);
+        // then
+        verify(service, times(2)).registerTeamCardCommand();
+        assertThat(success.getFlashAttributes().get("successMessage")).isEqualTo("Team card command registered for the configured server.");
+        assertThat(failure.getFlashAttributes().get("errorMessage")).isEqualTo("The team card command could not be registered.");
+    }
+
+    @Test
     void givenStatsRegistration_whenRequested_thenDelegateAndConfirmOrSurfaceError() {
         // given
         var success = new RedirectAttributesModelMap();

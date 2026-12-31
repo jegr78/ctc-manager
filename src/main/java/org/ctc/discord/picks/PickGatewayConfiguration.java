@@ -40,7 +40,8 @@ public class PickGatewayConfiguration {
     public PickGatewayDispatcher pickGatewayDispatcher(PickGatewaySettings settings, StatsGatewaySettings stats, PickInteractionHandler picks,
                                                        IncidentInteractionHandler incidents, LineupInteractionHandler lineups,
                                                        RosterInteractionHandler rosters,
-                                                       StatsInteractionHandler statistics, ImportLockService imports, Clock clock, PickSessionEpoch epoch,
+                                                       StatsInteractionHandler statistics, TeamCardInteractionHandler teamCards,
+                                                       ImportLockService imports, Clock clock, PickSessionEpoch epoch,
                                                        PublicWorkBudget budget) {
         return new PickGatewayDispatcher(settings, (event, reply) -> {
             switch (String.valueOf(PickGatewayDispatcher.command(event.action()))) {
@@ -48,9 +49,10 @@ public class PickGatewayConfiguration {
                 case "lineup" -> lineups.onInteraction(event, reply);
                 case "roster" -> rosters.onInteraction(event, reply);
                 case "stats" -> statistics.onInteraction(event, reply);
+                case "teamcard" -> teamCards.onInteraction(event, reply);
                 default -> picks.onInteraction(event, reply);
             }
-        }, imports, clock, epoch, command -> "stats".equals(command) ? stats.isEnabled() : settings.isEnabled() || !stats.isEnabled(),
+        }, imports, clock, epoch, command -> PickGatewayDispatcher.isPublic(command) ? stats.isEnabled() : settings.isEnabled() || !stats.isEnabled(),
                 budget.slots());
     }
 

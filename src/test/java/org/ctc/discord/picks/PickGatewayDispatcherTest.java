@@ -69,7 +69,7 @@ class PickGatewayDispatcherTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"COMMAND, picks", "COMMAND, incidents", "COMMAND, lineup", "COMMAND, roster", "COMMAND, stats", "AUTOCOMPLETE, stats",
+    @CsvSource({"COMMAND, picks", "COMMAND, incidents", "COMMAND, lineup", "COMMAND, roster", "COMMAND, stats", "COMMAND, teamcard", "AUTOCOMPLETE, stats",
             "BUTTON, ctc-picks:opaque:nonce", "SELECT, ctc-lineup:opaque:nonce", "MODAL, ctc-incidents:opaque:nonce"})
     void givenInteractionFromAnotherServer_whenDispatching_thenLeaveItToTheInstallationOfThatServer(
             PickGatewayInteraction.Kind kind, String action) {
@@ -262,6 +262,8 @@ class PickGatewayDispatcherTest {
                     PickGatewayInteraction.Kind.COMMAND, "picks", Map.of(), PickGatewayReplyTest.NOW, picksResponse));
             // then
             verify(response).replyPrivate("Stats are unavailable during maintenance.");
+            dispatcher.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.COMMAND, "teamcard"));
+            verify(response).replyPrivate("Team cards are unavailable during maintenance.");
             verify(picksResponse).replyPrivate("A backup restore is in progress. Try again later.");
             verifyNoInteractions(handler);
         } finally { imports.unlock(); }

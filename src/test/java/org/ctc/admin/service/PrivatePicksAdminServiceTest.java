@@ -174,6 +174,19 @@ class PrivatePicksAdminServiceTest {
     }
 
     @Test
+    void givenConfiguredBot_whenRegisteringTeamCard_thenUpsertOnlyItOrReportAGenericError() throws Exception {
+        // when
+        service.registerTeamCardCommand();
+        // then
+        verify(discord).fetchBotUser();
+        verify(discord).registerTeamCardGuildCommand("900", "100");
+        verifyNoMoreInteractions(discord);
+        org.mockito.Mockito.doThrow(new RuntimeException("remote detail")).when(discord).registerTeamCardGuildCommand("900", "100");
+        assertThatThrownBy(service::registerTeamCardCommand).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The team card command could not be registered. Retry when Discord is available.");
+    }
+
+    @Test
     void givenDiscordFailure_whenRegisteringStats_thenReportGenericError() throws Exception {
         // given
         org.mockito.Mockito.doThrow(new RuntimeException("remote detail")).when(discord).registerStatsGuildCommand("900", "100");

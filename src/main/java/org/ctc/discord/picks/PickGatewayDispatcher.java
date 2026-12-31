@@ -74,7 +74,7 @@ public class PickGatewayDispatcher {
         } else if (pool == null || !enabled.test(command(interaction.action()))) {
             reply.replyPrivate(feature(interaction) + " unavailable. Try again later.");
         } else if (imports.isLocked()) {
-            reply.replyPrivate("stats".equals(command(interaction.action())) ? "Stats are unavailable during maintenance."
+            reply.replyPrivate(isPublic(command(interaction.action())) ? feature(interaction) + " unavailable during maintenance."
                     : "A backup restore is in progress. Try again later.");
         } else {
             try {
@@ -136,7 +136,7 @@ public class PickGatewayDispatcher {
                 : COMMANDS.stream().anyMatch(command -> interaction.action().startsWith(prefix(command)));
     }
 
-    private static final java.util.List<String> COMMANDS = java.util.List.of("picks", "incidents", "lineup", "roster", "stats");
+    private static final java.util.List<String> COMMANDS = java.util.List.of("picks", "incidents", "lineup", "roster", "stats", "teamcard");
 
     /** Routes an interaction to the command it belongs to, or null when it belongs to none. */
     public static String command(String action) {
@@ -150,6 +150,9 @@ public class PickGatewayDispatcher {
         return "picks".equals(command) || "lineup".equals(command) || "roster".equals(command);
     }
 
+    /** Commands everyone may use in every channel; they share one switch and one budget. */
+    static boolean isPublic(String command) { return "stats".equals(command) || "teamcard".equals(command); }
+
     private static String prefix(String command) { return "ctc-" + command + ":"; }
 
     private static String feature(PickGatewayInteraction event) {
@@ -158,6 +161,7 @@ public class PickGatewayDispatcher {
             case "lineup" -> "Lineups are";
             case "roster" -> "Rosters are";
             case "stats" -> "Stats are";
+            case "teamcard" -> "Team cards are";
             default -> "Picks are";
         };
     }
