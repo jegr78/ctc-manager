@@ -57,7 +57,8 @@ public final class RosterSessionStore {
         try {
             var action = session.actions.get(parts[2]);
             if (!live(session) || !session.belongsTo(event.guildId(), event.channelId(), event.userId())
-                    || action == null || action.kind() != event.kind()) throw new ExpiredException();
+                    || action != null && action.kind() != event.kind()) throw new ExpiredException();
+            if (action == null) throw new UsedException();
             return operation.apply(session, action);
         } finally { session.lock.unlock(); }
     }
@@ -66,6 +67,11 @@ public final class RosterSessionStore {
 
     static final class ExpiredException extends BusinessRuleException {
         ExpiredException() { super("This dialog expired or was reset. Use /roster to start again."); }
+    }
+
+    /** The dialog is live, but its message was replaced since this control was shown. */
+    static final class UsedException extends BusinessRuleException {
+        UsedException() { super("This button or menu was already used. Go on with the latest message."); }
     }
 
     static final class Session {

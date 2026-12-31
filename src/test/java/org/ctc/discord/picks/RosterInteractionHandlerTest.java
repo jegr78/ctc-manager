@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -46,6 +47,7 @@ import org.mockito.ArgumentCaptor;
 
 class RosterInteractionHandlerTest {
     private static final String EXPIRED = "This dialog expired or was reset. Use /roster to start again.";
+    private static final String USED = "This button or menu was already used. Go on with the latest message.";
     private final PickDraftSessionStoreTest.MutableClock clock = new PickDraftSessionStoreTest.MutableClock();
     private final AtomicLong epoch = new AtomicLong();
     private final PickAccessService access = mock(PickAccessService.class);
@@ -55,6 +57,7 @@ class RosterInteractionHandlerTest {
     private final RosterActor actor = new RosterActor("100", "200", "300", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 0);
     private final LineupChoice nick = driver("RA_Nick88"), falk = driver("MRL_Falk"), kolb = driver("MRL_Kolb"), hawke = driver("MRL_Hawke");
     private PickInteractionHandlerTest.Response response;
+    private Executor work = Runnable::run;
     private String user = "300";
 
     @BeforeEach
@@ -157,7 +160,8 @@ class RosterInteractionHandlerTest {
         assertThat(planned()).containsExactly(new RosterChange(ADD, null, "nick88", "Nick"));
         // when
         dispatch(Kind.SELECT, offered.selection().id(), Map.of("selection", List.of(nick.driverId().toString())));
-        assertThat(response.text).as("a choice of a message that was answered").containsExactly(EXPIRED);
+        assertThat(response.text).as("a choice of a message that was answered").containsExactly(USED);
+        assertThat(response.messages).isEmpty();
     }
 
     @Test
@@ -289,6 +293,27 @@ class RosterInteractionHandlerTest {
     }
 
     @Test
+    void givenAFailureAfterSending_whenClickedAgain_thenTheSameBatchIsSentOnceMore() {
+        // given
+        command();
+        choose("Remove driver", kolb);
+        String send = button("Send 1 change");
+        var view = requests.view(actor);
+        when(requests.view(actor)).thenThrow(new IllegalStateException("lost")).thenReturn(view);
+        // when
+        dispatch(Kind.BUTTON, send, Map.of());
+        // then
+        assertThat(response.notices).hasSize(1);
+        assertThat(response.messages).isEmpty();
+        // when
+        dispatch(Kind.BUTTON, send, Map.of());
+        // then
+        assertThat(plain()).endsWith("1 change sent. Management decides about it.").doesNotContain("Your changes");
+        verify(requests, times(2)).send(eq(actor), any(), eq(List.of(new RosterChange(REMOVE, kolb.driverId(), null, null))));
+        assertThat(sentIds(2)).hasSize(1);
+    }
+
+    @Test
     void givenTheRosterChangedWhileSaving_whenSentOrWithdrawn_thenTheOverviewSaysSo() {
         // given
         var open = request(ADD, "TNR_Pike", null, null);
@@ -303,6 +328,51 @@ class RosterInteractionHandlerTest {
         click("Withdraw request");
         select(open.id().toString());
         assertThat(plain()).startsWith("MRL").endsWith("\n\nNot withdrawn: The roster changed while saving. Try again.");
+    }
+
+    @Test
+    void givenAClickThatWaitsBehindAnother_whenTheButtonWasUsedMeanwhile_thenTheLatestMessageStays() {
+        // given
+        command();
+        choose("Remove driver", kolb);
+        String discard = button("Discard");
+        work = late -> {
+            work = Runnable::run;
+            var waiting = response;
+            dispatch(Kind.BUTTON, discard, Map.of());
+            assertThat(plain()).endsWith("Your changes were discarded. Nothing was sent.");
+            response = waiting;
+            late.run();
+        };
+        // when
+        dispatch(Kind.BUTTON, discard, Map.of());
+        // then
+        assertThat(response.notices).containsExactly(USED);
+        assertThat(response.text).isEmpty();
+        assertThat(response.messages).isEmpty();
+    }
+
+    @Test
+    void givenADialogInUse_whenClickedAgain_thenItIsBusyAndTheMessageStays() {
+        // given
+        command();
+        String remove = button("Remove driver");
+        var second = new ArrayList<String>();
+        when(requests.view(actor)).thenAnswer(call -> {
+            var first = response;
+            var other = new Thread(() -> dispatch(Kind.BUTTON, remove, Map.of()));
+            other.start();
+            other.join(10_000);
+            second.addAll(response.text);
+            assertThat(response.messages).isEmpty();
+            response = first;
+            return new RosterView("MRL", "Season 2027", List.of(kolb), List.of(), List.of(), List.of());
+        });
+        // when
+        dispatch(Kind.BUTTON, remove, Map.of());
+        // then
+        assertThat(second).containsExactly("This dialog is busy. Try again shortly.");
+        assertThat(options()).containsExactly("MRL_Kolb · MRL");
     }
 
     @Test
@@ -541,6 +611,6 @@ class RosterInteractionHandlerTest {
     private void dispatch(Kind kind, String action, Map<String, List<String>> values) {
         response = new PickInteractionHandlerTest.Response();
         var event = new PickGatewayInteraction("1000", "100", "200", user, kind, action, values, clock.instant(), response);
-        handler.onInteraction(event, new PickGatewayReply(response, clock, clock.instant(), epoch::get, Runnable::run));
+        handler.onInteraction(event, new PickGatewayReply(response, clock, clock.instant(), epoch::get, work));
     }
 }

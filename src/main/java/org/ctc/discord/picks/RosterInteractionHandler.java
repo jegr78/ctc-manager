@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.discord.picks.RosterSessionStore.Action;
 import org.ctc.discord.picks.RosterSessionStore.ExpiredException;
 import org.ctc.discord.picks.RosterSessionStore.Session;
+import org.ctc.discord.picks.RosterSessionStore.UsedException;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.lineups.LineupChoice;
@@ -56,8 +57,8 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
                         return true;
                     });
                 }
-            } catch (RetryLaterException later) {
-                continuation.notice(later.getMessage());
+            } catch (RetryLaterException | UsedException unchanged) {
+                continuation.notice(unchanged.getMessage());
             } catch (TeamRoleRequiredException | RosterAccessException refused) {
                 continuation.replyPrivate(reason(refused) + ".");
             } catch (ExpiredException expired) {
