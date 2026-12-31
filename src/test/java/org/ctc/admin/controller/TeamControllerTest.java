@@ -6,6 +6,8 @@ import org.ctc.domain.repository.*;
 import org.ctc.domain.service.FileStorageService;
 import org.ctc.testsupport.TestImages;
 import org.junit.jupiter.api.AfterEach;
+import java.util.List;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,6 +28,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 class TeamControllerTest {
+
+	@Autowired
+	private SeasonDriverRepository seasonDriverRepository;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -245,6 +251,29 @@ class TeamControllerTest {
 				.andExpect(model().attributeExists("seasonDriverGroups"))
 				.andExpect(model().attribute("seasonDriverGroups",
 						org.hamcrest.Matchers.hasSize(1)));
+	}
+
+	@Test
+	void givenAFormerDriverOfAnOrganisation_whenGetTheTeamPages_thenOnlyHisChipIsMarked() throws Exception {
+		// given
+		var parent = testHelper.createTeam("Test Former Org", "Test_FOR");
+		var sub = testHelper.createSubTeam("Test Former Sub", "Test_FOS", parent);
+		var fixture = testHelper.createFullSeasonFixture("Test_FO");
+		var former = testHelper.createDriver("Test_Former_Left", "Test Former Left");
+		var current = testHelper.createDriver("Test_Former_Stays", "Test Former Stays");
+		var registration = testHelper.createSeasonDriver(fixture.season(), former, parent);
+		registration.setInRoster(false);
+		seasonDriverRepository.save(registration);
+		testHelper.createSeasonDriver(fixture.season(), current, parent);
+		for (var driver : List.of(former, current)) testHelper.created(raceLineupRepository.save(new RaceLineup(fixture.race(), driver, sub)));
+
+		// when / then
+		for (var team : List.of(parent, sub)) {
+			var page = Jsoup.parse(mockMvc.perform(get("/admin/teams/" + team.getId()))
+					.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+			assertThat(page.select(".team-driver-group .chip").eachText()).as(team.getShortName())
+					.containsExactly("Test_Former_Left No longer active", "Test_Former_Stays");
+		}
 	}
 
 	@Test
