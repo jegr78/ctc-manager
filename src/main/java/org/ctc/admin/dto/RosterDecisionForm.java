@@ -15,8 +15,6 @@ public class RosterDecisionForm {
 
 	private String token;
 	private String generation;
-	/** The season the list was filtered by, null for all. */
-	private UUID seasonId;
 	/** The ID of an existing driver for a new one, {@link #CREATE}, or empty without a choice. */
 	private String choice = "";
 	/** The team the confirmed move names. */

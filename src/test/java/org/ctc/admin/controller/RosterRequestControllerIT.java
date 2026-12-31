@@ -8,9 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
+import java.net.URI;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.ctc.TestHelper;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.Race;
@@ -369,6 +372,97 @@ class RosterRequestControllerIT {
 	}
 
 	@Test
+	void givenManyDecidedRequests_whenPaging_thenTenEachNewestFirstAndTheOpenOnesStay() throws Exception {
+		// given
+		var open = add(main, driver);
+		for (int number = 1; number <= 23; number++) decided(main, number, RosterRequestStatus.APPROVED);
+
+		// when
+		var first = page();
+		var second = follow(first, "Next");
+		var third = follow(second, "Next");
+
+		// then
+		assertThat(titles(first)).containsExactlyElementsOf(names(23, 14));
+		assertThat(titles(second)).containsExactlyElementsOf(names(13, 4));
+		assertThat(titles(third)).containsExactlyElementsOf(names(3, 1));
+		assertThat(titles(follow(third, "Previous"))).isEqualTo(titles(second));
+		for (var page : List.of(first, second, third)) {
+			assertThat(page.select("#decided-requests").text()).isEqualTo("Decided (23)");
+			assertThat(item(page, open)).as("open requests on every page").isNotNull();
+			assertThat(page.select("#seasonId option[selected]").val()).isEqualTo(season.getId().toString());
+			assertThat(page.select(".pagination-bar a").eachAttr("href")).allMatch(link -> link.endsWith("#decided-requests"));
+		}
+		assertThat(second.select(".pagination-bar").text()).contains("23 requests", "Page 2 of 3");
+		assertThat(first.select(".pagination-bar a").eachText()).containsExactly("Next");
+		assertThat(third.select(".pagination-bar a").eachText()).containsExactly("Previous");
+	}
+
+	@Test
+	void givenRequestsDecidedAtTheSameTime_whenPaging_thenEachAppearsOnce() throws Exception {
+		// given
+		for (int number = 1; number <= 15; number++) decide(add(main, "Dec" + number, null), RosterRequestStatus.APPROVED, SENT, null);
+
+		// when
+		var first = page();
+		var titles = new ArrayList<>(titles(first));
+		titles.addAll(titles(follow(first, "Next")));
+
+		// then
+		assertThat(titles).hasSize(15).doesNotHaveDuplicates();
+	}
+
+	@Test
+	void givenAnInvalidOrTooHighPage_whenOpened_thenAValidPageIsShown() throws Exception {
+		// given
+		for (int number = 1; number <= 12; number++) decided(main, number, RosterRequestStatus.APPROVED);
+
+		// when / then
+		assertThat(titles(numbered("99"))).as("the last page").containsExactlyElementsOf(names(2, 1));
+		for (var invalid : List.of("-1", "abc", "", "99999999999")) {
+			assertThat(titles(numbered(invalid))).as("page '%s'", invalid).containsExactlyElementsOf(names(12, 3));
+		}
+	}
+
+	@Test
+	void givenAFilter_whenPagingAndDeciding_thenItStays() throws Exception {
+		// given
+		var open = add(main, driver);
+		for (int number = 1; number <= 12; number++) decided(main, number, RosterRequestStatus.REJECTED);
+		decided(main, 13, RosterRequestStatus.APPROVED);
+		decided(rival, 14, RosterRequestStatus.REJECTED);
+
+		// when
+		var byTeam = page(filtered().param("teamId", rival.getId().toString()));
+		var byStatus = page(filtered().param("status", "APPROVED").param("teamId", ""));
+		var first = page(filtered().param("status", "REJECTED").param("teamId", main.getId().toString()));
+		var second = follow(first, "Next");
+
+		// then
+		assertThat(titles(byTeam)).containsExactlyElementsOf(names(14, 14));
+		assertThat(titles(byStatus)).containsExactlyElementsOf(names(13, 13));
+		assertThat(byStatus.select(".pagination-bar")).as("everything fits").isEmpty();
+		assertThat(first.select("#decided-requests").text()).isEqualTo("Decided (12)");
+		assertThat(titles(second)).containsExactlyElementsOf(names(2, 1));
+		assertThat(second.select("#status option").eachText()).containsExactly("All", "Approved", "Rejected", "Withdrawn", "Closed");
+		assertThat(second.select("#status option[selected]").text()).isEqualTo("Rejected");
+		assertThat(second.select("#teamId option[selected]").text()).isEqualTo(main.getShortName());
+		assertThat(second.select("label[for=status], label[for=teamId]")).hasSize(2);
+		assertThat(second.select("form[method=get] [name=page]")).as("a new filter starts at the first page").isEmpty();
+
+		// when
+		var form = item(second, open).select("form").first();
+		var refused = page(submit(form, "reject").param("reason", ""));
+
+		// then
+		assertThat(titles(refused)).as("a refusal shows the same page").isEqualTo(titles(second));
+		var expected = url() + "&status=REJECTED&teamId=" + main.getId() + "&page=1";
+		mvc.perform(submit(form, "approve")).andExpect(redirectedUrl(expected));
+		mvc.perform(post("/admin/roster-requests/approve-selected").params(hidden(second.select("#approve-selected").first())))
+				.andExpect(redirectedUrl(expected));
+	}
+
+	@Test
 	void whenChoosingTheSeason_thenNoneMeansTheActiveOneAndEmptyMeansAll() throws Exception {
 		// given
 		var request = add(main, driver);
@@ -393,8 +487,32 @@ class RosterRequestControllerIT {
 		return "/admin/roster-requests?seasonId=" + season.getId();
 	}
 
+	private void decided(Team team, int number, RosterRequestStatus status) {
+		decide(add(team, "Dec" + number, null), status, SENT.plusSeconds(number), status == RosterRequestStatus.REJECTED ? "Test reason" : null);
+	}
+
+	private static List<String> names(int from, int to) {
+		return IntStream.rangeClosed(to, from).mapToObj(number -> "Add Dec" + (from + to - number)).toList();
+	}
+
+	private static List<String> titles(Document page) {
+		return page.select("[data-testid=decided-request] td:first-child").eachText();
+	}
+
+	private Document follow(Document page, String link) throws Exception {
+		return page(get(URI.create(page.select(".pagination-bar a:containsOwn(" + link + ")").attr("href"))));
+	}
+
+	private MockHttpServletRequestBuilder filtered() {
+		return get("/admin/roster-requests").param("seasonId", season.getId().toString());
+	}
+
+	private Document numbered(String number) throws Exception {
+		return page(filtered().param("page", number));
+	}
+
 	private Document page() throws Exception {
-		return page(get("/admin/roster-requests").param("seasonId", season.getId().toString()));
+		return page(filtered());
 	}
 
 	private Document page(MockHttpServletRequestBuilder request) throws Exception {

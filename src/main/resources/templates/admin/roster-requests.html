@@ -10,7 +10,24 @@
             <label for="seasonId">Season</label>
             <select id="seasonId" name="seasonId">
                 <option value="">All seasons</option>
-                <option th:each="season : ${seasons}" th:value="${season.id}" th:text="${season.displayLabel}" th:selected="${season.id == page.seasonId}"></option>
+                <option th:each="season : ${seasons}" th:value="${season.id}" th:text="${season.displayLabel}" th:selected="${season.id == page.filter.seasonId}"></option>
+            </select>
+        </div>
+        <div class="form-group form-group--inline">
+            <label for="status">Decided: status</label>
+            <select id="status" name="status">
+                <option value="">All</option>
+                <option value="APPROVED" th:selected="${page.filter.status?.name() == 'APPROVED'}">Approved</option>
+                <option value="REJECTED" th:selected="${page.filter.status?.name() == 'REJECTED'}">Rejected</option>
+                <option value="WITHDRAWN" th:selected="${page.filter.status?.name() == 'WITHDRAWN'}">Withdrawn</option>
+                <option value="CLOSED" th:selected="${page.filter.status?.name() == 'CLOSED'}">Closed</option>
+            </select>
+        </div>
+        <div class="form-group form-group--inline">
+            <label for="teamId">Decided: team</label>
+            <select id="teamId" name="teamId">
+                <option value="">All teams</option>
+                <option th:each="team : ${page.teams}" th:value="${team.id}" th:text="${team.label}" th:selected="${team.id == page.filter.teamId}"></option>
             </select>
         </div>
         <button type="submit" class="btn btn-secondary">Show</button>
@@ -32,7 +49,7 @@
                 <form method="post" th:action="@{/admin/roster-requests/{id}/{decision}(id=${item.id},decision=${item.done() ? 'close' : 'approve'})}">
                     <!--/* Enter presses the first submit button, and a decision is final. */-->
                     <button type="submit" disabled hidden></button>
-                    <input type="hidden" name="seasonId" th:value="${page.seasonId}">
+                    <input type="hidden" th:each="field : ${page.filter.parameters()}" th:name="${field.key}" th:value="${field.value}">
                     <input type="hidden" name="generation" th:value="${page.generation}">
                     <input type="hidden" name="token" th:value="${item.now.token}">
                     <p th:if="${item.refusal != null}" class="field-error" role="alert" th:text="${item.refusal}"></p>
@@ -65,30 +82,39 @@
         </ul>
     </div>
     <form th:if="${page.selectable()}" id="approve-selected" th:action="@{/admin/roster-requests/approve-selected}" method="post" class="entity-editor-actions">
-        <input type="hidden" name="seasonId" th:value="${page.seasonId}">
+        <input type="hidden" th:each="field : ${page.filter.parameters()}" th:name="${field.key}" th:value="${field.value}">
         <input type="hidden" name="generation" th:value="${page.generation}">
         <span class="text-dim">Approves every ticked request on its own and creates new drivers. The others stay open.</span>
         <button type="submit" class="btn btn-primary">Approve selected</button>
     </form>
 
     <div class="card admin-list-card">
-        <h2 id="decided-requests" th:text="|Decided (${page.decided.size()})|">Decided (1)</h2>
+        <h2 id="decided-requests" th:text="|Decided (${page.decided.totalElements})|">Decided (1)</h2>
         <p th:if="${page.decided.isEmpty()}" class="empty-state empty-state--compact">None.</p>
         <div th:unless="${page.decided.isEmpty()}" class="table-scroll" role="region" aria-labelledby="decided-requests" tabindex="0">
-            <table>
-                <thead><tr><th scope="col">Request</th><th scope="col">Team</th><th th:if="${page.seasonId == null}" scope="col">Season</th><th scope="col">Status</th><th scope="col">Decided by</th><th scope="col">Decided</th><th scope="col">Reason</th></tr></thead>
+            <table class="roster-decided">
+                <thead><tr><th scope="col">Request</th><th scope="col">Team</th><th th:if="${page.filter.seasonId == null}" scope="col">Season</th><th scope="col">Status</th><th scope="col">Decided by</th><th scope="col">Decided</th><th scope="col">Reason</th></tr></thead>
                 <tbody>
                     <tr th:each="request : ${page.decided}" data-testid="decided-request">
-                        <td th:text="${request.title}"></td>
-                        <td th:text="${request.team}"></td>
-                        <td th:if="${page.seasonId == null}" th:text="${request.season}"></td>
-                        <td th:text="${request.status}"></td>
-                        <td th:text="${request.decidedBy}"></td>
-                        <td th:data-utc-time="${request.decidedAt}" th:text="${#temporals.format(request.decidedAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></td>
-                        <td th:text="${request.reason ?: '-'}"></td>
+                        <td data-label="Request" th:text="${request.title}"></td>
+                        <td data-label="Team" th:text="${request.team}"></td>
+                        <td th:if="${page.filter.seasonId == null}" data-label="Season" th:text="${request.season}"></td>
+                        <td data-label="Status" th:text="${request.status}"></td>
+                        <td data-label="Decided by" th:text="${request.decidedBy}"></td>
+                        <td data-label="Decided" th:data-utc-time="${request.decidedAt}" th:text="${#temporals.format(request.decidedAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></td>
+                        <td data-label="Reason" th:text="${request.reason ?: '-'}"></td>
                     </tr>
                 </tbody>
             </table>
+        </div>
+        <div th:if="${page.decided.totalPages > 1}" class="pagination pagination-bar" role="navigation" aria-label="Decided requests pagination">
+            <span class="text-dim" th:text="|${page.decided.totalElements} requests — Page ${page.decided.number + 1} of ${page.decided.totalPages}|"></span>
+            <div class="actions">
+                <a th:unless="${page.decided.first}" class="btn btn-secondary btn-sm"
+                   th:href="@{/admin/roster-requests#decided-requests(seasonId=${page.filter.seasonId ?: ''},status=${page.filter.status ?: ''},teamId=${page.filter.teamId ?: ''},page=${page.decided.number - 1})}">Previous</a>
+                <a th:unless="${page.decided.last}" class="btn btn-secondary btn-sm"
+                   th:href="@{/admin/roster-requests#decided-requests(seasonId=${page.filter.seasonId ?: ''},status=${page.filter.status ?: ''},teamId=${page.filter.teamId ?: ''},page=${page.decided.number + 1})}">Next</a>
+            </div>
         </div>
     </div>
 </section>

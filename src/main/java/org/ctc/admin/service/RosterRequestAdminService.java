@@ -1,7 +1,9 @@
 package org.ctc.admin.service;
 
+import jakarta.persistence.criteria.Predicate;
 import java.security.Principal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,6 +11,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.RosterDecisionForm;
+import org.ctc.admin.dto.RosterRequestFilter;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.RosterRequest;
@@ -24,6 +27,10 @@ import org.ctc.domain.service.RosterDecisionService;
 import org.ctc.domain.service.RosterDecisionService.Approval;
 import org.ctc.domain.service.RosterDecisionService.Outcome;
 import org.ctc.domain.service.RosterDecisionService.Shown;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RosterRequestAdminService {
 
+	private static final int DECIDED_PER_PAGE = 10;
+	private static final Sort NEWEST_DECISION = Sort.by(Sort.Direction.DESC, "decidedAt", "id");
+
 	private final RosterRequestRepository requests;
 	private final DriverRepository drivers;
 	private final RosterAssessor assessor;
@@ -39,7 +49,13 @@ public class RosterRequestAdminService {
 	private final PickSessionEpoch epoch;
 	private final ManagerIdentity managers;
 
-	public record Page(UUID seasonId, String generation, List<Group> groups, List<Decided> decided) {
+	/**
+	 * What the page shows.
+	 *
+	 * @param filter the filter with the page of the decided requests that is really shown
+	 * @param teams  the teams the decided requests can be filtered by
+	 */
+	public record Overview(RosterRequestFilter filter, String generation, List<Group> groups, Page<Decided> decided, List<TeamChoice> teams) {
 		public int openCount() { return groups.stream().mapToInt(group -> group.items().size()).sum(); }
 
 		public boolean selectable() { return groups.stream().flatMap(group -> group.items().stream()).anyMatch(Item::collective); }
@@ -51,6 +67,8 @@ public class RosterRequestAdminService {
 
 	/** The open requests of one team in one season. */
 	public record Group(String title, List<Item> items) {}
+
+	public record TeamChoice(UUID id, String label) {}
 
 	public record DriverChoice(String value, String label) {}
 
@@ -84,29 +102,47 @@ public class RosterRequestAdminService {
 
 	public long openCount() { return requests.countByStatus(RosterRequestStatus.OPEN); }
 
-	/** The requests of one season, or of all seasons for null. */
 	@Transactional(readOnly = true)
-	public Page page(UUID seasonId) { return page(seasonId, null, null, null); }
+	public Overview overview(RosterRequestFilter filter) { return overview(filter, null, null, null); }
 
 	/** The page after a refusal, with the submitted values of that request. */
 	@Transactional(readOnly = true)
-	public Page page(UUID seasonId, UUID refusedId, RosterDecisionForm submitted, String refusal) {
-		var all = seasonId == null ? requests.findAllByOrderBySubmittedAtAscPositionAsc()
-				: requests.findBySeasonIdOrderBySubmittedAtAscPositionAsc(seasonId);
-		var open = all.stream().filter(request -> request.getStatus() == RosterRequestStatus.OPEN).toList();
+	public Overview overview(RosterRequestFilter filter, UUID refusedId, RosterDecisionForm submitted, String refusal) {
+		var seasonId = filter.seasonId();
+		var open = seasonId == null ? requests.findByStatusOrderBySubmittedAtAscPositionAsc(RosterRequestStatus.OPEN)
+				: requests.findBySeasonIdAndStatusOrderBySubmittedAtAscPositionAsc(seasonId, RosterRequestStatus.OPEN);
 		var assessments = assessor.assessAll(open);
 		boolean choices = assessments.values().stream().anyMatch(now -> now.state() == State.NEW || now.state() == State.NEW_SIMILAR);
 		var known = choices ? drivers.findAll().stream().sorted(Comparator.comparing(Driver::getPsnId, String.CASE_INSENSITIVE_ORDER))
 				.map(RosterRequestAdminService::choice).toList() : List.<DriverChoice>of();
 		var groups = open.stream().collect(Collectors.groupingBy(
 				request -> List.of(request.getSeason().getId(), request.getTeam().getId()), LinkedHashMap::new, Collectors.toList())).values();
-		return new Page(seasonId, epoch.managementGeneration(), groups.stream().map(group -> new Group(group(group.getFirst(), seasonId == null),
+		var decided = decided(filter);
+		var teams = requests.findTeamsWithDecidedRequests().stream().map(team -> new TeamChoice(team.getId(), team.getShortName()))
+				.sorted(Comparator.comparing(TeamChoice::label, String.CASE_INSENSITIVE_ORDER)).toList();
+		return new Overview(filter.withPage(decided.getNumber()), epoch.managementGeneration(), groups.stream().map(group -> new Group(group(group.getFirst(), seasonId == null),
 				group.stream().map(request -> {
 					boolean refused = request.getId().equals(refusedId);
 					return item(request, assessments.get(request.getId()), known, refused ? submitted : new RosterDecisionForm(), refused ? refusal : null);
-				}).toList())).toList(),
-				all.stream().filter(request -> request.getStatus() != RosterRequestStatus.OPEN)
-						.sorted(Comparator.comparing(RosterRequest::getDecidedAt).reversed()).map(RosterRequestAdminService::decided).toList());
+				}).toList())).toList(), decided.map(RosterRequestAdminService::decided), teams);
+	}
+
+	/** The asked page of the decided requests, or the last one if there are fewer. */
+	private Page<RosterRequest> decided(RosterRequestFilter filter) {
+		var found = requests.findAll(matching(filter), PageRequest.of(filter.pageNumber(), DECIDED_PER_PAGE, NEWEST_DECISION));
+		return found.hasContent() || found.getTotalPages() == 0 ? found
+				: requests.findAll(matching(filter), PageRequest.of(found.getTotalPages() - 1, DECIDED_PER_PAGE, NEWEST_DECISION));
+	}
+
+	private static Specification<RosterRequest> matching(RosterRequestFilter filter) {
+		return (request, query, builder) -> {
+			var conditions = new ArrayList<Predicate>();
+			conditions.add(builder.notEqual(request.get("status"), RosterRequestStatus.OPEN));
+			if (filter.seasonId() != null) conditions.add(builder.equal(request.get("season").get("id"), filter.seasonId()));
+			if (filter.status() != null) conditions.add(builder.equal(request.get("status"), filter.status()));
+			if (filter.teamId() != null) conditions.add(builder.equal(request.get("team").get("id"), filter.teamId()));
+			return builder.and(conditions.toArray(Predicate[]::new));
+		};
 	}
 
 	/** Approves the ticked requests, each sent as {@link Item#shown()}. */

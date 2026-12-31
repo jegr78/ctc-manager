@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
+import org.ctc.admin.dto.RosterRequestFilter;
 import org.ctc.admin.service.MatchdayPickAdminService;
 import org.ctc.admin.service.RosterRequestAdminService;
 import org.ctc.domain.model.Car;
@@ -138,14 +139,14 @@ class ListQueryCountIT {
     @Test
     void givenMoreDecidedRosterRequests_whenListingThem_thenTheStatementCountStays() {
         // given
-        requestRosterChanges(1);
-        Runnable oneSeason = () -> assertThat(rosterRequests.page(fixture.season().getId()).decided()).isNotEmpty();
-        Runnable allSeasons = () -> assertThat(rosterRequests.page(null).decided()).isNotEmpty();
+        for (int number = 1; number <= 11; number++) requestRosterChanges(number);
+        Runnable oneSeason = () -> assertThat(rosterRequests.overview(RosterRequestFilter.ofSeason(fixture.season().getId())).decided()).hasSize(10);
+        Runnable allSeasons = () -> assertThat(rosterRequests.overview(RosterRequestFilter.ofSeason(null)).decided()).hasSize(10);
         long season = statementsOf(oneSeason);
         long all = statementsOf(allSeasons);
 
         // when
-        for (int number = 2; number <= 4; number++) requestRosterChanges(number);
+        for (int number = 12; number <= 31; number++) requestRosterChanges(number);
 
         // then
         assertThat(statementsOf(oneSeason)).as("SQL statements for the requests of a season").isEqualTo(season);
@@ -157,7 +158,7 @@ class ListQueryCountIT {
         // given
         var names = List.of("Xylophone_1", "Quagmire_2", "Bumblebee_3", "Jackdaw_4");
         requestNewDriver(names.getFirst());
-        Runnable read = () -> assertThat(rosterRequests.page(fixture.season().getId()).groups().getFirst().items())
+        Runnable read = () -> assertThat(rosterRequests.overview(RosterRequestFilter.ofSeason(fixture.season().getId())).groups().getFirst().items())
                 .isNotEmpty().allMatch(item -> item.newDriver() && !item.choiceRequired());
         long before = statementsOf(read);
 
