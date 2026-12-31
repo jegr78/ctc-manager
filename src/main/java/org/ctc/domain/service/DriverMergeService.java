@@ -130,6 +130,7 @@ public class DriverMergeService {
 			var conflict = seasonDriverRepository.findBySeasonIdAndDriverId(
 					sd.getSeason().getId(), targetId);
 			if (conflict.isPresent()) {
+				if (sd.isInRoster()) conflict.get().setInRoster(true);
 				log.info("Dropping duplicate SeasonDriver for season '{}' during merge of driver [{}] into [{}]",
 						sanitize(sd.getSeason().getName()), sourceId, targetId);
 				sd.getSeason().getSeasonDrivers().remove(sd);
