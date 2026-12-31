@@ -62,12 +62,12 @@ class PublicAnswersTest {
     }
 
     @Test
-    void givenFailedLookup_whenAnswering_thenShowItEscapedAndAdmitTheNextRequest() {
+    void givenFailedLookup_whenAnswering_thenShowItEscapedAndDelayTheNextRequest() {
         // when
         answers.answer(event("200"), reply(), () -> { throw new StatsLookupException("No results for Test_Max_Power in 2026 | #1"); });
         // then
         verify(continuation).replyPrivate("No results for Test\\_Max\\_Power in 2026 \\| \\#1");
-        assertThat(limit.start("200")).isNull();
+        assertThat(limit.start("200")).isEqualTo("Try again in 2 seconds.");
         assertFree();
     }
 
@@ -77,7 +77,7 @@ class PublicAnswersTest {
         answers.answer(event("200"), reply(), () -> { throw new IllegalStateException("Test failure"); });
         // then
         verify(continuation).replyPrivate(PublicAnswers.FAILED);
-        assertThat(limit.start("200")).isNull();
+        assertThat(limit.start("200")).isEqualTo("Try again in 2 seconds.");
         assertFree();
     }
 
@@ -149,13 +149,13 @@ class PublicAnswersTest {
     }
 
     @Test
-    void givenShareOfSomethingGone_whenClicking_thenSayItOnlyPrivatelyAndAdmitTheNextShare() {
+    void givenShareOfSomethingGone_whenClicking_thenSayItOnlyPrivatelyAndDelayTheNextShare() {
         // when
         answers.share(event("200"), reply(), () -> { throw new StatsLookupException("No season found"); });
         // then
         verify(continuation).replyPrivate(PublicAnswers.GONE);
         verify(continuation, never()).postVisible(any());
-        assertThat(limit.startShare("200")).isNull();
+        assertThat(limit.startShare("200")).isEqualTo("Try again in 2 seconds.");
         assertFree();
     }
 

@@ -1,12 +1,13 @@
 package org.ctc.discord.picks;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.discord.picks.PublicReplyLimit.Outcome;
 import org.ctc.domain.stats.StatsLookupException;
 import org.springframework.stereotype.Component;
 
@@ -34,7 +35,7 @@ class PublicAnswers {
             reply.replyPrivate(refusal);
             return;
         }
-        run(reply, delivered -> limit.finish(event.userId(), delivered), continuation -> {
+        run(reply, outcome -> limit.finish(event.userId(), outcome), continuation -> {
             var answer = work.get();
             continuation.replyPrivate(new PickGatewayMessage("", List.of(new PickGatewayMessage.Button(answer.shareId(), "Share in channel")),
                     null, answer.embed(), answer.image()));
@@ -49,32 +50,33 @@ class PublicAnswers {
             return;
         }
         String sharedBy = "Shared by " + (event.userName() == null || event.userName().isBlank() ? "a member" : PickInteractionViews.escape(event.userName()));
-        run(reply, delivered -> limit.finishShare(event.userId(), delivered), continuation -> {
+        run(reply, outcome -> limit.finishShare(event.userId(), outcome), continuation -> {
             var answer = work.get();
             continuation.replyPrivate("Sharing in this channel.");
             continuation.postVisible(new PickGatewayMessage(sharedBy, List.of(), null, answer.embed(), answer.image()));
         }, lookup -> GONE);
     }
 
-    private void run(PickGatewayReply reply, Consumer<Boolean> finish, Consumer<PickGatewayResponse.Continuation> deliver,
+    private void run(PickGatewayReply reply, Consumer<Outcome> finish, Consumer<PickGatewayResponse.Continuation> deliver,
                      Function<StatsLookupException, String> refusal) {
         var slots = budget.slots();
         if (!slots.tryAcquire()) {
-            finish.accept(false);
+            finish.accept(Outcome.NOT_RUN);
             reply.replyPrivate(BUSY);
             return;
         }
-        var delivered = new AtomicBoolean();
+        var outcome = new AtomicReference<>(Outcome.NOT_RUN);
         Runnable release = () -> {
             slots.release();
-            finish.accept(delivered.get());
+            finish.accept(outcome.get());
         };
         boolean queued = false;
         try {
             queued = reply.deferPrivate(continuation -> {
+                outcome.set(Outcome.FAILED);
                 try {
                     deliver.accept(continuation);
-                    delivered.set(true);
+                    outcome.set(Outcome.DELIVERED);
                 } catch (StatsLookupException unknown) {
                     continuation.replyPrivate(refusal.apply(unknown));
                 } catch (RuntimeException failure) {

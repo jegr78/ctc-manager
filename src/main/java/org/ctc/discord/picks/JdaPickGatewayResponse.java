@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.components.label.Label;
 import net.dv8tion.jda.api.entities.MessageEmbed;
@@ -20,12 +21,14 @@ import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback;
 import net.dv8tion.jda.api.interactions.callbacks.IMessageEditCallback;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.events.interaction.component.GenericComponentInteractionCreateEvent;
 import net.dv8tion.jda.api.interactions.callbacks.IModalCallback;
 import net.dv8tion.jda.api.modals.Modal;
 import net.dv8tion.jda.api.requests.restaction.WebhookMessageCreateAction;
 import net.dv8tion.jda.api.utils.FileUpload;
 
+@Slf4j
 @RequiredArgsConstructor
 public class JdaPickGatewayResponse implements PickGatewayResponse {
     private final IReplyCallback callback;
@@ -77,12 +80,24 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
     private static void sendVisible(InteractionHook hook, PickGatewayMessage message) {
         var rows = buttonRows(message);
         if (message.embed() != null) {
-            var send = embedded(hook, message).setEphemeral(false).setAllowedMentions(List.of()).setComponents(rows);
-            if (!message.content().isEmpty()) send.setContent(message.content());
-            send.queue(sent -> { }, failure -> { });
+            sendEmbed(hook, message, false, rows);
         } else {
             hook.sendMessage(message.content()).setEphemeral(false).setAllowedMentions(List.of()).setComponents(rows).queue(sent -> { }, failure -> { });
         }
+    }
+
+    /** Repeats an answer without its picture only when Discord certainly rejected it, so nothing is posted twice. */
+    private static void sendEmbed(InteractionHook hook, PickGatewayMessage message, boolean ephemeral, List<ActionRow> rows) {
+        var send = embedded(hook, message).setEphemeral(ephemeral).setAllowedMentions(List.of()).setComponents(rows);
+        if (!message.content().isEmpty()) send.setContent(message.content());
+        send.queue(sent -> { }, failure -> {
+            boolean rejected = failure instanceof ErrorResponseException answer && !answer.isServerError();
+            log.warn("Discord did not take an answer {} a picture: {} {}", message.image() == null ? "without" : "with",
+                    failure.getClass().getSimpleName(), failure instanceof ErrorResponseException answer ? answer.getErrorCode() : "");
+            if (rejected && message.image() != null) {
+                sendEmbed(hook, new PickGatewayMessage(message.content(), message.buttons(), message.selection(), message.embed()), ephemeral, rows);
+            }
+        });
     }
 
     private static WebhookMessageCreateAction<Message> embedded(InteractionHook hook, PickGatewayMessage message) {
@@ -117,9 +132,7 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
         }
         rows.addAll(buttonRows(message));
         if (message.embed() != null) {
-            var send = embedded(hook, message).setEphemeral(true).setAllowedMentions(List.of()).setComponents(rows);
-            if (!message.content().isEmpty()) send.setContent(message.content());
-            send.queue(sent -> { }, failure -> { });
+            sendEmbed(hook, message, true, rows);
         } else if (edit) {
             hook.editOriginal(message.content()).setComponents(rows).setAllowedMentions(List.of()).queue(sent -> { }, failure -> { });
         } else {

@@ -15,4 +15,4 @@
    shot background.html background.png
    ```
 
-4. Copy `background.png` to the path above and to this folder. When a box moves, change the positions in `DriverCardPainter`.
+4. Copy `background.png` to the path above. When a box moves, change the positions in `DriverCardPainter`.

@@ -270,6 +270,66 @@ class JdaPickGatewayResponseTest {
         verify(followup).queue(any(), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void givenDiscordRejectsThePicture_whenSending_thenSendTheAnswerOnceMoreWithoutIt(boolean visible) {
+        // given
+        var continuation = acknowledged();
+        var picture = mock(WebhookMessageCreateAction.class, RETURNS_SELF);
+        var text = mock(WebhookMessageCreateAction.class, RETURNS_SELF);
+        when(hook.sendMessageEmbeds(any(net.dv8tion.jda.api.entities.MessageEmbed.class))).thenReturn(picture, text);
+        // when
+        send(continuation, visible);
+        fail(picture, mock(net.dv8tion.jda.api.exceptions.ErrorResponseException.class));
+        fail(text, mock(net.dv8tion.jda.api.exceptions.ErrorResponseException.class));
+        // then
+        var embeds = ArgumentCaptor.forClass(net.dv8tion.jda.api.entities.MessageEmbed.class);
+        verify(hook, times(2)).sendMessageEmbeds(embeds.capture());
+        assertThat(embeds.getAllValues().getLast().getTitle()).isEqualTo("Test driver");
+        assertThat(embeds.getAllValues().getLast().getImage()).isNull();
+        verify(text, never()).addFiles(any(net.dv8tion.jda.api.utils.FileUpload.class));
+        verify(text).setEphemeral(!visible);
+        verify(text).setAllowedMentions(List.of());
+    }
+
+    @Test
+    void givenUnknownOutcome_whenSendingAPicture_thenDoNotRiskASecondPost() {
+        // given
+        var continuation = acknowledged();
+        var picture = mock(WebhookMessageCreateAction.class, RETURNS_SELF);
+        var broken = mock(net.dv8tion.jda.api.exceptions.ErrorResponseException.class);
+        when(broken.isServerError()).thenReturn(true);
+        when(hook.sendMessageEmbeds(any(net.dv8tion.jda.api.entities.MessageEmbed.class))).thenReturn(picture);
+        // when
+        send(continuation, true);
+        fail(picture, new java.net.SocketTimeoutException("Test timeout"));
+        fail(picture, broken);
+        // then
+        verify(hook, times(1)).sendMessageEmbeds(any(net.dv8tion.jda.api.entities.MessageEmbed.class));
+    }
+
+    private PickGatewayResponse.Continuation acknowledged() {
+        when(event.deferReply(true)).thenReturn(initial);
+        var future = response.deferPrivate().toCompletableFuture();
+        var acknowledged = ArgumentCaptor.forClass(Consumer.class);
+        verify(initial).queue(acknowledged.capture(), any());
+        acknowledged.getValue().accept(hook);
+        return future.join();
+    }
+
+    private static void send(PickGatewayResponse.Continuation continuation, boolean visible) {
+        var message = new PickGatewayMessage("", List.of(), null, new PickGatewayMessage.Embed("Test driver", null, "Alltime", List.of(), null),
+                new PickGatewayMessage.Image("driver-card.png", new byte[]{1, 2, 3}));
+        if (visible) continuation.postVisible(message);
+        else continuation.replyPrivate(message);
+    }
+
+    private static void fail(WebhookMessageCreateAction<?> action, Throwable failure) {
+        var failed = ArgumentCaptor.forClass(Consumer.class);
+        verify(action).queue(any(), failed.capture());
+        failed.getValue().accept(failure);
+    }
+
     @Test
     void givenDeferredReply_whenSdkAcknowledges_thenOnlyPrivateMentionFreeFollowupsAreAvailable() {
         // given

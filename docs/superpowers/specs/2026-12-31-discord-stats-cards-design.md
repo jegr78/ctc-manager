@@ -121,6 +121,8 @@ season. Right: alltime with long values.
 - Call: one answer per member every 10 seconds, `/stats` and `/teamcard` together. Earlier requests get a private
   "Try again in N seconds." Autocomplete, failed lookups and the
   share button do not count, so a typo can be corrected and an answer shared at once.
+- After a failed lookup the next request waits two seconds, so that nobody holds the public worker with wrong names (owner,
+  from the security review).
 - One visible share per member and minute, now for both commands together.
 - The check runs before a worker is taken. Only a delivered answer counts. A member has at most one
   request running, so that failed lookups cannot be used to flood the workers.

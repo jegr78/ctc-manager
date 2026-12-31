@@ -183,7 +183,10 @@ The bot sends the stored Team Cards and never draws one itself:
 The answer names date and season of the card. Until a new season has cards, `/teamcard` shows the one of the season before.
 A team without any card is missing from the suggestions of `/teamcard`, and `/stats team` answers with text only.
 
-Each member gets one answer every ten seconds and one visible share a minute, both commands together.
+A backup of CTC Manager holds no Team Cards. After a restore generate them again, season by season.
+
+Each member gets one answer every ten seconds and one visible share a minute, both commands together. After a request that
+found nothing the next one waits two seconds.
 
 ## Error messages
 
