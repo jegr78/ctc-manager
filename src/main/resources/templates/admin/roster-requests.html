@@ -41,7 +41,7 @@
                     <p th:unless="${item.collective()}"><strong th:text="${item.title}"></strong></p>
                     <p th:if="${item.displayName != null}" th:text="|Display name: ${item.displayName}|"></p>
                     <p th:text="${item.now.text}"></p>
-                    <p class="text-dim">Sent <span th:data-utc-time="${item.sentAt}" th:text="${#temporals.format(item.sentAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></span></p>
+                    <p class="text-dim">Sent <span th:data-utc-time="${item.sentAt}" th:text="${#temporals.format(item.sentAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></span> by team member <span th:text="${item.sentBy}"></span></p>
                 </div>
                 <form method="post" th:action="@{/admin/roster-requests/{id}/{decision}(id=${item.id},decision=${item.done() ? 'close' : 'approve'})}">
                     <!--/* Enter presses the first submit button, and a decision is final. */-->

@@ -6,7 +6,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +47,8 @@ public class RosterRequestAdminService {
 	private static final List<StatusChoice> STATUSES = List.of(new StatusChoice(RosterRequestStatus.APPROVED, "Approved"),
 			new StatusChoice(RosterRequestStatus.REJECTED, "Rejected"), new StatusChoice(RosterRequestStatus.WITHDRAWN, "Withdrawn"),
 			new StatusChoice(RosterRequestStatus.CLOSED, "Closed"));
+
+	private static final Set<RosterRequestStatus> DONE = EnumSet.of(RosterRequestStatus.APPROVED, RosterRequestStatus.CLOSED);
 
 	private final RosterRequestRepository requests;
 	private final DriverRepository drivers;
@@ -94,12 +98,13 @@ public class RosterRequestAdminService {
 	/**
 	 * An open request with what an approval would do now.
 	 *
+	 * @param sentBy  the Discord ID of the team manager
 	 * @param similar the drivers a new one could be
 	 * @param others  all other drivers, empty unless the request asks for a new one
 	 * @param form    the values of the fields
 	 * @param refusal why the submitted form was refused, or null
 	 */
-	public record Item(UUID id, String title, String displayName, Instant sentAt, Assessment now, List<DriverChoice> similar,
+	public record Item(UUID id, String title, String displayName, Instant sentAt, String sentBy, Assessment now, List<DriverChoice> similar,
 	                   List<DriverChoice> others, RosterDecisionForm form, String refusal) {
 		public boolean collective() { return now.collective(); }
 
@@ -212,7 +217,7 @@ public class RosterRequestAdminService {
 		if (!now.token().equals(form.getToken())) form.setChoice("");
 		var similar = now.similar().stream().map(hit -> new DriverChoice(hit.driverId().toString(), hit.label())).toList();
 		var listed = similar.stream().map(DriverChoice::value).collect(Collectors.toSet());
-		return new Item(request.getId(), title(request), request.getDisplayName(), request.getSubmittedAt(), now, similar,
+		return new Item(request.getId(), title(request), request.getDisplayName(), request.getSubmittedAt(), request.getSubmittedBy(), now, similar,
 				now.state() == State.NEW || now.state() == State.NEW_SIMILAR ? known.stream().filter(driver -> !listed.contains(driver.value())).toList() : List.of(),
 				form, refusal);
 	}
@@ -240,7 +245,7 @@ public class RosterRequestAdminService {
 		return switch (request.getKind()) {
 			case ADD -> "Add " + driver + (other ? " (sent as " + request.getPsnId() + ")" : "");
 			case REMOVE -> "Remove " + driver;
-			case RENAME -> (other && request.getStatus() != RosterRequestStatus.APPROVED ? "Rename " + driver : "Rename") + " to " + request.getPsnId();
+			case RENAME -> (other && !DONE.contains(request.getStatus()) ? "Rename " + driver : "Rename") + " to " + request.getPsnId();
 			case BRING_BACK -> "Bring back " + driver;
 		};
 	}

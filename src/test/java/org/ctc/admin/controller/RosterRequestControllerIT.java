@@ -38,6 +38,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
@@ -110,7 +112,7 @@ class RosterRequestControllerIT {
 		assertThat(page.select("h2").eachText()).containsExactly("Open (3)", "Decided (0)");
 		assertThat(page.select(".roster-request-group h3").eachText()).containsExactly(rival.getShortName(), main.getShortName());
 		assertThat(page.select(".roster-request").eachAttr("id")).containsExactly("request-" + first, "request-" + second, "request-" + third);
-		assertThat(item(page, first).text()).contains("Add " + newId, "Display name: Nick <b>", "new driver", "01.02.2027 18:00 UTC");
+		assertThat(item(page, first).text()).contains("Add " + newId, "Display name: Nick <b>", "new driver", "Sent 01.02.2027 18:00 UTC by team member 300000000000000031");
 		assertThat(item(page, second).text()).contains("Add " + driver.getPsnId(), "known driver " + driver.getPsnId() + " joins the roster")
 				.doesNotContain("Display name");
 		assertThat(item(page, third).text()).contains("Remove " + other.getPsnId(), "has no results, leaves the roster");
@@ -371,10 +373,11 @@ class RosterRequestControllerIT {
 		assertThat(rows.getLast()).contains("Add " + driver.getPsnId(), "Rejected", "test-admin", "Ask again later");
 	}
 
-	@Test
-	void givenAnApprovedRename_whenTheDriverIsRenamedAgain_thenItsRowStillShowsOnlyTheRequestedPsnId() throws Exception {
+	@ParameterizedTest
+	@EnumSource(value = RosterRequestStatus.class, names = {"APPROVED", "CLOSED"})
+	void givenADoneRename_whenTheDriverIsRenamedAgain_thenItsRowStillShowsOnlyTheRequestedPsnId(RosterRequestStatus status) throws Exception {
 		// given
-		decide(request(main, RosterRequestKind.RENAME, driver, "Zzz" + id, null), RosterRequestStatus.APPROVED, SENT.plusSeconds(60), null);
+		decide(request(main, RosterRequestKind.RENAME, driver, "Zzz" + id, null), status, SENT.plusSeconds(60), null);
 
 		// when
 		var rows = page().select("[data-testid=decided-request]").eachText();
