@@ -748,8 +748,8 @@ class LineupSubmissionIT {
         // given
         UUID former = driverIds.getFirst(), submitted = driverIds.get(1), proposed = driverIds.get(2), active = driverIds.get(3);
         leaveRoster(former, submitted, proposed);
-        tx.executeWithoutResult(status -> drivers.findById(proposed).orElseThrow().addAlias("Test_Earlier"));
         correct(firstRace, first, entry(submitted), LineupPayload.Entry.proposal("Test_Earlier", null));
+        tx.executeWithoutResult(status -> drivers.findById(proposed).orElseThrow().addAlias("Test_Earlier"));
         // when / then
         assertThat(choices(firstRace, first)).extracting(choice -> choice.driverId()).contains(active)
                 .doesNotContain(former, submitted, proposed).doesNotContainNull();
