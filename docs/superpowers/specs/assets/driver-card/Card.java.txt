@@ -9,7 +9,7 @@ public class Card{
   g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
   g.drawImage(bg,0,0,null);Color y=new Color(0xffdd00),k=new Color(0x0b0b0d),gr=new Color(0xc4c4c8);
   t(g,scope,960,153,27,420,y,2);
-  t(g,rank,116,438,180,330,y,0);t(g,of,120,488,34,360,Color.WHITE,0);t(g,pts,116,682,120,350,Color.WHITE,0);
+  t(g,rank,116,438,180,315,y,0);t(g,of,120,488,34,360,Color.WHITE,0);t(g,pts,116,682,120,325,Color.WHITE,0);
   t(g,name,540,848,78,840,k,1);t(g,nick,540,944,40,840,Color.WHITE,1);t(g,line,540,992,30,840,gr,1);
   for(int n=0;n<8;n++)t(g,v[n],142+(n%2)*432,1024+(n/2)*186+110,100,370,Color.WHITE,0);
   t(g,foot,540,1806,30,800,gr,1);

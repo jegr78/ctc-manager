@@ -61,7 +61,7 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 
 ## Driver card
 
-1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 940 KB. The owner chose the
+1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 860 KB. The owner chose the
 format and a stylised racing driver with a helmet in the background, and confirmed the figures. Left in the mockup: a
 season. Right: alltime with long values.
 
@@ -89,7 +89,9 @@ season. Right: alltime with long values.
 - The figures matter, the driver does not (owner). The grid lies over the body, with values more than three times the size of
   the labels.
 - The driver is an own 3D model without a face or a brand. The helmet follows real ones: strip on the visor, visor mount with
-  two screws, roof vents, chin intakes, painted swooshes. It carries the CTC logo on side and forehead and "COMMUNITY TEAM
+  two screws, roof vents. Pose and mood follow the Gran Turismo Sport key visual the owner named: head slightly bowed and
+  nearly in profile, dark shell, thin white lines, a chequered flag, hard light from behind. None of its logos or brands is
+  used, and the CTC colours stay. It carries the CTC logo on side and forehead and "COMMUNITY TEAM
   CUP" on the visor strip (owner). A head and neck restraint sits behind the helmet and on the shoulders, with tethers and
   belts (owner). The figure stays in the background: black and grey, no yellow, over the whole height.
 - The drafts are in `assets/driver-card/`: `helmet.html` draws `fig.png` with three.js 0.170.0 in a browser, `background.html`
