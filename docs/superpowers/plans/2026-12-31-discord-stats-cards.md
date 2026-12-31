@@ -81,7 +81,7 @@ verify(followup).setAllowedMentions(List.of());
 
 - [ ] **Step 2: Run them, expect failures**
 
-`./scripts/test-feedback.py unit 'PickGatewayMessageTest,JdaPickGatewayResponseTest,SimulationGatewayTransportTest'` fails to compile, `python3 -m unittest sim.tests.test_discord_standin` fails on the missing attachment.
+`./scripts/test-feedback.py unit 'PickGatewayMessageTest,JdaPickGatewayResponseTest,SimulationGatewayTransportTest'` fails to compile, `python3 -B -m unittest discover -s sim/tests -p test_discord_standin.py` fails on the missing attachment.
 
 - [ ] **Step 3: Implement**
 
@@ -357,7 +357,7 @@ Start the stack with `sim/ctc-sim.sh`, generate the cards of one season, then ru
 
 - [ ] **Step 4: Run the tests of all tasks once more**
 
-`./scripts/test-feedback.py unit 'PickGateway*Test,Public*Test,Stats*Test,TeamCard*Test,DriverCardPainterTest,PrivatePicks*Test'` and `python3 -m unittest discover -s sim/tests`, one after the other.
+`./scripts/test-feedback.py unit 'PickGateway*Test,Public*Test,Stats*Test,TeamCard*Test,DriverCardPainterTest,PrivatePicks*Test'` and `python3 -B -m unittest discover -s sim/tests`, one after the other.
 
 - [ ] **Step 5: Commit** `docs(discord): describe the cards of /stats and /teamcard`
 
