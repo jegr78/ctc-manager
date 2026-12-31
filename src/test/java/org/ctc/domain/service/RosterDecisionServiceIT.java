@@ -9,6 +9,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -36,6 +38,7 @@ import org.ctc.domain.service.RosterAssessor.Assessment;
 import org.ctc.domain.service.RosterAssessor.Assessment.State;
 import org.ctc.domain.service.RosterDecisionService.Outcome;
 import org.ctc.domain.service.RosterDecisionService.Shown;
+import org.ctc.testsupport.ConcurrentAttempts;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +60,7 @@ class RosterDecisionServiceIT {
 
 	@Autowired private RosterDecisionService service;
 	@Autowired private RosterAssessor assessor;
+	@Autowired private DriverTransferService transfers;
 	@Autowired private TestHelper helper;
 	@Autowired private TransactionTemplate tx;
 	@Autowired private Clock clock;
@@ -316,6 +320,49 @@ class RosterDecisionServiceIT {
 		assertThat(drivers.findById(driver.getId()).orElseThrow().getPsnId()).isEqualTo(newId);
 		assertThat(aliases(driver)).containsExactly(driver.getPsnId());
 		assertDecided(stored(request), RosterRequestStatus.APPROVED);
+	}
+
+	@Test
+	void givenRequestsThatNeedNoApproval_whenAllAreApproved_thenTheNotesSayWhy() {
+		// given
+		register(driver, main);
+		register(other, rival);
+		score(other);
+		var done = add(main, driver);
+		var refused = add(main, other);
+
+		// when
+		var outcome = service.approveAll(List.of(shown(done), shown(refused)), ADMIN);
+
+		// then
+		assertThat(outcome).isEqualTo(new Outcome(0, List.of(driver.getPsnId() + " is already in the roster", other.getPsnId() + " already raced for "
+				+ rival.getShortName() + " this season and cannot race for another team. The only option is a guest start in the race lineup")));
+		assertOpen(done);
+		assertOpen(refused);
+	}
+
+	@Test
+	void givenTwoDecisionsOnOneRequest_whenTheyRunAtOnce_thenTheSecondWaitsAndFindsItDecided() throws Exception {
+		// given
+		var request = add(main, driver);
+		var shown = shown(request);
+
+		// when
+		var refusal = ConcurrentAttempts.second(tx, () -> transfers.lockSeason(season.getId()), () -> {
+			try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+				var decisions = List.of(workers.submit(() -> service.approve(shown, null, false, null, ADMIN)),
+						workers.submit(() -> service.approve(shown, null, false, null, ADMIN)));
+				for (var decision : decisions) decision.get(20, TimeUnit.SECONDS);
+				return null;
+			}
+		});
+
+		// then
+		assertThat(refusal).hasRootCauseInstanceOf(BusinessRuleException.class)
+				.hasRootCauseMessage(driver.getPsnId() + ": this request is no longer open");
+		assertDecided(stored(request), RosterRequestStatus.APPROVED);
+		assertRegistered(driver.getId(), main);
+		assertAnnounced(request);
 	}
 
 	@Test

@@ -66,7 +66,9 @@ public class RosterDecisionService {
 				try {
 					decide(each.requestId(), actor, request -> {
 						var now = assessAsShown(request, each.token());
-						if (!now.collective()) throw new BusinessRuleException(name(request) + ": decide this request on its own");
+						if (now.state() == State.MOVE || now.state() == State.NEW_SIMILAR) {
+							throw new BusinessRuleException(name(request) + ": decide this request on its own");
+						}
 						return approve(request, now, false, null, actor);
 					});
 					approved.add(each.requestId());
