@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.dataimport.DriverMatchingService;
@@ -26,6 +27,7 @@ import org.ctc.domain.model.LineupWindowEvent;
 import org.ctc.domain.model.LineupWindowKind;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceNumbering;
+import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.picks.ChannelPickActor;
@@ -145,18 +147,23 @@ public class LineupTargetService {
     }
 
     /**
-     * The organisation's registered drivers, those of a team that replaced the fielding one, and everybody in the latest
-     * lineup of one of these teams this season who has not raced for another organisation.
+     * The organisation's registered drivers, those of a team that replaced the fielding one, and everybody in a latest
+     * lineup of one of these teams this season that is not applied, unless he raced for another organisation. A driver
+     * who left the roster is missing.
      */
     public List<LineupChoice> choices(Race race, Team team) {
         var season = race.getMatchday().getSeason();
         var successors = LineupTargetRules.successorTeams(race, team).stream().map(Team::getId).toList();
         Predicate<Team> own = other -> LineupTargetRules.sameOrganisation(other, team) || successors.contains(other.getId());
+        var registrations = seasonDrivers.findBySeasonId(season.getId()).stream()
+                .filter(registration -> own.test(registration.getTeam())).toList();
+        var former = registrations.stream().filter(registration -> !registration.isInRoster())
+                .map(registration -> registration.getDriver().getId()).collect(Collectors.toSet());
         var choices = new LinkedHashMap<String, LineupChoice>();
-        seasonDrivers.findBySeasonId(season.getId()).stream().filter(registration -> own.test(registration.getTeam()))
+        registrations.stream().filter(SeasonDriver::isInRoster)
                 .map(registration -> LineupChoice.known(registration.getDriver(), registration.getTeam().getShortName()))
                 .forEach(choice -> choices.put(choice.key(), choice));
-        submitted(race, team, own).forEach(choice -> choices.putIfAbsent(choice.key(), choice));
+        submitted(race, team, own).stream().filter(choice -> !former.contains(choice.driverId())).forEach(choice -> choices.putIfAbsent(choice.key(), choice));
         return choices.values().stream().sorted(Comparator.comparing(LineupChoice::psnId, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(LineupChoice::key)).toList();
     }
@@ -164,10 +171,10 @@ public class LineupTargetService {
     private List<LineupChoice> submitted(Race race, Team team, Predicate<Team> own) {
         var entries = revisions.findLatestBySeasonId(race.getMatchday().getSeason().getId()).stream()
                 .filter(revision -> own.test(revision.getSubmission().getTeam()))
+                // The drivers of an applied lineup are registered, unless they were removed since.
+                .filter(revision -> revision.getSubmission().status() != LineupStatus.APPLIED)
                 .filter(revision -> !opposing(revision.getSubmission(), team))
-                // The proposals of an applied lineup are registered drivers by now, maybe under another PSN ID.
-                .flatMap(revision -> revision.lineup().entries().stream()
-                        .filter(entry -> !entry.proposed() || revision.getSubmission().status() != LineupStatus.APPLIED)).toList();
+                .flatMap(revision -> revision.lineup().entries().stream()).toList();
         if (entries.isEmpty()) return List.of();
         var byName = matching.findExactDrivers(entries.stream().filter(LineupPayload.Entry::proposed).map(LineupPayload.Entry::psnId).toList());
         var known = new LinkedHashMap<UUID, Driver>();

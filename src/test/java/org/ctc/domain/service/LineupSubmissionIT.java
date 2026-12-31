@@ -53,6 +53,7 @@ class LineupSubmissionIT {
     @Autowired LineupTargetService targets;
     @Autowired LineupSubmissionService lineupSubmissions;
     @Autowired LineupApplyService applies;
+    @Autowired RosterService roster;
     @Autowired ScoringService scoring;
     @Autowired RaceLineupService editor;
     @Autowired PlayoffService playoffService;
@@ -743,6 +744,65 @@ class LineupSubmissionIT {
     }
 
     @Test
+    void givenFormerDrivers_whenListingChoices_thenLeaveThemOut() {
+        // given
+        UUID former = driverIds.getFirst(), submitted = driverIds.get(1), proposed = driverIds.get(2), active = driverIds.get(3);
+        leaveRoster(former, submitted, proposed);
+        tx.executeWithoutResult(status -> drivers.findById(proposed).orElseThrow().addAlias("Test_Earlier"));
+        correct(firstRace, first, entry(submitted), LineupPayload.Entry.proposal("Test_Earlier", null));
+        // when / then
+        assertThat(choices(firstRace, first)).extracting(choice -> choice.driverId()).contains(active)
+                .doesNotContain(former, submitted, proposed).doesNotContainNull();
+    }
+
+    @Test
+    void givenADriverRemovedAfterHisLineupWasApplied_whenListingChoices_thenLeaveHimOut() {
+        // given
+        UUID removed = unregisteredDriver("TLU"), scorer = driverIds.getFirst();
+        var receipt = correct(firstRace, first, entry(removed), entry(scorer));
+        apply(firstRace, first, receipt, Map.of(), Map.of());
+        tx.executeWithoutResult(status -> {
+            var race = races.findById(firstRace).orElseThrow();
+            race.getResults().add(new RaceResult(race, drivers.findById(scorer).orElseThrow(), 1, 1, false));
+        });
+        // when
+        roster.removeFromSeason(removed, seasonId, RosterService.Removal.DEREGISTER);
+        // then
+        assertThat(choices(secondRace, second)).extracting(choice -> choice.driverId()).contains(scorer).doesNotContain(removed);
+    }
+
+    @Test
+    void givenANewerRevisionAfterTheApply_whenListingChoices_thenOfferItsDrivers() {
+        // given
+        UUID added = unregisteredDriver("TLU");
+        var receipt = correct(firstRace, first, entry(driverIds.getFirst()));
+        apply(firstRace, first, receipt, Map.of(), Map.of());
+        // when
+        lineupSubmissions.correct(firstRace, first, receipt.version() + 1, UUID.randomUUID(), manager,
+                payload(List.of(entry(added), LineupPayload.Entry.proposal("Test_Fresh", null))), "Test correction");
+        // then
+        assertThat(choices(secondRace, second)).extracting(choice -> choice.psnId()).contains(psnId(added), "Test_Fresh");
+    }
+
+    @Test
+    void givenAFormerDriver_whenHisLineupIsSubmittedAndApplied_thenHeIsInTheRosterAgain() {
+        // given
+        open(firstRace);
+        UUID former = driverIds.getFirst(), active = driverIds.get(1);
+        leaveRoster(former);
+        assertThat(targets.refusal(firstRace, first, former)).isEmpty();
+        var receipt = submit(firstRace, first, 0, UUID.randomUUID(), List.of(entry(former), entry(active)), true);
+        assertThat(targets.load(channel(), firstRace, first).current().driverIds()).as("the submitted lineup").containsExactly(former, active);
+        // when
+        var messages = apply(firstRace, first, receipt, Map.of(), Map.of());
+        // then
+        assertThat(messages).containsExactly(psnId(former) + " is in the roster again");
+        assertThat(seasonDrivers.findBySeasonIdAndDriverId(seasonId, former).orElseThrow().isInRoster()).isTrue();
+        assertThat(registeredTeam(former)).as("his registration keeps the team").isEqualTo(first);
+        assertThat(choices(firstRace, first)).extracting(choice -> choice.driverId()).contains(former);
+    }
+
+    @Test
     void givenAnUnregisteredAndAForeignDriver_whenATeamSubmits_thenAcceptThemWithoutRevealingTheRegistration() {
         // given
         open(firstRace);
@@ -794,6 +854,11 @@ class LineupSubmissionIT {
         UUID driver = helper.createDriver(name, name).getId();
         driverIds.add(driver);
         return driver;
+    }
+
+    private void leaveRoster(UUID... former) {
+        tx.executeWithoutResult(status -> List.of(former).forEach(driver ->
+                seasonDrivers.findBySeasonIdAndDriverId(seasonId, driver).orElseThrow().setInRoster(false)));
     }
 
     private UUID raceBetween(UUID home, UUID away) {
