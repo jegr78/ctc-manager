@@ -129,11 +129,31 @@ class RosterAccessTest {
         // then
         assertThat(actor.seasonId()).isEqualTo(season.getId());
         assertThat(actor.teamId()).isEqualTo(team.getId());
+    }
 
+    @Test
+    void givenOnlyTheRoleOfAnotherSeasonsTeam_whenAuthorizing_thenRequireTheRoleOfTheActiveOne() {
         // given
+        var formerTeam = team("T-OLD");
+        formerTeam.setDiscordRoleId("400000000000000009");
+        when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of(
+                new TeamPickChannelBinding(otherSeason, formerTeam, GUILD, CHANNEL), new TeamPickChannelBinding(season, team, GUILD, CHANNEL)));
         roles("400000000000000009", MANAGER_ROLE);
+
         // when / then
-        assertThatThrownBy(this::authorize).as("the role of another season's team opens nothing").isInstanceOf(TeamRoleRequiredException.class);
+        assertThatThrownBy(this::authorize).isInstanceOf(TeamRoleRequiredException.class);
+    }
+
+    @Test
+    void givenARestoreWhileTheRolesAreRead_whenAuthorizing_thenRefuse() {
+        // given
+        when(permissions.currentPrivateRoles(GUILD, CHANNEL, USER)).thenAnswer(read -> {
+            epoch.afterRestore(null);
+            return Set.of(TEAM_ROLE, MANAGER_ROLE);
+        });
+
+        // when / then
+        assertThatThrownBy(this::authorize).isExactlyInstanceOf(BusinessRuleException.class).hasMessage(UNAVAILABLE);
     }
 
     @ParameterizedTest
@@ -189,6 +209,16 @@ class RosterAccessTest {
     void givenNoManagerRoleConfigured_whenAuthorizing_thenAskForItsSetup(String roleId) {
         // given
         config.setTeamManagerRoleId(roleId);
+
+        // when / then
+        assertRefused(ROLE_NOT_SET_UP);
+    }
+
+    @Test
+    void givenMalformedManagerRoleThatTheMemberHas_whenAuthorizing_thenAskForItsSetup() {
+        // given
+        config.setTeamManagerRoleId("manager");
+        roles(TEAM_ROLE, "manager");
 
         // when / then
         assertRefused(ROLE_NOT_SET_UP);
