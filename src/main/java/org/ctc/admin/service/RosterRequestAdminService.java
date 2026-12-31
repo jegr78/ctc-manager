@@ -8,12 +8,16 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.RosterDecisionForm;
 import org.ctc.admin.dto.RosterRequestFilter;
+import org.ctc.discord.service.GuildMemberNames;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.RosterRequest;
@@ -56,6 +60,7 @@ public class RosterRequestAdminService {
 	private final RosterDecisionService decisions;
 	private final PickSessionEpoch epoch;
 	private final ManagerIdentity managers;
+	private final GuildMemberNames memberNames;
 
 	/**
 	 * What the page shows.
@@ -122,7 +127,21 @@ public class RosterRequestAdminService {
 		public boolean approvable() { return !done() && now.state() != State.REFUSED; }
 	}
 
-	public record Decided(String title, String team, String season, String status, String decidedBy, Instant decidedAt, String reason) {}
+	/** {@code withdrawnBy} is the Discord ID of the team manager, then {@code decidedBy} is null. */
+	public record Decided(String title, String team, String season, String status, String decidedBy, String withdrawnBy, Instant decidedAt, String reason) {}
+
+	/** The names of team managers on Discord. */
+	public record Managers(Map<String, String> names) {
+		public Managers { names = Map.copyOf(names); }
+
+		public String name(String discordId) { return names.getOrDefault(discordId, "team member " + discordId); }
+	}
+
+	/** The team managers of the page. Outside the transaction of the page, because it may ask Discord. */
+	public Managers managers(Overview page) {
+		return new Managers(memberNames.of(Stream.concat(page.groups().stream().flatMap(group -> group.items().stream()).map(Item::sentBy),
+				page.decided().stream().map(Decided::withdrawnBy).filter(Objects::nonNull)).toList()));
+	}
 
 	public long openCount() { return requests.countByStatus(RosterRequestStatus.OPEN); }
 
@@ -224,9 +243,9 @@ public class RosterRequestAdminService {
 
 	private static Decided decided(RosterRequest request) {
 		String status = STATUSES.stream().filter(choice -> choice.value() == request.getStatus()).findFirst().orElseThrow().label();
-		boolean byTeam = request.getStatus() == RosterRequestStatus.WITHDRAWN;
+		boolean withdrawn = request.getStatus() == RosterRequestStatus.WITHDRAWN;
 		return new Decided(title(request), request.getTeam().getShortName(), request.getSeason().getDisplayLabel(), status,
-				(byTeam ? "Team member " : "") + request.getDecidedBy(), request.getDecidedAt(), request.getReason());
+				withdrawn ? null : request.getDecidedBy(), withdrawn ? request.getDecidedBy() : null, request.getDecidedAt(), request.getReason());
 	}
 
 	private static String group(RosterRequest request, boolean withSeason) {

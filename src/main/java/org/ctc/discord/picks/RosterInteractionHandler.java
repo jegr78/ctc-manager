@@ -36,6 +36,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class RosterInteractionHandler implements PickGatewayInteractionHandler {
+    /** Discord's limit for the title of a form. */
+    private static final int MAX_TITLE = 45;
+
     private static final int LINE_LENGTH = 900;
     private final PickAccessService access;
     private final RosterRequestService requests;
@@ -77,8 +80,11 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
                     case "open-add" -> reply.openModal(new PickGatewayModal(session.modalAction("add", List.of()), "Add driver", List.of(
                             psnField("PSN ID"),
                             new PickGatewayModal.Text("name", "Display name (optional)", false, "", 0, LineupPayload.MAX_NAME, false))));
-                    case "open-rename" -> reply.openModal(new PickGatewayModal(session.modalAction("rename", chosen(event, action)),
-                            "Change PSN ID", List.of(psnField("New PSN ID"))));
+                    case "open-rename" -> {
+                        var driver = chosen(event, action);
+                        reply.openModal(new PickGatewayModal(session.modalAction("rename", driver),
+                                renameTitle(session.psnIds.get(driver.getFirst().value())), List.of(psnField("New PSN ID"))));
+                    }
                     default -> { return false; }
                 }
                 return true;
@@ -87,6 +93,11 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
             reply.replyPrivate(refused.getMessage());
             return true;
         }
+    }
+
+    private static String renameTitle(String psnId) {
+        String title = "Change PSN ID of " + psnId;
+        return title.length() <= MAX_TITLE ? title : title.substring(0, MAX_TITLE - 1) + "…";
     }
 
     private static PickGatewayModal.Text psnField(String label) {
@@ -126,27 +137,37 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
         var typed = DriverDialogViews.typed(psnId, displayName);
         session.typed = typed.entry();
         if (!found.similar().isEmpty()) similar(session, psnId, found.similar(), reply);
-        else if (typed.entry() == null) overview(session, typed.problem(), reply);
+        else if (typed.entry() == null) overview(session, refusal(typed.problem()), reply);
         else plan(session, proposed(typed.entry()), reply);
     }
 
     private void similar(Session session, String typed, List<DriverSearchService.Hit> similar, PickGatewayResponse.Continuation reply) {
-        String heading = heading(requests.view(session.actor));
+        var view = requests.view(session.actor);
+        var active = view.active().stream().map(LineupChoice::driverId).collect(Collectors.toSet());
+        var offered = similar.stream().filter(hit -> !active.contains(hit.driverId())).toList();
+        var text = new StringBuilder(heading(view));
+        list(text, "Already in your roster", similar.stream().filter(hit -> active.contains(hit.driverId())).map(hit -> escape(hit.psnId())).toList());
         session.clearActions();
         var buttons = new ArrayList<PickGatewayMessage.Button>();
         if (session.typed != null) buttons.add(button(session, "add-typed", DriverDialogViews.addTypedLabel(session.typed.psnId())));
         buttons.add(button(session, "overview", "Back"));
-        var options = DriverDialogViews.options(similar);
-        PickInteractionViews.send(reply, heading + "\n" + DriverDialogViews.similarText(typed, similar), buttons,
+        if (offered.isEmpty()) {
+            PickInteractionViews.send(reply, text.append("\nNothing has been added yet.").toString(), buttons, null);
+            return;
+        }
+        var options = DriverDialogViews.options(offered);
+        PickInteractionViews.send(reply, text.append('\n').append(DriverDialogViews.similarText(typed, similar)).toString(), buttons,
                 new PickGatewayMessage.Selection(session.action(new Action("similar", SELECT, 0, options)), "Choose a driver", options));
     }
 
     private void plan(Session session, RosterChange change, PickGatewayResponse.Continuation reply) {
         String note = "";
         try {
-            session.plan(requests.plan(session.actor, Stream.concat(session.changes().stream(), Stream.of(change)).toList()));
+            var others = session.changes().stream().filter(other -> !other.sameDriver(change));
+            var replaced = session.plan(requests.plan(session.actor, Stream.concat(others, Stream.of(change)).toList()));
+            if (replaced.isPresent()) note = "This replaces your earlier change for " + escape(replaced.get().driver()) + ".";
         } catch (BusinessRuleException refused) {
-            note = escape(refused.getMessage()) + ".";
+            note = refusal(escape(refused.getMessage()) + ".");
         }
         overview(session, note, reply);
     }
@@ -159,7 +180,7 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
         } catch (RetryLaterException later) {
             throw later;
         } catch (BusinessRuleException refused) {
-            overview(session, "Not sent: " + escape(reason(refused)) + ".", reply);
+            overview(session, refusal("Not sent: " + escape(reason(refused)) + "."), reply);
             return;
         }
         var view = requests.view(session.actor);
@@ -174,7 +195,7 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
         } catch (RetryLaterException later) {
             throw later;
         } catch (BusinessRuleException refused) {
-            overview(session, "Not withdrawn: " + escape(reason(refused)) + ".", reply);
+            overview(session, refusal("Not withdrawn: " + escape(reason(refused)) + "."), reply);
             return;
         }
         String note = withdrawn == 0 ? "Nothing was withdrawn. The chosen requests are no longer open."
@@ -220,6 +241,8 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
         var view = requests.view(session.actor);
         var active = view.active().stream().map(driver -> option(driver, null));
         var former = view.former().stream().map(driver -> option(driver, "No longer active"));
+        session.psnIds = Stream.concat(view.active().stream(), view.former().stream())
+                .collect(Collectors.toMap(driver -> driver.driverId().toString(), LineupChoice::psnId));
         var options = switch (select) {
             case "remove" -> active.toList();
             case "bring-back" -> view.former().stream().map(driver -> option(driver, null)).toList();
@@ -281,6 +304,8 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
             case RENAME -> "~ " + words + ": " + note;
         };
     }
+
+    private static String refusal(String text) { return "**" + text + "**"; }
 
     private static String counted(int count, String what) { return count + " " + what + (count == 1 ? "" : "s"); }
 

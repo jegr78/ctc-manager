@@ -104,7 +104,7 @@ class RosterNotifierTest {
         background.remove().run();
 
         // then
-        assertThat(messages(MANAGEMENT, 1)).containsExactly("New roster requests: `TMN` for 2091 | #1 | Test Season, 2 changes. Open roster requests: 7");
+        assertThat(messages(MANAGEMENT, 1)).containsExactly("New roster requests: `TMN` for Test Season (2091), 2 changes. Open roster requests: 7");
     }
 
     @Test
@@ -118,7 +118,7 @@ class RosterNotifierTest {
         notifier(true, Runnable::run).onReceived(new RosterRequestsReceived(batch));
 
         // then
-        assertThat(messages(MANAGEMENT, 1)).containsExactly("New roster requests: `'@everyone` for 2091 | #1 | Test Season, 1 change. Open roster requests: 1");
+        assertThat(messages(MANAGEMENT, 1)).containsExactly("New roster requests: `'@everyone` for Test Season (2091), 1 change. Open roster requests: 1");
     }
 
     @Test

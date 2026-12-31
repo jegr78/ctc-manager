@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -63,7 +64,7 @@ class RosterInteractionHandlerTest {
     private final DriverSearchService search = mock(DriverSearchService.class);
     private final RosterInteractionHandler handler = new RosterInteractionHandler(access, requests, search, new RosterSessionStore(clock, epoch::get, 8));
     private final RosterActor actor = new RosterActor("100", "200", "300", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 0);
-    private final LineupChoice nick = driver("RA_Nick88"), falk = driver("MRL_Falk"), kolb = driver("MRL_Kolb"), hawke = driver("MRL_Hawke");
+    private final LineupChoice nick = driver("RA_Nick88"), falk = driver("MRL_Falk"), kolb = driver("MRL_Kolb"), hawke = driver("MRL_Hawke"), sand = driver("ABC_Sand88");
     private PickInteractionHandlerTest.Response response;
     private Executor work = Runnable::run;
     private String user = "300";
@@ -76,7 +77,7 @@ class RosterInteractionHandlerTest {
         when(requests.plan(eq(actor), anyList())).thenAnswer(call -> {
             List<RosterChange> changes = call.getArgument(1);
             var change = changes.getLast();
-            var known = Stream.of(nick, falk, kolb, hawke).filter(driver -> driver.driverId().equals(change.driverId())).findFirst();
+            var known = Stream.of(nick, falk, kolb, hawke, sand).filter(driver -> driver.driverId().equals(change.driverId())).findFirst();
             return switch (change.kind()) {
                 case ADD -> new PlannedRosterChange(change, known.map(LineupChoice::psnId).orElse(change.psnId()), "new driver");
                 case REMOVE -> new PlannedRosterChange(change, known.orElseThrow().psnId(), known.orElseThrow().equals(kolb)
@@ -150,7 +151,7 @@ class RosterInteractionHandlerTest {
     @Test
     void givenSimilarNames_whenAdded_thenTheyAreOfferedBeforeANewDriver() {
         // given
-        when(search.search("nick88")).thenReturn(new DriverSearchService.Result(null, List.of(hit(nick))));
+        when(search.search("nick88")).thenReturn(new DriverSearchService.Result(null, List.of(hit(sand))));
         command();
         // when
         add("nick88", "Nick");
@@ -159,7 +160,7 @@ class RosterInteractionHandlerTest {
         assertThat(plain()).isEqualTo("MRL · Season 2027\nThese drivers already exist and match nick88. "
                 + "Choose the driver if he is one of them. Nothing has been added yet.");
         assertThat(response.last().selection().placeholder()).isEqualTo("Choose a driver");
-        assertThat(options()).containsExactly("RA_Nick88 · last team MRL (2026)");
+        assertThat(options()).containsExactly("ABC_Sand88 · last team MRL (2026)");
         assertThat(rows()).containsExactly(List.of("Add nick88 as a new driver", "Back"));
         // when
         var offered = response.last();
@@ -167,7 +168,7 @@ class RosterInteractionHandlerTest {
         // then
         assertThat(planned()).containsExactly(new RosterChange(ADD, null, "nick88", "Nick"));
         // when
-        dispatch(Kind.SELECT, offered.selection().id(), Map.of("selection", List.of(nick.driverId().toString())));
+        dispatch(Kind.SELECT, offered.selection().id(), Map.of("selection", List.of(sand.driverId().toString())));
         assertThat(response.text).as("a choice of a message that was answered").containsExactly(USED);
         assertThat(response.messages).isEmpty();
     }
@@ -175,29 +176,55 @@ class RosterInteractionHandlerTest {
     @Test
     void givenSimilarNames_whenOneIsChosenOrTheManagerGoesBack_thenOnlyTheChoiceIsPlanned() {
         // given
-        when(search.search("nick88")).thenReturn(new DriverSearchService.Result(null, List.of(hit(nick))));
+        when(search.search("nick88")).thenReturn(new DriverSearchService.Result(null, List.of(hit(sand))));
         command();
         // when / then
         add("nick88", "");
         click("Back");
         assertThat(plain()).startsWith("MRL · Season 2027\nActive:").doesNotContain("Your changes");
         add("nick88", "");
-        select(nick.driverId().toString());
-        assertThat(planned()).containsExactly(new RosterChange(ADD, nick.driverId(), null, null));
+        select(sand.driverId().toString());
+        assertThat(planned()).containsExactly(new RosterChange(ADD, sand.driverId(), null, null));
     }
 
     @Test
     void givenTextThatIsNoPsnId_whenAdded_thenItOnlySearches() {
         // given
-        when(search.search("88 nick")).thenReturn(new DriverSearchService.Result(null, List.of(hit(nick))));
+        when(search.search("88 nick")).thenReturn(new DriverSearchService.Result(null, List.of(hit(sand))));
         command();
         // when / then
         add("88 nick", "");
         assertThat(rows()).containsExactly(List.of("Back"));
         click("Back");
         add("99 nobody", "");
-        assertThat(plain()).endsWith("\n\nA new driver's PSN ID has 3 to 16 letters, digits, hyphens or underscores and starts with a letter.");
+        assertThat(plain()).endsWith("\n\n**A new driver's PSN ID has 3 to 16 letters, digits, hyphens or underscores and starts with a letter.**");
         verify(requests, never()).plan(any(), any());
+    }
+
+    @Test
+    void givenSimilarNamesOfTheOwnRoster_whenAdded_thenTheyAreNamedAndNotOffered() {
+        // given
+        when(search.search("nick88")).thenReturn(new DriverSearchService.Result(null, List.of(hit(nick), hit(sand), hit(falk), hit(hawke))));
+        command();
+        // when
+        add("nick88", "");
+        // then
+        assertThat(plain()).isEqualTo("MRL · Season 2027\nAlready in your roster: RA_Nick88, MRL_Falk\nThese drivers already exist and match nick88. "
+                + "Choose the driver if he is one of them. Nothing has been added yet.");
+        assertThat(options()).as("a former driver can come back").containsExactly("ABC_Sand88 · last team MRL (2026)", "MRL_Hawke · last team MRL (2026)");
+    }
+
+    @Test
+    void givenOnlySimilarNamesOfTheOwnRoster_whenAdded_thenThereIsNothingToChoose() {
+        // given
+        when(search.search("MRL_F")).thenReturn(new DriverSearchService.Result(null, List.of(hit(falk))));
+        command();
+        // when
+        add("MRL_F", "");
+        // then
+        assertThat(plain()).isEqualTo("MRL · Season 2027\nAlready in your roster: MRL_Falk\nNothing has been added yet.");
+        assertThat(response.last().selection()).isNull();
+        assertThat(rows()).containsExactly(List.of("Add MRL_F as a new driver", "Back"));
     }
 
     @Test
@@ -208,7 +235,7 @@ class RosterInteractionHandlerTest {
         // when
         choose("Remove driver", kolb);
         // then
-        assertThat(plain()).endsWith("\n\nMRL_Kolb is in the submitted lineup of MRL for MD1. Correct it first.").doesNotContain("Your changes");
+        assertThat(plain()).endsWith("\n\n**MRL_Kolb is in the submitted lineup of MRL for MD1. Correct it first.**").doesNotContain("Your changes");
     }
 
     @Test
@@ -225,13 +252,58 @@ class RosterInteractionHandlerTest {
         // when
         select(hawke.driverId().toString());
         // then
-        assertThat(response.modal.title()).isEqualTo("Change PSN ID");
+        assertThat(response.modal.title()).isEqualTo("Change PSN ID of MRL_Hawke");
         assertThat(response.modal.fields()).containsExactly(new PickGatewayModal.Text("psn", "New PSN ID", false, "", 3, 16, true));
         // when
         submit(Map.of("psn", List.of(" MRL_Hawke2 ")));
         // then
         assertThat(planned()).containsExactly(new RosterChange(RENAME, hawke.driverId(), "MRL_Hawke2", null));
         assertThat(plain()).endsWith("~ rename MRL_Hawke: new PSN ID MRL_Hawke2");
+    }
+
+    @Test
+    void givenAPlannedChange_whenTheSameDriverIsChangedAgain_thenTheLatestOneIsSent() {
+        // given
+        command();
+        rename(falk, "MRL_Falk1");
+        click("Remove driver");
+        select(kolb.driverId().toString());
+        // when
+        rename(falk, "MRL_Falk2");
+        // then
+        assertThat(plain()).contains("- remove MRL_Kolb", "~ rename MRL_Falk: new PSN ID MRL_Falk2")
+                .doesNotContain("MRL_Falk1").endsWith("\n\nThis replaces your earlier change for MRL_Falk.");
+        // when
+        click("Remove driver");
+        select(falk.driverId().toString());
+        click("Send 2 changes");
+        // then
+        verify(requests).send(eq(actor), any(), eq(List.of(new RosterChange(REMOVE, kolb.driverId(), null, null),
+                new RosterChange(REMOVE, falk.driverId(), null, null))));
+    }
+
+    @Test
+    void givenAPlannedNewDriver_whenAddedAgain_thenTheLatestDisplayNameCounts() {
+        // given
+        command();
+        add("New_Driver", "First");
+        // when
+        add("new_driver", "Second");
+        // then
+        assertThat(planned()).containsExactly(new RosterChange(ADD, null, "new_driver", "Second"));
+        assertThat(plain()).endsWith("This replaces your earlier change for New_Driver.");
+    }
+
+    @Test
+    void givenAPlannedChange_whenTheNextOneIsRefused_thenTheEarlierOneStays() {
+        // given
+        command();
+        rename(falk, "MRL_Falk1");
+        doThrow(new BusinessRuleException("MRL_Kolb is the PSN ID of another driver")).when(requests).plan(any(), any());
+        // when
+        rename(falk, "MRL_Kolb");
+        // then
+        assertThat(plain()).contains("~ rename MRL_Falk: new PSN ID MRL_Falk1").endsWith("\n\n**MRL_Kolb is the PSN ID of another driver.**");
     }
 
     @Test
@@ -289,7 +361,7 @@ class RosterInteractionHandlerTest {
         choose("Remove driver", kolb);
         // when / then
         click("Send 1 change");
-        assertThat(plain()).contains("- remove MRL_Kolb").endsWith("\n\nNot sent: There is already an open request for MRL_Kolb. Withdraw it first.");
+        assertThat(plain()).contains("- remove MRL_Kolb").endsWith("\n\n**Not sent: There is already an open request for MRL_Kolb. Withdraw it first.**");
         String send = button("Send 1 change");
         dispatch(Kind.BUTTON, send, Map.of());
         assertThat(response.notices).containsExactly("Discord did not answer");
@@ -332,10 +404,10 @@ class RosterInteractionHandlerTest {
         choose("Remove driver", kolb);
         // when / then
         click("Send 1 change");
-        assertThat(plain()).endsWith("\n\nNot sent: The roster changed while saving. Try again.");
+        assertThat(plain()).endsWith("\n\n**Not sent: The roster changed while saving. Try again.**");
         click("Withdraw request");
         select(open.id().toString());
-        assertThat(plain()).startsWith("MRL").endsWith("\n\nNot withdrawn: The roster changed while saving. Try again.");
+        assertThat(plain()).startsWith("MRL").endsWith("\n\n**Not withdrawn: The roster changed while saving. Try again.**");
     }
 
     @Test
@@ -657,6 +729,12 @@ class RosterInteractionHandlerTest {
     private List<String> options() { return response.last().selection().options().stream().map(PickGatewayModal.Option::label).toList(); }
     private void command() { dispatch(Kind.COMMAND, "roster", Map.of()); }
     private void addNew(String psnId) { add(psnId, ""); }
+    private void rename(LineupChoice driver, String psnId) {
+        click("Change PSN ID");
+        select(driver.driverId().toString());
+        submit(Map.of("psn", List.of(psnId)));
+    }
+
     private void add(String psnId, String name) { click("Add driver"); submit(Map.of("psn", List.of(psnId), "name", List.of(name))); }
     private void choose(String button, LineupChoice driver) { click(button); select(driver.driverId().toString()); }
     private void select(String... values) { dispatch(Kind.SELECT, response.last().selection().id(), Map.of("selection", List.of(values))); }

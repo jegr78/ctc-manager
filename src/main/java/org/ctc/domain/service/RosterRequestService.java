@@ -216,7 +216,7 @@ public class RosterRequestService {
 				throw new BusinessRuleException("There is already an open request for " + common(subject, other) + ". Withdraw it first");
 			});
 			earlier.stream().filter(subject::overlaps).findFirst().ifPresent(other -> {
-				throw new BusinessRuleException(common(subject, other) + " is in your changes twice");
+				throw new BusinessRuleException(common(subject, other) + " is already in your changes");
 			});
 			earlier.add(subject);
 		}

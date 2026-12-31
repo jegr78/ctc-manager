@@ -132,6 +132,10 @@ public class DiscordRestClient {
         return members == null ? List.of() : members;
     }
 
+    public GuildMember fetchGuildMember(String guildId, String userId) throws DiscordApiException {
+        return execute(() -> accessRead().uri("/guilds/{guildId}/members/{userId}", guildId, userId).retrieve().body(GuildMember.class));
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record GuildMember(String nick, MemberUser user) {
         @Override public String toString() { return "GuildMember[opaque]"; }

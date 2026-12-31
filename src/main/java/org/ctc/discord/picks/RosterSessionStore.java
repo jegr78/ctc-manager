@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
@@ -84,6 +85,8 @@ public final class RosterSessionStore {
         private UUID batch = UUID.randomUUID();
         /** The typed driver while similar existing ones are offered. */
         LineupPayload.Entry typed;
+        /** The PSN IDs of the offered drivers by driver ID. */
+        Map<String, String> psnIds = Map.of();
 
         Session(RosterActor actor, Instant expires) { this.actor = actor; this.expires = expires; }
 
@@ -98,7 +101,14 @@ public final class RosterSessionStore {
         /** Identifies the planned changes, so that a repeated sending of the same ones stores nothing twice. */
         UUID batch() { return batch; }
 
-        void plan(PlannedRosterChange change) { planned.add(change); batch = UUID.randomUUID(); }
+        /** The latest change of a driver counts. Returns the one that it replaces. */
+        Optional<PlannedRosterChange> plan(PlannedRosterChange change) {
+            var earlier = planned.stream().filter(other -> other.change().sameDriver(change.change())).findFirst();
+            earlier.ifPresent(planned::remove);
+            planned.add(change);
+            batch = UUID.randomUUID();
+            return earlier;
+        }
 
         void clearPlanned() { planned.clear(); batch = UUID.randomUUID(); }
 

@@ -93,6 +93,7 @@ public class RosterRequestController {
 	private String page(RosterRequestAdminService.Overview overview, Model model) {
 		model.addAttribute("seasons", seasons.findAllNewestFirst());
 		model.addAttribute("page", overview);
+		model.addAttribute("managers", service.managers(overview));
 		return "admin/roster-requests";
 	}
 

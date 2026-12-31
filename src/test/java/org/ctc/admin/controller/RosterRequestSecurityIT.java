@@ -1,6 +1,7 @@
 package org.ctc.admin.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,7 +9,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.ctc.discord.service.GuildMemberNames;
 import org.ctc.domain.model.RosterRequest;
 import org.ctc.domain.model.RosterRequestKind;
 import org.ctc.domain.model.RosterRequestStatus;
@@ -45,6 +50,7 @@ class RosterRequestSecurityIT {
 	@Autowired private SeasonManagementService seasons;
 	@Autowired private TeamRepository teams;
 	@Autowired private RosterRequestRepository requests;
+	@MockitoBean private GuildMemberNames memberNames;
 
 	@Test
 	void givenAnonymousUser_whenReadingThePage_thenRequireAuthentication() throws Exception {
@@ -69,11 +75,13 @@ class RosterRequestSecurityIT {
 
 	@Test
 	@WithMockUser("test-manager")
-	void givenAuthenticatedManager_whenRejecting_thenHisNameIsStored() throws Exception {
+	void givenAuthenticatedManager_whenRejecting_thenTheSenderIsNamedAndTheDecisionCarriesTheManager() throws Exception {
 		// given
 		var request = request();
+		when(memberNames.of(List.of("300000000000000031"))).thenReturn(Map.of("300000000000000031", "Test <Manager>"));
 		var page = Jsoup.parse(mvc.perform(get(PAGE).param("seasonId", "")).andExpect(status().isOk())
 				.andExpect(view().name("admin/roster-requests")).andReturn().getResponse().getContentAsString());
+		assertThat(page.getElementById("request-" + request).text()).contains("UTC by Test <Manager>");
 		var form = page.getElementById("request-" + request).select("form").first();
 
 		// when

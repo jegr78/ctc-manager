@@ -26,7 +26,7 @@ public class GuildMemberSearch {
 
     /** A person on the server with the name shown there. */
     public record MemberHit(String userId, String username, String displayName) {
-        private static MemberHit of(GuildMember member) {
+        static MemberHit of(GuildMember member) {
             var user = member.user();
             String globalName = hasText(user.globalName()) ? user.globalName() : user.username();
             return new MemberHit(user.id(), user.username(), hasText(member.nick()) ? member.nick() : globalName);

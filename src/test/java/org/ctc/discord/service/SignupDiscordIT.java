@@ -179,7 +179,7 @@ class SignupDiscordIT {
         await().untilAsserted(() -> wm.verify(1, postRequestedFor(urlPathEqualTo(MESSAGES)).withHeader("Authorization", equalTo("Bot test-bot-token"))
                 .withRequestBody(equalToJson("""
                         {"content":"New team signup: `Test Announced` for %s. Open signups: %d","allowed_mentions":{"parse":[]},"enforce_nonce":true}
-                        """.formatted(season.getDisplayLabel(), open), true, true))
+                        """.formatted(season.title(), open), true, true))
                 .withRequestBody(matchingJsonPath("$.nonce", matching("[A-Za-z0-9_-]{22}")))));
         assertThat(wm.getAllServeEvents()).hasSize(1);
         assertThat(wm.getAllServeEvents().getFirst().getRequest().getBodyAsString()).doesNotContain("Test Manager", "test.manager", "Test Steward");

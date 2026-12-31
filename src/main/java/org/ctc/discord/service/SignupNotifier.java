@@ -69,7 +69,7 @@ public class SignupNotifier {
 
     private String content(TeamSignup signup) {
         // Strangers choose the name, and inline code shows links, mentions and markup as plain text.
-        return "New team signup: `" + signup.getName().replace('`', '\'') + "` for " + signup.getSeason().getDisplayLabel()
+        return "New team signup: `" + signup.getName().replace('`', '\'') + "` for " + signup.getSeason().title()
                 + ". Open signups: " + signups.countByStatus(SignupStatus.OPEN);
     }
 }
