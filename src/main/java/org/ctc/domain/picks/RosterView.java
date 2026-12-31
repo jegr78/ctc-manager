@@ -10,6 +10,13 @@ import org.ctc.domain.model.RosterRequestKind;
 public record RosterView(String team, String season, List<LineupChoice> active, List<LineupChoice> former,
                          List<Request> open, List<Request> rejected) {
 
+	public RosterView {
+		active = List.copyOf(active);
+		former = List.copyOf(former);
+		open = List.copyOf(open);
+		rejected = List.copyOf(rejected);
+	}
+
 	/**
 	 * A stored request.
 	 *
