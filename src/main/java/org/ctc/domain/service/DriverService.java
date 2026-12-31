@@ -17,6 +17,7 @@ import org.ctc.domain.repository.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -148,6 +149,32 @@ public class DriverService {
         } catch (DataIntegrityViolationException e) {
             throw new BusinessRuleException("PSN ID '" + psnId + "' or one of the aliases is already in use");
         }
+    }
+
+    /**
+     * Makes the PSN ID the current one and keeps the old one as alias; a nickname equal to the old ID follows.
+     * Throws BusinessRuleException when another driver holds it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void rename(Driver driver, String psnId) {
+        String wanted = psnId.trim();
+        String previous = driver.getPsnId();
+        if (wanted.equals(previous)) {
+            return;
+        }
+        validatePsnId(driver.getId(), wanted).ifPresent(reason -> {
+            throw new BusinessRuleException(reason);
+        });
+        driver.getAliases().removeIf(alias -> alias.getAlias().equalsIgnoreCase(wanted));
+        driverRepository.flush();
+        driver.setPsnId(wanted);
+        if (driver.getNickname().equals(previous)) {
+            driver.setNickname(wanted);
+        }
+        if (!previous.equalsIgnoreCase(wanted)) {
+            driver.addAlias(previous);
+        }
+        log.info("Renamed driver {}", driver.getId());
     }
 
     /** The reason another driver blocks the PSN ID, empty when it is free. */
