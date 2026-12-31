@@ -602,7 +602,7 @@ class DataAuditServiceIT {
             assertThat(finding.subject()).startsWith("Driver " + driver.getPsnId() + " in Test_Audit_" + id);
             assertThat(finding.evidence()).isEqualTo("Driver " + driver.getPsnId() + " left the roster of "
                     + alpha.getShortName() + " but is in its lineup for " + matchday.getLabelWithGroup() + ", "
-                    + nextDay.getLabelWithGroup());
+                    + nextDay.getLabelWithGroup() + ".");
             assertThat(finding.correction()).contains("driver page", "out of the lineup");
         });
 

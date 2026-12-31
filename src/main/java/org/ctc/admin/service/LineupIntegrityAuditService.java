@@ -116,7 +116,7 @@ public class LineupIntegrityAuditService {
                 if (matchdays.isEmpty()) continue;
                 findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS, "Driver " + driver.getPsnId() + " in " + season.title(),
                         "Driver " + driver.getPsnId() + " left the roster of " + registration.getTeam().getShortName()
-                                + " but is in its lineup for " + matchdays,
+                                + " but is in its lineup for " + matchdays + ".",
                         "Bring the driver back on the driver page or take the driver out of the lineup."));
             }
         }
