@@ -44,6 +44,7 @@ public class DriverMergeService {
 	private final RaceResultRepository raceResultRepository;
 	private final PsnAliasRepository psnAliasRepository;
 	private final ScoringService scoringService;
+	private final RosterRequestRepository rosterRequests;
 	private final DriverTransferService transfers;
 	private final DriverOrganisationRule organisations;
 
@@ -204,6 +205,8 @@ public class DriverMergeService {
 			alias.setDriver(target);
 			psnAliasRepository.save(alias);
 		}
+
+		rosterRequests.findByDriverId(sourceId).forEach(request -> request.setDriver(target));
 
 		// Transfer source PSN-ID as alias on target (idempotent).
 		int psnIdCreated = 0;

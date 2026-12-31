@@ -88,6 +88,7 @@ public class DiscordGlobalConfigService {
 		current.setIncidentStaffRoleIds(nullSafe(form.getIncidentStaffRoleIds()));
 		current.setStewardsForumTagIds(nullSafe(form.getStewardsForumTagIds()));
 		current.setSignupChannelId(blankToNull(form.getSignupChannelId()));
+		current.setTeamManagerRoleId(blankToNull(form.getTeamManagerRoleId()));
 		DiscordGlobalConfig saved = repo.save(current);
 		log.info("Updated discord_global_config (id={}, guildId={})", saved.getId(), saved.getGuildId());
 		events.publishEvent(new DiscordGlobalConfigSavedEvent());

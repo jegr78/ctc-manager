@@ -68,4 +68,7 @@ public class DiscordGlobalConfig extends BaseEntity {
 
     @Column(length = 32)
     private String signupChannelId;
+
+    @Column(length = 32)
+    private String teamManagerRoleId;
 }
