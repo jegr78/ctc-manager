@@ -166,7 +166,6 @@ public class DriverService {
             throw new BusinessRuleException(reason);
         });
         driver.getAliases().removeIf(alias -> alias.getAlias().equalsIgnoreCase(wanted));
-        driverRepository.flush();
         driver.setPsnId(wanted);
         if (driver.getNickname().equals(previous)) {
             driver.setNickname(wanted);
