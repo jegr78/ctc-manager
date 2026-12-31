@@ -580,9 +580,9 @@ class RosterRequestServiceIT {
 
 		// when / then
 		assertRefused(() -> service.send(manager(), batch, List.of(remove(driver), rename(driver, "Zyx" + id))),
-				driver.getPsnId() + " is in your changes twice");
+				driver.getPsnId() + " is already in your changes");
 		assertRefused(() -> service.send(manager(), batch, List.of(rename(driver, "Zyx" + id), add("zYX" + id))),
-				"zYX" + id + " is in your changes twice");
+				"zYX" + id + " is already in your changes");
 		assertThat(batch(batch)).isEmpty();
 	}
 
@@ -802,7 +802,7 @@ class RosterRequestServiceIT {
 		// when / then
 		assertRefused(() -> service.plan(actor, List.of(add(driver))), driver.getPsnId() + " is already in the roster");
 		assertRefused(() -> service.plan(actor, List.of(add("zyx" + id))), "There is already an open request for zyx" + id + ". Withdraw it first");
-		assertRefused(() -> service.plan(actor, List.of(remove(driver), rename(driver, "Lynx" + id))), driver.getPsnId() + " is in your changes twice");
+		assertRefused(() -> service.plan(actor, List.of(remove(driver), rename(driver, "Lynx" + id))), driver.getPsnId() + " is already in your changes");
 		assertRefused(() -> service.plan(actor, List.of(rename(driver, "1x"))),
 				"The new PSN ID has 3 to 16 letters, digits, hyphens or underscores and starts with a letter");
 		assertRefused(() -> service.plan(actor, List.of(remove(other))),

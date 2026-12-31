@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -258,6 +259,51 @@ class RosterInteractionHandlerTest {
         // then
         assertThat(planned()).containsExactly(new RosterChange(RENAME, hawke.driverId(), "MRL_Hawke2", null));
         assertThat(plain()).endsWith("~ rename MRL_Hawke: new PSN ID MRL_Hawke2");
+    }
+
+    @Test
+    void givenAPlannedChange_whenTheSameDriverIsChangedAgain_thenTheLatestOneIsSent() {
+        // given
+        command();
+        rename(falk, "MRL_Falk1");
+        click("Remove driver");
+        select(kolb.driverId().toString());
+        // when
+        rename(falk, "MRL_Falk2");
+        // then
+        assertThat(plain()).contains("- remove MRL_Kolb", "~ rename MRL_Falk: new PSN ID MRL_Falk2")
+                .doesNotContain("MRL_Falk1").endsWith("\n\nThis replaces your earlier change for MRL_Falk.");
+        // when
+        click("Remove driver");
+        select(falk.driverId().toString());
+        click("Send 2 changes");
+        // then
+        verify(requests).send(eq(actor), any(), eq(List.of(new RosterChange(REMOVE, kolb.driverId(), null, null),
+                new RosterChange(REMOVE, falk.driverId(), null, null))));
+    }
+
+    @Test
+    void givenAPlannedNewDriver_whenAddedAgain_thenTheLatestDisplayNameCounts() {
+        // given
+        command();
+        add("New_Driver", "First");
+        // when
+        add("new_driver", "Second");
+        // then
+        assertThat(planned()).containsExactly(new RosterChange(ADD, null, "new_driver", "Second"));
+        assertThat(plain()).endsWith("This replaces your earlier change for New_Driver.");
+    }
+
+    @Test
+    void givenAPlannedChange_whenTheNextOneIsRefused_thenTheEarlierOneStays() {
+        // given
+        command();
+        rename(falk, "MRL_Falk1");
+        doThrow(new BusinessRuleException("MRL_Kolb is the PSN ID of another driver")).when(requests).plan(any(), any());
+        // when
+        rename(falk, "MRL_Kolb");
+        // then
+        assertThat(plain()).contains("~ rename MRL_Falk: new PSN ID MRL_Falk1").endsWith("\n\n**MRL_Kolb is the PSN ID of another driver.**");
     }
 
     @Test
@@ -683,6 +729,12 @@ class RosterInteractionHandlerTest {
     private List<String> options() { return response.last().selection().options().stream().map(PickGatewayModal.Option::label).toList(); }
     private void command() { dispatch(Kind.COMMAND, "roster", Map.of()); }
     private void addNew(String psnId) { add(psnId, ""); }
+    private void rename(LineupChoice driver, String psnId) {
+        click("Change PSN ID");
+        select(driver.driverId().toString());
+        submit(Map.of("psn", List.of(psnId)));
+    }
+
     private void add(String psnId, String name) { click("Add driver"); submit(Map.of("psn", List.of(psnId), "name", List.of(name))); }
     private void choose(String button, LineupChoice driver) { click(button); select(driver.driverId().toString()); }
     private void select(String... values) { dispatch(Kind.SELECT, response.last().selection().id(), Map.of("selection", List.of(values))); }

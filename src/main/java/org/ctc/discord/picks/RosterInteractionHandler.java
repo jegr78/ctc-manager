@@ -152,7 +152,9 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
     private void plan(Session session, RosterChange change, PickGatewayResponse.Continuation reply) {
         String note = "";
         try {
-            session.plan(requests.plan(session.actor, Stream.concat(session.changes().stream(), Stream.of(change)).toList()));
+            var others = session.changes().stream().filter(other -> !other.sameDriver(change));
+            var replaced = session.plan(requests.plan(session.actor, Stream.concat(others, Stream.of(change)).toList()));
+            if (replaced.isPresent()) note = "This replaces your earlier change for " + escape(replaced.get().driver()) + ".";
         } catch (BusinessRuleException refused) {
             note = refusal(escape(refused.getMessage()) + ".");
         }
