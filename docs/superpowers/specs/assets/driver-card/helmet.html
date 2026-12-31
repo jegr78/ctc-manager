@@ -80,7 +80,7 @@ for(const m of[1,-1]){
  seat(ext(pill(.24,.125,.10),.05,plastic),m*76*D,.12,.012,m*-.12);
  seat(disk(.052,.10,metal),m*71*D,.145,.06);seat(disk(.052,.10,metal),m*82*D,.105,.06);
  seat(disk(.024,.115,rubber),m*71*D,.145,.06);seat(disk(.024,.115,rubber),m*82*D,.105,.06);
- seat(disk(.125,.035,metal),m*92*D,-.60,.03);seat(disk(.082,.06,plastic),m*92*D,-.60,.03);seat(disk(.035,.075,metal),m*92*D,-.60,.03);
+ seat(disk(.125,.035,metal),m*106*D,-.62,.03);seat(disk(.082,.06,plastic),m*106*D,-.62,.03);seat(disk(.035,.075,metal),m*106*D,-.62,.03);
  seat(ext(pill(.24,.075,.045),.04,plastic),m*30*D,.90,.0,m*.9);
 }
 // neck rim
@@ -97,9 +97,29 @@ body.add(loft([[-1.66,.7,.7,0],[-1.8,1.05,.86,-.02],[-1.95,1.5,.95,-.04],[-2.2,1
 for(const m of[1,-1]){const c=new T.CatmullRomCurve3([[1.0,-2.42,0],[1.62,-2.56,0],[1.98,-3.05,0],[2.1,-4.0,.02],[2.06,-5.2,.25],[1.95,-6.6,.6],[1.9,-9,.7]].map(p=>new T.Vector3(p[0]*m,p[1],p[2])));
  const t=new T.Mesh(new T.TubeGeometry(c,140,.60,56),suit);t.castShadow=t.receiveShadow=true;body.add(t);
 }
-body.rotation.y=-.5;body.scale.set(.88,1,.92);body.position.set(.12,0,-.05);
+body.rotation.y=-1.0;body.scale.set(.88,1,.92);body.position.set(.12,0,-.05);
+// head and neck restraint
+const carbon=canvas(512,512,(g,w)=>{g.fillStyle='#26262b';g.fillRect(0,0,w,w);const n=16,c=w/n;for(let i=0;i<n;i++)for(let j=0;j<n;j++){g.fillStyle=(i+j)%4<2?'#3f3f47':'#1a1a1e';g.fillRect(i*c,j*c,c,c)}});carbon.wrapS=carbon.wrapT=T.RepeatWrapping;
+const cmat=(x,y)=>{const t=carbon.clone();t.repeat.set(x,y);t.needsUpdate=true;return new T.MeshPhysicalMaterial({map:t,roughness:.38,...clear,side:T.DoubleSide})};
+const hans=new T.Group();hans.rotation.y=body.rotation.y;hans.position.copy(body.position);S.add(hans);
+const ctop=p=>lerp(-.72,-1.72,smooth(.42,1.0,Math.abs(p)/(118*D))),RX=1.16,RZ=1.2;
+const ring=(p,y,o)=>{const k=smooth(-1.8,-.7,y)*.09+o;return new T.Vector3((RX+k)*Math.sin(p),y,-(RZ+k)*Math.cos(p))};
+const slab=v=>{const q=v*4,i=Math.min(3,Math.floor(q)),t=q-i;return [[0,t],[t,1],[1,1-t],[1-t,0]][i]};
+hans.add(patch((u,v)=>{const p=lerp(-118,118,u)*D,[o,h]=slab(v);return ring(p,lerp(-1.92,ctop(p),h),.085*o)},120,48,cmat(14,6)));
+hans.add(patch((u,v)=>{const p=lerp(-112,112,u)*D,b=v*2*Math.PI,c=ring(p,ctop(p),.042);return new T.Vector3(c.x+.055*Math.cos(b)*Math.sin(p),c.y+.045*Math.sin(b),c.z-.055*Math.cos(b)*Math.cos(p))},120,16,plastic));
+const sweep=(ps,wd,th,mat)=>{const c=new T.CatmullRomCurve3(ps.map(p=>new T.Vector3(...p)));hans.add(patch((u,v)=>{const p=c.getPoint(u),t=c.getTangent(u),x=new T.Vector3(1,0,0);x.addScaledVector(t,-x.dot(t)).normalize();const n=new T.Vector3().crossVectors(x,t).normalize();if(n.y+n.z<0)n.negate();const [a,b]=slab(v);return p.clone().addScaledVector(x,(b-.5)*wd).addScaledVector(n,(a-.5)*th)},90,48,mat))};
+const web=new T.MeshStandardMaterial({color:0x3a3a41,roughness:.75,side:T.DoubleSide});
+for(const m of[1,-1]){
+ const path=o=>[[.98*m,-1.80+o*.9,-.34],[.99*m,-1.72+o,-.02],[.93*m,-1.80+o,.52],[.84*m,-2.12+o*.8,.98+o*.7],[.76*m,-2.62+o*.3,1.2+o],[.72*m,-3.05,1.25+o]];
+ {const c=cmat(2,9);c.clearcoat=0;c.roughness=.85;c.envMapIntensity=.35;sweep(path(.03),.46,.1,c)}
+ sweep([...path(.1),[.62*m,-4.4,1.2],[.5*m,-6.2,1.14],[.45*m,-9,1.16]],.3,.03,web);
+}
+S.updateMatrixWorld(true);
+for(const m of[1,-1]){const a=surf(m*106*D,sOfY(-.62),.075).applyMatrix4(head.matrixWorld),p=(m>0?1:-1)*58*D,b=hans.localToWorld(ring(p,ctop(p)-.2,.12)),mid=a.clone().lerp(b,.5);mid.add(new T.Vector3(mid.x,0,mid.z).normalize().multiplyScalar(.07));
+ const c=new T.CatmullRomCurve3([a,mid,b]);S.add(patch((u,v)=>c.getPoint(u).add(new T.Vector3(0,(v-.5)*.13,0)),40,4,new T.MeshStandardMaterial({color:0x8d8d95,roughness:.7,side:T.DoubleSide})));
+ const k=new T.Mesh(new T.SphereGeometry(.075,24,16),metal);k.position.copy(b);S.add(k)}
 const cam=new T.PerspectiveCamera(16,W/H,.1,100),az=(new URLSearchParams(location.search).get('az')??57)*D,dist=+(new URLSearchParams(location.search).get('d')??36.5);
 cam.position.set(-Math.cos(az)*dist,1.4,Math.sin(az)*dist);cam.lookAt(0,-2,0);cam.updateMatrixWorld();
-cam.setViewOffset(W,H,+(new URLSearchParams(location.search).get('ox')??-205),+(new URLSearchParams(location.search).get('oy')??105),W,H);
+cam.setViewOffset(W,H,+(new URLSearchParams(location.search).get('ox')??-205),+(new URLSearchParams(location.search).get('oy')??135),W,H);
 R.render(S,cam);document.title='done';
 </script>
