@@ -285,6 +285,36 @@ class PickGatewayDispatcherTest {
     }
 
     @Test
+    void givenQueuedWork_whenTheGatewayStops_thenItsPermitsAndCallbacksAreReleased() throws Exception {
+        // given
+        settings.setWorkers(1);
+        settings.setQueueCapacity(4);
+        var budget = new PublicWorkBudget(settings);
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var finished = new java.util.concurrent.atomic.AtomicInteger();
+        PickGatewayInteractionHandler blocking = (event, reply) -> reply.deferPrivate(continuation -> {
+            started.countDown();
+            java.util.concurrent.locks.LockSupport.parkNanos(java.time.Duration.ofSeconds(10).toNanos());
+        }, finished::incrementAndGet);
+        var stopping = new PickGatewayDispatcher(settings, blocking, imports, Clock.fixed(PickGatewayReplyTest.NOW, ZoneOffset.UTC), epoch::get,
+                command -> true, budget.slots());
+        when(response.deferPrivate()).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(mock(PickGatewayResponse.Continuation.class)));
+        stopping.start();
+        stopping.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.COMMAND, "stats"));
+        assertThat(started.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        stopping.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.COMMAND, "stats"));
+        stopping.accept(GUILD, event(GUILD, PickGatewayInteraction.Kind.AUTOCOMPLETE, "stats"));
+        assertThat(budget.slots().availablePermits()).as("the queued autocomplete holds the permit").isZero();
+        // when
+        stopping.stop();
+        // then
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(3)).untilAsserted(() -> {
+            assertThat(finished).as("running and queued answer").hasValue(2);
+            assertThat(budget.slots().availablePermits()).isEqualTo(1);
+        });
+    }
+
+    @Test
     void givenFailingAutocompleteHandler_whenDispatching_thenAnswerWithoutChoices() {
         // given
         dispatcher.start();

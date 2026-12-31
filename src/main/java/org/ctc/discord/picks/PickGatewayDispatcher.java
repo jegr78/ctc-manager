@@ -35,7 +35,7 @@ public class PickGatewayDispatcher {
                 || settings.getQueueCapacity() < 1 || settings.getQueueCapacity() > 256) {
             throw new IllegalArgumentException("Picks workers or queue capacity are outside supported bounds");
         }
-        var pool = new ThreadPoolTaskExecutor();
+        var pool = new DiscardingPool();
         pool.setCorePoolSize(settings.getWorkers());
         pool.setMaxPoolSize(settings.getWorkers());
         pool.setQueueCapacity(settings.getQueueCapacity());
@@ -102,7 +102,7 @@ public class PickGatewayDispatcher {
             return;
         }
         try {
-            pool.execute(() -> {
+            pool.execute(new PickGatewayTask(() -> {
                 try {
                     if (clock.instant().isBefore(interaction.createdAt().plusSeconds(3))) handler.onInteraction(interaction, reply);
                 } catch (RuntimeException failure) {
@@ -111,10 +111,18 @@ public class PickGatewayDispatcher {
                 } finally {
                     publicSlots.release();
                 }
-            });
+            }, publicSlots::release));
         } catch (RuntimeException rejected) {
             publicSlots.release();
             reply.replyChoices(java.util.List.of());
+        }
+    }
+
+    /** Releases what queued work holds, because a reconnect stops the pool while the limits live on. */
+    private static final class DiscardingPool extends ThreadPoolTaskExecutor {
+        @Override protected void cancelRemainingTask(Runnable task) {
+            super.cancelRemainingTask(task);
+            if (task instanceof PickGatewayTask queued) queued.discarded().run();
         }
     }
 

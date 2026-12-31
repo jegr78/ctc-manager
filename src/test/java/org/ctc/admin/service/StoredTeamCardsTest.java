@@ -87,6 +87,23 @@ class StoredTeamCardsTest {
 	}
 
 	@Test
+	void givenReplacedTeam_whenReading_thenOnlySeasonsItFinishedCount() throws IOException {
+		// given
+		var successor = team("Test Bravo", "T-ALF");
+		store(enter(older, alpha), PNG);
+		var replaced = enter(newer, alpha);
+		replaced.setSuccessor(enter(newer, successor));
+		store(replaced, PNG);
+		// when / then
+		assertThat(cards.inSeason(alpha.getId(), newer.getId())).as("the file may be that of the successor").isEmpty();
+		assertThat(cards.newest(alpha.getId())).get().extracting(StoredTeamCards.StoredCard::seasonId).isEqualTo(older.getId());
+		assertThat(cards.bySeasonTeam(replaced.getId())).isEmpty();
+		assertThat(cards.newest(successor.getId())).isPresent();
+		when(seasons.counted()).thenReturn(List.of(newer));
+		assertThat(cards.choices("alpha")).as("a team without a card of its own is not offered").isEmpty();
+	}
+
+	@Test
 	void givenUnusableFile_whenReading_thenEmpty() throws IOException {
 		// given
 		var file = store(enter(newer, alpha), new byte[0]);

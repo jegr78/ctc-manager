@@ -80,7 +80,7 @@ public final class PickGatewayReply {
                 };
                 if (!currentGeneration()) { guarded.replyPrivate(RESET); finish.run(); return; }
                 try {
-                    work.execute(() -> {
+                    work.execute(new PickGatewayTask(() -> {
                         try {
                             if (!continuationValid()) return;
                             if (!currentGeneration()) { guarded.replyPrivate(RESET); return; }
@@ -90,7 +90,7 @@ public final class PickGatewayReply {
                         } finally {
                             finish.run();
                         }
-                    });
+                    }, finish));
                 } catch (RejectedExecutionException saturated) {
                     guarded.notice(BUSY);
                     finish.run();

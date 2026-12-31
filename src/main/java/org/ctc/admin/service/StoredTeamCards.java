@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.picks.PickGatewayMessage;
@@ -61,7 +62,7 @@ public class StoredTeamCards {
 	private List<StatsCandidates.Candidate> teamsWithStoredCard() {
 		var teams = new HashMap<UUID, Team>();
 		for (var season : seasons.counted()) {
-			TeamCardService.teamsWithCard(season).stream().filter(cards::cardExists).map(SeasonTeam::getTeam)
+			entries(season).filter(cards::cardExists).map(SeasonTeam::getTeam)
 					.forEach(team -> teams.put(team.getId(), team));
 		}
 		return teams.values().stream().sorted(Comparator.comparing(Team::getName, String.CASE_INSENSITIVE_ORDER).thenComparing(Team::getId))
@@ -69,8 +70,13 @@ public class StoredTeamCards {
 	}
 
 	private Optional<StoredCard> first(List<Season> seasons, Predicate<SeasonTeam> wanted) {
-		return seasons.stream().flatMap(season -> TeamCardService.teamsWithCard(season).stream()).filter(wanted)
+		return seasons.stream().flatMap(StoredTeamCards::entries).filter(wanted)
 				.flatMap(entry -> read(entry).stream()).findFirst();
+	}
+
+	/** Without replaced teams, whose place and possibly file name belong to the successor. */
+	private static Stream<SeasonTeam> entries(Season season) {
+		return TeamCardService.teamsWithCard(season).stream().filter(entry -> !entry.isReplaced());
 	}
 
 	private Optional<StoredCard> read(SeasonTeam entry) {

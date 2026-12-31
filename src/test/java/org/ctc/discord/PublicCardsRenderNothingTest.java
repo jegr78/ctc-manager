@@ -18,6 +18,7 @@ class PublicCardsRenderNothingTest {
         String source = Files.readString(Path.of("src/main/java/org/ctc", type + ".java"));
         // then
         assertThat(source).as("a request from Discord must never start a browser").doesNotContain("generateCard", "generateAllCards", "cardBefore",
-                "cardsBefore", "cardsAfter", "renderAhead", "TeamCardRenderer", "SandboxedHtmlRenderer");
+                "cardsBefore", "cardsAfter", "renderAhead", "TeamCardRenderer", "SandboxedHtmlRenderer",
+                "ensureCardOnDisk", "DiscordPostService", "playwright");
     }
 }

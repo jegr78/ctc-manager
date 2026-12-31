@@ -1,6 +1,7 @@
 package org.ctc.discord.picks;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,11 +28,15 @@ public class TeamCardInteractionHandler implements PickGatewayInteractionHandler
         switch (event.kind()) {
             case AUTOCOMPLETE -> reply.replyChoices(choices(event.option("name")));
             case BUTTON -> share(event, reply);
-            default -> answers.answer(event, reply, () -> {
-                var team = teams.identify(event.option("name"));
-                return answer(cards.newest(team.id()).orElseThrow(() -> new StatsLookupException("No team card yet for " + team.name() + ".")));
-            });
+            default -> answers.answer(event, reply, () -> answer(card(event.option("name"))));
         }
+    }
+
+    private StoredTeamCards.StoredCard card(String name) {
+        return Optional.ofNullable(StatsCandidates.uuid(name)).flatMap(cards::newest).orElseGet(() -> {
+            var team = teams.identify(name);
+            return cards.newest(team.id()).orElseThrow(() -> new StatsLookupException("No team card yet for " + team.name() + "."));
+        });
     }
 
     private void share(PickGatewayInteraction event, PickGatewayReply reply) {

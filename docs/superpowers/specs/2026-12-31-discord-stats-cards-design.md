@@ -53,6 +53,7 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 - Call: if the newest season has no stored card yet, the next older one is shown. The answer always names the season.
 - Call: a chosen sub-team gets its own card, although its alltime figures roll up to the parent. A chosen parent gets the
   card of the newest season it raced in itself. A parent that only ever fielded sub-teams has no card.
+- A team replaced during a season has no card for it, because its place belongs to the successor.
 - Call: `/teamcard` suggests only teams that have a stored card.
 - The figures in the text are live, those on the card are from its last generation. Between a result and the next
   generation they can differ. Call: the embed footer names the date of the card, "Card of 28 Dec 2026".

@@ -69,6 +69,19 @@ class TeamCardInteractionHandlerTest {
     }
 
     @Test
+    void givenSuggestedTeam_whenAsking_thenItsCardNeedsNoPlaceOnARoster() {
+        // given
+        when(teams.identify(CARD.teamId().toString())).thenThrow(new StatsLookupException("No team found"));
+        when(cards.newest(CARD.teamId())).thenReturn(Optional.of(CARD));
+        // when
+        handle(PickGatewayInteraction.Kind.COMMAND, "teamcard", Map.of("name", List.of(CARD.teamId().toString())));
+        // then
+        var sent = ArgumentCaptor.forClass(PickGatewayMessage.class);
+        verify(continuation).replyPrivate(sent.capture());
+        assertThat(sent.getValue().image()).isEqualTo(CARD.image());
+    }
+
+    @Test
     void givenUnknownName_whenAsking_thenSayNoTeamFound() {
         // given
         when(teams.identify("nobody")).thenThrow(new StatsLookupException("No team found"));
