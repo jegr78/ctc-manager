@@ -116,7 +116,7 @@ public class DriverTransferService {
                 + ". Take him out there first");
     }
 
-    /** Locks the season, then its races, as every write that judges results does before it reads them. */
+    /** Locks the season, then its races. */
     Season lockSeason(UUID seasonId) {
         try {
             var season = seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));

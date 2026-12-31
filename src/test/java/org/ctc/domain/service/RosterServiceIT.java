@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +55,10 @@ class RosterServiceIT {
 	@Autowired private LineupSubmissionRepository submissions;
 	@Autowired private LineupSubmissionRevisionRepository revisions;
 	@Autowired private EntityManager entityManager;
+
+	private enum Naming {
+		DRIVER, ALIAS, CURRENT_PSN_ID
+	}
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
 	private final String alias = "T-old-" + id;
@@ -75,7 +80,7 @@ class RosterServiceIT {
 		rival = testHelper.createTeam("Test Roster Rival " + id, "Test_RR_" + id);
 		List.of(subOne, subTwo, rival).forEach(season::addTeam);
 		season = seasonRepository.save(season);
-		driver = testHelper.createDriver("Test_Roster_" + id, "Test Roster Driver");
+		driver = testHelper.createDriver("T-now-" + id, "Test Roster Driver");
 		driver.addAlias(alias);
 		other = testHelper.createDriver("Test_Roster_Other_" + id, "Test Roster Other");
 		race = createRace(1);
@@ -170,12 +175,16 @@ class RosterServiceIT {
 	}
 
 	@ParameterizedTest
-	@ValueSource(booleans = {true, false})
-	void givenOnlyTheLatestSubmittedLineupOfASisterTeam_whenRemoved_thenRefused(boolean known) {
+	@EnumSource(Naming.class)
+	void givenOnlyTheLatestSubmittedLineupOfASisterTeam_whenRemoved_thenRefused(Naming naming) {
 		// given
 		register(subOne);
 		submit(subTwo, Entry.known(other));
-		submit(subTwo, known ? Entry.known(driver) : Entry.proposal(alias.toUpperCase(), null));
+		submit(subTwo, switch (naming) {
+			case DRIVER -> Entry.known(driver);
+			case ALIAS -> Entry.proposal(alias.toUpperCase(), null);
+			case CURRENT_PSN_ID -> Entry.proposal(driver.getPsnId().toUpperCase(), null);
+		});
 
 		// when / then
 		assertRefusedForLineupOf(subTwo, Removal.DEREGISTER);
