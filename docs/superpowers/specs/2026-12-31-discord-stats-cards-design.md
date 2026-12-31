@@ -101,8 +101,8 @@ season. Right: alltime with long values.
 - Background, driver, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
   stays in the repository, with a documented command that draws the PNG again.
 - The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.
-- If the font lacks a character of the name, nickname or teams, or drawing fails, the answer goes out without the card. The font has every
-  character of the 1531 names and titles on the published team and driver pages.
+- If drawing fails, the answer goes out without the card. Characters the font lacks need no handling: PSN IDs and nicknames
+  cannot contain any (owner), and it has every character of the 1531 names and titles on the published pages.
 - Nothing is stored or cached.
 
 ## Answers
@@ -143,7 +143,7 @@ Class names and packages, the exact sizes on the card within the mockup, and how
 
 - Card choice: sub-team, parent, shared short name, missing file, older season, chosen season.
 - Limit: both commands together, expiry, busy requests, shares.
-- Driver card: every field, longest names, missing characters, no rank, only DSQs.
+- Driver card: every field, longest names, no rank, only DSQs.
 - No Discord path reaches `TeamCardRenderer`.
 - Payload tests pin the command JSON and the real multipart form with the image, private and visible.
 - The painter runs in the runtime image, not only on the build JDK.

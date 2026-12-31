@@ -25,7 +25,7 @@
 ## Review Focus
 
 - The card file is empty, no PNG or above 8 MB: `/stats` answers with text, `/teamcard` says there is no card (Task 2).
-- A PSN ID, nickname or team name with characters the font lacks, such as an emoji: the answer arrives without a picture (Task 3).
+- Drawing the driver card fails: the answer arrives without a picture (Task 5).
 - A member sends the command twice before the first answer arrives: the second one is refused, the first one is unaffected (Task 4).
 - The worker pool is full or the work throws: the member can ask again at once and is not locked out (Task 4).
 - The season or its card is gone when someone presses an old share button: "No longer available" only privately, nothing in the channel (Task 6).
@@ -155,7 +155,6 @@ Seasons come from `StatsSeasonService.counted().reversed()`, membership from `Te
 - `givenNoRankAndOnlyDisqualifications_whenLayingOut_thenShowDashes`: `-` for rank, best and average, no "of N"
 - `givenNicknameMissingOrEqualToThePsnId_whenLayingOut_thenTheTeamMovesUp`: no nickname text, team baseline 944
 - `givenLongestNames_whenPainting_thenEveryTextFitsItsWidth`: measured with the font after shrinking
-- `givenCharactersTheFontLacks_whenPainting_thenEmpty`: `"日本"` as nickname
 - `givenFigures_whenPainting_thenReturnAPngOf1080By1920BelowTheLimit`
 - `givenTwoThreads_whenPainting_thenBothSucceed`
 
@@ -179,7 +178,7 @@ Positions as in `Card.java.txt`, x / baseline / size / maximum width:
 | value n of 8 | 142 + (n % 2) * 432 / 1134 + (n / 2) * 186 / 100 / 370 | white, left |
 | bottom line | 540 / 1806 / 30 / 800 | `#c4c4c8`, centre |
 
-Text shrinks in steps of 2 down to size 20, then loses characters and gets "…". Load the font `static/admin/fonts/ConthraxSb.ttf` and the background once in the constructor. `Font.canDisplayUpTo` decides about missing characters. A `RuntimeException` or `IOException` while painting gives an empty result and `log.warn` with the exception class. Counts and decimals use the wording and format of `StatsEmbeds`; make its `count` and `decimal` reusable instead of copying them.
+Text shrinks in steps of 2 down to size 20, then loses characters and gets "…". Load the font `static/admin/fonts/ConthraxSb.ttf` and the background once in the constructor. A `RuntimeException` or `IOException` while painting gives an empty result and `log.warn` with the exception class. Counts and decimals use the wording and format of `StatsEmbeds`; make its `count` and `decimal` reusable instead of copying them.
 
 `README.md` says how to draw the background again: put three.js 0.170.0, the font and the logo beside `helmet.html`, the two headless Chromium commands with 1080 x 1920 for `fig.png` and `background.png`, then copy the PNG to the resources.
 
