@@ -67,7 +67,7 @@
     <form th:if="${page.selectable()}" id="approve-selected" th:action="@{/admin/roster-requests/approve-selected}" method="post" class="entity-editor-actions">
         <input type="hidden" name="seasonId" th:value="${page.seasonId}">
         <input type="hidden" name="generation" th:value="${page.generation}">
-        <span class="text-dim">Approves every ticked request on its own. The others stay open.</span>
+        <span class="text-dim">Approves every ticked request on its own and creates new drivers. The others stay open.</span>
         <button type="submit" class="btn btn-primary">Approve selected</button>
     </form>
 

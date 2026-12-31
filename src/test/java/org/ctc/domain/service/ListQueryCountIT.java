@@ -22,6 +22,7 @@ import org.ctc.domain.model.RosterRequest;
 import org.ctc.domain.model.RosterRequestKind;
 import org.ctc.domain.model.RosterRequestStatus;
 import org.ctc.domain.model.SeasonFormat;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.model.Track;
 import org.ctc.domain.repository.CarRepository;
 import org.ctc.domain.repository.MatchdayPickRepository;
@@ -151,20 +152,48 @@ class ListQueryCountIT {
         assertThat(statementsOf(allSeasons)).as("SQL statements for the requests of all seasons").isEqualTo(all);
     }
 
+    @Test
+    void givenMoreOpenRequestsForNewDrivers_whenListingThem_thenOnlyTheirNamesAreLookedUpAgain() {
+        // given
+        var names = List.of("Xylophone_1", "Quagmire_2", "Bumblebee_3", "Jackdaw_4");
+        requestNewDriver(names.getFirst());
+        Runnable read = () -> assertThat(rosterRequests.page(fixture.season().getId()).groups().getFirst().items())
+                .isNotEmpty().allMatch(item -> item.newDriver() && !item.choiceRequired());
+        long before = statementsOf(read);
+
+        // when
+        names.subList(1, 4).forEach(this::requestNewDriver);
+
+        // then
+        assertThat(statementsOf(read) - before)
+                .as("PSN ID, PSN ID ignoring case and alias, twice for each of three more requests, but drivers and teams once").isEqualTo(3 * 6);
+    }
+
+    private void requestNewDriver(String psnId) {
+        var request = rosterRequest(fixture.homeTeam());
+        request.setPsnId(psnId);
+        entityManager.persist(request);
+    }
+
     private void requestRosterChanges(int number) {
-        var request = new RosterRequest();
-        request.setSeason(fixture.season());
-        request.setTeam(helper.createTeam("T-QC roster " + number, "T-QC-R" + number));
-        request.setKind(RosterRequestKind.ADD);
+        var request = rosterRequest(helper.createTeam("T-QC roster " + number, "T-QC-R" + number));
         request.setDriver(driver("roster", number));
-        request.setBatchId(UUID.randomUUID());
-        request.setChannelId("200000000000000031");
-        request.setSubmittedBy("300000000000000031");
-        request.setSubmittedAt(Instant.parse("2027-02-01T18:00:00Z"));
         request.setStatus(RosterRequestStatus.APPROVED);
         request.setDecidedBy("test-admin");
         request.setDecidedAt(Instant.parse("2027-02-02T18:00:00Z"));
         entityManager.persist(request);
+    }
+
+    private RosterRequest rosterRequest(Team team) {
+        var request = new RosterRequest();
+        request.setSeason(fixture.season());
+        request.setTeam(team);
+        request.setKind(RosterRequestKind.ADD);
+        request.setBatchId(UUID.randomUUID());
+        request.setChannelId("200000000000000031");
+        request.setSubmittedBy("300000000000000031");
+        request.setSubmittedAt(Instant.parse("2027-02-01T18:00:00Z"));
+        return request;
     }
 
     private void assertConstantStatements(String page, Runnable read) {

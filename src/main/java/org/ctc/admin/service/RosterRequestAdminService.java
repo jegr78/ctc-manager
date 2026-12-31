@@ -21,6 +21,7 @@ import org.ctc.domain.service.RosterAssessor;
 import org.ctc.domain.service.RosterAssessor.Assessment;
 import org.ctc.domain.service.RosterAssessor.Assessment.State;
 import org.ctc.domain.service.RosterDecisionService;
+import org.ctc.domain.service.RosterDecisionService.Approval;
 import org.ctc.domain.service.RosterDecisionService.Outcome;
 import org.ctc.domain.service.RosterDecisionService.Shown;
 import org.springframework.stereotype.Service;
@@ -114,7 +115,7 @@ public class RosterRequestAdminService {
 		return decisions.approveAll(selected.stream().map(RosterRequestAdminService::shown).toList(), actor(principal, generation));
 	}
 
-	public String approve(UUID requestId, RosterDecisionForm form, Principal principal) {
+	public Approval approve(UUID requestId, RosterDecisionForm form, Principal principal) {
 		boolean create = RosterDecisionForm.CREATE.equals(form.getChoice());
 		return decisions.approve(new Shown(requestId, form.getToken()), create ? null : link(form.getChoice()), create, form.getMovedFrom(),
 				actor(principal, form.getGeneration()));
@@ -153,6 +154,7 @@ public class RosterRequestAdminService {
 	}
 
 	private static Item item(RosterRequest request, Assessment now, List<DriverChoice> known, RosterDecisionForm form, String refusal) {
+		if (!now.token().equals(form.getToken())) form.setChoice("");
 		var similar = now.similar().stream().map(hit -> new DriverChoice(hit.driverId().toString(), hit.label())).toList();
 		var listed = similar.stream().map(DriverChoice::value).collect(Collectors.toSet());
 		return new Item(request.getId(), title(request), request.getDisplayName(), request.getSubmittedAt(), now, similar,

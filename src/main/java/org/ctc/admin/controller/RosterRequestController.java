@@ -3,7 +3,6 @@ package org.ctc.admin.controller;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.RosterDecisionForm;
 import org.ctc.admin.service.RosterRequestAdminService;
@@ -56,23 +55,26 @@ public class RosterRequestController {
 
 	@PostMapping("/{id}/approve")
 	public String approve(@PathVariable UUID id, @ModelAttribute RosterDecisionForm form, Principal principal, Model model, RedirectAttributes redirect) {
-		return decide(id, form, () -> service.approve(id, form, principal), model, redirect);
+		return decide(id, form, () -> {
+			var approval = service.approve(id, form, principal);
+			redirect.addFlashAttribute(approval.decided() ? "successMessage" : "warningMessage", approval.message());
+		}, model, redirect);
 	}
 
 	@PostMapping("/{id}/reject")
 	public String reject(@PathVariable UUID id, @ModelAttribute RosterDecisionForm form, Principal principal, Model model, RedirectAttributes redirect) {
-		return decide(id, form, () -> service.reject(id, form, principal), model, redirect);
+		return decide(id, form, () -> redirect.addFlashAttribute("successMessage", service.reject(id, form, principal)), model, redirect);
 	}
 
 	@PostMapping("/{id}/close")
 	public String close(@PathVariable UUID id, @ModelAttribute RosterDecisionForm form, Principal principal, Model model, RedirectAttributes redirect) {
-		return decide(id, form, () -> service.close(id, form, principal), model, redirect);
+		return decide(id, form, () -> redirect.addFlashAttribute("successMessage", service.close(id, form, principal)), model, redirect);
 	}
 
 	/** After a refusal an open request shows its form as it was submitted; a decided one has none any more. */
-	private String decide(UUID id, RosterDecisionForm form, Supplier<String> decision, Model model, RedirectAttributes redirect) {
+	private String decide(UUID id, RosterDecisionForm form, Runnable decision, Model model, RedirectAttributes redirect) {
 		try {
-			redirect.addFlashAttribute("successMessage", decision.get());
+			decision.run();
 		} catch (BusinessRuleException refused) {
 			var page = service.page(form.getSeasonId(), id, form, refused.getMessage());
 			if (page.shows(id)) {

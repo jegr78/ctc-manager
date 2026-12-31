@@ -168,7 +168,7 @@ class RosterDecisionServiceIT {
 		var request = add(main, "Kestrul" + id);
 
 		// when
-		var message = service.approve(shown(request), driver.getId(), false, null, ADMIN);
+		var message = service.approve(shown(request), driver.getId(), false, null, ADMIN).message();
 
 		// then
 		assertThat(message).isEqualTo(driver.getPsnId() + " joined the roster of " + main.getShortName());
@@ -187,7 +187,7 @@ class RosterDecisionServiceIT {
 		var request = add(main, "Kestrul" + id);
 
 		// when
-		var message = service.approve(shown(request), driver.getId(), false, rival.getId(), ADMIN);
+		var message = service.approve(shown(request), driver.getId(), false, rival.getId(), ADMIN).message();
 
 		// then
 		var move = driver.getPsnId() + " moves from " + rival.getShortName() + " to " + main.getShortName();
@@ -252,7 +252,7 @@ class RosterDecisionServiceIT {
 		assertNothingAnnounced();
 
 		// when
-		var message = service.approve(shown, null, false, rival.getId(), ADMIN);
+		var message = service.approve(shown, null, false, rival.getId(), ADMIN).message();
 
 		// then
 		assertThat(message).isEqualTo(driver.getPsnId() + " moved from " + rival.getShortName() + " to " + main.getShortName());
@@ -528,6 +528,19 @@ class RosterDecisionServiceIT {
 	}
 
 	@Test
+	void givenAFormFromBeforeARestart_whenSeveralAreApproved_thenTheNoteAppearsOnce() {
+		// given
+		var shown = List.of(shown(add(main, driver)), shown(add(main, other)));
+
+		// when
+		var outcome = service.approveAll(shown, new ManagementPickActor("test-admin", "earlier:0"));
+
+		// then
+		assertThat(outcome).isEqualTo(new Outcome(0,
+				List.of("This management form was reset by a restore or application restart; reload its current version")));
+	}
+
+	@Test
 	void givenAFormFromBeforeARestart_whenDecided_thenRefused() {
 		// given
 		var request = add(main, driver);
@@ -568,7 +581,7 @@ class RosterDecisionServiceIT {
 	}
 
 	private String approve(UUID requestId) {
-		return service.approve(shown(requestId), null, false, null, ADMIN);
+		return service.approve(shown(requestId), null, false, null, ADMIN).message();
 	}
 
 	private Shown shown(UUID requestId) {

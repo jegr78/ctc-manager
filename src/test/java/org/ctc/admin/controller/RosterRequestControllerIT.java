@@ -133,6 +133,7 @@ class RosterRequestControllerIT {
 		assertThat(page.select("input[name=selected]").eachAttr("form")).containsOnly("approve-selected");
 		assertThat(page.select("input[type=checkbox][checked]")).isEmpty();
 		assertThat(page.select("#approve-selected button").eachText()).containsExactly("Approve selected");
+		assertThat(page.select("#approve-selected").text()).startsWith("Approves every ticked request on its own and creates new drivers. The others stay open.");
 		assertThat(buttons(page, free)).containsExactly("Approve", "Reject");
 		assertThat(buttons(page, similar)).containsExactly("Approve", "Reject");
 		assertThat(buttons(page, move)).containsExactly("Approve", "Reject");
@@ -219,7 +220,7 @@ class RosterRequestControllerIT {
 
 		// when
 		mvc.perform(submit(form, "approve").param("choice", other.getId().toString())).andExpect(redirectedUrl(url()))
-				.andExpect(flash().attribute("successMessage", "The request now names the linked driver and stays open. Confirm the move first: "
+				.andExpect(flash().attributeCount(1)).andExpect(flash().attribute("warningMessage", "The request now names the linked driver and stays open. Confirm the move first: "
 						+ other.getPsnId() + " moves from " + rival.getShortName() + " to " + main.getShortName()));
 
 		// then
@@ -253,6 +254,23 @@ class RosterRequestControllerIT {
 		// then
 		var decided = page().select("[data-testid=decided-request]");
 		assertThat(decided.text()).contains("Add " + similarId, main.getShortName(), "Rejected", "development-manager", "Not <yet>");
+	}
+
+	@Test
+	void givenANewDriverWhoIsSimilarToOneByNow_whenRefused_thenTheChoiceIsMadeAgain() throws Exception {
+		// given
+		var request = add(main, newId, null);
+		var form = item(page(), request).select("form").first();
+		tx.executeWithoutResult(status -> helper.createDriver(newId + "x", "Test Requests Similar"));
+
+		// when
+		var page = page(submit(form, "approve").param("choice", "create").param("reason", "Not yet"));
+
+		// then
+		assertThat(item(page, request).select("[role=alert]").text()).isEqualTo(newId + ": the situation changed, check it again");
+		assertThat(item(page, request).select("option").eachText()).startsWith("Choose a driver", newId + "x", "Create new driver");
+		assertThat(item(page, request).select("option[selected]")).isEmpty();
+		assertThat(item(page, request).select("input[name=reason]").val()).isEqualTo("Not yet");
 	}
 
 	@Test

@@ -52,10 +52,11 @@ public class RosterDecisionService {
 	/** A request with the token of the assessment the admin saw. */
 	public record Shown(UUID requestId, String token) {}
 
-	/** The number of approved requests and one note for each request that was not approved. */
+	/** The number of approved requests and why the others were not, each text once. */
 	public record Outcome(int done, List<String> notes) {}
 
-	private record Approval(boolean decided, String message) {}
+	/** The message for the admin; {@code decided} is false if the request stays open and needs another step. */
+	public record Approval(boolean decided, String message) {}
 
 	/** Approves the requests that need no decision of their own. One that is refused does not stop the others. */
 	public Outcome approveAll(List<Shown> shown, ManagementPickActor actor) {
@@ -79,7 +80,7 @@ public class RosterDecisionService {
 		} finally {
 			announce(approved);
 		}
-		return new Outcome(approved.size(), List.copyOf(notes));
+		return new Outcome(approved.size(), notes.stream().distinct().toList());
 	}
 
 	/**
@@ -89,15 +90,14 @@ public class RosterDecisionService {
 	 * @param link      an existing driver to use for a new one, or null
 	 * @param create    whether to create a new driver although similar names exist
 	 * @param movedFrom the team the confirmed move named, or null
-	 * @return the message for the admin
 	 */
-	public String approve(Shown shown, UUID link, boolean create, UUID movedFrom, ManagementPickActor actor) {
+	public Approval approve(Shown shown, UUID link, boolean create, UUID movedFrom, ManagementPickActor actor) {
 		var approval = decide(shown.requestId(), actor, request -> {
 			var now = assessAsShown(request, shown.token());
 			return link == null ? new Approval(true, approve(request, now, create, movedFrom, actor)) : link(request, now, link, actor);
 		});
 		if (approval.decided()) announce(List.of(shown.requestId()));
-		return approval.message();
+		return approval;
 	}
 
 	/** Rejects the request if it would still do what the admin saw. The team reads the reason. */
