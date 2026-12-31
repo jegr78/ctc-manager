@@ -23,6 +23,8 @@ import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.GenericComponentInteractionCreateEvent;
 import net.dv8tion.jda.api.interactions.callbacks.IModalCallback;
 import net.dv8tion.jda.api.modals.Modal;
+import net.dv8tion.jda.api.requests.restaction.WebhookMessageCreateAction;
+import net.dv8tion.jda.api.utils.FileUpload;
 
 @RequiredArgsConstructor
 public class JdaPickGatewayResponse implements PickGatewayResponse {
@@ -75,12 +77,18 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
     private static void sendVisible(InteractionHook hook, PickGatewayMessage message) {
         var rows = buttonRows(message);
         if (message.embed() != null) {
-            var send = hook.sendMessageEmbeds(embed(message.embed())).setEphemeral(false).setAllowedMentions(List.of()).setComponents(rows);
+            var send = embedded(hook, message).setEphemeral(false).setAllowedMentions(List.of()).setComponents(rows);
             if (!message.content().isEmpty()) send.setContent(message.content());
             send.queue(sent -> { }, failure -> { });
         } else {
             hook.sendMessage(message.content()).setEphemeral(false).setAllowedMentions(List.of()).setComponents(rows).queue(sent -> { }, failure -> { });
         }
+    }
+
+    private static WebhookMessageCreateAction<Message> embedded(InteractionHook hook, PickGatewayMessage message) {
+        var image = message.image();
+        if (image == null) return hook.sendMessageEmbeds(embed(message.embed(), null));
+        return hook.sendMessageEmbeds(embed(message.embed(), "attachment://" + image.name())).addFiles(FileUpload.fromData(image.bytes(), image.name()));
     }
 
     private static List<ActionRow> buttonRows(PickGatewayMessage message) {
@@ -109,7 +117,7 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
         }
         rows.addAll(buttonRows(message));
         if (message.embed() != null) {
-            var send = hook.sendMessageEmbeds(embed(message.embed())).setEphemeral(true).setAllowedMentions(List.of()).setComponents(rows);
+            var send = embedded(hook, message).setEphemeral(true).setAllowedMentions(List.of()).setComponents(rows);
             if (!message.content().isEmpty()) send.setContent(message.content());
             send.queue(sent -> { }, failure -> { });
         } else if (edit) {
@@ -119,8 +127,8 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
         }
     }
 
-    static MessageEmbed embed(PickGatewayMessage.Embed source) {
-        var builder = new EmbedBuilder().setTitle(source.title(), source.url()).setDescription(source.description());
+    private static MessageEmbed embed(PickGatewayMessage.Embed source, String imageUrl) {
+        var builder = new EmbedBuilder().setImage(imageUrl).setTitle(source.title(), source.url()).setDescription(source.description());
         source.fields().forEach(field -> builder.addField(field.name(), field.value(), field.inline()));
         if (source.footer() != null) builder.setFooter(source.footer());
         return builder.build();

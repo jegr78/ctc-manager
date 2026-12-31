@@ -241,6 +241,35 @@ class JdaPickGatewayResponseTest {
         verify(followup).queue(any(), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void givenEmbedWithImage_whenSending_thenAttachTheFileAndPointTheEmbedAtIt(boolean visible) throws Exception {
+        // given
+        when(event.deferReply(true)).thenReturn(initial);
+        var followup = mock(WebhookMessageCreateAction.class, RETURNS_SELF);
+        when(hook.sendMessageEmbeds(any(net.dv8tion.jda.api.entities.MessageEmbed.class))).thenReturn(followup);
+        var future = response.deferPrivate().toCompletableFuture();
+        var acknowledged = ArgumentCaptor.forClass(Consumer.class);
+        verify(initial).queue(acknowledged.capture(), any());
+        acknowledged.getValue().accept(hook);
+        var message = new PickGatewayMessage("", List.of(), null, new PickGatewayMessage.Embed("Test driver", null, "Alltime", List.of(), null),
+                new PickGatewayMessage.Image("driver-card.png", new byte[]{1, 2, 3}));
+        // when
+        if (visible) future.join().postVisible(message);
+        else future.join().replyPrivate(message);
+        // then
+        var embed = ArgumentCaptor.forClass(net.dv8tion.jda.api.entities.MessageEmbed.class);
+        verify(hook).sendMessageEmbeds(embed.capture());
+        assertThat(embed.getValue().getImage().getUrl()).isEqualTo("attachment://driver-card.png");
+        var file = ArgumentCaptor.forClass(net.dv8tion.jda.api.utils.FileUpload.class);
+        verify(followup).addFiles(file.capture());
+        assertThat(file.getValue().getName()).isEqualTo("driver-card.png");
+        assertThat(file.getValue().getData().readAllBytes()).containsExactly(1, 2, 3);
+        verify(followup).setEphemeral(!visible);
+        verify(followup).setAllowedMentions(List.of());
+        verify(followup).queue(any(), any());
+    }
+
     @Test
     void givenDeferredReply_whenSdkAcknowledges_thenOnlyPrivateMentionFreeFollowupsAreAvailable() {
         // given

@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -324,6 +325,28 @@ class StandinTest(unittest.TestCase):
         mine = self.call("GET", "/sim/view/state?as=" + actor)["messages"][channel]
         self.assertEqual([["Bravo Two"]], [[e["title"] for e in m["embeds"]] for m in mine],
                          "the follow-up replaces the thinking message")
+
+    def test_given_follow_up_with_image_when_delivered_then_the_message_shows_it(self):
+        # given
+        channel = next(c["id"] for c in server.STATE.guild["channels"] if c["name"] == "announcements")
+        actor = self.member("bravo-driver-2")
+        self.call("POST", "/sim/view/interact", {"as": actor, "channelId": channel, "kind": "BUTTON",
+                                                 "action": "stats", "values": {}})
+        followups = "/sim/interactions/%s/followups" % FakeCtc.received[0]["id"]
+        message = {"content": "", "buttons": [], "selection": None, "image": {"name": "driver-card.png", "bytes": "iVBORw0K"},
+                   "embed": {"title": "Bravo Two", "description": None, "fields": [], "footer": None}}
+
+        # when
+        self.call("POST", followups, {"visibility": "private", "replaces": False, "message": message})
+        self.call("POST", followups, {"visibility": "channel", "replaces": False, "message": message})
+
+        # then
+        shown = self.call("GET", "/sim/view/state?as=" + actor)["messages"][channel]
+        self.assertEqual([["driver-card.png"], ["driver-card.png"]],
+                         [[a["filename"] for a in m["attachments"]] for m in shown], "private and visible answer carry it")
+        attachment = shown[0]["attachments"][0]
+        self.assertEqual("image/png", attachment["content_type"])
+        self.assertEqual(b"\x89PNG\r\n", self.call("GET", urllib.parse.urlparse(attachment["url"]).path))
 
     def test_given_buttons_in_two_rows_when_ctc_answers_then_the_message_keeps_the_rows(self):
         # when
