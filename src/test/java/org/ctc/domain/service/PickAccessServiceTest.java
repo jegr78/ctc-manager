@@ -29,7 +29,7 @@ class PickAccessServiceTest {
     final RaceRepository races = mock(RaceRepository.class);
     final MatchdayPickRepository picks = mock(MatchdayPickRepository.class);
     final PickSessionEpoch epoch = new PickSessionEpoch();
-    final PickAccessService service = new PickAccessService(bindings, permissions, configs, matches, races, picks, epoch);
+    final PickAccessService service = new PickAccessService(bindings, permissions, configs, matches, races, picks, mock(SeasonRepository.class), epoch);
     final Season season = new Season("Test private channel access");
     final Team home = new Team();
     final Team away = new Team();
