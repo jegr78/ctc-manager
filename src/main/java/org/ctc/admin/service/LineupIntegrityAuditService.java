@@ -19,7 +19,6 @@ import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.model.LineupSubmissionRevision;
 import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.LineupWindowEvent;
-import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
@@ -30,6 +29,8 @@ import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.DriverOrganisationRule;
+import org.ctc.domain.service.DriverTransferService;
+import org.ctc.domain.service.DriverTransferService.Fielded;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -108,16 +109,13 @@ public class LineupIntegrityAuditService {
             for (var registration : registrations.findBySeasonId(season.getId())) {
                 if (registration.isInRoster()) continue;
                 var driver = registration.getDriver();
-                String matchdays = organisations.openStarts(season, driver.getId(), registration.getTeam()).stream()
-                        .map(row -> row.getRace().getMatchday())
-                        .sorted(Comparator.comparing(Matchday::getSortIndex))
-                        .map(Matchday::getLabelWithGroup).distinct()
-                        .collect(Collectors.joining(", "));
-                if (matchdays.isEmpty()) continue;
-                findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS, "Driver " + driver.getPsnId() + " in " + season.title(),
+                var fielded = organisations.openStarts(season, driver.getId(), registration.getTeam()).stream()
+                        .map(row -> new Fielded(row.getTeam(), row.getRace().getMatchday()));
+                DriverTransferService.describe(fielded).ifPresent(named -> findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS,
+                        "Driver " + driver.getPsnId() + " in " + season.title(),
                         "Driver " + driver.getPsnId() + " left the roster of " + registration.getTeam().getShortName()
-                                + " but is in its lineup for " + matchdays + ".",
-                        "Bring the driver back on the driver page or take the driver out of the lineup."));
+                                + " but is in the lineup " + named + ".",
+                        "Bring the driver back on the driver page or take the driver out of the lineup.")));
             }
         }
     }

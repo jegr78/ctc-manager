@@ -102,18 +102,23 @@ public class DriverTransferService {
     }
 
     /** A team whose lineup for a race of the matchday names the driver. */
-    record Fielded(Team team, Matchday matchday) {}
+    public record Fielded(Team team, Matchday matchday) {}
 
     /** The refusal that names each team with its matchdays, empty without a lineup. */
     static Optional<String> lineupRefusal(Driver driver, Stream<Fielded> lineups) {
+        return describe(lineups).map(named -> driver.getPsnId() + " is in the lineup " + named + ". Take him out there first");
+    }
+
+    /** "of A for MD1, MD2 and of B for MD3", empty without a lineup. */
+    public static Optional<String> describe(Stream<Fielded> lineups) {
         var matchdays = new LinkedHashMap<String, Set<String>>();
         lineups.sorted(Comparator.comparing(fielded -> fielded.matchday().getSortIndex()))
                 .forEach(fielded -> matchdays.computeIfAbsent(fielded.team().getShortName(), name -> new LinkedHashSet<>())
                         .add(fielded.matchday().getLabelWithGroup()));
         if (matchdays.isEmpty()) return Optional.empty();
-        return Optional.of(driver.getPsnId() + " is in the lineup " + matchdays.entrySet().stream()
-                .map(entry -> "of " + entry.getKey() + " for " + String.join(", ", entry.getValue())).collect(Collectors.joining(" and "))
-                + ". Take him out there first");
+        return Optional.of(matchdays.entrySet().stream()
+                .map(entry -> "of " + entry.getKey() + " for " + String.join(", ", entry.getValue()))
+                .collect(Collectors.joining(" and ")));
     }
 
     /** Locks the season, then its races. */
