@@ -183,6 +183,23 @@ class StandinTest(unittest.TestCase):
         self.assertIn("stewards", seen["Steward Bergmann"])
         self.assertNotIn("northgate-racing", seen["Steward Bergmann"])
 
+    def test_given_guild_of_the_guides_when_reading_roles_then_one_member_is_a_team_manager(self):
+        # given
+        guild = State("guild-guides.json").guild
+        role = next(r["id"] for r in guild["roles"] if r["name"] == "Team Manager")
+
+        # then
+        self.assertEqual(["NGR Marlow"], [m["username"] for m in guild["members"] if role in m["roles"]])
+        self.assertNotIn("Team Manager", [r["name"] for r in State("guild.json").guild["roles"]])
+
+    def test_given_an_option_with_a_description_when_ctc_answers_then_the_menu_keeps_it(self):
+        # when
+        _, _, components = server.discord_message({"content": "Test", "selection": {"id": "s", "options": [
+            {"label": "One", "value": "1", "description": "No longer active"}, {"label": "Two", "value": "2"}]}})
+
+        # then
+        self.assertEqual(["No longer active", None], [o["description"] for o in components[0]["components"][0]["options"]])
+
     def test_given_private_channel_when_viewing_as_non_member_then_channel_is_hidden(self):
         # given
         alpha_role = next(r["id"] for r in server.STATE.guild["roles"] if r["name"] == "Test-Alpha")

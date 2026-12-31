@@ -33,7 +33,7 @@ the season, its teams and its drivers are invented and follow the rules of 2027.
 ```bash
 sim/ctc-sim.sh seed-catalog            # once, and again when GT7 gets new cars or tracks
 sim/guides/guide.sh record lineup      # fresh simulation, season, recording, video; then drops the simulation
-sim/guides/guide.sh record all         # picks, lineup and incidents, about three minutes each
+sim/guides/guide.sh record all         # picks, lineup, roster and incidents, about three minutes each
 sim/guides/guide.sh render lineup      # only the video, after a change of captions, waiting times or cards
 ```
 

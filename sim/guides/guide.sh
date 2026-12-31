@@ -7,7 +7,7 @@ SIM=${CTC_SIM_SCRIPT:-$HERE/../ctc-sim.sh}
 HOME_DIR=${CTC_SIM_HOME:-$HOME/.ctc-sim}
 WORK=$HOME_DIR/guides
 PYTHON=$WORK/venv/bin/python
-GUIDES="picks lineup incidents"
+GUIDES="picks lineup roster incidents"
 export CTC_SIM_GUILD=guild-guides.json CTC_SIM_HOME=$HOME_DIR PLAYWRIGHT_BROWSERS_PATH=$WORK/browsers
 
 usage() {

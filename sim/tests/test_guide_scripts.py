@@ -48,6 +48,8 @@ class GuideScriptsTest(unittest.TestCase):
                     with self.subTest(guide=guide.name, label=label):
                         composed = re.fullmatch(r"(Choose |Search |Open )(track|car|category or One-Make|race values|race strategy|mandatory tyres|time)( catalog| form)?", label)
                         found = composed and all('"%s"' % part in source for part in composed.groups() if part)
+                        if re.fullmatch(r"Send \d+ changes", label):
+                            found = '"Send " + counted(planned.size(), "change")' in source
                         self.assertTrue(found or '"%s"' % label in source, label)
 
     def test_given_an_action_that_reaches_the_bot_when_reading_then_an_answer_is_expected(self):

@@ -56,6 +56,7 @@ class Season:
     report_deadline: str
     report_offset: str
     setup: Setup
+    free_drivers: tuple = ()  # known to CTC, without a team this season
 
     def team(self, short):
         return next(team for team in self.teams if team.short == short)
@@ -130,6 +131,7 @@ SEASON = Season(
     setup=Setup(entry="Gr.3 FRs", car="Mercedes-AMG GT3 '16", track="Circuit de Spa-Francorchamps", laps=20, lap_seconds=138, tyre_wear=4,
                 fuel=2, refuelling=5, initial_fuel="Default", pit_stops=1, available=("RH", "RM", "RS"), mandatory=("RM",), progression=5, weather="Preset S05",
                 time_of_day="Afternoon"),
+    free_drivers=("Halvorsen_GT",),
 )
 
 
@@ -140,5 +142,5 @@ def _key(name):
 def problems(real_names, season=SEASON):
     """The invented names that also stand in the given list of real ones."""
     real = {_key(name) for name in real_names} - {""}
-    invented = [name for team in season.teams for name in (team.name, *(sub[0] for sub in team.subs), *team.drivers)]
+    invented = [name for team in season.teams for name in (team.name, *(sub[0] for sub in team.subs), *team.drivers)] + list(season.free_drivers)
     return [name for name in invented if _key(name) in real]

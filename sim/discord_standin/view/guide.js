@@ -76,7 +76,7 @@ function inline(text) {
 
 function markup(text) {
     return text.split("\n").flatMap((line, index) => [index ? "\n" : "",
-        ...(line.startsWith("-# ") ? [el("small", {}, ...inline(line.slice(3)))] : inline(line))]);
+        ...(line.startsWith("-# ") ? [el("small", {}, ...inline(line.slice(3)))] : line.startsWith("- ") ? ["• ", ...inline(line.slice(2))] : inline(line))]);
 }
 
 function avatar(author) {
@@ -127,7 +127,7 @@ function select(options) {
         list = el("div", {class: "options " + (innerHeight - area.bottom > 290 || area.top < 290 ? "below" : "above"), role: "listbox"},
             ...choices.map(choice => {
                 const option = el("div", {role: "option", "data-testid": "option-" + choice.value, "aria-selected": String(chosen.includes(choice.value))},
-                    el("span", {}, choice.label), several ? el("span", {class: "tick"}) : null);
+                    el("span", {}, choice.label, choice.description ? el("small", {}, choice.description) : null), several ? el("span", {class: "tick"}) : null);
                 option.addEventListener("click", () => {
                     if (!several) {
                         chosen = [choice.value];
@@ -163,7 +163,7 @@ function renderRow(message, row) {
             return button;
         }
         return select({id: component.custom_id, placeholder: component.placeholder || "Make a selection", max: component.max_values || 1,
-            choices: component.options.map(o => ({label: o.label, value: o.value, selected: o.default})),
+            choices: component.options.map(o => ({label: o.label, value: o.value, description: o.description, selected: o.default})),
             onChange: values => values.length && interact({kind: "SELECT", action: component.custom_id, values: {selection: values}, sourceMessageId: message.id})});
     }));
 }
