@@ -27,6 +27,7 @@ import org.ctc.domain.model.LineupWindowEvent;
 import org.ctc.domain.model.LineupWindowKind;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceNumbering;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TieBreakRule;
 import org.ctc.domain.picks.ChannelPickActor;
@@ -146,10 +147,10 @@ public class LineupTargetService {
     }
 
     /**
-     * The registered drivers of the organisation and of the teams that replaced the fielding one or were replaced by it,
-     * and everybody in a latest lineup of one of these teams this season that is not applied, unless he raced for another
-     * organisation. Drivers who left the roster are missing, and so is a replaced or replacing team of the opponent's
-     * organisation.
+     * The registered drivers of the organisation, of the teams that replaced the fielding one or were replaced by it, and
+     * of the replacing team's organisation, and everybody in a latest lineup of one of these teams this season that is not
+     * applied, unless he raced for another organisation. Missing are drivers who left the roster, a replaced or replacing
+     * team of the opponent's organisation, and lineups submitted against the team, its successor or a team it replaced.
      */
     public List<LineupChoice> choices(Race race, Team team) {
         var season = race.getMatchday().getSeason();
@@ -172,11 +173,12 @@ public class LineupTargetService {
     }
 
     private List<LineupChoice> submitted(Race race, Team team, Predicate<Team> own) {
-        var entries = revisions.findLatestBySeasonId(race.getMatchday().getSeason().getId()).stream()
+        var season = race.getMatchday().getSeason();
+        var entries = revisions.findLatestBySeasonId(season.getId()).stream()
                 .filter(revision -> own.test(revision.getSubmission().getTeam()))
                 // An applied driver is registered for the same entrant, unless he was removed or moved since.
                 .filter(revision -> revision.getSubmission().status() != LineupStatus.APPLIED)
-                .filter(revision -> !opposing(revision.getSubmission(), team))
+                .filter(revision -> !opposing(season, revision.getSubmission(), team))
                 .flatMap(revision -> revision.lineup().entries().stream()).toList();
         if (entries.isEmpty()) return List.of();
         var byName = matching.findExactDrivers(entries.stream().filter(LineupPayload.Entry::proposed).map(LineupPayload.Entry::psnId).toList());
@@ -192,10 +194,12 @@ public class LineupTargetService {
                         .map(entry -> LineupChoice.of(entry, "new driver"))).toList();
     }
 
-    /** Whether a sister team submitted this lineup for a race against the team, which must stay secret. */
-    private static boolean opposing(LineupSubmission submission, Team team) {
-        return !submission.getTeam().getId().equals(team.getId())
-                && participants(submission.getRace()).stream().anyMatch(side -> side.getId().equals(team.getId()));
+    /** Whether another team submitted this lineup against the team, its successor or a team it replaced, which must stay secret. */
+    private static boolean opposing(Season season, LineupSubmission submission, Team team) {
+        var submitter = submission.getTeam().getId();
+        var active = season.activeTeam(team).getId();
+        return !submitter.equals(team.getId()) && participants(submission.getRace()).stream()
+                .anyMatch(side -> !side.getId().equals(submitter) && season.activeTeam(side).getId().equals(active));
     }
 
     public LineupTarget target(Race race, Team team, LineupSubmission submission) {
