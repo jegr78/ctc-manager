@@ -61,7 +61,7 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 
 ## Driver card
 
-1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 740 KB. The owner chose the
+1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 870 KB. The owner chose the
 format and a stylised racing driver with a helmet in the background, and confirmed the figures. Left in the mockup: a
 season. Right: alltime with long values.
 
@@ -88,8 +88,11 @@ season. Right: alltime with long values.
   and off centre with a free head, a name bar, the figures below it.
 - The figures matter, the driver does not (owner). The grid lies over the body, with values more than three times the size of
   the labels.
-- The driver is an own drawing without a face, a brand or a real helmet design. The owner wants the figure to stay in the
-  background: dark greys only, no yellow, slim, over the whole height of the card.
+- The driver is an own 3D model without a face or a brand. The helmet follows real ones: strip on the visor, visor mount with
+  two screws, roof vents, chin intakes, painted swooshes. It carries the CTC logo on side and forehead and "COMMUNITY TEAM
+  CUP" on the visor strip (owner). The figure stays in the background: black and grey, no yellow, over the whole height.
+- The drafts are in `assets/driver-card/`: `helmet.html` draws `fig.png` with three.js 0.170.0 in a browser, `background.html`
+  puts it on the card. They run only when the picture is drawn again, never in the app. three.js does not become a dependency.
 - Background, driver, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
   stays in the repository, with a documented command that draws the PNG again.
 - The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.
