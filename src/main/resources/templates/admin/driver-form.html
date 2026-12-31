@@ -64,7 +64,7 @@
                         <td><span th:text="${sd.team.shortName + ' - ' + sd.team.name}"></span>
                             <span th:unless="${sd.inRoster}" class="badge badge-warning">No longer active</span></td>
                         <td>
-                            <form th:if="${sd.inRoster}" th:action="@{/admin/drivers/{id}/remove-from-season(id=${driverForm.id})}" method="post"
+                            <form th:if="${row.removal() != null}" th:action="@{/admin/drivers/{id}/remove-from-season(id=${driverForm.id})}" method="post"
                                   th:attr="data-confirm=${row.removalQuestion()}" onsubmit="return confirm(this.dataset.confirm)">
                                 <input type="hidden" name="seasonId" th:value="${sd.season.id}">
                                 <input type="hidden" name="shown" th:value="${row.removal()}">

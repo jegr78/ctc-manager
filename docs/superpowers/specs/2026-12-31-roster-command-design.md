@@ -63,7 +63,7 @@ Who sees a driver with `inRoster` false:
 | Applying such a lineup | The driver is in the roster again, and the success message says so. |
 | Public website, `/stats`, rankings, scoring | No change. |
 | Admin race lineup, results editor, live page | Still offered, because results may need a correction (call). |
-| Driver page and driver list in the admin | Shown with the label "No longer active" (call). |
+| Driver page, driver list and team page in the admin | Shown with the label "No longer active" (call). |
 
 `/lineup` remembers drivers from submitted lineups. An applied lineup no longer contributes to that memory, because its drivers are
 registered by then. Without this change a removed driver would come back into the list.
@@ -152,7 +152,7 @@ Each open request shows what an approval would do now:
 - A rename makes the new ID the current one everywhere and keeps the old one as alias. PSN IDs chosen for past matches stay.
 - Two teams may ask for the same driver. After the first approval the other request turns into a move or a refusal.
 
-The admin can still assign a driver directly. New on the driver page, per season: "Remove from season" and "Bring back", with the same
+The admin can still assign a driver directly. New on the driver page: "Remove from season" for the active season and "Bring back", with the same
 rules and no request. The page asks before a removal and names its effect.
 
 The lineup review page shows a notice when the organisation's latest roster request to add this driver was rejected: date and reason.

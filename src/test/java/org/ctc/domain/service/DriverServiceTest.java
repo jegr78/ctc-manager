@@ -320,6 +320,7 @@ class DriverServiceTest {
 
             var season = new Season();
             season.setId(UUID.randomUUID());
+            season.setActive(true);
             var team = new Team("Team A", "TA");
             team.setId(UUID.randomUUID());
             var seasonDriver = new SeasonDriver(season, driver, team);

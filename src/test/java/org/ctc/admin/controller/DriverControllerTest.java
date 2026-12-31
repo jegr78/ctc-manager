@@ -9,6 +9,7 @@ import org.ctc.TestHelper;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.Season;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.RaceResultRepository;
@@ -18,6 +19,8 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -101,9 +104,7 @@ class DriverControllerTest {
 		var team = testHelper.createTeam("Test List Former", "Test_DLF");
 		var past = testHelper.createSeason("Test_List_Past", 2025, 1);
 		var active = testHelper.createSeason("Test_List_Active");
-		seasonRepository.findAll().forEach(season -> season.setActive(false));
-		entityManager.flush();
-		active.setActive(true);
+		activate(active);
 		var former = testHelper.createDriver("Test_List_Former", "Test List Former");
 		var formerInThePast = testHelper.createDriver("Test_List_FormerPast", "Test List Former Past");
 		var current = testHelper.createDriver("Test_List_Current", "Test List Current");
@@ -584,31 +585,45 @@ class DriverControllerTest {
 				.andExpect(model().attributeHasFieldErrors("driverForm", "aliases"));
 	}
 
-	@Test
-	void givenRegistrationsWithAndWithoutResults_whenGetEditForm_thenEachRowNamesTheEffectOfItsRemoval() throws Exception {
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+			"false | DEREGISTER | He leaves the roster and is free for other teams.",
+			"true | DEACTIVATE | He stays registered, because he has results, and is no longer active."})
+	void givenARegistrationInTheActiveSeason_whenGetEditForm_thenItsRowNamesTheEffectOfTheRemoval(
+			boolean raced, String effect, String consequence) throws Exception {
 		// given
-		var free = testHelper.createFullSeasonFixture("Test_RF");
-		var bound = testHelper.createFullSeasonFixture("Test_RB");
+		var fixture = testHelper.createFullSeasonFixture("Test_RE");
+		activate(fixture.season());
 		var driver = testHelper.createDriver("Test_Roster_Effect", "Roster Effect");
-		testHelper.createSeasonDriver(free.season(), driver, free.homeTeam());
-		testHelper.createSeasonDriver(bound.season(), driver, bound.homeTeam());
-		resultRepository.save(new RaceResult(bound.race(), driver, 1, 1, false));
+		testHelper.createSeasonDriver(fixture.season(), driver, fixture.homeTeam());
+		if (raced) resultRepository.save(new RaceResult(fixture.race(), driver, 1, 1, false));
 
 		// when
 		var page = editPage(driver);
 
 		// then
-		var freeForm = page.selectFirst("form[action$=/remove-from-season]:has(input[value=" + free.season().getId() + "])");
-		assertEquals("DEREGISTER", freeForm.selectFirst("input[name=shown]").val());
-		assertEquals("Remove Test_Roster_Effect from " + free.season().getDisplayLabel()
-				+ "? He leaves the roster and is free for other teams.", freeForm.attr("data-confirm"));
-		assertEquals("Remove from season", freeForm.selectFirst("button").text());
-		var boundForm = page.selectFirst("form[action$=/remove-from-season]:has(input[value=" + bound.season().getId() + "])");
-		assertEquals("DEACTIVATE", boundForm.selectFirst("input[name=shown]").val());
-		assertEquals("Remove Test_Roster_Effect from " + bound.season().getDisplayLabel()
-				+ "? He stays registered, because he has results, and is no longer active.", boundForm.attr("data-confirm"));
+		var form = page.selectFirst("form[action$=/remove-from-season]");
+		assertEquals(fixture.season().getId().toString(), form.selectFirst("input[name=seasonId]").val());
+		assertEquals(effect, form.selectFirst("input[name=shown]").val());
+		assertEquals("Remove Test_Roster_Effect from " + fixture.season().getDisplayLabel() + "? " + consequence, form.attr("data-confirm"));
+		assertEquals("Remove from season", form.selectFirst("button").text());
 		assertTrue(page.select("form[action$=/bring-back]").isEmpty());
 		assertFalse(page.text().contains("No longer active"));
+	}
+
+	@Test
+	void givenARegistrationInAnotherSeason_whenGetEditForm_thenItsRowOffersNoRemoval() throws Exception {
+		// given
+		var fixture = testHelper.createFullSeasonFixture("Test_RO");
+		var driver = testHelper.createDriver("Test_Roster_Other", "Roster Other");
+		testHelper.createSeasonDriver(fixture.season(), driver, fixture.homeTeam());
+
+		// when
+		var page = editPage(driver);
+
+		// then
+		assertEquals(1, page.select("#driver-assignments tbody tr").size());
+		assertTrue(page.select("form[action$=/remove-from-season]").isEmpty());
 	}
 
 	@Test
@@ -691,6 +706,12 @@ class DriverControllerTest {
 		mockMvc.perform(post("/admin/drivers/{id}/bring-back", driver.getId()).param("seasonId", season.getId().toString()))
 				.andExpect(redirectedUrl("/admin/drivers/" + driver.getId() + "/edit"))
 				.andExpect(flash().attribute("errorMessage", "Test_Roster_Missing is not registered in " + season.getDisplayLabel()));
+	}
+
+	private void activate(Season season) {
+		seasonRepository.findAll().forEach(other -> other.setActive(false));
+		entityManager.flush();
+		season.setActive(true);
 	}
 
 	private Document editPage(Driver driver) throws Exception {
