@@ -19,6 +19,7 @@ import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.model.LineupSubmissionRevision;
 import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.LineupWindowEvent;
+import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
@@ -26,12 +27,13 @@ import org.ctc.domain.repository.LineupSubmissionRepository;
 import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
 import org.ctc.domain.repository.LineupWindowEventRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
+import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.service.DriverOrganisationRule;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Reports lineup overlaps within an organisation, drivers of several organisations in a season, rows of teams outside their race and inconsistent lineup submission history without repairing them. */
+/** Reports lineup overlaps within an organisation, drivers of several organisations in a season, rows of teams outside their race, former drivers in open lineups and inconsistent lineup submission history without repairing them. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -41,6 +43,7 @@ public class LineupIntegrityAuditService {
     private final LineupSubmissionRevisionRepository revisions;
     private final LineupWindowEventRepository windows;
     private final SeasonRepository seasons;
+    private final SeasonDriverRepository registrations;
     private final DriverOrganisationRule organisations;
 
     public List<DataAuditFinding> inspect() {
@@ -48,6 +51,7 @@ public class LineupIntegrityAuditService {
         overlaps(findings);
         severalOrganisations(findings);
         teamsOutsideTheRace(findings);
+        formerDrivers(findings);
         history(findings);
         return findings;
     }
@@ -96,6 +100,25 @@ public class LineupIntegrityAuditService {
                     "The driver is stored for " + row.getTeam().getShortName() + ", which does not take part in this race. "
                             + "His points count for the away team.",
                     "Open the race lineup editor and select the driver for the team he raced for. Results are not changed automatically."));
+        }
+    }
+
+    private void formerDrivers(List<DataAuditFinding> findings) {
+        for (var season : seasons.findAll().stream().sorted(Season.CHRONOLOGICAL).toList()) {
+            for (var registration : registrations.findBySeasonId(season.getId())) {
+                if (registration.isInRoster()) continue;
+                var driver = registration.getDriver();
+                String matchdays = organisations.openStarts(season, driver.getId(), registration.getTeam()).stream()
+                        .map(row -> row.getRace().getMatchday())
+                        .sorted(Comparator.comparing(Matchday::getSortIndex))
+                        .map(Matchday::getLabelWithGroup).distinct()
+                        .collect(Collectors.joining(", "));
+                if (matchdays.isEmpty()) continue;
+                findings.add(new DataAuditFinding(LINEUPS, AMBIGUOUS, "Driver " + driver.getPsnId() + " in " + season.title(),
+                        "Driver " + driver.getPsnId() + " left the roster of " + registration.getTeam().getShortName()
+                                + " but is in its lineup for " + matchdays,
+                        "Bring the driver back on the driver page or take the driver out of the lineup."));
+            }
         }
     }
 
