@@ -105,16 +105,18 @@ public class DriverCardPainter {
     static Fitted fit(Text text, Font base) {
         int size = text.size();
         var font = base.deriveFont((float) size);
-        while (width(font, text.value()) > text.maxWidth() && size > SMALLEST) {
+        while (size > SMALLEST && !fits(font, text.value(), text.maxWidth())) {
             size = Math.max(SMALLEST, size - 2);
             font = base.deriveFont((float) size);
         }
         String value = text.value();
-        for (int length = value.length() - 1; length > 0 && width(font, value) > text.maxWidth(); length--) {
+        for (int length = value.length() - 1; length > 0 && !fits(font, value, text.maxWidth()); length--) {
             value = text.value().substring(0, length).stripTrailing() + "…";
         }
         return new Fitted(value, font, width(font, value));
     }
+
+    private static boolean fits(Font font, String value, int maxWidth) { return width(font, value) <= maxWidth; }
 
     private static double width(Font font, String value) { return font.getStringBounds(value, METRICS).getWidth(); }
 
