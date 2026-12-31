@@ -6,10 +6,13 @@ import static org.mockito.Mockito.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
+import org.ctc.admin.service.StoredTeamCards;
+import org.ctc.discord.cards.DriverCardPainter;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.StatsSeasonService;
@@ -33,8 +36,11 @@ class StatsInteractionHandlerTest {
     final StatsSeasonService seasons = mock(StatsSeasonService.class);
     final TeamStatsService teams = mock(TeamStatsService.class);
     final SiteProfileLinks links = mock(SiteProfileLinks.class);
-    final java.util.concurrent.Semaphore slots = new java.util.concurrent.Semaphore(1);
-    final StatsInteractionHandler handler = new StatsInteractionHandler(drivers, teams, seasons, links, slots, clock);
+    final StoredTeamCards cards = mock(StoredTeamCards.class);
+    final DriverCardPainter painter = mock(DriverCardPainter.class);
+    final StatsInteractionHandler handler = new StatsInteractionHandler(drivers, teams, seasons, links, cards, painter,
+            new PublicAnswers(new PublicWorkBudget(new PickGatewaySettings()), new PublicReplyLimit(clock)));
+    int members;
 
     @Test
     void givenAlltimeDriverAndTeam_whenAnswering_thenLinkTheCareerPagesInsteadOfASeasonProfile() {
@@ -46,6 +52,7 @@ class StatsInteractionHandlerTest {
                 StatsPeriod.of(null, List.of(), false), 1, 2, 10, 1, 1, 1, 0, 0, 1, 1.0, 0, 0, 1, List.of(), 0, PROFILE_SEASON));
         when(teams.stats("Test Alpha", StatsScope.ALLTIME, null)).thenReturn(new TeamStats(teamId, "Test Alpha", StatsPeriod.of(null, List.of(), false),
                 1, 2, null, 1, 1, 0, 0, 10, 5, 3, 2, null, 1, null, 0, 0, List.of(), PROFILE_SEASON));
+        when(teams.identify("Test Alpha")).thenReturn(new TeamStatsService.TeamRef(teamId, "Test Alpha"));
         when(links.driverCareer(driverId)).thenReturn("https://example.test/driver/test-driver.html");
         when(links.teamCareer(teamId)).thenReturn("https://example.test/team/t-alf.html");
         // when
@@ -149,23 +156,6 @@ class StatsInteractionHandlerTest {
     }
 
     @Test
-    void givenMemberWhoJustShared_whenSharingAgainWithinAMinute_thenRefusePrivatelyWithoutWork() {
-        // given
-        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
-        var id = UUID.randomUUID();
-        when(drivers.exists(id)).thenReturn(true);
-        when(drivers.stats(id.toString(), StatsScope.ALLTIME, null)).thenReturn(new DriverStats(id, "Test", "Test",
-                StatsPeriod.of(null, List.of(), false), 1, 1, 10, 1, 1, 1, 0, 0, 1, 1.0, 0, 0, 1, List.of(), 0, null));
-        handler.onInteraction(button(StatsInteractionHandler.SHARE + "d:" + id + ":a:-"), reply());
-        // when
-        handler.onInteraction(button(StatsInteractionHandler.SHARE + "d:" + id + ":a:-"), reply());
-        // then
-        verify(continuation, times(1)).postVisible(any());
-        verify(response).replyPrivate(StatsInteractionHandler.SHARE_COOLDOWN);
-        verify(drivers, times(1)).stats(any(), any(), any());
-    }
-
-    @Test
     void givenShareClickForARemovedEntityOrVanishedSeason_whenClicking_thenSayNoLongerAvailableOnlyPrivately() {
         // given
         when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
@@ -178,7 +168,7 @@ class StatsInteractionHandlerTest {
         handler.onInteraction(button(StatsInteractionHandler.SHARE + "t:" + removed + ":c:-"), reply());
         handler.onInteraction(button(StatsInteractionHandler.SHARE + "t:" + team + ":s:" + season), reply());
         // then
-        verify(continuation, times(2)).replyPrivate(StatsInteractionHandler.GONE);
+        verify(continuation, times(2)).replyPrivate(PublicAnswers.GONE);
         verify(continuation, never()).postVisible(any());
         verify(drivers, never()).exists(any());
     }
@@ -190,7 +180,7 @@ class StatsInteractionHandlerTest {
         // when
         handler.onInteraction(button(malformed), reply());
         // then
-        verify(response).replyPrivate(StatsInteractionHandler.GONE);
+        verify(response).replyPrivate(PublicAnswers.GONE);
         verify(response, never()).deferPrivate();
         verifyNoInteractions(teams);
     }
@@ -238,70 +228,6 @@ class StatsInteractionHandlerTest {
     }
 
     @Test
-    void givenLookupMessageWithMarkdown_whenAnswering_thenEscapeIt() {
-        // given
-        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
-        when(drivers.stats(any(), any(StatsScope.class), any())).thenThrow(new StatsLookupException("No results for Test_Max_Power in 2026 | #1 | CTC"));
-        // when
-        handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "driver", null, Map.of("name", List.of("Test"))), reply());
-        // then
-        verify(continuation).replyPrivate("No results for Test\\_Max\\_Power in 2026 \\| \\#1 \\| CTC");
-    }
-
-    @Test
-    void givenUnexpectedFailure_whenAnswering_thenReplyWithTheStatsFailureText() {
-        // given
-        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
-        when(drivers.stats(any(), any(StatsScope.class), any())).thenThrow(new IllegalStateException("Test database failure"));
-        // when
-        handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "driver", null, Map.of("name", List.of("Test"))), reply());
-        // then
-        verify(continuation).replyPrivate(StatsInteractionHandler.FAILED);
-    }
-
-    @Test
-    void givenAllSlotsBusy_whenAnotherArrives_thenSayBusyAndFreeTheSlotWhenTheAcknowledgementFails() {
-        // given
-        var pending = new CompletableFuture<PickGatewayResponse.Continuation>();
-        when(response.deferPrivate()).thenReturn(pending);
-        var command = event(PickGatewayInteraction.Kind.COMMAND, "driver", null, Map.of("name", List.of("Test")));
-        handler.onInteraction(command, reply());
-        // when
-        var busy = mock(PickGatewayResponse.class);
-        handler.onInteraction(command, new PickGatewayReply(busy, clock, PickGatewayReplyTest.NOW, new AtomicLong()::get, Runnable::run));
-        pending.completeExceptionally(new IllegalStateException("Test acknowledgement failure"));
-        // then
-        verify(busy).replyPrivate(StatsInteractionHandler.BUSY);
-        assertThat(slots.availablePermits()).as("a skipped answer frees its slot at once").isEqualTo(1);
-    }
-
-    @Test
-    void givenInteractionTooOldToAcknowledge_whenAnswering_thenReturnTheSlotExactlyOnce() {
-        // given
-        var command = event(PickGatewayInteraction.Kind.COMMAND, "driver", null, Map.of("name", List.of("Test")));
-        // when
-        for (int attempt = 0; attempt < 2; attempt++) {
-            handler.onInteraction(command, new PickGatewayReply(response, clock, PickGatewayReplyTest.NOW.minusSeconds(5), new AtomicLong()::get, Runnable::run));
-        }
-        // then
-        assertThat(slots.availablePermits()).as("an unacknowledged answer releases its slot once").isEqualTo(1);
-        verify(response, never()).deferPrivate();
-    }
-
-    @Test
-    void givenFinishedAnswer_whenAnotherArrives_thenComputeItAgain() {
-        // given
-        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
-        when(drivers.stats(any(), any(StatsScope.class), any())).thenThrow(new StatsLookupException("No driver found"));
-        var command = event(PickGatewayInteraction.Kind.COMMAND, "driver", null, Map.of("name", List.of("Test")));
-        // when
-        handler.onInteraction(command, reply());
-        handler.onInteraction(command, reply());
-        // then
-        verify(continuation, times(2)).replyPrivate("No driver found");
-    }
-
-    @Test
     void givenAutocomplete_whenFocusingNameOrSeason_thenOfferMatchingChoices() {
         // given
         when(drivers.choices("tes", StatsScope.ALLTIME, null)).thenReturn(List.of(new StatsChoice("Test driver", "d1")));
@@ -340,15 +266,92 @@ class StatsInteractionHandlerTest {
         verify(response).replyChoices(choices.subList(0, 25));
     }
 
+    @Test
+    void givenAlltimeForASubTeam_whenAnswering_thenShowAndShareItsOwnNewestCard() {
+        // given
+        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
+        var parent = UUID.randomUUID();
+        var sub = UUID.randomUUID();
+        when(teams.stats("Test Alpha One", StatsScope.ALLTIME, null)).thenReturn(team(parent, null));
+        when(teams.identify("Test Alpha One")).thenReturn(new TeamStatsService.TeamRef(sub, "Test Alpha One"));
+        var card = card(sub);
+        when(cards.newest(sub)).thenReturn(Optional.of(card));
+        // when
+        handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "team", null, Map.of("name", List.of("Test Alpha One"))), reply());
+        // then
+        var sent = sent();
+        assertThat(sent.image()).isEqualTo(card.image());
+        assertThat(sent.embed().footer()).isEqualTo("Card of 28 Dec 2026 · Season 5 - 2026");
+        assertThat(sent.embed().fields()).as("the figures stay as text").isNotEmpty();
+        assertThat(sent.buttons().getFirst().id()).isEqualTo(StatsInteractionHandler.SHARE + "t:" + sub + ":a:-");
+    }
+
+    @Test
+    void givenSeasonScope_whenAnswering_thenShowOnlyTheCardOfThatSeason() {
+        // given
+        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
+        var season = new Season("CTC", 2026, 1);
+        season.setId(UUID.randomUUID());
+        var team = UUID.randomUUID();
+        when(teams.stats("Test Alpha", StatsScope.CURRENT, null)).thenReturn(team(team, season));
+        when(cards.inSeason(team, season.getId())).thenReturn(Optional.empty());
+        // when
+        handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "team", null,
+                Map.of("name", List.of("Test Alpha"), "scope", List.of("current"))), reply());
+        // then
+        var sent = sent();
+        assertThat(sent.image()).isNull();
+        assertThat(sent.embed().footer()).isNull();
+        verify(cards).inSeason(team, season.getId());
+        verify(cards, never()).newest(any());
+    }
+
+    @Test
+    void givenDriver_whenAnswering_thenAttachThePaintedCardOrOnlyText() {
+        // given
+        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
+        var stats = new DriverStats(UUID.randomUUID(), "Test_driver", null, StatsPeriod.of(null, List.of(), false), 1, 2, 10, 1, 1, 1, 0, 0, 1, 1.0,
+                0, 0, 1, List.of(), 0, null);
+        when(drivers.stats("Test_driver", StatsScope.ALLTIME, null)).thenReturn(stats);
+        when(painter.paint(stats)).thenReturn(Optional.of(new byte[]{7}), Optional.empty());
+        // when
+        for (int run = 0; run < 2; run++) {
+            handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "driver", null, Map.of("name", List.of("Test_driver"))), reply());
+        }
+        // then
+        var sent = ArgumentCaptor.forClass(PickGatewayMessage.class);
+        verify(continuation, times(2)).replyPrivate(sent.capture());
+        assertThat(sent.getAllValues().getFirst().image().name()).isEqualTo("driver-card.png");
+        assertThat(sent.getAllValues().getFirst().image().bytes()).containsExactly(7);
+        assertThat(sent.getAllValues().getLast().image()).as("a card that could not be drawn").isNull();
+        assertThat(sent.getAllValues().getLast().embed()).isEqualTo(sent.getAllValues().getFirst().embed());
+    }
+
+    private PickGatewayMessage sent() {
+        var sent = ArgumentCaptor.forClass(PickGatewayMessage.class);
+        verify(continuation).replyPrivate(sent.capture());
+        return sent.getValue();
+    }
+
+    private static TeamStats team(UUID id, Season season) {
+        return new TeamStats(id, "Test Alpha", StatsPeriod.of(season, season == null ? List.of() : List.of(season), false), 1, 2, null, 1, 1, 0, 0, 10, 5,
+                3, 2, null, 1, null, 0, 0, List.of(), PROFILE_SEASON);
+    }
+
+    private static StoredTeamCards.StoredCard card(UUID team) {
+        return new StoredTeamCards.StoredCard(UUID.randomUUID(), team, "Test Alpha One", UUID.randomUUID(), "Season 5 - 2026",
+                java.time.LocalDate.of(2026, 12, 28), new PickGatewayMessage.Image("team-card.png", new byte[]{1}));
+    }
+
     private PickGatewayReply reply() { return new PickGatewayReply(response, clock, PickGatewayReplyTest.NOW, new AtomicLong()::get, Runnable::run); }
 
     private PickGatewayInteraction button(String action) {
-        return new PickGatewayInteraction("1", "100", "200", "300", PickGatewayInteraction.Kind.BUTTON, action, Map.of(), PickGatewayReplyTest.NOW,
+        return new PickGatewayInteraction("1", "100", "200", "m" + members++, PickGatewayInteraction.Kind.BUTTON, action, Map.of(), PickGatewayReplyTest.NOW,
                 response, null, null, "Test Member");
     }
 
     private PickGatewayInteraction event(PickGatewayInteraction.Kind kind, String subcommand, String focused, Map<String, List<String>> values) {
-        return new PickGatewayInteraction("1", "100", "200", "300", kind, "stats", values, PickGatewayReplyTest.NOW, response,
+        return new PickGatewayInteraction("1", "100", "200", "m" + members++, kind, "stats", values, PickGatewayReplyTest.NOW, response,
                 subcommand, focused, "Test Member");
     }
 }
