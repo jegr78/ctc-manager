@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -128,11 +129,17 @@ public class DriverOrganisationRule {
 
 	/** The driver's regular lineup rows for the organisation of {@code team} in unfinished races. */
 	public List<RaceLineup> openStarts(Season season, UUID driverId, Team team) {
-		var scored = results.findByRaceMatchdaySeasonId(season.getId()).stream()
-				.map(result -> result.getRace().getId()).collect(Collectors.toSet());
+		var unfinished = unfinished(season);
 		return lineups.findByDriverIdAndRaceMatchdaySeasonId(driverId, season.getId()).stream()
 				.filter(row -> !row.isGuest() && sameEntrant(season, row.getTeam(), team))
-				.filter(row -> !scored.contains(row.getRace().getId()) && !PickTargetRules.isFinished(row.getRace())).toList();
+				.filter(row -> unfinished.test(row.getRace())).toList();
+	}
+
+	/** Accepts the races of the season that are not finished, judged by the results stored now. */
+	Predicate<Race> unfinished(Season season) {
+		var scored = results.findByRaceMatchdaySeasonId(season.getId()).stream()
+				.map(result -> result.getRace().getId()).collect(Collectors.toSet());
+		return race -> !scored.contains(race.getId()) && !PickTargetRules.isFinished(race);
 	}
 
 	/** Every driver of the season with regular results for several organisations, by PSN ID. */

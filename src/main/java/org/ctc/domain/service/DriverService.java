@@ -81,8 +81,8 @@ public class DriverService {
     }
 
     /**
-     * Assigns the driver to the season's team; races he already scored in keep their team. Throws
-     * BusinessRuleException when he may not race for its organisation or a move there is not confirmed.
+     * Assigns the driver to the season's team and puts him into its roster; races he already scored in keep their team.
+     * Throws BusinessRuleException when he may not race for its organisation or a move there is not confirmed.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String assignToSeason(UUID driverId, UUID seasonId, UUID teamId, boolean moveConfirmed) {

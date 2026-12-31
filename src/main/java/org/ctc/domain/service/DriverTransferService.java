@@ -9,11 +9,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
@@ -29,7 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Moves a season driver to another team; races he already scored in keep the old one. */
+/** Moves a season driver to another team and into its roster; races he already scored in keep the old one. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -56,16 +58,11 @@ public class DriverTransferService {
     @Transactional(propagation = Propagation.MANDATORY)
     public int transfer(SeasonDriver registration, Team team, boolean confirmed) {
         var seasonId = registration.getSeason().getId();
-        Season season;
-        try {
-            season = seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
-            races.findBySeasonForSelectionUpdate(seasonId);
-        } catch (RuntimeException failure) {
-            throw RaceSelectionConcurrency.translate(failure);
-        }
+        var season = lockSeason(seasonId);
         entityManager.refresh(registration);
         var previous = registration.getTeam();
         if (previous.getId().equals(team.getId())) {
+            registration.setInRoster(true);
             return 0;
         }
         var driver = registration.getDriver();
@@ -78,6 +75,7 @@ public class DriverTransferService {
         }
         int kept = keepAttribution(seasonId, driver.getId());
         registration.setTeam(team);
+        registration.setInRoster(true);
         log.info("Moved driver {} from team {} to {} in season {}, {} scored races keep the old team",
                 driver.getId(), previous.getId(), team.getId(), seasonId, kept);
         return kept;
@@ -99,15 +97,34 @@ public class DriverTransferService {
     }
 
     private Optional<String> openStart(Season season, Driver driver, Team team) {
+        return lineupRefusal(driver, organisations.openStarts(season, driver.getId(), team).stream()
+                .map(row -> new Fielded(row.getTeam(), row.getRace().getMatchday())));
+    }
+
+    /** A team whose lineup for a race of the matchday names the driver. */
+    record Fielded(Team team, Matchday matchday) {}
+
+    /** The refusal that names each team with its matchdays, empty without a lineup. */
+    static Optional<String> lineupRefusal(Driver driver, Stream<Fielded> lineups) {
         var matchdays = new LinkedHashMap<String, Set<String>>();
-        organisations.openStarts(season, driver.getId(), team).stream()
-                .sorted(Comparator.comparing((RaceLineup row) -> row.getRace().getMatchday().getSortIndex()))
-                .forEach(row -> matchdays.computeIfAbsent(row.getTeam().getShortName(), name -> new LinkedHashSet<>())
-                        .add(row.getRace().getMatchday().getLabelWithGroup()));
+        lineups.sorted(Comparator.comparing(fielded -> fielded.matchday().getSortIndex()))
+                .forEach(fielded -> matchdays.computeIfAbsent(fielded.team().getShortName(), name -> new LinkedHashSet<>())
+                        .add(fielded.matchday().getLabelWithGroup()));
         if (matchdays.isEmpty()) return Optional.empty();
         return Optional.of(driver.getPsnId() + " is in the lineup " + matchdays.entrySet().stream()
                 .map(entry -> "of " + entry.getKey() + " for " + String.join(", ", entry.getValue())).collect(Collectors.joining(" and "))
                 + ". Take him out there first");
+    }
+
+    /** Locks the season, then its races, as every write that judges results does before it reads them. */
+    Season lockSeason(UUID seasonId) {
+        try {
+            var season = seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
+            races.findBySeasonForSelectionUpdate(seasonId);
+            return season;
+        } catch (RuntimeException failure) {
+            throw RaceSelectionConcurrency.translate(failure);
+        }
     }
 
     /**
