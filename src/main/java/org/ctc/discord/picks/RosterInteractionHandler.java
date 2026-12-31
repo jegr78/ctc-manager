@@ -36,6 +36,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class RosterInteractionHandler implements PickGatewayInteractionHandler {
+    /** Discord's limit for the title of a form. */
+    private static final int MAX_TITLE = 45;
+
     private static final int LINE_LENGTH = 900;
     private final PickAccessService access;
     private final RosterRequestService requests;
@@ -77,8 +80,11 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
                     case "open-add" -> reply.openModal(new PickGatewayModal(session.modalAction("add", List.of()), "Add driver", List.of(
                             psnField("PSN ID"),
                             new PickGatewayModal.Text("name", "Display name (optional)", false, "", 0, LineupPayload.MAX_NAME, false))));
-                    case "open-rename" -> reply.openModal(new PickGatewayModal(session.modalAction("rename", chosen(event, action)),
-                            "Change PSN ID", List.of(psnField("New PSN ID"))));
+                    case "open-rename" -> {
+                        var driver = chosen(event, action);
+                        reply.openModal(new PickGatewayModal(session.modalAction("rename", driver),
+                                renameTitle(session.psnIds.get(driver.getFirst().value())), List.of(psnField("New PSN ID"))));
+                    }
                     default -> { return false; }
                 }
                 return true;
@@ -87,6 +93,11 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
             reply.replyPrivate(refused.getMessage());
             return true;
         }
+    }
+
+    private static String renameTitle(String psnId) {
+        String title = "Change PSN ID of " + psnId;
+        return title.length() <= MAX_TITLE ? title : title.substring(0, MAX_TITLE - 1) + "…";
     }
 
     private static PickGatewayModal.Text psnField(String label) {
@@ -230,6 +241,8 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
         var view = requests.view(session.actor);
         var active = view.active().stream().map(driver -> option(driver, null));
         var former = view.former().stream().map(driver -> option(driver, "No longer active"));
+        session.psnIds = Stream.concat(view.active().stream(), view.former().stream())
+                .collect(Collectors.toMap(driver -> driver.driverId().toString(), LineupChoice::psnId));
         var options = switch (select) {
             case "remove" -> active.toList();
             case "bring-back" -> view.former().stream().map(driver -> option(driver, null)).toList();

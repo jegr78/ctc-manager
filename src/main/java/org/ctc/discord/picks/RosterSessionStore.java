@@ -85,6 +85,8 @@ public final class RosterSessionStore {
         private UUID batch = UUID.randomUUID();
         /** The typed driver while similar existing ones are offered. */
         LineupPayload.Entry typed;
+        /** The PSN IDs of the offered drivers by driver ID. */
+        Map<String, String> psnIds = Map.of();
 
         Session(RosterActor actor, Instant expires) { this.actor = actor; this.expires = expires; }
 

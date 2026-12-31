@@ -252,7 +252,7 @@ class RosterInteractionHandlerTest {
         // when
         select(hawke.driverId().toString());
         // then
-        assertThat(response.modal.title()).isEqualTo("Change PSN ID");
+        assertThat(response.modal.title()).isEqualTo("Change PSN ID of MRL_Hawke");
         assertThat(response.modal.fields()).containsExactly(new PickGatewayModal.Text("psn", "New PSN ID", false, "", 3, 16, true));
         // when
         submit(Map.of("psn", List.of(" MRL_Hawke2 ")));
