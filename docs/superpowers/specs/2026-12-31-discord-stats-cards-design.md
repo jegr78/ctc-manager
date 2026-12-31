@@ -93,7 +93,8 @@ season. Right: alltime with long values.
   bowed, thin white lines, a chequered flag, hard light from behind. It must still read as a racing helmet at first glance
   (owner): light panels set off the dark visor, the chin protrudes, the back is round. None of its logos or brands is
   used, and the CTC colours stay. It carries the CTC logo on the side only, none on top (owner), and "COMMUNITY TEAM
-  CUP" on the visor strip (owner). A head and neck restraint sits behind the helmet and on the shoulders, with tethers and
+  CUP" on the visor strip, centred and running from one side to the other, so that its beginning disappears around the
+  curve (owner). A head and neck restraint sits behind the helmet and on the shoulders, with tethers and
   belts (owner). The figure stays in the background: black and grey, no yellow, over the whole height.
 - The drafts are in `assets/driver-card/`: `helmet.html` draws `fig.png` with three.js 0.170.0 in a browser, `background.html`
   puts it on the card, and `Card.java.txt` holds position and size of every value in the mockup. They run only when the picture is drawn again, never in the app. three.js does not become a dependency.

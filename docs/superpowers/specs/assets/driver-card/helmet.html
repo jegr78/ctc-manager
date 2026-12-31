@@ -74,7 +74,7 @@ const SH=.215,HX=.94,HY=1.1,HZ=.98,mid=a=>{const p=surf(a,sOfY(vt(a)-SH/2+.012),
 const arc=[0],N=800,ang=i=>lerp(-VA,VA,i/N);for(let i=1;i<=N;i++)arc.push(arc[i-1]+mid(ang(i)).distanceTo(mid(ang(i-1))));
 const LEN=arc[N],aAt=u=>{const t=u*LEN;let i=1;while(i<N&&arc[i]<t)i++;return ang(i-1+(t-arc[i-1])/(arc[i]-arc[i-1]))},uAt=a=>arc[Math.round((a+VA)/(2*VA)*N)]/LEN;
 const strip=canvas(Math.round(320*LEN/(SH*HY)),320,(g,w,h)=>{g.fillStyle='#08080a';g.fillRect(0,0,w,h);g.fillStyle='#b9b9c0';g.fillRect(0,h-14,w,14);
- const from=w*uAt(-3*D),to=w*uAt(67*D),txt='COMMUNITY TEAM CUP',cy=(h-14)/2;let f=190,ls,tw;do{f-=2;g.font=f+'px C';ls=f*.03;g.letterSpacing=ls+'px';tw=g.measureText(txt).width-ls;}while(tw>to-from);
+ const from=w*uAt(-65*D),to=w*uAt(65*D),txt='COMMUNITY TEAM CUP',cy=(h-14)/2;let f=260,ls,tw;do{f-=2;g.font=f+'px C';ls=f*.03;g.letterSpacing=ls+'px';tw=g.measureText(txt).width-ls;}while(tw>to-from);
  const x=from+(to-from-tw)/2;g.fillStyle='#f2f2f4';g.textAlign='left';g.textBaseline='alphabetic';const m=g.measureText('C');g.fillText(txt,x,cy+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);console.log('STRIP',w,f,Math.round(tw))});
 head.add(patch((u,v)=>{const a=aAt(u);return surf(a,sOfY(lerp(vt(a)+.012-SH,vt(a)+.012,v)),.037)},260,10,new T.MeshPhysicalMaterial({map:strip,roughness:.75,envMapIntensity:.2,side:T.DoubleSide})));
 // parts seated on the surface
