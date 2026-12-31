@@ -339,6 +339,7 @@ class DriverServiceTest {
             assertThat(result.driver()).isEqualTo(driver);
             assertThat(result.seasonRows()).containsExactly(
                     new DriverService.SeasonRow(seasonDriver, RosterService.Removal.DEACTIVATE), new DriverService.SeasonRow(former, null));
+            assertThat(result.seasonRows().getLast().removalQuestion()).isNull();
             assertThat(result.allSeasons()).containsExactly(season);
             assertThat(result.allTeams()).containsExactly(team);
         }

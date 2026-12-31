@@ -96,7 +96,7 @@ public class RosterService {
 		var registration = lockedRegistration(driverId, seasonId);
 		remove(registration, shown);
 		return registration.getDriver().getPsnId() + (shown == Removal.DEREGISTER ? " left " : " is no longer active in ")
-				+ registration.getSeason().getName();
+				+ registration.getSeason().getDisplayLabel();
 	}
 
 	/** {@link #bringBack(SeasonDriver)} with its own lock; returns the success message. */
@@ -111,7 +111,7 @@ public class RosterService {
 		var season = transfers.lockSeason(seasonId);
 		var driver = drivers.findById(driverId).orElseThrow(() -> new EntityNotFoundException("Driver", driverId));
 		return registrations.findBySeasonIdAndDriverId(seasonId, driverId)
-				.orElseThrow(() -> new BusinessRuleException(driver.getPsnId() + " is not registered in " + season.getName()));
+				.orElseThrow(() -> new BusinessRuleException(driver.getPsnId() + " is not registered in " + season.getDisplayLabel()));
 	}
 
 	/** The organisation's submissions for unfinished races whose latest revision names the driver. */

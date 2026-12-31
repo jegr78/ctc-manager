@@ -96,7 +96,7 @@ class RosterServiceIT {
 		var message = remove(Removal.DEREGISTER);
 
 		// then
-		assertThat(message).isEqualTo(driver.getPsnId() + " left " + season.getName());
+		assertThat(message).isEqualTo(driver.getPsnId() + " left " + season.getDisplayLabel());
 		assertThat(registration()).isEmpty();
 		driverService.assignToSeason(driver.getId(), season.getId(), rival.getId(), false);
 		assertThat(registration()).get().extracting(row -> row.getTeam().getId()).isEqualTo(rival.getId());
@@ -142,7 +142,7 @@ class RosterServiceIT {
 		var message = remove(Removal.DEACTIVATE);
 
 		// then
-		assertThat(message).isEqualTo(driver.getPsnId() + " is no longer active in " + season.getName());
+		assertThat(message).isEqualTo(driver.getPsnId() + " is no longer active in " + season.getDisplayLabel());
 		assertThat(registration()).get().extracting(SeasonDriver::isInRoster).isEqualTo(false);
 		assertThatThrownBy(() -> driverService.assignToSeason(driver.getId(), season.getId(), rival.getId(), true))
 				.isInstanceOf(BusinessRuleException.class)
@@ -277,7 +277,7 @@ class RosterServiceIT {
 	@Test
 	void givenNoRegistration_whenRemovedOrBroughtBack_thenRefused() {
 		// given
-		var message = driver.getPsnId() + " is not registered in " + season.getName();
+		var message = driver.getPsnId() + " is not registered in " + season.getDisplayLabel();
 
 		// when / then
 		assertThatThrownBy(() -> remove(Removal.DEREGISTER)).isInstanceOf(BusinessRuleException.class).hasMessage(message);

@@ -37,7 +37,9 @@ public class DriverService {
     /** One season of a driver; {@code removal} is what taking him out of the roster would do now, null once he left it. */
     public record SeasonRow(SeasonDriver registration, RosterService.Removal removal) {
 
+        /** The question before a removal, null once he left the roster. */
         public String removalQuestion() {
+            if (removal == null) return null;
             return "Remove " + registration.getDriver().getPsnId() + " from " + registration.getSeason().getDisplayLabel()
                     + (removal == RosterService.Removal.DEREGISTER ? "? He leaves the roster and is free for other teams."
                     : "? He stays registered, because he has results, and is no longer active.");
