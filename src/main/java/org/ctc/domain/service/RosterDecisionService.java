@@ -100,17 +100,18 @@ public class RosterDecisionService {
 		return approval.message();
 	}
 
-	/** Rejects the request, whatever it would do now. The team reads the reason. */
-	public void reject(UUID requestId, String reason, ManagementPickActor actor) {
+	/** Rejects the request if it would still do what the admin saw. The team reads the reason. */
+	public void reject(Shown shown, String reason, ManagementPickActor actor) {
 		String why = reason == null ? "" : reason.strip();
 		if (why.isEmpty() || why.length() > RosterRequestValues.MAX_REASON) {
 			throw new BusinessRuleException("Enter a reason of 1 to " + RosterRequestValues.MAX_REASON + " characters");
 		}
-		decide(requestId, actor, request -> {
+		decide(shown.requestId(), actor, request -> {
+			assessAsShown(request, shown.token());
 			request.setReason(why);
 			return settle(request, RosterRequestStatus.REJECTED, actor);
 		});
-		announce(List.of(requestId));
+		announce(List.of(shown.requestId()));
 	}
 
 	/** Closes a request with nothing left to do. The team gets no message. */

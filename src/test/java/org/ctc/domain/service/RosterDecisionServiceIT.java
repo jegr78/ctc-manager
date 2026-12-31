@@ -457,19 +457,32 @@ class RosterDecisionServiceIT {
 
 		// when / then
 		for (var reason : Arrays.asList(null, "  ", "x".repeat(301))) {
-			assertRefused(() -> service.reject(request, reason, ADMIN), "Enter a reason of 1 to 300 characters");
+			assertRefused(() -> service.reject(shown(request), reason, ADMIN), "Enter a reason of 1 to 300 characters");
 		}
 		assertOpen(request);
 		assertNothingAnnounced();
 
 		// when
-		service.reject(request, "  " + "x".repeat(300) + " ", ADMIN);
+		service.reject(shown(request), "  " + "x".repeat(300) + " ", ADMIN);
 
 		// then
 		assertDecided(stored(request), RosterRequestStatus.REJECTED);
 		assertThat(stored(request).getReason()).isEqualTo("x".repeat(300));
 		assertThat(registration(driver.getId())).isEmpty();
 		assertAnnounced(request);
+	}
+
+	@Test
+	void givenAnotherEffectThanShown_whenRejected_thenTheRequestStaysOpen() {
+		// given
+		var request = add(main, driver);
+		var shown = shown(request);
+		register(driver, main);
+
+		// when / then
+		assertRefused(() -> service.reject(shown, "Test reason", ADMIN), driver.getPsnId() + ": the situation changed, check it again");
+		assertOpen(request);
+		assertNothingAnnounced();
 	}
 
 	@Test
@@ -506,7 +519,7 @@ class RosterDecisionServiceIT {
 
 		// when / then
 		assertRefused(() -> service.approve(shown, null, false, null, ADMIN), message);
-		assertRefused(() -> service.reject(request, "Test reason", ADMIN), message);
+		assertRefused(() -> service.reject(shown, "Test reason", ADMIN), message);
 		assertRefused(() -> service.close(request, ADMIN), message);
 		assertThat(service.approveAll(List.of(shown), ADMIN)).isEqualTo(new Outcome(0, List.of(message)));
 		assertThat(stored(request).getStatus()).isEqualTo(status);
@@ -522,7 +535,7 @@ class RosterDecisionServiceIT {
 		// when / then
 		assertRefused(() -> service.approve(shown(request), null, false, null, new ManagementPickActor("test-admin", "earlier:0")),
 				"This management form was reset by a restore or application restart; reload its current version");
-		assertRefused(() -> service.reject(request, "Test reason", null), "An authenticated management actor is required");
+		assertRefused(() -> service.reject(shown(request), "Test reason", null), "An authenticated management actor is required");
 		assertOpen(request);
 	}
 

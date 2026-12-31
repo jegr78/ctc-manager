@@ -85,7 +85,7 @@ class RosterLockConflictTest {
 
 		// when / then
 		assertRefused(() -> service.approve(shown, null, false, null, ADMIN));
-		assertRefused(() -> service.reject(request.getId(), "Test reason", ADMIN));
+		assertRefused(() -> service.reject(shown, "Test reason", ADMIN));
 		assertRefused(() -> service.close(request.getId(), ADMIN));
 		assertThat(service.approveAll(List.of(shown), ADMIN)).isEqualTo(new Outcome(0, List.of("Test_Kestrel: " + MESSAGE)));
 	}

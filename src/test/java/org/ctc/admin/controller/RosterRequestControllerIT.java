@@ -256,6 +256,28 @@ class RosterRequestControllerIT {
 	}
 
 	@Test
+	void givenARequestThatChangedMeanwhile_whenRejected_thenItStaysOpenAndShowsWhatItIsNow() throws Exception {
+		// given
+		var done = add(main, driver);
+		var move = add(main, other);
+		var page = page();
+		register(driver, main);
+		register(other, rival);
+
+		// when
+		var donePage = page(submit(item(page, done).select("form").first(), "reject").param("reason", "Not yet"));
+		var movePage = page(submit(item(page, move).select("form").first(), "reject").param("reason", "Not yet"));
+
+		// then
+		assertThat(item(donePage, done).select("[role=alert]").text()).isEqualTo(driver.getPsnId() + ": the situation changed, check it again");
+		assertThat(buttons(donePage, done)).containsExactly("Close");
+		assertThat(item(movePage, move).select("[role=alert]").text()).isEqualTo(other.getPsnId() + ": the situation changed, check it again");
+		assertThat(item(movePage, move).select("input[name=reason]").val()).isEqualTo("Not yet");
+		assertThat(stored(done).getStatus()).isEqualTo(RosterRequestStatus.OPEN);
+		assertThat(stored(move).getStatus()).isEqualTo(RosterRequestStatus.OPEN);
+	}
+
+	@Test
 	void givenARequestDecidedMeanwhile_whenSubmitted_thenTheListReturnsWithTheRefusal() throws Exception {
 		// given
 		var request = add(main, driver);

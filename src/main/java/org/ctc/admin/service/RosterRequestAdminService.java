@@ -121,7 +121,7 @@ public class RosterRequestAdminService {
 	}
 
 	public String reject(UUID requestId, RosterDecisionForm form, Principal principal) {
-		decisions.reject(requestId, form.getReason(), actor(principal, form.getGeneration()));
+		decisions.reject(new Shown(requestId, form.getToken()), form.getReason(), actor(principal, form.getGeneration()));
 		return "Roster request rejected";
 	}
 
