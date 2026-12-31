@@ -74,11 +74,18 @@
     }
 
     function showRulebook(address) {
-        const link = rulebook.querySelector('a');
         rulebook.hidden = !/^https:/i.test(address || '');
         if (rulebook.hidden) return;
+        const link = document.createElement('a');
+        link.className = 'detail-link';
         link.href = address;
-        link.firstElementChild.textContent = season;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const spoken = document.createElement('span');
+        spoken.className = 'sr-only';
+        spoken.textContent = ' (opens in a new tab)';
+        link.append(season + ' rulebook', spoken);
+        rulebook.replaceChildren('Read the ', link, ' before you sign up.');
     }
 
     async function load() {
