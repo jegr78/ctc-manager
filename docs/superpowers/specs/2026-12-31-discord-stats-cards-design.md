@@ -72,7 +72,8 @@ season. Right: alltime with long values.
 | Top left | CTC logo, "DRIVER STATS" | fixed | |
 | Top right, yellow | season title or "ALLTIME" | `period` | |
 | Headline, centred | PSN ID | `psnId` | |
-| Below it, grey | team of the season, alltime the last three and "+N" | `teams`, `moreTeams` | empty |
+| Below it, white | nickname (owner) | `nickname` | left out, also when it equals the PSN ID; the team moves up |
+| Below that, grey | team of the season, alltime the last three and "+N" | `teams`, `moreTeams` | empty |
 | Yellow bar, left | RANK, "of N" | `rank`, `ranked` | "-" |
 | Yellow bar, right | POINTS | `points` | |
 | Grid, row 1 | RACES, WINS | `races`, `wins` | 0 |
@@ -80,17 +81,17 @@ season. Right: alltime with long values.
 | Grid, row 3 | FAST LAPS, BEST | `fastestLaps`, `bestPosition` | 0, "-" for BEST |
 | Grid, row 4 | AVERAGE, PTS / RACE | `averagePosition`, `averagePoints` | "-" for AVERAGE |
 | Bottom line, grey, centred | seasons (alltime), guest races, DSQs | `seasons`, `guestRaces`, `disqualifications` | parts that are 0 are left out |
-| Behind the grid | driver with helmet and race suit, the same on every card | fixed | |
+| Behind everything, full height | driver with helmet and race suit, the same on every card | fixed | |
 
-- The figures matter, the driver does not (owner): the grid lies over the driver in half-transparent boxes and fills the
+- The figures matter, the driver does not (owner): the driver spans the whole height of the card, and the grid lies over
+  it in half-transparent boxes and fills the
   card, with values about three times the size of the labels.
-- Call: the nickname is left out, because the card is about the PSN ID. It would fit in front of the teams.
 - The driver is an own drawing without a face, a brand or a real helmet design. The owner wants the figure to stay in the
   background: dark greys only, no yellow, low contrast, never competing with the figures.
 - Background, driver, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
   stays in the repository, with a documented command that draws the PNG again.
 - The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.
-- If the font lacks a character of the name or teams, or drawing fails, the answer goes out without the card. The font has every
+- If the font lacks a character of the name, nickname or teams, or drawing fails, the answer goes out without the card. The font has every
   character of the 1531 names and titles on the published team and driver pages.
 - Nothing is stored or cached.
 
