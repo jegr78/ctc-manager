@@ -61,7 +61,7 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 
 ## Driver card
 
-1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 650 KB. The owner chose the
+1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 740 KB. The owner chose the
 format and a stylised racing driver with a helmet in the background, and confirmed the figures. Left in the mockup: a
 season. Right: alltime with long values.
 
@@ -71,24 +71,25 @@ season. Right: alltime with long values.
 |---|---|---|---|
 | Top left | CTC logo, "DRIVER STATS" | fixed | |
 | Top right, yellow | season title or "ALLTIME" | `period` | |
-| Headline, centred | PSN ID | `psnId` | |
-| Below it, white | nickname (owner) | `nickname` | left out, also when it equals the PSN ID; the team moves up |
+| Upper left, large yellow | RANK, "of N" below it | `rank`, `ranked` | "-" |
+| Below it, large white | POINTS | `points` | |
+| Upper right | helmet, turned to the left, free of text | fixed | |
+| Yellow name bar | PSN ID in black | `psnId` | |
+| Below the bar, white | nickname (owner) | `nickname` | left out, also when it equals the PSN ID; the team moves up |
 | Below that, grey | team of the season, alltime the last three and "+N" | `teams`, `moreTeams` | empty |
-| Yellow bar, left | RANK, "of N" | `rank`, `ranked` | "-" |
-| Yellow bar, right | POINTS | `points` | |
 | Grid, row 1 | RACES, WINS | `races`, `wins` | 0 |
 | Grid, row 2 | PODIUMS, POLES | `podiums`, `poles` | 0 |
 | Grid, row 3 | FAST LAPS, BEST | `fastestLaps`, `bestPosition` | 0, "-" for BEST |
 | Grid, row 4 | AVERAGE, PTS / RACE | `averagePosition`, `averagePoints` | "-" for AVERAGE |
 | Bottom line, grey, centred | seasons (alltime), guest races, DSQs | `seasons`, `guestRaces`, `disqualifications` | parts that are 0 are left out |
-| Behind everything, full height | driver with helmet and race suit, the same on every card | fixed | |
+| Behind name bar and grid | body of the driver, down to the lower edge | fixed | |
 
-- The figures matter, the driver does not (owner): the driver spans the whole height of the card, and the grid lies over
-  it in half-transparent boxes and fills the
-  card, with values about three times the size of the labels.
+- The layout follows common sports cards (NBA 2K, Madden, Formula 1 stat cards): one large number top left, the figure turned
+  and off centre with a free head, a name bar, the figures below it.
+- The figures matter, the driver does not (owner). The grid lies over the body, with values more than three times the size of
+  the labels.
 - The driver is an own drawing without a face, a brand or a real helmet design. The owner wants the figure to stay in the
-  background: dark greys only, no yellow, low contrast, never competing with the figures. The proportions are those of an adult,
-  with a slim helmet about 40 % as wide as the shoulders, shown down to the thighs.
+  background: dark greys only, no yellow, slim, over the whole height of the card.
 - Background, driver, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
   stays in the repository, with a documented command that draws the PNG again.
 - The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.
