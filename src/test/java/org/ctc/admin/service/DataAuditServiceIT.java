@@ -397,7 +397,7 @@ class DataAuditServiceIT {
         // when
         var findings = findings(Category.TEAM_SIGNUPS, "Discord settings");
         // then
-        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("signups channel ID", "cannot be restored"));
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("signups and roster requests channel ID", "cannot be restored"));
     }
 
     @Test

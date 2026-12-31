@@ -24,5 +24,10 @@ public record RosterView(String team, String season, List<LineupChoice> active, 
 					request.getDriver() == null ? request.getPsnId() : request.getDriver().getPsnId(),
 					request.getKind() == RosterRequestKind.RENAME ? request.getPsnId() : null, request.getReason());
 		}
+
+		/** The change in the words of the bot. */
+		public String words() {
+			return kind.getVerb() + " " + driver + (newPsnId == null ? "" : " to " + newPsnId);
+		}
 	}
 }

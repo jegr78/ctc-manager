@@ -85,7 +85,7 @@ Enter the values under **Discord Config** and save before you use the buttons.
 | Standings Forum Webhook URL and Channel ID | Standings |
 | Info Graphics Webhook URL | Info graphics, in a text channel |
 | Stewards parent channel ID, Stewards and management role IDs, Stewards forum tag IDs | Incident discussions. Channel and roles belong together, tags only for a forum |
-| Signups channel ID | Notices about new team signups |
+| Signups and roster requests channel ID | Notices about new team signups and roster requests |
 | Matchday Pairings Template | Text of the pairings message, empty for the default |
 
 | Button | Result |
@@ -137,7 +137,7 @@ A category holds at most 50 channels. Create the next number when one is full, t
 
 ### Team signups
 
-The bot posts the team, the season and the number of open signups to the **Signups channel ID**. It names no people. The channel needs **View Channel** and **Send Messages** for the bot, also when it is hidden from other members.
+The bot posts the team, the season and the number of open signups to the **Signups and roster requests channel ID**. It names no people. The channel needs **View Channel** and **Send Messages** for the bot, also when it is hidden from other members.
 
 - A notice is sent once. If Discord refuses it, the log contains `The notice for team signup <id> was not sent`, and the signup stays.
 - A signup entered by an admin gets no notice.

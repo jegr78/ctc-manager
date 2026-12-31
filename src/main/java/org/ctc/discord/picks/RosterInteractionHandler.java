@@ -193,8 +193,8 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
         var text = new StringBuilder(heading(view));
         list(text, "Active", view.active().isEmpty() ? List.of("nobody") : psnIds(view.active()));
         list(text, "No longer active", psnIds(view.former()));
-        list(text, "Waiting for approval", view.open().stream().map(request -> escape(words(request))).toList());
-        view.rejected().forEach(request -> text.append("\nRejected: ").append(escape(words(request)))
+        list(text, "Waiting for approval", view.open().stream().map(request -> escape(request.words())).toList());
+        view.rejected().forEach(request -> text.append("\nRejected: ").append(escape(request.words()))
                 .append(" (").append(escape(request.reason().replaceAll("\\s+", " "))).append(')'));
         if (!planned.isEmpty()) text.append("\n\nYour changes, not sent yet:");
         planned.forEach(change -> text.append('\n').append(line(change)));
@@ -231,7 +231,7 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
     private void openRequests(Session session, int page, PickGatewayResponse.Continuation reply) {
         var view = requests.view(session.actor);
         choose(session, view, new Question("withdraw", "Choose the requests to withdraw. They are withdrawn at once.", "Choose requests", true),
-                view.open().stream().map(request -> new PickGatewayModal.Option(optionLabel(words(request)), request.id().toString())).toList(), page, reply);
+                view.open().stream().map(request -> new PickGatewayModal.Option(optionLabel(request.words()), request.id().toString())).toList(), page, reply);
     }
 
     private record Question(String select, String text, String placeholder, boolean several) { }
@@ -274,25 +274,12 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
 
     private static String line(PlannedRosterChange planned) {
         var kind = planned.change().kind();
-        String words = escape(words(kind, planned.driver())), note = escape(planned.note());
+        String words = escape(kind.getVerb() + " " + planned.driver()), note = escape(planned.note());
         return switch (kind) {
             case ADD, BRING_BACK -> "+ " + words + " (" + note + ")";
             case REMOVE -> "- " + words + ": " + note;
             case RENAME -> "~ " + words + ": " + note;
         };
-    }
-
-    private static String words(RosterView.Request request) {
-        return words(request.kind(), request.driver()) + (request.newPsnId() == null ? "" : " to " + request.newPsnId());
-    }
-
-    private static String words(RosterRequestKind kind, String driver) {
-        return switch (kind) {
-            case ADD -> "add ";
-            case REMOVE -> "remove ";
-            case RENAME -> "rename ";
-            case BRING_BACK -> "bring back ";
-        } + driver;
     }
 
     private static String counted(int count, String what) { return count + " " + what + (count == 1 ? "" : "s"); }

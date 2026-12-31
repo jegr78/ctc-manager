@@ -1,5 +1,6 @@
 package org.ctc.domain.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,9 @@ public interface RosterRequestRepository extends JpaRepository<RosterRequest, UU
 	Optional<RosterRequest> findWithDriverById(UUID id);
 
 	List<RosterRequest> findByBatchIdOrderByPosition(UUID batchId);
+
+	@EntityGraph(attributePaths = {"season", "team", "driver"})
+	List<RosterRequest> findByIdInOrderBySubmittedAtAscPositionAsc(Collection<UUID> ids);
 
 	List<RosterRequest> findByDriverId(UUID driverId);
 

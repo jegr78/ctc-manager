@@ -166,7 +166,8 @@ class DiscordConfigControllerIT {
 		// then
 		assertThat(configRepo.findFirstByOrderByIdAsc().getSignupChannelId()).isEqualTo("123456789012345678");
 		var page = org.jsoup.Jsoup.parse(mockMvc.perform(MockMvcRequestBuilders.get("/admin/discord-config")).andReturn().getResponse().getContentAsString());
-		assertThat(page.select("label[for=signupChannelId]").text()).isEqualTo("Signups channel ID");
+		assertThat(page.select("label[for=signupChannelId]").text()).isEqualTo("Signups and roster requests channel ID");
+		assertThat(page.select("#signupChannelId-hint").text()).contains("team signups", "roster requests");
 		assertThat(page.select("#signupChannelId").val()).isEqualTo("123456789012345678");
 
 		// when

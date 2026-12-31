@@ -151,13 +151,13 @@
             <span th:errors="*{incidentIdsUnique}" class="field-error" role="alert"></span>
         </fieldset>
         <fieldset id="discord-signups">
-            <legend>Team signups</legend>
-            <p class="text-dim mb-md">The bot announces every new team signup with the team, the season and the number of open signups. It never names people.</p>
+            <legend>Team signups and roster requests</legend>
+            <p class="text-dim mb-md">The bot announces every new team signup and all changes a team sends with <code>/roster</code>, each with the team, the season and the number of open ones. It never names people.</p>
             <div class="form-group">
-                <label for="signupChannelId">Signups channel ID</label>
+                <label for="signupChannelId">Signups and roster requests channel ID</label>
                 <input type="text" id="signupChannelId" th:field="*{signupChannelId}" placeholder="Discord channel snowflake"
                        aria-describedby="signupChannelId-hint signupChannelId-error">
-                <small class="form-hint" id="signupChannelId-hint">Text channel in which the bot may send messages. Leave it empty to send nothing.</small>
+                <small class="form-hint" id="signupChannelId-hint">Text channel for team signups and roster requests, in which the bot may send messages. Leave it empty to send nothing.</small>
                 <span th:if="${#strings.isEmpty(form.signupChannelId)}" class="badge-warning">not configured</span>
                 <span id="signupChannelId-error" th:errors="*{signupChannelId}" class="field-error" role="alert"></span>
             </div>
