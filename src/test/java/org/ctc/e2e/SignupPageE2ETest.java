@@ -136,6 +136,37 @@ class SignupPageE2ETest extends PlaywrightConfig {
 
     @ParameterizedTest
     @ValueSource(ints = {1440, 390})
+    void givenOpenSeasonWithARulebook_whenOpeningThePage_thenItIsLinkedAboveTheForm(int width) {
+        // given
+        tx.executeWithoutResult(status -> seasons.findById(season.getId()).orElseThrow().setRulebookUrl("https://docs.example.test/rules"));
+        browserOf(width);
+
+        // when
+        visit();
+
+        // then
+        var link = page.locator("#signup-rulebook a");
+        assertThat(link).isVisible();
+        assertThat(link).hasAttribute("href", "https://docs.example.test/rules");
+        assertThat(link).hasAttribute("target", "_blank");
+        assertThat(link).hasAttribute("rel", "noopener noreferrer");
+        assertThat(page.locator("#signup-rulebook")).hasText("Read the " + season.title() + " rulebook (opens in a new tab) before you sign up.");
+        assertNoSidewaysScrolling();
+        screenshot("form-rulebook", width);
+    }
+
+    @Test
+    void givenOpenSeasonWithoutARulebook_whenOpeningThePage_thenNoneIsMentioned() {
+        // when
+        visit();
+
+        // then
+        assertThat(page.locator("#signup-form")).isVisible();
+        assertThat(page.locator("#signup-rulebook")).isHidden();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
     void givenClosedSignups_whenOpeningThePage_thenItSaysSoWithoutAForm(int width) {
         // given
         open(false, null);
