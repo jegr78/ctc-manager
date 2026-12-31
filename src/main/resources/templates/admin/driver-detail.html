@@ -30,10 +30,11 @@
         <div class="detail-section">
             <h2 th:text="'Season Assignments (' + ${driver.seasonDrivers.size()} + ')'"></h2>
             <div th:if="${!driver.seasonDrivers.isEmpty()}" class="table-scroll" role="region" aria-label="Season assignments" tabindex="0">
-                <table><thead><tr><th scope="col">Season</th><th scope="col">Team</th></tr></thead>
+                <table class="driver-seasons"><thead><tr><th scope="col">Season</th><th scope="col">Team</th></tr></thead>
                     <tbody><tr th:each="sd : ${driver.seasonDrivers}">
                         <td><a class="detail-link" th:href="@{/admin/seasons/{id}(id=${sd.season.id})}" th:text="${sd.season.displayLabel}"></a></td>
-                        <td><a class="detail-link" th:href="@{/admin/teams/{id}(id=${sd.team.id})}" th:text="${sd.team.shortName + ' · ' + sd.team.name}"></a></td>
+                        <td><a class="detail-link" th:href="@{/admin/teams/{id}(id=${sd.team.id})}" th:text="${sd.team.shortName + ' · ' + sd.team.name}"></a>
+                            <span th:unless="${sd.inRoster}" class="badge badge-warning">No longer active</span></td>
                     </tr></tbody>
                 </table>
             </div>

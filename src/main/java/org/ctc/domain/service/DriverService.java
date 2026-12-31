@@ -32,13 +32,24 @@ public class DriverService {
     private final TeamRepository teamRepository;
     private final DriverTransferService transfers;
     private final DriverOrganisationRule organisations;
+    private final RosterService roster;
+
+    /** One season of a driver; {@code removal} is what taking him out of the roster would do now, null once he left it. */
+    public record SeasonRow(SeasonDriver registration, RosterService.Removal removal) {
+
+        public String removalQuestion() {
+            return "Remove " + registration.getDriver().getPsnId() + " from " + registration.getSeason().getDisplayLabel()
+                    + (removal == RosterService.Removal.DEREGISTER ? "? He leaves the roster and is free for other teams."
+                    : "? He stays registered, because he has results, and is no longer active.");
+        }
+    }
 
     /**
      * Return value for driver edit form data.
      */
     public record DriverEditData(
             Driver driver,
-            List<SeasonDriver> seasonDrivers,
+            List<SeasonRow> seasonRows,
             List<Season> allSeasons,
             List<Team> allTeams
     ) {}
@@ -75,10 +86,11 @@ public class DriverService {
     @Transactional(readOnly = true)
     public DriverEditData getEditFormData(UUID id) {
         var driver = findById(id);
-        var seasonDrivers = seasonDriverRepository.findByDriverId(id);
+        var seasonRows = seasonDriverRepository.findByDriverId(id).stream()
+                .map(row -> new SeasonRow(row, row.isInRoster() ? roster.removal(row.getSeason(), id) : null)).toList();
         var allSeasons = seasonRepository.findAll();
         var allTeams = teamRepository.findAll();
-        return new DriverEditData(driver, seasonDrivers, allSeasons, allTeams);
+        return new DriverEditData(driver, seasonRows, allSeasons, allTeams);
     }
 
     /**

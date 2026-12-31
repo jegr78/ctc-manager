@@ -3222,3 +3222,10 @@ table.race-summary-table { min-width: 1040px; }
     .community-links .ranking-team-name { grid-column: 2; }
     .community-link-actions { grid-column: 2; gap: 8px; }
 }
+
+.driver-seasons { min-width: 0; }
+@media (max-width: 640px) {
+    .driver-seasons thead { display: none; }
+    .driver-seasons tr { display: grid; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .driver-seasons td { border-bottom: 0; padding: 4px 12px; }
+}

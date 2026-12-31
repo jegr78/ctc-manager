@@ -45,6 +45,9 @@ class DriverServiceTest {
     @Mock
     private DriverOrganisationRule organisations;
 
+    @Mock
+    private RosterService roster;
+
     @InjectMocks
     private DriverService driverService;
 
@@ -320,9 +323,12 @@ class DriverServiceTest {
             var team = new Team("Team A", "TA");
             team.setId(UUID.randomUUID());
             var seasonDriver = new SeasonDriver(season, driver, team);
+            var former = new SeasonDriver(new Season(), driver, team);
+            former.setInRoster(false);
 
             when(driverRepository.findById(id)).thenReturn(Optional.of(driver));
-            when(seasonDriverRepository.findByDriverId(id)).thenReturn(List.of(seasonDriver));
+            when(seasonDriverRepository.findByDriverId(id)).thenReturn(List.of(seasonDriver, former));
+            when(roster.removal(season, id)).thenReturn(RosterService.Removal.DEACTIVATE);
             when(seasonRepository.findAll()).thenReturn(List.of(season));
             when(teamRepository.findAll()).thenReturn(List.of(team));
 
@@ -331,7 +337,8 @@ class DriverServiceTest {
 
             // then
             assertThat(result.driver()).isEqualTo(driver);
-            assertThat(result.seasonDrivers()).containsExactly(seasonDriver);
+            assertThat(result.seasonRows()).containsExactly(
+                    new DriverService.SeasonRow(seasonDriver, RosterService.Removal.DEACTIVATE), new DriverService.SeasonRow(former, null));
             assertThat(result.allSeasons()).containsExactly(season);
             assertThat(result.allTeams()).containsExactly(team);
         }
