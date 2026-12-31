@@ -48,6 +48,13 @@
       "permissions": "0",
       "position": 4,
       "managed": false
+    },
+    {
+      "id": "910000000000000015",
+      "name": "Team Manager",
+      "permissions": "0",
+      "position": 3,
+      "managed": false
     }
   ],
   "members": [
@@ -89,7 +96,8 @@
       "username": "NGR Marlow",
       "color": "#c0392b",
       "roles": [
-        "910000000000000013"
+        "910000000000000013",
+        "910000000000000015"
       ]
     },
     {

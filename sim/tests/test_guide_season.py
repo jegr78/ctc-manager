@@ -24,6 +24,9 @@ class FakeBrowser:
     def __init__(self, pages, answers=()):
         self.pages, self.answers, self.sent = pages, list(answers), []
 
+    def send(self, path):
+        return "http://ctc" + path, self.pages[path]
+
     def open(self, path, notices=False):
         page = Page("http://ctc" + path, self.pages[path])
         if page.error() and not notices:
@@ -32,6 +35,7 @@ class FakeBrowser:
 
     def submit(self, form, **values):
         self.sent.append((form.action.removeprefix("http://ctc"), dict(form.data(**values))))
+        self.pairs = form.data(**values)
         answer = self.answers.pop(0) if self.answers else ""
         if isinstance(answer, Exception):
             raise answer
@@ -88,6 +92,7 @@ class GuideSeasonTest(unittest.TestCase):
         self.assertEqual([], season.problems({"Somebody Else Racing", ""}))
         self.assertEqual(["Northgate Racing"], season.problems({"northgate  RACING"}))
         self.assertEqual(["NGR_Hawke"], season.problems({"ngr hawke"}))
+        self.assertEqual(["Halvorsen_GT"], season.problems({"halvorsen gt"}))
 
     def test_given_a_page_when_reading_a_form_then_it_holds_what_a_browser_would_send(self):
         form = Page("http://ctc/admin/teams/42/edit", PAGE).form("/admin/teams/save")
@@ -171,6 +176,28 @@ class GuideSeasonTest(unittest.TestCase):
         a.publish_ruling("10 seconds")
         self.assertEqual([("/admin/incidents/6/ruling/save", {"expectedVersion": "0", "text": "10 seconds"}),
                           ("/admin/incidents/6/ruling/publish", {"rulingVersion": "1"})], a.browser.sent)
+
+    REQUESTS = "".join("""<label><input type="checkbox" name="selected" form="approve-selected" value="%s|FREE:%s"><strong>%s</strong></label>
+<form method="post" action="/admin/roster-requests/%s/approve"><button type="submit" disabled hidden></button><input type="hidden" name="token" value="FREE:%s">
+<input type="text" name="reason" value=""><button type="submit" aria-label="Approve: %s">Approve</button>
+<button type="submit" formnovalidate formaction="/admin/roster-requests/%s/reject" aria-label="Reject: %s">Reject</button></form>"""
+                       % (n, n, title, n, n, title, n, title) for n, title in ((1, "Add A_One"), (2, "Add A_Two"), (3, "Rename B to C"))) + \
+        '<form id="approve-selected" method="post" action="/admin/roster-requests/approve-selected"><input name="generation" value="0"></form>'
+
+    def test_given_open_roster_requests_when_approving_some_then_they_are_sent_together(self):
+        a = admin({"/admin/roster-requests": self.REQUESTS})
+        a.approve_requests("Add A_One", "Rename B to C")
+        self.assertEqual("/admin/roster-requests/approve-selected", a.browser.sent[0][0])
+        self.assertEqual([("generation", "0"), ("selected", "1|FREE:1"), ("selected", "3|FREE:3")], a.browser.pairs)
+        with self.assertRaisesRegex(AdminError, "Add Nobody"):
+            a.approve_requests("Add A_One", "Add Nobody")
+
+    def test_given_an_open_roster_request_when_rejecting_then_its_token_and_the_reason_are_sent(self):
+        a = admin({"/admin/roster-requests": self.REQUESTS})
+        a.reject_request("Add A_Two", "Not found")
+        self.assertEqual([("/admin/roster-requests/2/reject", {"token": "FREE:2", "reason": "Not found"})], a.browser.sent)
+        with self.assertRaisesRegex(AdminError, "Add Nobody"):
+            a.reject_request("Add Nobody", "Not found")
 
 
 if __name__ == "__main__":

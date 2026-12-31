@@ -46,7 +46,8 @@ def discord_message(reply):
     if selection:
         components.append({"type": 1, "components": [{
             "type": 3, "custom_id": selection["id"], "placeholder": selection.get("placeholder"),
-            "options": [{"label": o["label"], "value": o["value"], "default": o.get("defaultSelected", False)}
+            "options": [{"label": o["label"], "value": o["value"], "default": o.get("defaultSelected", False),
+                         "description": o.get("description")}
                         for o in selection["options"]],
             "min_values": selection.get("minValues", 1), "max_values": selection.get("maxValues", 1)}]})
     embeds = []

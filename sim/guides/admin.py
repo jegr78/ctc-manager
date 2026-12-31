@@ -1,6 +1,7 @@
 """CTC's admin pages for the guides: reads a page's form as a browser does, fills it and submits it."""
 
 import base64
+import html
 import html.parser
 import http.cookiejar
 import json
@@ -257,6 +258,8 @@ class Admin:
         self.check_environment()
         for team in self.season.teams:
             self.build_team(team)
+        for driver in self.season.free_drivers:
+            self.create_driver(driver)
         self.build_matchdays()
         self.build_discord()
         self.build_channels()
@@ -333,11 +336,14 @@ class Admin:
         for short in [sub[1] for sub in team.subs] or [team.short]:
             self.browser.submit(self.browser.open(self.edit).form("/add-team"), teamId=self.teams[short])
         for driver in team.drivers:
-            self.browser.submit(self.browser.open("/admin/drivers/new").form("/admin/drivers/save"), psnId=driver, nickname=driver.split("_")[1])
+            self.create_driver(driver, driver.split("_")[1])
         listed = self.browser.open("/admin/drivers")
         for driver in team.drivers:
             form = self.browser.open("/admin/drivers/%s/edit" % listed.link_id("/admin/drivers/", driver)).form("/assign")
             self.browser.submit(form, seasonId=self.season_id, teamId=self.teams[team.short])
+
+    def create_driver(self, psn_id, name=None):
+        self.browser.submit(self.browser.open("/admin/drivers/new").form("/admin/drivers/save"), psnId=psn_id, nickname=name or psn_id)
 
     def build_matchdays(self):
         for index in range(len(self.season.matchdays)):
@@ -361,7 +367,7 @@ class Admin:
         form = self.browser.open("/admin/discord-config").form("/admin/discord-config/save")
         self.browser.submit(form, guildId=self.server["id"], botApplicationId=self.server["application_id"],
                             currentMatchCategoryId=self.channels["Match Days"], announcementWebhookUrl=self.webhook("announcements"),
-                            stewardsChannelId=self.channels["stewards"],
+                            stewardsChannelId=self.channels["stewards"], teamManagerRoleId=self.role("Team Manager"),
                             incidentStaffRoleIds=",".join(self.role(name) for name in ("Stewards", "Management", "CTC Manager App")))
         for team in self.season.teams:
             if team.role:
@@ -369,7 +375,7 @@ class Admin:
                 self.browser.submit(form, discordRoleId=self.role(team.role))
                 form = self.browser.open("/admin/discord-config/picks").form("/bindings/save")
                 self.browser.submit(form, seasonId=self.season_id, teamId=self.teams[team.short], channelId=self.channels[team.channel])
-        for command in ("register-command", "register-lineup-command"):
+        for command in ("register-command", "register-lineup-command", "register-roster-command"):
             self.browser.submit(self.browser.open("/admin/discord-config/picks").form("/picks/" + command))
         self.discord("POST", "/api/v10/applications/%s/guilds/%s/commands" % (self.server["application_id"], self.server["id"]),
                      {"type": 1, "name": "incidents", "description": "Report and manage your own match incidents", "options": []})
@@ -413,6 +419,25 @@ class Admin:
     def apply_lineup(self, short):
         page = self.browser.open("/admin/matchday-lineups/%s/%s" % (self.race_id, self.teams[short]))
         self.browser.submit(page.form("/apply"))
+
+    def approve_requests(self, *titles):
+        """Approves these open roster requests together, so that the team gets one message."""
+        url, text = self.browser.send("/admin/roster-requests")
+        boxes = {html.unescape(title): html.unescape(value) for value, title in
+                 re.findall(r'<input type="checkbox" name="selected"[^>]*value="([^"]+)"[^>]*><strong>([^<]+)</strong>', text)}
+        missing = [title for title in titles if title not in boxes]
+        if missing:
+            raise AdminError("No open roster request to approve: %s" % ", ".join(missing))
+        self.browser.submit(Page(url, text).form("/roster-requests/approve-selected"), selected=[boxes[title] for title in titles])
+
+    def reject_request(self, title, reason):
+        url, text = self.browser.send("/admin/roster-requests")
+        buttons = [button for button in re.findall(r"<button[^>]*>", text) if 'aria-label="Reject: %s"' % html.escape(title) in button]
+        if len(buttons) != 1:
+            raise AdminError("No open roster request to reject: %s" % title)
+        path = re.search(r'formaction="([^"]+)/reject"', buttons[0]).group(1)
+        form = Page(url, text).form(path + "/approve")
+        self.browser.submit(Form(form.action.removesuffix("/approve") + "/reject", form.fields, form.options, form.names), reason=reason)
 
     def enter_lineups(self):
         """Fields the first six drivers of both filmed teams."""

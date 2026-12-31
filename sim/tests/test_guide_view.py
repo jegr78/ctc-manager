@@ -144,6 +144,17 @@ class GuideViewTest(unittest.TestCase):
         self.assertEqual("Deadline", page.locator("[data-testid=message] strong").first.inner_text())
         self.assertEqual("small", page.locator("[data-testid=message] small").inner_text())
 
+    def test_given_a_list_line_when_rendering_then_it_has_a_bullet(self):
+        self.bot("+ add One\n- remove Two")
+        self.assertIn("+ add One\n• remove Two", self.open().get_by_test_id("message").inner_text())
+
+    def test_given_an_option_with_a_description_when_opening_the_menu_then_both_are_shown(self):
+        self.bot("Test", [{"type": 1, "components": [{"type": 3, "custom_id": "s", "placeholder": "Choose a driver", "options": [
+            {"label": "One", "value": "1", "description": "No longer active"}]}]}])
+        page = self.open()
+        page.get_by_label("Choose a driver").click()
+        self.assertEqual("One\nNo longer active", page.get_by_role("option").inner_text())
+
     def test_given_a_thread_from_a_message_when_opening_it_then_that_message_stands_first(self):
         starter = self.bot("The report", private=False)
         thread = {"id": starter["id"], "guild_id": server.STATE.guild["id"], "type": 11, "name": "Case 1", "parent_id": self.channel,

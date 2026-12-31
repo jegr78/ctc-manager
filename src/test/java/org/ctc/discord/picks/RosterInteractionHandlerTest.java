@@ -29,13 +29,21 @@ import org.ctc.discord.picks.PickGatewayInteraction.Kind;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.RetryLaterException;
 import org.ctc.domain.lineups.LineupChoice;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.RosterRequestKind;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.picks.PlannedRosterChange;
 import org.ctc.domain.picks.RosterAccessException;
 import org.ctc.domain.picks.RosterActor;
 import org.ctc.domain.picks.RosterChange;
 import org.ctc.domain.picks.RosterView;
 import org.ctc.domain.picks.TeamRoleRequiredException;
+import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.PsnAliasRepository;
+import org.ctc.domain.repository.RaceResultRepository;
+import org.ctc.domain.repository.TeamRepository;
+import org.ctc.dataimport.DriverMatchingService;
+import org.ctc.dataimport.DriverNameComparison;
 import org.ctc.domain.service.DriverSearchService;
 import org.ctc.domain.service.PickAccessService;
 import org.ctc.domain.service.RosterRequestService;
@@ -565,6 +573,55 @@ class RosterInteractionHandlerTest {
         assertThat(response.text).containsExactly(EXPIRED);
         assertThat(response.messages).isEmpty();
         verify(requests, times(1)).view(any());
+    }
+
+    @Test
+    void givenTheVideoGuide_whenRepeatingItsSteps_thenEveryExpectedTextAppears() {
+        // given
+        var team = Stream.of("Ashby", "Hawke", "Kolb", "Lindqvist", "Marlow", "Reyes", "Tamsin", "Vance").map(name -> stored("NGR_" + name, name)).toList();
+        var repository = mock(DriverRepository.class);
+        when(repository.findAllWithAliases()).thenReturn(Stream.concat(team.stream(), Stream.of(stored("Halvorsen_GT", "Halvorsen_GT"))).toList());
+        var matching = new DriverMatchingService(repository, mock(PsnAliasRepository.class));
+        var teams = mock(TeamRepository.class);
+        when(teams.findAll()).thenReturn(List.of(new Team("Northgate Racing", "NGR")));
+        var real = new DriverSearchService(repository, teams, mock(RaceResultRepository.class), matching, new DriverNameComparison(matching));
+        when(search.search(anyString())).thenAnswer(call -> real.search(call.getArgument(0)));
+        var active = team.stream().map(driver -> LineupChoice.known(driver, "NGR")).toList();
+        show(active, List.of(), List.of(), List.of());
+        when(requests.plan(eq(actor), anyList())).thenAnswer(call -> {
+            RosterChange change = call.<List<RosterChange>>getArgument(1).getLast();
+            var known = repository.findAllWithAliases().stream().filter(driver -> driver.getId().equals(change.driverId())).findFirst();
+            return new PlannedRosterChange(change, known.map(Driver::getPsnId).orElse(change.psnId()), "note");
+        });
+        // when / then
+        command(); expect("Active: ");
+        add("Halvorsen", ""); expect("These drivers already exist");
+        pick("Halvorsen_GT"); expect("add Halvorsen_GT");
+        add("NGR_Falk", ""); expect("add NGR_Falk");
+        click("Change PSN ID"); expect("Choose the driver whose PSN ID changed");
+        pick("NGR_Ashby");
+        submit(Map.of("psn", List.of("NGR_Ashby27"))); expect("rename NGR_Ashby");
+        click("Remove driver"); expect("Choose the driver to remove");
+        pick("NGR_Vance"); expect("remove NGR_Vance");
+        var removal = request(REMOVE, "NGR_Vance", null, null);
+        show(active, List.of(), List.of(removal), List.of());
+        click("Send 4 changes"); expect("4 changes sent");
+        when(requests.withdraw(actor, Set.of(removal.id()))).thenReturn(1);
+        command(); expect("Waiting for approval");
+        click("Withdraw request"); expect("Choose the requests to withdraw");
+        pick("remove NGR_Vance"); expect("1 request withdrawn");
+    }
+
+    private static Driver stored(String psnId, String name) {
+        var driver = new Driver(psnId, name);
+        driver.setId(UUID.randomUUID());
+        return driver;
+    }
+
+    private void expect(String text) { assertThat(plain()).contains(text); }
+
+    private void pick(String label) {
+        select(response.last().selection().options().stream().filter(option -> option.label().contains(label)).findFirst().orElseThrow().value());
     }
 
     private static LineupChoice driver(String psnId) { return new LineupChoice(UUID.randomUUID(), psnId, null, psnId + " · MRL"); }
