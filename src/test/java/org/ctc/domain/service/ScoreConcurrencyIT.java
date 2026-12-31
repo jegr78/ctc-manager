@@ -35,6 +35,7 @@ class ScoreConcurrencyIT {
     @Autowired TestHelper helper;
     @Autowired RaceService raceService;
     @Autowired DriverService driverService;
+    @Autowired RosterService roster;
     @Autowired MatchService matchService;
     @Autowired RaceRepository races;
     @Autowired MatchRepository matches;
@@ -177,6 +178,24 @@ class ScoreConcurrencyIT {
         assertThatThrownBy(move::get).hasCauseInstanceOf(BusinessRuleException.class).hasMessageContaining("already raced for");
         assertThat(registrations.findBySeasonIdAndTeamId(graph.season().getId(), graph.homeTeam().getId()))
                 .as("the registration stays").hasSize(1);
+    }
+
+    @Test
+    void givenFirstResultsSavedWhileADriverIsRemoved_whenTheRemovalContinues_thenItSeesThemAndRejects() throws Exception {
+        // given
+        tx.executeWithoutResult(status -> {
+            registerHomeDriver();
+            clearResults(graph.race().getId());
+            clearResults(secondRace);
+        });
+        // when
+        var removal = writeWhileResultsAreSaved(secondRace, result(3, 4), () -> roster.removeFromSeason(homeDriver,
+                graph.season().getId(), RosterService.Removal.DEREGISTER));
+        // then
+        assertThatThrownBy(removal::get).hasCauseInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("changed. Check again what a removal does");
+        assertThat(registrations.findBySeasonIdAndDriverId(graph.season().getId(), homeDriver)).get()
+                .satisfies(row -> assertThat(row.isInRoster()).as("the registration stays").isTrue());
     }
 
     @Test

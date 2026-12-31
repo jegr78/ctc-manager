@@ -54,19 +54,32 @@
     <div th:if="${driverForm.id != null}" class="card mt-md" id="driver-assignments">
         <h2>Season Assignments</h2>
         <div class="table-scroll">
-            <table th:if="${seasonDrivers != null && !seasonDrivers.isEmpty()}" class="mb-md">
+            <table th:if="${seasonRows != null && !seasonRows.isEmpty()}" class="driver-seasons mb-md">
                 <thead>
-                    <tr><th scope="col">Season</th><th scope="col">Team</th></tr>
+                    <tr><th scope="col">Season</th><th scope="col">Team</th><th scope="col">Actions</th></tr>
                 </thead>
                 <tbody>
-                    <tr th:each="sd : ${seasonDrivers}">
+                    <tr th:each="row : ${seasonRows}" th:with="sd=${row.registration()}">
                         <td th:text="${sd.season.displayLabel}"></td>
-                        <td th:text="${sd.team.shortName + ' - ' + sd.team.name}"></td>
+                        <td><span th:text="${sd.team.shortName + ' - ' + sd.team.name}"></span>
+                            <span th:unless="${sd.inRoster}" class="badge badge-warning">No longer active</span></td>
+                        <td>
+                            <form th:if="${row.removal() != null}" th:action="@{/admin/drivers/{id}/remove-from-season(id=${driverForm.id})}" method="post"
+                                  th:attr="data-confirm=${row.removalQuestion()}" onsubmit="return confirm(this.dataset.confirm)">
+                                <input type="hidden" name="seasonId" th:value="${sd.season.id}">
+                                <input type="hidden" name="shown" th:value="${row.removal()}">
+                                <button type="submit" class="btn btn-danger btn-sm" th:aria-label="|Remove from season ${sd.season.displayLabel}|">Remove from season</button>
+                            </form>
+                            <form th:unless="${sd.inRoster}" th:action="@{/admin/drivers/{id}/bring-back(id=${driverForm.id})}" method="post">
+                                <input type="hidden" name="seasonId" th:value="${sd.season.id}">
+                                <button type="submit" class="btn btn-secondary btn-sm" th:aria-label="|Bring back in ${sd.season.displayLabel}|">Bring back</button>
+                            </form>
+                        </td>
                     </tr>
                 </tbody>
             </table>
         </div>
-        <div th:if="${seasonDrivers == null || seasonDrivers.isEmpty()}" class="mb-md text-dim">
+        <div th:if="${seasonRows == null || seasonRows.isEmpty()}" class="mb-md text-dim">
             Not assigned to any season yet.
         </div>
         <form th:action="@{/admin/drivers/{id}/assign(id=${driverForm.id})}" method="post">

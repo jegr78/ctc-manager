@@ -14,6 +14,7 @@ import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.PsnAlias;
 import org.ctc.domain.service.DriverMergeService;
 import org.ctc.domain.service.DriverService;
+import org.ctc.domain.service.RosterService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -30,6 +31,7 @@ public class DriverController {
     private final DriverMergeService driverMergeService;
     private final DriverListService driverList;
     private final DriverDuplicateService driverDuplicates;
+    private final RosterService rosterService;
 
     @GetMapping
     public String list(Model model) {
@@ -72,7 +74,7 @@ public class DriverController {
         form.setAliases(driver.getAliases().stream().map(PsnAlias::getAlias).toList());
         model.addAttribute("driverForm", form);
         model.addAttribute("pageTitle", "Edit Driver");
-        model.addAttribute("seasonDrivers", editData.seasonDrivers());
+        model.addAttribute("seasonRows", editData.seasonRows());
         model.addAttribute("seasons", editData.allSeasons());
         model.addAttribute("teams", editData.allTeams());
         return "admin/driver-form";
@@ -82,7 +84,7 @@ public class DriverController {
         model.addAttribute("pageTitle", form.getId() == null ? "New Driver" : "Edit Driver");
         if (form.getId() == null) return;
         var data = driverService.getEditFormData(form.getId());
-        model.addAttribute("seasonDrivers", data.seasonDrivers());
+        model.addAttribute("seasonRows", data.seasonRows());
         model.addAttribute("seasons", data.allSeasons());
         model.addAttribute("teams", data.allTeams());
     }
@@ -129,6 +131,27 @@ public class DriverController {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
             redirectAttributes.addFlashAttribute("refusedSeasonId", seasonId);
             redirectAttributes.addFlashAttribute("refusedTeamId", teamId);
+        }
+        return "redirect:/admin/drivers/" + id + "/edit";
+    }
+
+    @PostMapping("/{id}/remove-from-season")
+    public String removeFromSeason(@PathVariable UUID id, @RequestParam UUID seasonId,
+                                   @RequestParam RosterService.Removal shown, RedirectAttributes redirectAttributes) {
+        try {
+            redirectAttributes.addFlashAttribute("successMessage", rosterService.removeFromSeason(id, seasonId, shown));
+        } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/admin/drivers/" + id + "/edit";
+    }
+
+    @PostMapping("/{id}/bring-back")
+    public String bringBack(@PathVariable UUID id, @RequestParam UUID seasonId, RedirectAttributes redirectAttributes) {
+        try {
+            redirectAttributes.addFlashAttribute("successMessage", rosterService.bringBack(id, seasonId));
+        } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
         return "redirect:/admin/drivers/" + id + "/edit";
     }

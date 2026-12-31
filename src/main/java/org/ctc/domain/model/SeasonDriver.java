@@ -36,6 +36,9 @@ public class SeasonDriver extends BaseEntity {
 	@JoinColumn(name = "team_id", nullable = false)
 	private Team team;
 
+	@Column(name = "in_roster", nullable = false)
+	private boolean inRoster = true;
+
 	public SeasonDriver(Season season, Driver driver, Team team) {
 		this.season = season;
 		this.driver = driver;

@@ -357,6 +357,19 @@ class MatchdayLineupControllerIT {
         assertThat(page.select("#correction-driver-0 option[selected]").eachAttr("value")).containsExactly(driver.getId().toString());
     }
 
+    @Test
+    void givenAFormerDriverInTheRevision_whenCorrecting_thenTheFormKeepsHim() throws Exception {
+        // given
+        var former = driver(fixture.homeTeam());
+        correct(known(former));
+        tx.executeWithoutResult(status -> seasonDrivers.findBySeasonIdAndDriverId(fixture.season().getId(), former.getId())
+                .orElseThrow().setInRoster(false));
+        // when
+        var page = page(get(detail()));
+        // then
+        assertThat(page.select("#correction-driver-0 option[selected]").eachAttr("value")).containsExactly(former.getId().toString());
+    }
+
     private UUID registeredTeam(Driver driver) {
         return seasonDrivers.findBySeasonIdAndDriverId(fixture.season().getId(), driver.getId()).orElseThrow().getTeam().getId();
     }

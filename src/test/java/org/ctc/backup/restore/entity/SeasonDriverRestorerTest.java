@@ -21,15 +21,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 
-/**
- * Phase 75 / Plan 03 — Surefire unit test for {@link SeasonDriverRestorer}.
- *
- * <p>Note: the schema-level column is {@code team_id} (not {@code season_team_id}); the join
- * is to {@code teams} not {@code season_teams} — see {@code V1__initial_schema.sql:68-79} and
- * {@code SeasonDriver.team @JoinColumn(name = "team_id")}. The plan's interfaces block
- * referenced {@code season_team_id} which contradicts the V1 schema; the schema is the source
- * of truth (Rule 3 — blocking issue resolved by following V1__initial_schema.sql).
- */
 @ExtendWith(MockitoExtension.class)
 class SeasonDriverRestorerTest {
 
@@ -70,7 +61,8 @@ class SeasonDriverRestorerTest {
                   "driver": "bbbbbbbb-5555-5555-5555-bbbbbbbbbbbb",
                   "team": "cccccccc-5555-5555-5555-cccccccccccc",
                   "createdAt": "2024-01-01T00:00:00",
-                  "updatedAt": "2024-01-01T00:00:00"
+                  "updatedAt": "2024-01-01T00:00:00",
+                  "inRoster": false
                 }
                 """;
         JsonNode row = MAPPER.readTree(json);
@@ -88,7 +80,7 @@ class SeasonDriverRestorerTest {
         String sql = sqlCaptor.getValue();
         assertThat(sql).matches("^INSERT INTO season_drivers \\([^)]+\\) VALUES \\(\\?(, \\?)+\\)$");
         assertThat(sql).contains("id", "season_id", "driver_id", "team_id",
-                "created_at", "updated_at");
+                "created_at", "updated_at", "in_roster");
 
         setterCaptor.getValue().setValues(preparedStatement, row);
 
@@ -100,5 +92,6 @@ class SeasonDriverRestorerTest {
                 LocalDateTime.parse("2024-01-01T00:00:00"));
         verify(preparedStatement).setObject(6,
                 LocalDateTime.parse("2024-01-01T00:00:00"));
+        verify(preparedStatement).setBoolean(7, false);
     }
 }

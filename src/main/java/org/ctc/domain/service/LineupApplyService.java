@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
  * Writes the latest revision of a lineup submission into the leg's {@code RaceLineup} rows. Only rows of the fielding
  * side are replaced, except one that alone names the team of a scored driver; the opponent's rows and every guest row
  * stay, and score aggregation runs afterwards. Every applied driver without a registration this season is registered for
- * the main team.
+ * the main team, and one who had left the roster is in it again.
  */
 @Slf4j
 @Service
@@ -51,6 +51,7 @@ public class LineupApplyService {
     private final LineupOverlapService overlaps;
     private final DriverOrganisationRule organisations;
     private final DriverTransferService transfers;
+    private final RosterService rosters;
     private final PickSessionEpoch epoch;
     private final Clock clock;
 
@@ -61,7 +62,7 @@ public class LineupApplyService {
      *                       registered for then; it counts only while he still is, and a driver who needs no move
      *                       keeps his registration
      * @param resultsConsent required when the leg already has results
-     * @return notes for the admin, such as the moved drivers
+     * @return notes for the admin, such as the drivers who moved or are in the roster again
      */
     public List<String> apply(UUID submissionId, long expectedVersion, int revisionNumber, Map<String, UUID> links,
                               Map<UUID, UUID> moves, boolean resultsConsent, ManagementPickActor actor) {
@@ -162,7 +163,10 @@ public class LineupApplyService {
         return created;
     }
 
-    /** Registers the driver for the main team unless he belongs to the organisation already; returns a note on a move. */
+    /**
+     * Registers the driver for the main team unless he belongs to the organisation already, and brings him back into its
+     * roster; returns a note on a move or a return.
+     */
     private Optional<String> register(Season season, Driver driver, Team team, Map<UUID, UUID> moves) {
         var main = team.getParentOrSelf();
         var registration = seasonDrivers.findBySeasonIdAndDriverId(season.getId(), driver.getId()).orElse(null);
@@ -174,7 +178,11 @@ public class LineupApplyService {
         }
         entityManager.refresh(registration);
         var previous = registration.getTeam();
-        if (organisations.sameEntrant(season, previous, team)) return Optional.empty();
+        if (organisations.sameEntrant(season, previous, team)) {
+            if (registration.isInRoster()) return Optional.empty();
+            rosters.bringBack(registration);
+            return Optional.of(driver.getPsnId() + " is in the roster again");
+        }
         transfers.transfer(registration, main, previous.getId().equals(moves.get(driver.getId())));
         return Optional.of(driver.getPsnId() + " moved from " + previous.getShortName() + " to " + main.getShortName());
     }

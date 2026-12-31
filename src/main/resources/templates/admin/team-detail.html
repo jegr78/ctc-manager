@@ -66,8 +66,8 @@
                             <div class="chip-list">
                                 <a th:each="driver : ${entry.value}"
                                    th:href="@{/admin/drivers/{id}(id=${driver.id})}"
-                                   class="chip"
-                                   th:text="${driver.psnId}"></a>
+                                   class="chip"><span th:text="${driver.psnId}"></span>
+                                    <span th:if="${group.isFormer(driver)}" class="badge badge-warning">No longer active</span></a>
                             </div>
                         </div>
                     </div>

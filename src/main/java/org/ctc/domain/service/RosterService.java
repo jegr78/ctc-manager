@@ -1,0 +1,137 @@
+package org.ctc.domain.service;
+
+import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.ctc.dataimport.DriverMatchingService;
+import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.LineupPayload.Entry;
+import org.ctc.domain.model.LineupSubmission;
+import org.ctc.domain.model.LineupSubmissionRevision;
+import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonDriver;
+import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
+import org.ctc.domain.repository.SeasonDriverRepository;
+import org.ctc.domain.service.DriverTransferService.Fielded;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Takes a driver out of the roster of his organisation for one season and brings him back. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class RosterService {
+
+	private final DriverRepository drivers;
+	private final SeasonDriverRepository registrations;
+	private final LineupSubmissionRevisionRepository revisions;
+	private final DriverMatchingService matching;
+	private final DriverOrganisationRule organisations;
+	private final DriverTransferService transfers;
+	private final EntityManager entityManager;
+
+	/** Deregistering frees the driver for other teams; a deactivated driver stays bound to his organisation. */
+	public enum Removal { DEREGISTER, DEACTIVATE }
+
+	/** What a removal would do now. */
+	public Removal removal(Season season, UUID driverId) {
+		return organisations.boundTeams(season, driverId, null).isEmpty() ? Removal.DEREGISTER : Removal.DEACTIVATE;
+	}
+
+	/** Why the driver cannot be removed now, empty if possible. */
+	public Optional<String> removalRefusal(SeasonDriver registration) {
+		var driver = registration.getDriver();
+		var stored = organisations.openStarts(registration.getSeason(), driver.getId(), registration.getTeam())
+				.stream().map(row -> new Fielded(row.getTeam(), row.getRace().getMatchday())).toList();
+		var submitted = openSubmissions(registration).stream()
+				.map(submission -> new Fielded(submission.getTeam(), submission.getRace().getMatchday())).toList();
+		if (stored.isEmpty()) {
+			return DriverTransferService.describe(submitted.stream())
+					.map(named -> driver.getPsnId() + " is in the submitted lineup " + named + ". Correct it first");
+		}
+		return DriverTransferService.lineupRefusal(driver, Stream.concat(stored.stream(), submitted.stream()));
+	}
+
+	/**
+	 * Removes the driver under the season lock of the caller, whose transaction must be READ_COMMITTED. Throws
+	 * BusinessRuleException when he is in an open lineup or the effect differs from {@code shown}.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void remove(SeasonDriver registration, Removal shown) {
+		entityManager.refresh(registration);
+		removalRefusal(registration).ifPresent(reason -> {
+			throw new BusinessRuleException(reason);
+		});
+		var season = registration.getSeason();
+		var driver = registration.getDriver();
+		if (removal(season, driver.getId()) != shown) {
+			throw new BusinessRuleException("The situation of " + driver.getPsnId() + " changed. Check again what a removal does");
+		}
+		if (shown == Removal.DEACTIVATE) {
+			registration.setInRoster(false);
+			log.info("Deactivated driver {} in season {}", driver.getId(), season.getId());
+			return;
+		}
+		transfers.keepAttribution(season.getId(), driver.getId());
+		season.getSeasonDrivers().remove(registration);
+		driver.getSeasonDrivers().remove(registration);
+		registrations.delete(registration);
+		log.info("Deregistered driver {} from season {}", driver.getId(), season.getId());
+	}
+
+	/** Puts the driver into the roster again, under the season lock of the caller. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void bringBack(SeasonDriver registration) {
+		entityManager.refresh(registration);
+		registration.setInRoster(true);
+		log.info("Brought driver {} back in season {}", registration.getDriver().getId(), registration.getSeason().getId());
+	}
+
+	/** {@link #remove} with its own lock; returns the success message. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public String removeFromSeason(UUID driverId, UUID seasonId, Removal shown) {
+		var registration = lockedRegistration(driverId, seasonId);
+		remove(registration, shown);
+		return registration.getDriver().getPsnId() + (shown == Removal.DEREGISTER ? " left " : " is no longer active in ")
+				+ registration.getSeason().getDisplayLabel();
+	}
+
+	/** {@link #bringBack(SeasonDriver)} with its own lock; returns the success message. */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public String bringBack(UUID driverId, UUID seasonId) {
+		var registration = lockedRegistration(driverId, seasonId);
+		bringBack(registration);
+		return registration.getDriver().getPsnId() + " is in the roster of " + registration.getTeam().getShortName() + " again";
+	}
+
+	private SeasonDriver lockedRegistration(UUID driverId, UUID seasonId) {
+		var season = transfers.lockSeason(seasonId);
+		var driver = drivers.findById(driverId).orElseThrow(() -> new EntityNotFoundException("Driver", driverId));
+		return registrations.findBySeasonIdAndDriverId(seasonId, driverId)
+				.orElseThrow(() -> new BusinessRuleException(driver.getPsnId() + " is not registered in " + season.getDisplayLabel()));
+	}
+
+	/** The organisation's submissions for unfinished races whose latest revision names the driver. */
+	private List<LineupSubmission> openSubmissions(SeasonDriver registration) {
+		var season = registration.getSeason();
+		var driverId = registration.getDriver().getId();
+		var unfinished = organisations.unfinished(season);
+		var latest = revisions.findLatestBySeasonId(season.getId()).stream()
+				.filter(revision -> organisations.sameEntrant(season, revision.getSubmission().getTeam(), registration.getTeam()))
+				.filter(revision -> unfinished.test(revision.getSubmission().getRace())).toList();
+		var byName = matching.findExactDrivers(latest.stream()
+				.flatMap(revision -> revision.lineup().proposed().stream()).map(Entry::psnId).toList());
+		return latest.stream().filter(revision -> revision.lineup().entries().stream().anyMatch(entry -> entry.proposed()
+						? byName.containsKey(entry.psnId()) && byName.get(entry.psnId()).getId().equals(driverId)
+						: entry.driverId().equals(driverId)))
+				.map(LineupSubmissionRevision::getSubmission).toList();
+	}
+}

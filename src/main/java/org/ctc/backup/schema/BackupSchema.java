@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class BackupSchema {
 
-    public static final int SCHEMA_VERSION = 42;
+    public static final int SCHEMA_VERSION = 43;
 
     /** Archives from this version on no longer carry the season and race pick activation flags. */
     public static final int PICK_FLAGS_REMOVED_VERSION = 22;
@@ -45,6 +45,9 @@ public class BackupSchema {
 
     /** Archives from this version on carry the community links; an older one gets those of the migration. */
     public static final int COMMUNITY_LINKS_VERSION = 42;
+
+    /** Archives from this version on carry whether a season driver is still in the roster. */
+    public static final int ROSTER_STATE_VERSION = 43;
 
     private static final Set<Class<?>> FK_TAIL_ENTITIES = Set.of(DiscordPost.class);
 

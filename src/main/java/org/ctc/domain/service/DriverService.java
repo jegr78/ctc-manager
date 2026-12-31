@@ -17,6 +17,7 @@ import org.ctc.domain.repository.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -31,13 +32,26 @@ public class DriverService {
     private final TeamRepository teamRepository;
     private final DriverTransferService transfers;
     private final DriverOrganisationRule organisations;
+    private final RosterService roster;
+
+    /** One season of a driver; {@code removal} is what taking him out of the roster would do now, null unless he is in that of the active season. */
+    public record SeasonRow(SeasonDriver registration, RosterService.Removal removal) {
+
+        /** The question before a removal, null without one. */
+        public String removalQuestion() {
+            if (removal == null) return null;
+            return "Remove " + registration.getDriver().getPsnId() + " from " + registration.getSeason().getDisplayLabel()
+                    + (removal == RosterService.Removal.DEREGISTER ? "? He leaves the roster and is free for other teams."
+                    : "? He stays registered, because he has results, and is no longer active.");
+        }
+    }
 
     /**
      * Return value for driver edit form data.
      */
     public record DriverEditData(
             Driver driver,
-            List<SeasonDriver> seasonDrivers,
+            List<SeasonRow> seasonRows,
             List<Season> allSeasons,
             List<Team> allTeams
     ) {}
@@ -74,15 +88,16 @@ public class DriverService {
     @Transactional(readOnly = true)
     public DriverEditData getEditFormData(UUID id) {
         var driver = findById(id);
-        var seasonDrivers = seasonDriverRepository.findByDriverId(id);
+        var seasonRows = seasonDriverRepository.findByDriverId(id).stream()
+                .map(row -> new SeasonRow(row, row.isInRoster() && row.getSeason().isActive() ? roster.removal(row.getSeason(), id) : null)).toList();
         var allSeasons = seasonRepository.findAll();
         var allTeams = teamRepository.findAll();
-        return new DriverEditData(driver, seasonDrivers, allSeasons, allTeams);
+        return new DriverEditData(driver, seasonRows, allSeasons, allTeams);
     }
 
     /**
-     * Assigns the driver to the season's team; races he already scored in keep their team. Throws
-     * BusinessRuleException when he may not race for its organisation or a move there is not confirmed.
+     * Assigns the driver to the season's team and puts him into its roster; races he already scored in keep their team.
+     * Throws BusinessRuleException when he may not race for its organisation or a move there is not confirmed.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String assignToSeason(UUID driverId, UUID seasonId, UUID teamId, boolean moveConfirmed) {
@@ -148,6 +163,31 @@ public class DriverService {
         } catch (DataIntegrityViolationException e) {
             throw new BusinessRuleException("PSN ID '" + psnId + "' or one of the aliases is already in use");
         }
+    }
+
+    /**
+     * Makes the PSN ID the current one and keeps the old one as alias; a nickname equal to the old ID follows.
+     * Throws BusinessRuleException when another driver holds it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void rename(Driver driver, String psnId) {
+        String wanted = psnId.trim();
+        String previous = driver.getPsnId();
+        if (wanted.equals(previous)) {
+            return;
+        }
+        validatePsnId(driver.getId(), wanted).ifPresent(reason -> {
+            throw new BusinessRuleException(reason);
+        });
+        driver.getAliases().removeIf(alias -> alias.getAlias().equalsIgnoreCase(wanted));
+        driver.setPsnId(wanted);
+        if (driver.getNickname().equals(previous)) {
+            driver.setNickname(wanted);
+        }
+        if (!previous.equalsIgnoreCase(wanted)) {
+            driver.addAlias(previous);
+        }
+        log.info("Renamed driver {}", driver.getId());
     }
 
     /** The reason another driver blocks the PSN ID, empty when it is free. */

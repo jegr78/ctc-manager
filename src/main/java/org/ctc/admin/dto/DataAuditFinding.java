@@ -21,7 +21,7 @@ public record DataAuditFinding(Category category, Resolution resolution, String 
         CAR_POOL("Inconsistent seasonal car pools", "#275, #276, #278"),
         PRIVATE_PICKS("Inconsistent confidential pick history", "#281"),
         INCIDENT_REPORTS("Incident history and delivery review", "#288, #293"),
-        LINEUPS("Lineup overlaps, drivers of several organisations and lineup submissions", "#426"),
+        LINEUPS("Lineup overlaps, drivers of several organisations, former drivers and lineup submissions", "#426"),
         CATALOG_IMAGES("Car and track gallery images without their file", "#436"),
         MUSIC_LIBRARY("Trailer music without its file", ""),
         TEAM_PARENTS("Inconsistent parent and sub-teams", ""),

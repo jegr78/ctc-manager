@@ -44,6 +44,12 @@ public class DriverListService {
 			return teams.stream().map(Team::getShortName).distinct().collect(Collectors.joining(", "));
 		}
 
+		/** The label of a driver who left the roster of the active season, null for every other driver. */
+		public String formerLabel() {
+			return registrations.stream().filter(row -> row.getSeason().isActive() && !row.isInRoster()).findFirst()
+					.map(row -> "No longer active in " + row.getSeason().getDisplayLabel()).orElse(null);
+		}
+
 		public String aliasNames() {
 			return String.join(", ", aliases);
 		}

@@ -1,18 +1,26 @@
 package org.ctc.domain.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.ctc.CtcManagerApplication;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.BusinessRuleException;
+import org.ctc.domain.lineups.LineupChoice;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.LineupActorKind;
+import org.ctc.domain.model.LineupPayload;
+import org.ctc.domain.model.LineupSubmission;
+import org.ctc.domain.model.LineupSubmissionRevision;
 import org.ctc.domain.model.Matchday;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.repository.LineupSubmissionRepository;
+import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
 import org.ctc.domain.repository.MatchRepository;
 import org.ctc.domain.repository.RaceLineupRepository;
 import org.ctc.domain.repository.SeasonRepository;
@@ -53,6 +61,8 @@ class LineupTeamScopeIT {
 	@Autowired private SeasonRepository seasons;
 	@Autowired private MatchRepository matches;
 	@Autowired private RaceLineupRepository lineups;
+	@Autowired private LineupSubmissionRepository submissions;
+	@Autowired private LineupSubmissionRevisionRepository revisions;
 	@Autowired private EntityManager entityManager;
 
 	private final String id = UUID.randomUUID().toString().substring(0, 8);
@@ -292,6 +302,97 @@ class LineupTeamScopeIT {
 		assertThat(targets.choices(reloadedRace(), rival)).extracting(choice -> choice.driverId()).containsExactlyInAnyOrder(rivalDriver.getId(), joined.getId());
 		assertThat(overlaps.foreignWarnings(reloadedRace(), rival, List.of(joined.getId(), sisterDriver.getId()))).as("only the driver of a foreign team")
 				.singleElement().asString().startsWith(sisterDriver.getPsnId());
+	}
+
+	@Test
+	void givenAReplacedTeamAgainstItsSuccessor_whenTheDiscordLineupLoads_thenEachSideOffersItsOwnDriversOnly() {
+		// given
+		var successor = helper.createTeam("Test Scope Successor " + id, "Test_SN_" + id);
+		race = helper.createRace(matchday, helper.createMatch(matchday, rival, successor));
+		var joined = replace(rival, successor);
+
+		// when / then
+		assertThat(targets.choices(reloadedRace(), rival)).as("replaced team").extracting(choice -> choice.driverId()).containsExactly(rivalDriver.getId());
+		assertThat(targets.choices(reloadedRace(), successor)).as("successor").extracting(choice -> choice.driverId()).containsExactly(joined.getId());
+	}
+
+	@Test
+	void givenASisterOfTheReplacedTeamAsOpponent_whenTheDiscordLineupLoads_thenTheSuccessorIsNotOfferedItsOrganisation() {
+		// given
+		var successor = helper.createTeam("Test Scope Successor " + id, "Test_SN_" + id);
+		race = helper.createRace(matchday, helper.createMatch(matchday, successor, sister));
+		helper.createSeasonDriver(season, helper.createDriver("Test_Scope_" + id + "_1", "Test Scope One"), racing);
+		var joined = replace(racing, successor);
+
+		// when / then
+		assertThat(targets.choices(reloadedRace(), successor)).extracting(choice -> choice.driverId()).containsExactly(joined.getId());
+	}
+
+	@Test
+	void givenASisterTeamAgainstTheSuccessor_whenTheReplacedTeamListsChoices_thenItsLineupStaysHidden() {
+		// given
+		var replaced = helper.createTeam("Test Scope Replaced " + id, "Test_SP_" + id);
+		entityManager.find(Season.class, season.getId()).addTeam(replaced);
+		race = helper.createRace(matchday, helper.createMatch(matchday, replaced, rival));
+		var secret = submit(helper.createRace(matchday, helper.createMatch(matchday, sister, racing)), sister, "Secret");
+		var open = submit(helper.createRace(matchday, helper.createMatch(matchday, sister, rival)), sister, "Open");
+		replace(replaced, racing);
+
+		// when
+		var choices = targets.choices(reloadedRace(), replaced);
+
+		// then
+		assertThat(choices).extracting(LineupChoice::psnId).containsAll(open).doesNotContainAnyElementsOf(secret);
+	}
+
+	@Test
+	void givenASisterTeamAgainstTheReplacedTeam_whenTheSuccessorListsChoices_thenItsLineupStaysHidden() {
+		// given
+		var replaced = helper.createTeam("Test Scope Replaced " + id, "Test_SP_" + id);
+		entityManager.find(Season.class, season.getId()).addTeam(replaced);
+		var secret = submit(helper.createRace(matchday, helper.createMatch(matchday, sister, replaced)), sister, "Secret");
+		var open = submit(helper.createRace(matchday, helper.createMatch(matchday, sister, rival)), sister, "Open");
+		replace(replaced, racing);
+
+		// when
+		var choices = targets.choices(reloadedRace(), racing);
+
+		// then
+		assertThat(choices).extracting(LineupChoice::psnId).containsAll(open).doesNotContainAnyElementsOf(secret);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenAReplacementBetweenOrganisations_whenEitherSideListsChoices_thenLineupsAgainstItsSisterTeamStayHidden(boolean successorLists) {
+		// given
+		var organisation = helper.createTeam("Test Scope Other " + id, "Test_SX_" + id);
+		var successor = helper.createSubTeam("Test Scope Other One " + id, "Test_X1_" + id, organisation);
+		var successorSister = helper.createSubTeam("Test Scope Other Two " + id, "Test_X2_" + id, organisation);
+		var lister = successorLists ? successor : racing;
+		var submitter = successorLists ? racing : successorSister;
+		var opponent = successorLists ? successorSister : sister;
+		race = helper.createRace(matchday, helper.createMatch(matchday, lister, rival));
+		var secret = submit(helper.createRace(matchday, helper.createMatch(matchday, submitter, opponent)), submitter, "Secret");
+		replace(racing, successor);
+
+		// when
+		var choices = targets.choices(reloadedRace(), lister);
+
+		// then
+		assertThat(choices).extracting(LineupChoice::psnId).doesNotContainAnyElementsOf(secret);
+	}
+
+	/** Submits an unregistered driver and a proposal and returns their PSN IDs. */
+	private List<String> submit(Race target, Team team, String name) {
+		var unregistered = helper.createDriver("Test_" + name + "_" + id, "Test Scope " + name);
+		var proposed = "T_" + name + "_New";
+		var submission = new LineupSubmission(target, team);
+		int number = submission.submit();
+		submissions.save(submission);
+		revisions.save(new LineupSubmissionRevision(submission, number,
+				new LineupPayload(6, List.of(LineupPayload.Entry.known(unregistered), LineupPayload.Entry.proposal(proposed, null))),
+				Instant.EPOCH, LineupActorKind.TEAM, "1", null, UUID.randomUUID()));
+		return List.of(unregistered.getPsnId(), proposed);
 	}
 
 	private Driver replace(Team replaced, Team successor) {

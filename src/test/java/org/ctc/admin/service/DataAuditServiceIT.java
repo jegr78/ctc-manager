@@ -31,6 +31,7 @@ import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.Season;
+import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.SeasonPhase;
 import org.ctc.domain.model.SeasonPhaseGroup;
@@ -581,6 +582,92 @@ class DataAuditServiceIT {
         // then
         assertThat(findings).noneMatch(finding -> finding.evidence().contains("several organisations"));
         assertThat(seeded).allSatisfy(candidate -> assertThat(organisations.violations(candidate)).as(candidate.getName()).isEmpty());
+    }
+
+    @Test
+    void givenFormerDriverInLineupsOfUnfinishedRaces_whenAuditing_thenReportHimOnceUntilHeIsBackInTheRoster() {
+        // given
+        var driver = testHelper.createDriver("Test_Former_" + id, "Former");
+        var registration = testHelper.createSeasonDriver(season, driver, alpha);
+        registration.setInRoster(false);
+        var nextDay = testHelper.createMatchdayInRegularPhase(season, "Test_Audit MD2 " + id, 2);
+        fieldIn(nextDay, alpha, driver);
+        fieldIn(matchday, alpha, driver);
+        flushAndClear();
+        // when
+        var findings = findings(Category.LINEUPS, driver.getPsnId());
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> {
+            assertThat(finding.resolution()).isEqualTo(AMBIGUOUS);
+            assertThat(finding.subject()).startsWith("Driver " + driver.getPsnId() + " in Test_Audit_" + id);
+            assertThat(finding.evidence()).isEqualTo("Driver " + driver.getPsnId() + " left the roster of "
+                    + alpha.getShortName() + " but is in the lineup of " + alpha.getShortName() + " for "
+                    + matchday.getLabelWithGroup() + ", "
+                    + nextDay.getLabelWithGroup() + ".");
+            assertThat(finding.correction()).contains("driver page", "out of the lineup");
+        });
+
+        // when
+        entityManager.find(SeasonDriver.class, registration.getId()).setInRoster(true);
+        flushAndClear();
+        // then
+        assertThat(findings(Category.LINEUPS, driver.getPsnId())).as("back in the roster").isEmpty();
+    }
+
+    @Test
+    void givenFormerDriverInLineupOfAFinishedRace_whenAuditing_thenReportNothing() {
+        // given
+        var driver = testHelper.createDriver("Test_Former_Done_" + id, "Former");
+        testHelper.createSeasonDriver(season, driver, alpha).setInRoster(false);
+        var race = fieldIn(matchday, alpha, driver);
+        flushAndClear();
+        assertThat(findings(Category.LINEUPS, driver.getPsnId())).as("open race").hasSize(1);
+        // when
+        var finished = raceRepository.findById(race.getId()).orElseThrow();
+        finished.getResults().add(new org.ctc.domain.model.RaceResult(finished, driver, 1, 1, false));
+        flushAndClear();
+        // then
+        assertThat(findings(Category.LINEUPS, driver.getPsnId())).as("finished race").isEmpty();
+    }
+
+    @Test
+    void givenFormerDriverAsGuestOfASubTeamOfHisOrganisation_whenAuditing_thenReportNothing() {
+        // given
+        var driver = testHelper.createDriver("Test_Former_Guest_" + id, "Former");
+        testHelper.createSeasonDriver(season, driver, alpha).setInRoster(false);
+        var sub = testHelper.createSubTeam("Test Audit Sub " + id, "Test_AUS_" + id, alpha);
+        var race = fieldIn(matchday, sub, driver);
+        raceLineupRepository.findByRaceId(race.getId()).getFirst().setGuest(true);
+        flushAndClear();
+        // when
+        var findings = findings(Category.LINEUPS, driver.getPsnId());
+        // then
+        assertThat(findings).isEmpty();
+    }
+
+    @Test
+    void givenFormerDriverInLineupsOfHisTeamAndASubTeam_whenAuditing_thenNameTheTeamOfEachMatchday() {
+        // given
+        var driver = testHelper.createDriver("Test_Former_Sub_" + id, "Former");
+        testHelper.createSeasonDriver(season, driver, alpha).setInRoster(false);
+        var sub = testHelper.createSubTeam("Test Audit Sub " + id, "Test_AUS_" + id, alpha);
+        var nextDay = testHelper.createMatchdayInRegularPhase(season, "Test_Audit MD2 " + id, 2);
+        fieldIn(matchday, alpha, driver);
+        fieldIn(nextDay, sub, driver);
+        flushAndClear();
+        // when
+        var findings = findings(Category.LINEUPS, driver.getPsnId());
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence())
+                .isEqualTo("Driver " + driver.getPsnId() + " left the roster of " + alpha.getShortName()
+                        + " but is in the lineup of " + alpha.getShortName() + " for " + matchday.getLabelWithGroup()
+                        + " and of " + sub.getShortName() + " for " + nextDay.getLabelWithGroup() + "."));
+    }
+
+    private Race fieldIn(Matchday day, Team team, Driver driver) {
+        var race = testHelper.createRace(day, testHelper.createMatch(day, team, charlie));
+        raceLineupRepository.save(new RaceLineup(race, driver, team));
+        return race;
     }
 
     private void raceFor(Matchday day, Team team, Driver driver) {

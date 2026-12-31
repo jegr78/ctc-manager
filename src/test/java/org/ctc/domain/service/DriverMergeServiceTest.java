@@ -10,6 +10,8 @@ import org.ctc.domain.repository.*;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -437,6 +439,30 @@ class DriverMergeServiceTest {
 			// then
 			verify(seasonDriverRepository).delete(sourceSD);
 			verify(seasonDriverRepository, never()).save(sourceSD);
+		}
+
+		@ParameterizedTest
+		@CsvSource({"true, false, true", "false, true, true", "false, false, false"})
+		void givenBothRegisteredInASeason_whenMerge_thenInTheRosterIfEitherWas(boolean sourceInRoster, boolean targetInRoster, boolean expected) {
+			// given
+			var sourceId = UUID.randomUUID();
+			var targetId = UUID.randomUUID();
+			var source = createDriver(sourceId, "SourcePSN");
+			var target = createDriver(targetId, "TargetPSN");
+			var season = createSeason(UUID.randomUUID(), "TestSeason");
+			var sourceSD = createSeasonDriverWithSeason(source, season);
+			var targetSD = createSeasonDriverWithSeason(target, season);
+			sourceSD.setInRoster(sourceInRoster);
+			targetSD.setInRoster(targetInRoster);
+			setupStandardMerge(sourceId, targetId, source, target);
+			when(seasonDriverRepository.findByDriverId(sourceId)).thenReturn(List.of(sourceSD));
+			when(seasonDriverRepository.findBySeasonIdAndDriverId(season.getId(), targetId)).thenReturn(Optional.of(targetSD));
+
+			// when
+			driverMergeService.merge(sourceId, targetId);
+
+			// then
+			assertThat(targetSD.isInRoster()).isEqualTo(expected);
 		}
 
 		@Test

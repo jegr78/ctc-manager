@@ -6,6 +6,7 @@ import static org.springframework.util.StringUtils.hasText;
 import java.io.IOException;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.dto.TeamForm;
@@ -52,6 +53,9 @@ public class TeamManagementService {
 		teamIds.add(teamId);
 		team.getSubTeams().forEach(sub -> teamIds.add(sub.getId()));
 
+		var allSeasonDrivers = seasonDriverRepository.findByTeamIdIn(teamIds);
+		var former = formerDrivers(team, allSeasonDrivers);
+
 		// RaceLineups as primary data source: only drivers who actually raced
 		var allLineups = raceLineupRepository.findFieldedDrivers(teamIds);
 
@@ -75,7 +79,7 @@ public class TeamManagementService {
 					entry.getValue().entrySet().stream()
 							.sorted(Comparator.comparing(e -> e.getKey().getShortName()))
 							.forEach(e -> sortedByTeam.put(e.getKey(), new ArrayList<>(e.getValue())));
-					return new SeasonDriverGroup(entry.getKey(), sortedByTeam);
+					return new SeasonDriverGroup(entry.getKey(), sortedByTeam, former.getOrDefault(entry.getKey().getId(), Set.of()));
 				})
 				.toList();
 
@@ -84,7 +88,6 @@ public class TeamManagementService {
 				.map(g -> g.season().getId())
 				.collect(Collectors.toSet());
 
-		var allSeasonDrivers = seasonDriverRepository.findByTeamIdIn(teamIds);
 		var fallbackGroups = allSeasonDrivers.stream()
 				.filter(sd -> !groupedSeasonIds.contains(sd.getSeason().getId()))
 				.collect(Collectors.groupingBy(
@@ -106,7 +109,7 @@ public class TeamManagementService {
 					entry.getValue().entrySet().stream()
 							.sorted(Comparator.comparing(e -> e.getKey().getShortName()))
 							.forEach(e -> sortedByTeam.put(e.getKey(), new ArrayList<>(e.getValue())));
-					return new SeasonDriverGroup(entry.getKey(), sortedByTeam);
+					return new SeasonDriverGroup(entry.getKey(), sortedByTeam, former.getOrDefault(entry.getKey().getId(), Set.of()));
 				})
 				.toList();
 
@@ -123,6 +126,19 @@ public class TeamManagementService {
 				.toList();
 
 		return new TeamDetailData(team, seasons, allGroups, seasonsWithoutDrivers);
+	}
+
+	/** The drivers who left the organisation's roster, by season; those of a sub-team may be registered for its parent. */
+	private Map<UUID, Set<UUID>> formerDrivers(Team team, List<SeasonDriver> ownRegistrations) {
+		var registrations = ownRegistrations;
+		if (team.isSubTeam()) {
+			var parent = team.getParentTeam();
+			registrations = seasonDriverRepository.findByTeamIdIn(
+					Stream.concat(Stream.of(parent), parent.getSubTeams().stream()).map(Team::getId).toList());
+		}
+		return registrations.stream().filter(registration -> !registration.isInRoster())
+				.collect(Collectors.groupingBy(registration -> registration.getSeason().getId(),
+						Collectors.mapping(registration -> registration.getDriver().getId(), Collectors.toSet())));
 	}
 
 	/** Throws IllegalStateException when the team takes no part in the season. */
@@ -318,7 +334,11 @@ public class TeamManagementService {
 	/**
 	 * Groups drivers by team within a season — replaces admin SeasonDriverGroupDto.
 	 */
-	public record SeasonDriverGroup(Season season, Map<Team, List<Driver>> driversByTeam) {
+	public record SeasonDriverGroup(Season season, Map<Team, List<Driver>> driversByTeam, Set<UUID> formerDriverIds) {
+		public boolean isFormer(Driver driver) {
+			return formerDriverIds.contains(driver.getId());
+		}
+
 		public int totalDriverCount() {
 			return driversByTeam.values().stream().mapToInt(List::size).sum();
 		}
