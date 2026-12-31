@@ -74,7 +74,7 @@ public class RosterAssessor {
 	/**
 	 * The assessment for the channel of {@code team}, without what other teams planned and who has a PSN ID.
 	 *
-	 * @param team the team the channel is bound to, because only its own submitted lineups may be named
+	 * @param team the team the channel is bound to, because only its lineups and those of its sub-teams may be named
 	 */
 	public Assessment assessForTeam(Season season, Team team, RosterChange change) {
 		return assess(season, team, change, true, search::directory);

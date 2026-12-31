@@ -397,6 +397,66 @@ class RosterRequestServiceIT {
 	}
 
 	@Test
+	void givenAStoredLineupOfASisterTeam_whenRemoved_thenTheTeamReadsNeitherTeamNorMatchday() {
+		// given
+		register(driver, main);
+		field(race, subTwo);
+
+		// when / then
+		assertState(assess(remove(driver)), State.REFUSED, inTheLineup(subTwo, race));
+		assertState(assessForTeam(subOne, remove(driver)), State.REFUSED, inALineup());
+		assertState(assessForTeam(subTwo, remove(driver)), State.REFUSED, inTheLineup(subTwo, race));
+	}
+
+	@Test
+	void givenStoredLineupsOfTheTeamAndASisterTeam_whenRemoved_thenTheTeamReadsOnlyItsOwn() {
+		// given
+		register(driver, main);
+		var later = tx.execute(status -> {
+			var matchday = helper.createMatchdayInRegularPhase(seasons.findById(season.getId()).orElseThrow(), "Test_Requests Later " + id, 2);
+			return helper.createRace(matchday, helper.createMatch(matchday, subOne, subTwo));
+		});
+		field(race, subTwo);
+		field(later, subOne);
+
+		// when / then
+		assertState(assessForTeam(subOne, remove(driver)), State.REFUSED, inTheLineup(subOne, later));
+	}
+
+	@Test
+	void givenAStoredLineupOfASubTeam_whenRemovedInTheChannelOfTheMainTeam_thenTeamAndMatchdayAreNamed() {
+		// given
+		register(driver, main);
+		field(race, subTwo);
+
+		// when / then
+		assertState(assessForTeam(main, remove(driver)), State.REFUSED, inTheLineup(subTwo, race));
+	}
+
+	@Test
+	void givenASubmittedLineupOfASubTeam_whenRemovedInTheChannelOfTheMainTeam_thenTeamAndMatchdayAreNamed() {
+		// given
+		register(driver, main);
+		submit(subTwo, driver);
+
+		// when / then
+		assertState(assessForTeam(main, remove(driver)), State.REFUSED, driver.getPsnId() + " is in the submitted lineup of "
+				+ subTwo.getShortName() + " for " + race.getMatchday().getLabel() + ". Correct it first");
+	}
+
+	@Test
+	void givenALineupOfAReplacedTeam_whenRemoved_thenOnlyTheChannelThatServesItReadsTeamAndMatchday() {
+		// given
+		register(driver, rival);
+		var successor = replaceRival();
+		field(race, rival);
+
+		// when / then
+		assertState(assessForTeam(rival, remove(driver)), State.REFUSED, inTheLineup(rival, race));
+		assertState(assessForTeam(successor, remove(driver)), State.REFUSED, inALineup());
+	}
+
+	@Test
 	void givenSeveralChanges_whenSentTwice_thenStoredOnceInOrderAndAnnouncedOnce(ApplicationEvents events) {
 		// given
 		register(driver, main);
@@ -646,15 +706,7 @@ class RosterRequestServiceIT {
 	void givenAReplacedTeamWithBindingAndRegistration_whenViewedAndSent_thenTheSuccessorAnswersForIt() {
 		// given
 		register(driver, rival);
-		var successor = tx.execute(status -> {
-			var next = helper.createTeam("Test Requests Successor " + id, "TQS" + id);
-			var current = seasons.findById(season.getId()).orElseThrow();
-			current.addTeam(next);
-			var entries = current.getSeasonTeams();
-			entries.stream().filter(entry -> entry.getTeam().getId().equals(rival.getId())).findFirst().orElseThrow()
-					.setSuccessor(entries.stream().filter(entry -> entry.getTeam().getId().equals(next.getId())).findFirst().orElseThrow());
-			return next;
-		});
+		var successor = replaceRival();
 
 		// when
 		var view = service.view(rivalManager());
@@ -828,6 +880,31 @@ class RosterRequestServiceIT {
 
 	private void score(Driver scorer) {
 		results.save(new RaceResult(race, scorer, 1, 1, false));
+	}
+
+	private Team replaceRival() {
+		return tx.execute(status -> {
+			var next = helper.createTeam("Test Requests Successor " + id, "TQS" + id);
+			var current = seasons.findById(season.getId()).orElseThrow();
+			current.addTeam(next);
+			var entries = current.getSeasonTeams();
+			entries.stream().filter(entry -> entry.getTeam().getId().equals(rival.getId())).findFirst().orElseThrow()
+					.setSuccessor(entries.stream().filter(entry -> entry.getTeam().getId().equals(next.getId())).findFirst().orElseThrow());
+			return next;
+		});
+	}
+
+	private void field(Race target, Team team) {
+		tx.executeWithoutResult(status -> lineups.save(new RaceLineup(target, driver, team)));
+	}
+
+	private String inTheLineup(Team team, Race target) {
+		return driver.getPsnId() + " is in the lineup of " + team.getShortName() + " for " + target.getMatchday().getLabel()
+				+ ". Take him out there first";
+	}
+
+	private String inALineup() {
+		return driver.getPsnId() + " is in a lineup for an unfinished race. Take him out there first";
 	}
 
 	private void submit(Team team, Driver fielded) {

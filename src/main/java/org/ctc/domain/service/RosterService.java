@@ -12,8 +12,8 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupPayload.Entry;
-import org.ctc.domain.model.LineupSubmission;
 import org.ctc.domain.model.LineupSubmissionRevision;
+import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
@@ -90,23 +90,27 @@ public class RosterService {
 
 	/** Why the driver cannot be removed now, empty if possible. */
 	public Optional<String> removalRefusal(SeasonDriver registration) {
-		return removalRefusal(registration, openSubmissions(registration));
+		return removalRefusal(registration.getDriver(), openStored(registration), openSubmitted(registration));
 	}
 
-	/** {@link #removalRefusal(SeasonDriver)} for the channel of {@code team}, which must not learn what another team submitted. */
+	/**
+	 * {@link #removalRefusal(SeasonDriver)} for the channel of {@code team}, which names only the lineups that
+	 * {@code /lineup} serves there.
+	 */
 	public Optional<String> removalRefusalForTeam(SeasonDriver registration, Team team) {
-		var submitted = openSubmissions(registration);
-		var own = submitted.stream().filter(submission -> submission.getTeam().getId().equals(team.getId())).toList();
-		return removalRefusal(registration, own).or(() -> submitted.isEmpty() ? Optional.empty()
-				: Optional.of(registration.getDriver().getPsnId() + " is in a lineup for an unfinished race. Take him out there first"));
+		var driver = registration.getDriver();
+		var stored = openStored(registration);
+		var submitted = openSubmitted(registration);
+		return removalRefusal(driver, served(stored, team), served(submitted, team))
+				.or(() -> stored.isEmpty() && submitted.isEmpty() ? Optional.empty()
+						: Optional.of(driver.getPsnId() + " is in a lineup for an unfinished race. Take him out there first"));
 	}
 
-	private Optional<String> removalRefusal(SeasonDriver registration, List<LineupSubmission> submissions) {
-		var driver = registration.getDriver();
-		var stored = organisations.openStarts(registration.getSeason(), driver.getId(), registration.getTeam())
-				.stream().map(row -> new Fielded(row.getTeam(), row.getRace().getMatchday())).toList();
-		var submitted = submissions.stream()
-				.map(submission -> new Fielded(submission.getTeam(), submission.getRace().getMatchday())).toList();
+	private static List<Fielded> served(List<Fielded> lineups, Team bound) {
+		return lineups.stream().filter(lineup -> LineupTargetRules.serves(bound.getId(), lineup.team())).toList();
+	}
+
+	private static Optional<String> removalRefusal(Driver driver, List<Fielded> stored, List<Fielded> submitted) {
 		if (stored.isEmpty()) {
 			return DriverTransferService.describe(submitted.stream())
 					.map(named -> driver.getPsnId() + " is in the submitted lineup " + named + ". Correct it first");
@@ -173,8 +177,14 @@ public class RosterService {
 				.orElseThrow(() -> new BusinessRuleException(driver.getPsnId() + " is not registered in " + season.getDisplayLabel()));
 	}
 
-	/** The organisation's submissions for unfinished races whose latest revision names the driver. */
-	private List<LineupSubmission> openSubmissions(SeasonDriver registration) {
+	/** The organisation's stored lineups for unfinished races that name the driver. */
+	private List<Fielded> openStored(SeasonDriver registration) {
+		return organisations.openStarts(registration.getSeason(), registration.getDriver().getId(), registration.getTeam())
+				.stream().map(row -> new Fielded(row.getTeam(), row.getRace().getMatchday())).toList();
+	}
+
+	/** The organisation's submitted lineups for unfinished races whose latest revision names the driver. */
+	private List<Fielded> openSubmitted(SeasonDriver registration) {
 		var season = registration.getSeason();
 		var driverId = registration.getDriver().getId();
 		var unfinished = organisations.unfinished(season);
@@ -186,6 +196,7 @@ public class RosterService {
 		return latest.stream().filter(revision -> revision.lineup().entries().stream().anyMatch(entry -> entry.proposed()
 						? byName.containsKey(entry.psnId()) && byName.get(entry.psnId()).getId().equals(driverId)
 						: entry.driverId().equals(driverId)))
-				.map(LineupSubmissionRevision::getSubmission).toList();
+				.map(LineupSubmissionRevision::getSubmission)
+				.map(submission -> new Fielded(submission.getTeam(), submission.getRace().getMatchday())).toList();
 	}
 }
