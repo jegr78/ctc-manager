@@ -11,29 +11,16 @@ import org.springframework.stereotype.Component;
 
 /**
  * Restores rows into the {@code season_drivers} table from the
- * {@code data/season-drivers.json} array in a backup ZIP.
- *
- * <p>Schema reference (V1__initial_schema.sql):
- * <pre>
- * CREATE TABLE season_drivers (
- *   id UUID PRIMARY KEY,
- *   season_id UUID NOT NULL,
- *   driver_id UUID NOT NULL,
- *   team_id UUID NOT NULL,              (FK to teams, NOT season_teams)
- *   created_at TIMESTAMP, updated_at TIMESTAMP,
- *   CONSTRAINT uk_season_driver UNIQUE (season_id, driver_id));
- * </pre>
- *
- * <p>JSON shape (from {@code SeasonDriverMixIn}): all three FK fields render as bare UUID
- * strings via {@code @JsonIdentityReference(alwaysAsId=true)}.
+ * {@code data/season-drivers.json} array in a backup ZIP. The three references arrive as bare
+ * UUID strings.
  */
 @Slf4j
 @Component
 public class SeasonDriverRestorer implements EntityRestorer {
 
     private static final String INSERT_SQL =
-            "INSERT INTO season_drivers (id, season_id, driver_id, team_id, created_at, updated_at) "
-                    + "VALUES (?, ?, ?, ?, ?, ?)";
+            "INSERT INTO season_drivers (id, season_id, driver_id, team_id, created_at, updated_at, in_roster) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
     @Override
     public String tableName() {
@@ -50,6 +37,7 @@ public class SeasonDriverRestorer implements EntityRestorer {
                     ps.setObject(4, UUID.fromString(row.get("team").asText()));
                     ps.setObject(5, LocalDateTime.parse(row.get("createdAt").asText()));
                     ps.setObject(6, LocalDateTime.parse(row.get("updatedAt").asText()));
+                    ps.setBoolean(7, row.get("inRoster").booleanValue());
                 });
         log.debug("SeasonDriverRestorer: restored {} rows", rows.size());
     }

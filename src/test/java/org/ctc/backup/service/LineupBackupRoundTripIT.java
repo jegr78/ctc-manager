@@ -50,6 +50,7 @@ class LineupBackupRoundTripIT {
     @Autowired SeasonRepository seasons;
     @Autowired TeamRepository teams;
     @Autowired DriverRepository drivers;
+    @Autowired SeasonDriverRepository seasonDrivers;
     @Autowired RaceLineupRepository raceLineups;
     @Autowired LineupSubmissionRepository submissions;
     @Autowired LineupSubmissionRevisionRepository revisions;
@@ -99,6 +100,26 @@ class LineupBackupRoundTripIT {
             drivers.deleteAllById(driverIds);
             teams.deleteAllById(List.of(fixture.homeTeam().getId(), fixture.awayTeam().getId()));
         });
+    }
+
+    @Test
+    void givenDriverWhoLeftTheRoster_whenRestoring_thenStillOutOfTheRoster() throws Exception {
+        // given
+        setInRoster(false);
+        byte[] archive = export();
+        setInRoster(true);
+        // when
+        imports.execute(imports.stage(upload(archive)).stagingId());
+        // then
+        assertThat(seasonDriver().isInRoster()).isFalse();
+    }
+
+    private void setInRoster(boolean inRoster) {
+        tx.executeWithoutResult(status -> seasonDriver().setInRoster(inRoster));
+    }
+
+    private SeasonDriver seasonDriver() {
+        return seasonDrivers.findBySeasonIdAndDriverId(fixture.season().getId(), driverIds.getFirst()).orElseThrow();
     }
 
     @Test

@@ -1,0 +1,1 @@
+ALTER TABLE season_drivers ADD COLUMN in_roster BOOLEAN DEFAULT TRUE NOT NULL;
